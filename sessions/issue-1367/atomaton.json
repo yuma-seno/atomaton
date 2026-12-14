@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1367: 更新方式を上書き＋追随に変え、旧い機械でも止まらずに取り込めるようにする\n**Labels:** atomaton/waiting-for-person\n\n更新PRの検証が旧い機械で新しい配布物の定義を読めず止まる問題（v0.42.1でdefaults.yaml移行により全リポジトリで手動バイパスが必要になった）への根本対応。設計はユーザーと詰めて決定済み。読み取り契約＋二段階配布の旧設計は破棄する。\n\n設計:\n- 更新ブランチは配布物ツリーを新版で完全上書きする。三方向マージは廃止する。ただしupdate-plan.tsのパス分類はローカル差分の抽出に使うので残し、消すのはmerge-file実行部分\n- 更新PRの検証は定義バリデーションを行わず、mainの機械が「機械コード（runtime、ワークフロー、defaults、検証スクリプト等、実行される全パス）が新版配布物と完全一致するか」だけを見る。完全一致を通ったPRだけが定義バリデーション免除を受ける（ブランチ名だけで判定しない）\n- ローカル差分（旧版配布物との差分。意図的な削除や、新版追加パスと同名の固有ファイルも含む）があれば、第一段検証が緑になった後に機械が追随Issueを自動起票する。冪等にし、差分が空なら起票しない\n- 追随作業は更新PRのスレッドでエージェントが更新ブランチへ直接コミットを積む形にする（別ブランチにするとターンの持ち主が曖昧になるため）。第一段の完全一致判定は上書きコミット時点に固定し、追随コミット後の再実行で落ちないようにする\n- 検証は二段。第一段はmainの機械による配布物完全一致確認。第二段は一致が証明された新版機械コードで追随後の定義を検証する。第二段の入口は固定パスに依存せず配布物マニフェストから引く。第二段はシークレットなし・最小権限で実行する\n- 最終形には通常のCIとreviewerを通す。config上書きでチェックエントリが消えた状態のCI結果を最終判定に使わない。governed pathを含む更新PRのマージ規則との関係を明記する\n- マイグレーションや旧記法互換は入れない。configスキーマ変更も上書き＋追随で戻す\n- pr-agentモードとagents.on_update_conflictは、追随エージェント指定として読み替えるか廃止するかを実装時に決める。ただし設定キーの廃止はスキーマ変更なので、検証方式を配る最初の版では行わない\n\n移行順序:\n- 検証方式だけを配る版は旧検証でも通る必要がある。configスキーマやレイアウトを同時に変えない\n- その次の小さな版で新経路の取り込みを実証してから、大きな変更を含む版を出す\n\n受け入れ条件:\n- レイアウト変更を含む版の更新PRが、旧い機械の検証で止まらずに作れる\n- ローカル差分がある場合、追随Issueが自動起票され、復元後に通常CIとreviewerを通ってmainへ入る。mainには完成形だけが入る\n- 配布物と一致しない機械コードを含むPRは第一段で落ちる。任意のPRが更新PRを装って定義バリデーションを回避できない\n- ローカル差分が空なら追随Issueなしで更新PRがマージできる\n\n参考: 閉じたPR #1371（ブランチatomaton/issue-1366）の検証コードは二段検証のテストに流用できる可能性がある。",
+      "content": "Issue #1367: 更新方式を上書き＋追随に変え、旧い機械でも止まらずに取り込めるようにする\n**Labels:** atomaton/in-progress\n\n更新PRの検証が旧い機械で新しい配布物の定義を読めず止まる問題（v0.42.1でdefaults.yaml移行により全リポジトリで手動バイパスが必要になった）への根本対応。設計はユーザーと詰めて決定済み。読み取り契約＋二段階配布の旧設計は破棄する。\n\n設計:\n- 更新ブランチは配布物ツリーを新版で完全上書きする。三方向マージは廃止する。ただしupdate-plan.tsのパス分類はローカル差分の抽出に使うので残し、消すのはmerge-file実行部分\n- 更新PRの検証は定義バリデーションを行わず、mainの機械が「機械コード（runtime、ワークフロー、defaults、検証スクリプト等、実行される全パス）が新版配布物と完全一致するか」だけを見る。完全一致を通ったPRだけが定義バリデーション免除を受ける（ブランチ名だけで判定しない）\n- ローカル差分（旧版配布物との差分。意図的な削除や、新版追加パスと同名の固有ファイルも含む）があれば、第一段検証が緑になった後に機械が追随Issueを自動起票する。冪等にし、差分が空なら起票しない\n- 追随作業は更新PRのスレッドでエージェントが更新ブランチへ直接コミットを積む形にする（別ブランチにするとターンの持ち主が曖昧になるため）。第一段の完全一致判定は上書きコミット時点に固定し、追随コミット後の再実行で落ちないようにする\n- 検証は二段。第一段はmainの機械による配布物完全一致確認。第二段は一致が証明された新版機械コードで追随後の定義を検証する。第二段の入口は固定パスに依存せず配布物マニフェストから引く。第二段はシークレットなし・最小権限で実行する\n- 最終形には通常のCIとreviewerを通す。config上書きでチェックエントリが消えた状態のCI結果を最終判定に使わない。governed pathを含む更新PRのマージ規則との関係を明記する\n- マイグレーションや旧記法互換は入れない。configスキーマ変更も上書き＋追随で戻す\n- pr-agentモードとagents.on_update_conflictは、追随エージェント指定として読み替えるか廃止するかを実装時に決める。ただし設定キーの廃止はスキーマ変更なので、検証方式を配る最初の版では行わない\n\n移行順序:\n- 検証方式だけを配る版は旧検証でも通る必要がある。configスキーマやレイアウトを同時に変えない\n- その次の小さな版で新経路の取り込みを実証してから、大きな変更を含む版を出す\n\n受け入れ条件:\n- レイアウト変更を含む版の更新PRが、旧い機械の検証で止まらずに作れる\n- ローカル差分がある場合、追随Issueが自動起票され、復元後に通常CIとreviewerを通ってmainへ入る。mainには完成形だけが入る\n- 配布物と一致しない機械コードを含むPRは第一段で落ちる。任意のPRが更新PRを装って定義バリデーションを回避できない\n- ローカル差分が空なら追随Issueなしで更新PRがマージできる\n\n参考: 閉じたPR #1371（ブランチatomaton/issue-1366）の検証コードは二段検証のテストに流用できる可能性がある。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-14T02:39:03Z",
@@ -117,7 +117,7 @@
     },
     {
       "role": "user",
-      "content": "Atomaton: All sub-tasks completed (last: #1368). Re-invoking the parent's agent for aggregation.",
+      "content": "Atomaton: All sub-tasks completed (last: #1368). Re-invoking the parent's agent for aggregation.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-14T04:07:33Z",
@@ -264,14 +264,145 @@
       "content": "すべての子Issueが、起動されないまま、あるいは作業途中で停止されたままクローズされています。状況を整理してお伝えします。\n\n**現在の状態：**\n\n- 子Issue #1368（読み取り契約の一覧）：`engineer` が実装の途中で「stop requested」により停止されました。報告はなく、PRは出ていません。最後の書き込みは「Now I'll write the read-contract module.」で、実装は途中まで進んでいる可能性があります。\n- 子Issue #1369（二段階配布の契約テスト）と #1370（シミュレーション条件の追加と版送り確認）：一度も起動されず、#1368 と同じ時刻にクローズされました。作業は未着手です。\n\n3件が同時にクローズされているので、意図的な中断（この分割での作業中止）と受け止めています。再開を勝手に進めるのはしないでおきます。\n\n**もし再開する場合は：**\n\n- architect の決定と子Issue3件の本文は #1367 と #1368〜#1370 のスレッドにすべて残っているので、クローズされたIssueを開き直して `/engineer` で再起動するだけで続けられます（machinery の案内どおり）。\n- #1368 の engineer のセッションは保存されており、`!resume` コメントで途中から再開できます。\n\nこの先どうするか（再開するか、方針を変えるか、作業自体を取り下げるか）はお任せします。\n\n@yuma-seno",
       "reasoning_content": "So #1368's engineer run was stopped on request (probably by the person) at 03:04, and then #1368, #1369, #1370 were all closed at ~04:07 — presumably by the person (@yuma-seno), deciding to stop this decomposition work. The work of #1368 was mid-flight, not delivered (no PR). All children closed.\n\nInterpretation: the person stopped the run and closed all children. This is a person's decision — the decomposition is abandoned. I should not relaunch or recreate anything. This is \"closed without merging\" — a close is a person's decision. My job: report to the person, end without dispatching.\n\nSo my closing message: explain state — engineer on #1368 was stopped mid-work, no PR; #1369/#1370 never started; all three closed. Parent #1367's work (architecture decision + sub-issue breakdown) is recorded. Ask @yuma-seno what to do next — actually they're the one this belongs to. End with a mention? The close of children likely means they want to stop. Best: report and end with no call (machinery notifies them), or call @yuma-seno. Since I'm asking what to do next, a mention is a call handing work to them — appropriate here since the decision is theirs. I'll end with @yuma-seno.",
       "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n本文の設計どおりに実装してください。範囲が大きいので、子Issueへの分解を前提に進めてください。旧設計の子Issueは閉じ済みで、集約runは止めてあります。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-14T04:11:00Z",
+        "event_type": "issue_comment",
+        "id": 7687293047,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n本文の設計を #1372〜#1376 の5つに分けました。この5件が分解の完成形なので、再分解せず依存順に開始してください。旧設計の #1368〜#1370 は abandoned のまま触っていません。\n\n- **#1372** 更新ブランチを配布物ツリーの完全上書きにし、三方向マージを廃止する（上書きコミットに `Atomaton-Overwrite:` / `Atomaton-From:` を入れる）\n- **#1373** 第一段検証：上書きコミットの機械コード完全一致を base の機械で判定し、定義バリデーションを免除する — #1372 に依存\n- **#1374** 第一段緑の後に追随Issueを冪等に自動起票し、`pr-agent` / `agents.on_update_conflict` を追随エージェント指定に読み替える — #1372・#1373 に依存\n- **#1375** 第二段検証：配布物マニフェストから入口を引く検証を、シークレットなし・最小権限で走らせる — #1373 に依存\n- **#1376** 最終判定：通常CI＋reviewer、`checks` 消失時の扱い、governed path との関係の明記 — #1374・#1375 に依存\n\n開始順は #1372 → #1373 → #1374 → #1375 → #1376。#1372 と #1373 はパスを動かさないので同じ版に載せられます。**レイアウトを動かす版は、採用先の base が #1373 を持つ版になってから**にしてください（本文の移行順序の実体はこれです）。#1372 単独ではローカル差分があるとき適用を拒否する安全弁を入れてあり、#1374 がそれを外します。\n\n## 本文が決めていなかった2点は、実装できる形に決めました\n\n**更新PRの識別。** ブランチ名は見ません。PRツリーの `.github/atomaton-release.json` の `version` が base のそれと違うことが識別条件で、これは既存の `treeVersion` / `deployedVersion`（`src/entrypoints/machinery/validate-deliverable.ts:247-254`）と同じ判定です。そのうえで「上書きコミット」をコミットメッセージのトレーラーで特定し、**そのコミットのツリー**を新版配布物とバイト比較します。ヘッド比較にしないのは、追随コミットがローカル差分（`atomaton-runtime` 配下の adopter のフック等も含む）を戻すためで、ヘッドで判定すると追随後に落ちます。\n\n**免除の穴は第二段が埋める。** 機械コードがリリースと一致するだけのPRは、定義バリデーションを回避して定義だけ書き換えられます。それを塞ぐのが第二段で、上書きコミット以降のコミットが触った定義を、一致が証明された新版機械で検証します。第一段の免除は「配布物そのもの」に対する免除で、その後の変更は第二段が見る、という分担です。だから #1373 と #1375 は一組で意味を持ちます。\n\n## 確かめられなかったこと\n\n`src/entrypoints/machinery/validate-pull-request.ts`（1610行）は全文を読んでいません。読んだのは `atomaton-validate-pr.wac.ts` 全文、`validate-deliverable.ts` 全文、`update-atomaton.ts` / `update-apply.ts` / `update-plan.ts` の該当部、`release-manifest.ts` / `release-files.ts` / `machinery-layout.ts` / `plan-checks.ts` の該当部です。そのため #1374 の「合格verdict経路で起票する」は、ワークフローが `validate-pull-request.ts` に合格判定を書かせている事実からの推定で、関数単位では確認していません。着手時に読む箇所として Issue に残してあります。\n\nサブエージェントへの委譲は `free_quota_exhausted`（402）で1回で返ってきたため、上記は自分で読みました。閉じた PR #1371 の中身も見ていません（#1375 の参考として Issue に書いただけです）。\n\nコードは書いていません。子Issueはそれぞれ親ブランチから切った別PRになり、このrunで親ブランチに部分実装を積むと子のブランチと衝突するうえ、本文の移行順序（検証方式 → 小さな版で実証 → 大きな変更）を1つのPRで壊すためです。実装は #1372 から始めてください。\n</｜DSML｜ parameter>\n</｜DSML｜ invoke>\n</｜DSML｜ calls>\n\n\n---\n_Tokens: 1290541 total (1251352 prompt + 39189 completion, 1162880 of the prompt cached)_\n_run by [engineer](https://github.com/yuma-seno/atomaton/actions/runs/49210457449) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/yuma-seno/atomaton/blob/atomaton-dashboard/index.html)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T04:17:50Z",
+        "event_type": "issue_comment",
+        "id": 7687416617,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_476f8df2006e40b397cb123c",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\":1372}"
+          }
+        }
+      ],
+      "reasoning_content": "The engineer created sub-issues #1372–#1376. I should verify they exist and dispatch #1372 to engineer.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-14T04:16:56Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"}],\"number\":1372,\"state\":\"OPEN\",\"title\":\"更新ブランチを配布物ツリーの完全上書きにし、三方向マージを廃止する\",\"body\":\"親 #1367。更新の適用を三方向マージから「配布物ツリーの完全上書き」に変える。後続の第一段・追随・第二段はすべてこの上に載る。\\n\\n## なぜ\\n\\n更新PRの停止は、旧い機械が PR ツリーを自分で決めた固定パスから読んで定義を検証する向きに原因がある。上書きにすると更新ブランチは「配布物そのもの」になり、第一段は定義を読まずバイト比較だけで判定できる。三方向マージはその比較を成立させない唯一の要素なので先に消す。\\n\\n## 変えるもの\\n\\n- `src/entrypoints/machinery/update-atomaton.ts:703` の `applyPlan` 呼び出しを上書き適用に置き換える。\\n- `src/entrypoints/machinery/lib/update-apply.ts` から `git merge-file` 実行部（`mergeFile` と 123-155 の `plan.merge` ループ）を削除する。`ApplyResult` は `overwritten` / `removed` / `localDifferences` を持つ形にする。\\n- `src/domain/machinery/update-plan.ts` は**残す**。`PlanEntry.oursModified` がローカル差分の分類そのもの。`merge` / `keep` は「差分の種類」として読む。\\n- 上書きコミット（`update-atomaton.ts:724-732`）のメッセージに `Atomaton-Overwrite: <target>` と `Atomaton-From: <base>` の2行を入れる。第一段はこの2行で上書きコミットを特定し、`Atomaton-From` のリリース資産と親コミットのツリーからローカル差分を再計算する。\\n- `updateBody` / `stopComment` / `keptComment`（同 219-360）からコンフリクトマーカーの記述を落とし、ローカル差分の一覧に置き換える。\\n- 自己マージ条件（同 898）を「ローカル差分が空」に置き換える。\\n\\n## 安全弁（このIssueの範囲）\\n\\n追随Issueの自動起票（別Issue）が入る版までは、**ローカル差分があるときは適用せず停止**する。上書きだけを先に配ると adopter のカスタマイズが黙って消えるため。停止時は差分パスを列挙して報告する。\\n\\n## 受け入れ条件\\n\\n1. ローカル差分ゼロのツリーへ適用すると、適用後のツリーは対象リリースのマニフェスト全パスとバイト一致する。\\n2. adopter が変更したパス、削除したパス、新リリースが追加するパスと同名の adopter のファイル、の3種すべてが `localDifferences` に載る。\\n3. 旧リリースのみが配るパスで adopter 未変更のものは削除される。\\n4. どちらのリリースにも無い adopter のファイルは適用後も残る。\\n5. ローカル差分があるときは、このIssueの版では適用を拒否し、パスを列挙して停止する（テストで固定）。\\n6. `git merge-file` を起動するコードが無くなる。\\n7. 上書きコミットのメッセージに両方のトレーラーが入る。\\n8. `src/entrypoints/machinery/lib/update-apply.test.ts` と `src/domain/machinery/update-plan.test.ts` を上記1-7に合わせて置き換える（マージ前提のケースは削除）。\\n\\n## 範囲外\\n\\n第一段検証・追随Issue・第二段・最終判定。`config.yaml` のスキーマ。ファイル配置の変更。\\n\\n## 順序\\n\\nこのIssueと第一段検証はパスを動かさないので同じ版に載せられる。レイアウトを動かす版は、採用先の base が第一段検証を持つ版になってから。\\n\",\"total_comments\":0,\"parent\":{\"number\":1367,\"title\":\"更新方式を上書き＋追随に変え、旧い機械でも止まらずに取り込めるようにする\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[]}",
+      "tool_call_id": "call_476f8df2006e40b397cb123c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_4ecc2c77035a4c2fbc5cc7bb",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\":1373}"
+          }
+        },
+        {
+          "id": "call_287b602596e94c58bb2f92ae",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\":1374}"
+          }
+        },
+        {
+          "id": "call_e7ba4252c39d4ce6a6fc863a",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\":1375}"
+          }
+        },
+        {
+          "id": "call_a3c8b678fa3b4e958a2c16e1",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\":1376}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-14T04:17:01Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"}],\"number\":1373,\"state\":\"OPEN\",\"title\":\"第一段検証：上書きコミットの機械コード完全一致を base の機械で判定し、定義バリデーションを免除する\",\"body\":\"親 #1367。**上書きコミットのトレーラー（別Issue「更新ブランチを配布物ツリーの完全上書きに…」）に依存する。**\\n\\n## 何を\\n\\n更新PRでは定義バリデーション（`validate-deliverable.ts`）を行わない。代わりに base（デフォルトブランチ）の機械が「機械コードが新版配布物と完全一致するか」だけを見る。一致したPRだけが定義バリデーション免除を受ける。\\n\\n## どこで\\n\\n`src/workflows/atomaton-validate-pr.wac.ts:108-128` の `deliverableStep` の前段に更新PR専用の判定を置く。実体は新スクリプト `src/entrypoints/machinery/verify-update-overwrite.ts`（`defineScript` で `atomaton-runtime/scripts/` に配られる）。\\n\\n**更新PRの識別はブランチ名ではない。** PRツリーの `.github/atomaton-release.json` の `version` が base のそれと異なること（既存の `treeVersion` / `deployedVersion`、`src/entrypoints/machinery/validate-deliverable.ts:247-254` と同じ判定）。同じなら通常PRで、今までどおり `validate-deliverable.ts` が走る。\\n\\n## 判定の中身\\n\\n1. `pr-head` ブランチの履歴から `Atomaton-Overwrite: <tag>` を持つコミットを探す。\\n2. そのコミットの**ツリー**（ヘッドではない）について、機械コードの全パスを `<tag>` のリリース資産（`src/entrypoints/machinery/lib/release-files.ts` が既にタグでダウンロードする）とバイト比較する。\\n3. 機械コードの一覧は base の機械の定数。`src/domain/machinery/machinery-layout.ts` の隣に新設する。**PRツリーから読まない。** 対象は `RUNTIME_ROOT` 配下の全パスと `.github/workflows/**`。\\n4. 一致 → 緑（免除）。不一致 → 赤（差分パスを名指し）。上書きコミットが無い／リリース資産が読めない → 赤。判定不能を緑にしない。\\n\\n`validate-pull-request.ts` の verdict がこの結果を読み、免除された更新PRでは `--deliverable-report` の欠如を「問題なし」として扱う。\\n\\n## 受け入れ条件\\n\\n1. 上書きコミットを持ち、機械コードがリリースと一致するPRは緑になり、`validate-deliverable.ts` が走らない。\\n2. 機械コードが1バイトでも異なる上書きコミットを持つPRは赤になり、差分パスが名指しされる。\\n3. 上書きコミットを持たないPRが新しい `atomaton-release.json` を名乗っても緑にならない（任意のPRが更新PRを装って免除を受けられない）。\\n4. 通常PR（base と同じリリース）は今までどおり定義バリデーションを受ける。\\n5. リリース資産が取れないときは緑にならない（理由を出す）。\\n6. `verify-update-overwrite.test.ts` で1-5を固定し、ワークフローの配線を生成結果（`bun run synth`）で固定する。\\n\\n## 範囲外\\n\\n追随コミット後に落ちないための固定（追随IssueのIssueが上書きコミット基準を確定させる）、第二段検証。\\n\\n## 順序\\n\\nパスを動かさないので、上書き適用と同じ版に載せられる。**レイアウトを動かす版は、採用先の base がこの検証を持つ版になってから。**\\n\",\"total_comments\":0,\"parent\":{\"number\":1367,\"title\":\"更新方式を上書き＋追随に変え、旧い機械でも止まらずに取り込めるようにする\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[]}",
+      "tool_call_id": "call_4ecc2c77035a4c2fbc5cc7bb"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-14T04:17:05Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"}],\"number\":1374,\"state\":\"OPEN\",\"title\":\"第一段緑の後に追随Issueを冪等に自動起票し、追随エージェント指定に読み替える\",\"body\":\"親 #1367。**上書き適用と第一段検証の Issue に依存する。**\\n\\n## 何を\\n\\nローカル差分（旧版配布物との差分。意図的な削除、新版追加パスと同名の adopter 固有ファイルを含む）がある更新PRについて、第一段が緑になった後に追随Issueを自動起票する。冪等。差分が空なら起票しない。\\n\\n## どこで\\n\\n`src/entrypoints/machinery/validate-pull-request.ts` の合格verdict経路。起票は `gh issue create` を adapter 経由で（`tests/contract/dispatch-sites.test.ts` の規則に従う）。\\n\\nローカル差分の出所は上書きコミットの `Atomaton-From`: 親コミットのツリーと旧リリース資産を比べれば、PR本文を信用せずに再計算できる。`planUpdate` の `oursModified` を使う。\\n\\n## Issue 本文に書くこと\\n\\n- 復元すべきパスと、それぞれの旧内容の出所（旧リリース資産の該当パス、または adopter 固有ファイルなら親コミットのそのパス）。\\n- 追随コミットは**更新PRのブランチへ直接積む**（別ブランチ・別PRにしない）。\\n- 第一段の判定は上書きコミットに固定されているので、追随コミットでは落ちないこと。\\n- 完了条件: 追随後に通常CIとreviewerを通る。\\n\\n一件目は `assign` しない。誰が拾うかは下の「追随エージェント」が決める。\\n\\n## 冪等\\n\\nIssue 本文に機械可読マーカー（例 `<!-- atomaton:follow-up:<branch>@<tag> -->`）を入れ、同じマーカーを持つオープンIssueがあれば起票しない。閉じたIssueがあれば起票し直す。\\n\\n## pr-agent / agents.on_update_conflict\\n\\n`.github/atomaton/config.yaml:173`（`update.on_new_release: pr-agent`）と `:252`（`agents.on_update_conflict: engineer`）。**設定キーは廃止しない。** 追随Issueが起票されたときに開始するエージェントの指定として読み替える。`pr-agent` の意味は「追随が必要な更新を人に投げずエージェントに渡す」。キーの廃止はスキーマ変更なので、検証方式を配る最初の版では行わない。\\n\\n## 受け入れ条件\\n\\n1. ローカル差分のある更新PRで、第一段緑の後に追随Issueが1件起票される。同じPRで再実行しても増えない。\\n2. ローカル差分が空の更新PRでは起票されない。\\n3. 起票されたIssueに、復元すべきパスと旧内容の出所、ブランチへの直接コミット手順、完了条件が書かれている。\\n4. `pr-agent` のときだけ追随エージェントが開始され、`issue` / `pr` のときは開始されない。\\n5. 上書き適用の Issue が入れた「ローカル差分があれば適用を拒否する」安全弁を外し、代わりに適用＋起票に回す（テストで固定）。\\n\\n## 範囲外\\n\\n第二段検証、最終判定。\\n\",\"total_comments\":0,\"parent\":{\"number\":1367,\"title\":\"更新方式を上書き＋追随に変え、旧い機械でも止まらずに取り込めるようにする\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[]}",
+      "tool_call_id": "call_287b602596e94c58bb2f92ae"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-14T04:17:10Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"}],\"number\":1375,\"state\":\"OPEN\",\"title\":\"第二段検証：配布物マニフェストから入口を引く検証を、シークレットなし・最小権限で走らせる\",\"body\":\"親 #1367。**第一段検証の Issue に依存する。**\\n\\n## 何を\\n\\n第一段で「この機械コードはリリースと同一」と証明された後、その機械コード自身で追随後の定義を検証する。第二段。\\n\\n## 入口\\n\\n固定パスに依存しない。`atomaton-release.json` に検証エントリのパスを新しいフィールドで持たせ（例 `\\\"verify\\\": \\\".github/atomaton-runtime/scripts/validate-deliverable.ts\\\"`）、検証側はマニフェストから引く。\\n\\n`ReleaseManifest`（`src/domain/machinery/release-manifest.ts:33-38`）に1フィールド足すだけでよい: 読む側（`src/entrypoints/machinery/lib/release-files.ts:109-113`、`src/entrypoints/machinery/lib/release-files.ts:176-186` の `readLocalManifest`）は `Partial<ReleaseManifest>` から `version` と `files` だけを取るので、古い機械はこのフィールドを無視する。前方互換はここで担保される（テストで固定）。\\n\\n## 実行\\n\\n- `src/workflows/atomaton-validate-pr.wac.ts` に第二段のジョブを足す。`permissions: { contents: read }` のみ、`secrets` なし、`GH_TOKEN` の env なし。\\n- 実行するのは PR ヘッドのツリーに置かれた検証スクリプトではなく、**第一段が一致を証明したバイト**（＝タグのリリース資産、またはそれと同一と証明された PR ヘッドのコピー）。\\n- 検証対象は追随後の `.github/atomaton/` の定義（agent definitions、tools file、config）。規則はそのリリースのもの（`config-declaration.json` は既にリリース資産が持つ）。\\n- 第二段が赤ならPRは赤。緑でも最終判定は別Issue。\\n\\n## 受け入れ条件\\n\\n1. 一致が証明された更新PRで第二段が走り、追随後の定義を検証する。\\n2. 第二段のジョブにシークレットが無く、権限が `contents: read` だけであることを生成ワークフローで固定する。\\n3. 入口はリリースマニフェストのフィールドから引かれ、コード中に固定パスが無い（契約テスト）。\\n4. マニフェストにエントリが無い／指した先がリリースに無いときは緑にしない。\\n5. 古い機械がこのフィールドを無視できる（`release-files.ts` の読み取りのテスト）。\\n\\n## 参考\\n\\n閉じた PR #1371（ブランチ `atomaton/issue-1366`）の二段検証のコードとテストが流用できる可能性がある。まずそれを読む。\\n\\n## 範囲外\\n\\n最終判定。\\n\",\"total_comments\":0,\"parent\":{\"number\":1367,\"title\":\"更新方式を上書き＋追随に変え、旧い機械でも止まらずに取り込めるようにする\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[]}",
+      "tool_call_id": "call_e7ba4252c39d4ce6a6fc863a"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-14T04:17:15Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"}],\"number\":1376,\"state\":\"OPEN\",\"title\":\"更新PRの最終判定を通常CI＋reviewerに揃え、checks 消失時と governed path の扱いを明記する\",\"body\":\"親 #1367。**追随Issueと第二段検証の Issue に依存する。**\\n\\n## 1. 最終形は通常のCIとreviewerを通す\\n\\n追随後（完成形）のヘッドで、通常のCIとreviewerを通った結果だけをマージの根拠にする。上書きだけのヘッド（追随前）の緑は最終判定に使わない。ローカル差分ゼロの更新PRは追随がないので、上書きヘッドがそのまま完成形になる。\\n\\n## 2. config上書きで checks が消えた状態のCI結果を最終判定に使わない\\n\\n上書きは `config.yaml` も配布物のもので置き換える。`checks` のエントリが消える／減る状態で走ったCIを「緑だから」と最終判定に使わない。\\n\\n着手時にまず確かめること: `src/entrypoints/machinery/plan-checks.ts:19-26` は**デフォルトブランチ**の config から `checks` を読む。そのため更新PRのCIは adopter の（旧）checks で走っており、上書き後の checks を検証していない。この事実を契約テストで固定し、最終判定がどのCIに基づくのかを verdict と本文に書く。安全でないと分かった場合は、追随後に再実行されるまで最終判定を出さずに止める。\\n\\n## 3. governed path を含む更新PRのマージ規則\\n\\n`.github/**` は `merge.governed_paths` で人のマージになっているが、更新PRは machinery が自分で開いたものとして免除されている（`src/adapters/github/merge-execution.ts:178-232` の `machineryMayMerge`、`.github/atomaton/config.yaml:83-104` の `merge` の段落）。\\n\\n- 免除の境界は「machinery が自分で開いたPR」のままにする（更新PRは開いた本人がマージする）。\\n- 追随コミットはエージェントが積むが、`ATOMATON_UPDATE_TOKEN` のPRの上なので境界は変わらない。\\n- 第二段が赤のときはこの免除でもマージしない。\\n- `.github/atomaton/config.yaml:95` の「A conflicted application stops at its pull request」は上書き方式では起きないので、新しい止まり方（ローカル差分 → 追随Issue → 第二段）に書き換える。\\n\\n## 受け入れ条件\\n\\n1. 追随後のヘッドで通常CIとreviewerが通り、その結果でマージされる（自動マージはローカル差分ゼロのときだけ）。\\n2. `checks` が空になる上書きを含む更新PRで、上書きだけのヘッドのCI緑を最終判定に使わないことがテストか契約テストで示されている。\\n3. `merge` の段落と `machineryMayMerge` の関係が新しい止まり方に合わせて書かれている（`.github/atomaton/config.yaml`、`docs/runtime/tasks/move-to-a-newer-release.md`）。\\n4. `docs/runtime/tasks/move-to-a-newer-release.md` が上書き＋追随の手順になっている（三方向マージとコンフリクト解消の記述を落とす）。\\n5. `tests/contract/` に更新PRの最終判定の規則を固定するテストがある。\\n\\n## 範囲外\\n\\nレイアウト変更そのもの。レイアウトを動かす版は、この一式が採用先に入ってから。\\n\",\"total_comments\":0,\"parent\":{\"number\":1367,\"title\":\"更新方式を上書き＋追随に変え、旧い機械でも止まらずに取り込めるようにする\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[]}",
+      "tool_call_id": "call_a3c8b678fa3b4e958a2c16e1"
+    },
+    {
+      "role": "assistant",
+      "content": "5件とも未起動です。#1373は#1372のトレーラーに依存しているため、まず#1372だけを起動します。",
+      "tool_calls": [
+        {
+          "id": "call_15766fc6e3f34a4d9dbcbc4a",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\": \"engineer\", \"issue\": 1372}]}"
+          }
+        }
+      ],
+      "reasoning_content": "5つのIssueはすべてオープンで未起動。順序: #1372 と #1373 は「パスを動かさないので同じ版に載せられる」が、#1373 は #1372 のトレーラーに依存する。architect/runの指示「再分解せず依存順に開始」。#1373は #1372 の上書きコミットのトレーラーに依存するため、同時に開始すると依存が満たされない。launch_sub_agentは全起動後にセッションを終了し、子が閉じたときに再開される仕組み。#1372のみを起動する。",
+      "finish_reason": "tool_calls",
+      "atoma_metadata": {
+        "github_comment_id": 7687489884,
+        "agent": "atomaton"
+      }
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1372→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_15766fc6e3f34a4d9dbcbc4a"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 4,
+      "event_count": 6,
       "session_number": "1367",
-      "snapshot_hash": "23848c1ba52bf37ff813875e0800e273f44dd369bf36e348e4538c17d671eb99",
+      "snapshot_hash": "325a516b97bc4b2f0fa4e1eb25ba09075f0240d760a5d0a6c463ee661a1533cb",
       "type": "issue",
       "version": 1
     }
@@ -313,6 +444,24 @@
         }
       },
       "started": "2026-12-14T04:09:17Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-14T04:22:00Z",
+      "ended_because": "completed",
+      "iterations": 3,
+      "loop_recoveries": 0,
+      "messages": 38,
+      "seconds": 23,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        },
+        "github": {
+          "get_issue": 5
+        }
+      },
+      "started": "2026-12-14T04:21:37Z"
     }
   ]
 }
