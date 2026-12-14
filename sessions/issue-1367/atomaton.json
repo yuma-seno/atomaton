@@ -523,7 +523,7 @@
     },
     {
       "role": "user",
-      "content": "Atomaton: All sub-tasks completed (last: #1375). Re-invoking the parent's agent for aggregation.",
+      "content": "Atomaton: All sub-tasks completed (last: #1375). Re-invoking the parent's agent for aggregation.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-14T09:42:22Z",
@@ -555,14 +555,67 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#1376→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_697fdfa9762441b5ac4ef3e0"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1376**\n\n受け入れ条件5件はすべて満たされています。PR #1390 は親ブランチ `atomaton/issue-1367` にマージされ、その先端（`4fca228`）で次のことを確かめました。\n\n1. **最終判定は完成形ヘッド。** `src/domain/machinery/final-verdict.ts` の `updateMergeVerdict` はローカル差分が1件でもあればマージを拒否し、追随コミットが乗った後だけ通常CIとreviewerの結果で判定されます。`update-atomaton.ts` はこの判定を `waitForRequiredCheck` より前に読むので、回り込む経路はありません。自動マージはローカル差分ゼロのときだけです。\n2. **checks が消えた上書きの緑を最終判定に使わない。** `tests/contract/update-pr-final-verdict.test.ts` が「plan-checks はデフォルトブランチを checkout して計画する」という事実そのものを固定し、このリポジトリ自身の `checks` を空にした上書きが止まることを表明しています。判定根拠は本文の `## What the verdict rests on` と実行終了コメントに書かれます。空にする上書きでは、追随後のCIが走るまで判定を出しません。\n3. **governed path と exemption の関係。** config の `merge` 段落は、`machineryMayMerge` の境界が「machinery が開いた PR」であり、コミットの種類では変わらないと書いています。人へ渡すのは `human-authored`（更新PRはトークン所有者名義）と `governance-change`（`.github/**`）の2つで、machinery 側も自分が作っていないツリーのブランチで stand down します。新しい止まり方（ローカル差分 → 追随Issue → 第二段）を3つ並べ、「A conflicted application stops at its pull request」はマージ先ブランチから消えています。\n4. **`docs/runtime/tasks/move-to-a-newer-release.md` は上書き＋追随の手順。** マージ先ブランチの同ファイルに `git merge-file` は0件、コンフリクト解消の記述もありません。付録のブロックは土台リリースを先に聞く比較で、`git show HEAD:<path>` が復元先を示します。\n5. **`tests/contract/` の規則テスト。** `update-pr-final-verdict.test.ts`（新規）と `manual-update-route.test.ts`（上書き経路に書き換え）。\n\n<details><summary>検証の記録</summary>\n\n- ブランチの内容で `bun run typecheck` はクリーン、`bun run test` は 4395 pass / 0 fail。\n- 手順ブロックは `git` / `gh` / `unzip` のスタブ上で実行し、「編集」「削除」「リリースが追加する先に利用者のファイル」「リリースだけが持つ新規パス」の4ケースで、前半3件を出力し4件目は何も出しませんでした。修正前はリリースの新規パスを `deleted here` と出力し、利用者のファイルを報告していませんでした。\n- マージ先ブランチの `final-verdict.ts`、`.github/atomaton/config.yaml`、`move-to-a-newer-release.md` は取得して中身を確認しています。\n\n</details>\n\n確かめられていないのは、実リリースが `checks` を空にしたときに本当に緑が出るかどうかです。実アセットと実CIが要るため、初めて `checks` を変えるリリースで人が見届ける必要があります。\n\nLinked pull requests:\n- #1390 Judge an update pull request by the checks it will have, not by the ones it leaves behind (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T11:47:40Z",
+        "event_type": "issue_comment",
+        "id": 7697730351,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1376). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T11:47:43Z",
+        "event_type": "issue_comment",
+        "id": 7697731449,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "5つの子Issueすべて完了し、親ブランチ `atomaton/issue-1367` に統合されました。このブランチのPRを開いて人的レビューに回します。",
+      "tool_calls": [
+        {
+          "id": "call_98efff1a3ea54dba8a8b6c34",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\":\"Part of #1367. 更新方式を三方向マージから「配布物ツリーの完全上書き＋追随」に変え、旧い機械でも止まらずに取り込めるようにする。\\n\\n子Issueの実装（すべてこのブランチにマージ済み）:\\n- #1372 → PR #1378: 更新ブランチを配布物ツリーの完全上書きにし、三方向マージを廃止（`Atomaton-Overwrite:` / `Atomaton-From:` トレーラー）\\n- #1373 → PR #1384: 第一段検証 — 上書きコミットの機械コード完全一致を base の機械で判定し、定義バリデーションを免除\\n- #1374 → PR #1386: 第一段緑の後に追随Issueを冪等に自動起票、`pr-agent` を追随エージェント指定に読み替え\\n- #1375 → PR #1387: 第二段検証 — 配布物マニフェストから入口を引く検証を、シークレットなし・最小権限で実行\\n- #1376 → PR #1390: 最終判定を通常CI＋reviewerに揃え、checks 消失時と governed path の扱いを明記\\n\\n移行順序（本文どおり）: パスを動かす版は、採用先の base が #1373 の検証を持つ版になってから配る。configスキーマ変更・レイアウト変更はこの一式には含めない。\",\"reviewer\":\"\",\"title\":\"Update delivery: overwrite the tree, verify in two stages, follow up on local differences\"}"
+          }
+        }
+      ],
+      "reasoning_content": "All 5 children done and merged into atomaton/issue-1367. Now aggregate: create_pr for this issue's branch, reviewer = \"\".",
+      "finish_reason": "tool_calls",
+      "atoma_metadata": {
+        "github_comment_id": 7697791830,
+        "agent": "atomaton"
+      }
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1391,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1391\",\"base\":\"\",\"validation_dispatched\":true}",
+      "tool_call_id": "call_98efff1a3ea54dba8a8b6c34"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 13,
+      "event_count": 15,
       "session_number": "1367",
-      "snapshot_hash": "8a2199d5dff0d94b2ecef4e1299b681b100d032a5ec262e775b9e4bd765e8e14",
+      "snapshot_hash": "f7a83b816ce9657f49628105da3575fd0743deab3dffac29e714e7b2f7f07438",
       "type": "issue",
       "version": 1
     }
@@ -667,6 +720,21 @@
         }
       },
       "started": "2026-12-14T09:44:16Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-14T11:50:15Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 59,
+      "seconds": 24,
+      "server_calls": {
+        "github": {
+          "create_pr": 1
+        }
+      },
+      "started": "2026-12-14T11:49:51Z"
     }
   ]
 }
