@@ -1,8 +1,0 @@
-#!/bin/sh
-if [ "$1" = "switch" ]; then exit 0; fi
-if [ "$1" = "show" ]; then
-  path="${2#HEAD:}"
-  if [ -f "$HEADTREE/$path" ]; then cat "$HEADTREE/$path"; exit 0; fi
-  exit 128
-fi
-exit 0
