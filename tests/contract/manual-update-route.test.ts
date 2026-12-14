@@ -1,54 +1,68 @@
 /**
- * manual-update-route.test.ts — the by-hand upgrade route is the merge, or it is
+ * manual-update-route.test.ts — the by-hand upgrade route is the overwrite, or it is
  * not written down at all.
  *
  * ## The failure this exists for
  *
  * `docs/runtime/tasks/move-to-a-newer-release.md` said taking a release by hand was
  * "equivalent" to the workflow, and printed: download, `unzip -o`, `git diff`, and a
- * `git checkout -- .github/atomaton/config.yaml` for the rest. That is not the
+ * `git checkout -- .github/atomaton/config.yaml` for the rest. That was not the
  * workflow. `unzip -o` overwrites every path the archive holds, so an edit of the
- * adopter's to a file upstream also changed is replaced by upstream's copy with no
+ * adopter's to a file upstream also changed was replaced by upstream's copy with no
  * conflict to see, and the one file the recipe singled out for a `git checkout` was
- * `config.yaml` — the file whose both-sides collisions the update machinery reports,
- * since its plan has no per-path exception anywhere. So the page describing that
- * merge carried, one heading below, a recipe that exempted a file from it.
+ * `config.yaml` — the file whose both-sides collisions the update machinery reported,
+ * since its plan had no per-path exception anywhere. So the page describing that merge
+ * carried, one heading below, a recipe that exempted a file from it.
  *
- * The notice attributed the same commands to the workflow, in its own words
- * ("which is what the workflow automates"), and the two copies had already drifted
- * apart: the page's block had the `git checkout` line and the notice's did not, and
- * their comments disagreed about which root to run at.
+ * The notice attributed the same commands to the workflow, in its own words ("which is
+ * what the workflow automates"), and the two copies had already drifted apart: the
+ * page's block had the `git checkout` line and the notice's did not, and their comments
+ * disagreed about which root to run at.
+ *
+ * ## What changed underneath it
+ *
+ * The update merges nothing any more: it overwrites the delivery tree with the release's
+ * own files, and a path this tree had written is named in one follow-up issue and
+ * restored by a commit on the update's pull request. So the by-hand route could not go
+ * on being "the extract plus the merge the machinery runs" — there is no such merge to
+ * be the same as — and it is now the same shape as the machinery: extract, then find
+ * what the extract replaced. What this file pins moved with it.
  *
  * ## What is pinned, and why each one
  *
  * - **One source for the block.** The notice renders `handProcedureCommands`, and the
- *   page's appendix block must equal it line for line. Two copies of a procedure do
- *   not stay equal on their own — this pair did not.
- * - **The block merges.** The extract alone is the defect, so the merge has to come
- *   after it in the same block, and the release the tree came from has to be read
- *   from the commit: read from the worktree after the extract, it is the version
- *   being taken, and every merge would be "yours against itself".
- * - **It merges the release's file list, not the diff.** A diff cannot see two of
- *   the cases that matter: a path upstream added under a file of the adopter's (the
- *   extract leaves it untracked), and a path the adopter deleted that the release
- *   still ships (extracted, it comes back over a deletion the plan keeps). The
- *   machinery's plan walks the release's manifest, so the block does too.
- * - **The labels name the whole path.** A person resolves these markers, and
- *   `SKILL.md` is one per skill, so a file name alone does not say which file a
- *   marker is in. The block passed `basename(path)` until #881. The update no
- *   longer merges anything — it overwrites, and stops over a path this tree changed
- *   — so these markers are the by-hand route's own now, and what is pinned is that
- *   they still name the file a reader has to open.
- * - **The page still says it.** The prose is the part that stops the next editor
- *   from writing "equivalent" again, which is how this started.
+ *   page's appendix block must equal it line for line. Two copies of a procedure do not
+ *   stay equal on their own — this pair did not.
+ * - **The block overwrites, and has no merge in it.** `git merge-file` was the old
+ *   route's whole justification; a page that still prints it describes a procedure the
+ *   machinery does not run, and the next editor reads it as the thing to preserve.
+ * - **It compares against the release the commit records.** The extract replaces the
+ *   manifest, so a base read from the worktree afterwards is the release being taken,
+ *   and every path would differ from itself. Read from the commit, it is the release the
+ *   tree came from, which is the comparison a local difference actually means.
+ * - **It walks the release's file list, not the diff.** A diff against the extract
+ *   cannot see a path this tree deleted: the extract created it, so it is already
+ *   upstream's copy and nothing differs. The release's own manifest is the domain the
+ *   plan enumerates.
+ * - **What a path was comes from the base release, and only then what happened to it.**
+ *   `HEAD` alone cannot tell a path the reader deleted from one the release has just
+ *   added, and it says nothing at all about a file of the reader's standing where the
+ *   release adds one — the case the extract replaces with the reader's copy gone.
+ * - **The block stages nothing.** The archive is downloaded into the repository root and
+ *   removed there; `git add -A` between the two would commit the archive.
+ * - **The page still says what happens to what it replaces.** The prose is the part that
+ *   stops the next editor from describing the route as a second way to do the same
+ *   thing, and the part that tells a reader their copy is still in `HEAD`.
  *
- * What this cannot see: whether the block still works. Nothing here runs it — a
- * shell guard refuses `git init` to an agent, and the block would need a repository
- * and two release assets. It was replayed by hand against a throwaway repository
- * (the block lifted from the page, the two `gh release download` lines swapped for
- * fixture zips) before it was written: take, skip, merge, clean merge, keep, add,
- * a path the tree deleted, and a path upstream deleted all landed where the plan
- * says they should, markers and labels included.
+ * What this cannot see: whether the block still works. Nothing here runs it — a shell
+ * guard refuses `git init` to an agent, and the block needs a repository and two release
+ * assets. It HAS been run, once, outside this file: the extracted block against stubs for
+ * `git`, `gh` and `unzip`, over a tree with an edited path, a deleted path, a file of the
+ * reader's where the release adds one, and a path the release adds with nothing under it.
+ * Corrected, it printed `changed here` / `deleted here` / `yours where the release adds
+ * one` and nothing for the fourth. Before that fix it printed the release's new path as
+ * `deleted here` — a deletion the reader never made — and said nothing about the reader's
+ * own file, whose copy the extract had just replaced.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -103,29 +117,80 @@ describe("the by-hand upgrade route", () => {
   });
 
   /**
-   * The extract is the part that overwrites. What makes the route a merge is what
-   * comes after it, and against a base read from the commit: the worktree's
-   * `.github/atomaton-release.json` is upstream's copy by then, so a base read there
-   * would be the release being taken and every path would merge against itself.
+   * The route the machinery runs has no merge in it, so neither has this one. A block
+   * that still merges three ways is a second procedure, and the difference between the
+   * two is the whole of what this file is about.
    */
-  test("it extracts, then merges, against the release the commit records", () => {
+  test("the block takes the release by overwriting, and merges nothing", () => {
+    const block = handProcedureCommands("v0.2.0");
+    const joined = block.join("\n");
+    expect(joined, "the extract is what takes the release").toContain("unzip -o ");
+    expect(joined, "the update merges nothing, so neither does this").not.toContain("git merge-file");
+    expect(joined, "and there are no markers to resolve").not.toContain("-L ");
+    expect(appendix, "nor does the page describe resolving markers anywhere").not.toContain("<<<<<<<");
+  });
+
+  /**
+   * The extract replaces the manifest, so the release this tree came from has to be read
+   * out of the commit — before the extract, and not out of the worktree afterwards,
+   * where it is the release being taken and every path differs from itself.
+   */
+  test("it reads the release the tree came from, and compares against it", () => {
     const block = handProcedureCommands("v0.2.0");
     const lineAt = (needle: string) => block.findIndex((line) => line.trimStart().startsWith(needle));
 
     const base = lineAt("base=$(git show HEAD:.github/atomaton-release.json");
     const extract = lineAt("unzip -o ");
-    const merge = lineAt("git merge-file ");
+    const compare = lineAt('elif ! git show "HEAD:$p" | cmp');
     expect(base, "the base release is read from the commit").toBeGreaterThan(-1);
     expect(extract, "the block still downloads and extracts the archive").toBeGreaterThan(-1);
-    expect(merge, "an extract with no merge after it is the overwrite this test is about").toBeGreaterThan(extract);
     expect(base, "read before the extract replaces the file it names").toBeLessThan(extract);
+    expect(compare, "the extract alone reports nothing about what it replaced").toBeGreaterThan(extract);
+    expect(block.join("\n"), "the comparison needs both releases' assets").toContain('gh release download "$base"');
+  });
+
+  /**
+   * What the path WAS comes from the base release, and what this tree did with it comes
+   * from `HEAD` only after that. The order is the whole of it, and it was wrong once:
+   * with `HEAD` asked first, a path the release newly ADDS reads as one the reader
+   * deleted, and a file of the reader's standing where the release adds one is never
+   * printed at all — while the extract has already replaced it. The base release's copy
+   * is the only thing in the block that can tell the three apart.
+   */
+  test("the base release decides what a path was, before HEAD decides what happened to it", () => {
+    const block = handProcedureCommands("v0.2.0");
+    const at = (needle: string) => block.findIndex((line) => line.trimStart().startsWith(needle));
+    const baseFirst = at('if [ ! -f "$d/$p" ]');
+    const added = at('if git show "HEAD:$p" > /dev/null 2>&1; then echo "yours where the release adds one');
+    const deleted = at("elif ! git show");
+    expect(baseFirst, "the base release's own copy is the first question asked of a path").toBeGreaterThan(-1);
+    expect(added, "a file of the reader's where the release adds one is reported").toBeGreaterThan(baseFirst);
+    expect(deleted, "and only a path the base shipped can read as deleted").toBeGreaterThan(added);
+    // No branch prints anything for a path the base never shipped and HEAD does not have:
+    // that is the release adding a file, which is not a local difference.
+    expect(block.join("\n"), "a released-only path is not news").not.toContain("added here");
+  });
+
+  /**
+   * The archive is downloaded into the repository root, which the block requires, and
+   * removed at the end. Anything that stages the tree in between would put the archive
+   * itself in the reader's next commit — and nothing here reads the index: the two sides
+   * are `git show HEAD:` and the extracted base release.
+   */
+  test("the block stages nothing, so the archive is never committed", () => {
+    const joined = handProcedureCommands("v0.2.0").join("\n");
+    expect(joined, "the archive lives in the repository root while the block runs").toContain(
+      "unzip -o atomaton-delivery.zip",
+    );
+    expect(joined, "and nothing stages it").not.toMatch(/^git add /m);
+    expect(joined, "it is removed from the worktree at the end").toContain("rm -rf");
   });
 
   /**
    * `git diff --name-only` was the first shape of this loop, and it is the shape that
-   * resurrects a file the tree deleted: the extract creates it as an untracked path
-   * and no diff mentions untracked paths at all. The release's own manifest is the
-   * domain the plan enumerates, which is what makes the cases line up.
+   * misses a file the tree deleted: the extract creates it, so it already holds the
+   * release's copy and no diff mentions it. The release's own manifest is the domain the
+   * plan enumerates, which is what makes the cases line up.
    */
   test("it walks the release's file list, not the diff", () => {
     const block = handProcedureCommands("v0.2.0");
@@ -134,42 +199,30 @@ describe("the by-hand upgrade route", () => {
   });
 
   /**
-   * The labels name the whole path, not the file's name.
-   *
-   * `SKILL.md` is one per skill, so a marker labelled by basename does not say which
-   * file a person has to open — which is what #881 was. The labels are the by-hand
-   * route's own now (the update overwrites, and stops over a path this tree changed
-   * rather than writing markers), so this pins the block against itself: the whole
-   * path, in all three labels.
+   * Where the reader's copy of a replaced path still is. Without this line the list is a
+   * report of what was lost rather than the first half of a restore.
    */
-  test("the conflict markers name the whole path", () => {
-    const mergeLine = fence.split("\n").find((line) => line.trimStart().startsWith("git merge-file")) ?? "";
-    expect(mergeLine, "the block still merges by hand").not.toBe("");
-    expect(fence, "a label built from the basename names the wrong file").not.toContain("n=$(basename");
-    const labels = [...mergeLine.matchAll(/-L "([^"]*)"/g)].map((match) => match[1] ?? "");
-    expect(labels, "ours, base and theirs, each by the path the loop holds in $p").toEqual([
-      "$p (ours)",
-      "$p (base)",
-      "$p (theirs)",
-    ]);
+  test("it says where the replaced path's own copy still is", () => {
+    expect(handProcedureCommands("v0.2.0").join("\n")).toContain("git show HEAD:<path>");
+    expect(appendix).toContain("git checkout HEAD -- <path>");
   });
 
   /**
-   * The prose, which is what a person reads before the commands and what stops the
-   * next editor from describing the route as a second way to do the same thing. Both
-   * places say it: the page in its own words, the notice in its own.
+   * The prose, which is what a person reads before the commands and what stops the next
+   * editor from describing the route as a second way to do the same thing. Both places
+   * say it: the page in its own words, the notice in its own.
    */
-  test("both places say by hand is an overwrite, and not a merge", () => {
+  test("both places say the route is the overwrite the update runs", () => {
     const prose = appendix.replace(/```[\s\S]*?```/g, "");
-    expect(prose, "the extract overwrites what the release ships").toContain("overwrites");
-    expect(prose, "and that is not a merge").toContain("not a merge");
-    expect(prose, "the merge the route has to run instead").toContain("git merge-file");
+    expect(prose, "the extract overwrites what the release ships").toContain("overwriting");
+    expect(prose, "and it is the update's route now").toContain("what an update is now");
+    expect(prose, "what it replaced is a decision per path").toContain("decision");
 
-    expect(notice).toContain("is an overwrite, not a merge");
-    // The update stopped running a merge, so the notice must not lend the block its
-    // authority: the merge below is the person's own.
-    expect(notice).toContain("That merge is yours alone");
+    expect(notice).toContain("This is the update's own route");
+    // The update stopped merging, so the notice must not offer a merge as the way to
+    // reconcile what the overwrite replaced.
     expect(notice).not.toContain("the same `git merge-file` the update runs");
+    expect(notice).not.toContain("add the merge back");
   });
 
   /**

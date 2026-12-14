@@ -91,8 +91,39 @@ deploy:
 # two the machinery makes are a person's instruction already carried out: every
 # path the update changes is named in its body (the plan's whole output is that
 # list), and the release it applies was published by a person pressing the button
-# or asked for with `!upgrade`. A conflicted application stops at its pull
-# request, and there a person decides.
+# or asked for with `!upgrade`.
+#
+# Where an update STOPS is not a collision any more — nothing merges per path, the
+# delivery tree is overwritten with the release's own files. It stops on what the
+# overwrite replaced and on what the green it was given actually covers:
+#
+#   - A local difference (an edit, a deletion, or a file of this repository's
+#     standing where the release ships one) is written down rather than merged: the
+#     first-stage check opens one follow-up issue naming each path with the old
+#     content's source, the restoring commits go on the update branch, and the
+#     machinery does not merge that pull request on the way past: a run that finds a
+#     tree it did not produce stands down, and the verdict refuses while there is
+#     something to restore. The final form is the head those commits make, judged by
+#     the ordinary CI and the reviewer like any other pull request -- and merged by a
+#     person. That is not the exemption below shrinking: it is bounded by the pull
+#     request the machinery opened, and never by what that pull request's commits
+#     are. It is `human-authored` (the update pull request is authored by the token's
+#     owner, a person) and `governance-change` (it changes `.github/**`) that leave
+#     the merge to them.
+#   - An overwrite that drops a `checks` entry is not merged on the green of the
+#     head either. A pull request's checks are planned from the DEFAULT branch's
+#     `checks` (`plan-checks.ts`), so that green is the list the tree is leaving
+#     behind; when the release removes one, nothing on the head has run the list the
+#     tree would have. A person decides, from the same pull request.
+#   - The second stage -- the updates that prove the machinery code matches the
+#     release, then run that release's own verifier over the definitions the branch
+#     carries -- is part of the check this section is asked about. Red there and the
+#     exemption does not apply: nothing merges.
+#
+# So the machinery merges an update pull request only when the overwrite lost
+# nothing and the green covers what the tree will have. Both answers come from
+# `domain/machinery/final-verdict.ts`, and `docs/runtime/tasks/move-to-a-newer-release.md`
+# says what a person does instead.
 #
 # Both merge as the `machinery` actor, in `adapters/github/merge-execution.ts` --
 # the one module that makes a merge in this repository, and the one place this
