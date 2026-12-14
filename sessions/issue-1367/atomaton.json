@@ -458,7 +458,7 @@
     },
     {
       "role": "user",
-      "content": "Atomaton: All sub-tasks completed (last: #1373). Re-invoking the parent's agent for aggregation.",
+      "content": "Atomaton: All sub-tasks completed (last: #1373). Re-invoking the parent's agent for aggregation.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-14T07:38:52Z",
@@ -485,25 +485,84 @@
           }
         }
       ],
-      "reasoning_content": "#1374 and #1375 are now both unblocked (1374 depends on 1372+1373; 1375 on 1373). Launch both.",
-      "finish_reason": "tool_calls",
       "atoma_metadata": {
-        "github_comment_id": 7691275407,
-        "agent": "atomaton"
-      }
+        "agent": "atomaton",
+        "github_comment_id": 7694267584
+      },
+      "reasoning_content": "#1374 and #1375 are now both unblocked (1374 depends on 1372+1373; 1375 on 1373). Launch both.",
+      "finish_reason": "tool_calls"
     },
     {
       "role": "tool",
       "content": "{\"dispatched\":[\"#1374→engineer\",\"#1375→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_829c3c28d41743a59a99152d"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1374**\n\n受け入れ条件5つはすべて満たされています。#1386 が `atomaton/issue-1367` にマージされ、起票・冪等・本文・`pr-agent` の門番・安全弁の除去が、それぞれテストで固定されています。\n\n| 受け入れ条件 | 根拠 |\n| --- | --- |\n| 1. 差分のある更新PRで、第一段緑の後に1件起票され、再実行しても増えない | `validate-pull-request.ts` が `--update-exempt` のある合格経路で `fileUpdateFollowUp` を呼びます。本文先頭のマーカー（`atomaton:follow-up:<branch>@<tag>`）を open なIssueから探し、あれば起票しません |\n| 2. 差分が空なら起票されない | 差分が0件なら何も書かず、`gh` も呼びません |\n| 3. 本文に復元パス・旧内容の出所・ブランチへの直接コミット・完了条件 | `followUpBody` がパス表（親コミットのパスと旧リリース資産の両方）、`git switch` の手順、第一段が上書きコミットに固定されていること、完了条件を書きます |\n| 4. `pr-agent` のときだけ追随エージェントを開始する | `tryGetUpdateConflictPolicy` がモードで門番をし、`pr` と `issue` は `{agent:\"\", readable:true}` を返して誰も開始しません |\n| 5. 適用を拒否する安全弁を外し、適用＋起票に回す | `applyPlan` は `localDifferences` を報告するだけで拒否せず、`update-apply.test.ts` と `update-atomaton.test.ts` が固定しています |\n\n親ブランチの実ファイルを2つ取得して中身を確かめました。`lib/follow-up-issue.ts` は `--assignee` を付けず、閉じたIssueを数えず、検索に失敗したら起票しません。`lib/update-apply.ts` は上書きして報告するだけで、拒否の判断を持っていません。手元の head `5039cf7` では typecheck・lint・`bun test`（4325 pass, 0 fail）が通っています。\n\n確かめていないことが1つあります。CI の check run を自分では読んでいません。レビューも同じことを書いており、マージはレビューの ready 判定と、このrunが報告した green にもとづいています。\n\n既知の不正確さが1つ残っています。`reportOnce` の上のコメントは「復元コミットで件数が変わる」と書いていますが、`plan.localDifferences` は更新を適用する木で計算するので、追随コミットでは変わりません。重複抑止そのものは正しく、テストもそこを固定しています。マージ済みのコードなのでこのrunでは触っていません。親 #1367 の配信時に直すか、別Issueにしてください。\n\nLinked pull requests:\n- #1386 Hand the paths an overwrite replaced back as one follow-up issue, and let pr-agent take it (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T09:13:37Z",
+        "event_type": "issue_comment",
+        "id": 7693426112,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1375**\n\n#1375 の受け入れ条件5項目は、`atomaton/issue-1367` に入った PR #1387 の内容で満たされています。マージ済みの差分を読んで確認しました。\n\n1. **一致が証明された更新PRで第二段が走る** — `definitions` ジョブは `needs.machinery.outputs.exempt != ''` を条件に起動し、第一段が証明した上書きコミットから取り出した入口を、ヘッドのツリー（`--root pr-head`）に対して実行します。\n2. **シークレットなし・`contents: read` のみ** — `permissions: { contents: \"read\" }`、`secrets` なし、ジョブのどのステップの `env` にも資格情報なし。生成ワークフローに対する契約テスト（`tests/contract/second-stage-definitions.test.ts`）が、権限の等値・`secrets` の不在・`env` の名前と値を固定しています。\n3. **入口はマニフェストのフィールドから引き、コードに固定パスがない** — `ReleaseManifest.verify` をリリース資産のマニフェストから読み、ジョブ出力として渡し、`--entry` は `${{ needs.machinery.outputs.entry }}`。このジョブが名指しする配置済みスクリプトはランナー1本だけであることを契約テストが固定しています。\n4. **フィールド欠落・資産に無いパスは緑にしない** — どちらも拒否で、入口ステップが失敗し、判定側は「did not complete」として赤にします。`release-verify-entry.ts` の8テストが拒否の各経路（フィールド無し、資産に無い、ランタイムルート外、リリース読めず、ツリーがリリースを名指せない）を固定。\n5. **古い機械がフィールドを無視できる** — `readLocalManifest()` は変更せず、`src/entrypoints/machinery/lib/release-files.test.ts` が「未知フィールドを持つマニフェストを version と files として読む」ことを固定しています。\n\nレビュー2巡の指摘も閉じています。`definitions` ジョブに default branch の checkout が無くランナーが見つからなかった点は修正し、ワークフロー全体に対する契約テストで再発を止めました。実行バイトがヘッドのコピーだった点は、上書きコミットから `git archive` で取り出したツリーを cwd にして実行し `--root` だけをヘッドに向ける形にし、上書きコミットの検証器が問題を出す一方でヘッドが「全部OK」に書き換えたリポジトリを組むテストで固定しました。予算は30分です。\n\n確かめていないことが2つあります。実リリースのダウンロードは PR のチェックに資格情報が無いため実行できておらず、`releaseFiles()` を差し替えた境界のテストのみです。また `definitions` ジョブが使う `atoma` バイナリは default branch の固定版で、リリースのものではありません（コア側のエージェント定義検査は古い CLI、config の規則はリリース由来）。リリースがコア規則を厳しくした場合に安全側になる保証は無く、該当リリースの有無は測れていません。\n\n残したコストは、第一段が1回の検証で2回走ること（`machinery` ジョブと #1373 のステップがある `validate` ジョブ。ジョブをまたぐファイル受け渡しには artifact が要るため）。畳むには #1373 のステップ移動が要るので、フォローアップに回しています。最終判定は範囲外の #1376 です。\n\nLinked pull requests:\n- #1387 Judge an update pull request's definitions with the release's own verifier (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T09:42:19Z",
+        "event_type": "issue_comment",
+        "id": 7694207413,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1375). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T09:42:22Z",
+        "event_type": "issue_comment",
+        "id": 7694209127,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_697fdfa9762441b5ac4ef3e0",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\": \"engineer\", \"issue\": 1376}]}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1376→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_697fdfa9762441b5ac4ef3e0"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 10,
+      "event_count": 13,
       "session_number": "1367",
-      "snapshot_hash": "a9a21649098fb669ebb81684a416f899320f00510ee971ee852a490705f625ee",
+      "snapshot_hash": "8a2199d5dff0d94b2ecef4e1299b681b100d032a5ec262e775b9e4bd765e8e14",
       "type": "issue",
       "version": 1
     }
@@ -593,6 +652,21 @@
         }
       },
       "started": "2026-12-14T07:40:42Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-14T09:44:27Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 54,
+      "seconds": 11,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        }
+      },
+      "started": "2026-12-14T09:44:16Z"
     }
   ]
 }
