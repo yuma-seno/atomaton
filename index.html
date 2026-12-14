@@ -137,7 +137,7 @@
       <h1>Issue trees</h1>
     </div>
     <div class="bar-meta">
-      Updated 07:42 UTC · run <b>#1985</b><br>
+      Updated 08:19 UTC · run <b>#1985</b><br>
       6 trees · 480 issues · 427 pull requests
     </div>
   </div>
@@ -146,37 +146,27 @@
 <main class="wrap">
   <div class="summary">
     <span class="count all">All <span class="n">480</span></span>
-    <span class="count"><span class="pip" style="background:var(--need)"></span>Needs you <span class="n">1</span></span>
-    <span class="count"><span class="pip" style="background:var(--run)"></span>Running <span class="n">2</span></span>
+    <span class="count"><span class="pip" style="background:var(--need)"></span>Needs you <span class="n">2</span></span>
+    <span class="count"><span class="pip" style="background:var(--run)"></span>Running <span class="n">1</span></span>
     <span class="count"><span class="pip" style="background:var(--open)"></span>Open <span class="n">3</span></span>
     <span class="count"><span class="pip" style="background:#A2AAB6"></span>Done <span class="n">330</span></span>
   </div>
   <p class="lede">One line is one issue and the pull request that delivers it; the bar counts that issue's own sub-issues. Fold a row by clicking it.</p>
 
   <section class="tree">
-      <div class="row root">
-        <span class="caret"></span>
-        <span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>
-        <span class="issue"><span class="num">#1340</span><span class="ttl">PRスレッドのモデルを理解する</span></span>
-        <span class="prog"></span>
-        <span class="prs"><span class="none">—</span></span>
-        <span class="age">15h</span>
-      </div>
-  </section>
-  <section class="tree">
       <details class="node" open>
         <summary class="row root">
           <span class="caret"></span>
-          <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+          <span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>
           <span class="issue"><span class="num">#1367</span><span class="ttl">更新方式を上書き＋追随に変え、旧い機械でも止まらずに取り込めるようにする</span></span>
-          <span class="prog"><span class="meter"><i style="flex:2;background:var(--run-bar)"></i><i style="flex:1;background:var(--open-bar)"></i><i style="flex:5;background:var(--done-bar)"></i></span><span class="t">5/8</span></span>
+          <span class="prog"><span class="meter"><i style="flex:1;background:var(--need-bar)"></i><i style="flex:1;background:var(--run-bar)"></i><i style="flex:1;background:var(--open-bar)"></i><i style="flex:5;background:var(--done-bar)"></i></span><span class="t">5/8</span></span>
           <span class="prs"><span class="none">—</span></span>
-          <span class="age">1m</span>
+          <span class="age">38m</span>
         </summary>
         <div class="children">
           <div class="row">
             <span class="caret"></span>
-            <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+            <span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>
             <span class="issue"><span class="num">#1375</span><span class="ttl">第二段検証：配布物マニフェストから入口を引く検証を、シークレットなし・最小権限で走らせる</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="none">—</span></span>
@@ -188,7 +178,7 @@
             <span class="issue"><span class="num">#1374</span><span class="ttl">第一段緑の後に追随Issueを冪等に自動起票し、追随エージェント指定に読み替える</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="none">—</span></span>
-            <span class="age">1m</span>
+            <span class="age">38m</span>
           </div>
           <div class="row">
             <span class="caret"></span>
@@ -196,7 +186,7 @@
             <span class="issue"><span class="num">#1376</span><span class="ttl">更新PRの最終判定を通常CI＋reviewerに揃え、checks 消失時と governed path の扱いを明記する</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="none">—</span></span>
-            <span class="age">3h</span>
+            <span class="age">4h</span>
           </div>
           <div class="row done">
             <span class="caret"></span>
@@ -204,7 +194,7 @@
             <span class="issue"><span class="num">#1373</span><span class="ttl">第一段検証：上書きコミットの機械コード完全一致を base の機械で判定し、定義バリデーションを免除する</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1384</span>merged</span></span></span>
-            <span class="age">2m</span>
+            <span class="age">40m</span>
           </div>
           <div class="row done">
             <span class="caret"></span>
@@ -244,11 +234,21 @@
   <section class="tree">
       <div class="row root">
         <span class="caret"></span>
+        <span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>
+        <span class="issue"><span class="num">#1340</span><span class="ttl">PRスレッドのモデルを理解する</span></span>
+        <span class="prog"></span>
+        <span class="prs"><span class="none">—</span></span>
+        <span class="age">16h</span>
+      </div>
+  </section>
+  <section class="tree">
+      <div class="row root">
+        <span class="caret"></span>
         <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
         <span class="issue"><span class="num">#1383</span><span class="ttl">stackedBaseFor: サブイシューのbaseブランチが親ブランチの配送済み内容を欠いたまま作り直される</span></span>
         <span class="prog"></span>
         <span class="prs"><span class="prs"><span class="pr"><span class="mark">◷</span><span class="n">#1385</span>review</span></span></span>
-        <span class="age">36m</span>
+        <span class="age">1h</span>
       </div>
   </section>
   <section class="tree">
@@ -293,7 +293,7 @@
       <span><i style="background:var(--open)"></i>open</span>
       <span><i style="background:#A2AAB6"></i>done</span>
     </div>
-    <span>Generated by Atomaton at the start and end of every run · issues and pull requests as of 07:42 UTC</span>
+    <span>Generated by Atomaton at the start and end of every run · issues and pull requests as of 08:19 UTC</span>
   </footer>
 </main>
 </body>
