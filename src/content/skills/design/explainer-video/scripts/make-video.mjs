@@ -13,7 +13,7 @@
  *   bun .../scripts/make-video.mjs out/page.html --reuse         # re-mux the frames already rendered
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { findEdgeTts, findMediaTool, launchBrowser, loadPackage, resolvePackage } from "./deps.mjs";
@@ -81,10 +81,14 @@ if (flag("--reuse") && alreadyRendered()) {
   console.log(`frames: reusing ${frameCount} in ${framesDir}`);
 } else {
   mkdirSync(framesDir, { recursive: true });
+  // A shorter video than the last build would otherwise keep the old tail, and
+  // ffmpeg reads every numbered frame it finds.
+  for (const name of readdirSync(framesDir)) if (name.endsWith(".jpg")) rmSync(join(framesDir, name));
   const started = Date.now();
   const workers = [];
   for (let i = 0; i < Math.min(PARALLEL, frameCount); i++) {
     const worker = await context.newPage();
+    worker.on("pageerror", error => pageErrors.push(String(error.message ?? error)));
     await worker.goto(`${pathToFileURL(page).href}?capture=1`, { waitUntil: "load" });
     workers.push(worker);
   }
@@ -130,6 +134,7 @@ if (withAudio) {
       console.log(`  line ${i + 1}: length unmeasured (no ffprobe)`);
       continue;
     }
+    if (!Number.isFinite(length)) die(`ffprobe gave no duration for line ${i + 1} (${line.path}): "${probe.stdout.trim()}". The file is probably not valid audio.`);
     const ends = line.start + length;
     const limit = next ? next.start : meta.duration;
     const mark = ends > limit ? "✗" : "✓";

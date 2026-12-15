@@ -402,6 +402,9 @@ function ffmpegBinary(): string {
   return binary;
 }
 
+/** Overridable only so a test can reach the timeout path without waiting for it. */
+const FFMPEG_TIMEOUT_MS = Number(process.env.ATOMATON_FFMPEG_TIMEOUT_MS) || 30_000;
+
 /**
  * The argv that runs ffmpeg: the one seam a test replaces it through.
  *
@@ -429,8 +432,18 @@ function ffmpeg(what: string, args: string[]): void {
   const result = spawnSync(command!, [...prefix, "-nostdin", "-y", ...args], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
+    // A stuck ffmpeg would otherwise hold the call until the server's own request
+    // timeout, and the "video without a thumbnail" fallback would never get to run.
+    timeout: FFMPEG_TIMEOUT_MS,
   });
-  if (result.error) throw new Error(`ffmpeg could not be started to ${what}: ${result.error.message}`);
+  if (result.error) {
+    const timedOut = (result.error as NodeJS.ErrnoException).code === "ETIMEDOUT";
+    throw new Error(
+      timedOut
+        ? `ffmpeg did not finish within ${FFMPEG_TIMEOUT_MS / 1000}s to ${what}`
+        : `ffmpeg could not be started to ${what}: ${result.error.message}`,
+    );
+  }
   if (result.status !== 0) {
     const said = (result.stderr ?? "")
       .trim()
