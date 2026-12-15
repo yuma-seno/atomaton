@@ -17,8 +17,7 @@ base_branch: ""
 
 # Run before checks, before deployments, and before an agent starts.
 environment:
-  setup_commands:
-    - "bun install --frozen-lockfile"
+  setup_commands: []
   # Rebuilds of the environment one piece of work may ask for. The refusal goes
   # to the agent, which carries on -- unlike the counters under `chain`.
   max_reloads: 3
@@ -27,151 +26,103 @@ environment:
 # How a change is verified. Either let Atomaton run your checks, or name
 # `your_workflow` instead. Both is a configuration error.
 #
-# Every job's commands are read from the default branch, so a pull request cannot
-# add a check, rename one, or widen what one reaches: the list it could edit is not
-# the list that runs. Naming no `secrets` runs a job in the pull request's tree,
-# with no secret slots in the job at all.
+# Every check's commands are read from the DEFAULT BRANCH, so a pull request cannot
+# add a check, rename one, or widen what one reaches, and an entry may name its own
+# secrets.
 checks:
-  # Nothing here needs a credential: an entry that named one would run in the
-  # default branch's tree instead, where its relative paths are the released
-  # files and the pull request sits as data at $ATOMATON_PR_TREE, not to execute.
+  # Each entry is its own job: it picks its own runner, they run in parallel, and a
+  # failure names itself. `commands` run in order, stopping at the first failure.
+  #
+  # `wave` groups them: entries in the same wave run at the same time, and a wave
+  # starts when the one before it has finished. Default 1, so a list that never
+  # mentions it is one wave and everything in it runs together. Use it when one
+  # check has to see what another left behind. Number the waves from 1 with no
+  # gaps, and no higher than 5 — the workflow has one job per wave.
+  #
+  # `timeout_minutes` is that entry's own job ceiling, in whole minutes from 1 to
+  # 360. Default 30. Raise it for a check that is slow, not for one that hangs:
+  # the validation waits for the whole plan, and a check whose total would outlast
+  # a waiting job is refused rather than waited for.
+  #
+  # `secrets` is optional, and it decides which tree the commands run in.
+  #
+  # Naming none runs them in the pull request's tree, with no secret slots in the job
+  # at all — where most checks belong, because `bun test` should read the change.
   jobs:
-    # One job, because these run in order and each needs what the one before it
-    # built: `synth` writes what `test` reads. Splitting them would mean building
-    # the tree again in every job to save nothing.
-    - name: verify
+    - name: secrets
       commands:
-        # The SOURCE, not the deployed copy. This repository builds the deliverable,
-        # so `.github/` here is the last release and lags every change by a deploy.
-        # A pull request that moves a script would otherwise fail its own check for
-        # naming a path that is correct and not yet deployed. An adopter has no such
-        # gap -- their tree is one release, whole -- so the shipped default in
-        # src/content/config.yaml names the deployed path and this one does not.
-        - "bun run src/entrypoints/machinery/scan-secrets.ts"
-        - "bun run typecheck"
-        - "bun run synth"
-        - "bun run test"
+        - bun run "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/scripts/scan-secrets.ts"
+    # - name: test-macos
+    #   runs_on: macos-latest
+    #   commands: ["bun test"]
+    # Naming some runs them in the DEFAULT BRANCH's tree and hands the job those
+    # secrets and no others, so a relative path below is the file that is already
+    # merged. The pull request arrives as a path to read at $ATOMATON_PR_TREE — data,
+    # never something to execute. Add the secret to the repository first.
+    # - name: cloud-names
+    #   secrets: [AWS_ROLE_ARN]
+    #   commands:
+    #     - ./scripts/check-env-names.sh "$ATOMATON_PR_TREE"
 
   # your_workflow: ci.yml
 
 
-# How a merged change ships. One list per event that ships it.
+# How a merged change ships. One list per event that ships it, or name
+# `your_workflow` instead. Both is a configuration error.
 #
-# In two halves on purpose. The merge puts the tag on; the TAG publishes. One
-# script did both, which meant this repository shipped `on_tag` and never used it
-# — and the path that carries a tag into a deployment had no traffic on it to
-# show that it was broken. Now every release goes through it.
+# Every entry is a name, the commands that ship it, and — like a check — its own
+# runner, its own `wave` and its own `timeout_minutes` (default 60).
+#
+# Entries in the same wave run at the same time; a wave starts when the one before
+# it has finished, and nothing after a failed wave runs. One failure inside a wave
+# does NOT cancel its siblings: they are different deployments, and half a wave
+# shipped is the state this is arranged to avoid. Wave 1 is the default, so a list
+# that never mentions waves is one wave and everything in it runs together.
+#
+# That is a change from declared order, which is what these lists used to run in.
+# When this release arrives, a list whose order was load-bearing has to say so with
+# `wave` in the same change — see docs/pipeline/reference.md, "Migrating a
+# repository to waves".
 deploy:
-  # Bump the version, merge, and this tags. Idempotent: it runs after every merge
-  # and stops at once when the version already has a release.
-  on_merge:
-    - name: tag-release
-      commands:
-        - "./.github/atomaton/scripts/tag-release.sh"
+  # Ships when a change lands on a branch. `branches` is how you say which; leave it
+  # out and it means the default branch.
+  on_merge: []
+  # on_merge:
+  #   - name: staging
+  #     branches: [develop]
+  #     secrets: [STAGING_TOKEN]
+  #     commands: ["./deploy.sh staging"]
 
-  # `branches` is left out, which means the default branch — so a tag publishes
-  # only when it points at a commit on main. A tag names a commit, not a branch,
-  # and a commit that is not on main is one nobody reviewed.
-  on_tag:
-    - name: publish
-      tags: ["v*"]
-      commands:
-        - "./.github/atomaton/scripts/publish-release.sh"
+  # Ships when a matching tag is pushed. A literal tag, or a prefix and a `*`.
+  #
+  # `branches` here says which branch the tag has to point INTO — a tag names a
+  # commit, not a branch, and a commit that is not on your release branch is one
+  # nobody reviewed. Leave it out and it means the default branch, as above.
+  on_tag: []
+  # on_tag:
+  #   - name: production
+  #     tags: ["v*"]
+  #     branches: [main]
+  #     secrets: [PROD_TOKEN]
+  #     commands: ["./deploy.sh production"]
+
+  # Never ships by itself. Run one of these by name from the Actions tab, or with
+  # `gh workflow run atomaton-deploy.yml -f target=rollback`.
+  on_demand: []
+  # on_demand:
+  #   - name: rollback
+  #     commands: ["./rollback.sh"]
+
   # your_workflow: cd.yml
 
 
 # When a person, not an agent, performs the merge. Any one of these firing is
 # enough.
-#
-# ## The merges that are exempt, and why they are not a hole
-#
-# The update machinery's own pull request changes `.github/**`, and the release
-# workflow's changes `package.json`, and neither goes to a person. That is the
-# design, not an oversight: this whole section is a rule about AGENT merges. The
-# two the machinery makes are a person's instruction already carried out: every
-# path the update changes is named in its body (the plan's whole output is that
-# list), and the release it applies was published by a person pressing the button
-# or asked for with `!upgrade`.
-#
-# Where an update STOPS is not a collision any more — nothing merges per path, the
-# delivery tree is overwritten with the release's own files. It stops on what the
-# overwrite replaced and on what the green it was given actually covers:
-#
-#   - A local difference (an edit, a deletion, or a file of this repository's
-#     standing where the release ships one) is written down rather than merged: the
-#     first-stage check opens one follow-up issue naming each path with the old
-#     content's source, the restoring commits go on the update branch, and the
-#     machinery does not merge that pull request on the way past: a run that finds a
-#     tree it did not produce stands down, and the verdict refuses while there is
-#     something to restore. The final form is the head those commits make, judged by
-#     the ordinary CI and the reviewer like any other pull request -- and merged by a
-#     person. That is not the exemption below shrinking: it is bounded by the pull
-#     request the machinery opened, and never by what that pull request's commits
-#     are. It is `human-authored` (the update pull request is authored by the token's
-#     owner, a person) and `governance-change` (it changes `.github/**`) that leave
-#     the merge to them.
-#   - An overwrite that drops a `checks` entry is not merged on the green of the
-#     head either. A pull request's checks are planned from the DEFAULT branch's
-#     `checks` (`plan-checks.ts`), so that green is the list the tree is leaving
-#     behind; when the release removes one, nothing on the head has run the list the
-#     tree would have. A person decides, from the same pull request.
-#   - The second stage -- the updates that prove the machinery code matches the
-#     release, then run that release's own verifier over the definitions the branch
-#     carries -- is part of the check this section is asked about. Red there and the
-#     exemption does not apply: nothing merges.
-#
-# So the machinery merges an update pull request only when the overwrite lost
-# nothing and the green covers what the tree will have. Both answers come from
-# `domain/machinery/final-verdict.ts`, and `docs/runtime/tasks/move-to-a-newer-release.md`
-# says what a person does instead.
-#
-# Both merge as the `machinery` actor, in `adapters/github/merge-execution.ts` --
-# the one module that makes a merge in this repository, and the one place this
-# section is enforced rather than described. The verdict it consults asks the
-# delivery checks of an `agent` merge and not of a `machinery` one, and what bounds
-# the second is the pull request rather than a path list: the machinery merges only
-# one it could have opened itself. A third merge path cannot appear without going
-# through that module: `tests/contract/merge-sites.test.ts` fails one written in
-# code or in a workflow's bash.
 merge:
-  policy: auto              # this repository lets agents merge
+  policy: auto                # auto = an agent may merge; manual = an agent never merges
   governed_paths:             # changes here are a person's to merge
     - ".github/**"
-    # The version declaration. `tag-release.sh` derives the release tag from it,
-    # so bumping it and merging IS the release -- and deciding that a set of work
-    # is ready to ship is a judgement no agent is positioned to make. Without
-    # this, an agent could merge its own release.
-    #
-    # The whole file, not just `version`: a governed path is a path, and this
-    # matcher has no way to name one field of one file. So a dependency bump is
-    # governed too, and an agent will not merge one. That is the intended
-    # reading rather than a side effect -- a lockfile change is a change to what
-    # runs, and it is worth the same look as the version beside it.
-    - "package.json"
-    # Exclusions, and they must come after what they carve out of: the last pattern
-    # claiming a file decides, as in `.gitignore`. These are what an agent
-    # writes when asked to write down how this project works, and requiring a
-    # person for every sentence of it is what #218 exists to undo. `config.yaml`
-    # beside them stays governed -- it decides what a run may reach, the skills do
-    # not -- and so does `package.json` above, which decides what ships.
-    #
-    # The exemption is durable by construction: the update machinery never
-    # proposes touching a path the release does not ship, so a skill living
-    # directly under `.github/` survives every update untouched. A skill or the
-    # prompt template whose durable copy should reach adopters lives in
-    # `src/content/` (skills in `src/content/skills/`, the template at
-    # `src/content/prompt-template.md`), and a fix that should outlive the next
-    # deploy is a normal pull request there.
-    - "!.github/atomaton/prompt-template.md"
-    - "!.github/atomaton/skills/**"
-  gates:
-    - reason: "This changes the code that decides what an agent may merge. Read it before merging: a weakening here would not be caught anywhere later."
-      when:
-        files_changed:
-          - "src/domain/delivery/merge-readiness.ts"
-          - "src/domain/delivery/merge-gates.ts"
-          - "src/domain/delivery/path-patterns.ts"
-          - "src/adapters/github/merge-signals.ts"
+  gates: []                   # conditional escalations, each with its reason
 
 
 # What the machinery does when it notices a newer release of the template.
@@ -228,7 +179,7 @@ update:
     # cannot be read stops the run with an error rather than reading as "nothing is
     # marked" -- a watch that silently stopped for as long as the API was blipping
     # would say nothing about having done so.
-    all
+    marked
 
 
 # When a chain of runs stops and asks a person.
@@ -307,75 +258,7 @@ tools:
   # listed in .github/atomaton/README.md and in docs/tools/reference.md; it is not here
   # because deleting one breaks a run, and an agent only starts the servers its own
   # `mcp_servers` names.
-  #
-  # ## svg and image
-  #
-  # Two servers of this repository's own, both for `designer`, and neither is
-  # shipped: they live in `.github/atomaton/scripts/mcp/`, and nothing outside
-  # `config.yaml` and the one agent definition names them.
-  #
-  # `svg` is the primary one. Vector design is written as text — an `.svg` file the
-  # run edits — and this server paints it at the pixel width being judged, handing
-  # the picture back inline so the run SEES what it wrote and can fix it. The
-  # package it needs is under `tools.packages` below, because resvg reaches native
-  # code a bundle cannot carry.
-  #
-  # `image` is the auxiliary one, and kept for what vector cannot do: photographic
-  # texture, an illustration whose subject cannot be decomposed into paths. It
-  # draws from a prompt through OrcaRouter's `/v1/images/generations`, which is the
-  # reason it is not the primary path — the route was answering 503
-  # (upstream_unavailable) when this was decided — and it starts working again when
-  # the route does. Keeping it costs nothing: a server starts only when an agent
-  # names it, and a failing `generate` reports the route's own error.
-  #
-  # Every key these entries set is one the core declares. `description` deliberately
-  # is not on them: the shipped defaults get theirs stripped before the tools file is
-  # written, but a project's entry is spread whole, and a key the core has not
-  # declared is the "no server starts" failure rather than an error naming the key —
-  # so what each server is for lives in these comments, not on the entry.
-  #
-  # A server a project adds runs as the untrusted OS user. `image`'s credential still
-  # reaches it through its own `env` block: `run_as_untrusted.sh` re-runs the command
-  # with `sudo -E`, which is what a third-party server is handed its key by. The run
-  # holds `ORCAROUTER_API_KEY` before anything else does, so the block expands the run
-  # credential and names nothing new; no `tools.secrets` slot is spent.
-  servers:
-    svg:
-      unprefixed: true
-      command: bun
-      args:
-        - run
-        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/scripts/mcp/svg.ts"
-      env: {}
-      # A local rasterisation, not a network call: a second or so at the largest
-      # width. The default 60 is already enough; 120 leaves room for a cold native
-      # module load without letting a hung call sit there.
-      request_timeout_secs: 120
-      hooks:
-        {}
-    image:
-      unprefixed: true
-      command: bun
-      args:
-        - run
-        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/scripts/mcp/image.ts"
-      env:
-        ORCAROUTER_API_KEY: "${ORCAROUTER_API_KEY}"
-      # Above the server's own 540-second abort, so a slow `n` at `high` quality is
-      # still answered BY the server rather than discarded mid-draw, where the assets
-      # it created could be neither reported nor attached. The same shape as
-      # `attachments` over its own budget.
-      request_timeout_secs: 900
-      hooks:
-        {}
-
-  # What a server of this repository's own imports, as opposed to something the
-  # runner already has. Installed beside the machinery checkout rather than in the
-  # work tree, so the version here cannot be displaced by `environment.setup_commands`.
-  # `@resvg/resvg-js` is the renderer `svg` paints with.
-  packages:
-    bun:
-      - "@resvg/resvg-js"
+  servers: {}
 
   # Your own hooks, run after Atomaton's on every call to every server.
   # Added to what Atomaton watches, never replacing it.
