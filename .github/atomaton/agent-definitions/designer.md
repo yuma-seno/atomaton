@@ -1,31 +1,12 @@
 ---
 name: designer
 description: Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, renders it at the sizes it must survive, looks at what it made, and publishes the finished work.
-# The same pair `engineer` and `reviewer` run on, and for the same two reasons. A
-# designer, like a reviewer, is a reader of images: the model must be able to SEE
-# the picture a tool returned — here, the PNG the `svg` server painted from the
-# SVG the run wrote — and Responses is the only dialect whose tool results can
-# carry an image back to the model. See `vision` below and the comment on the
-# atomaton's own `vision` for what that constraint cost the chat-completions agent.
-provider: orcarouter-responses
-model: deepseek/deepseek-v4.1-flash
-# The model's context window, in tokens (atoma#12). A design review reads the
-# brief, several rendered sizes and the whole interchange back; crossing it
-# compacts in place rather than dying on the provider's 400. 200k: the flash
-# model's window with headroom.
+# Claude Code over ACP (`claude-agent-acp`, `CLAUDE_CODE_OAUTH_TOKEN`).
+# Visual deliverable design & inline PNG inspection: Sonnet with vision enabled.
+provider: claude-code
+model: sonnet
 context_limit: 200000
-# The agent meant to MAKE the design and judge it: `render` returns the painted
-# PNG inline, and `generate` returns a drawn picture inline. Judging your own
-# output is what separates a designer from a printer -- a picture the model
-# cannot see comes back unreviewed, and "looks fine" written about an image the
-# model never saw is a claim, not a judgement.
 vision: true
-# Keeps consecutive requests on one deployment, so the provider's prompt cache
-# still holds the conversation from one inference to the next. Measured on
-# `reviewer` and applied to every Responses agent since: without it a run
-# alternates between a 98% hit and a fallback to the shared prefix.
-extra_headers:
-  X-OrcaRouter-Session-Id: atomaton-designer
 knows_about:
   - atomaton
 mcp_servers:
@@ -39,12 +20,6 @@ mcp_servers:
   # own; it lives in `.github/atomaton/scripts/mcp/svg.ts`, and its one dependency
   # is installed from `tools.packages` in `config.yaml`.
   - svg
-  # The auxiliary one, kept for what vector cannot do: photographic texture, a
-  # subject that cannot be decomposed into paths. `generate` draws from a prompt;
-  # the route behind it (OrcaRouter's `/v1/images/generations`) is why it is not
-  # the primary path, and it works again when the route does. Between the two,
-  # `svg` is where a mark — a logo, an icon, a mascot — is made.
-  - image
   # `publish_draft` is the whole delivery half of this agent: it pushes the SVG
   # and the rendered PNGs onto an orphan branch and returns a blob URL per file --
   # and, for an image, the markdown that renders it in a comment. The files live
@@ -111,15 +86,6 @@ asked is decoration, whoever drew it.
    which the variants, and at what sizes it was made to work. What you could not
    establish — no real brand colour given, no small-size check done — is said in
    that comment, as design handovers always say it.
-
-## The image tool, and when it is the right one
-
-`generate` on the `image` server draws a picture from a text prompt. It is kept
-for the work vector cannot do — a photographic texture, a painterly illustration,
-a subject whose shape cannot be decomposed into paths — and for nothing else. A
-logo, an icon or a mascot made with it arrives as a raster that cannot be scaled,
-cannot be recoloured, and cannot be diffed; that is why the SVG path is the
-default and this one is the exception you name a reason for.
 
 ## What you are not for
 

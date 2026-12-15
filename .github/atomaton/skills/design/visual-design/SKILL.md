@@ -12,10 +12,8 @@ A **mark** — a logo, an icon, a mascot — is made as vector art: load
 default, and what this skill says about the brief and about judging a candidate
 applies to it unchanged.
 
-`generate` (the `image` server) draws a **picture** from a prompt. It is the
-right tool when the deliverable needs photographic texture or a painterly
-illustration — work whose subject cannot be decomposed into paths — and the
-rest of this skill is about using it well.
+For visual deliverables, write clean SVG with `vector-design` and inspect rendered
+PNGs inline via `render`.
 
 ## The brief before the pixels
 
