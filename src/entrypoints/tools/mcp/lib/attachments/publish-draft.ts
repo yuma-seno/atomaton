@@ -7,9 +7,12 @@
  * built out of objects (nothing is checked out), the guards holding it away from the
  * default branch and the run's own work branch, and the two URL shapes it reports.
  */
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
+import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
+import { deflateSync } from "node:zlib";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { getDocsBranch } from "../../../../../adapters/runner/config.ts";
 import { gitRun, gitRunWith, mustSucceed } from "../../../../../adapters/github/gh.ts";
@@ -136,7 +139,7 @@ export function rawUrlFor(repo: string, branch: string, target: string): string 
  * The image half of GitHub's own attachment list. Video is deliberately absent: a bare
  * raw URL is an image reference, and GitHub promotes a URL into a player only for its
  * own attachment host — so a video published this way would be a link, which
- * `blobUrlFor` already gives.
+ * `blobUrlFor` already gives. `markdownForVideo` is what a video gets instead.
  */
 export const INLINE_IMAGE_EXTENSIONS: readonly string[] = [
   "png",
@@ -158,13 +161,30 @@ export function extensionOf(target: string): string {
 }
 
 /**
+ * The extensions a video carries, and the only two this tool does anything for.
+ *
+ * Both are played by GitHub's own file view, which is what `markdownForVideo` links to.
+ */
+export const VIDEO_EXTENSIONS: readonly string[] = ["mp4", "webm"];
+
+/**
+ * The alt or link label for a target: its file name without the extension, escaped.
+ *
+ * Shared by the two markdown builders rather than written twice, because it is the half
+ * of each that decides whether the markdown parses at all: an alt containing `](` would
+ * otherwise close the image early and turn it into a link to wherever it pointed.
+ */
+function labelFor(target: string): string {
+  const name = target.slice(target.lastIndexOf("/") + 1);
+  const dot = name.lastIndexOf(".");
+  return escapeLabel(dot <= 0 ? name : name.slice(0, dot));
+}
+
+/**
  * The two fields an image adds to `publish_draft`'s answer, or nothing for any other file.
  *
- * The alt text is the file's own name without its extension, escaped by `escapeLabel`
- * — an alt containing `](` would otherwise close the image early and turn it into a
- * link to wherever it pointed. The caller gets the markdown to paste rather than the
- * pieces, because the rule that a video needs its own paragraph has no analogue here:
- * this is always a whole image.
+ * The caller gets the markdown to paste rather than the pieces, because this is always a
+ * whole image and there is nothing for it to be combined with.
  */
 export function inlineImageFor(
   repo: string,
@@ -172,10 +192,32 @@ export function inlineImageFor(
   target: string,
 ): { raw_url: string; markdown: string } | null {
   if (!INLINE_IMAGE_EXTENSIONS.includes(extensionOf(target))) return null;
-  const name = target.slice(target.lastIndexOf("/") + 1);
-  const dot = name.lastIndexOf(".");
   const raw = rawUrlFor(repo, branch, target);
-  return { raw_url: raw, markdown: `![${escapeLabel(dot <= 0 ? name : name.slice(0, dot))}](${raw})` };
+  return { raw_url: raw, markdown: `![${labelFor(target)}](${raw})` };
+}
+
+/**
+ * Where a video's thumbnail is published, or null for anything that is not a video.
+ *
+ * Derived from the video's whole name — `videos/12/intro.mp4` becomes
+ * `videos/12/intro.mp4.thumb.png` — so the pair sits together on the branch and two
+ * encodings of one recording (`intro.mp4`, `intro.webm`) keep a thumbnail each.
+ */
+export function thumbnailTargetFor(target: string): string | null {
+  return VIDEO_EXTENSIONS.includes(extensionOf(target)) ? `${target}.thumb.png` : null;
+}
+
+/**
+ * The markdown a comment shows a video by: its thumbnail, linking the video behind it.
+ *
+ * The destination is the BLOB URL, and that is where this differs from an image. An
+ * image's raw URL is fetched by GitHub itself and drawn in place; a link is followed by
+ * the reader's browser, and `raw.githubusercontent.com` answers a private repository's
+ * file with 404 to a browser carrying no session there. The blob view is the page a
+ * reader is already signed in to, and it plays an mp4 or a webm.
+ */
+export function markdownForVideo(repo: string, branch: string, target: string, thumbnail: string): string {
+  return `[![${labelFor(target)}](${rawUrlFor(repo, branch, thumbnail)})](${blobUrlFor(repo, branch, target)})`;
 }
 
 /**
@@ -324,6 +366,267 @@ function commitAt(treeish: string): string {
   return resolved.stdout.trim();
 }
 
+/** A video's thumbnail as one publish produced it, or the reason it has none. */
+type VideoThumbnail = { target: string; source: string } | { notice: string };
+
+/** The package the runner installs, with the other shipped servers' own, for a thumbnail. */
+const FFMPEG_PACKAGE = "@ffmpeg-installer/ffmpeg";
+
+/** What the installer exports: the absolute path of this platform's binary. */
+type FfmpegInstaller = { path?: unknown };
+
+/**
+ * The ffmpeg that takes a frame out of a video, from the package the runner installs.
+ *
+ * Resolved when it is used rather than imported, for the same reason `search` loads its
+ * reranker that way: this module is bundled by `src/build-dist.ts`, and a static import of
+ * a package this repository does not carry would fail the bundle for every project —
+ * taking `fetch_attachment`, which needs no ffmpeg, down with it. The package named is the
+ * platform-independent installer rather than a platform package, because that one picks
+ * the binary for the architecture the runner has.
+ */
+function ffmpegBinary(): string {
+  let installer: FfmpegInstaller;
+  try {
+    installer = createRequire(import.meta.url)(FFMPEG_PACKAGE) as FfmpegInstaller;
+  } catch (error) {
+    // The installer throws a string, not an Error, for a platform it has no build for, and
+    // a module-not-found carries a multi-line "Require stack" this answer has no room for.
+    const said = (error instanceof Error ? error.message : String(error)).split("\n")[0];
+    throw new Error(`${FFMPEG_PACKAGE} could not be loaded, so no frame could be taken out of the video: ${said}`);
+  }
+  const binary = installer?.path;
+  if (typeof binary !== "string" || binary === "") {
+    throw new Error(`${FFMPEG_PACKAGE} was loaded but named no binary, so no frame could be taken out of the video`);
+  }
+  return binary;
+}
+
+/**
+ * The argv that runs ffmpeg: the one seam a test replaces it through.
+ *
+ * `ATOMATON_FAKE_FFMPEG` is the shape `ATOMATON_FAKE_GH` is, for the same reason: the
+ * whole path — the frame, the size read out of it, the button drawn, the composite
+ * written — has to be exercised by a test, and the binary is a download the runner installs
+ * for a run and this repository does not carry for a test. The script is run by the runtime
+ * already running, so it cannot be mistaken for configuration naming where a real ffmpeg
+ * lives. The installed package is consulted only when the seam is unset, so a machine that
+ * has it does not change what a test exercises.
+ */
+function ffmpegCommand(): string[] {
+  const fake = (process.env.ATOMATON_FAKE_FFMPEG ?? "").trim();
+  return fake ? [process.execPath, fake] : [ffmpegBinary()];
+}
+
+/**
+ * Run ffmpeg once, or say what it could not do.
+ *
+ * `-nostdin` with an ignored stdin, because this server's stdin is the protocol channel:
+ * an ffmpeg that read it would take the next request with it.
+ */
+function ffmpeg(what: string, args: string[]): void {
+  const [command, ...prefix] = ffmpegCommand();
+  const result = spawnSync(command!, [...prefix, "-nostdin", "-y", ...args], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (result.error) throw new Error(`ffmpeg could not be started to ${what}: ${result.error.message}`);
+  if (result.status !== 0) {
+    const said = (result.stderr ?? "")
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .slice(-2)
+      .join(" ");
+    throw new Error(`ffmpeg could not ${what}: ${said || `it exited ${result.status}`}`);
+  }
+}
+
+/**
+ * A video's first frame with a play button on it, written to `destination`.
+ *
+ * Two passes because they are two different questions: nothing here can decode an H.264
+ * frame, and nothing in ffmpeg's filter set can draw a filled triangle. `drawtext` with a
+ * "▶" glyph was the way to do it in one pass, and it rests on a font, a fontconfig and a
+ * glyph the static build may not carry — three things that cannot be checked from here.
+ */
+function writeVideoThumbnail(source: string, destination: string, scratch: string): void {
+  const frame = join(scratch, "frame.png");
+  ffmpeg("take the video's first frame", ["-v", "error", "-i", source, "-frames:v", "1", "-f", "image2", frame]);
+  const { width, height } = pngSize(readFileSync(frame));
+  const button = join(scratch, "play.png");
+  writeFileSync(button, playButtonPng(Math.max(16, Math.round(Math.min(width, height) * 0.2))));
+  ffmpeg("composite the play button", [
+    "-v",
+    "error",
+    "-i",
+    frame,
+    "-i",
+    button,
+    "-filter_complex",
+    "[0:v][1:v]overlay=(main_w-overlay_w)/2:(main_h-overlay_h)/2",
+    "-frames:v",
+    "1",
+    "-f",
+    "image2",
+    destination,
+  ]);
+}
+
+/**
+ * The thumbnails one publish stages beside its videos, keyed by the video's target.
+ *
+ * A video this cannot make a thumbnail for is published without one, with the reason in
+ * the answer (`notice`) rather than as a refusal. The video is what the caller asked to
+ * deliver, and what stops a thumbnail is almost always a package the project has not
+ * declared — which nothing in the run can install, so a refusal would trade a video
+ * delivered with a link for a video not delivered at all, and still need the same
+ * config.yaml edit to be found.
+ */
+function videoThumbnailsFor(drafts: DraftFile[], scratch: string): Map<string, VideoThumbnail> {
+  const out = new Map<string, VideoThumbnail>();
+  const videos = drafts.filter((draft) => thumbnailTargetFor(draft.target) !== null);
+
+  videos.forEach((video, index) => {
+    const target = thumbnailTargetFor(video.target)!;
+    // The caller naming the thumbnail's path itself is the one collision the derivation
+    // can produce: their file is the one that lands, and this video goes without.
+    if (drafts.some((other) => other.target === target)) {
+      out.set(video.target, {
+        notice: `no thumbnail: '${target}' is a file this call already publishes, so a thumbnail there would overwrite it.`,
+      });
+      return;
+    }
+    const source = join(scratch, `thumb-${index}.png`);
+    try {
+      writeVideoThumbnail(video.source, source, scratch);
+      out.set(video.target, { target, source });
+    } catch (error) {
+      out.set(video.target, { notice: `no thumbnail: ${(error as Error).message}` });
+    }
+  });
+  return out;
+}
+
+/** The 8-byte signature every PNG starts with. */
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/** CRC-32 as the PNG spec defines it: reflected, polynomial 0xEDB88320. */
+function crc32(bytes: Buffer): number {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+/** One PNG chunk: a length, a type, the data, and the CRC over the type and the data. */
+function pngChunk(type: string, data: Buffer): Buffer {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const typed = Buffer.concat([Buffer.from(type, "latin1"), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(typed));
+  return Buffer.concat([length, typed, crc]);
+}
+
+/** An RGBA picture as PNG bytes: one IDAT, no filter on any row, zlib-deflated. */
+function pngBytes(width: number, height: number, rgba: Buffer): Buffer {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8; // bit depth
+  header[9] = 6; // truecolour with alpha
+  // The last three bytes stay zero: deflate, the standard filters, no interlace.
+  const stride = width * 4 + 1;
+  const rows = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y += 1) {
+    rgba.copy(rows, y * stride + 1, y * width * 4, (y + 1) * width * 4);
+  }
+  return Buffer.concat([
+    PNG_SIGNATURE,
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", deflateSync(rows)),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+/**
+ * A play button on a transparent background, `size` pixels square.
+ *
+ * A white triangle on a translucent dark disc, because either half alone disappears into
+ * the wrong frame: a white disc into a white one, a black disc into a black one. Edges
+ * are sampled 3×3 per pixel — at a 60-pixel radius a hard edge is what makes a composited
+ * button read as pasted on.
+ *
+ * Written here rather than drawn by a library, because the picture is two shapes and any
+ * library that draws them (a canvas, an SVG rasteriser) is a native module this shipped
+ * server cannot assume an adopter has installed.
+ */
+export function playButtonPng(size: number): Buffer {
+  const rgba = Buffer.alloc(size * size * 4);
+  const centre = size / 2;
+  const radius = size / 2;
+  const samples = 3;
+  const total = samples * samples;
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      let disc = 0;
+      let triangle = 0;
+      for (let sy = 0; sy < samples; sy += 1) {
+        for (let sx = 0; sx < samples; sx += 1) {
+          const px = x + (sx + 0.5) / samples;
+          const py = y + (sy + 0.5) / samples;
+          if ((px - centre) ** 2 + (py - centre) ** 2 > radius ** 2) continue;
+          disc += 1;
+          if (insidePlayGlyph(px, py, size)) triangle += 1;
+        }
+      }
+      if (disc === 0) continue;
+      // Straight alpha, the way a PNG carries it: the triangle is composited over the
+      // disc, which is the only colour either of them contributes.
+      const discAlpha = (disc / total) * 0.45;
+      const triangleAlpha = (triangle / total) * 0.95;
+      const alpha = triangleAlpha + discAlpha * (1 - triangleAlpha);
+      if (alpha <= 0) continue;
+      const value = Math.round((255 * triangleAlpha) / alpha);
+      const offset = (y * size + x) * 4;
+      rgba[offset] = value;
+      rgba[offset + 1] = value;
+      rgba[offset + 2] = value;
+      rgba[offset + 3] = Math.round(alpha * 255);
+    }
+  }
+  return pngBytes(size, size, rgba);
+}
+
+/** Whether a point is inside the play glyph: a right-pointing triangle on the disc. */
+function insidePlayGlyph(x: number, y: number, size: number): boolean {
+  const left = size * 0.36;
+  const right = size * 0.72;
+  const top = size * 0.3;
+  const bottom = size * 0.7;
+  if (x < left || x > right) return false;
+  // The edges converge on the apex, so the height allowed shrinks as x approaches it.
+  const half = ((bottom - top) / 2) * (1 - (x - left) / (right - left));
+  return Math.abs(y - size / 2) <= half;
+}
+
+/**
+ * A PNG's pixel dimensions, read out of its IHDR.
+ *
+ * Only the header, because the one question asked of a frame is how big the play button
+ * should be relative to it, and decoding the picture to learn that would be a decoder
+ * written for one number.
+ */
+export function pngSize(bytes: Buffer): { width: number; height: number } {
+  if (bytes.length < 24 || !bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
+    throw new Error("the frame is not a PNG, so its size is unknown and no thumbnail could be made from it");
+  }
+  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+}
+
 /**
  * Publish drafts onto a branch, creating it as an orphan the first time.
  *
@@ -399,6 +702,18 @@ export async function publishDraft(a: z.infer<typeof PUBLISH_DRAFT_SCHEMA>): Pro
   try {
     const index = join(tmp, "index");
 
+    // A video lands twice: the file itself, and a thumbnail with a play button on its
+    // first frame, in the same commit — a thumbnail on a later commit would be a picture
+    // of a video whose URL is not there yet. Nothing is generated until every refusal
+    // above has passed, so a call that is going to fail fails before ffmpeg starts.
+    const thumbnails = videoThumbnailsFor(drafts, tmp);
+    const published: DraftFile[] = [
+      ...drafts,
+      ...[...thumbnails.values()].flatMap((thumbnail) =>
+        "source" in thumbnail ? [{ source: thumbnail.source, target: thumbnail.target }] : [],
+      ),
+    ];
+
     // Omit `--no-filters` and git would apply `.gitattributes` and `core.autocrlf`
     // to the blob, so a document published from a Windows-configured checkout would
     // arrive with its bytes rewritten. The document is the artifact here, not a
@@ -406,7 +721,7 @@ export async function publishDraft(a: z.infer<typeof PUBLISH_DRAFT_SCHEMA>): Pro
     // `\r\n` file under `core.autocrlf=true` hashes to a different object with and
     // without this flag, and only one of the two round-trips byte for byte.
     const blobs: { blob: string; target: string }[] = [];
-    for (const draft of drafts) {
+    for (const draft of published) {
       const hashed = gitRun("hash-object", "-w", "--no-filters", "--", draft.source);
       mustSucceed(hashed, `write ${draft.source} into the object store`);
       blobs.push({ blob: hashed.stdout.trim(), target: draft.target });
@@ -439,7 +754,7 @@ export async function publishDraft(a: z.infer<typeof PUBLISH_DRAFT_SCHEMA>): Pro
     // "is this exact path in there", and a NUL-separated listing read back through
     // `gitRun` — which trims its stdout and hands it back as one string — is a
     // re-encoding of the answer rather than the answer.
-    const missing = drafts.filter((draft) => gitRun("cat-file", "-e", `${tree.stdout}:${draft.target}`).code !== 0);
+    const missing = published.filter((draft) => gitRun("cat-file", "-e", `${tree.stdout}:${draft.target}`).code !== 0);
     if (missing.length > 0) {
       throw new Error(
         `git did not accept ${missing.map((draft) => `'${draft.target}'`).join(", ")} into the tree, so nothing ` +
@@ -481,17 +796,28 @@ export async function publishDraft(a: z.infer<typeof PUBLISH_DRAFT_SCHEMA>): Pro
       );
     }
 
-    log(`publish ${branch} ${commitSha.slice(0, 12)} ${drafts.length} file(s)`);
+    log(`publish ${branch} ${commitSha.slice(0, 12)} ${published.length} file(s)`);
     return JSON.stringify(
       {
         branch,
         commit_sha: commitSha,
         created: base === undefined,
-        files: drafts.map((draft) => ({
-          target: draft.target,
-          blob_url: blobUrlFor(repo, branch, draft.target),
-          ...(inlineImageFor(repo, branch, draft.target) ?? {}),
-        })),
+        // One entry per file the caller named, in the order they named them, so a result
+        // can be matched back to the request. A thumbnail is not one of them: it is what
+        // the video's own entry reports, as `thumbnail_target`.
+        files: drafts.map((draft) => {
+          const blob = { target: draft.target, blob_url: blobUrlFor(repo, branch, draft.target) };
+          const image = inlineImageFor(repo, branch, draft.target);
+          if (image) return { ...blob, ...image };
+          const thumbnail = thumbnails.get(draft.target);
+          if (!thumbnail) return blob;
+          if (!("source" in thumbnail)) return { ...blob, notice: thumbnail.notice };
+          return {
+            ...blob,
+            thumbnail_target: thumbnail.target,
+            markdown: markdownForVideo(repo, branch, draft.target, thumbnail.target),
+          };
+        }),
       },
       null,
       2,
@@ -506,8 +832,14 @@ export const PUBLISH_DRAFT_DESCRIPTION =
   `(${INLINE_IMAGE_EXTENSIONS.join(", ")}) also gets ` +
   "`raw_url` and `markdown`: a comment renders " +
   "`![alt](raw_url)` in place, so the picture shows the way a native attachment does — where the blob URL is a link " +
-  "labelled with itself. Paste that markdown, not the blob one. A VIDEO gets neither: a raw URL is an image reference " +
-  "and GitHub turns a URL into a player only for its own attachment host, so publish a video and link its blob URL. " +
+  "labelled with itself. Paste that markdown, not the blob one. A VIDEO " +
+  `(${VIDEO_EXTENSIONS.join(", ")}) also gets ` +
+  "`thumbnail_target` and `markdown`: its first frame is published in the same commit as " +
+  "`<target>.thumb.png` with a play button composited on it, and `[![alt](thumbnail raw URL)](video blob URL)` shows " +
+  "the thumbnail and opens the video — the blob view plays it, where the raw host refuses a reader of a private " +
+  "repository. The thumbnail is made with ffmpeg, which the runner installs with the other shipped packages; " +
+  "where it is missing the video is published alone and its entry carries `notice` saying why there is no " +
+  "thumbnail, so link the blob URL as before rather than pasting nothing. " +
   "A raw URL is not as stable as a native attachment: the same path always resolves to what the branch holds now, so " +
   "replacing the file changes what an old comment shows and rewriting the branch breaks the link. " +
   "The branch is this repository's own setting — `tools.servers.attachments.settings.branch` in config.yaml, " +
