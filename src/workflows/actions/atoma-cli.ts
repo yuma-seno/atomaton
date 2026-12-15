@@ -245,7 +245,7 @@ import { TypedOutputsStep } from "./base.ts";
  * and full hook/`load_skill` parity via Atoma's HTTP MCP bridge. Its credential
  * is `CODEX_API_KEY` (`OPENAI_API_KEY` is stripped).
  */
-export const ATOMA_DEFAULT_VERSION = "v0.11.0";
+export const ATOMA_DEFAULT_VERSION = "v0.11.1";
 
 export const ATOMA_VERSION_DESC =
   "Atoma CLI version tag to install (e.g. v0.4.5). Use `source` to build from a checkout of yuma-seno/atoma@main.";

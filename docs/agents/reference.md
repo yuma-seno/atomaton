@@ -54,7 +54,7 @@ Definitions selecting any of these three CLI providers must set neither
 `extra_body` nor `extra_headers` (remember to remove the shipped `X-OrcaRouter-Session-Id`
 header when switching from OrcaRouter): a subprocess has no HTTP request body or
 header set, and `atoma validate` refuses both. The default CLI release this template
-installs is v0.11.0.
+installs is v0.11.1.
 
 - **`claude-code`** reads `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`), not
   `ANTHROPIC_API_KEY`.
