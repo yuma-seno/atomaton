@@ -1,0 +1,2862 @@
+diff --git a/docs/setup.md b/docs/setup.md
+index 68b16cb60..409dbb8c3 100644
+--- a/docs/setup.md
++++ b/docs/setup.md
+@@ -89,11 +89,12 @@ deliverable into the tree is the step before these, in [the README](../README.md
+    next](work/how-it-works/what-starts-a-run.md#how-to-ask).
+ 
+ 10. **Turn on GitHub Pages, if you want the issue tree.** The
+-    `atomaton-dashboard` branch does not exist until a run has written it, so this
+-    step waits for the first run. Open **Settings > Pages**, set **Source** to
++    `atomaton-dashboard` branch does not exist until Atomaton has written it — at the
++    start or the end of a run, or as an issue closes — so this step waits for the
++    first run. Open **Settings > Pages**, set **Source** to
+     **Deploy from a branch**, and choose `atomaton-dashboard` with **`/ (root)`**.
+     `index.html` is then served at `https://<owner>.github.io/<repo>/`; without
+-    this step the branch is written on every run and nothing serves it. GitHub
++    this step the branch is written and nothing serves it. GitHub
+     serves Pages from a public repository on any plan, and from a private one on
+     Pro, Team or Enterprise Cloud. [What the page shows, and when it is
+     written](work/how-it-works/the-issue-tree-dashboard.md).
+diff --git a/docs/work/how-it-works/the-issue-tree-dashboard.md b/docs/work/how-it-works/the-issue-tree-dashboard.md
+index e8afad64e..83fe20923 100644
+--- a/docs/work/how-it-works/the-issue-tree-dashboard.md
++++ b/docs/work/how-it-works/the-issue-tree-dashboard.md
+@@ -1,12 +1,13 @@
+ # The issue tree on one page
+ 
+-Every run writes one static HTML page to the repository it works on, at the root of
++Atomaton writes one static HTML page to the repository it works on: at the start and
++the end of every run, and again the moment an issue closes. It lives at the root of
+ the orphan branch `atomaton-dashboard` — `index.html`, so GitHub Pages can serve the
+ branch as it stands. It shows every issue tree in the repository at once: one row
+ per issue, its state, the pull requests that deliver it, and how long since anything
+ moved.
+ 
+-There is no server behind it and no JavaScript in it. A runner step generates the
++The page carries no server behind it. A workflow step generates the
+ file, commits it and pushes it, and a reader opens it as a page.
+ 
+ ## When it is written
+@@ -19,8 +20,14 @@ rather than a stale `running` until the next run.
+ A run that claimed nothing writes nothing at its start — there is no start to show —
+ and its end-of-run write covers the only state that moved.
+ 
+-Neither write can fail a run. A refused API call, a missing branch or a failed push
+-leaves a `::warning::` on the job and the run's own work untouched.
++The third write happens outside any run: closing an issue regenerates the page on the
++spot. That is the moment `needs you` stops being true, and waiting for the next run
++would leave a closed issue asking for you until then. This write waits for nothing
++else — a row reads the issue's closed state, not its labels, so a failed label update
++cannot leave the page stale.
++
++None of these writes can fail a job. A refused API call, a missing branch or a failed
++push leaves a `::warning::` on the job, and the run's own work untouched.
+ 
+ ## What a row says
+ 
+@@ -37,18 +44,33 @@ Beside it, four facts about the row:
+ - a row with sub-issues under it wears the strongest state anywhere beneath it —
+   `needs you` over `running` over `open` over `done` — so a parent answers for a
+   child that needs you;
+-- the pull request chips are the pull requests that name the issue in their branch
+-  (`...-issue-N`) or close it in their body, each carrying its state and its head
+-  commit's CI verdict;
++- pull requests stand as their own rows beneath the issue they deliver, wearing a
++  `PR` mark and their state; each names the agents working on it, and the row's
++  verdict comes from the labels alone — CI red alone does not change what a row says;
+ - the age is how long since the issue last changed, as `12m`, `1h` or `2d`.
+ 
+-Every row renders open, and the fold state is not saved: the page has no JavaScript
+-and nothing to write it down to, so a reload shows the same page. Closed trees fold
+-away under one line saying how many there are and which one moved most recently.
+-
+-The header carries the repository, the clock and the run that last wrote the page,
+-and the counts of trees, issues and pull requests. The chips under it count the
+-trees by their strongest state, and `All` counts every issue behind them.
++The page's JavaScript, embedded in the file itself, keeps the reader's choices and
++refreshes the page in place:
++
++- search over titles and numbers, filtering by state and by who opened or commented,
++  and sorting — `Show` defaults to active work only, and `Active / Done / All` among
++  the views;
++- fold state, filters and the theme choice (auto / light / dark, auto following the
++  browser) persist in `localStorage`, so a reload shows the page the way you left it;
++- expand-all and collapse-all buttons, and a `New issue` button that opens GitHub;
++- the page refetches itself every ten seconds — immediately when the tab is
++  reopened — and swaps the live regions in place, reapplying the filters, sort and
++  folds, so a closed issue stops asking for you without a reload.
++
++Closed trees fold away under one line saying how many there are and which one moved
++most recently.
++
++The header carries the repository and the clock, the counts of trees, issues and pull
++requests, and — when a run wrote the page — that run's number. A page a close
++regenerated names no run at all: there is no run behind it, and the closing
++workflow's own run number would read as the run of the issue. The chips under the
++header count the trees by their strongest state, and `All` counts every issue behind
++them.
+ 
+ ## What it reads
+ 
+@@ -59,11 +81,11 @@ that shows its most recently updated work and stops rather than walking forever.
+ ## Serving it
+ 
+ Nothing in the deliverable turns GitHub Pages on, because that is a repository
+-setting rather than a file, and the branch does not exist until a run has written
++setting rather than a file, and the branch does not exist until Atomaton has written
+ it. [The setup step](../../setup.md) is where the two settings are named: the
+ `atomaton-dashboard` branch, and the `/ (root)` folder, which is what puts
+ `index.html` at `https://<owner>.github.io/<repo>/`.
+ 
+-Until it is on, the branch is written on every run and nothing serves it. The file
++Until it is on, the branch is written and nothing serves it. The file
+ can still be read from the branch on GitHub, where it shows as source rather than as
+ a page.
+diff --git a/docs/work/how-it-works/work-is-a-tree-of-issues.md b/docs/work/how-it-works/work-is-a-tree-of-issues.md
+index 8752eac63..382b72574 100644
+--- a/docs/work/how-it-works/work-is-a-tree-of-issues.md
++++ b/docs/work/how-it-works/work-is-a-tree-of-issues.md
+@@ -33,4 +33,4 @@ The two commands themselves are
+ 
+ The whole tree is also one page: [the issue tree on one
+ page](the-issue-tree-dashboard.md) is written to the `atomaton-dashboard` branch at
+-the start and the end of every run.
++the start and the end of every run, and again as an issue closes.
+diff --git a/src/domain/record/issue-tree-dashboard-script.ts b/src/domain/record/issue-tree-dashboard-script.ts
+new file mode 100644
+index 000000000..34472fcda
+--- /dev/null
++++ b/src/domain/record/issue-tree-dashboard-script.ts
+@@ -0,0 +1,437 @@
++/**
++ * issue-tree-dashboard-script.ts — the dashboard page's own behaviour, as one string.
++ *
++ * Embedded inline by `issue-tree-dashboard.ts`, so the page stays one file with no
++ * request of its own. It lives here rather than in that file because nothing in it is
++ * reachable from the renderer: it runs in the browser, and it is the whole of the
++ * page's Show / People / Sort / search / fold / theme / refresh behaviour.
++ *
++ * Written as `String.raw` because it is JavaScript — the backslashes belong to the
++ * page's own regexes and any other template would eat them — and it therefore uses no
++ * `${}` of its own: what looks interpolated here is the page's own string
++ * concatenation, and nothing in this file is computed at build time.
++ *
++ * ## What it remembers and where
++ *
++ * The filter, the search text, the sort, the person and the folded nodes go to
++ * localStorage, so the next visit opens the way this one was left. `atomaton-theme`
++ * is the design's key, unchanged (#1399's v6 prototype already wrote it).
++ *
++ * ## Folding, and how a choice survives new data
++ *
++ * A fold key is `n:<issue>` or `p:<pull request>` — the number, not the DOM node,
++ * because the board is replaced wholesale whenever a newer build lands. The refresh
++ * re-applies the remembered keys over the new DOM rather than trying to diff it.
++ *
++ * On the first visit to a phone-sized page the pull-request groups start folded, the
++ * way the design has them: the row above already carries the title. Once there is a
++ * remembered set, that set is the truth and no default applies.
++ */
++export const DASHBOARD_SCRIPT = String.raw`
++(() => {
++  "use strict";
++
++  const KEY = {
++    theme: "atomaton-theme",
++    show: "atomaton-dash.show",
++    sort: "atomaton-dash.sort",
++    search: "atomaton-dash.search",
++    people: "atomaton-dash.people",
++    folded: "atomaton-dash.folded",
++  };
++  const SHOW_WORD = { active: "Active", needs: "Needs you", running: "Running", open: "Open", done: "Done", all: "All" };
++  const SORT_WORD = { needs: "Needs you first", newest: "Newest first", oldest: "Oldest first", title: "Title A-Z" };
++  const RANK = { needs: 3, running: 2, open: 1, done: 0 };
++
++  // localStorage throws on a file:// page and can hold junk left by anything. Both are
++  // the same answer here: nothing is remembered.
++  const read = (key) => {
++    try { return localStorage.getItem(key); } catch (error) { return null; }
++  };
++  const write = (key, value) => {
++    try { localStorage.setItem(key, value); } catch (error) {}
++  };
++  const json = (raw, fallback) => {
++    try {
++      const value = JSON.parse(raw);
++      return value === null || value === undefined ? fallback : value;
++    } catch (error) { return fallback; }
++  };
++
++  const rememberedFolds = read(KEY.folded);
++  const state = {
++    show: read(KEY.show) || "active",
++    sort: read(KEY.sort) || "needs",
++    search: read(KEY.search) || "",
++    people: json(read(KEY.people), { mode: "author", login: "" }),
++    folded: new Set(json(rememberedFolds, [])),
++  };
++  let totals = { issues: 0, prs: 0 };
++  let visible = { issues: 0, prs: 0 };
++
++  const board = () => document.querySelector('[data-live="board"]');
++  const issueRows = () => [...document.querySelectorAll('.row[data-kind="issue"]')];
++  // The row a tree or a group is keyed by: a fold's summary, or a pull-request
++  // group's first row. A <section class="tree"> is only a wrapper around one of them.
++  const keyRow = (el) => {
++    if (el.matches(".row")) return el;
++    if (el.matches("details.node")) return el.querySelector(":scope > summary.row");
++    if (el.matches("section.tree")) return el.firstElementChild ? keyRow(el.firstElementChild) : null;
++    return el.querySelector(":scope > .row");
++  };
++  const titleOf = (el) => {
++    const row = keyRow(el);
++    const ttl = row ? row.querySelector(".ttl") : null;
++    return ttl ? ttl.textContent.toLowerCase() : "";
++  };
++  const updatedOf = (el) => {
++    const row = keyRow(el);
++    return row ? Number(row.dataset.updated || 0) : 0;
++  };
++  const rankOf = (el) => {
++    const row = keyRow(el);
++    return row ? RANK[row.dataset.state] || 0 : 0;
++  };
++
++  /* ---------- what a row has to pass ---------- */
++  function matches(row, ignoreShow) {
++    const query = state.search.trim().toLowerCase().replace(/^#/, "");
++    if (query) {
++      const ttl = row.querySelector(".ttl");
++      const title = ttl ? ttl.textContent.toLowerCase() : "";
++      if (!title.includes(query) && row.dataset.num !== query) return false;
++    }
++    if (!ignoreShow && state.show !== "all") {
++      const shown = row.dataset.state;
++      if (state.show === "active" ? shown === "done" : shown !== state.show) return false;
++    }
++    if (state.people.login) {
++      if (state.people.mode === "author") {
++        if ((row.dataset.author || "") !== state.people.login) return false;
++      } else if (!(row.dataset.commenters || "").split(/\s+/).includes(state.people.login)) {
++        return false;
++      }
++    }
++    return true;
++  }
++
++  /**
++   * Walk the tree bottom-up: a row shows when it matches, or when something under it
++   * does. A row that is only there to hold a match is drawn as context, so the eye
++   * can tell the answer from the path to it.
++   */
++  function visitNode(el) {
++    if (!el) return false;
++    const row = el.matches("details.node") ? el.querySelector(":scope > summary.row") : el;
++    const self = matches(row, false);
++    let shown = self;
++    const box = el.querySelector(":scope > .children");
++    if (box) {
++      for (const child of [...box.children]) {
++        if (child.matches("details.prfold") ? visitPrGroup(child) : visitNode(child)) shown = true;
++      }
++    }
++    el.hidden = !shown;
++    row.classList.toggle("context", shown && !self);
++    if (self) visible.issues += 1;
++    return shown;
++  }
++
++  function visitPrGroup(el) {
++    let shown = 0;
++    for (const row of el.querySelectorAll(":scope > .row.prrow")) {
++      const ok = matches(row, false);
++      row.hidden = !ok;
++      if (ok) shown += 1;
++    }
++    el.hidden = shown === 0;
++    const label = el.querySelector(".prsum b");
++    if (label) label.textContent = String(shown);
++    visible.prs += shown;
++    return shown > 0;
++  }
++
++  function applyFilter() {
++    visible = { issues: 0, prs: 0 };
++    for (const tree of document.querySelectorAll("section.tree")) {
++      tree.hidden = !visitNode(tree.firstElementChild);
++    }
++    drawCounts();
++  }
++
++  function countTotals() {
++    totals = { issues: issueRows().length, prs: document.querySelectorAll(".row.prrow").length };
++  }
++
++  function drawCounts() {
++    const line = document.querySelector('[data-live="counts"]');
++    if (line) {
++      line.innerHTML = "<b>" + visible.issues + "</b> of " + totals.issues + " issues · <b>" +
++        visible.prs + "</b> of " + totals.prs + " pull requests";
++    }
++    // The menu's own numbers follow the search and the person, so they say what the
++    // Show filter is about to show rather than what the page was generated with.
++    for (const item of document.querySelectorAll("#show .mitem")) {
++      const want = item.dataset.show;
++      let count = 0;
++      for (const row of issueRows()) {
++        const shown = row.dataset.state;
++        if (!matches(row, true)) continue;
++        if (want === "all" || (want === "active" ? shown !== "done" : shown === want)) count += 1;
++      }
++      const badge = item.querySelector(".n");
++      if (badge) badge.textContent = String(count);
++    }
++    const empty = document.getElementById("empty");
++    if (empty) empty.hidden = visible.issues + visible.prs > 0;
++  }
++
++  /* ---------- order ---------- */
++  const COMPARE = {
++    needs: (a, b) => rankOf(b) - rankOf(a) || updatedOf(b) - updatedOf(a),
++    newest: (a, b) => updatedOf(b) - updatedOf(a),
++    oldest: (a, b) => updatedOf(a) - updatedOf(b),
++    title: (a, b) => (titleOf(a) < titleOf(b) ? -1 : titleOf(a) > titleOf(b) ? 1 : 0),
++  };
++
++  function sortChildren(parent, compare, roots) {
++    const kids = [...parent.children].filter((child) =>
++      roots ? child.matches("section.tree") : child.matches("details.node, details.prfold, .row"));
++    const sorted = kids.slice().sort(compare);
++    if (sorted.every((kid, i) => kid === kids[i])) return;
++    // Whatever is not being sorted -- the footer, the empty notice -- stays last.
++    const anchor = [...parent.children].find((child) => !kids.includes(child)) || null;
++    for (const kid of sorted) parent.insertBefore(kid, anchor);
++  }
++
++  function applySort() {
++    const compare = COMPARE[state.sort] || COMPARE.needs;
++    const main = board();
++    if (main) sortChildren(main, compare, true);
++    for (const box of document.querySelectorAll(".children")) sortChildren(box, compare, false);
++  }
++
++  /* ---------- folds ---------- */
++  const foldKey = (details) => {
++    const head = details.querySelector(":scope > summary .num") || details.querySelector(".num");
++    return (details.classList.contains("prfold") ? "p:" : "n:") + (head ? head.textContent.replace("#", "") : "");
++  };
++  const rememberFolds = () => write(KEY.folded, JSON.stringify([...state.folded]));
++
++  function applyFolds() {
++    for (const details of document.querySelectorAll("details.node, details.prfold")) {
++      const open = !state.folded.has(foldKey(details));
++      if (details.open !== open) details.open = open;
++    }
++  }
++
++  document.addEventListener("toggle", (event) => {
++    const details = event.target;
++    if (!details || !details.matches || !details.matches("details.node, details.prfold")) return;
++    if (details.open) state.folded.delete(foldKey(details));
++    else state.folded.add(foldKey(details));
++    rememberFolds();
++  }, true);
++
++  for (const [id, open] of [["expandall", true], ["collapseall", false]]) {
++    const button = document.getElementById(id);
++    if (!button) continue;
++    button.addEventListener("click", () => {
++      state.folded.clear();
++      if (!open) for (const details of document.querySelectorAll("details.node, details.prfold")) state.folded.add(foldKey(details));
++      rememberFolds();
++      applyFolds();
++    });
++  }
++
++  /* ---------- the controls ---------- */
++  function drawControls() {
++    for (const item of document.querySelectorAll("#show .mitem")) item.classList.toggle("on", item.dataset.show === state.show);
++    const showValue = document.querySelector("#show .val");
++    if (showValue) showValue.textContent = SHOW_WORD[state.show] || "Active";
++    for (const item of document.querySelectorAll("#sort .mitem")) item.classList.toggle("on", item.dataset.sort === state.sort);
++    const sortValue = document.querySelector("#sort .val");
++    if (sortValue) sortValue.textContent = SORT_WORD[state.sort] || SORT_WORD.needs;
++    for (const tab of document.querySelectorAll("#people .pm")) tab.classList.toggle("on", tab.dataset.mode === state.people.mode);
++    for (const list of document.querySelectorAll("#people .mlist")) list.hidden = list.dataset.mode !== state.people.mode;
++    for (const item of document.querySelectorAll("#people .mitem")) {
++      item.classList.toggle("on", (item.dataset.login || "") === (state.people.login || ""));
++    }
++  }
++
++  function closeMenus() {
++    for (const details of document.querySelectorAll(".filters details[open]")) details.open = false;
++  }
++
++  const savePeople = () => write(KEY.people, JSON.stringify(state.people));
++
++  const search = document.querySelector(".search input");
++  if (search) {
++    search.value = state.search;
++    search.addEventListener("input", () => {
++      state.search = search.value;
++      write(KEY.search, state.search);
++      applyFilter();
++    });
++  }
++
++  document.addEventListener("click", (event) => {
++    const target = event.target;
++    const control = target.closest ? target.closest("[data-show], [data-sort], [data-mode], [data-login], #clearall") : null;
++    if (!control) {
++      // A click anywhere but a control closes an open menu -- unless it is the menu's
++      // own summary being clicked, which the browser has just opened.
++      if (!(target.closest && target.closest("details.scope"))) closeMenus();
++      return;
++    }
++    event.preventDefault();
++    if (control.id === "clearall") {
++      state.search = "";
++      state.show = "active";
++      state.people = { mode: "author", login: "" };
++      if (search) search.value = "";
++      write(KEY.search, "");
++      write(KEY.show, state.show);
++      savePeople();
++    } else {
++      if (control.dataset.show) {
++        state.show = control.dataset.show;
++        write(KEY.show, state.show);
++      }
++      if (control.dataset.sort) {
++        state.sort = control.dataset.sort;
++        write(KEY.sort, state.sort);
++      }
++      if (control.dataset.mode) {
++        state.people.mode = control.dataset.mode;
++        savePeople();
++      }
++      if (control.hasAttribute("data-login")) {
++        const login = control.dataset.login || "";
++        state.people.login = state.people.login === login ? "" : login;
++        savePeople();
++      }
++    }
++    closeMenus();
++    applyAll();
++  });
++
++  // The slash key is the search key, the way the hint on the field says.
++  document.addEventListener("keydown", (event) => {
++    const target = event.target;
++    const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
++    if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && search) {
++      event.preventDefault();
++      search.focus();
++    }
++  });
++
++  /* ---------- theme: Auto follows the browser until the person picks one ---------- */
++  (function theme() {
++    const media = matchMedia("(prefers-color-scheme: dark)");
++    const button = document.getElementById("theme");
++    const icon = document.getElementById("theme-icon");
++    const label = button ? button.querySelector(".tlabel") : null;
++    const choice = () => read(KEY.theme) || "auto";
++    function draw() {
++      const picked = choice();
++      const dark = picked === "dark" || (picked === "auto" && media.matches);
++      document.documentElement.dataset.theme = dark ? "dark" : "light";
++      if (!button) return;
++      const said = "Theme: " + picked + (picked === "auto" ? ", follows your browser" : "");
++      button.dataset.choice = picked;
++      button.title = said;
++      button.setAttribute("aria-label", said);
++      if (label) label.textContent = picked[0].toUpperCase() + picked.slice(1);
++      if (icon) icon.textContent = picked === "auto" ? "◐" : picked === "dark" ? "☾" : "☀";
++    }
++    if (button) {
++      button.addEventListener("click", () => {
++        write(KEY.theme, { auto: "light", light: "dark", dark: "auto" }[choice()]);
++        draw();
++      });
++    }
++    // Following Auto means following it while the page is open, not only at load.
++    media.addEventListener("change", () => { if (choice() === "auto") draw(); });
++    draw();
++  })();
++
++  /* ---------- one pass, and one after every swap ---------- */
++  function applyAll() {
++    countTotals();
++    applySort();
++    applyFolds();
++    drawControls();
++    applyFilter();
++  }
++
++  // A phone's first visit folds the pull-request groups; from then on the remembered
++  // set is the answer to what is open, and no default is applied over it.
++  if (rememberedFolds === null && matchMedia("(max-width: 900px)").matches) {
++    for (const details of document.querySelectorAll("details.prfold")) state.folded.add(foldKey(details));
++    rememberFolds();
++  }
++  applyAll();
++
++  /* ---------- keeping the page current without a reload ----------
++     Every 10s, and the moment the tab comes back, fetch this same URL and compare the
++     build stamp on <body>. When it moved, replace the regions the generator owns and
++     run the pass above over the new DOM, so the search, the sort and the folds the
++     person chose survive the new data. */
++  (function keepCurrent() {
++    const POLL = 10000;
++    const MAX = 300000;
++    const REGIONS = ["meta", "counts", "board"];
++    let timer;
++    let fails = 0;
++    let swaps = 0;
++    window.__atomatonSwaps = 0;
++
++    const stamp = (root) => {
++      const body = (root || document).body;
++      return body ? body.dataset.build || "" : "";
++    };
++
++    async function tick() {
++      clearTimeout(timer);
++      if (!document.hidden) {
++        try {
++          // 'no-cache' revalidates rather than trusting the cache: an unchanged page
++          // answers 304 and costs a few hundred bytes, not the whole board.
++          const response = await fetch(location.href, { cache: "no-cache" });
++          if (!response.ok) throw new Error(String(response.status));
++          const next = new DOMParser().parseFromString(await response.text(), "text/html");
++          if (stamp(next) !== stamp()) swap(next);
++          fails = 0;
++        } catch (error) {
++          fails += 1;
++        }
++      }
++      timer = setTimeout(tick, Math.min(POLL * Math.pow(2, fails), MAX));
++    }
++
++    function swap(next) {
++      const y = window.scrollY;
++      // a menu open in the old DOM has nowhere to be in the new one
++      closeMenus();
++      for (const name of REGIONS) {
++        const here = document.querySelector('[data-live="' + name + '"]');
++        const theirs = next.querySelector('[data-live="' + name + '"]');
++        if (here && theirs) here.replaceWith(document.importNode(theirs, true));
++      }
++      document.body.dataset.build = stamp(next);
++      applyAll();
++      window.scrollTo(0, y);
++      window.__atomatonSwaps = ++swaps;
++      const dot = document.getElementById("live-dot");
++      if (dot) {
++        dot.classList.add("swap");
++        setTimeout(() => dot.classList.remove("swap"), 900);
++      }
++    }
++
++    document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
++    tick();
++  })();
++})();
++`;
+diff --git a/src/domain/record/issue-tree-dashboard.test.ts b/src/domain/record/issue-tree-dashboard.test.ts
+index 4741a4d33..ce277b78a 100644
+--- a/src/domain/record/issue-tree-dashboard.test.ts
++++ b/src/domain/record/issue-tree-dashboard.test.ts
+@@ -1,14 +1,38 @@
+ import { describe, expect, test } from "bun:test";
+ import {
+   ageOf,
++  agentCell,
+   buildForest,
++  ciChip,
++  classifyPr,
+   classifyState,
+   renderDashboard,
+   strongestState,
+   type IssueData,
+-  type TreeNode,
++  type Person,
++  type PrData,
+ } from "./issue-tree-dashboard.ts";
+ 
++const NOW = Date.parse("2026-12-13T12:00:00Z");
++const META = { repo: "owner/repo", generatedAtUtc: "12:00", runNumber: "42" };
++
++function person(login: string, avatarUrl?: string): Person {
++  return avatarUrl === undefined ? { login } : { login, avatarUrl };
++}
++
++function pr(overrides: Partial<PrData> & { number: number }): PrData {
++  return {
++    title: `Pull ${overrides.number}`,
++    state: "OPEN",
++    draft: false,
++    checks: "PENDING",
++    labels: [],
++    updatedAt: "2026-12-13T00:00:00Z",
++    commenters: [],
++    ...overrides,
++  };
++}
++
+ function issue(overrides: Partial<IssueData> & { number: number }): IssueData {
+   return {
+     title: `Issue ${overrides.number}`,
+@@ -16,19 +40,11 @@ function issue(overrides: Partial<IssueData> & { number: number }): IssueData {
+     updatedAt: "2026-12-13T00:00:00Z",
+     state: "OPEN",
+     prs: [],
++    commenters: [],
+     ...overrides,
+   };
+ }
+ 
+-function findByNumber(nodes: readonly TreeNode[], number: number): TreeNode | undefined {
+-  for (const node of nodes) {
+-    if (node.issue.number === number) return node;
+-    const under = findByNumber(node.children, number);
+-    if (under) return under;
+-  }
+-  return undefined;
+-}
+-
+ describe("classifyState", () => {
+   test("the four words the design fixes, in priority order", () => {
+     expect(classifyState({ state: "CLOSED", labels: ["atomaton/in-progress"] })).toBe("done");
+@@ -45,6 +61,19 @@ describe("classifyState", () => {
+   });
+ });
+ 
++describe("classifyPr", () => {
++  test("merged and closed are both done", () => {
++    expect(classifyPr({ state: "MERGED", labels: [] })).toBe("done");
++    expect(classifyPr({ state: "CLOSED", labels: [] })).toBe("done");
++  });
++
++  test("the same two turn labels shape a pull request's state", () => {
++    expect(classifyPr({ state: "OPEN", labels: ["atomaton/waiting-for-person"] })).toBe("needs");
++    expect(classifyPr({ state: "OPEN", labels: ["atomaton/in-progress"] })).toBe("running");
++    expect(classifyPr({ state: "OPEN", labels: [] })).toBe("open");
++  });
++});
++
+ describe("strongestState", () => {
+   test("needs you > running > open > done", () => {
+     expect(strongestState(["done", "open", "running", "needs"])).toBe("needs");
+@@ -54,11 +83,10 @@ describe("strongestState", () => {
+ });
+ 
+ describe("ageOf", () => {
+-  const now = Date.parse("2026-12-13T12:00:00Z");
+   test("minutes under an hour, hours under a day, days after that", () => {
+-    expect(ageOf("2026-12-13T11:45:00Z", now)).toBe("15m");
+-    expect(ageOf("2026-12-13T00:00:00Z", now)).toBe("12h");
+-    expect(ageOf("2026-12-11T12:00:00Z", now)).toBe("2d");
++    expect(ageOf("2026-12-13T11:45:00Z", NOW)).toBe("15m");
++    expect(ageOf("2026-12-13T00:00:00Z", NOW)).toBe("12h");
++    expect(ageOf("2026-12-11T12:00:00Z", NOW)).toBe("2d");
+   });
+ });
+ 
+@@ -106,10 +134,36 @@ describe("buildForest", () => {
+   });
+ });
+ 
+-describe("renderDashboard", () => {
+-  const now = Date.parse("2026-12-13T12:00:00Z");
+-  const meta = { repo: "owner/repo", generatedAtUtc: "12:00", runNumber: "42" };
++describe("agentCell", () => {
++  // The owner's instruction on #1399: the label decides whether a run is on the row.
++  // A red check is somebody's to look at, not a claim that an agent is working.
++  test("a run is live from the label, never from the checks", () => {
++    expect(agentCell("engineer", ["atomaton/in-progress"])).toContain('class="agent live"');
++    expect(agentCell("engineer", [])).toContain('class="agent"');
++    expect(agentCell("engineer", [])).toContain("no run is on it. Last run: engineer");
++  });
+ 
++  test("a node nobody has run on says so rather than guessing", () => {
++    expect(agentCell(undefined, ["atomaton/in-progress"])).toContain('class="agent none"');
++  });
++
++  test("a name from the thread is escaped", () => {
++    expect(agentCell('engineer"><script>', [])).not.toContain("<script>");
++  });
++});
++
++describe("ciChip", () => {
++  test("the pull request's own state word, from the record and the checks", () => {
++    expect(ciChip(pr({ number: 1, state: "MERGED" }))).toContain(">merged<");
++    expect(ciChip(pr({ number: 2, state: "CLOSED" }))).toContain(">closed<");
++    expect(ciChip(pr({ number: 3, draft: true }))).toContain(">draft<");
++    expect(ciChip(pr({ number: 4, checks: "FAILURE" }))).toContain(">CI failing<");
++    expect(ciChip(pr({ number: 5, checks: "SUCCESS" }))).toContain(">CI green<");
++    expect(ciChip(pr({ number: 6, checks: "PENDING" }))).toContain(">CI running<");
++  });
++});
++
++describe("renderDashboard", () => {
+   test("every state word appears once a tree carries it", () => {
+     const html = renderDashboard(
+       [
+@@ -117,8 +171,8 @@ describe("renderDashboard", () => {
+         issue({ number: 10, labels: ["atomaton/in-progress"] }),
+         issue({ number: 5, state: "CLOSED" }),
+       ],
+-      meta,
+-      now,
++      META,
++      NOW,
+     );
+     for (const word of ["needs you", "running", "open", "done"]) {
+       expect(html).toContain(word);
+@@ -126,8 +180,8 @@ describe("renderDashboard", () => {
+   });
+ 
+   test("titles are escaped, so a title with markup stays text", () => {
+-    const html = renderDashboard([issue({ number: 1, title: '<script>alert("x")</script>' })], meta, now);
+-    expect(html).not.toContain("<script>");
++    const html = renderDashboard([issue({ number: 1, title: '<script>alert("x")</script>' })], META, NOW);
++    expect(html).not.toContain("<script>alert");
+     expect(html).toContain("&lt;script&gt;");
+   });
+ 
+@@ -138,8 +192,8 @@ describe("renderDashboard", () => {
+         issue({ number: 2, parentNumber: 1 }),
+         issue({ number: 3, parentNumber: 1, state: "CLOSED" }),
+       ],
+-      meta,
+-      now,
++      META,
++      NOW,
+     );
+     expect(html).toContain("1/2");
+   });
+@@ -150,38 +204,162 @@ describe("renderDashboard", () => {
+         issue({ number: 1, labels: [] }),
+         issue({ number: 2, parentNumber: 1, labels: ["atomaton/waiting-for-person"] }),
+       ],
+-      meta,
+-      now,
++      META,
++      NOW,
+     );
+     // #1's summary row: needs you, because its child is, even though it is only open.
+     expect(html).toContain('<span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>');
+   });
+ 
+-  test("closed trees fold under one line, naming the most recent", () => {
++  test("the header carries the counts, the run and the New issue button", () => {
++    const html = renderDashboard([issue({ number: 1 }), issue({ number: 2, prs: [pr({ number: 9 })] })], META, NOW);
++    expect(html).toContain("2 trees · 2 issues · 1 pull requests");
++    expect(html).toContain('href="https://github.com/owner/repo/actions/runs/42">run #42</a>');
++    expect(html).toContain('class="btn-new" href="https://github.com/owner/repo/issues/new"');
++    expect(html).toContain('href="https://github.com/owner/repo/issues/new"');
++  });
++
++  test("numbers and titles are links, an issue and a pull request to their own pages", () => {
++    const html = renderDashboard([issue({ number: 7, title: "the issue", prs: [pr({ number: 8, title: "the pull" })] })], META, NOW);
++    expect(html).toContain('<a class="num" href="https://github.com/owner/repo/issues/7">#7</a>');
++    expect(html).toContain('<a class="ttl" href="https://github.com/owner/repo/issues/7">the issue</a>');
++    expect(html).toContain('<a class="num" href="https://github.com/owner/repo/pull/8">#8</a>');
++    expect(html).toContain('<a class="ttl" href="https://github.com/owner/repo/pull/8" title="the pull">the pull</a>');
++  });
++
++  test("a pull request is a row of its own under its issue, told apart by the PR label", () => {
++    const html = renderDashboard([issue({ number: 7, prs: [pr({ number: 8, title: "the pull" })] })], META, NOW);
++    expect(html).toContain('<details class="prfold" open>');
++    expect(html).toContain("Pull requests · <b>1</b>");
++    expect(html).toContain('class="row prrow"');
++    // The label is a link whose title is the pull request's own title.
++    expect(html).toContain('<a class="plabel" href="https://github.com/owner/repo/pull/8" title="the pull">PR</a>');
++  });
++
++  test("the agent and the pull request's state word are in the same cell", () => {
+     const html = renderDashboard(
+-      [
+-        issue({ number: 1, state: "CLOSED", updatedAt: "2026-12-13T10:00:00Z", title: "the closed one" }),
+-        issue({ number: 2, state: "CLOSED", updatedAt: "2026-12-12T00:00:00Z" }),
+-      ],
+-      meta,
+-      now,
++      [issue({ number: 7, prs: [pr({ number: 8, checks: "FAILURE", labels: ["atomaton/in-progress"], agent: "reviewer" })] })],
++      META,
++      NOW,
++    );
++    // One cell, agent first and its state word after: the design puts them together.
++    const row = html.slice(html.indexOf('<div class="row prrow"'));
++    const cell = /<span class="on">([\s\S]*?)<\/span>\n<span class="prog">/.exec(row)?.[1] ?? "";
++    expect(cell).toContain('class="agent live"');
++    expect(cell).toContain("reviewer");
++    expect(cell.indexOf("reviewer")).toBeLessThan(cell.indexOf("CI failing"));
++    expect(html).toContain('<span class="ci ci-fail"><span class="mark">✗</span>CI failing</span>');
++  });
++
++  test("an issue's row carries its own agent", () => {
++    const html = renderDashboard([issue({ number: 7, agent: "engineer", labels: ["atomaton/in-progress"] })], META, NOW);
++    expect(html).toContain('title="engineer is on it now"');
++    expect(html).toContain("engineer</span>");
++  });
++
++  test("GitHub's own avatar is drawn, and a letter when the API carried none", () => {
++    const html = renderDashboard(
++      [issue({
++        number: 7,
++        author: person("yuma-seno", "https://avatars.githubusercontent.com/u/1?v=4"),
++        commenters: [person("engineer")],
++      })],
++      META,
++      NOW,
++    );
++    expect(html).toContain('<img src="https://avatars.githubusercontent.com/u/1?v=4" alt="" loading="lazy">');
++    expect(html).toContain('title="comment by @engineer">E</a>');
++  });
++
++  test("the page searches, filters and sorts itself, and says how", () => {
++    const html = renderDashboard([issue({ number: 1 })], META, NOW);
++    expect(html).toContain('<input type="search" placeholder="Search titles and #numbers"');
++    // Show: the six views, Active by default — open items only until asked otherwise.
++    for (const view of ["active", "needs", "running", "open", "done", "all"]) {
++      expect(html).toContain(`data-show="${view}"`);
++    }
++    expect(html).toContain('Show: <span class="val">Active</span>');
++    // People: by author and by commenter, both single-select.
++    expect(html).toContain('data-mode="author"');
++    expect(html).toContain('data-mode="commenter"');
++    expect(html).toContain('data-login=""');
++    for (const sort of ["needs", "newest", "oldest", "title"]) {
++      expect(html).toContain(`data-sort="${sort}"`);
++    }
++  });
++
++  test("the rows carry what the filters read", () => {
++    const html = renderDashboard(
++      [issue({
++        number: 7,
++        author: person("yuma-seno"),
++        commenters: [person("engineer"), person("reviewer")],
++        updatedAt: "2026-12-13T10:00:00Z",
++        prs: [pr({ number: 8, author: person("engineer"), checks: "SUCCESS" })],
++      })],
++      META,
++      NOW,
++    );
++    expect(html).toContain('data-kind="issue" data-num="7" data-state="open"');
++    expect(html).toContain(`data-updated="${Date.parse("2026-12-13T10:00:00Z")}"`);
++    expect(html).toContain('data-author="yuma-seno"');
++    expect(html).toContain('data-commenters="engineer reviewer"');
++    expect(html).toContain('data-kind="pr" data-num="8"');
++  });
++
++  test("the theme, the two fold buttons and the refresh are in the page", () => {
++    const html = renderDashboard([issue({ number: 1 })], META, NOW);
++    for (const id of ["theme", "theme-icon", "expandall", "collapseall", "live-dot"]) {
++      expect(html).toContain(`id="${id}"`);
++    }
++    // The refresh: this URL, every ten seconds, compared by the build stamp.
++    expect(html).toContain("POLL = 10000");
++    expect(html).toContain('fetch(location.href, { cache: "no-cache" })');
++    expect(html).toContain('document.body.dataset.build = stamp(next)');
++    expect(html).toContain('data-build="42-');
++    // What it remembers between visits.
++    for (const key of ["atomaton-theme", "atomaton-dash.show", "atomaton-dash.sort",
++      "atomaton-dash.search", "atomaton-dash.people", "atomaton-dash.folded"]) {
++      expect(html).toContain(key);
++    }
++  });
++
++  // A done issue is on the page, because Done is a view of it rather than a fold: the
++  // client hides it until somebody asks for it.
++  test("a closed issue renders like any other, and the client hides it", () => {
++    const html = renderDashboard(
++      [issue({ number: 1, state: "CLOSED", updatedAt: "2026-12-13T10:00:00Z", title: "the closed one" })],
++      META,
++      NOW,
+     );
+-    expect(html).toContain("2 done issues</b> folded away");
+     expect(html).toContain("the closed one");
+-    expect(html).toContain("#1");
++    expect(html).toContain('class="row root done" data-kind="issue" data-num="1" data-state="done"');
++  });
++
++  // One file: the script is inline and the CSS is in a <style>. Only the avatars leave
++  // the page, and they are images GitHub serves.
++  test("the page is one file with no external script or stylesheet", () => {
++    const html = renderDashboard([issue({ number: 1 }), issue({ number: 2, parentNumber: 1 })], META, NOW);
++    expect(html).not.toMatch(/<script[^>]*src=/);
++    expect(html).not.toContain("@import");
++    expect(html).not.toContain("url(http");
++    expect(html).toContain('<script>');
+   });
+ 
+-  test("the header carries the two numbers the design keeps", () => {
+-    const html = renderDashboard([issue({ number: 1 }), issue({ number: 2 })], meta, now);
+-    expect(html).toContain("2 trees · 2 issues · 0 pull requests");
+-    expect(html).toContain('run <b>#42</b>');
++  // A close between two runs regenerates the page with no run behind it. The header
++  // says when it was generated and nothing about a run: a workflow's own run number put
++  // there is the number a reader takes for the run of the issue.
++  test("no run is named on the page when no run wrote it", () => {
++    const html = renderDashboard([], { repo: META.repo, generatedAtUtc: META.generatedAtUtc }, NOW);
++    expect(html).toContain("Updated 12:00 UTC");
++    expect(html).not.toContain("run #");
++    expect(html).not.toContain("/actions/runs/");
+   });
+ 
+-  test("the page is self-contained: no external request, no script, native folding", () => {
+-    const html = renderDashboard([issue({ number: 1 }), issue({ number: 2, parentNumber: 1 })], meta, now);
+-    expect(html).not.toMatch(/<script|src="http|url\(http|@import/);
+-    // Native <details>, open by default: the page folds with JavaScript off.
+-    expect(html).toContain('<details class="node" open>');
+-    expect(html).not.toContain("localStorage");
++  test("--stdout's page names the repository and the generation time", () => {
++    const html = renderDashboard([], META, NOW);
++    expect(html).toContain("owner / repo");
++    expect(html).toContain("Updated 12:00 UTC");
++    expect(html).toContain("No issues yet.");
+   });
+ });
+diff --git a/src/domain/record/issue-tree-dashboard.ts b/src/domain/record/issue-tree-dashboard.ts
+index d3a13b51e..0e9de45cc 100644
+--- a/src/domain/record/issue-tree-dashboard.ts
++++ b/src/domain/record/issue-tree-dashboard.ts
+@@ -1,21 +1,35 @@
+ /**
+  * issue-tree-dashboard.ts — the one page a person opens to see every issue tree.
+  *
+- * Pure rendering: it takes issues with their pull requests and returns the HTML.
+- * Fetching is `entrypoints/machinery/write-issue-tree-dashboard.ts`'s job, and the
+- * look comes from the approved design (`designs/1305/v2/issue-tree-dashboard.html`
+- * on `business-docs`) — the CSS below is that file's, unmodified, so the generated
+- * page and the prototype stay comparable.
++ * Pure rendering: issues with their pull requests in, one HTML page out. Fetching is
++ * `entrypoints/machinery/write-issue-tree-dashboard.ts`'s job, the behaviour is
++ * `issue-tree-dashboard-script.ts`'s, and the look is the approved design
++ * (`designs/1399/v6/dashboard-v6.html` on `business-docs`) — the CSS below is that
++ * file's, so the generated page and the prototype stay comparable.
+  *
+- * Decisions already made for the generator (#1307):
+- *   - every node renders open; there is no JavaScript and no saved folding state;
+- *   - closed roots fold away under one `.fold` line, the way the design's footer row
+- *     does;
+- *   - a summary row carries the strongest state under it (needs you > running >
+- *     open > done), so a folded subtree is still answered by its parent's row;
+- *   - the meter counts a row's DIRECT children, at every depth, like the design's.
++ * What the page is for (#1399): somebody should be able to develop from the dashboard
++ * alone. So a number, a title and a pull-request's `PR` label are all links, a pull
++ * request is a row of its own rather than a chip on its issue's row, every row says
++ * which agent holds it, and the page searches, filters, sorts and refreshes itself in
++ * the browser — the generator only builds the tree.
++ *
++ * Decisions carried over from #1307, still true: a summary row carries the strongest
++ * state under it (needs you > running > open > done), so a folded subtree is still
++ * answered by its parent's row, and the meter counts a row's DIRECT children.
++ *
++ * Decisions made here:
++ *   - Which agent holds a row is the label's word (`atomaton/in-progress`) for whether
++ *     a run is on it now, and the thread's for the name (see `agent` on `IssueData`).
++ *     A red check alone names nobody: the owner's instruction on #1399.
++ *   - The Show filter's words are the design's (Active / Needs you / Running / Open /
++ *     Done / All). "Done" is what GitHub calls closed, and Active is everything that is
++ *     not: the page opens showing the open items only.
++ *   - Closed issues are no longer folded into one summary line, because the Show
++ *     dropdown is what shows and hides them now; the design has no such line.
+  */
+ 
++import { DASHBOARD_SCRIPT } from "./issue-tree-dashboard-script.ts";
++
+ /** The four states a row can carry, strongest last for sorting. */
+ export type TreeState = "done" | "open" | "running" | "needs";
+ 
+@@ -24,12 +38,36 @@ export const STATE_ORDER: readonly TreeState[] = ["done", "open", "running", "ne
+ /** Machine state the GitHub API reports, before the design's words are applied. */
+ export type MachineState = "OPEN" | "CLOSED";
+ 
++/**
++ * The two turn labels. `atomaton/in-progress` says a run holds the node now; the
++ * other says the turn is a person's. Neither names an agent — that is the thread's,
++ * from the `_run by [name](url)_` footer every run leaves behind.
++ */
++export const IN_PROGRESS_LABEL = "atomaton/in-progress";
++export const WAITING_LABEL = "atomaton/waiting-for-person";
++
++/** Somebody who opened or joined a thread. */
++export interface Person {
++  login: string;
++  /** GitHub's own avatar. Absent when the API carried none, and then a letter shows. */
++  avatarUrl?: string;
++}
++
+ export interface PrData {
+   number: number;
++  title: string;
+   state: "OPEN" | "MERGED" | "CLOSED";
+   draft: boolean;
+   /** CI as the head commit's combined verdict; `NONE` when no status was reported. */
+   checks: "SUCCESS" | "FAILURE" | "PENDING" | "NONE";
++  labels: readonly string[];
++  /** ISO 8601, as GitHub reports it. */
++  updatedAt: string;
++  author?: Person;
++  /** Who joined the pull request's thread, most recent first. */
++  commenters: readonly Person[];
++  /** The agent the last run on it named in its footer. */
++  agent?: string;
+ }
+ 
+ export interface IssueData {
+@@ -42,15 +80,32 @@ export interface IssueData {
+   /** The parent issue's number, when the issue is somebody's sub-issue. */
+   parentNumber?: number;
+   prs: readonly PrData[];
++  author?: Person;
++  /** Who joined the thread, most recent first. */
++  commenters: readonly Person[];
++  /**
++   * The agent named by the node's last run, read from the footer the run left on its
++   * comment. It is who last held the row; whether a run is on it NOW is the label's
++   * answer, so a parked row still shows the agent that finished.
++   */
++  agent?: string;
+ }
+ 
+ export interface DashboardMeta {
+-  /** Repository as `owner/name`, for the header's `.repo` line. */
++  /** Repository as `owner/name`, for the header's `.repo` line and every link. */
+   repo: string;
+   /** UTC clock of the generation, `HH:MM`. */
+   generatedAtUtc: string;
+-  /** The run whose end (or start) wrote this page. */
+-  runNumber: string;
++  /**
++   * The run whose start or end wrote this page, when a run did.
++   *
++   * Absent when something other than a run wrote it: `atomaton-sub-issue-closed`
++   * regenerates the page the moment an issue closes, so a closed issue stops reading
++   * `needs you` before the next run starts. There is no run behind that, and the
++   * header says so by carrying no run at all rather than a workflow run number where
++   * a reader takes it for the run of the issue.
++   */
++  runNumber?: string;
+ }
+ 
+ const STATE_WORD: Record<TreeState, string> = {
+@@ -60,11 +115,27 @@ const STATE_WORD: Record<TreeState, string> = {
+   done: "done",
+ };
+ 
+-/** The label a machine state wears on the page. The four words the issue fixes. */
++/** The `:root` token each state's pip and rail take their colour from. */
++const STATE_VAR: Record<TreeState, string> = {
++  needs: "--need",
++  running: "--run",
++  open: "--open",
++  done: "--done",
++};
++
++/** The label a machine state wears on the page. The four words the design fixes. */
+ export function classifyState(issue: Pick<IssueData, "state" | "labels">): TreeState {
+   if (issue.state === "CLOSED") return "done";
+-  if (issue.labels.includes("atomaton/waiting-for-person")) return "needs";
+-  if (issue.labels.includes("atomaton/in-progress")) return "running";
++  if (issue.labels.includes(WAITING_LABEL)) return "needs";
++  if (issue.labels.includes(IN_PROGRESS_LABEL)) return "running";
++  return "open";
++}
++
++/** The same four words for a pull request: merged and closed are both done. */
++export function classifyPr(pr: Pick<PrData, "state" | "labels">): TreeState {
++  if (pr.state !== "OPEN") return "done";
++  if (pr.labels.includes(WAITING_LABEL)) return "needs";
++  if (pr.labels.includes(IN_PROGRESS_LABEL)) return "running";
+   return "open";
+ }
+ 
+@@ -92,6 +163,15 @@ function escapeHtml(s: string): string {
+     .replaceAll('"', "&quot;");
+ }
+ 
++/** Issues and pull requests live under one host, one path segment apart. */
++export function issueUrl(repo: string, number: number): string {
++  return `https://github.com/${repo}/issues/${number}`;
++}
++
++export function prUrl(repo: string, number: number): string {
++  return `https://github.com/${repo}/pull/${number}`;
++}
++
+ export interface TreeNode {
+   issue: IssueData;
+   state: TreeState;
+@@ -137,31 +217,87 @@ function recomputeDominant(node: TreeNode): TreeState {
+   return node.dominant;
+ }
+ 
+-/** A pull request's chip: what it is and how its checks read. */
+-function prChip(pr: PrData): string {
+-  if (pr.state === "MERGED") {
+-    return `<span class="pr merged"><span class="mark">✓</span><span class="n">#${pr.number}</span>merged</span>`;
+-  }
+-  if (pr.state === "CLOSED") {
+-    return `<span class="pr"><span class="mark">✕</span><span class="n">#${pr.number}</span>closed</span>`;
+-  }
+-  if (pr.draft) {
+-    return `<span class="pr draft"><span class="mark">◌</span><span class="n">#${pr.number}</span>draft</span>`;
+-  }
+-  if (pr.checks === "FAILURE") {
+-    return `<span class="pr failing"><span class="mark">✗</span><span class="n">#${pr.number}</span>checks failing</span>`;
+-  }
+-  if (pr.checks === "SUCCESS" || pr.checks === "PENDING") {
+-    return `<span class="pr"><span class="mark">◷</span><span class="n">#${pr.number}</span>review</span>`;
+-  }
+-  return `<span class="pr"><span class="mark">◷</span><span class="n">#${pr.number}</span>open</span>`;
++/** Where the page's own behaviour finds what it filters, sorts and folds by. */
++interface Page {
++  repo: string;
++  now: number;
++}
++
++/**
++ * The attributes the client script reads off a row. The title and number it takes from
++ * the row's own text, so a filter cannot drift from what the row says.
++ */
++function rowAttributes(
++  kind: "issue" | "pr",
++  row: { number: number; state: TreeState; author?: Person; commenters: readonly Person[]; updatedAt: string },
++): string {
++  return [
++    `data-kind="${kind}"`,
++    `data-num="${row.number}"`,
++    `data-state="${row.state}"`,
++    `data-updated="${Date.parse(row.updatedAt)}"`,
++    `data-author="${escapeHtml(row.author?.login ?? "")}"`,
++    `data-commenters="${escapeHtml(row.commenters.map((c) => c.login).join(" "))}"`,
++  ].join(" ");
++}
++
++function stateChip(state: TreeState): string {
++  const color = STATE_VAR[state];
++  return `<span class="state ${state}"><span class="pip" style="background:var(${color})"></span>${STATE_WORD[state]}</span>`;
++}
++
++/**
++ * The agent that holds the row: its name, and a blue dot while a run is on it.
++ *
++ * The name comes from the thread and the liveness from the label, and neither is
++ * inferred from the checks — a red check means somebody should look, not that a run
++ * is on it (#1399).
++ */
++export function agentCell(agent: string | undefined, labels: readonly string[]): string {
++  const live = labels.includes(IN_PROGRESS_LABEL);
++  if (!agent) return `<span class="agent none">—</span>`;
++  const title = live ? `${agent} is on it now` : `no run is on it. Last run: ${agent}`;
++  return `<span class="agent${live ? " live" : ""}" title="${escapeHtml(title)}"><span class="dot"></span>${escapeHtml(agent)}</span>`;
++}
++
++/**
++ * The pull request's own state word. It sits beside the agent, which is where the
++ * design puts it, and it is the CI verdict rather than a guess at what stage the pull
++ * request is in — "review" was retired for saying something the checks did not.
++ */
++export function ciChip(pr: PrData): string {
++  if (pr.state === "MERGED") return `<span class="ci ci-merged"><span class="mark">✓</span>merged</span>`;
++  if (pr.state === "CLOSED") return `<span class="ci ci-draft"><span class="mark">✕</span>closed</span>`;
++  if (pr.draft) return `<span class="ci ci-draft"><span class="mark">◌</span>draft</span>`;
++  if (pr.checks === "FAILURE") return `<span class="ci ci-fail"><span class="mark">✗</span>CI failing</span>`;
++  if (pr.checks === "SUCCESS") return `<span class="ci ci-green"><span class="mark">✓</span>CI green</span>`;
++  return `<span class="ci ci-run"><span class="mark">◷</span>CI running</span>`;
+ }
+ 
+-const PRS_NONE = `<span class="none">—</span>`;
++/** One person's avatar: GitHub's image when there is one, their initial when not. */
++function avatar(person: Person, small: " full" | " sm", what: string): string {
++  const cls = `av${small === " full" ? "" : small}`;
++  const href = `https://github.com/${escapeHtml(person.login)}`;
++  const title = `${what} @${person.login}`;
++  const url = person.avatarUrl ?? "";
++  // Only an https source is drawn: an avatar URL is API input, and an `img src` is not
++  // somewhere to find out what a scheme other than https would do.
++  const inner = url.startsWith("https://")
++    ? `<img src="${escapeHtml(url)}" alt="" loading="lazy">`
++    : escapeHtml(person.login.slice(0, 1).toUpperCase());
++  return `<a class="${cls}" href="${href}" title="${escapeHtml(title)}">${inner}</a>`;
++}
+ 
+-function prsCell(prs: readonly PrData[]): string {
+-  if (prs.length === 0) return PRS_NONE;
+-  return `<span class="prs">${prs.map(prChip).join("")}</span>`;
++/** Who opened the row, then who joined its thread — the two the design draws. */
++export function whoCell(author: Person | undefined, commenters: readonly Person[]): string {
++  const people = [
++    author ? avatar(author, " full", "opened by") : "",
++    ...commenters
++      .filter((c) => c.login !== author?.login)
++      .slice(0, 2)
++      .map((c) => avatar(c, " sm", "comment by")),
++  ].filter((s) => s !== "");
++  return `<span class="who">${people.join("")}</span>`;
+ }
+ 
+ /** The meter: one segment per direct child, in the state order the legend reads. */
+@@ -179,128 +315,482 @@ function meter(children: readonly TreeNode[]): string {
+   return `<span class="meter">${segments}</span><span class="t">${done}/${children.length}</span>`;
+ }
+ 
+-function row(node: TreeNode, now: number, isRoot: boolean): string {
+-  const { issue, state, dominant } = node;
+-  const hasChildren = node.children.length > 0;
+-  const rootClass = isRoot ? " root" : "";
+-  const doneClass = state === "done" ? " done" : "";
+-  // A leaf is a plain row, the way the design's childless lines are: nothing to
+-  // fold, so no <details> and no caret affordance.
+-  if (!hasChildren) {
+-    return [
+-      `      <div class="row${rootClass}${doneClass}">`,
+-      `        <span class="caret"></span>`,
+-      `        <span class="state ${state}"><span class="pip" style="background:${pipColor(state)}"></span>${STATE_WORD[state]}</span>`,
+-      `        <span class="issue"><span class="num">#${issue.number}</span><span class="ttl">${escapeHtml(issue.title)}</span></span>`,
+-      `        <span class="prog"></span>`,
+-      `        <span class="prs">${prsCell(issue.prs)}</span>`,
+-      `        <span class="age">${ageOf(issue.updatedAt, now)}</span>`,
+-      `      </div>`,
+-    ].join("\n");
+-  }
+-  const line = [
+-    `        <summary class="row${rootClass}${doneClass}">`,
+-    `          <span class="caret"></span>`,
+-    `          <span class="state ${dominant}"><span class="pip" style="background:${pipColor(dominant)}"></span>${STATE_WORD[dominant]}</span>`,
+-    `          <span class="issue"><span class="num">#${issue.number}</span><span class="ttl">${escapeHtml(issue.title)}</span></span>`,
+-    `          <span class="prog">${meter(node.children)}</span>`,
+-    `          <span class="prs">${prsCell(issue.prs)}</span>`,
+-    `          <span class="age">${ageOf(issue.updatedAt, now)}</span>`,
+-    `        </summary>`,
++function hasBody(node: TreeNode): boolean {
++  return node.children.length > 0 || node.issue.prs.length > 0;
++}
++
++/**
++ * One issue, and everything under it. An issue with sub-issues or pull requests folds;
++ * a bare one is a plain row, so no caret appears where there is nothing to open.
++ */
++function issueNode(node: TreeNode, page: Page, isRoot: boolean): string {
++  const { issue, dominant } = node;
++  // The state is on the row as well as in its chip: `.row.needs` is the design's tint.
++  const classes = `row${isRoot ? " root" : ""} ${dominant}`;
++  const attrs = rowAttributes("issue", {
++    number: issue.number,
++    state: dominant,
++    author: issue.author,
++    commenters: issue.commenters,
++    updatedAt: issue.updatedAt,
++  });
++  const cells = [
++    `<span class="caret"></span>`,
++    `<span class="id"><a class="num" href="${issueUrl(page.repo, issue.number)}">#${issue.number}</a></span>`,
++    stateChip(dominant),
++    `<span class="issue"><a class="ttl" href="${issueUrl(page.repo, issue.number)}">${escapeHtml(issue.title)}</a></span>`,
++    `<span class="on">${agentCell(issue.agent, issue.labels)}</span>`,
++    `<span class="prog">${meter(node.children)}</span>`,
++    whoCell(issue.author, issue.commenters),
++    `<span class="age">${ageOf(issue.updatedAt, page.now)}</span>`,
+   ].join("\n");
+-  if (!hasChildren) return line;
+-  // `open`: the page renders every node expanded — the JS-free default #1307 chose.
++
++  if (!hasBody(node)) return `<div class="${classes}" ${attrs}>\n${cells}\n</div>`;
++
++  const body = [
++    issue.prs.length > 0 ? prGroup(issue.prs, page) : "",
++    ...node.children.map((child) => issueNode(child, page, false)),
++  ].filter((s) => s !== "").join("\n");
+   return [
+-    `      <details class="node" open>`,
+-    line,
+-    `        <div class="children">`,
+-    node.children.map((c) => childRow(c, now)).join("\n"),
+-    `        </div>`,
+-    `      </details>`,
++    `<details class="node" open>`,
++    `<summary class="${classes}" ${attrs}>`,
++    cells,
++    `</summary>`,
++    `<div class="children">`,
++    body,
++    `</div>`,
++    `</details>`,
+   ].join("\n");
+ }
+ 
+-function childRow(node: TreeNode, now: number): string {
+-  const { issue, state, dominant } = node;
+-  const doneClass = state === "done" ? " done" : "";
+-  if (node.children.length === 0) {
+-    return [
+-      `          <div class="row${doneClass}">`,
+-      `            <span class="caret"></span>`,
+-      `            <span class="state ${state}"><span class="pip" style="background:${pipColor(state)}"></span>${STATE_WORD[state]}</span>`,
+-      `            <span class="issue"><span class="num">#${issue.number}</span><span class="ttl">${escapeHtml(issue.title)}</span></span>`,
+-      `            <span class="prog"></span>`,
+-      `            <span class="prs">${prsCell(issue.prs)}</span>`,
+-      `            <span class="age">${ageOf(issue.updatedAt, now)}</span>`,
+-      `          </div>`,
+-    ].join("\n");
+-  }
++/**
++ * An issue's pull requests, as rows of their own under it.
++ *
++ * On a wide page the group is open and reads as part of the tree; the summary is
++ * `display:none` there and appears only under 900px, where the titles have to be
++ * folded away and the line says how many are underneath.
++ */
++function prGroup(prs: readonly PrData[], page: Page): string {
++  const ordered = prs.slice().sort((a, b) =>
++    STATE_ORDER.indexOf(classifyPr(b)) - STATE_ORDER.indexOf(classifyPr(a)) ||
++    Date.parse(b.updatedAt) - Date.parse(a.updatedAt) ||
++    b.number - a.number);
+   return [
+-      `<details class="node" open>`,
+-    `            <summary class="row${doneClass}">`,
+-    `              <span class="caret"></span>`,
+-    `              <span class="state ${dominant}"><span class="pip" style="background:${pipColor(dominant)}"></span>${STATE_WORD[dominant]}</span>`,
+-    `              <span class="issue"><span class="num">#${issue.number}</span><span class="ttl">${escapeHtml(issue.title)}</span></span>`,
+-    `              <span class="prog">${meter(node.children)}</span>`,
+-    `              <span class="prs">${prsCell(issue.prs)}</span>`,
+-    `              <span class="age">${ageOf(issue.updatedAt, now)}</span>`,
+-    `            </summary>`,
+-    `            <div class="children">`,
+-    node.children.map((c) => childRow(c, now)).join("\n"),
+-    `            </div>`,
+-    `          </details>`,
++    `<details class="prfold" open>`,
++    `<summary class="prsum"><span class="tri"></span>Pull requests · <b>${ordered.length}</b></summary>`,
++    ...ordered.map((pr) => prRow(pr, page)),
++    `</details>`,
++  ].join("\n");
++}
++
++/** A pull request: purple rail, purple number, the word `PR` — three cues, one glance. */
++function prRow(pr: PrData, page: Page): string {
++  const state = classifyPr(pr);
++  const url = prUrl(page.repo, pr.number);
++  const classes = `row prrow${state === "done" ? " done" : ""}`;
++  const attrs = rowAttributes("pr", {
++    number: pr.number,
++    state,
++    author: pr.author,
++    commenters: pr.commenters,
++    updatedAt: pr.updatedAt,
++  });
++  const cells = [
++    `<span class="caret"></span>`,
++    // The label is a link too, and its title is the pull request's title: on a narrow
++    // row the title is what the line above it holds, and this is the same fact.
++    `<span class="id"><a class="plabel" href="${url}" title="${escapeHtml(pr.title)}">PR</a><a class="num" href="${url}">#${pr.number}</a></span>`,
++    stateChip(state),
++    `<span class="issue"><a class="ttl" href="${url}" title="${escapeHtml(pr.title)}">${escapeHtml(pr.title)}</a></span>`,
++    `<span class="on">${agentCell(pr.agent, pr.labels)}${ciChip(pr)}</span>`,
++    `<span class="prog"></span>`,
++    whoCell(pr.author, pr.commenters),
++    `<span class="age">${ageOf(pr.updatedAt, page.now)}</span>`,
+   ].join("\n");
++  return `<div class="${classes}" ${attrs}>\n${cells}\n</div>`;
++}
++
++interface Tally {
++  person: Person;
++  count: number;
++}
++
++/** The people in the list, by how many rows they are on, for the People menu. */
++function peopleOf(issues: readonly IssueData[]): { authors: Tally[]; commenters: Tally[] } {
++  const authors = new Map<string, Tally>();
++  const commenters = new Map<string, Tally>();
++  const add = (into: Map<string, Tally>, person: Person): void => {
++    if (!person.login) return;
++    const seen = into.get(person.login);
++    if (seen) {
++      seen.count += 1;
++      seen.person = { login: person.login, avatarUrl: person.avatarUrl ?? seen.person.avatarUrl };
++    } else {
++      into.set(person.login, { person, count: 1 });
++    }
++  };
++  for (const issue of issues) {
++    if (issue.author) add(authors, issue.author);
++    for (const c of issue.commenters) add(commenters, c);
++    for (const pr of issue.prs) {
++      if (pr.author) add(authors, pr.author);
++      for (const c of pr.commenters) add(commenters, c);
++    }
++  }
++  const rank = (list: Map<string, Tally>): Tally[] =>
++    [...list.values()].sort((a, b) => b.count - a.count || a.person.login.localeCompare(b.person.login)).slice(0, 15);
++  return { authors: rank(authors), commenters: rank(commenters) };
++}
++
++function peopleItems(tallies: readonly Tally[], selected: string): string {
++  return tallies.map(({ person, count }) =>
++    [
++      `<a class="mitem${person.login === selected ? " on" : ""}" href="#" data-login="${escapeHtml(person.login)}">`,
++      avatar(person, " sm", "select"),
++      `<span class="mname">${escapeHtml(person.login)}</span><span class="n">${count}</span>`,
++      `</a>`,
++    ].join(""),
++  ).join("\n");
+ }
+ 
+-function pipColor(state: TreeState): string {
+-  return { needs: "var(--need)", running: "var(--run)", open: "var(--open)", done: "#A2AAB6" }[state];
++/** The Show menu: one control, the six views the issue asked for. */
++const SHOW_ITEMS: readonly { id: string; word: string; pip?: string }[] = [
++  { id: "active", word: "Active" },
++  { id: "needs", word: "Needs you", pip: "var(--need)" },
++  { id: "running", word: "Running", pip: "var(--run)" },
++  { id: "open", word: "Open", pip: "var(--open)" },
++];
++
++const SHOW_MORE: readonly { id: string; word: string; pip?: string }[] = [
++  { id: "done", word: "Done", pip: "#A2AAB6" },
++  { id: "all", word: "All" },
++];
++
++const SORT_ITEMS: readonly { id: string; word: string }[] = [
++  { id: "needs", word: "Needs you first" },
++  { id: "newest", word: "Newest first" },
++  { id: "oldest", word: "Oldest first" },
++  { id: "title", word: "Title A–Z" },
++];
++
++function menuItem(item: { id: string; word: string; pip?: string }, count: number | undefined, on: boolean, attr: string): string {
++  const pip = item.pip ? `<span class="pip" style="background:${item.pip}"></span>` : "";
++  const badge = count === undefined ? "" : `<span class="n">${count}</span>`;
++  return `<a class="mitem${on ? " on" : ""}" href="#" ${attr}="${item.id}">${pip}<span class="mname">${item.word}</span>${badge}</a>`;
+ }
+ 
+-/** The CSS of the approved design, verbatim. The generator owns none of it. */
++/**
++ * The whole page. `now` is the clock every age is measured against, and its value is
++ * also the build stamp the page compares against itself when it looks for a newer one.
++ */
++export function renderDashboard(
++  issues: readonly IssueData[],
++  meta: DashboardMeta,
++  now: number,
++): string {
++  // Dominance was already recomputed inside buildForest, bottom-up, before it
++  // ordered anything; this page only reads it.
++  const forest = buildForest(issues);
++  const page: Page = { repo: meta.repo, now };
++
++  const byState: Record<TreeState, number> = { needs: 0, running: 0, open: 0, done: 0 };
++  let prTotal = 0;
++  const tally = (node: TreeNode): void => {
++    byState[node.dominant] += 1;
++    prTotal += node.issue.prs.length;
++    node.children.forEach(tally);
++  };
++  forest.forEach(tally);
++
++  const showCount = (id: string): number =>
++    id === "all" ? issues.length
++      : id === "active" ? byState.needs + byState.running + byState.open
++      : byState[id as TreeState];
++
++  const people = peopleOf(issues);
++  const repoUrl = `https://github.com/${meta.repo}`;
++  const [owner, name] = meta.repo.split("/");
++  // A page a close regenerated names no run at all: there is none behind it (see
++  // `DashboardMeta.runNumber`), and the closing workflow's own number would read as
++  // the run of the issue. The header then says only when it was generated.
++  const runNumber = meta.runNumber === undefined ? "" : escapeHtml(meta.runNumber);
++  const runUrl = meta.runNumber !== undefined && /^\d+$/.test(meta.runNumber) ? `${repoUrl}/actions/runs/${meta.runNumber}` : "";
++  const runLabel = runNumber === "" ? "" : ` · ${runUrl ? `<a href="${runUrl}">run #${runNumber}</a>` : `run #${runNumber}`}`;
++  const generated = escapeHtml(meta.generatedAtUtc);
++
++  const trees = forest.length === 0
++    ? `  <p class="lede">No issues yet.</p>`
++    : forest.map((node) => `  <section class="tree">\n${issueNode(node, page, true)}\n  </section>`).join("\n");
++
++  return `<!doctype html>
++<html lang="en">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width, initial-scale=1">
++<title>${escapeHtml(meta.repo)} — issue trees</title>
++<style>${CSS}</style>
++</head>
++<body data-build="${runNumber}-${now}">
++
++<header class="bar">
++  <div class="wrap bar-inner" data-live="meta">
++    <div>
++      <a class="repo" href="${repoUrl}">${escapeHtml(owner ?? "")} / ${escapeHtml(name ?? "")}</a>
++      <div class="headline">
++        <h1>Issue trees</h1>
++        <a class="needpill" href="#" data-show="needs"><span class="pip"></span>${byState.needs} need you</a>
++      </div>
++    </div>
++    <div class="head-right">
++      <a class="btn-new" href="${repoUrl}/issues/new">
++        <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><path d="M6.5 1v11M1 6.5h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
++        New issue
++      </a>
++      <div class="bar-meta">
++        Updated ${generated} UTC${runLabel}
++        · <span class="live" id="live-dot"><span class="pulse"></span>auto</span><br>
++        ${forest.length} trees · ${issues.length} issues · ${prTotal} pull requests
++      </div>
++    </div>
++  </div>
++</header>
++
++<div class="filters">
++  <div class="wrap" style="position:relative">
++    <div class="fbar">
++      <details class="scope" id="show">
++        <summary class="ctl">Show: <span class="val">Active</span> <span class="n">${showCount("active")}</span> <span class="caret-d"></span></summary>
++        <div class="menu">
++${SHOW_ITEMS.map((item) => `          ${menuItem(item, showCount(item.id), item.id === "active", "data-show")}`).join("\n")}
++          <div class="mrule"></div>
++${SHOW_MORE.map((item) => `          ${menuItem(item, showCount(item.id), false, "data-show")}`).join("\n")}
++        </div>
++      </details>
++      <span class="result" data-live="counts"><b>${issues.length}</b> of ${issues.length} issues · <b>${prTotal}</b> of ${prTotal} pull requests</span>
++    </div>
++    <div class="fbar">
++      <label class="search">
++        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.4 9.4L13 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
++        <input type="search" placeholder="Search titles and #numbers" aria-label="Search issues by title or number">
++        <kbd>/</kbd>
++      </label>
++      <details class="scope" id="people" style="margin-left:auto">
++        <summary class="ctl">
++          <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="4.2" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1.6 12c.5-2.4 2.5-3.8 4.9-3.8s4.4 1.4 4.9 3.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
++          People <span class="caret-d"></span>
++        </summary>
++        <div class="menu">
++          <div class="pmodes">
++            <a class="pm on" href="#" data-mode="author">Author</a>
++            <a class="pm" href="#" data-mode="commenter">Commenter</a>
++          </div>
++          <div class="mrule"></div>
++          <a class="mitem on" href="#" data-login=""><span class="mname">Anyone</span></a>
++          <div class="mlist" data-mode="author">
++${peopleItems(people.authors, "")}
++          </div>
++          <div class="mlist" data-mode="commenter" hidden>
++${peopleItems(people.commenters, "")}
++          </div>
++        </div>
++      </details>
++      <details class="scope" id="sort">
++        <summary class="ctl"><span class="pre">Sort: </span><span class="val">Needs you first</span> <span class="caret-d"></span></summary>
++        <div class="menu">
++${SORT_ITEMS.map((item) => `          ${menuItem(item, undefined, item.id === "needs", "data-sort")}`).join("\n")}
++        </div>
++      </details>
++      <button class="ctl" id="expandall" title="Open every tree and every pull request group">
++        <span class="ic">▾▾</span><span class="lbl">Expand all</span>
++      </button>
++      <button class="ctl" id="collapseall" title="Fold every tree to its roots">
++        <span class="ic">▴▴</span><span class="lbl">Collapse all</span>
++      </button>
++      <button class="ctl" id="theme" title="Theme">
++        <span class="ic" id="theme-icon">◐</span><span class="lbl tlabel">Auto</span>
++      </button>
++    </div>
++  </div>
++</div>
++
++<main class="wrap" data-live="board">
++${trees}
++
++  <footer>
++    <div class="legend">
++      <span><i style="background:var(--need)"></i>needs you</span>
++      <span><i style="background:var(--run)"></i>running</span>
++      <span><i style="background:var(--open)"></i>open</span>
++      <span><i style="background:#A2AAB6"></i>done</span>
++      <span><span class="prlbl">PR</span>pull request</span>
++    </div>
++    <span>Click a row to fold it · the bar counts that issue's own sub-issues</span>
++    <span style="margin-left:auto">Generated by Atomaton · as of ${generated} UTC</span>
++  </footer>
++  <div class="empty" id="empty" hidden>
++    <p>Nothing matches this search and filter.</p>
++    <a class="ctl" href="#" id="clearall">Clear the filters</a>
++  </div>
++</main>
++
++<script>${DASHBOARD_SCRIPT}</script>
++</body>
++</html>
++`;
++}
++
++/** The approved design's CSS, verbatim, plus the few rules a generated page needs. */
+ const CSS = String.raw`
+   :root{
+     --ground:#F6F7F9; --paper:#FFFFFF; --line:#E5E8ED; --line-soft:#EEF0F3;
+-    --ink:#15191F; --ink2:#5A6472; --ink3:#6B7280;
++    --ink:#15191F; --ink2:#5A6472; --ink3:#6B7280; --hover:#F7F8FA;
+     /* live work owns the colour; done recedes. Every state keeps a word. */
+     --run:#1D4ED8; --run-bg:#E9EFFD; --run-bar:#A9BEF2;
+     --need:#B42318; --need-bg:#FDECEA; --need-bar:#F0A79B;
+     --open:#0F7A48; --open-bg:#E7F4EC; --open-bar:#9CCFB5;
+     --done:#5A6472; --done-bg:#F1F2F4; --done-bar:#D5DAE2;
+-    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+-    --sans: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
++    /* a pull request's own two colours: GitHub's purple for the row, and for merged */
++    --pr:#6E40C9; --pr-bg:#F3EEFC; --pr-rail:#D9CCF6;
++    /* edges, tints and rings, so the whole page can turn over */
++    --edge:#B9C0CB; --tint-need:#FFFCFB; --tint-need-hover:#FEF8F7;
++    --tint-pr:#FDFCFF; --tint-pr-hover:#F9F6FE; --menu-on:#F2F6FF;
++    --meter:#E6E9ED; --dot-off:#AEB6C2; --dash:#C3C9D2; --live-ring:#D5E0FA;
++    --muted-2:#9AA2AE; --av-ring:#DCE1E8; --pr-ink-hover:#553093;
++    --shadow:0 14px 30px -12px rgba(16,24,40,.34);
++    --shadow-sm:0 1px 2px rgba(16,24,40,.18);
++    --ring:0 0 0 3px rgba(29,78,216,.08);
++    --mono: ui-monospace, "DejaVu Sans Mono", "SF Mono", Menlo, monospace;
++    --sans: system-ui, -apple-system, "Segoe UI", "Liberation Sans", Arial, sans-serif;
++  }
++  /* ---------- dark: the same page, turned over ---------- */
++  :root[data-theme="dark"]{
++    color-scheme:dark;
++    --ground:#0D1014; --paper:#15191F; --line:#252B34; --line-soft:#1D222A;
++    --ink:#E4E8EE; --ink2:#A3ADBA; --ink3:#8A94A2; --hover:#1A1F27;
++    --run:#7BA4FF; --run-bg:#1B2740; --run-bar:#3E5C96;
++    --need:#FF958A; --need-bg:#3A1E1C; --need-bar:#7E352E;
++    --open:#5BC994; --open-bg:#132C1F; --open-bar:#2E6344;
++    --done:#95A1B0; --done-bg:#212730; --done-bar:#39424F;
++    --pr:#B591FF; --pr-bg:#231B36; --pr-rail:#43305F;
++    --edge:#39424F; --tint-need:#191315; --tint-need-hover:#1F181A;
++    --tint-pr:#17131E; --tint-pr-hover:#1E1828; --menu-on:#1B2437;
++    --meter:#252B34; --dot-off:#545E6C; --dash:#49525F; --live-ring:#22304C;
++    --muted-2:#6E7987; --av-ring:#252B34; --pr-ink-hover:#CBB2FF;
++    --shadow:0 16px 34px -14px rgba(0,0,0,.72);
++    --shadow-sm:0 1px 2px rgba(0,0,0,.5);
++    --ring:0 0 0 3px rgba(123,164,255,.18);
+   }
+   *{box-sizing:border-box}
+   body{margin:0;background:var(--ground);color:var(--ink);font:13px/1.5 var(--sans)}
+-  .wrap{max-width:1280px;margin:0 auto;padding:0 28px}
++  .wrap{max-width:1320px;margin:0 auto;padding:0 28px}
++  a{color:inherit}
++  :focus-visible{outline:2px solid var(--run);outline-offset:2px;border-radius:4px}
+ 
++  /* ---------- header ---------- */
+   header.bar{background:var(--paper);border-bottom:1px solid var(--line)}
+-  .bar-inner{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding:18px 28px 15px}
+-  .repo{font:11px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
++  .bar-inner{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;padding:15px 28px 13px}
++  .repo{font:11px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);text-decoration:none}
++  .repo:hover{color:var(--ink2)}
++  .headline{display:flex;align-items:center;gap:10px}
+   h1{margin:7px 0 0;font-size:21px;line-height:1.15;font-weight:600;letter-spacing:-.01em}
++  .needpill{display:inline-flex;align-items:center;gap:6px;margin-top:6px;height:22px;padding:0 9px;border-radius:999px;
++            background:var(--need-bg);color:var(--need);font-size:11.5px;font-weight:500;text-decoration:none}
++  .needpill .pip{width:6px;height:6px;border-radius:50%;background:var(--need)}
++  .head-right{display:flex;flex-direction:column;align-items:flex-end;gap:9px}
++  .btn-new{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 13px 0 11px;border-radius:7px;
++           background:var(--run);color:var(--paper);font-size:12.5px;font-weight:600;text-decoration:none;
++           box-shadow:var(--shadow-sm)}
++  .btn-new:hover{filter:brightness(.9)}
+   .bar-meta{text-align:right;font-size:11.5px;color:var(--ink3);line-height:1.7}
+   .bar-meta b{color:var(--ink2);font-weight:500;font-family:var(--mono)}
+-
+-  .summary{display:flex;align-items:center;gap:8px;padding:16px 0 14px;flex-wrap:wrap}
+-  .count{display:inline-flex;align-items:center;gap:7px;padding:5px 11px 5px 9px;border:1px solid var(--line);
+-         background:var(--paper);border-radius:999px;font-size:12px;color:var(--ink2)}
+-  .count .n{font:600 12px/1 var(--mono);color:var(--ink)}
+-  .count .pip{width:7px;height:7px;border-radius:50%}
+-  .count.all{color:var(--ink);border-color:#C9CFD8;box-shadow:0 1px 2px rgba(16,24,40,.06)}
+-  .lede{margin:0 0 12px;font-size:12px;color:var(--ink3)}
+-
++  .bar-meta a{color:var(--ink2);text-decoration:none;border-bottom:1px solid var(--line)}
++  .bar-meta a:hover{border-bottom-color:var(--ink3)}
++
++  /* ---------- the filter bar: it stays under the header while the trees scroll ---------- */
++  .filters{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--line);
++           box-shadow:0 8px 14px -12px rgba(16,24,40,.35)}
++  .filters .wrap{padding:10px 28px 11px}
++  .fbar{display:flex;align-items:center;gap:8px}
++  .fbar + .fbar{margin-top:9px}
++  .result{margin-left:auto;font-size:12px;color:var(--ink3);white-space:nowrap}
++  .result b{color:var(--ink);font-weight:600;font-family:var(--mono)}
++
++  /* the scope dropdown — one control, six views */
++  .scope{position:relative;flex:none}
++  .scope > summary{list-style:none;cursor:pointer}
++  .scope > summary::-webkit-details-marker{display:none}
++  .scope > summary::marker{content:""}
++  .scope[open] > summary{border-color:var(--edge);background:var(--hover)}
++  .scope .menu{position:absolute;top:calc(100% + 6px);left:0;z-index:40;width:236px;padding:6px;
++               background:var(--paper);border:1px solid var(--line);border-radius:10px;
++               box-shadow:var(--shadow)}
++  .mitem{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;color:var(--ink);
++         text-decoration:none;font-size:12.5px}
++  .mitem:hover{background:var(--hover)}
++  .mitem .mname{flex:1}
++  .mitem .n{font:11.5px/1 var(--mono);color:var(--ink3)}
++  .mitem .pip{width:7px;height:7px;border-radius:50%;flex:none}
++  .mitem.on{background:var(--menu-on)}
++  .mitem.on .n{color:var(--ink2)}
++  .mrule{height:1px;background:var(--line-soft);margin:6px 4px}
++
++  .search{display:flex;align-items:center;gap:8px;height:32px;padding:0 9px 0 10px;border:1px solid var(--line);
++          border-radius:8px;background:var(--paper);width:360px;flex:none;color:var(--ink3)}
++  .search:focus-within{border-color:var(--edge);box-shadow:var(--ring)}
++  .search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:13px var(--sans);color:var(--ink)}
++  .search input::placeholder{color:var(--ink3)}
++  .search kbd{font:10.5px/1 var(--mono);border:1px solid var(--line);border-radius:4px;padding:3px 5px;color:var(--ink3)}
++  .ctl{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 10px;border:1px solid var(--line);
++       border-radius:8px;background:var(--paper);color:var(--ink2);font-size:12px;text-decoration:none;white-space:nowrap}
++  .ctl:hover{border-color:var(--edge);background:var(--hover)}
++  .ctl .val{color:var(--ink);font-weight:500}
++  .ctl .n{font:600 12px/1 var(--mono);color:var(--ink)}
++  button.ctl{font:inherit;cursor:pointer;color:var(--ink2)}
++  button.ctl:hover{color:var(--ink)}
++  button.ctl .ic{font-size:10px;line-height:.4;letter-spacing:-.5px;color:var(--ink3)}
++  button.ctl:hover .ic{color:var(--ink2)}
++  #theme[data-choice="dark"] .ic,#theme[data-choice="auto"] .ic{color:var(--run)}
++  #theme-icon{font-size:13px;line-height:1;letter-spacing:0}
++  .caret-d{width:0;height:0;border-left:3.5px solid transparent;border-right:3.5px solid transparent;
++           border-top:4px solid var(--ink3);margin-left:1px}
++
++  /* the people popover */
++  .pop{position:absolute;z-index:30;width:260px;padding:10px;border:1px solid var(--line);border-radius:10px;
++       background:var(--paper);box-shadow:var(--shadow)}
++  .pop h4{margin:0 0 6px;padding:0 6px;font:10.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
++  .pmodes{display:flex;gap:2px;padding:0 4px}
++  .pm{display:inline-block;padding:3px 7px;border-radius:6px;font-size:11.5px;color:var(--ink2);text-decoration:none}
++  .pm.on{background:var(--ink);color:var(--paper)}
++  .pm:hover{background:var(--hover)}
++  .pm.on:hover{filter:brightness(.92)}
++  .prow{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;text-decoration:none;color:var(--ink)}
++  .prow:hover{background:var(--hover)}
++  .prow .login{flex:1;font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
++  .prow .c{font:11px/1 var(--mono);color:var(--ink3)}
++  .prow .tick{width:14px;height:14px;border-radius:4px;border:1.5px solid var(--edge);flex:none}
++  .prow.on .tick{background:var(--run);border-color:var(--run);box-shadow:inset 0 0 0 2px var(--paper)}
++  .pop .rule{height:1px;background:var(--line-soft);margin:8px 0}
++  .pop .foot{padding:4px 6px 0;font-size:11.5px;color:var(--ink3)}
++
++  /* ---------- a tree ---------- */
++  main.wrap{padding-top:14px}
+   .tree{background:var(--paper);border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+-  .row{display:grid;grid-template-columns:14px 86px minmax(0,1fr) 80px 250px 46px;align-items:center;gap:14px;
+-       padding:9px 14px 9px 10px}
++  .row{display:grid;grid-template-columns:16px 96px 92px minmax(0,1fr) 176px 80px 92px 40px;align-items:center;
++       gap:12px;padding:8px 14px 8px 10px}
+   .row > .caret{grid-column:1}
+-  .row > .state{grid-column:2}
+-  .row > .issue{grid-column:3}
+-  .row > .prog{grid-column:4}
+-  .row > .prs{grid-column:5}
+-  .row > .age{grid-column:6}
++  .row > .id{grid-column:2}
++  .row > .state{grid-column:3}
++  .row > .issue{grid-column:4}
++  .row > .on{grid-column:5}
++  .row > .prog{grid-column:6}
++  .row > .who{grid-column:7}
++  .row > .age{grid-column:8}
+   .row{border-top:1px solid var(--line-soft)}
+   .tree > details > summary.row{border-top:none}
+-  .row.needs{background:#FFFCFB}
+-  .row.root{padding-top:11px;padding-bottom:11px}
++  .row:hover{background:var(--hover)}
++  .row.needs{background:var(--tint-need)}
++  .row.needs:hover{background:var(--tint-need-hover)}
++  .row.root{padding-top:10px;padding-bottom:10px}
+   .row.root .ttl{font-size:14px;font-weight:600;letter-spacing:-.005em}
+ 
+   details.node{margin:0}
+@@ -309,9 +799,8 @@ const CSS = String.raw`
+   details.node > summary::marker{content:""}
+   .caret{position:relative;height:14px}
+   details.node > summary .caret::before{content:"";position:absolute;left:2px;top:4px;width:5px;height:5px;
+-    border-right:1.5px solid #7A8291;border-bottom:1.5px solid #7A8291;transform:rotate(45deg);transition:transform .12s}
++    border-right:1.5px solid #6B7280;border-bottom:1.5px solid #6B7280;transform:rotate(45deg);transition:transform .12s}
+   details.node:not([open]) > summary .caret::before{transform:rotate(-45deg)}
+-  details.node > summary:hover .caret::before{border-color:var(--ink2)}
+ 
+   .state{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:5px;
+          font-size:11.5px;font-weight:500;white-space:nowrap;width:fit-content}
+@@ -320,15 +809,53 @@ const CSS = String.raw`
+   .state.running{color:var(--run);background:var(--run-bg)}
+   .state.open{color:var(--open);background:var(--open-bg)}
+   .state.done{color:var(--done);background:var(--done-bg)}
+-
+-  .issue{display:flex;align-items:center;gap:9px;min-width:0}
+-  .num{font:12px/1 var(--mono);color:var(--ink3);flex:none}
++  /* a pull request's states: the CI verdict, not a guess at what stage it is in */
++  .state.ci{color:var(--run);background:var(--run-bg)}
++  .state.fail{color:var(--need);background:var(--need-bg)}
++  .state.green{color:var(--open);background:var(--open-bg)}
++  .state.merged{color:var(--pr);background:var(--pr-bg)}
++  .state.draft{color:var(--done);background:var(--done-bg);border:1px dashed var(--edge)}
++  .state.closed{color:var(--done);background:var(--done-bg)}
++
++  .id{display:flex;align-items:center;gap:6px;min-width:0}
++  .num{font:12px/1 var(--mono);color:var(--ink3);text-decoration:none;white-space:nowrap}
++  .num:hover{color:var(--ink);text-decoration:underline}
+   .row.root .num{color:var(--ink2)}
+-  .ttl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
++  .plabel{font:600 9.5px/1 var(--mono);letter-spacing:.06em;color:var(--pr);background:var(--pr-bg);
++          border-radius:4px;padding:3px 4px;flex:none}
++  .issue{display:flex;align-items:baseline;gap:8px;min-width:0}
++  .ttl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;text-decoration:underline;
++       text-decoration-color:var(--edge);text-decoration-thickness:1px;text-underline-offset:3px}
++  .ttl:hover{text-decoration-color:currentColor}
+   .row.done .ttl{color:var(--ink2)}
++  .row.context .ttl,.row.context .num{color:var(--muted-2)}
++  .row.context .prog,.row.context .av{opacity:.55}
++
++  /* who is on it — the one thing the tree never showed */
++  .agent{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:5px;
++         background:var(--done-bg);color:var(--ink2);font:11px/1 var(--mono);white-space:nowrap;width:fit-content;
++         max-width:96px;overflow:hidden;text-overflow:ellipsis}
++  .agent .dot{width:5px;height:5px;border-radius:50%;background:var(--dot-off);flex:none}
++  .agent.none{background:transparent;padding:0;color:var(--dash)}
++  /* what the pull request's own checks say, beside whoever is on it */
++  .on{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
++  .ci{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:5px;
++      font:10.5px/1 var(--mono);white-space:nowrap;border:1px solid transparent}
++  .ci .mark{font-size:10px;line-height:1}
++  .ci-run{color:var(--run);background:var(--run-bg)}
++  .ci-fail{color:var(--need);background:var(--need-bg)}
++  .ci-green{color:var(--open);background:var(--open-bg)}
++  .ci-draft{color:var(--done);background:var(--done-bg);border-color:var(--edge);border-style:dashed}
++  .ci-merged{color:var(--pr);background:var(--pr-bg)}
++  /* the page keeps itself current: a dot that says so */
++  .live{display:inline-flex;align-items:center;gap:6px;color:var(--ink3)}
++  .live .pulse{width:6px;height:6px;border-radius:50%;background:#0F7A48;box-shadow:0 0 0 3px #E7F4EC}
++  .live.swap .pulse{background:#0F7A48;box-shadow:0 0 0 6px #E7F4EC;transition:none}
++  .agent.live{background:var(--run-bg);color:var(--run);font-weight:600}
++  .agent.live .dot{background:var(--run);box-shadow:0 0 0 2px var(--live-ring)}
+ 
+   .prog{display:flex;align-items:center;gap:7px}
+-  .meter{display:flex;width:46px;height:6px;border-radius:3px;overflow:hidden;background:#E6E9ED;flex:none}
++  .meter{display:flex;width:46px;height:6px;border-radius:3px;overflow:hidden;background:var(--meter);flex:none}
+   .meter i{display:block;height:100%}
+   .prog .t{font:11px/1 var(--mono);color:var(--ink3)}
+ 
+@@ -337,142 +864,122 @@ const CSS = String.raw`
+   .children .ttl{font-size:12.5px}
+   .children .children{margin-left:14px}
+ 
+-  .prs{display:flex;gap:6px;flex-wrap:wrap}
+-  .pr{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:5px;font-size:11.5px;
+-      border:1px solid var(--line);color:var(--ink2);background:#fff;white-space:nowrap}
+-  .pr .n{font:600 11px/1 var(--mono);color:var(--ink)}
+-  .pr .mark{font-size:10px;line-height:1}
+-  .pr.merged{border-color:#BFDCCB;color:#0F7A48;background:#F4FAF6}
+-  .pr.merged .n{color:#0F7A48}
+-  .pr.failing{border-color:#F0C3BC;color:var(--need);background:#FEF6F5}
+-  .pr.failing .n{color:var(--need)}
+-  .pr.draft{border-style:dashed}
+-  .none{color:#CDD2DA;font-size:12px}
+-
++  /* a pull request row: purple rail, purple number, the word PR — three cues, one glance */
++  .prrow{box-shadow:inset 3px 0 0 var(--pr-rail);background:var(--tint-pr)}
++  .prrow:hover{background:var(--tint-pr-hover)}
++  .prrow .id .num{color:var(--pr)}
++  .prrow .id .num:hover{color:var(--pr-ink-hover)}
++  .prsum{display:none}
++
++  /* who opened it (full size) and who joined the thread (smaller) */
++  .who{display:flex;align-items:center;justify-content:flex-end;gap:3px}
++  .av{display:inline-flex;align-items:center;justify-content:center;width:21px;height:21px;border-radius:50%;
++      color:#fff;font:600 10px/1 var(--sans);text-decoration:none;
++      box-shadow:0 0 0 2px var(--paper),0 0 0 3px var(--av-ring);background:var(--bg,#7A8595);flex:none}
++  .av.sm{width:18px;height:18px;font-size:9px;box-shadow:0 0 0 2px var(--paper),0 0 0 3px var(--av-ring)}
++  .more{font:11px/1 var(--mono);color:var(--ink3);margin-left:2px}
+   .age{font:11.5px/1 var(--mono);color:var(--ink3);text-align:right}
+ 
+-  .fold{display:flex;align-items:center;gap:9px;padding:11px 14px;background:var(--paper);border:1px solid var(--line);
+-        border-radius:10px;color:var(--ink2);font-size:12px}
+-  .fold .tri{color:var(--ink3);font-size:10px}
+-  .fold b{font-weight:600;color:var(--ink)}
++  .empty{padding:40px 20px;text-align:center;background:var(--paper);border:1px solid var(--line);border-radius:10px}
++  .empty p{margin:0 0 12px;color:var(--ink2)}
++  .lede{margin:0 0 10px;font-size:12px;color:var(--ink3)}
++  .lede b{color:var(--ink2);font-weight:600}
+ 
+-  @media (max-width: 1080px){
++  footer{margin:18px 0 40px;color:var(--ink3);font-size:11.5px;display:flex;gap:18px;flex-wrap:wrap;align-items:center}
++  .legend{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
++  .legend span{display:inline-flex;align-items:center;gap:6px}
++  .legend i{width:7px;height:7px;border-radius:50%;display:inline-block}
++  .legend .prlbl{color:var(--pr);font:600 9.5px/1 var(--mono);letter-spacing:.06em;background:var(--pr-bg);
++                 border-radius:4px;padding:3px 4px}
++
++  /* ---------- narrow: the pull requests fold, and the row keeps three bands ---------- */
++  @media (max-width: 900px){
+     .wrap{padding:0 14px}
+-    .bar-inner{flex-direction:column;align-items:flex-start;gap:7px;padding:14px 14px 12px}
++    .bar-inner{flex-direction:column;align-items:stretch;gap:8px;padding:11px 14px 10px}
++    .head-right{flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
+     .bar-meta{text-align:left}
+-    .summary{padding:12px 0 10px}
+-    .lede{margin-bottom:10px}
+-    .row{grid-template-columns:14px auto minmax(0,1fr) auto;align-items:start;gap:3px 10px;padding:9px 12px 9px 10px}
+-    .row > .caret{grid-column:1;grid-row:1;padding-top:5px}
++    .filters .wrap{padding:8px 14px 9px}
++    button.ctl .lbl{display:none}
++    button.ctl{width:30px;padding:0;justify-content:center;flex:none}
++    .fbar{gap:4px}
++    .result{order:0;width:auto;margin-left:auto}
++    .row > .caret{padding-top:0}
++    .fbar{gap:6px;flex-wrap:wrap}
++    .result{order:9;width:100%;margin-left:0;text-align:right}
++    .search{width:100%;order:-1;height:36px}
++    .pop{left:14px;right:14px;width:auto}
++    .scope .menu{width:min(260px,calc(100vw - 28px))}
++    main.wrap{padding-top:10px}
++    .row{grid-template-columns:14px auto minmax(0,1fr);align-items:start;gap:4px 8px;padding:9px 12px 9px 8px}
++    .row > .caret{grid-column:1;grid-row:1;padding-top:7px}
+     .row > .state{grid-column:2;grid-row:1}
+-    .row > .issue{grid-column:3;grid-row:1;align-items:baseline}
+-    .row > .age{grid-column:4;grid-row:1}
+-    .row > .prog{grid-column:2;grid-row:2;grid-column-end:4}
+-    .row > .prs{grid-column:2;grid-row:3;grid-column-end:5}
+-    .issue .ttl{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+-    .children{margin-left:16px}
++    .row > .id{grid-column:2;grid-row:2;padding-left:2px}
++    .row > .issue{grid-column:3;grid-row:1 / 3}
++    .row > .on{grid-column:2 / 4;grid-row:3;margin-top:4px}
++    .row > .prog{grid-column:2;grid-row:4;margin-top:2px}
++    .row > .who{grid-column:2 / 4;grid-row:4;justify-self:end}
++    .row > .age{grid-column:3;grid-row:2;justify-self:end;font-size:11px}
++    .issue .ttl{white-space:normal}
++    .children{margin-left:14px}
+     .children .row{padding-left:8px}
+     .children .children{margin-left:8px}
++    .av{width:18px;height:18px}.av.sm{width:16px;height:16px}
++    /* the pull requests of an issue fold under one line */
++    .prsum{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 10px;font-size:11.5px;color:var(--ink3);
++           cursor:pointer;list-style:none;border-top:1px solid var(--line-soft)}
++    .prsum::-webkit-details-marker{display:none}
++    .prsum .tri{width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;
++                border-top:5px solid var(--ink3);transition:transform .12s}
++    details.prfold:not([open]) > .prsum .tri{transform:rotate(-90deg)}
++    .prsum b{font-weight:600;color:var(--pr);font-family:var(--mono);font-size:11px}
+   }
+ 
+-  footer{margin:22px 0 44px;color:var(--ink3);font-size:11.5px;display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+-  .legend{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+-  .legend span{display:inline-flex;align-items:center;gap:6px}
+-  .legend i{width:7px;height:7px;border-radius:50%;display:inline-block}
+-`;
+-
+-/**
+- * The whole page. `roots` are the open trees; the closed ones arrive as `folded`
+- * and become the one `.fold` line under them, as the design's footer row does.
+- */
+-export function renderDashboard(
+-  issues: readonly IssueData[],
+-  meta: DashboardMeta,
+-  now: number,
+-): string {
+-  // Dominance was already recomputed inside buildForest, bottom-up, before it
+-  // ordered anything; this page only reads it.
+-  const forest = buildForest(issues);
+-
+-  const open = forest.filter((n) => n.dominant !== "done");
+-  const folded = forest.filter((n) => n.dominant === "done");
+-  const all = issues.length;
+-  const prTotal = issues.reduce((n, i) => n + i.prs.length, 0);
+-  const byState = { needs: 0, running: 0, open: 0, done: 0 } as Record<TreeState, number>;
+-  for (const node of forest) byState[node.dominant] += 1;
+-
+-  const trees = open.length === 0
+-    ? `  <p class="lede">No open trees.</p>\n`
+-    : open.map((n) =>
+-      [
+-        `  <section class="tree">`,
+-        row(n, now, true),
+-        `  </section>`,
+-      ].join("\n"),
+-    ).join("\n") + "\n";
+-
+-  const fold = folded.length === 0 ? "" : (() => {
+-    const sorted = folded.slice().sort((a, b) => Date.parse(b.issue.updatedAt) - Date.parse(a.issue.updatedAt));
+-    const recent = sorted[0];
+-    if (!recent) return "";
+-    const n = folded.reduce((c, node) => c + 1 + countAll(node), 0);
+-    return [
+-      `  <div class="fold">`,
+-      `    <span class="tri">▸</span>`,
+-      `    <span><b>${n} done issues</b> folded away · the most recent, <span style="font-family:var(--mono)">#${recent.issue.number}</span> ${escapeHtml(recent.issue.title)}, ${ageOf(recent.issue.updatedAt, now)} ago</span>`,
+-      `  </div>`,
+-    ].join("\n") + "\n";
+-  })();
+-
+-  return `<!doctype html>
+-<html lang="en">
+-<head>
+-<meta charset="utf-8">
+-<meta name="viewport" content="width=device-width, initial-scale=1">
+-<title>${escapeHtml(meta.repo)} — issue trees</title>
+-<style>${CSS}</style>
+-</head>
+-<body>
+-
+-<header class="bar">
+-  <div class="wrap bar-inner">
+-    <div>
+-      <div class="repo">${escapeHtml(meta.repo)}</div>
+-      <h1>Issue trees</h1>
+-    </div>
+-    <div class="bar-meta">
+-      Updated ${meta.generatedAtUtc} UTC · run <b>#${escapeHtml(meta.runNumber)}</b><br>
+-      ${open.length} trees · ${all} issues · ${prTotal} pull requests
+-    </div>
+-  </div>
+-</header>
+-
+-<main class="wrap">
+-  <div class="summary">
+-    <span class="count all">All <span class="n">${all}</span></span>
+-    <span class="count"><span class="pip" style="background:var(--need)"></span>Needs you <span class="n">${byState.needs}</span></span>
+-    <span class="count"><span class="pip" style="background:var(--run)"></span>Running <span class="n">${byState.running}</span></span>
+-    <span class="count"><span class="pip" style="background:var(--open)"></span>Open <span class="n">${byState.open}</span></span>
+-    <span class="count"><span class="pip" style="background:#A2AAB6"></span>Done <span class="n">${byState.done}</span></span>
+-  </div>
+-  <p class="lede">One line is one issue and the pull request that delivers it; the bar counts that issue's own sub-issues. Fold a row by clicking it.</p>
++  /* ---------- phone: one row becomes a card, four things wide and no more ---------- */
++  @media (max-width: 560px){
++    h1{font-size:18px}
++    .needpill{height:21px;padding:0 8px}
++    .bar-meta{font-size:11px}
++    .tree{border-radius:8px;margin-bottom:7px}
++    .row{grid-template-columns:14px auto minmax(0,1fr) auto;
++         grid-template-areas:"caret state id age" "title title title title" "on on on who";
++         align-items:center;gap:3px 8px;padding:10px 10px 11px 6px}
++    .row > .caret{grid-area:caret;align-self:center;padding:0}
++    .row > .state{grid-area:state}
++    .row > .id{grid-area:id;padding:0}
++    .row > .age{grid-area:age;justify-self:end;font-size:11px}
++    .row > .issue{grid-area:title}
++    .row > .on{grid-area:on;margin:4px 0 0}
++    .row > .who{grid-area:who;justify-self:end;margin:0}
++    .row > .prog{display:none}
++    .issue .ttl{white-space:normal;font-size:13.5px;line-height:1.34}
++    .children .ttl{font-size:13px}
++    .row.root{padding:11px 10px 12px 6px}
++    .row.root .ttl{font-size:15px}
++    .ctl .pre{display:none}
++    .row.root .num{font-size:13px}
++    .children{margin-left:9px}
++    .children .row{padding-left:7px}
++    .children .children{margin-left:5px}
++    .prsum{padding:9px 12px 9px 10px;font-size:12px}
++    .agent.none{display:none}
++    /* no agent and no CI: the row does not need its third band */
++    .row:not(:has(.agent:not(.none))) > .on{display:none}
++    .row:not(:has(.agent:not(.none))) > .who{grid-area:1 / 3;justify-self:end;margin:0}
++    .row:not(:has(.agent:not(.none))) > .age{grid-area:1 / 4}
++    .row{gap:5px 8px}
++    .legend span:has(.prlbl) em{display:none}
++    footer .legend{font-size:11px}
++    footer{margin:14px 0 32px}
++  }
+ 
+-${trees}${fold}
+-  <footer>
+-    <div class="legend">
+-      <span><i style="background:var(--need)"></i>needs you</span>
+-      <span><i style="background:var(--run)"></i>running</span>
+-      <span><i style="background:var(--open)"></i>open</span>
+-      <span><i style="background:#A2AAB6"></i>done</span>
+-    </div>
+-    <span>Generated by Atomaton at the start and end of every run · issues and pull requests as of ${meta.generatedAtUtc} UTC</span>
+-  </footer>
+-</main>
+-</body>
+-</html>
++  /* ---- additions the design had no use for, because it was a prototype ---- */
++  /* Filtering hides rows, trees and menus; several rules above set display, which would
++     otherwise win over the browser's own [hidden]{display:none}. */
++  [hidden]{display:none!important}
++  /* GitHub's own avatars, where the design drew initial circles for want of a network. */
++  .av img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
++  /* The PR label went from a word to a link: the underline is the title's job. */
++  a.plabel{text-decoration:none}
++  /* The People menu lists up to fifteen logins; it scrolls rather than covering the tree. */
++  #people .menu{max-height:60vh;overflow:auto}
+ `;
+-}
+-
+-function countAll(node: TreeNode): number {
+-  return node.children.reduce((c, child) => c + 1 + countAll(child), 0);
+-}
+diff --git a/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts b/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
+index 3c27a426b..80db19139 100644
+--- a/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
++++ b/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
+@@ -1,19 +1,54 @@
+ import { describe, expect, test } from "bun:test";
+-import { checksOf, issuesForPr, repoCoordinates } from "./write-issue-tree-dashboard.ts";
+-import type { PrNode } from "./write-issue-tree-dashboard.ts";
++import { mkdtempSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import {
++  agentOf,
++  checksOf,
++  collectIssues,
++  commentersOf,
++  issueDataOf,
++  issuesForPr,
++  prDataOf,
++  repoCoordinates,
++  type CommentNode,
++  type GraphqlReader,
++  type IssueNode,
++  type PrNode,
++} from "./write-issue-tree-dashboard.ts";
++import { removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import type { FakeGhRule } from "./testing/harness.ts";
+ 
+ function pr(overrides: Partial<PrNode> & { number: number }): PrNode {
+   return {
++    title: `Pull ${overrides.number}`,
+     state: "OPEN",
+     isDraft: false,
+     updatedAt: "2026-12-13T00:00:00Z",
+     body: "",
+     headRefName: `atomaton/issue-${overrides.number}`,
++    labels: { nodes: [] },
++    comments: { nodes: [] },
+     commits: { nodes: [] },
+     ...overrides,
+   };
+ }
+ 
++function node(overrides: Partial<IssueNode> & { number: number }): IssueNode {
++  return {
++    title: `Issue ${overrides.number}`,
++    state: "OPEN",
++    updatedAt: "2026-12-13T00:00:00Z",
++    labels: { nodes: [] },
++    comments: { nodes: [] },
++    ...overrides,
++  };
++}
++
++function comment(login: string, body = "", avatarUrl = `https://avatars.example/${login}`): CommentNode {
++  return { author: { login, avatarUrl }, body };
++}
++
+ describe("checksOf", () => {
+   test("no commit reported yet is pending, not success", () => {
+     expect(checksOf(pr({ number: 1 }))).toBe("PENDING");
+@@ -69,3 +104,238 @@ describe("repoCoordinates", () => {
+     expect(() => repoCoordinates("just-a-name")).toThrow();
+   });
+ });
++
++describe("agentOf", () => {
++  // The footer every run writes on its ending comment is the only place the thread
++  // says which agent holds a node (see `lib/post-result/footer.ts`).
++  test("the newest footer names the agent", () => {
++    expect(agentOf({ comments: { nodes: [
++      comment("github-actions", "Atomaton: claimed this turn."),
++      comment("engineer", "done\n\n---\n_run by [engineer](https://example.com/run/1)_"),
++    ] } })).toBe("engineer");
++  });
++
++  test("a claim posted after the run does not hide it", () => {
++    expect(agentOf({ comments: { nodes: [
++      comment("reviewer", "_run by [reviewer](https://example.com/run/1)_"),
++      comment("github-actions", "Atomaton: claimed this turn."),
++    ] } })).toBe("reviewer");
++  });
++
++  test("a thread with no run in it names nobody", () => {
++    expect(agentOf({ comments: { nodes: [comment("yuma-seno", "/atomaton please")] } })).toBeUndefined();
++    expect(agentOf({})).toBeUndefined();
++  });
++
++  // The name is spliced into paths and shell words elsewhere in this repository, so
++  // the pattern is `AGENT_NAME_PATTERN`'s, not a second looser one: a footer naming
++  // something that is not an agent name is not a footer.
++  test("only a well-formed agent name is read out of a footer", () => {
++    expect(agentOf({ comments: { nodes: [comment("x", "_run by [Engineer 2](../evil)_")] } })).toBeUndefined();
++  });
++});
++
++describe("commentersOf", () => {
++  test("most recent first, and the opener is not a commenter of their own thread", () => {
++    expect(commentersOf({ comments: { nodes: [
++      comment("yuma-seno"),
++      comment("engineer"),
++      comment("yuma-seno"),
++      comment("reviewer"),
++    ] } }, "yuma-seno").map((p) => p.login)).toEqual(["reviewer", "engineer"]);
++  });
++
++  test("two is what the row has room for, and each person once", () => {
++    const people = commentersOf({ comments: { nodes: [
++      comment("a"), comment("b"), comment("a"), comment("c"), comment("d"),
++    ] } }, undefined);
++    expect(people.map((p) => p.login)).toEqual(["d", "c"]);
++  });
++
++  test("a comment whose author is gone is skipped, avatar and all", () => {
++    const people = commentersOf({ comments: { nodes: [
++      { author: null, body: "" },
++      comment("engineer", "", "https://avatars.example/e"),
++    ] } }, undefined);
++    expect(people).toEqual([{ login: "engineer", avatarUrl: "https://avatars.example/e" }]);
++  });
++});
++
++describe("issueDataOf and prDataOf", () => {
++  test("an issue carries its author, its commenters and the agent that last ran", () => {
++    const data = issueDataOf(node({
++      number: 7,
++      title: "the issue",
++      labels: { nodes: [{ name: "atomaton/in-progress" }] },
++      parent: { number: 3 },
++      author: { login: "yuma-seno", avatarUrl: "https://avatars.example/y" },
++      comments: { nodes: [
++        comment("engineer", "_run by [engineer](https://example.com/run/1)_"),
++        comment("reviewer"),
++      ] },
++    }));
++    expect(data).toMatchObject({
++      number: 7,
++      title: "the issue",
++      labels: ["atomaton/in-progress"],
++      state: "OPEN",
++      parentNumber: 3,
++      author: { login: "yuma-seno" },
++      agent: "engineer",
++    });
++    expect(data.commenters.map((p) => p.login)).toEqual(["reviewer", "engineer"]);
++  });
++
++  test("a pull request carries its title, labels, checks and agent", () => {
++    const data = prDataOf(pr({
++      number: 8,
++      title: "the pull",
++      isDraft: true,
++      labels: { nodes: [{ name: "atomaton/waiting-for-person" }] },
++      author: { login: "engineer", avatarUrl: "https://avatars.example/e" },
++      comments: { nodes: [comment("reviewer", "_run by [reviewer](https://example.com/run/2)_")] },
++      commits: { nodes: [{ commit: { status: { state: "SUCCESS" } } }] },
++    }));
++    expect(data).toMatchObject({
++      number: 8,
++      title: "the pull",
++      draft: true,
++      checks: "SUCCESS",
++      labels: ["atomaton/waiting-for-person"],
++      author: { login: "engineer" },
++      agent: "reviewer",
++    });
++  });
++
++  test("a deleted account's author is nobody, not an empty login", () => {
++    expect(issueDataOf(node({ number: 1, author: null })).author).toBeUndefined();
++  });
++});
++
++describe("collectIssues", () => {
++  /** A reader that answers from two fixed lists: one page each, and no cursor. */
++  function reader(issues: IssueNode[], prs: PrNode[]): GraphqlReader {
++    return <T>(query: string): T => {
++      const pulls = query.includes("pullRequests");
++      const connection = { pageInfo: { hasNextPage: false, endCursor: null }, nodes: pulls ? prs : issues };
++      return { repository: { [pulls ? "pullRequests" : "issues"]: connection } } as T;
++    };
++  }
++
++  test("a pull request lands on the issue its branch names, with its own row's facts", () => {
++    const issues = collectIssues(
++      { owner: "owner", name: "repo" },
++      reader(
++        [
++          node({ number: 1, title: "parent" }),
++          node({ number: 2, title: "child", parent: { number: 1 } }),
++        ],
++        [
++          pr({ number: 9, title: "delivers the child", headRefName: "atomaton/issue-2" }),
++          pr({ number: 10, headRefName: "main", body: "Closes #1" }),
++        ],
++      ),
++    );
++    const parent = issues.find((i) => i.number === 1);
++    const child = issues.find((i) => i.number === 2);
++    expect(child?.parentNumber).toBe(1);
++    expect(child?.prs.map((p) => p.title)).toEqual(["delivers the child"]);
++    expect(parent?.prs.map((p) => p.number)).toEqual([10]);
++  });
++
++  test("a pull request naming an issue the walk did not fetch is not on the page", () => {
++    const issues = collectIssues(
++      { owner: "owner", name: "repo" },
++      reader([node({ number: 1 })], [pr({ number: 9, headRefName: "atomaton/issue-404" })]),
++    );
++    expect(issues.map((i) => i.prs)).toEqual([[]]);
++  });
++
++  test("an issue's own state comes through as the page's machine state", () => {
++    const issues = collectIssues(
++      { owner: "owner", name: "repo" },
++      reader([node({ number: 1, state: "CLOSED" })], []),
++    );
++    expect(issues[0]?.state).toBe("CLOSED");
++  });
++});
++
++/**
++ * The page as the close workflow writes it.
++ *
++ * That step passes no `--run-number`, because no run wrote this page — and the
++ * interesting case is the one the page exists for: a node closed while it still carries
++ * `atomaton/waiting-for-person`, which the page must read as `done`. The close's own
++ * label strip cannot be relied on here, so the render must not depend on it.
++ *
++ * `--stdout` prints the page instead of pushing it, and the working directory is a temp
++ * directory, so a change that lost the flag would fail rather than reach a branch.
++ */
++describe("the page a close writes", () => {
++  const OPEN_PARENT = {
++    number: 3,
++    title: "the parent",
++    state: "OPEN",
++    updatedAt: "2026-12-13T10:00:00Z",
++    labels: { nodes: [] },
++    parent: null,
++  };
++  const CLOSED_AND_LABELLED = {
++    number: 7,
++    title: "closed between two runs",
++    state: "CLOSED",
++    updatedAt: "2026-12-13T11:00:00Z",
++    labels: { nodes: [{ name: "atomaton/waiting-for-person" }] },
++    parent: { number: 3 },
++  };
++  /** One page of each connection, so the walk ends after its first round. */
++  const PAGE_INFO = { hasNextPage: false, endCursor: null };
++  const RULES: FakeGhRule[] = [
++    {
++      match: ["graphql", "issues(first: 80"],
++      stdout: JSON.stringify({
++        data: { repository: { issues: { pageInfo: PAGE_INFO, nodes: [OPEN_PARENT, CLOSED_AND_LABELLED] } } },
++      }),
++    },
++    {
++      match: ["graphql", "pullRequests(first: 80"],
++      stdout: JSON.stringify({ data: { repository: { pullRequests: { pageInfo: PAGE_INFO, nodes: [] } } } }),
++    },
++  ];
++
++  function page(args: string[], env: Record<string, string> = {}) {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-dashboard-"));
++    try {
++      return runWithFakeGh(scriptPath("write-issue-tree-dashboard.ts"), args, {
++        cwd: dir,
++        env: { GITHUB_REPOSITORY: "owner/repo", ...env },
++        rules: RULES,
++      });
++    } finally {
++      removeTemp(dir);
++    }
++  }
++
++  test("with no --run-number the page is written and names no run", () => {
++    // The runner's own environment always carries a run number; borrowing it would put
++    // the workflow's number where a reader expects the run of the issue.
++    const result = page(["--stdout"], { GITHUB_RUN_NUMBER: "9999" });
++    expect(result.stderr).not.toContain("::warning::");
++    expect(result.status).toBe(0);
++    expect(result.stdout).toContain("<!doctype html>");
++    expect(result.stdout).toContain("Updated ");
++    expect(result.stdout).not.toContain("run #");
++    expect(result.stdout).not.toContain("9999");
++  });
++
++  test("the closed node reads done even while its label still says needs you", () => {
++    const result = page(["--stdout"]);
++    expect(result.stdout).toContain('data-num="7" data-state="done"');
++    expect(result.stdout).not.toContain('<span class="state needs">');
++  });
++
++  test("--run-number is still what a run's own step puts on the page", () => {
++    const result = page(["--stdout", "--run-number", "42"]);
++    expect(result.stdout).toContain("run #42");
++  });
++});
+diff --git a/src/entrypoints/machinery/write-issue-tree-dashboard.ts b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
+index bb81d214a..2bab11e9b 100644
+--- a/src/entrypoints/machinery/write-issue-tree-dashboard.ts
++++ b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
+@@ -3,15 +3,22 @@
+  * write-issue-tree-dashboard.ts — the issue tree dashboard, one static page.
+  *
+  * Runs at the start and the end of an agent run (the two steps in
+- * `workflows/atomaton-runner.wac.ts`), collects every issue with its sub-issue
+- * parent and its pull requests, renders the page the approved design
+- * (`designs/1305/v2/issue-tree-dashboard.html`) specifies, and pushes it to the
+- * root of the orphan `atomaton-dashboard` branch — `index.html`, so Pages needs
++ * `workflows/atomaton-runner.wac.ts`), and again from
++ * `workflows/atomaton-sub-issue-closed.wac.ts` as an issue closes — so a node that
++ * ends `needs you` stops reading that way the moment the close lands, rather than on
++ * the next run's start. It collects every issue with its sub-issue parent, its pull
++ * requests and the people in both, renders the page the approved design
++ * (`designs/1399/v6/dashboard-v6.html` on `business-docs`) specifies, and pushes it
++ * to the root of the orphan `atomaton-dashboard` branch — `index.html`, so Pages needs
+  * nothing more than "branch: atomaton-dashboard / root".
+  *
+  * Usage:
+  *   write-issue-tree-dashboard.ts [--repo OWNER/REPO] [--run-number N] [--stdout]
+  *
++ * `--run-number` is the run whose start or end writes the page, and a caller that is
++ * not a run leaves it off: the header then carries no run number at all (see
++ * `WriteDashboardArgs`).
++ *
+  * `--stdout` prints the page instead of pushing it, which is how to look at it
+  * without touching the branch.
+  *
+@@ -23,23 +30,46 @@
+  *
+  * ## What is collected
+  *
+- * One GraphQL walk: open and recently-updated closed issues with their `parent`
++ * Two GraphQL walks: open and recently-updated closed issues with their `parent`
+  * (GitHub's sub-issue link), and the repository's pull requests with their head
+- * commit's check verdict. A pull request is attached to the issues its body closes
+- * and to the issue its `atomaton/issue-N` branch names — the two ways this tree's
+- * own machinery links them.
++ * commit's check verdict. Each node also brings its author, its recent commenters
++ * (logins and avatar URLs — the page draws GitHub's own images) and its last three
++ * comments, which is where the agent's name is: every run's ending comment ends
++ * `_run by [engineer](run url)_`, and nothing else on the thread says which agent
++ * holds the node. Three comments is what that needs — the run that just ended, and
++ * the claim the machinery posts after it. Asking for more would put every agent's
++ * full report in the response, for names that are in the footers anyway.
++ *
++ * A pull request is attached to the issues its body closes and to the issue its
++ * `atomaton/issue-N` branch names — the two ways this tree's own machinery links
++ * them — and is rendered as a row of its own under its issue.
+  */
+ import { parseArgs } from "node:util";
+ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { ghGraphqlRead, gitRun, type RunResult } from "../../adapters/github/gh.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+-import type { DashboardMeta, IssueData, MachineState, PrData } from "../../domain/record/issue-tree-dashboard.ts";
++import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
++import type {
++  DashboardMeta,
++  IssueData,
++  MachineState,
++  Person,
++  PrData,
++} from "../../domain/record/issue-tree-dashboard.ts";
+ import { renderDashboard } from "../../domain/record/issue-tree-dashboard.ts";
+ 
+ export interface WriteDashboardArgs {
+-  /** The run whose start or end writes the page. */
+-  "run-number": string;
++  /**
++   * The run whose start or end writes the page.
++   *
++   * Optional because not every writer is a run: `atomaton-sub-issue-closed` regenerates
++   * the page as an issue closes, where no agent run exists to name. Left off, the page
++   * carries no run number — deliberately not `GITHUB_RUN_NUMBER`, which is always set
++   * in a step and would fill the header with the workflow's own run number, the number
++   * a reader takes for the run of the issue.
++   */
++  "run-number"?: string;
+ }
+ 
+ export const ref = defineScript<WriteDashboardArgs>(import.meta.url);
+@@ -49,10 +79,14 @@ const BRANCH = "atomaton-dashboard";
+ /** The page's name on that branch, at the root so Pages can serve the branch as-is. */
+ const PAGE_PATH = "index.html";
+ 
+-/** How many closed issues are worth fetching, newest first. The page folds them. */
++/** How many closed issues are worth fetching, newest first. The page filters them. */
+ const CLOSED_CEILING = 400;
+ /** Bound on the walk, so a pathological repo cannot make the step unbounded. */
+ const MAX_PAGES = 60;
++/** How many of a node's most recent comments the walk asks for. */
++const COMMENTS = 3;
++/** How many commenters a row has room for, beside the person who opened it. */
++const COMMENTERS_SHOWN = 2;
+ 
+ export interface RepoCoordinates {
+   owner: string;
+@@ -65,6 +99,18 @@ export function repoCoordinates(repo: string): RepoCoordinates {
+   return { owner, name };
+ }
+ 
++/** A login and the avatar GitHub keeps for it. */
++export interface PersonNode {
++  login: string;
++  avatarUrl: string;
++}
++
++export interface CommentNode {
++  /** Null for a comment whose author's account is gone. */
++  author: PersonNode | null;
++  body: string;
++}
++
+ export interface IssueNode {
+   number: number;
+   title: string;
+@@ -72,15 +118,21 @@ export interface IssueNode {
+   updatedAt: string;
+   labels: { nodes: { name: string }[] };
+   parent?: { number: number } | null;
++  author?: PersonNode | null;
++  comments?: { nodes: CommentNode[] };
+ }
+ 
+ export interface PrNode {
+   number: number;
++  title: string;
+   state: "OPEN" | "MERGED" | "CLOSED";
+   isDraft: boolean;
+   updatedAt: string;
+   body: string;
+   headRefName: string;
++  labels: { nodes: { name: string }[] };
++  author?: PersonNode | null;
++  comments?: { nodes: CommentNode[] };
+   commits: {
+     nodes: {
+       commit: {
+@@ -98,12 +150,21 @@ interface GraphqlPage {
+   } | null;
+ }
+ 
++/** The one read the walk makes, injectable so the mapping can be tested without a network. */
++export type GraphqlReader = <T>(query: string, variables: Record<string, string | number>) => T;
++
+ const ISSUES_QUERY = `
+   query($owner: String!, $name: String!, $cursor: String) {
+     repository(owner: $owner, name: $name) {
+       issues(first: 80, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}, states: [OPEN, CLOSED]) {
+         pageInfo { hasNextPage endCursor }
+-        nodes { number title state updatedAt labels(first: 40) { nodes { name } } parent { number } }
++        nodes {
++          number title state updatedAt
++          labels(first: 40) { nodes { name } }
++          parent { number }
++          author { login avatarUrl }
++          comments(last: ${COMMENTS}) { nodes { author { login avatarUrl } body } }
++        }
+       }
+     }
+   }`;
+@@ -114,7 +175,10 @@ const PRS_QUERY = `
+       pullRequests(first: 80, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}, states: [OPEN, MERGED, CLOSED]) {
+         pageInfo { hasNextPage endCursor }
+         nodes {
+-          number state isDraft updatedAt body headRefName
++          number title state isDraft updatedAt body headRefName
++          labels(first: 40) { nodes { name } }
++          author { login avatarUrl }
++          comments(last: ${COMMENTS}) { nodes { author { login avatarUrl } body } }
+           commits(last: 1) { nodes { commit { status { state } checkSuites(first: 10) { nodes { conclusion } } } } }
+         }
+       }
+@@ -125,12 +189,13 @@ const PRS_QUERY = `
+ function walk(
+   kind: "issues" | "pullRequests",
+   coords: RepoCoordinates,
++  read: GraphqlReader,
+ ): { issues: IssueNode[]; prs: PrNode[] } {
+   const issues: IssueNode[] = [];
+   const prs: PrNode[] = [];
+   let cursor: string | null = null;
+   for (let page = 0; page < MAX_PAGES; page++) {
+-    const data: GraphqlPage = ghGraphqlRead<GraphqlPage>(kind === "issues" ? ISSUES_QUERY : PRS_QUERY, {
++    const data: GraphqlPage = read<GraphqlPage>(kind === "issues" ? ISSUES_QUERY : PRS_QUERY, {
+       owner: coords.owner,
+       name: coords.name,
+       cursor: cursor ?? "",
+@@ -180,41 +245,95 @@ export function issuesForPr(pr: PrNode): number[] {
+   return [...found];
+ }
+ 
+-export function collectIssues(
+-  coords: RepoCoordinates,
+-): { issues: IssueData[]; prCount: number } {
+-  const { issues: rawIssues } = walk("issues", coords);
+-  const prWalk = walk("pullRequests", coords);
+-  const prData: (PrData & { links: number[] })[] = prWalk.prs.map((pr) => ({
++/** Who opened a node, when the API named somebody — a deleted account's author is null. */
++export function personOf(author: PersonNode | null | undefined): Person | undefined {
++  if (!author?.login) return undefined;
++  return { login: author.login, avatarUrl: author.avatarUrl || undefined };
++}
++
++/**
++ * The agent the node's last run named.
++ *
++ * Every run's ending comment carries `_run by [engineer](run url)_` (the footer in
++ * `entrypoints/machinery/lib/post-result/footer.ts`), and that is the only place the
++ * thread says which agent holds a node — the turn label says a run is on it, never
++ * whose. The newest comment with a footer wins, because the claim the machinery posts
++ * after a run carries none.
++ */
++export function agentOf(node: { comments?: { nodes: CommentNode[] } }): string | undefined {
++  const footer = new RegExp(`_run by \\[(${AGENT_NAME_PATTERN})\\]\\(`);
++  const comments = node.comments?.nodes ?? [];
++  for (let i = comments.length - 1; i >= 0; i--) {
++    const named = footer.exec(comments[i]?.body ?? "");
++    if (named?.[1]) return named[1];
++  }
++  return undefined;
++}
++
++/** Who joined the thread, most recent first, the person who opened it left out. */
++export function commentersOf(
++  node: { comments?: { nodes: CommentNode[] } },
++  author: string | undefined,
++): Person[] {
++  const seen = new Set<string>(author ? [author] : []);
++  const people: Person[] = [];
++  for (const comment of [...(node.comments?.nodes ?? [])].reverse()) {
++    const person = personOf(comment.author);
++    if (!person || seen.has(person.login)) continue;
++    seen.add(person.login);
++    people.push(person);
++    if (people.length === COMMENTERS_SHOWN) break;
++  }
++  return people;
++}
++
++/** An issue as the page takes it, before its pull requests are attached. */
++export function issueDataOf(issue: IssueNode): Omit<IssueData, "prs"> {
++  return {
++    number: issue.number,
++    title: issue.title,
++    labels: issue.labels.nodes.map((l) => l.name),
++    updatedAt: issue.updatedAt,
++    state: issue.state as MachineState,
++    parentNumber: issue.parent?.number ?? undefined,
++    author: personOf(issue.author),
++    commenters: commentersOf(issue, issue.author?.login),
++    agent: agentOf(issue),
++  };
++}
++
++/** A pull request as the page takes it — a row of its own, not a chip on its issue. */
++export function prDataOf(pr: PrNode): PrData {
++  return {
+     number: pr.number,
++    title: pr.title,
+     state: pr.state,
+     draft: pr.isDraft,
+     checks: checksOf(pr),
+-    links: issuesForPr(pr),
+-  }));
++    labels: pr.labels.nodes.map((l) => l.name),
++    updatedAt: pr.updatedAt,
++    author: personOf(pr.author),
++    commenters: commentersOf(pr, pr.author?.login),
++    agent: agentOf(pr),
++  };
++}
+ 
+-  const issueNumbers = new Set(rawIssues.map((i) => i.number));
+-  const byIssue = new Map<number, PrData[]>();
+-  for (const pr of prData) {
+-    for (const n of pr.links) {
+-      if (!issueNumbers.has(n)) continue;
+-      const list = byIssue.get(n) ?? [];
+-      list.push({ number: pr.number, state: pr.state, draft: pr.draft, checks: pr.checks });
+-      byIssue.set(n, list);
+-    }
++export function collectIssues(
++  coords: RepoCoordinates,
++  read: GraphqlReader = ghGraphqlRead,
++): IssueData[] {
++  const { issues: rawIssues } = walk("issues", coords, read);
++  const { prs: rawPrs } = walk("pullRequests", coords, read);
++
++  // Only issues the walk fetched can carry a pull request: a closed parent beyond the
++  // ceiling is not on the page, so neither is the pull request that named it.
++  const byIssue = new Map<number, PrData[]>(rawIssues.map((i) => [i.number, []]));
++  for (const pr of rawPrs) {
++    const data = prDataOf(pr);
++    for (const number of issuesForPr(pr)) byIssue.get(number)?.push(data);
+   }
+ 
+-  const issues: IssueData[] = rawIssues.map((i) => ({
+-    number: i.number,
+-    title: i.title,
+-    labels: i.labels.nodes.map((l) => l.name),
+-    updatedAt: i.updatedAt,
+-    state: i.state as MachineState,
+-    parentNumber: i.parent?.number ?? undefined,
+-    prs: byIssue.get(i.number) ?? [],
+-  }));
+-  const prCount = prData.length;
+-  return { issues, prCount };
++  return rawIssues.map((issue) => ({ ...issueDataOf(issue), prs: byIssue.get(issue.number) ?? [] }));
+ }
+ 
+ function utcClock(now: number): string {
+@@ -295,21 +414,26 @@ async function main(): Promise<void> {
+   });
+   const repo = values.repo ?? process.env.GITHUB_REPOSITORY ?? "";
+   if (!repo) throw new Error("no --repo and no GITHUB_REPOSITORY: nowhere to read the issues from");
+-  const runNumber = values["run-number"] ?? process.env.GITHUB_RUN_NUMBER ?? "unknown";
++  const runNumber = values["run-number"];
+   const now = Date.now();
+   const coords = repoCoordinates(repo);
+-  const { issues } = collectIssues(coords);
++  const issues = collectIssues(coords);
+   const meta: DashboardMeta = {
+     repo,
+     generatedAtUtc: utcClock(now),
+-    runNumber: String(runNumber),
++    runNumber,
+   };
+   const html = renderDashboard(issues, meta, now);
+   if (values.stdout) {
+     console.log(html);
+     return;
+   }
+-  const why = pushPage(html, `dashboard: after run ${runNumber} (${issues.length} issues)`);
++  // The commit says which run wrote the page, and a writer that is not a run says
++  // only when — a close between two runs is the case that has no number.
++  const message = runNumber === undefined
++    ? `dashboard: between runs (${issues.length} issues)`
++    : `dashboard: after run ${runNumber} (${issues.length} issues)`;
++  const why = pushPage(html, message);
+   if (why) {
+     // A dashboard is never the thing that breaks a run — see the module comment.
+     console.log(`::warning::Issue tree dashboard not written: ${why}`);
+diff --git a/src/workflows/atomaton-sub-issue-closed.wac.ts b/src/workflows/atomaton-sub-issue-closed.wac.ts
+index bf458e121..db78b2fbf 100644
+--- a/src/workflows/atomaton-sub-issue-closed.wac.ts
++++ b/src/workflows/atomaton-sub-issue-closed.wac.ts
+@@ -11,6 +11,7 @@ import { ref as checkSubIssueClosureRef } from "../entrypoints/machinery/check-s
+ import { ref as pruneAtomaDataRef } from "../entrypoints/machinery/prune-atomaton-data.ts";
+ import { ref as stopOnCloseRef } from "../entrypoints/machinery/stop-on-close.ts";
+ import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
++import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
+ 
+ // FALLBACK for manually closed sub-issues.
+ // Primary aggregation happens in atomaton-pr-closed.wac.ts (pull_request_target).
+@@ -22,6 +23,8 @@ import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn
+ //   stop-run         (independent; a person closing an issue an agent is working on)
+ //   strip-turn-labels (independent; every closed issue -- a closed node carries
+ //                     neither turn label, #352)
++//   dashboard        (independent; every closed issue -- the page is regenerated so
++//                     the node stops reading `needs you` before the next run)
+ //
+ // `stop-run` rides on this event for the same reason `prune` does: closing is the
+ // moment the question becomes askable, so the trigger and the condition are one thing.
+@@ -119,6 +122,38 @@ const stripTurnLabelsStep = new TypedOutputsStep(
+   [] as const,
+ );
+ 
++/**
++ * The dashboard is regenerated the moment an issue closes (#1417).
++ *
++ * A node that ends `needs you` used to keep saying it until the next run started:
++ * the page is otherwise written only at a run's start and end, so a close between
++ * two runs left it stale for as long as nothing else happened. Closing is the moment
++ * that state becomes wrong, so the trigger and the correction are the same thing —
++ * the reason `prune` and `strip-turn-labels` ride this event too.
++ *
++ * It renders the closed issue as `done` on its own, without waiting for the label
++ * job beside it: `classifyState` reads `CLOSED` before it reads any label. So this
++ * depends on nothing, and a label write that failed cannot leave the page stale.
++ *
++ * No `--run-number`, because no run is writing this. The alternative was the
++ * workflow's own `GITHUB_RUN_NUMBER`, which the script dropped as a fallback for
++ * exactly this call site: the header would name a run of `atomaton-sub-issue-closed`
++ * where a reader takes the number for the run of the issue.
++ */
++const writeDashboardStep = new TypedOutputsStep(
++  {
++    name: "Write the issue tree dashboard (an issue closed)",
++    shell: "bash",
++    env: {
++      GH_TOKEN: "${{ github.token }}",
++      GITHUB_REPOSITORY: "${{ github.repository }}",
++    },
++    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, writeIssueTreeDashboardRef, {})}
++`,
++  },
++  [] as const,
++);
++
+ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", {
+   name: "Atomaton Sub-Issue Closed",
+   on: {
+@@ -203,5 +238,10 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed",
+         new SetupBunAction({ name: "Setup Bun" }),
+         pruneStep,
+       ]),
++      new DefinedJob("dashboard", { "runs-on": "ubuntu-latest", "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
++        defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
++        new SetupBunAction({ name: "Setup Bun" }),
++        writeDashboardStep,
++      ]),
+     ]),
+ );
+diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
+index f244cfa48..98652bca3 100644
+--- a/tests/contract/generated-workflows.test.ts
++++ b/tests/contract/generated-workflows.test.ts
+@@ -1880,6 +1880,38 @@ describe("generated workflows", () => {
+     expect(job).not.toHaveProperty("needs");
+   });
+ 
++  /**
++   * A closed issue stops reading `needs you` the moment it closes (#1417).
++   *
++   * The page is otherwise written only at a run's start and end, so a close between two
++   * runs left it stale until something else happened. It rides this event like `prune`
++   * and `stop-run` do, and depends on nothing: the render reads the closed state, not
++   * the turn labels the job beside it is removing.
++   *
++   * `--run-number` is the other half. A run's own two steps name the run; the close step
++   * names none, because there is no run behind it and the workflow's own number is not
++   * one.
++   */
++  test("a close regenerates the dashboard, with no run number to borrow", () => {
++    const job = load("atomaton-sub-issue-closed.yml").jobs?.["dashboard"];
++    expect(job, "closing an issue must regenerate the dashboard").toBeDefined();
++    expect(job).not.toHaveProperty("needs");
++    const write = (job?.steps ?? []).find((candidate) =>
++      scriptsOf(candidate).includes("write-issue-tree-dashboard.ts"),
++    );
++    expect(write, "the job has to write the page").toBeDefined();
++    expect(write?.env?.GH_TOKEN ?? "", "pushing the branch needs the token").toContain("github.token");
++    expect(argument(write, "--run-number"), "no run wrote the page a close regenerates").toBeUndefined();
++
++    const inRun = (load("atomaton-runner.yml").jobs?.["run"]?.steps ?? []).filter((candidate) =>
++      scriptsOf(candidate).includes("write-issue-tree-dashboard.ts"),
++    );
++    expect(inRun.length, "a run writes the page at its start and its end").toBe(2);
++    for (const step of inRun) {
++      expect(argument(step, "--run-number"), "a run's own steps still name the run").toBe("${{ github.run_number }}");
++    }
++  });
++
+   /**
+    * A slash command on a closed issue does not start an agent, and the three ways
+    * that guard could fire where it should not are all in its condition: without the
