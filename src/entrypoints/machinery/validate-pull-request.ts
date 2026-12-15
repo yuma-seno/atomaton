@@ -575,6 +575,8 @@ function reportFailure(
    *  wait left the run in. See `runStatusLabel`. */
   runLabel = "Failing run",
 ): void {
+  const runId = process.env.GITHUB_RUN_ID;
+  const validateRunUrl = runId ? `https://github.com/${repo}/actions/runs/${runId}` : "";
   // `summary` is also a step output, which is one line by construction, so the list
   // of problems travels here rather than being folded into it. Whoever acts next
   // needs all of them at once: one per round trip costs a model run each.
@@ -587,6 +589,12 @@ function reportFailure(
       ...(details.length > 0 ? ["", ...details.map((detail) => `- ${detail}`)] : []),
       "",
       runUrl ? `${runLabel}: ${runUrl}` : "",
+      // The mirror check is written by THIS run, so re-running the CI run linked above
+      // goes green on its own page and leaves the pull request's required check red.
+      // Only this run's own re-run rewrites the mirror (and reuses that green CI run).
+      runUrl && validateRunUrl
+        ? `To re-check, re-run this validation, not the run above (re-running that alone does not update the pull request's \`atomaton-check\`): ${validateRunUrl}`
+        : "",
     ]
       .filter(Boolean)
       .join("\n"),
