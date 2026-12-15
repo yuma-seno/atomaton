@@ -305,8 +305,11 @@ const renderDecision = (spec) => {
             fail(`edge "${e.from}" -> "${e.to}" skips ${(skip - 1)} layer(s); connect through the node between them`);
         // A back edge pulls its target below its own layer: the entry diamond
         // of "fail and return" ends up under its children, with an empty row
-        // above. A cycle is what the `cycle` kind is for.
-        if (skip <= 0 && layer.get(e.to) !== 0)
+        // above. In longest-path layers every edge of an acyclic spec has
+        // skip >= 1, so skip < 0 catches exactly a cycle -- including the
+        // closed loop the layering cap leaves untouched, whose target stays
+        // at layer 0. A cycle is what the `cycle` kind is for.
+        if (skip < 0)
             fail(`edge "${e.from}" -> "${e.to}" goes back up the flow; a flow that returns on itself is a cycle, not a decision`);
     }
     const nw = 190;
