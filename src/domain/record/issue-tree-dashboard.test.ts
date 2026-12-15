@@ -346,6 +346,20 @@ describe("renderDashboard", () => {
     expect(html).toContain('<script>');
   });
 
+  // The tab's icon is the approved `a` mark, carried in the page rather than fetched,
+  // and it inks itself from the browser's colour scheme — the scheme `auto` shows.
+  test("the head carries the a mark as the icon, inking itself for either theme", () => {
+    const html = renderDashboard([issue({ number: 1 })], META, NOW);
+    const head = html.slice(0, html.indexOf("</head>"));
+    const href = head.match(/<link rel="icon" href="data:image\/svg\+xml;base64,([^"]+)">/)?.[1] ?? "";
+    expect(href).not.toBe("");
+    const svg = Buffer.from(href, "base64").toString("utf8");
+    expect(svg).toContain("@media (prefers-color-scheme: dark)");
+    // Both inks: the light theme's near-black and the dark theme's near-white.
+    expect(svg).toContain("#15191F");
+    expect(svg).toContain("#F7F7F5");
+  });
+
   // A close between two runs regenerates the page with no run behind it. The header
   // says when it was generated and nothing about a run: a workflow's own run number put
   // there is the number a reader takes for the run of the issue.
