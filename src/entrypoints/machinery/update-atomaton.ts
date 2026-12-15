@@ -135,6 +135,7 @@ import { prOnHead } from "./lib/open-pull-request.ts";
 import { reportDeclinedUpdate } from "./lib/declined-update.ts";
 import { dispatchPrValidation, dispatchUpdateConflictAgent } from "../../adapters/actions/dispatch-targets.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { definitionsBranchFor, updateBranchFor } from "./lib/update-branch.ts";
 import {
   MACHINERY_COMMIT_EMAIL,
@@ -1115,24 +1116,10 @@ function main(): void {
     log(`opened pull request #${prNumber}`);
   }
 
-  // The one window where no event can start this pull request's check: the release
-  // that adds `atomaton-pr-entry.yml`. `pull_request_target` runs the file the default
-  // branch holds and there is none there yet, while the `pull_request` trigger the pull
-  // request itself removes is the other half of what used to start it. Without this the
-  // required check never registers and the wait below ends in a WARN with `apply-to-self`
-  // green and the tree still on the previous release.
-  //
-  // Validation, not the check workflow directly: it is what writes the mirrored
-  // `atomaton-check` context a ruleset requires, and what every other entrance to an
-  // agent on a pull request already goes through.
-  if (!defaultBranchHasPullRequestEntry(repo)) {
-    const started = dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false });
-    log(
-      started
-        ? `dispatched validation for #${prNumber}: the default branch carries no ${PR_ENTRY_WORKFLOW} to hand it over`
-        : `WARN could not dispatch validation for #${prNumber}, and the default branch carries no ${PR_ENTRY_WORKFLOW} to hand it over — its required check will not register by itself`,
-    );
-  }
+  // The one window where no event can start this pull request's check: the release that
+  // adds `atomaton-pr-entry.yml`. Asked here, and again after the definitions' merge below,
+  // because that merge moves this pull request's head exactly as a push does.
+  startValidationIfNoEntryWould(repo, prNumber, branch);
 
   // The merge is this run's, and only for an update the overwrite lost nothing on and
   // whose green covers the checks this tree will have. A tree whose paths were replaced
@@ -1147,26 +1134,19 @@ function main(): void {
   // the same answer whether this run is the one that applied the overwrite or a later one
   // re-dispatched onto the same branch.
   //
-  // One input is not the verdict's: a stacked pull request standing on this branch. This
-  // branch then holds the release's machinery and this tree's definitions, and merging it
-  // into the default branch is exactly the state the stacked branch exists to prevent.
-  // Whether and when the pair merges is #1436's judgement, so nothing merges here while
-  // one stands.
+  // One input is not the verdict's: the definitions, which are on a branch stacked on
+  // this one until they land here. This branch holds the release's machinery and nothing
+  // else in that state, so merging it into the default branch would put new machinery
+  // there with definitions nobody has merged. The order is the other way round (#1436):
+  // their pull request merges into this branch first, and only then is this one judged.
   const decision = updateMergeVerdict({ localDifferences: localDifferences.length, checks });
-  // `failed` holds the merge back as surely as a standing stacked pull request does, and
-  // for the same reason read the other way: nothing carries the release's definitions, so
-  // merging would put the new machinery on the default branch and drop them.
-  const mergedDefinitionsWait =
-    stacked.kind === "built" || stacked.kind === "current" || stacked.kind === "stand-down";
-  const definitionsBlock = mergedDefinitionsWait || stacked.kind === "failed";
+  const definitionsMerge = landDefinitions({ repo, token, parentBranch: branch, stacked });
+  // The merge moved this branch's head, so the check this pull request is judged on has to
+  // be written again — the app's own push starts it, except in the window below.
+  if (definitionsMerge.merged) startValidationIfNoEntryWould(repo, prNumber, branch);
   let merging = false;
-  if (stacked.kind === "failed") {
-    log(`#${prNumber} stands unmerged: the definitions could not be merged (${stacked.why})`);
-  } else if (mergedDefinitionsWait) {
-    log(
-      `#${prNumber} stands unmerged: the definitions are on the pull request stacked on this one, ` +
-        "which merges first (#1436)",
-    );
+  if (!definitionsMerge.landed) {
+    log(`#${prNumber} stands unmerged: ${definitionsMerge.why}`);
   } else if (!decision.merge) {
     log(`#${prNumber} stands unmerged: ${decision.why}`);
   } else {
@@ -1246,9 +1226,9 @@ function main(): void {
   // commits move the PR's head and change the count, so a second report is a real one.
   //
   // A stacked pull request is the same kind of news for the same reader: the update landed
-  // and the definitions' half is still to come, and in `issue` mode the notice asks again
-  // every hour until somebody reads it.
-  if (!merging && (plan.localDifferences.length > 0 || definitionsBlock) && notice !== null && notice !== 0) {
+  // and the definitions' half has not, and in `issue` mode the notice asks again every hour
+  // until somebody reads it.
+  if (!merging && (plan.localDifferences.length > 0 || !definitionsMerge.landed) && notice !== null && notice !== 0) {
     reportOnce(repo, notice, said);
   }
   if (source > 0 && source !== notice) {
@@ -1256,6 +1236,114 @@ function main(): void {
     if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
   }
   log(`update to ${targetTag} is on #${prNumber}${merging ? ", merged after the repository's checks passed" : ""}`);
+}
+
+/**
+ * The definitions' pull request: merged into the update branch before this one moves.
+ *
+ * The pair reaches the default branch in one order and it is this one (#1436). This run
+ * put the release's machinery on the update branch and this project's definitions on a
+ * branch stacked above it, so "the definitions are in" is what makes the update branch the
+ * tree a release produces — and only then is that branch judged against the default
+ * branch, on the whole aggregate.
+ *
+ * ## It decides nothing
+ *
+ * The merge is `executeMerge`'s, asked as the machinery, and the machinery merges only a
+ * head `atomaton-check` has passed (`decideMergeReadiness`) and only a pull request it
+ * opened itself (`machineryMayMerge`). That is the whole of what a conflicted merge needs:
+ * the markers are on the branch, the check on it is red while they stand, and a resolver's
+ * commit is what turns it green and brings the pair back to this same call. So there is
+ * deliberately no branch here for "it conflicted" — one path, and the check decides. It is
+ * also why this needs to know nothing about the trailer the conflict list rides on: that
+ * is the check's input (#1435), not the merge's.
+ *
+ * ## Why it cannot fail the run
+ *
+ * The same reason the definitions' half cannot (`stackDefinitions`): the machinery is
+ * already pushed and the update's own pull request is open, so a merge that does not
+ * happen is a state someone reads, not a red run. What it must never do is report a merge
+ * it did not make.
+ */
+function landDefinitions(request: {
+  readonly repo: string;
+  readonly token: UpdateToken;
+  readonly parentBranch: string;
+  readonly stacked: StackedOutcome;
+}): { readonly landed: boolean; readonly merged: boolean; readonly why: string } {
+  const { repo, token, parentBranch, stacked } = request;
+  if (stacked.kind === "none") return { landed: true, merged: false, why: "" };
+  if (stacked.kind === "failed") {
+    return { landed: false, merged: false, why: `the definitions could not be merged (${stacked.why})` };
+  }
+  if (stacked.kind === "stand-down") {
+    return {
+      landed: false,
+      merged: false,
+      why:
+        `the definitions' pull request on \`${stacked.branch}\` sits on an older head of ${parentBranch}, and a ` +
+        "branch a check or a resolver has read is not forced, so it is still to merge",
+    };
+  }
+  let number = 0;
+  if (stacked.kind === "built") {
+    number = stacked.pr;
+  } else {
+    // `current` says the branch sits on this head, not that a pull request stands on it: a
+    // person can have closed it without merging, and then nothing carries the definitions.
+    const standing = prOnHead(repo, stacked.branch, token);
+    if (standing.kind === "open") number = standing.number;
+  }
+  if (number === 0) {
+    return {
+      landed: false,
+      merged: false,
+      why:
+        `no pull request stands on \`${stacked.branch}\`, so the definitions are on it and on nothing that ` +
+        `reaches ${parentBranch}`,
+    };
+  }
+  // The same wait the update's own pull request gets, and for the same reason: the context
+  // is written by the validator as its last act, so on a pull request opened moments ago
+  // every visible check can be green while the deciding one is not in the rollup yet.
+  // Without it the first run after a clean merge stands with "nothing has validated this",
+  // and the pair only finishes on the next dispatch — which is a run nobody asked for.
+  const wait = waitForRequiredCheck(repo, number);
+  if (!wait.found) {
+    return {
+      landed: false,
+      merged: false,
+      why:
+        `the definitions' pull request #${number} carried no ${CHECK_JOB_NAME} check after ${wait.polls} ` +
+        "reads, so nothing has judged it yet — it merges when a run reads it again",
+    };
+  }
+  try {
+    const execution = executeMerge({
+      repo,
+      number,
+      actor: "machinery",
+      token,
+      throwOnFailure: (message) => {
+        throw new Error(message);
+      },
+    });
+    if (execution.stage === "merged") {
+      log(`merged the definitions' pull request #${number} into ${parentBranch}`);
+      return { landed: true, merged: true, why: "" };
+    }
+    return {
+      landed: false,
+      merged: false,
+      why: `the definitions' pull request #${number} did not merge — ${execution.detail}`,
+    };
+  } catch (error) {
+    return {
+      landed: false,
+      merged: false,
+      why: `the definitions' pull request #${number} could not be judged — ${(error as Error).message}`,
+    };
+  }
 }
 
 /**
@@ -1463,8 +1551,11 @@ function stackedBody(
   lines.push(
     "## What happens next",
     "",
-    `This pull request merges into \`${request.parentBranch}\`, and that branch reaches the default branch ` +
-      "after it: the pair is judged together, so the default branch never holds the new machinery with " +
+    `The machinery merges this pull request into \`${request.parentBranch}\` once \`atomaton-check\` ` +
+      "passes on its head. That check is the whole of what this merge is judged on: a ruleset covers the " +
+      "default branch only, so nothing requires it of this base, and the machinery reads it from the head " +
+      `rather than hearing it from a rule. \`${request.parentBranch}\` then merges into the default branch as ` +
+      "one change — the pair is judged together, so the default branch never holds the new machinery with " +
       "definitions nobody has merged yet.",
   );
   return `${lines.join("\n").trimEnd()}\n`;
@@ -1596,6 +1687,33 @@ function configOf(files: ReadonlyMap<string, string>, release: string): ReleaseC
 function defaultBranchHasPullRequestEntry(repo: string): boolean {
   const read = ghRead("api", `repos/${repo}/contents/.github/workflows/${PR_ENTRY_WORKFLOW}`);
   return read.code === 0;
+}
+
+/**
+ * Start `prNumber`'s validation when nothing else can.
+ *
+ * The one window where no event does it: the release that adds `atomaton-pr-entry.yml`.
+ * `pull_request_target` runs the file the base branch holds and there is none there yet,
+ * while the `pull_request` trigger the pull request itself removes is the other half of
+ * what used to start it. Without this the required check never registers, and the wait
+ * ends in a WARN with `apply-to-self` green and the tree still on the previous release.
+ *
+ * Validation, not the check workflow directly: it is what writes the mirrored
+ * `atomaton-check` context a ruleset requires, and what every other entrance to an agent
+ * on a pull request already goes through.
+ *
+ * Asked twice in a run, for one reason: merging the definitions into the update branch
+ * moves this pull request's head exactly as a push does, so in this window the check on the
+ * new head has no more of a start than the first one did.
+ */
+function startValidationIfNoEntryWould(repo: string, prNumber: number, branch: string): void {
+  if (defaultBranchHasPullRequestEntry(repo)) return;
+  const started = dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false });
+  log(
+    started
+      ? `dispatched validation for #${prNumber}: the default branch carries no ${PR_ENTRY_WORKFLOW} to hand it over`
+      : `WARN could not dispatch validation for #${prNumber}, and the default branch carries no ${PR_ENTRY_WORKFLOW} to hand it over — its required check will not register by itself`,
+  );
 }
 
 if (import.meta.main) main();
