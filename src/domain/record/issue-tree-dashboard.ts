@@ -528,6 +528,7 @@ export function renderDashboard(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(meta.repo)} — issue trees</title>
+${FAVICON_LINK}
 <style>${CSS}</style>
 </head>
 <body data-build="${runNumber}-${now}">
@@ -638,6 +639,17 @@ ${trees}
 </html>
 `;
 }
+
+/**
+ * The favicon: the `a` mark as a data URI, so the page carries its icon and makes no
+ * request for it — the same one-file rule the inline script and CSS keep. The mark is
+ * `designs/1399/logo/v3-initial` on `business-docs`, and its SVG sets its ink with
+ * `prefers-color-scheme`, so the icon flips with the browser's theme: that is the
+ * scheme `auto` shows. A light or dark chosen on the page does not move it, because
+ * the icon belongs to the tab and the browser picks its scheme — GitHub's favicon
+ * behaves the same way.
+ */
+const FAVICON_LINK = `<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiI+PHN0eWxlPiAuaW5rIHsgc3Ryb2tlOiAjMTUxOTFGIH0gQG1lZGlhIChwcmVmZXJzLWNvbG9yLXNjaGVtZTogZGFyaykgeyAuaW5rIHsgc3Ryb2tlOiAjRjdGN0Y1IH0gfSA8L3N0eWxlPjxnIGNsYXNzPSJpbmsiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PGNpcmNsZSBjeD0iNDgiIGN5PSI0OSIgcj0iMTkiLz48cGF0aCBkPSJNNjcgMjQgVjc0IiBzdHJva2UtbGluZWNhcD0iYnV0dCIvPjwvZz48L3N2Zz4=">`;
 
 /** The approved design's CSS, verbatim, plus the few rules a generated page needs. */
 const CSS = String.raw`
