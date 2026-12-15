@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1432: 葉1: 定義物と機械の分類境界を定数と文書にする（release.json 例外と 755 方針を含む）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1431\n\n# 葉1: 定義物と機械の分類境界を決定し、定数と文書にする\n\n親: #1431。architect 決定済み。この葉は `.github/atomaton/**` への書き込み経路を持たないため、#1430 のマージを待たずに着手する。\n\n## 背景\n\n親 issue「更新方式を見直し、定義物は積み重ねPRで3方向マージする」。現行の完全上書き方式を、機械のみ上書き＋定義物の3方向マージ（積み重ね PR）に変える。その境界判定は既存の `isMachineryCodePath`（`src/domain/machinery/machinery-code.ts:43`）が担うが、今回の方式で追加の帰属決定が要る。\n\n## やること\n\n1. 分類境界を定数として明示する。機械側 = `isMachineryCodePath`（`.github/atomaton-runtime`、`.github/workflows`）に加え、**`.github/atomaton-release.json` を機械側の別定数として明示する例外**を設ける。これは版の帳簿であり、定義として3方向マージすると版比較が壊れるため。親の更新フローはこれを完全上書きし、旧版の manifest は上書き前に読んで `Atomaton-Merge-Base` trailer に書かれる（その書き手は葉3）。\n2. **将来の実行ビット（755）の方針を境界の文書に書く**: 定義側に実行ビットが来たら3方向マージの対象外とし、上流の mode を採用する。現状、機械外の38パスはすべて `100644`、バイナリは配布時点で排除されている（`src/verify-release-archive.ts:156`）ため、該当ファイルはない。\n3. 定義側の分類を文書化: `config.yaml`、`agent-definitions/**`、`delegates/**`、`skills/**`、`prompt-template.md`、`rulesets/main.json`、`README.md` は3方向マージ対象。`defaults.yaml` の扱いを明示すること。\n\n## 制約\n\n- 今期、定義ファイル（`.github/atomaton/**` 配下）自体には触れない。変更はソースコード（`src/`、`tests/`、`docs/`）に限る。\n- 設定スキーマの変更（`agents.on_update_conflict` 等の廃止・改名）はこの分解の対象外。\n- 後続の葉（2〜5）がこの定数を読む。定数名と形状はこの葉が確定させる。\n\n## 受け入れ基準\n\n- 機械側・定義側・例外（release.json）の3分類がコード上の定数として存在し、文書に根拠付きで記されている。\n- 755 の方針が文書に書かれている。\n- 既存の `isMachineryCodePath` の呼び出し箇所が壊れていない（既存テストが通る）。\n\n## 完了条件（close condition）\n\nこの葉の PR が親ブランチにマージされ、機械側・定義側・例外の分類定数とその文書が head 上で確認できること。/engineer が実装・検証して PR を開く。",
+      "content": "Issue #1432: 葉1: 定義物と機械の分類境界を定数と文書にする（release.json 例外と 755 方針を含む）\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1431\n\n# 葉1: 定義物と機械の分類境界を決定し、定数と文書にする\n\n親: #1431。architect 決定済み。この葉は `.github/atomaton/**` への書き込み経路を持たないため、#1430 のマージを待たずに着手する。\n\n## 背景\n\n親 issue「更新方式を見直し、定義物は積み重ねPRで3方向マージする」。現行の完全上書き方式を、機械のみ上書き＋定義物の3方向マージ（積み重ね PR）に変える。その境界判定は既存の `isMachineryCodePath`（`src/domain/machinery/machinery-code.ts:43`）が担うが、今回の方式で追加の帰属決定が要る。\n\n## やること\n\n1. 分類境界を定数として明示する。機械側 = `isMachineryCodePath`（`.github/atomaton-runtime`、`.github/workflows`）に加え、**`.github/atomaton-release.json` を機械側の別定数として明示する例外**を設ける。これは版の帳簿であり、定義として3方向マージすると版比較が壊れるため。親の更新フローはこれを完全上書きし、旧版の manifest は上書き前に読んで `Atomaton-Merge-Base` trailer に書かれる（その書き手は葉3）。\n2. **将来の実行ビット（755）の方針を境界の文書に書く**: 定義側に実行ビットが来たら3方向マージの対象外とし、上流の mode を採用する。現状、機械外の38パスはすべて `100644`、バイナリは配布時点で排除されている（`src/verify-release-archive.ts:156`）ため、該当ファイルはない。\n3. 定義側の分類を文書化: `config.yaml`、`agent-definitions/**`、`delegates/**`、`skills/**`、`prompt-template.md`、`rulesets/main.json`、`README.md` は3方向マージ対象。`defaults.yaml` の扱いを明示すること。\n\n## 制約\n\n- 今期、定義ファイル（`.github/atomaton/**` 配下）自体には触れない。変更はソースコード（`src/`、`tests/`、`docs/`）に限る。\n- 設定スキーマの変更（`agents.on_update_conflict` 等の廃止・改名）はこの分解の対象外。\n- 後続の葉（2〜5）がこの定数を読む。定数名と形状はこの葉が確定させる。\n\n## 受け入れ基準\n\n- 機械側・定義側・例外（release.json）の3分類がコード上の定数として存在し、文書に根拠付きで記されている。\n- 755 の方針が文書に書かれている。\n- 既存の `isMachineryCodePath` の呼び出し箇所が壊れていない（既存テストが通る）。\n\n## 完了条件（close condition）\n\nこの葉の PR が親ブランチにマージされ、機械側・定義側・例外の分類定数とその文書が head 上で確認できること。/engineer が実装・検証して PR を開く。",
       "atoma_metadata": {
         "source": "github",
         "layer": "github-context",
@@ -218,10 +218,24 @@
     {
       "role": "assistant",
       "content": "葉1は engineer-ready な単一リーフとして確定させました。調査で現状を確認したので、その根拠を報告します。/atomaton が /engineer への引き渡し（scope・受け入れ基準・制約を含む）を行ってください。\n\n調査で確認した現状（実装の土台になる事実）:\n\n- 分類の中心は `src/domain/machinery/machinery-code.ts:43` の `isMachineryCodePath`（`MACHINERY_CODE_ROOTS = [RUNTIME_ROOT, \".github/workflows\"]`）。`.github/atomaton/` は機械外で、この境界は文書内で既に明示されている。\n- 例外の release.json は既に `RELEASE_MANIFEST` 定数として `src/domain/machinery/machinery-layout.ts:204` に存在する。例外定数はこれを参照して置くのが自然であり、新たなパス文字列は書かない。\n- 定義側の列挙に使える定数が `machinery-layout.ts` に揃っている: `USER_ROOT`（config.yaml、agent-definitions/、delegates/、skills/、prompt-template.md、rulesets は全てその配下）。`defaults.yaml` は `DEFAULTS_FILE`（`.github/atomaton-runtime/defaults.yaml`）として機械側に既に配置済み — issue の「defaults.yaml の扱いを明示」は「機械側」と明記することで満たせる。README.md が `USER_ROOT` 配下に実在するかは実装時に確認が必要（実際の配置に合わせて列挙する）。\n- 755 方針の文書化先は `docs/runtime/tasks/move-to-a-newer-release.md`（更新フローの文書）が自然。現状、配布アーカイブは UTF-8 テキストのみ（`src/verify-release-archive.ts` の NUL チェック以降）で、機械外に実行ビットのファイルは存在しない。\n- 既存テスト `src/entrypoints/machinery/verify-update-overwrite.test.ts:498-507` が `isMachineryCodePath` の帰属を直接検査しており、これが壊れないことの検証となる。\n\n設計上の推奨: `isMachineryCodePath` 自体は壊さないこと。「機械コード」と「親の更新フローが完全上書きする機械物」は別概念なので、例外は別の導出関数（例: `isFullyOverwrittenMachineryPath = isMachineryCodePath(path) || path === RELEASE_MANIFEST`）として置き、既存の呼び出し箇所（`src/entrypoints/machinery/verify-update-overwrite.ts:446`）をどう切り替えるかは葉2〜5が読む形状として確定させる。定数名と形状がこの葉の確定物。\n\n/atomaton\n\n葉1の調査を完了しました。engineer-ready な単一リーフです。上記の現状確認と設計上の推奨（例外は release.json の既存 `RELEASE_MANIFEST` を参照する導出関数として `isMachineryCodePath` とは別に置くこと、755 文書化先は `docs/runtime/tasks/move-to-a-newer-release.md`、`defaults.yaml` は機械側と明記）を scope に折り込んで /engineer に引き渡してください。制約は issue 記載の通り（`.github/atomaton/**` に触れない、スキーマ変更は対象外、既存テストが通ること）。",
-      "reasoning_content": "I'm the leaf run — I am the engineer? No, I'm atomaton on this sub-issue; my role contract says hand to /engineer. But the instruction said \"This run was started by the atomaton agent... report back to it: end with /atomaton.\" Hmm, conflict: my role says the leaf is engineer-ready → hand to /engineer. But dispatcher instructions say end with /atomaton. The dispatcher instruction is explicit for this run. However I also want engineer to implement... The machinery says call at most one. The started-by instruction says end with `/atomaton` with the report. So end with /atomaton only, carrying the report including the handoff request? But /engineer dispatch would then be lost. Actually per the dispatcher's design, the parent atomaton decomposes and engineers are dispatched by parent. I should report to /atomaton with my findings and recommendation that this leaf is engineer-ready. Follow that.",
-      "finish_reason": "stop",
       "atoma_metadata": {
         "github_comment_id": 7720393563,
+        "agent": "atomaton"
+      },
+      "reasoning_content": "I'm the leaf run — I am the engineer? No, I'm atomaton on this sub-issue; my role contract says hand to /engineer. But the instruction said \"This run was started by the atomaton agent... report back to it: end with /atomaton.\" Hmm, conflict: my role says the leaf is engineer-ready → hand to /engineer. But dispatcher instructions say end with /atomaton. The dispatcher instruction is explicit for this run. However I also want engineer to implement... The machinery says call at most one. The started-by instruction says end with `/atomaton` with the report. So end with /atomaton only, carrying the report including the handoff request? But /engineer dispatch would then be lost. Actually per the dispatcher's design, the parent atomaton decomposes and engineers are dispatched by parent. I should report to /atomaton with my findings and recommendation that this leaf is engineer-ready. Follow that.",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "葉1を実装・検証して親ブランチへ PR を開いてください。\n\nスコープ:\n1. `src/domain/machinery/machinery-code.ts` に release.json の例外定数を追加。`RELEASE_MANIFEST`（`src/domain/machinery/machinery-layout.ts:204`）を参照して新たなパス文字列を書かないこと。`isMachineryCodePath` 自体は壊さない——「機械コード」と「親の更新フローが完全上書きする機械物」は別概念なので、例外は別の導出関数（例: `isFullyOverwrittenMachineryPath = isMachineryCodePath(path) || path === RELEASE_MANIFEST`）として置く。既存の呼び出し箇所（`src/entrypoints/machinery/verify-update-overwrite.ts:446`）の切り替え方も含めて定数名と形状を確定させる。後続の葉2〜5がこれを読む。\n2. 定義側の分類定数: 3方向マージ対象の定義パス集合（`USER_ROOT` 配下の config.yaml、agent-definitions/、delegates/、skills/、prompt-template.md、rulesets/main.json）を定数として明示。README.md は `USER_ROOT` 配下に実在するか実装時に確認し、実際の配置に合わせて列挙。`defaults.yaml`（`DEFAULTS_FILE`、`.github/atomaton-runtime/defaults.yaml`）は機械側であることを明記。\n3. 755 方針の文書化: `docs/runtime/tasks/move-to-a-newer-release.md` に、3分類の根拠とともに追記——定義側に実行ビットが来たら3方向マージの対象外とし上流の mode を採用する。現状該当ファイルなし（機械外38パスは全て 100644、バイナリは配布時点で排除、`src/verify-release-archive.ts` の NUL チェック）。\n\n受け入れ基準:\n- 機械側・定義側・例外の3分類がコード上の定数として存在し、文書に根拠付きで記されている。\n- 755 方針が文書に書かれている。\n- 既存テストが通る（特に `src/entrypoints/machinery/verify-update-overwrite.test.ts:498-507` の帰属検査）。\n\n制約:\n- `.github/atomaton/**` 配下には触れない。変更は `src/`、`tests/`、`docs/` に限る。\n- 設定スキーマの変更（`agents.on_update_conflict` 等の廃止・改名）は対象外。\n- `package.json` の `version` は変更しない。\n- close condition: この PR が親ブランチにマージされ、分類定数と文書が head 上で確認できること。\n\n/engineer",
+      "reasoning_content": "I'm the leaf agent; I should dispatch /engineer myself.",
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7720463869,
         "agent": "atomaton"
       }
     }
@@ -229,7 +243,7 @@
   "metadata": {
     "github_context": {
       "version": 1,
-      "snapshot_hash": "ac9dfa17edab3361417352dd96e871f8b54de54a835ab04f50b2c2b41d47edff",
+      "snapshot_hash": "1466d4845d59911526ef509a05c21382227bc96261396b3c6e76d7cd267fc232",
       "event_count": 1,
       "agent": "atomaton",
       "type": "issue",
@@ -262,6 +276,17 @@
       "seconds": 23,
       "ended_because": "completed",
       "messages": 25,
+      "compactions": 0,
+      "iterations": 1,
+      "server_calls": {},
+      "loop_recoveries": 0
+    },
+    {
+      "started": "2026-12-15T01:53:37Z",
+      "ended": "2026-12-15T01:53:50Z",
+      "seconds": 13,
+      "ended_because": "completed",
+      "messages": 27,
       "compactions": 0,
       "iterations": 1,
       "server_calls": {},
