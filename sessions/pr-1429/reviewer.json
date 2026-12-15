@@ -61,7 +61,7 @@
         "event_type": "pr_diff",
         "id": "pr-1429-diff",
         "author": "github",
-        "created_at": "2026-12-15T01:27:03Z",
+        "created_at": "2026-12-15T01:33:45Z",
         "sha": "7e27b2a8"
       }
     },
@@ -702,6 +702,10 @@
     {
       "role": "assistant",
       "content": "Review: nothing in this diff blocks the merge. Two things stand between the branch and `main`, and neither is a defect — `atomaton-check` has not finished on `7e27b2a8`, and whatever it says, the merge is a person's.\n\nThe diff against `main` is 14 modified files with no additions, deletions or renames: the two manifests' version strings, nine release-built scripts under `.github/atomaton-runtime/`, the two MCP servers, and `atomaton-validate-pr.yml`. None of the five paths #1430 named is in it, and that is the evidence the restore landed — each of them now holds exactly the bytes `main` holds, so nothing about them is left to diff. `package.json` is untouched, so this merge publishes no release.\n\n`check_merge_readiness` reports `human-authored` and `governance-change` beside the pending check: the update pull request is the token owner's and it rewrites `.github/**`, so the merge is a person's by two independent reasons. `config.yaml:106` says the same in this repository's own words — an update pull request is judged by the ordinary CI and the reviewer, and merged by a person.\n\n<details><summary>What I traced, and the claims I could not measure here</summary>\n\n- **The check.** `atomaton-check` has not registered on `7e27b2a8`; the \"Atomaton Check on 7e27b2a8…\" workflow run is in progress on that commit, and the readiness report says dispatching CI would only duplicate it. Nothing in this run dispatched anything.\n- **The new `--repo`/`--number` path** in `verify-update-overwrite.ts` makes two `gh` calls (`pr view --json baseRefOid` and `api repos/…/compare/…`). The `machinery` job gains `pull-requests: read` for the first; `contents: read`, already there, covers the compare API and the `git show` of the merge base; `GH_TOKEN` was already in the step's env. Failure to read the cut-from release is not fatal — the script logs the reason and compares only the default branch's release — which is why the `definitions` job, holding `contents: read` alone, needs nothing added.\n- **`src/workflows/atomaton-validate-pr.wac.ts:130`** already describes the `--repo`/`--number` comparison, so the deployed workflow catches up to source rather than diverging from it.\n- **The restored `designer.md`** names `svg` and `image`; the restored `config.yaml:342` and `config.yaml:356` declare both, pointing at `.github/atomaton/scripts/mcp/svg.ts` and `image.ts`, both still in the tree, with `@resvg/resvg-js` under `tools.packages`. v0.44.0's `config-declaration.json` still declares `tools.servers` and `tools.packages` (`config-declaration.json:71`, `:76`), so the release's schema still carries an adopter's own servers. The pair is consistent.\n- **The security look:** the only new value reaching a shell is `${{ github.repository }}` and `${{ inputs.number }}`, quoted, in the same shape this file already uses for `entry` and `branch`, and both come from a dispatch a writer starts. No credential, route or untrusted input among the 14 files, and no temporary artifact.\n- **Not measured here:** this run has no shell, so I did not run `bun run test`, `typecheck`, `synth` or the secret scan. The 4428-pass result is the engineer's report; the `scan-secrets` step their run could not execute (no `gh` in that sandbox) is the one thing the check's own log will answer.\n\n</details>\n\n#1430 is still open although the restoring work is on this branch; the readiness report does not list it among the blockers, so it is not holding the merge, but nothing in this run closed it.\n\nWhen the check lands I will take its verdict: green, and this is ready for a person to merge as it stands; red, and it is a defect to fix before anyone merges.\n\n/reviewer",
+      "atoma_metadata": {
+        "github_comment_id": 7720025879,
+        "agent": "reviewer"
+      },
       "provider_items": [
         {
           "content": [
@@ -716,9 +720,78 @@
           "type": "reasoning"
         }
       ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9d531d07acb7a5bc",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 1429}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-bbe12bb762688c10",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"7e27b2a85f39bb7f63b086110e9ca009c1baeaee\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The previous message apparently was posted (the machinery now gives me the reminder text about calls). It seems my last message ended with `/reviewer` — which was accepted? The user message here is the standard nudge text. Hmm, this looks like the machinery asking me again? Actually the appended text is the \"people you may call\" reminder that accompanies... In this setup, the second user turn is the machinery's reminder, which typically appears when the closing message had a problem, or it's just the standard tail.\n\nWait — reading carefully: the first user turn ended with the PR body and the diff. My reply ended with `/reviewer`. Now a new user message contains only the reminder about calling. That suggests the machinery asks me once more, perhaps because... Maybe the `/reviewer` line was refused? No — the refusal message would say so. This looks like the standard \"closing message calls at most one thing\" notice that arrives when the machinery is prompting me to end the run.\n\nHmm. Actually in this harness, after the agent writes a message, if the message is the final answer, the machinery may post it and end. The extra user turn with the call rules is likely the machinery telling me it's time to end, giving me the rules again — possibly because my answer contained `/reviewer` and the machinery asks once more for a clear call? Unclear.\n\nGiven the state: no further tools needed. Nothing has changed since my review. The right thing: re-state the verdict briefly and make exactly one call. Which call? I already reasoned `/reviewer`. But if the machinery asked again, maybe `/reviewer` was not recognized as a valid call (it's not in the colleague list — only `engineer` and `atomaton`). The refusal rule: \"a name that is not one of the colleagues below\" → refused, machinery asks once more. That fits! The colleague list given to me is engineer and atomaton. `/reviewer` is not on it, so my call was refused and the machinery is asking once more.\n\nBut my role contract explicitly says: \"End with `/reviewer` as a line of its own: a verdict routes only the call a comment asks for, so that line is what brings you back once the check lands.\" Hmm. The role table is authoritative for the reviewer role. But the machinery refused it once (evidently).\n\nIf `/reviewer` is refused, the alternative that satisfies both: end by calling the person @yuma-seno — the merge is theirs and the check is visible to them; or call `/engineer` (wrong: no defect to fix). Or end with nobody.\n\nGiven the refusal, the sensible resolution: hand it to the person the work belongs to — @yuma-seno — since the merge is a person's merge by policy anyway, and tell them what's left (the check finishing). That is a legitimate single call and matches the `human-authored`/`governance-change` row: \"say it is ready for them to merge\".\n\nBut careful: is the check still pending? It was pending minutes ago. I could check readiness again to see whether the check concluded — that would improve the report and maybe allow \"ready for you to merge\" definitively. Let me do that: call check_merge_readiness again, and get_check_runs on the head. If green, I can say \"CI is green on 7e27b2a8; the merge is yours\". That's a stronger, complete answer.\n\nLet me do those two calls now (read-only), then end with @yuma-seno.\n\nWait — but maybe I should attempt `/reviewer` once more? No: a call that was refused and repeated unchanged is stopped on the third attempt. And the machinery explicitly lists callable colleagues. The rules for ending: the three shared outcomes include \"A decision is needed that is not yours to make\" → ask the person. Here: the merge decision is a person's by policy — that's the `human-authored`/`governance-change` row: \"say it is ready for them to merge\". So calling @yuma-seno is right.\n\nLet me check the check state first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e8f80cf5-a7c4-489d-b5d1-baa3f17ac74c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1429,\"ready\":false,\"blockers\":[{\"kind\":\"checks-pending\",\"detail\":\"required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check on 7e27b2a85f39bb7f63b086110e9ca009c1baeaee\\\" (in_progress) unfinished on this commit, and dispatching CI would duplicate it\"},{\"kind\":\"human-authored\",\"detail\":\"a person opened this pull request; review it and report, but leave the merge to them\"},{\"kind\":\"governance-change\",\"detail\":\"this pull request changes how agents themselves run (.github/atomaton-release.json, .github/atomaton-runtime/config-declaration.json, .github/atomaton-runtime/scripts/aggregate-sub-issues.ts, .github/atomaton-runtime/scripts/dispatch-agent.ts, .github/atomaton-runtime/scripts/dispatch-if-siblings-done.ts, +9 more); review it and report, but leave the merge to a person. If the intent was to change what CI or deployment does, that belongs in `.github/atomaton/config.yaml` (`checks.jobs`, `deploy.on_merge`) rather than in a workflow file — an agent can write config and cannot write a workflow. If this is an upgrade of the generated deliverable, it is exactly what a person should be merging\"}],\"stacked_merge\":false,\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [checks-pending] required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check on 7e27b2a85f39bb7f63b086110e9ca009c1baeaee\\\" (in_progress) unfinished on this commit, and dispatching CI would duplicate it\\n2. [human-authored] a person opened this pull request; review it and report, but leave the merge to them\\n3. [governance-change] this pull request changes how agents themselves run (.github/atomaton-release.json, .github/atomaton-runtime/config-declaration.json, .github/atomaton-runtime/scripts/aggregate-sub-issues.ts, .github/atomaton-runtime/scripts/dispatch-agent.ts, .github/atomaton-runtime/scripts/dispatch-if-siblings-done.ts, +9 more); review it and report, but leave the merge to a person. If the intent was to change what CI or deployment does, that belongs in `.github/atomaton/config.yaml` (`checks.jobs`, `deploy.on_merge`) rather than in a workflow file — an agent can write config and cannot write a workflow. If this is an upgrade of the generated deliverable, it is exactly what a person should be merging\"}",
+      "tool_call_id": "chatcmpl-tool-9d531d07acb7a5bc"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-bbe12bb762688c10"
+    },
+    {
+      "role": "assistant",
+      "content": "Review complete: no merge-blocking defect in this branch, and the merge is yours to make.\n\nThe diff against `main` is 14 modified files, with no additions, deletions or renames: the two manifests' version strings, nine release-built scripts under `.github/atomaton-runtime/`, the two MCP servers, and `atomaton-validate-pr.yml`. None of the five paths #1430 named appears in it, and that is the evidence the restore landed — each of them now holds exactly the bytes `main` holds, so nothing about them is left to diff. `package.json` is untouched, so merging this publishes no release. That is the whole of the change: an upstream fix to the dispatch reader, a `--repo`/`--number` comparison in the update verifier, and this tree's own five paths put back.\n\nTwo things are left, and only the first is open:\n\n1. `atomaton-check` has not registered on `7e27b2a8` — the \"Atomaton Check on 7e27b2a8…\" run is still in progress on that commit, and `check_merge_readiness` says dispatching CI would duplicate it. Nothing in this run dispatched anything, and nothing in this run can wait for it.\n2. The merge itself is a person's: `human-authored` (the update pull request is the token owner's) and `governance-change` (it rewrites `.github/**`). `config.yaml:106` states the same rule in this repository's own words. So no verdict from me merges it, and once the check is green the button is yours.\n\n<details><summary>What I traced, and what I could not measure here</summary>\n\n- **The new `gh` path** in `verify-update-overwrite.ts` makes two calls (`pr view --json baseRefOid`, `api repos/…/compare/…`). The `machinery` job gains `pull-requests: read` for the first; `contents: read`, already present, covers the compare API and the `git show` of the merge base; `GH_TOKEN` was already in the step's env. Failing to read the cut-from release is not fatal — the script logs the reason and compares the default branch's release only — which is why the `definitions` job, holding `contents: read` alone, needs nothing added.\n- **`src/workflows/atomaton-validate-pr.wac.ts:130`** already documents the `--repo`/`--number` comparison, so the deployed workflow catches up to source rather than diverging from it.\n- **The restored `designer.md`** names `svg` and `image`; the restored `config.yaml:342` and `config.yaml:356` declare both, pointing at `.github/atomaton/scripts/mcp/svg.ts` and `image.ts`, both still in the tree, with `@resvg/resvg-js` under `tools.packages`. v0.44.0's `config-declaration.json` still declares `tools.servers` (`:71`) and `tools.packages` (`:76`), so the release's schema still carries an adopter's own servers. The pair is consistent.\n- **The security look:** the only new values reaching a shell are `${{ github.repository }}` and `${{ inputs.number }}`, quoted, in the same shape the file already used for `entry` and `branch`, and both come from a dispatch a writer starts. No credential, route or untrusted input in the 14 files, and no temporary artifact among them.\n- **Not measured here:** this run has no shell, so I did not run `bun run test`, `typecheck`, `synth` or the secret scan. The 4428-pass result is the engineer's report; the `scan-secrets` step their run could not execute (no `gh` in that sandbox) is the one thing the check's own log will answer.\n\n</details>\n\n#1430 is still open although the restoring work is on this branch; the readiness report does not list it among the blockers, so it is not what is holding the merge, but nothing in this run closed it.\n\n@yuma-seno",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Still pending: the \"Atomaton Check on 7e27b2a8…\" run is in progress, no check run registered yet. So the state is unchanged.\n\nNow the ending. Since `/reviewer` was apparently not accepted as a call (the machinery asked me once more), I must give one clear call. Options per the rules I have: `engineer`, `atomaton`, or @yuma-seno.\n\nThe merge is the person's. My verdict: no defects; only a pending required check. Hand it to @yuma-seno: \"the review is complete and the merge is yours once `atomaton-check` goes green on 7e27b2a8\".\n\nHmm — is handing to the person now premature, given the check is in flight? The person can see the check on the PR page; they cannot merge until it's green. My report tells them exactly what to wait for. That is a complete handoff: nothing needed from any agent unless the check goes red — and if it goes red, the person sees it (they're notified and the PR is theirs; they can dispatch). That's acceptable and it's the row the table names for `human-authored`/`governance-change`.\n\nAlternatively call `/engineer`? No — no defect found; dispatching an engineer would be asking for work that isn't needed.\n\nSo: @yuma-seno, once. My message must not contain any other @mention or slash-command line.\n\nWrite a compact final message: restate verdict (one short paragraph), what remains, and one mention. Don't repeat the whole review — the reader has it above? Actually the previous message may not have been posted (it was refused?). The refusal rule says the message is posted with mentions left as text, nothing started. Hmm, \"the machinery asks you once more for it\" — so my previous message may not have been posted at all, or was posted. To be safe, my final message should be self-contained: the verdict and the evidence summary, since it's the review of record.\n\nI'll write the review as the answer, keeping the fold, and end with the single mention of @yuma-seno. Keep it a bit shorter than before but self-contained.\n\nEnsure: no other @ mentions. No \"/reviewer\" line. The last line is `@yuma-seno`.\n\nAlso careful: the phrase \"a person's\" is fine.\n\nLet me write.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_315d5841-781d-4523-96a4-56019ff7361b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7720025879,
+        "github_comment_id": 7720132166,
         "agent": "reviewer"
       }
     }
@@ -726,7 +799,7 @@
   "metadata": {
     "github_context": {
       "version": 1,
-      "snapshot_hash": "5bbd8e2b1f4d91d33fa12d3eef37e69a03e8e73143be0e955d5c4ef86120ce1f",
+      "snapshot_hash": "da348a4bcbd7bb375dace5aac475a2acbb2fb0ec9a0f36a245ed6a8d70c2f4fa",
       "event_count": 5,
       "agent": "reviewer",
       "type": "pr",
@@ -757,6 +830,22 @@
           "get_pr": 1,
           "get_pr_diff": 1,
           "get_pr_reviews": 1
+        }
+      },
+      "loop_recoveries": 0
+    },
+    {
+      "started": "2026-12-15T01:36:04Z",
+      "ended": "2026-12-15T01:36:59Z",
+      "seconds": 55,
+      "ended_because": "completed",
+      "messages": 55,
+      "compactions": 0,
+      "iterations": 2,
+      "server_calls": {
+        "github": {
+          "check_merge_readiness": 1,
+          "get_check_runs": 1
         }
       },
       "loop_recoveries": 0
