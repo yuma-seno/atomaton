@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1399: atomaton-dashboardをリッチにする\n**Labels:** atomaton/waiting-for-person\n\natomaton-dashboardだけを見て開発を進めれるくらいにしたい。\nIssueの名前やPRのラベルなど、押せそうな部分にはちゃんとリンクを仕込んで、Issue一覧を検索・絞り込み・並び替えできるようにしたい。\nデフォルトは開いてるIssueだけ表示、クローズしたものだけ・全部とかで切り替えれて、状態毎に絞り込んだり、検索欄みたいなのを作ってタイトルに含まれる文字で絞り込んだりするイメージ。あと、Issueを開いた人とか、コメントした人とかでも。（アイコンもGithubのをそのまま使って表示したい。）\n検索条件とか折りたたんだIssueとかはCoolieとかでちゃんと保持しておいて。\nあと、New Issueボタンとかもほしい。Githubのページに飛ぶだけで大丈夫なので。\n\nまずデザインを作って見せて。\n/designer",
+      "content": "Issue #1399: atomaton-dashboardをリッチにする\n**Labels:** atomaton/in-progress\n\natomaton-dashboardだけを見て開発を進めれるくらいにしたい。\nIssueの名前やPRのラベルなど、押せそうな部分にはちゃんとリンクを仕込んで、Issue一覧を検索・絞り込み・並び替えできるようにしたい。\nデフォルトは開いてるIssueだけ表示、クローズしたものだけ・全部とかで切り替えれて、状態毎に絞り込んだり、検索欄みたいなのを作ってタイトルに含まれる文字で絞り込んだりするイメージ。あと、Issueを開いた人とか、コメントした人とかでも。（アイコンもGithubのをそのまま使って表示したい。）\n検索条件とか折りたたんだIssueとかはCoolieとかでちゃんと保持しておいて。\nあと、New Issueボタンとかもほしい。Githubのページに飛ぶだけで大丈夫なので。\n\nまずデザインを作って見せて。\n/designer",
       "atoma_metadata": {
         "source": "github",
         "layer": "github-context",
@@ -702,7 +702,7 @@
         }
       ],
       "atoma_metadata": {
-        "github_comment_id": 7725758001,
+        "github_comment_id": 7726859312,
         "agent": "atomaton"
       },
       "finish_reason": "tool_calls"
@@ -1011,13 +1011,110 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#1450→designer\",\"#1449→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_70748ed34077468687d8fbfe"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1450**\n\n#1451 が main に入り、README の先頭（`# Atomaton` のすぐ下）に v5 のフィーチャーグラフィックが表示されるようになりました。`assets/feature-light-1280.png` と `assets/feature-dark-1280.png` がツリーにあり、読む人のテーマに合わせて `<picture>` が選びます。issue のクローズ条件は満たしています。\n\n![暗い地のフィーチャーグラフィック。左に白いタイルの大きな「a」、右に issue ツリーの5行と PR のチップ](https://raw.githubusercontent.com/yuma-seno/atomaton/main/assets/feature-dark-1280.png)\n\n![明るい地の同じ図版。黒いタイルの「a」と白い行のカード](https://raw.githubusercontent.com/yuma-seno/atomaton/main/assets/feature-light-1280.png)\n\n前提にあった「ロゴをもっと大きく」「a が右にずれて見える」の2点は、#1399 の v5 で対応済みで、本人の「完璧です」で承認されています。v4 の 120px から 180px（高さの 28%）へ広げ、グリフを左へ 0.75/96 ずらしました。図版は作り直さず、business-docs の `designs/1399/logo/v5/` にある SVG を 1280px でレンダリングしています。SVG と PNG が明暗そろって同ディレクトリにあることも確認しました。\n\nissue は「GitHub README は `prefers-color-scheme` を見ないので1枚を選ぶ」としていましたが、`<picture>` と `srcset` は GitHub の README でも動くため、2枚を出し分ける形にしました。`<img>` 側は light 版なので、`<picture>` を解さないレンダラでも issue にあった1枚の指定と同じ絵が出ます。レビューでもこの判断は妥当と確認されています。\n\nmain の README と `assets/` を読んで、`<picture>` の3行と2ファイルがマージ後のツリーにあることを確かめました。`bun run typecheck` は exit 0、`bun run synth` のあとの `bun test ./tests/contract` は 760 pass / 0 fail です。\n\n残っているのは social preview だけです。README にも docs にも手順が無かったため追記していません。画像は GitHub の推奨サイズ 1280×640 なので、Settings → Social preview からこの2枚のどちらかをそのままアップロードできます。\n\n確かめていないことが2つあります。GitHub 上で README を実際に表示してはおらず、`<picture>` の動作は GitHub のドキュメントとレビューの確認までです。`assets/` の2パスは `<img src>` と `srcset` にあり、`tests/contract/doc-links.test.ts` は `[text](target)` 形式しか見ないので、パスの実在はテストで守られていません。\n\n<details><summary>図版の細部（タイル内のグリフの大きさ）</summary>\n\nv5 のノートは「グリフを箱の 52% → 75% に広げた」と書いていますが、75% なのは地のない `atomaton.svg` で、タイル版の `atomaton-solid.svg` とフィーチャーグラフィックのタイルは 52% のままです。承認済みの絵を変えないため、そのまま使いました。揃えたい場合は別の作業になります。\n\n</details>\n\nLinked pull requests:\n- #1451 README: v5 のフィーチャーグラフィックを設定（ライト/ダーク対応） (done)\n\n</details>",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7726406801,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T06:51:00Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1449**\n\nクローズ条件は満たしています。マージ後の `main`（`e2a22a5`）の `src/domain/record/issue-tree-dashboard.ts:652` に `FAVICON_LINK`（`designs/1399/logo/v3-initial/favicon-datauri.txt` の1行そのまま）があり、`:531` で `<title>` の次、`<style>` の前に置かれているので、生成ページの `<head>` は承認済みの「a」ロゴを favicon として持ちます。\n\n- **data URI のまま**: 外部リクエストは増えていません。base64 を decode した SVG は `@media (prefers-color-scheme: dark)` でインクを `#15191F`（ライト）から `#F7F7F5`（ダーク）へ切り替えるので、テーマ反転は SVG 側が行います。ページの auto/light/dark と独立で、`auto` のときブラウザ設定と一致します。\n- **テストは緑**: PR の head で `bun run test`（`pretest` の synth 込み）が 4479 pass / 0 fail、286 files。`bun run typecheck` もクリーン。追加したテストは base64 を decode して SVG を読み、`prefers-color-scheme` と両方のインクが入っていることを断言します（`src/domain/record/issue-tree-dashboard.test.ts:349`）。文字列の存在ではなく反転そのものを見る形にしたので、issue が言う「既存の head 断言に link の存在を追加」より一段強い断言です。\n\n確認できていないことが二つあります。ブラウザで favicon が実際にテーマへ追従して見えることは測っていません（この環境にブラウザがなく、断言は SVG がメディアクエリを持つところまで）。また、マージ済み PR の head に対する `check` の run は head ブランチが削除済みで読み直しておらず、緑である根拠は「ruleset が `check` を要求していてマージが通ったこと」です。マージコミット自身の check run は deploy と dispatch のジョブだけでした。\n\nこのリポジトリ自身が配信している dashboard にアイコンが出るのは、次のリリースを適用してからです。動いているコピーは `.github/atomaton-runtime/scripts/write-issue-tree-dashboard.ts` で、これはリリースの出力なので `src/` より遅れます（規約どおりで、不具合ではありません）。\n\nLinked pull requests:\n- #1452 Dashboard: the approved `a` mark as the favicon, inking itself for either theme (done)\n\n</details>",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7726795006,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T07:09:12Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1449). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7726796058,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T07:09:15Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_17c095f3bc9f4fb383c56ecc",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"picture\\\\|feature-\\\" README.md | head -5; ls assets/\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"3:<picture>\\n4:  <source media=\\\"(prefers-color-scheme: dark)\\\" srcset=\\\"assets/feature-dark-1280.png\\\">\\n5:  <img alt=\\\"atomaton — an issue tree on one page\\\" src=\\\"assets/feature-light-1280.png\\\">\\n6:</picture>\\nfeature-dark-1280.png\\nfeature-light-1280.png\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":175}",
+      "tool_call_id": "call_17c095f3bc9f4fb383c56ecc"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_b7c7cb4d071d4c87905d9dd7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"FAVICON_LINK\\\" src/domain/record/issue-tree-dashboard.ts | head -3\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"531:${FAVICON_LINK}\\n652:const FAVICON_LINK = `<link rel=\\\"icon\\\" href=\\\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiI+PHN0eWxlPiAuaW5rIHsgc3Ryb2tlOiAjMTUxOTFGIH0gQG1lZGlhIChwcmVmZXJzLWNvbG9yLXNjaGVtZTogZGFyaykgeyAuaW5rIHsgc3Ryb2tlOiAjRjdGN0Y1IH0gfSA8L3N0eWxlPjxnIGNsYXNzPSJpbmsiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PGNpcmNsZSBjeD0iNDgiIGN5PSI0OSIgcj0iMTkiLz48cGF0aCBkPSJNNjcgMjQgVjc0IiBzdHJva2UtbGluZWNhcD0iYnV0dCIvPjwvZz48L3N2Zz4=\\\">`;\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":171}",
+      "tool_call_id": "call_b7c7cb4d071d4c87905d9dd7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_e601eabe9cb345429201dcdc",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\":\"/favicon と README の両方が設定済みで、#1399 の全作業が完了。\\n\\n- **README のフィーチャーグラフィック** — v5（ロゴ拡大・重心修正、あなたの「完璧です」承認版）を `assets/feature-{light,dark}-1280.png` として `main` に置き、README 冒頭の `<picture>` でテーマに合わせて出し分け（`<picture>` を解さないレンダラでは light 版が出る）。マージ済み PR #1451。\\n- **dashboard の favicon** — 承認済み「a」ロゴ（v3-initial）を data URI の SVG で `<head>` に組み込み済み（マージ済み PR #1452）。SVG 内の `prefers-color-scheme` で明↔暗テーマ反転、外部リクエストなし。テストは decode した SVG のメディアクエリと両インク色を断言する形で、4479 pass / 0 fail。\\n\\n2つの未確認を明記して終わります:\\n1. favicon のテーマ追従はブラウザ実機で見ていない（この環境にブラウザがなく、SVG がメディアクエリを持つところまで断言済み。Chromium/Firefox では効く既知の挙動）。\\n2. README の `<picture>` は GitHub 上での実際の表示をまだ見ていない（GitHub のドキュメント上は対応）。\\n\\nまた、このリポジトリ自身の dashboard ページに favicon が出るのは次のリリース適用後です（稼働中の `.github/atomaton-runtime/scripts/` のコピーはリリース出力で、`src/` より遅れる規約どおりの遅延）。README からはすぐ見えます。\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1399 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "call_e601eabe9cb345429201dcdc"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 21,
-      "snapshot_hash": "e0ff96d5efff8caa6b2844bff04f75ce4a7723a925d99cc01a5e6c040c1db5e3",
+      "event_count": 24,
+      "snapshot_hash": "08536b7cfb92de5eb678a9c8617722d0f65963167f430c590b20aed2653467be",
       "version": 1,
       "type": "issue",
       "session_number": "1399"
@@ -1106,6 +1203,24 @@
         },
         "github": {
           "create_sub_issue": 2
+        }
+      },
+      "loop_recoveries": 0
+    },
+    {
+      "started": "2026-12-15T07:11:44Z",
+      "ended": "2026-12-15T07:12:12Z",
+      "seconds": 28,
+      "ended_because": "completed",
+      "messages": 109,
+      "compactions": 0,
+      "iterations": 3,
+      "server_calls": {
+        "atomaton": {
+          "request_close_issue": 1
+        },
+        "shell": {
+          "bash": 2
         }
       },
       "loop_recoveries": 0
