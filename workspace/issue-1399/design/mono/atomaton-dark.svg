@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <!-- atomaton: the rail the dashboard draws, with two branches off it. One ink, and
+       the ink flips with the browser's theme, so the mark reads on either tab strip. -->
+  <style>
+    .ink { stroke: #F7F7F5 }
+    @media (prefers-color-scheme: dark) { .ink { stroke: #15191F } }
+  </style>
+  <g class="ink" fill="none" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M26 16 V80"/>
+    <path d="M26 34 H70"/>
+    <path d="M26 66 H54"/>
+  </g>
+</svg>

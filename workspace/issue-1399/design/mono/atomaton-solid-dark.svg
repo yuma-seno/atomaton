@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <!-- the same rail cut out of a solid square, for a place that wants a heavier mark -->
+  <style>
+    .tile { fill: #F7F7F5 }
+    @media (prefers-color-scheme: dark) { .tile { fill: #15191F } }
+  </style>
+  <mask id="cut">
+    <rect width="96" height="96" fill="#fff"/>
+    <g fill="none" stroke="#000" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M26 16 V80"/>
+    <path d="M26 34 H70"/>
+    <path d="M26 66 H54"/>
+  </g>
+  </mask>
+  <rect class="tile" width="96" height="96" rx="21" mask="url(#cut)"/>
+</svg>
