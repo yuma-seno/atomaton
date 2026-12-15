@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1434: 葉3: 親更新フローを書き換える（機械のみ上書き＋積み重ね PR 作成＋冪等性）\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1431\n\n# 葉3: 親更新フローを書き換える（機械のみ上書き＋積み重ね PR 作成＋冪等性）\n\n親: #1431。architect 決定済み。**この葉は `.github/atomaton/**` に書く経路を持つため、#1430 のマージ後に着手する。** 依存: 葉1（境界定数）、葉2（3方向マージ純粋関数）、葉4（trailer の読み書きはこの葉が作る最初のコミットが書き手だが、形状は葉4と共通にする）。\n\n## やること\n\n親の更新 PR では、機械（ワークフロー、ランタイム、検証スクリプト）だけを新版で完全上書きし、**定義物は main のまま触らない**。完全一致チェックは機械だけに掛ける。次に、**更新 PR のブランチを base とする積み重ね PR を機械が作る**。\n\n- 上書きの対象: `isMachineryCodePath` に当たるパス＋ `.github/atomaton-release.json`（葉1の例外定数）。release manifest は上書き前に読み、旧版の情報を trailer へ書く。\n- **trailer の書き手**: 子ブランチに積む最初のコミット（base の直後の1本）が、`Atomaton-Conflicts: <path>`（1ファイル1行、競合が無ければ `Atomaton-Conflicts: none` と明記）と `Atomaton-Merge-Base: <旧版>` を持つ。形状は葉4の読み手と共通にする。\n- 差分ゼロの積み重ね PR は GitHub が作れないため、**空コミットで開く**。逆に、**マージ結果が差分ゼロなら積み重ね PR を作らない**。\n- 積み重ね PR の上では、定義物を葉2の純粋関数で3方向マージし、機械が決定的にコミットする。競合が無ければそのまま親ブランチへマージ（判定は葉5）。競合があれば、競合ファイル一覧を伝えて main の定義の engineer を起動し、解決コミットを積ませる。dispatch 依頼文は機械が生成し、内容は: 競合ファイルの一覧、マーカーの解決方針（main 側の意図を残し、上流の変更を取り込む）、機械のパスには触れないこと。\n- **冪等性**: 更新の再実行で冪等であること。積み重ね PR が既にある場合は作り直さない。親ブランチが進んだ場合は、子の先頭コミットごと作り直して新しい trailer を書く（**機構が子ブランチを force-push しない前提**。この前提を冪等性テストで固定する）。\n\n## 制約\n\n- #1430 のマージ後に着手。今期、定義ファイル自体には触れない。\n- 設定スキーマの変更は対象外。\n- 既存の契約テスト2本がこの葉の変更と衝突するため、書き換えは葉7で行う。この葉ではそれらのテストが落ちることを許容するか、この葉内で最小限の調整をするかを PR 本文で明示する。\n\n## 受け入れ基準\n\n- 機械のみ上書きされ、定義物は親の更新 PR で変わらない。\n- 積み重ね PR が更新ブランチを base として開かれ、差分ゼロのときは空コミット、マージ結果が差分ゼロなら作られない。\n- trailer 形状が葉4の読み手と一致する。\n- 冪等性（既存の子 PR、親ブランチ進行後の作り直し）のテストが通る。\n\n## 完了条件（close condition）\n\nこの葉の PR が親ブランチにマージされ、親更新フローの変更が head 上で動作すること。/engineer が実装・検証して PR を開く。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1434",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T01:44:38Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\n葉3（親更新フローの書き換え）を実装してください。PR は親ブランチ `atomaton/issue-1431` を base として開くこと。\n\n<details>\n<summary>スコープと既存コードの地図</summary>\n\n対象は `src/entrypoints/machinery/update-atomaton.ts`（現在は配布木の全上書き＋follow-up issue 方式、982行）と `src/entrypoints/machinery/lib/update-apply.ts`、必要なら `src/domain/machinery/update-plan.ts` の呼び出し側。既に揃っている部品:\n\n- `src/domain/machinery/machinery-code.ts`: `isOverwrittenByUpdate(path)`（機械コード＋`MACHINERY_OVERWRITE_EXCEPTIONS` = release manifest）＝上書き対象。`isDefinitionPath(path)` ＝ 3方向マージ対象。\n- `src/entrypoints/machinery/lib/definition-merge.ts`: `mergeDefinitions(base, ours, theirs) → { files, removed, conflicts }`。base=旧配布物、ours=main の定義、theirs=新配布物。競合は `<<<<<<< ours` / `=======` / `>>>>>>> theirs` マーカー入りの内容を返す。\n- `src/entrypoints/machinery/lib/release-files.ts`: `releaseFiles(tag)` がリリースアセットの全ファイル map を返す。`readLocalManifest()` が旧版タグを返す。\n- `lib/update-branch.ts` の `updateBranchFor(tag)` が親更新ブランチ名。\n\n</details>\n\n<details>\n<summary>実装要件（issue #1434 より）</summary>\n\n1. **親の更新 PR**: `isOverwrittenByUpdate` に当たるパス＋release manifest だけを新版で完全上書きする。定義物（`isDefinitionPath`）は main のまま触らない。完全一致チェック（first-stage）は機械パスだけに掛ける。上書き前に旧 release manifest を読み、旧版タグを覚えておく。\n2. **trailer（書き手）**: 積み重ね PR の子ブランチに積む最初のコミット（base＝親更新ブランチの直後の1本）が `Atomaton-Conflicts: <path>`（1ファイル1行、競合ゼロなら `Atomaton-Conflicts: none` と明記。行が無いだけの状態は不正）と `Atomaton-Merge-Base: <旧版>` を持つ。形状定数は lib に置き、葉4が読み手として同じ形状を使えるように export する。\n3. **積み重ね PR**: 親更新ブランチを base とする子 PR を機械が作る。差分ゼロの PR は GitHub が作れないため空コミットで開く。マージ結果が差分ゼロ（`mergeDefinitions` が files も removed も空）なら作らない。\n4. **子 PR 上でのマージ**: 定義物を `mergeDefinitions` で3方向マージし、機械が決定的にコミットする。競合無し→そのまま親ブランチへマージを試みる（マージ判定そのものは葉5が決める）。競合あり→競合ファイル一覧を本文に載せ、main の定義の engineer を dispatch する。dispatch 依頼文は機械が生成し、内容は: 競合ファイルの一覧、解決方針（main 側の意図を残し、上流の変更を取り込む）、機械のパスには触れないこと。\n5. **冪等性**: 積み重ね PR が既にあれば作り直さない。親ブランチが進んだ場合は子の先頭コミットごと作り直して新しい trailer を書く（機構が子ブランチを force-push しない前提。この前提を冪等性テストで固定する）。\n\n</details>\n\n<details>\n<summary>制約と検証</summary>\n\n- 設定スキーマの変更は対象外。今期、このリポジトリの `.github/atomaton/` 配下の定義ファイルには触れない。\n- 既存の契約テスト2本（`update-apply.test.ts` の copy-only 契約、merge-file を使わないことを禁じるもの）はこの葉の変更と衝突する。書き換えは葉7の担当なので、この葉では PR 本文に「落ちることを許容するか、この葉内で最小限の調整をするか」を明示すること。\n- 検証: `bun test`（特に `update-atomaton.test.ts`、新しい冪等性テスト、`definition-merge.test.ts`）と `bun run typecheck` が通ること。冪等性（既存の子 PR あり／親ブランチ進行後の作り直し）のテストを書くこと。\n\n</details>\n\n受け入れ基準（issue より）: 機械のみ上書きされ定義物は親の更新 PR で変わらない／積み重ね PR が更新ブランチを base として開かれ、差分ゼロのときは空コミット、マージ結果が差分ゼロなら作られない／trailer 形状が葉4の読み手と一致（export した定数で保証）／冪等性テストが通る。\n\n完了条件: この葉の PR が親ブランチ `atomaton/issue-1431` にマージされ、親更新フローの変更が head 上で動作すること。\n\n\n---\n_Tokens: 1440381 total (1436080 prompt + 4301 completion, 1332299 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/49450689079) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 4 refused or errored tool calls._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7721783507,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T03:00:20Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "3f1df88e2a14cb330cd419ddf9fc0a93ed84c0c8bcdb01eeb523e91d9679d866",
+      "event_count": 2,
+      "agent": "engineer"
+    }
+  }
+}
