@@ -263,7 +263,7 @@
     },
     {
       "role": "user",
-      "content": "Atomaton: All sub-tasks completed (last: #1433). Re-invoking the parent's agent for aggregation.",
+      "content": "Atomaton: All sub-tasks completed (last: #1433). Re-invoking the parent's agent for aggregation.\n",
       "atoma_metadata": {
         "source": "github",
         "layer": "github-context",
@@ -332,23 +332,70 @@
           }
         }
       ],
-      "finish_reason": "tool_calls",
       "atoma_metadata": {
-        "github_comment_id": 7721678801,
+        "github_comment_id": 7724232771,
         "agent": "atomaton"
-      }
+      },
+      "finish_reason": "tool_calls"
     },
     {
       "role": "tool",
       "content": "{\"dispatched\":[\"#1434→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_a83fd409c6224c2898ab6abc"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1434**\n\nPR #1442 が `atomaton/issue-1431` にマージされ、#1434 の受け入れ基準4つはすべて満たされています。マージ後の親ブランチ head（`cf944c5`）を読んで確認しました。\n\n- **機械のみ上書き・定義物は親の更新 PR で変わらない** — 満たしています。`restrictPlan(planUpdate(...), isOverwrittenByUpdate)` と `applyPlan` が同じ制限済みマップを受け、定義物は親ブランチで書かれも報告されもしません。end-to-end テストが、更新ブランチ上の定義物が `one\\n` のまま、積み重ねブランチ上が `two\\n` であることを実測しています。\n- **積み重ね PR が更新ブランチを base に開かれ、マージ結果が差分ゼロなら作られない** — 満たしています。`pr create` の `--base` が `atomaton/update-v0.2.0`、`--head` が `...-definitions` であることと、定義物が一致する版では枝も PR も作られないことをテストが測っています。差分ゼロの PR を空コミットで開く経路はコードとして入っていますが、葉2の `mergeDefinitions` が変化のないパスを返さないため現状到達せず、テストもそこへ到達しません（下に記載）。\n- **trailer 形状が葉4の読み手と一致** — 満たしています。`Atomaton-Merge-Base` / `Atomaton-Conflicts` / `none` の定数と `readChildTrailers` を `lib/stacked-update.ts` から export し、書き手と読み手が同じモジュールを共有します。壊れた記録は `null` に落ち、clean 扱いになりません。\n- **冪等性** — 満たしています。`planStackedBranch` の `current` / `stand-down` / 次の ordinal での作り直しを単体で、再実行が子ブランチの commit も PR も作り直さないことを end-to-end で測っています。子ブランチを force-push しない前提は push argv のテストで固定しました。\n\nレビューの3点（経路逸脱の拒否、失敗時にどこまで進んだか、非強制 push の固定）も修正したうえでマージされています。親ブランチ上で `insideTree`（`lib/update-apply.ts:70`）、ブランチを切る前の全パス検査（`update-atomaton.ts:1298`）、`StackedFailure` の3段（`:256`、`:453`）、非強制の子 push（`:1350`）を確認しました。\n\nこの葉の外に残るのは、子 PR の必須チェック（葉4）と、親子をまとめたマージ判断（葉5）、ドキュメント（葉7）です。\n\n<details><summary>確かめられなかったこと・測って分かったこと</summary>\n\n- **子 PR にはまだ必須チェックがありません。** 葉4と葉5の担当で、この葉は PR を開くところまでです。green は測っていません。\n- **差分ゼロの空コミット経路は到達しません。** `git status --porcelain` が空なら `--allow-empty` を渡しますが、葉2の `mergeDefinitions` は変化のないパスを `files` に入れないため、木が変わらないのに `mergeChangesNothing` が false になる組み合わせがありません。コードは残っていますがテストは到達せず、必要になった時点で葉4/葉5が見直すのが妥当です。\n- resolver の dispatch は依頼文の生成と no-agent 経路までを測っています。fake の `gh` が marker の read-back を返せないため、実呼び出し自体は `dispatch-targets` の既存テストに委ねています。\n- production の shallow checkout で `stackedOnOf` の `rev-list` が動くかはテストから測れません。失敗した場合は `failed` として本文に出る倒れ方です。\n- 検証は、`bun run synth` 後に `./src/entrypoints/machinery ./src/domain/machinery ./src/adapters/actions ./tests/contract` で 2369 pass / 0 fail、`bun run typecheck` は exit 0 でした。\n\n</details>\n\nLinked pull requests:\n- #1442 葉3: 親更新を機械のみ上書きにし、定義物は積み重ね PR で3方向マージする (done)\n\n</details>",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7724184759,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T05:04:24Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1434). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7724186682,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T05:04:30Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_508bb4c6885f4151b9f812e7",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\": \"atomaton\", \"issue\": 1435}, {\"agent\": \"atomaton\", \"issue\": 1436}]}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1435→atomaton\",\"#1436→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_508bb4c6885f4151b9f812e7"
     }
   ],
   "metadata": {
     "github_context": {
       "version": 1,
-      "snapshot_hash": "b548035ae73526e1a4aa2378f76b718d2230720a05f725b99b75105b384d2119",
-      "event_count": 6,
+      "snapshot_hash": "8b951daa44aaec0a8135e421a3be53b80422fceda7d3ef0fc258f56bcce9748f",
+      "event_count": 8,
       "agent": "atomaton",
       "type": "issue",
       "session_number": "1431"
@@ -399,6 +446,21 @@
         },
         "github": {
           "get_issue": 1
+        }
+      },
+      "loop_recoveries": 0
+    },
+    {
+      "started": "2026-12-15T05:06:40Z",
+      "ended": "2026-12-15T05:06:58Z",
+      "seconds": 18,
+      "ended_because": "completed",
+      "messages": 40,
+      "compactions": 0,
+      "iterations": 1,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
         }
       },
       "loop_recoveries": 0
