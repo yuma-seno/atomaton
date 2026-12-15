@@ -354,6 +354,11 @@ describe("renderDashboard", () => {
     const href = head.match(/<link rel="icon" href="data:image\/svg\+xml;base64,([^"]+)">/)?.[1] ?? "";
     expect(href).not.toBe("");
     const svg = Buffer.from(href, "base64").toString("utf8");
+    // The v5 mark, not v3's: the glyph fills more of the canvas and sits left of its
+    // centre, which is what stops the `a` reading as shifted right.
+    expect(svg).toContain('stroke-width="17"');
+    expect(svg).toContain('<circle cx="47.25" cy="48" r="27.5"/>');
+    expect(svg).toContain('<path d="M74.75 12 V84"');
     expect(svg).toContain("@media (prefers-color-scheme: dark)");
     // Both inks: the light theme's near-black and the dark theme's near-white.
     expect(svg).toContain("#15191F");
