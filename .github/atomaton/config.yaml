@@ -25,22 +25,11 @@ environment:
   setup_commands:
     - "bun install --frozen-lockfile"
     # edge-tts: the narration an explainer video is made of, and a Python package with
-    # no bun equivalent. `$HOME/.local` is not writable by the user the agent's shell
-    # runs as (measured -- `$HOME` belongs to the runner user), so the package goes to a
-    # fixed path rather than a per-user one. `--upgrade` because a second install into a
-    # target that is already there otherwise warns over every path it finds and leaves
-    # it as it was (measured): a reload in the same container is that second install.
-    - "pip install --quiet --upgrade --target=/opt/pylibs edge-tts"
-    # `pip --target` installs no import hook, and the `edge-tts` script it writes into
-    # the target runs under the system `python3` without seeing the modules (measured:
-    # `ModuleNotFoundError`). PYTHONPATH is therefore the whole mechanism -- but the
-    # `$GITHUB_ENV` line below reaches only the job's steps, not the agent's shell
-    # server: its environment is assembled from a fixed list in the machinery
-    # (`buildAgentEnv`), which PYTHONPATH is not on. The shell server's own `env` block
-    # is what carries it to the process a skill's scripts actually run in. Written as
-    # a literal rather than `${PYTHONPATH}`: atoma expands `${NAME}` against its own
-    # environment, which does not hold PYTHONPATH.
-    - 'echo "PYTHONPATH=/opt/pylibs${PYTHONPATH:+:$PYTHONPATH}" >> "$GITHUB_ENV"'
+    # no bun equivalent. Installed into the system site-packages so every OS user
+    # (both parent agents and `delegate` sub-runs) imports it cleanly without needing
+    # a custom `--target` or `PYTHONPATH` workaround. `--break-system-packages` is
+    # safe here because this runs inside an ephemeral GitHub Actions container.
+    - "sudo python3 -m pip install --quiet --upgrade --break-system-packages edge-tts"
     # CJK fonts: the runner image ships none (measured -- `fc-list` matched 0 for
     # CJK/Noto-JP/IPA/Takao), and an agent's shell has no sudo to add one. Without
     # them, Japanese text renders as empty boxes while the render still exits 0, so a
@@ -353,16 +342,6 @@ tools:
       request_timeout_secs: 120
       hooks:
         {}
-    # The shipped shell server, overridden to carry the one variable edge-tts needs.
-    # `PYTHONPATH` is not on the machinery's fixed list of names an agent's environment
-    # is built from, so the `$GITHUB_ENV` line in `environment.setup_commands` reaches
-    # the job's steps and stops there -- and `edge-tts` installed with `pip --target`
-    # imports only through PYTHONPATH (measured: `ModuleNotFoundError` without it). A
-    # literal, not `${PYTHONPATH}`: atoma expands `${NAME}` against its own environment,
-    # which does not hold the variable.
-    shell:
-      env:
-        PYTHONPATH: "/opt/pylibs"
 
   # What a server of this repository's own imports, as opposed to something the
   # runner already has. Installed beside the machinery checkout rather than in the
