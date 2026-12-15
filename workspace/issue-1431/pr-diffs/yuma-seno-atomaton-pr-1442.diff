@@ -622,90 +622,6 @@ index 000000000..057143a05
 +      "`reviewer`.",
 +  ].join("\n");
 +}
-diff --git a/src/entrypoints/machinery/lib/update-apply.test.ts b/src/entrypoints/machinery/lib/update-apply.test.ts
-index f27313835..063d910fe 100644
---- a/src/entrypoints/machinery/lib/update-apply.test.ts
-+++ b/src/entrypoints/machinery/lib/update-apply.test.ts
-@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
- import { dirname, join } from "node:path";
- import { tmpdir } from "node:os";
- import { planUpdate } from "../../../domain/machinery/update-plan.ts";
--import { applyPlan } from "./update-apply.ts";
-+import { applyPlan, insideTree } from "./update-apply.ts";
- 
- /**
-  * The overwrite, against a temp tree.
-@@ -191,6 +191,28 @@ describe("what the overwrite replaces, and names", () => {
-   });
- });
- 
-+describe("where a path lands", () => {
-+  /**
-+   * One check, two writers: this module writes the release's machinery whole, and
-+   * `update-atomaton.ts` writes the merged definitions. Both take paths out of a
-+   * release's manifest, and a prefix test over the path itself answers "which side of
-+   * the update" rather than "where does this land" — `isDefinitionPath` accepts
-+   * `.github/atomaton/skills/../../..` by prefix. So the check is on the destination,
-+   * here, and a caller that skipped it would be the one place a manifest wrote outside
-+   * the checkout.
-+   */
-+  test("a path inside the tree answers where, and one that climbs out answers null", () => {
-+    const root = "/work/tree";
-+    expect(insideTree(root, ".github/atomaton/config.yaml")).toBe("/work/tree/.github/atomaton/config.yaml");
-+    // Inside, after climbing: the destination is what decides, not the spelling.
-+    expect(insideTree(root, ".github/atomaton/skills/../../../notes.md")).toBe("/work/tree/notes.md");
-+    expect(insideTree(root, ".github/atomaton/skills/../../../../outside.md")).toBeNull();
-+    expect(insideTree(root, "../sibling/file.md")).toBeNull();
-+    // A directory whose name extends the root's is not inside it.
-+    expect(insideTree(root, "../tree-elsewhere/file.md")).toBeNull();
-+  });
-+});
-+
- describe("what it refuses", () => {
-   test("a path that resolves outside the tree is refused before anything is written", () => {
-     const dir = treeOf(new Map([["atomaton/x", "1"]]));
-diff --git a/src/entrypoints/machinery/lib/update-apply.ts b/src/entrypoints/machinery/lib/update-apply.ts
-index fd102523b..4007e09c5 100644
---- a/src/entrypoints/machinery/lib/update-apply.ts
-+++ b/src/entrypoints/machinery/lib/update-apply.ts
-@@ -56,6 +56,24 @@ export interface ApplyResult {
- /** Every path refuses together: no `why` means the tree holds the whole plan. */
- export type Applied = { result: ApplyResult } | { why: string };
- 
-+/**
-+ * Where `path` lands inside the tree at `treeRoot`, or null when it would escape it.
-+ *
-+ * The one path check both writers make. `applyPlan` below writes a release's files
-+ * whole, and `writeDefinitions` in `update-atomaton.ts` writes the merged definitions;
-+ * neither may be the place a release's manifest turns a relative path into one outside
-+ * the checkout. A prefix test over the path alone does not answer this — `.github/atomaton/skills/../../..`
-+ * is a definition path to `isDefinitionPath`, which answers which side of the update a
-+ * path belongs to rather than where it lands — so the check is made on the resolved
-+ * destination, here, where both callers reach it.
-+ */
-+export function insideTree(treeRoot: string, path: string): string | null {
-+  const root = resolve(treeRoot);
-+  const destination = resolve(join(root, path));
-+  if (destination !== root && !destination.startsWith(root + sep)) return null;
-+  return destination;
-+}
-+
- /**
-  * Apply `plan` to the tree at `treeRoot`, overwriting it with `target`.
-  *
-@@ -70,11 +88,7 @@ export function applyPlan(
- ): Applied {
-   const root = resolve(treeRoot);
-   /** Where `path` lands inside the tree, or null when it would escape it. */
--  const inside = (path: string): string | null => {
--    const destination = resolve(join(root, path));
--    if (destination !== root && !destination.startsWith(root + sep)) return null;
--    return destination;
--  };
-+  const inside = (path: string): string | null => insideTree(treeRoot, path);
- 
-   const overwritten = [...target.keys()].sort();
-   // What the target release does not have and the tree may: the plan's `deleted`
 diff --git a/src/entrypoints/machinery/lib/update-branch.ts b/src/entrypoints/machinery/lib/update-branch.ts
 index 49129846c..f834e5a37 100644
 --- a/src/entrypoints/machinery/lib/update-branch.ts
@@ -744,19 +660,18 @@ index 49129846c..f834e5a37 100644
 +  return ordinal <= 1 ? first : `${first}-${ordinal}`;
 +}
 diff --git a/src/entrypoints/machinery/update-atomaton.test.ts b/src/entrypoints/machinery/update-atomaton.test.ts
-index 31ffff746..d38ab0da2 100644
+index 31ffff746..7c14b6ccd 100644
 --- a/src/entrypoints/machinery/update-atomaton.test.ts
 +++ b/src/entrypoints/machinery/update-atomaton.test.ts
-@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
+@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
  import { spawnSync } from "node:child_process";
  import { NOTICE_MARKER } from "./notify-new-release.ts";
  import { updateBranchFor, updateTitle, pushArgs, branchDisagreementComment } from "./update-atomaton.ts";
 +import { definitionsBranchFor } from "./lib/update-branch.ts";
-+import { stackedTitle } from "./lib/stacked-update.ts";
  import { updateTokenFromEnv } from "../../adapters/github/update-token.ts";
  import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
  import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
-@@ -265,7 +267,16 @@ const run = (
+@@ -265,7 +266,16 @@ const run = (
    dir: string,
    extraArgs: string[] = [],
    env: Record<string, string> = {},
@@ -774,7 +689,7 @@ index 31ffff746..d38ab0da2 100644
    // Prepended, because the rules for a dispatch are MORE specific than the ones
    // above: a `gh api .../issues/9/comments` call would otherwise match the generic
    // `issue comment` rule, whose match is two substrings that argv carries inside one
-@@ -645,7 +656,9 @@ describe("a clean update continued", () => {
+@@ -645,7 +655,9 @@ describe("a clean update continued", () => {
      const body = (r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [])[
        (r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? []).indexOf("--body") + 1
      ] ?? "";
@@ -785,7 +700,7 @@ index 31ffff746..d38ab0da2 100644
      expect(body).toContain(`\`${GONE}\``);
    });
  });
-@@ -686,7 +699,7 @@ describe("an update that replaces content this repository wrote", () => {
+@@ -686,7 +698,7 @@ describe("an update that replaces content this repository wrote", () => {
      const body = create[create.indexOf("--body") + 1] ?? "";
      expect(body).toContain(`\`${CHECK}\``);
      expect(body, "the kind of difference is part of what is reported").toContain("upstream modified");
@@ -794,38 +709,10 @@ index 31ffff746..d38ab0da2 100644
      expect(body).toContain("opens one follow-up issue");
      expect(body, "the body does not promise a merge this run will not make").toContain("does not merge itself");
  
-@@ -1149,12 +1162,214 @@ describe("the push argv", () => {
-     // A test's file remote, and an SSH remote the checkout already carries: the
-     // update token is not this run's to add there, and no header is reset.
-     for (const url of ["/tmp/atomaton-fixture/remote.git", "git@github.com:owner/repo.git"]) {
--      expect(pushArgs(url, TOKEN, BRANCH)).toEqual([
-+      expect(pushArgs(url, TOKEN, BRANCH, false)).toEqual([
-         "push",
--        "--force",
-         url,
-         `HEAD:refs/heads/${BRANCH}`,
-       ]);
+@@ -1158,3 +1170,128 @@ describe("the push argv", () => {
      }
    });
-+
-+  /**
-+   * The premise the whole stacked branch rests on, as argv (#1434): the machinery
-+   * never force-pushes it. What is on that branch may be a resolver's commit, and a
-+   * forced push would take it out from under the check that just read it — a loss no
-+   * test of the merge itself could see, because the merge would still be correct.
-+   *
-+   * The update branch keeps its `--force` (a branch nobody has filled, from a plan two
-+   * runs compute the same), so both answers are pinned here. This is the shape the
-+   * stacked push is made with: `pushBranch(branch, token, false)`, which is
-+   * `update-atomaton.ts`'s only call with a third argument.
-+   */
-+  test("the stacked branch is pushed without `--force`, and the update branch with it", () => {
-+    for (const url of ["https://github.com/owner/repo", "https://github.com/owner/repo.git", "/tmp/remote.git"]) {
-+      expect(pushArgs(url, TOKEN, BRANCH, false), "the stacked branch is never forced").not.toContain("--force");
-+      expect(pushArgs(url, TOKEN, BRANCH), "the update branch is").toContain("--force");
-+    }
-+  });
-+});
+ });
 +
 +/** `git` against the bare origin: what a branch there actually carries. */
 +function bareGit(bare: string, args: string[]): string {
@@ -841,11 +728,7 @@ index 31ffff746..d38ab0da2 100644
 +
 +/** The `pr create` whose `--head` is `head`, or [] when none was made. */
 +function createFor(calls: string[][], head: string): string[] {
-+  return (
-+    calls.find(
-+      (call) => call[0] === "pr" && call[1] === "create" && call[call.indexOf("--head") + 1] === head,
-+    ) ?? []
-+  );
++  return calls.find((call) => call[call.indexOf("--head") + 1] === head) ?? [];
 +}
 +
 +/**
@@ -929,62 +812,6 @@ index 31ffff746..d38ab0da2 100644
 +    expect(createFor(again.ghCalls, definitionsBranchFor("v0.2.0"))).toEqual([]);
 +  });
 +
-+  test("a merge path that resolves outside the tree is refused before anything is written", () => {
-+    // `isDefinitionPath` answers which side of the update a path belongs to, and it
-+    // answers by prefix — so this path is a definition path and lands outside the
-+    // checkout. The release's manifest is the only place it can come from, which is why
-+    // the check is on the resolved destination and is made before the branch is cut.
-+    const escape = ".github/atomaton/skills/../../../../atomaton-escape.md";
-+    const { dir, bare } = fixtureRepo(DEFINITION_BASE, "v0.1.0");
-+    const r = run(
-+      dir,
-+      [],
-+      { ATOMATON_UPDATE_TOKEN: "tok" },
-+      { base: DEFINITION_BASE, target: { ...DEFINITION_TARGET, [escape]: "written somewhere else\n" } },
-+    );
-+    expect(r.status, r.stderr).toBe(0);
-+
-+    // Nothing happened anywhere: no branch here, no branch on the origin, no file
-+    // outside the tree, and the tree exactly as the run's own commit left it.
-+    expect(pushedTip(bare, definitionsBranchFor("v0.2.0"))).toBeNull();
-+    expect(gitIn(dir, ["status", "--porcelain"]).trim(), "the tree holds nothing uncommitted").toBe("");
-+    expect(existsSync(join(dir, "..", "atomaton-escape.md")), "nothing escaped the checkout").toBe(false);
-+
-+    // And the body says which path, and that this is a "nothing was written" stop.
-+    const body = createFor(r.ghCalls, updateBranchFor("v0.2.0"));
-+    const text = body[body.indexOf("--body") + 1] ?? "";
-+    expect(text).toContain("resolves outside the tree");
-+    expect(text).toContain("Nothing was written, pushed or opened");
-+    expect(r.stderr).toContain("resolves outside the tree");
-+  });
-+
-+  test("a branch pushed without its pull request says so, rather than saying nothing happened", () => {
-+    const { dir, bare } = fixtureRepo(DEFINITION_BASE, "v0.1.0");
-+    const r = run(
-+      dir,
-+      [],
-+      { ATOMATON_UPDATE_TOKEN: "tok" },
-+      { base: DEFINITION_BASE, target: DEFINITION_TARGET },
-+      [
-+        // Only the stacked pull request fails to open, and it is named by its title: the
-+        // update branch's own `pr create` carries this branch's name in its body, so a
-+        // rule matching the branch would answer both.
-+        { match: ["pr", "create", stackedTitle("v0.2.0")], code: 1, stderr: "boom" },
-+      ],
-+    );
-+    expect(r.status, r.stderr).toBe(0);
-+
-+    // The state a person resumes from: the branch is on the origin, and there is no
-+    // pull request on it. Saying "nothing was written" here would send them to re-run
-+    // the whole update for a branch that is already there.
-+    expect(pushedTip(bare, definitionsBranchFor("v0.2.0")), "the branch is on the origin").not.toBeNull();
-+    const body = createFor(r.ghCalls, updateBranchFor("v0.2.0"));
-+    const text = body[body.indexOf("--body") + 1] ?? "";
-+    expect(text).toContain("could not open the stacked pull request");
-+    expect(text).toContain("no pull request was opened on it");
-+    expect(text).not.toContain("Nothing was written, pushed or opened");
-+  });
-+
 +  test("a conflict is committed with the markers, and listed in the trailer", () => {
 +    const { dir, bare } = fixtureRepo({ ...DEFINITION_BASE, [SKILL]: "ours\n" }, "v0.1.0");
 +    const r = run(
@@ -1010,9 +837,9 @@ index 31ffff746..d38ab0da2 100644
 +    expect(stacked[stacked.indexOf("--body") + 1] ?? "").toContain(SKILL);
 +    expect(r.stderr).toContain("no agent is named for it");
 +  });
- });
++});
 diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
-index bc8ccdad5..7a30f1a85 100644
+index bc8ccdad5..e5692b49b 100644
 --- a/src/entrypoints/machinery/update-atomaton.ts
 +++ b/src/entrypoints/machinery/update-atomaton.ts
 @@ -7,11 +7,28 @@
@@ -1088,7 +915,7 @@ index bc8ccdad5..7a30f1a85 100644
  import {
    checksVerdict,
    updateMergeVerdict,
-@@ -108,14 +129,27 @@ import {
+@@ -108,12 +129,25 @@ import {
    type ReleaseConfig,
  } from "../../domain/machinery/final-verdict.ts";
  import { CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
@@ -1114,11 +941,8 @@ index bc8ccdad5..7a30f1a85 100644
 +  type StackedMerge,
 +} from "./lib/stacked-update.ts";
  import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
--import { applyPlan } from "./lib/update-apply.ts";
-+import { applyPlan, insideTree } from "./lib/update-apply.ts";
+ import { applyPlan } from "./lib/update-apply.ts";
  import { waitForRequiredCheck } from "./lib/wait-for-required-check.ts";
- import {
-   UPSTREAM_REPOSITORY,
 @@ -146,10 +180,12 @@ export const ref = defineScript<UpdateAtomatonArgs>(import.meta.url);
   *
   * A plain `atomaton[bot]` identity, not a person's: a tree that later wants to
@@ -1135,7 +959,7 @@ index bc8ccdad5..7a30f1a85 100644
  
  /**
   * The branch every update lands on, named for the release it takes.
-@@ -175,8 +211,56 @@ export interface UpdateReport {
+@@ -175,8 +211,39 @@ export interface UpdateReport {
    readonly leftovers: readonly string[];
    /** Which CI the final judgement rests on. See `domain/machinery/final-verdict.ts`. */
    readonly checks: ChecksVerdict;
@@ -1169,30 +993,13 @@ index bc8ccdad5..7a30f1a85 100644
 +      readonly written: number;
 +      readonly removed: number;
 +    }
-+  /** The merge could not be made: the body says why and how far it got. */
-+  | { readonly kind: "failed"; readonly why: string; readonly left: StackedFailure };
-+
-+/**
-+ * How far a definitions merge got before it stopped.
-+ *
-+ * The body's one sentence has to be true for a reader who is about to act: "nothing was
-+ * pushed" and "the branch is on the origin with no pull request" are different next
-+ * steps, and the second is reachable after a merge that wrote and pushed fine and then
-+ * failed at the pull request — the state a person resumes by opening one rather than by
-+ * running the update again.
-+ */
-+export type StackedFailure =
-+  /** Nothing reached the tree, the branch or the origin. */
-+  | { readonly kind: "nothing" }
-+  /** The branch holds the merge here — written, and possibly not yet committed — and was not pushed. */
-+  | { readonly kind: "local"; readonly branch: string }
-+  /** The branch is on the origin, with no pull request opened on it. */
-+  | { readonly kind: "pushed"; readonly branch: string };
++  /** The merge could not be made: the body says why, and nothing merged itself. */
++  | { readonly kind: "failed"; readonly why: string };
 +
  /** How many of a list a report renders before it counts the rest. */
  const MAX_LISTED = 15;
  
-@@ -202,18 +286,19 @@ export function updateBody(report: UpdateReport): string {
+@@ -202,18 +269,19 @@ export function updateBody(report: UpdateReport): string {
    const lines: string[] = [
      "<!-- atomaton:update -->",
      differences === 0
@@ -1219,7 +1026,7 @@ index bc8ccdad5..7a30f1a85 100644
      "",
    ];
  
-@@ -232,7 +317,7 @@ export function updateBody(report: UpdateReport): string {
+@@ -232,7 +300,7 @@ export function updateBody(report: UpdateReport): string {
  
    if (differences > 0) {
      lines.push(
@@ -1228,7 +1035,7 @@ index bc8ccdad5..7a30f1a85 100644
        "",
        "Each of these held something this repository had written, and holds the release's copy now. The " +
          "restoring commits go on this branch: the machinery opens one follow-up issue once the first-stage " +
-@@ -245,6 +330,8 @@ export function updateBody(report: UpdateReport): string {
+@@ -245,6 +313,8 @@ export function updateBody(report: UpdateReport): string {
      );
    }
  
@@ -1237,7 +1044,7 @@ index bc8ccdad5..7a30f1a85 100644
    lines.push(
      "## What happens next",
      "",
-@@ -252,11 +339,18 @@ export function updateBody(report: UpdateReport): string {
+@@ -252,11 +322,18 @@ export function updateBody(report: UpdateReport): string {
        ? "The repository's checks run on this pull request. When the first-stage check passes, the machinery " +
            "opens the follow-up issue that names the paths above; the restoring commits land here, and the " +
            "merge is left to the ordinary review that follows them."
@@ -1261,7 +1068,7 @@ index bc8ccdad5..7a30f1a85 100644
      "",
      "## What the verdict rests on",
      "",
-@@ -265,6 +359,119 @@ export function updateBody(report: UpdateReport): string {
+@@ -265,6 +342,92 @@ export function updateBody(report: UpdateReport): string {
    return `${lines.join("\n").trimEnd()}\n`;
  }
  
@@ -1344,36 +1151,9 @@ index bc8ccdad5..7a30f1a85 100644
 +        "",
 +        `The definitions could not be merged here: ${outcome.why}`,
 +        "",
-+        ...failedLeft(outcome.left),
-+      ];
-+  }
-+}
-+
-+/**
-+ * What the definitions half left behind, in the words a person acts on.
-+ *
-+ * One sentence per state, because the next step differs: nothing to undo, a local
-+ * branch to push, or a pushed branch a pull request can be opened on without running
-+ * the update again. The one thing none of them may say is "nothing happened".
-+ */
-+function failedLeft(left: StackedFailure): string[] {
-+  switch (left.kind) {
-+    case "nothing":
-+      return [
 +        "Nothing was written, pushed or opened for them, so this branch carries the release's machinery and " +
 +          "this tree's definitions — a state for a person to finish, not one to merge.",
-+      ];
-+    case "local":
-+      return [
-+        `The merge is in this checkout on \`${left.branch}\` and was not pushed: nothing upstream changed, and ` +
-+          "running the update again rebuilds the branch. This branch carries the release's machinery and this " +
-+          "tree's definitions until it is.",
-+      ];
-+    case "pushed":
-+      return [
-+        `The merge is pushed to \`${left.branch}\`, and no pull request was opened on it. Opening one against ` +
-+          "this branch is what finishes the definitions — there is nothing to redo. Until it merges, this " +
-+          "branch carries the release's machinery and this tree's definitions.",
++        "",
 +      ];
 +  }
 +}
@@ -1381,7 +1161,7 @@ index bc8ccdad5..7a30f1a85 100644
  /**
   * The comment a settled update leaves, when it was asked for from a thread.
   *
-@@ -284,6 +491,7 @@ export function doneComment(
+@@ -284,6 +447,7 @@ export function doneComment(
    prNumber: number,
    merging: boolean,
    checks: ChecksVerdict,
@@ -1389,7 +1169,7 @@ index bc8ccdad5..7a30f1a85 100644
  ): string {
    const replaced = plan.localDifferences.length;
    return withLLMContext(
-@@ -296,10 +504,19 @@ export function doneComment(
+@@ -296,10 +460,16 @@ export function doneComment(
            ? `It replaced ${replaced} path(s) this repository had written, so it does not merge itself yet: one ` +
              `follow-up issue names each of them with where its old content still is, the commits that restore ` +
              `them go on #${prNumber}, and the merge follows those commits.`
@@ -1398,11 +1178,8 @@ index bc8ccdad5..7a30f1a85 100644
 -            : "The repository's checks run on it, and the machinery does not merge it on what they say — a " +
 -              "person reads this one and merges it.",
 +          : definitions.kind === "failed"
-+            ? definitions.left.kind === "pushed"
-+              ? `The definitions are already merged on \`${definitions.left.branch}\`, which has no pull ` +
-+                "request on it yet: this one does not merge itself until that one exists and has landed."
-+              : "The definitions this release brings could not be merged here, so it does not merge itself: " +
-+                "merging would put the new machinery on the base branch and drop them."
++            ? "The definitions this release brings could not be merged here, so it does not merge itself: " +
++              "merging would put the new machinery on the base branch and drop them."
 +            : stackedStanding(definitions)
 +              ? `Its definitions are on the pull request stacked above it, so this one merges once that one has — ` +
 +                `#${prNumber} carries the release's machinery and this tree's definitions until then.`
@@ -1413,7 +1190,7 @@ index bc8ccdad5..7a30f1a85 100644
        "",
        checks.basis,
      ].join("\n"),
-@@ -443,6 +660,12 @@ function git(args: string[]): { code: number; stdout: string; stderr: string } {
+@@ -443,6 +613,12 @@ function git(args: string[]): { code: number; stdout: string; stderr: string } {
    };
  }
  
@@ -1426,7 +1203,7 @@ index bc8ccdad5..7a30f1a85 100644
  /** `git` failing is a red run with the command that failed, not a stack trace. */
  function gitOrFail(args: string[], what: string): { stdout: string } | { fail: string } {
    const result = git(args);
-@@ -474,13 +697,13 @@ function gitOrFail(args: string[], what: string): { stdout: string } | { fail: s
+@@ -474,13 +650,13 @@ function gitOrFail(args: string[], what: string): { stdout: string } | { fail: s
   * chains to would never run. This URL and `ghAs`'s child environment are the only two
   * places that credential exists as text.
   */
@@ -1443,7 +1220,7 @@ index bc8ccdad5..7a30f1a85 100644
    ];
  }
  
-@@ -491,11 +714,18 @@ export function pushArgs(url: string, token: UpdateToken, branch: string): strin
+@@ -491,11 +667,18 @@ export function pushArgs(url: string, token: UpdateToken, branch: string): strin
   * A `https://github.com/` remote gets the token as its only credential (see
   * `pushArgs`). Anything else (a test's file remote, an SSH remote the checkout
   * already carries) is pushed as-is, on the checkout's own credentials.
@@ -1464,7 +1241,7 @@ index bc8ccdad5..7a30f1a85 100644
    return "fail" in pushed ? pushed : { ok: true };
  }
  
-@@ -511,14 +741,22 @@ function pushBranch(branch: string, token: UpdateToken): { ok: true } | { fail:
+@@ -511,14 +694,22 @@ function pushBranch(branch: string, token: UpdateToken): { ok: true } | { fail:
   * and a ref it could not read is not one it may overwrite. `git` words the missing
   * ref as "couldn't find remote ref", whatever the branch is called.
   */
@@ -1490,7 +1267,7 @@ index bc8ccdad5..7a30f1a85 100644
  }
  
  /** The repository's default branch, as the pull request's base. */
-@@ -627,12 +865,23 @@ function main(): void {
+@@ -627,12 +818,23 @@ function main(): void {
  
    const paths = new Set([...baseRelease.files.files.keys(), ...targetRelease.files.files.keys()]);
    const tree = readTreeFiles(paths);
@@ -1518,7 +1295,7 @@ index bc8ccdad5..7a30f1a85 100644
    ) {
      log(`${targetTag} changes nothing here; nothing to apply`);
      if (source > 0) {
-@@ -666,7 +915,15 @@ function main(): void {
+@@ -666,7 +868,15 @@ function main(): void {
  
    const leftovers = leftoversOf(targetRelease.files.manifest, treePaths());
    const notice = findOpenNotice(repo);
@@ -1535,7 +1312,7 @@ index bc8ccdad5..7a30f1a85 100644
    if ("why" in applied) {
      console.error(`::error::the plan could not be applied: ${applied.why}. The tree is left as it was before this run.`);
      process.exit(1);
-@@ -697,7 +954,8 @@ function main(): void {
+@@ -697,7 +907,8 @@ function main(): void {
        "-m", updateTitle(targetTag), "-m",
        [
          `The delivery tree, overwritten by the update machinery from ${plan.base}: ` +
@@ -1545,7 +1322,7 @@ index bc8ccdad5..7a30f1a85 100644
          "",
          // The two trailers the first-stage check reads back: which release this tree
          // became, and which one it came from. They are one paragraph of their own, so
-@@ -726,12 +984,19 @@ function main(): void {
+@@ -726,12 +937,19 @@ function main(): void {
      console.error(`::error::${remote.fail}. Nothing was pushed; the commit exists locally as ${branch}.`);
      process.exit(1);
    }
@@ -1565,7 +1342,7 @@ index bc8ccdad5..7a30f1a85 100644
    } else {
      const local = gitOrFail(["rev-parse", "HEAD^{tree}"], "read the tree this run committed");
      if ("fail" in local) {
-@@ -744,6 +1009,9 @@ function main(): void {
+@@ -744,6 +962,9 @@ function main(): void {
        // not worth replacing the first one's: the pull request, its checks and its
        // merge are the work, and they already describe this tree.
        log(`${branch} already carries this plan's tree; standing down instead of pushing a second commit for it`);
@@ -1575,7 +1352,7 @@ index bc8ccdad5..7a30f1a85 100644
      } else {
        // A resolver's committed work, or an application from a different base. The
        // branch is not this run's to rewrite — and rewriting the pull request's body
-@@ -765,13 +1033,31 @@ function main(): void {
+@@ -765,13 +986,31 @@ function main(): void {
      }
    }
  
@@ -1585,7 +1362,7 @@ index bc8ccdad5..7a30f1a85 100644
 +  // origin — a stacked branch is cut from it — and nothing else this run has not done.
 +  const stacked =
 +    updateHead === ""
-+      ? ({ kind: "failed", why: `could not say which commit \`${branch}\` holds`, left: { kind: "nothing" } } as const)
++      ? ({ kind: "failed", why: `could not say which commit \`${branch}\` holds` } as const)
 +      : stackDefinitions({
 +          repo,
 +          token,
@@ -1608,7 +1385,7 @@ index bc8ccdad5..7a30f1a85 100644
    // Asked AGAIN here, and not carried down from the top: that answer was from before the
    // tree was applied, committed and pushed, and two runs for one release is this script's
    // ordinary case (see the push above) -- the other one can have opened this branch's
-@@ -860,9 +1146,28 @@ function main(): void {
+@@ -860,9 +1099,28 @@ function main(): void {
    // Everything the verdict decides is read from the PLAN and the two releases, so it is
    // the same answer whether this run is the one that applied the overwrite or a later one
    // re-dispatched onto the same branch.
@@ -1638,7 +1415,7 @@ index bc8ccdad5..7a30f1a85 100644
      log(`#${prNumber} stands unmerged: ${decision.why}`);
    } else {
      // Not `--auto`. Auto-merge is a repository setting, and depending on it made
-@@ -927,7 +1232,7 @@ function main(): void {
+@@ -927,7 +1185,7 @@ function main(): void {
    // Past the poll above: the merge was made, or one of the WARN
    // paths left the pull request standing. Either way the notice closes only on
    // a merge that happened, and the thread that asked hears where things stand.
@@ -1647,7 +1424,7 @@ index bc8ccdad5..7a30f1a85 100644
    if (merging && notice !== null && notice !== 0) {
      const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
        `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`);
-@@ -939,7 +1244,11 @@ function main(): void {
+@@ -939,7 +1197,11 @@ function main(): void {
    // (`!upgrade` on it) the thread below is the same one and would have been skipped.
    // Posted once per tree, because the hourly re-dispatch is the same news; the restoring
    // commits move the PR's head and change the count, so a second report is a real one.
@@ -1660,7 +1437,7 @@ index bc8ccdad5..7a30f1a85 100644
      reportOnce(repo, notice, said);
    }
    if (source > 0 && source !== notice) {
-@@ -949,6 +1258,316 @@ function main(): void {
+@@ -949,6 +1211,281 @@ function main(): void {
    log(`update to ${targetTag} is on #${prNumber}${merging ? ", merged after the repository's checks passed" : ""}`);
  }
  
@@ -1694,22 +1471,8 @@ index bc8ccdad5..7a30f1a85 100644
 +    return { kind: "none" };
 +  }
 +
-+  // Every path this merge would write or remove, checked BEFORE the branch is cut: the
-+  // release's manifest is where they come from, and a path that resolves outside the
-+  // checkout is a refusal that costs nothing rather than a write nobody meant. The same
-+  // check `applyPlan` makes — `isDefinitionPath` says which side of the update a path
-+  // belongs to, not where it lands (`insideTree`).
-+  const landing = new Map<string, string>();
-+  for (const path of [...merged.files.keys(), ...merged.removed]) {
-+    const destination = insideTree(machineryPath("."), path);
-+    if (destination === null) {
-+      return { kind: "failed", why: `\`${path}\` resolves outside the tree`, left: { kind: "nothing" } };
-+    }
-+    landing.set(path, destination);
-+  }
-+
 +  const existing = existingChildren(request, parentHead);
-+  if ("fail" in existing) return { kind: "failed", why: existing.fail, left: { kind: "nothing" } };
++  if ("fail" in existing) return { kind: "failed", why: existing.fail };
 +  const plan = planStackedBranch(existing.children, parentHead);
 +  const branch = definitionsBranchFor(tag, plan.ordinal);
 +  if (plan.kind === "current") {
@@ -1725,16 +1488,12 @@ index bc8ccdad5..7a30f1a85 100644
 +  }
 +
 +  const switched = gitOrFail(["switch", "-C", branch, parentHead], `create the branch ${branch}`);
-+  if ("fail" in switched) return { kind: "failed", why: switched.fail, left: { kind: "nothing" } };
-+  // Past this point the working tree is the branch, so a stop leaves something behind and
-+  // the body says which: a partially written tree is not "nothing happened" either.
-+  const written = writeDefinitions(merged, landing);
-+  if ("fail" in written) {
-+    return { kind: "failed", why: written.fail, left: { kind: "local", branch } };
-+  }
++  if ("fail" in switched) return { kind: "failed", why: switched.fail };
++  const written = writeDefinitions(merged);
++  if ("fail" in written) return { kind: "failed", why: written.fail };
 +
 +  const staged = gitOrFail(["add", "-A"], "stage the merged definitions");
-+  if ("fail" in staged) return { kind: "failed", why: staged.fail, left: { kind: "local", branch } };
++  if ("fail" in staged) return { kind: "failed", why: staged.fail };
 +  // A merge that decided the tree already holds the answer leaves nothing staged. The
 +  // commit is made anyway, and it has to be: GitHub refuses a pull request whose base and
 +  // head are the same commit, and the head has to be a commit that carries the trailers
@@ -1748,16 +1507,13 @@ index bc8ccdad5..7a30f1a85 100644
 +    ],
 +    "commit the merged definitions",
 +  );
-+  if ("fail" in committed) return { kind: "failed", why: committed.fail, left: { kind: "local", branch } };
++  if ("fail" in committed) return { kind: "failed", why: committed.fail };
 +
-+  // Not forced: what is on this branch may be a resolver's work, and a forced push would
-+  // take a commit out from under the check that read it. Pinned by the "the push argv"
-+  // cases in `update-atomaton.test.ts`, which assert both answers.
 +  const pushed = pushBranch(branch, request.token, false);
-+  if ("fail" in pushed) return { kind: "failed", why: pushed.fail, left: { kind: "local", branch } };
++  if ("fail" in pushed) return { kind: "failed", why: pushed.fail };
 +
 +  const opened = openStackedPullRequest(request, branch);
-+  if ("fail" in opened) return { kind: "failed", why: opened.fail, left: { kind: "pushed", branch } };
++  if ("fail" in opened) return { kind: "failed", why: opened.fail };
 +  const resolver =
 +    merged.conflicts.length > 0 ? startResolver(request, opened.pr, merged.conflicts) : "";
 +
@@ -1772,30 +1528,16 @@ index bc8ccdad5..7a30f1a85 100644
 +  };
 +}
 +
-+/**
-+ * Write the merged definitions into this checkout, which is the stacked branch.
-+ *
-+ * `landing` is every path this merge touches, resolved and checked against the tree
-+ * before the branch was cut (`insideTree`). Nothing is resolved again here: a write that
-+ * re-derives its destination is the second place the answer can differ from the one that
-+ * was checked.
-+ */
-+function writeDefinitions(
-+  merged: StackedMerge,
-+  landing: ReadonlyMap<string, string>,
-+): { ok: true } | { fail: string } {
-+  const at = (path: string): string => {
-+    const destination = landing.get(path);
-+    if (destination === undefined) throw new Error(`\`${path}\` was not among the paths checked before writing`);
-+    return destination;
-+  };
++/** Write the merged definitions into this checkout, which is the stacked branch. */
++function writeDefinitions(merged: StackedMerge): { ok: true } | { fail: string } {
++  const root = machineryPath(".");
 +  try {
 +    for (const path of [...merged.files.keys()].sort()) {
-+      const destination = at(path);
++      const destination = join(root, path);
 +      mkdirSync(dirname(destination), { recursive: true });
 +      writeFileSync(destination, merged.files.get(path) ?? "");
 +    }
-+    for (const path of merged.removed) rmSync(at(path), { force: true });
++    for (const path of merged.removed) rmSync(join(root, path), { force: true });
 +  } catch (error) {
 +    return { fail: `could not write the merged definitions: ${(error as Error).message}` };
 +  }
