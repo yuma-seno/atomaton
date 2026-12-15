@@ -142,9 +142,7 @@ the common ancestor and the list filled in:
 > When the markers are gone and the push is on this branch, end your run with a line
 > naming `reviewer`.
 
-The wording is `conflictDirective` in
-`src/entrypoints/machinery/lib/stacked-update.ts`; if this page and the code differ, the
-code is what is sent.
+If this page and the code differ, the code is what is sent.
 
 **While the child is open, the parent is red or waiting on purpose.** The parent holds
 the new machinery and your old definitions, a pairing nobody validated, so its check may
@@ -189,9 +187,8 @@ shipped in the same release, because the old machinery's validation would stop o
 ## Not yet confirmed: two checks across releases
 
 Two things this method promises cannot be shown by merging the code, because each needs
-real releases to pass through it. They are the closing conditions of
-[#1431](https://github.com/yuma-seno/atomaton/issues/1431); that issue stays open until
-both are observed, and merging the documentation and test change does not close it.
+real releases to pass through it. They are the maintainers' closing conditions for the
+stacked method, which stays open until both are observed.
 
 1. **One migration cycle from the old machinery.** The first intake of the release that
    carries this method runs the old full overwrite plus follow-up restore, and the
