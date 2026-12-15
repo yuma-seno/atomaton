@@ -643,13 +643,17 @@ ${trees}
 /**
  * The favicon: the `a` mark as a data URI, so the page carries its icon and makes no
  * request for it — the same one-file rule the inline script and CSS keep. The mark is
- * `designs/1399/logo/v3-initial` on `business-docs`, and its SVG sets its ink with
+ * `designs/1399/logo/v5` on `business-docs`, and its SVG sets its ink with
  * `prefers-color-scheme`, so the icon flips with the browser's theme: that is the
  * scheme `auto` shows. A light or dark chosen on the page does not move it, because
  * the icon belongs to the tab and the browser picks its scheme — GitHub's favicon
  * behaves the same way.
+ *
+ * The glyph sits 0.75 of the 96 left of the canvas's centre on purpose: its right side
+ * is a straight stem and its left is a curve, so a centred bounding box reads as
+ * shifted right. Recentring it brings that back.
  */
-const FAVICON_LINK = `<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiI+PHN0eWxlPiAuaW5rIHsgc3Ryb2tlOiAjMTUxOTFGIH0gQG1lZGlhIChwcmVmZXJzLWNvbG9yLXNjaGVtZTogZGFyaykgeyAuaW5rIHsgc3Ryb2tlOiAjRjdGN0Y1IH0gfSA8L3N0eWxlPjxnIGNsYXNzPSJpbmsiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PGNpcmNsZSBjeD0iNDgiIGN5PSI0OSIgcj0iMTkiLz48cGF0aCBkPSJNNjcgMjQgVjc0IiBzdHJva2UtbGluZWNhcD0iYnV0dCIvPjwvZz48L3N2Zz4=">`;
+const FAVICON_LINK = `<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiI+PHN0eWxlPiAuaW5rIHsgc3Ryb2tlOiAjMTUxOTFGIH0gQG1lZGlhIChwcmVmZXJzLWNvbG9yLXNjaGVtZTogZGFyaykgeyAuaW5rIHsgc3Ryb2tlOiAjRjdGN0Y1IH0gfSA8L3N0eWxlPjxnIGNsYXNzPSJpbmsiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iMTciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PGNpcmNsZSBjeD0iNDcuMjUiIGN5PSI0OCIgcj0iMjcuNSIvPjxwYXRoIGQ9Ik03NC43NSAxMiBWODQiIHN0cm9rZS1saW5lY2FwPSJidXR0Ii8+PC9nPjwvc3ZnPg==">`;
 
 /** The approved design's CSS, verbatim, plus the few rules a generated page needs. */
 const CSS = String.raw`
