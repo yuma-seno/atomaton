@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1468: update: 機械側のみ上書きに簡素化し、定義は残して旧→新の定義差分を PR に添付する\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1463\n\n**Sub-issue of:** #1463（方針は #1463 のスレッドで合意済み）\n\n## 目的\nupdate を「機械側（`.github/workflows/`, `.github/atomaton-runtime/`）は上書き、定義側（`.github/atomaton/`）は触らない」だけの仕組みにする。\n\n## スコープ\n- 削除: `src/entrypoints/machinery/lib/stacked-update.ts`(+test), `lib/definition-merge.ts`(+test)、二段ブランチと `Atomaton-Merge-Base` トレーラー、衝突解決エージェント起動（`agents.on_update_conflict`、`update-atomaton.ts` 内）、「機械は新・定義は古い」中間状態の扱い。生成物（`.github/atomaton-runtime/scripts/update-atomaton.ts` 等）は生成手順に従い再生成、`docs/runtime/update-boundary.md` も更新。\n- 追加: 旧リリースと新リリースの二つのアーカイブだけから計算した定義（`.github/atomaton/` 配下）の差分を update PR 本文に添付する。ローカルツリーは使わない。\n- 維持: 機械側に差分があった場合の follow-up Issue で人間をメンションする既存の流れ。\n- やらない: PR の検証ロジック（`verify-update-overwrite.ts`）の変更（別の兄弟 issue で扱う）。CI 失敗時のエージェント修復（別 issue）。\n\n## 受け入れ基準\n- update 実行で定義側のファイルが一切変更されない（テストで確認）。\n- PR 本文に旧→新の定義差分が載る。差分なしの場合もその旨が分かる。\n- 上記削除対象のコード・テスト・設定キーがリポジトリに残らない。\n- リポジトリのチェック（既存の validate / test）が通る。\n\n## 閉じる条件\nこの issue の PR が親ブランチ（#1463 の branch）にマージされ、そのヘッドで上記の削除対象が存在せず、テストが通っていること。\n\n## 兄弟との関係\n兄弟 B は `verify-update-overwrite.ts` を担当。ファイルは重ならない。後続 C（CI 失敗時のエージェント修復）はこの issue の「定義差分」出力を使う。差分は PR 本文の見出し「定義の差分」の下の diff ブロックとする。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1468",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T14:10:18Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The plan for this issue was already settled in the #1463 thread. The change is one cohesive refactor, so I'm handing it to `engineer` as a single task rather than splitting it. Splitting would put several PRs on the same large `update-atomaton.ts`.\n\n/engineer\nImplement #1468 as one PR against the parent branch (#1463). Read the #1463 thread first for the agreed policy. Goal: an update only overwrites the machinery side (`.github/workflows/`, `.github/atomaton-runtime/`) and never touches `.github/atomaton/`. The old→new definition diff goes into the update PR body.\n\n1. **Delete** these:\n   - `src/entrypoints/machinery/lib/stacked-update.ts` and its test.\n   - `src/entrypoints/machinery/lib/definition-merge.ts` and its test.\n   - The two-stage branch, the `Atomaton-Merge-Base` / `Atomaton-Conflicts` trailers, the conflict-resolution agent start, and the \"new machinery, old definitions\" intermediate state.\n   - The setting `agents.on_update_conflict`, everywhere it appears: `src/content/config.yaml`, `declared-config.ts`, `deliverable-integrity.ts` and its test, `config.ts`, `tests/contract/config-contract.test.ts`, `dispatch-targets.ts`, `atomaton-update.wac.ts`, `notify-new-release.ts`, and the docs. Note that `update.on_new_release: pr-agent` currently requires `on_update_conflict`; simplify that mode consistently.\n   - Dependants: `child-pull-request.ts` (+test), `definitions-pending.ts`, `update-branch.ts` and `update-apply.test.ts` (imports `mergeForUpdate`), plus the stacked-branch checks in `pr-validation.ts` and `validate-pull-request.ts` (+tests) that read the trailers.\n   - Regenerate generated files such as `.github/atomaton-runtime/scripts/update-atomaton.ts` by the project's generation procedure. See `conventions` and `docs/`.\n   - Update `docs/runtime/update-boundary.md`, `docs/runtime/tasks/move-to-a-newer-release.md` and `docs/work/reference.md`.\n2. **Add** a diff of the `.github/atomaton/` files between the old release archive and the new release archive. Compute it from those two archives only, not from the local tree. Put it in the update PR body under the heading「定義の差分」in a ```diff block. When there is no difference, say so under the same heading.\n3. **Keep** the follow-up issue that mentions a person when the machinery side had differences.\n4. **Do not change** `verify-update-overwrite.ts` (sibling B). Do not add CI-failure agent repair (sibling C). Sibling C reads the heading and diff block from step 2, so keep that format exactly.\n\nAcceptance criteria:\n- A test shows an update run changes no file under `.github/atomaton/`.\n- A test shows the PR body contains「定義の差分」with the old→new diff, and a clear \"no difference\" text when there is none.\n- `grep -rE \"stacked-update|definition-merge|Atomaton-Merge-Base|on_update_conflict\"` finds nothing outside git history.\n- The existing validate and test checks pass.\n\nClose condition: the PR is merged into the #1463 branch, and at that head the deleted code, tests and setting are gone and the tests pass.\n\n<details><summary>Where to look</summary>\n\nA grep for the four names found hits in `src/entrypoints/machinery/update-atomaton.ts` (about 1600 lines), `update-atomaton.test.ts`, `lib/*`, `src/domain/delivery/*`, `src/adapters/*`, `src/workflows/atomaton-update.wac.ts` and `docs/`. The grep output was capped at 80 matches, so it is not complete; re-run it.\n\n</details>\n\n\n---\n_Tokens: 79892 total (78046 prompt + 1846 completion, 72484 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/49559536017) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7737852096,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T14:13:22Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "0718ceb47018214de197f5f836b9db401653a1f32f061c22d818754077c8cadc",
+      "event_count": 2,
+      "agent": "engineer"
+    }
+  }
+}
