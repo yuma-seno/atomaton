@@ -1,5 +1,10 @@
 # Atomaton
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/feature-dark-1280.png">
+  <img alt="atomaton — an issue tree on one page" src="assets/feature-light-1280.png">
+</picture>
+
 Atomaton is a copyable GitHub Actions delivery system powered by
 [Atoma](https://github.com/yuma-seno/atoma), not Atoma core itself.
 
