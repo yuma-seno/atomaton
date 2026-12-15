@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1436: 葉5: 子→親のマージ判定と親の最終判定を決める\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1431\n\n# 葉5: 子→親のマージと親の最終判定を決める\n\n親: #1431。architect 決定済み。**この葉は `.github/atomaton/**` に書く経路を持つため、#1430 のマージ後に着手する。** 依存: 葉3（積み重ね PR の作成）、葉4（子 PR の CI と trailer）。\n\n## 決定済みの設計（architect）\n\n**不変条件2**: 機構が子を親へマージするのは、head の SHA に対して `atomaton-check` が成功と確認できたときだけ。確認できない、または未実行なら、マージしない。マージ可否は `machineryMayMerge`（`src/adapters/github/merge-execution.ts:200`）が作成者で縛る既存の形に載せる。`governed_paths` は機構のマージに掛からない（既存の挙動で、新権限を作らない）。\n\n**不変条件3**: 親から main へのマージは、既定ブランチ宛の PR として通常の `atomaton-check` を満たす。親の再検証は子のマージ後に走る。ruleset が掛かる経路なので従来どおり。\n\n**`decideMergeReadiness` の拡張**: base が既定ブランチでない PR（積み重ね PR）を一度も判定していないため、ここを拡張する。ruleset は `~DEFAULT_BRANCH` のみを対象にするため、子 PR には ruleset で `atomaton-check` を要求できず、不変条件2の SHA 確認で代える。\n\n**子 PR のマージ方式**: merge コミットで入れるよう機械側で固定（葉4と共通）。\n\n## やること\n\n1. `decideMergeReadiness` が base が既定ブランチでない PR を判定できるようにする。\n2. 機構のマージ実行が、head の SHA に対して `atomaton-check` の成功を確認してからマージする（確認できない・未実行ならマージしない）。\n3. 競合が無い子 PR は機構が親ブランチへマージし、その後親の検証を再実行して main へマージする流れを組み込む。\n4. 競合がある子 PR は、解決コミットが積まれた後の再検査でこの判定に戻ることを確認する。\n\n## 制約\n\n- #1430 のマージ後に着手。今期、定義ファイル自体には触れない。\n- 設定スキーマの変更は対象外。\n\n## 受け入れ基準\n\n- base が既定ブランチでない PR が `decideMergeReadiness` で判定できる（テスト）。\n- SHA に対する `atomaton-check` の成功を確認しないと機構がマージしない（テスト）。\n- 競合なし→機構が親へマージ→親再検証→main の流れがテストで通る。\n\n## 完了条件（close condition）\n\nこの葉の PR が親ブランチにマージされ、上記の判定・確認が head 上のテストで緑であること。/engineer が実装・検証して PR を開く。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1436",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T01:45:19Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n葉5 の実装をお願いします。範囲は `.github/atomaton` 宛の更新フローのマージ判定のみです。\n\n**スコープ**\n1. `decideMergeReadiness`（`src/adapters/github/merge-execution.ts:200` 周辺、`machineryMayMerge` の既存の形に載せる）を拡張し、base が既定ブランチでない PR（積み重ね子 PR）を判定できるようにする。\n2. 機構のマージ実行は、head の SHA に対して `atomaton-check` が成功と確認できたときだけマージする。確認できない・未実行ならマージしない（不変条件2）。ruleset は `~DEFAULT_BRANCH` のみ対象のため子 PR には掛からず、この SHA 確認で代える。\n3. 競合が無い子 PR は機構が親ブランチへ merge コミットでマージし、その後親の検証を再実行して main 宛 PR として通常の `atomaton-check` を満たす流れを組み込む（不変条件3）。\n4. 競合がある子 PR は、解決コミットが積まれた後の再検査で同じ判定経路に戻ることを確認する。\n5. 葉4 との契約: 子 PR は merge コミット固定、競合一覧は trailer（`Atomaton-Conflicts` / `Atomaton-Merge-Base`）で受け取る前提。trailer の読み取り実装はしない（葉4 の担当）。\n\n**制約**\n- 今期、定義ファイル自体には触れない。設定スキーマの変更は対象外。\n- `governed_paths` は機構のマージに掛からない（既存の挙動を維持し、新権限を作らない）。\n\n**受け入れ基準（テストで証明）**\n- base が既定ブランチでない PR が `decideMergeReadiness` で判定できる。\n- head SHA に対する `atomaton-check` の成功を確認しないと機構がマージしない（未実行・不明時は不マージ）。\n- 競合なし→機構が親へマージ→親再検証→main の流れがテストで通る。\n- 競合あり→解決コミット後の再検査で判定に戻る。\n\n**検証**\n既存テストスイートに追加した上記ケースがすべて緑であること。実装・検証後、この葉のブランチから親ブランチ宛に PR を開いてください。\n\n\n---\n_Tokens: 86592 total (85124 prompt + 1468 completion, 24211 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/49468354398) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7724289772,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T05:09:53Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "2d31817e38b0ffaaa1a4703ef80c08821e97b3491ca9b90c402fa91c0a9af19b",
+      "event_count": 2,
+      "agent": "engineer"
+    }
+  }
+}
