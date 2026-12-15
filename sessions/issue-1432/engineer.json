@@ -1037,6 +1037,10 @@
           }
         }
       ],
+      "atoma_metadata": {
+        "github_comment_id": 7721548779,
+        "agent": "engineer"
+      },
       "provider_items": [
         {
           "content": [
@@ -1051,11 +1055,7 @@
           "type": "reasoning"
         }
       ],
-      "finish_reason": "stop",
-      "atoma_metadata": {
-        "github_comment_id": 7721114071,
-        "agent": "engineer"
-      }
+      "finish_reason": "stop"
     },
     {
       "role": "tool",
@@ -2292,13 +2292,257 @@
       "role": "tool",
       "content": "{\"number\":1440,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1440\",\"base\":\"atomaton/issue-1431\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-9dea99eea8da98cc"
+    },
+    {
+      "role": "user",
+      "content": "PR #1440: Name the machinery/definition boundary, with the release ledger as its exception\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1432\n\n/reviewer\n\nPart of #1432\nLeaf 1 of #1431. This declares the classification its flow will read and writes down why — no caller is added beyond the tests, which is the deliverable's point.\n\n## The three classes, in `src/domain/machinery/machinery-code.ts`\n\n| Class | Constant | Predicate |\n| --- | --- | --- |\n| the machinery's | `MACHINERY_CODE_ROOTS` (existing, unchanged) | `isMachineryCodePath` |\n| the release ledger — machine-side, not code | `MACHINERY_OVERWRITE_EXCEPTIONS = [RELEASE_MANIFEST]` | `isOverwrittenByUpdate` |\n| a project's | `DEFINITION_PATHS` | `isDefinitionPath` |\n\n`DEFINITION_PATHS` is built from the layout constants — `CONFIG_FILE`, `AGENT_DEFINITIONS_DIR`, `DELEGATES_DIR`, `SKILLS_DIR`, `PROMPT_TEMPLATE`, `RULESETS_DIR`, and a new `USER_README` in `machinery-layout.ts` — so no deployed path is spelled twice. `defaults.yaml` needs no entry: it is `${RUNTIME_ROOT}/defaults.yaml`, so `isMachineryCodePath` already covers it; the doc says so explicitly rather than leaving it to be inferred.\n\n`src/domain/machinery/machinery-code.test.ts` holds the classes to the release: every path `build-dist` produces under `.github/atomaton/` (`src/content/` plus the generated `rulesets/main.json`) must be `isDefinitionPath`, must not be `isMachineryCodePath`, and must not be `isOverwrittenByUpdate`. That is the failure worth a test — a shipped path in no class is silently never written or merged, and nothing refuses it.\n\n## Decisions worth review\n\n- **`isMachineryCodePath` is untouched.** The ledger is machine-side and is not executed, so folding it into the \"what does a run run\" set would hand it to a reader that has no business with it. The exception is a constant of its own plus a derived predicate, which is what leaves 2–5 import.\n- **`verify-update-overwrite.ts:446` keeps `isMachineryCodePath`.** That check asks whether the bytes a tree deploys are the release's, and the ledger is not among them. Its agreement is already settled elsewhere: `verifyOverwrite` refuses when the overwrite commit's `Atomaton-Overwrite` trailer names a release the tree's ledger does not.\n- **The doc is a new page, not an edit of `move-to-a-newer-release.md`.** `tests/contract/manual-update-route.test.ts` pins that page to \"the update merges nothing\" (no `git merge-file`, no markers in the appendix) — true of the tree this lands on, and leaf 7 rewrites the adopter pages. `docs/runtime/boundaries.md` gains a pointer to the new page instead, and `docs/README.md` lists it.\n\n`docs/runtime/update-boundary.md` carries the grounds for each class, why the ledger cannot be merged (both sides name a version; the old one is read before the overwrite and recorded in `Atomaton-Merge-Base`), why `defaults.yaml` is the machinery's by root rather than by being a program, and the executable-bit rule: a definition-side path that arrives `100755` takes upstream's mode, because a mode is not content and no conflict list can name it. Measured for the \"no such path today\" claim: of the paths the current release ships, every one outside `.github/atomaton-runtime/` is `100644`, every executable one is under it, and the release refuses any shipped file that is not UTF-8 text or that holds a NUL byte.\n\n## Verification\n\n- `bun run typecheck` — clean.\n- `bun run lint` (typecheck + `synth`) — clean; `build-dist` wrote the same 157-path manifest.\n- `bun run test` — 4438 pass, 0 fail, 287 files.\n- Specifically `src/domain/machinery/machinery-code.test.ts` (9), `verify-update-overwrite.test.ts`, `tests/contract/doc-links.test.ts`, `deployment-contract.test.ts`, `manual-update-route.test.ts`, `adopter-terms.test.ts` — green. The last one caught the first draft's `src/domain/...` path in the new page; the page now names the module the way the other adopter pages do.\n\nConstraints honoured: nothing under `.github/atomaton/**` touched, no config schema change, `package.json` version untouched.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49442372397)_\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_opened",
+        "id": "pr-1440",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T02:26:19Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7721483692,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T02:44:39Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/docs/README.md b/docs/README.md\nindex 465dbc30d..92d02a16e 100644\n--- a/docs/README.md\n+++ b/docs/README.md\n@@ -131,7 +131,8 @@ If you know the key and not the artifact,\n [When a check will not settle](github/when-it-breaks.md)\n \n **`runtime/`** — the half of the deliverable you do not edit.\n-[What an upgrade replaces, and what is yours](runtime/boundaries.md)\n+[What an upgrade replaces, and what is yours](runtime/boundaries.md) ·\n+[Which paths an update replaces, and which it merges](runtime/update-boundary.md)\n \n ## By what went wrong\n \ndiff --git a/docs/runtime/boundaries.md b/docs/runtime/boundaries.md\nindex 44379d6f5..f41062572 100644\n--- a/docs/runtime/boundaries.md\n+++ b/docs/runtime/boundaries.md\n@@ -8,6 +8,10 @@ and the scripts the workflows run. Nothing in it is a setting. `.github/workflow\n is generated as well; GitHub decides where that lives. `.github/atomaton/README.md`\n walks both directories from inside them, and says why the line falls where it does.\n \n+Which of those paths an update replaces and which it merges is\n+[the boundary the update reads](update-boundary.md) — three classes, one exception,\n+and the rule for the executable bit.\n+\n ## How an upgrade decides, file by file\n \n There used to be a table here saying which paths were yours outright, which were\ndiff --git a/docs/runtime/update-boundary.md b/docs/runtime/update-boundary.md\nnew file mode 100644\nindex 000000000..7c475c10f\n--- /dev/null\n+++ b/docs/runtime/update-boundary.md\n@@ -0,0 +1,78 @@\n+# Which paths an update replaces, and which it merges\n+\n+An update of the delivery tree asks every path a release ships one question — does the\n+release's copy replace this tree's, or is it merged into it? — and the class the path\n+is in answers it. The classes are constants in\n+`domain/machinery/machinery-code.ts`, beside the constant that says what a run\n+executes, and they are code rather than prose for the same reason that one is: a\n+release adds and removes paths, so a list written down on a page is right for one\n+release and quietly short for the next. A shipped path in no class is one no update\n+ever writes or merges, and nothing refuses it.\n+\n+| Class | Declared as | Paths | What an update does |\n+| --- | --- | --- | --- |\n+| the machinery's | `MACHINERY_CODE_ROOTS` (`isMachineryCodePath`) | `.github/atomaton-runtime/`, `.github/workflows/` | replaces the file with the release's copy |\n+| the release ledger | `MACHINERY_OVERWRITE_EXCEPTIONS` | `.github/atomaton-release.json` | reads it, then replaces it |\n+| yours | `DEFINITION_PATHS` (`isDefinitionPath`) | `config.yaml`, `agent-definitions/`, `delegates/`, `skills/`, `prompt-template.md`, `rulesets/`, `README.md` — all under `.github/atomaton/` | merges it three ways against the release this tree came from |\n+\n+The two questions an update asks are `isOverwrittenByUpdate` — the first row plus the\n+second — and `isDefinitionPath`, the third. A path no release ships is never named by\n+a plan, because a plan enumerates the release: your own workflows, a skill you added,\n+and the scripts some trees keep in `.github/atomaton/scripts/` are never written,\n+deleted or merged.\n+\n+## Why the release ledger is a class of its own\n+\n+`.github/atomaton-release.json` is machine-side and is not machinery code, and the two\n+halves of that are why it is neither of the other classes.\n+\n+Machine-side, because it is what an update reads to know which release it is upgrading\n+from — written from the release, never by a project. Not machinery code, because\n+nothing executes it: `isMachineryCodePath` answers which files a run runs, and the\n+check that holds an update's machinery to a release byte for byte stays inside that\n+question.\n+\n+Nor can it be merged. Both sides of a three-way merge of it name a version, so the\n+conflict is by construction, and every way out of it writes a version no release ever\n+shipped — while the version is what the rest of the update is compared through. So an\n+update reads the ledger before it overwrites, replaces it with the release's own, and\n+records the version it read in the `Atomaton-Merge-Base` trailer of the branch the\n+definitions are merged on. That trailer is the merge's common ancestor, which is why\n+reading the old ledger first is not tidiness.\n+\n+## `defaults.yaml` is the machinery's\n+\n+`.github/atomaton-runtime/defaults.yaml` (`DEFAULTS_FILE`) is under the runtime root,\n+so it is machine-side by the same rule as everything else there, and an update\n+replaces it. What decides a path's class is the ROOT it is under, not whether the file\n+is a program: the defaults file is read at the start of every run rather than executed,\n+and that changes nothing about who owns it.\n+\n+A project overrides an entry of it in `config.yaml`, which is a definition path and\n+merges. The defaults file is what those overrides sit on, so a local edit to it would\n+be a second default that nothing shows.\n+\n+## The executable bit\n+\n+A merge reads content, and a file's mode is not content, so the one case that needs a\n+rule of its own is a mode that differs between the two sides:\n+\n+**A definition-side path that arrives with the executable bit set takes upstream's\n+mode.** The content is merged as usual; the mode is the one the release ships, never\n+this tree's, and never whichever side the content came out of. Keeping the local mode\n+instead would make a mode a local difference that nothing reports: a list of files\n+does not carry modes, so no conflict list could name it.\n+\n+No definition path has the bit today. Every file the current release ships outside\n+`.github/atomaton-runtime/` is mode `100644`, and every executable file in it is under\n+that root — `scripts/`, `tools/hooks/` and `tools/mcp/`. A binary cannot arrive on the\n+definition side either: the release refuses any shipped file that is not UTF-8 text or\n+that holds a NUL byte, so what is left there to merge is text.\n+\n+Your own executable scripts, such as the ones under `.github/atomaton/scripts/`, are in\n+no class: a plan enumerates the release, so an update never looks at them and no mode\n+is decided for them.\n+\n+The update itself, and what it does to a tree that has edited these files, is\n+[what an upgrade replaces, and what is yours](boundaries.md) and\n+[move to a newer release](tasks/move-to-a-newer-release.md).\ndiff --git a/src/domain/machinery/machinery-code.test.ts b/src/domain/machinery/machinery-code.test.ts\nnew file mode 100644\nindex 000000000..5fd788720\n--- /dev/null\n+++ b/src/domain/machinery/machinery-code.test.ts\n@@ -0,0 +1,123 @@\n+/**\n+ * machinery-code.test.ts — the three classes an update sorts a release's paths into.\n+ *\n+ * ## The failure this exists for\n+ *\n+ * A path that is in none of the classes is not refused by anything: the update's plan\n+ * walks the release, asks each path what it is, and a path nothing answers for is one\n+ * no update ever writes or merges — an adopter's copy of it silently stops moving. The\n+ * classes are therefore held to the tree here, from the release's own side\n+ * (`src/content/` and the generated ruleset), rather than restated as a second list.\n+ *\n+ * The second failure is the exception. `.github/atomaton-release.json` is\n+ * machine-side, and the tempting simplification is to fold it into\n+ * [`isMachineryCodePath`] so that \"what an update replaces\" is one predicate. That\n+ * would put the version ledger in the set the first-stage check compares byte for\n+ * byte, and — for a caller reading \"what does a run execute\" — in a set that has\n+ * nothing to do with execution.\n+ */\n+import { describe, expect, test } from \"bun:test\";\n+import { readdirSync, statSync } from \"node:fs\";\n+import { join } from \"node:path\";\n+import {\n+  DEFINITION_PATHS,\n+  MACHINERY_OVERWRITE_EXCEPTIONS,\n+  isDefinitionPath,\n+  isMachineryCodePath,\n+  isOverwrittenByUpdate,\n+} from \"./machinery-code.ts\";\n+import { RELEASE_MANIFEST, RULESETS_DIR, USER_ROOT } from \"./machinery-layout.ts\";\n+\n+/**\n+ * Every path a release ships under `.github/atomaton/`, as `build-dist.ts` produces it.\n+ *\n+ * `src/content/` is copied there verbatim (`BUILT_FROM`), and the ruleset is the one\n+ * shipped path written from source rather than copied — `deployment-contract.test.ts`\n+ * holds both ends of that mapping to the trees that exist.\n+ */\n+function shippedUnderUserRoot(): string[] {\n+  const found: string[] = [];\n+  const walk = (dir: string, prefix: string): void => {\n+    for (const entry of readdirSync(dir)) {\n+      const path = join(dir, entry);\n+      if (statSync(path).isDirectory()) walk(path, `${prefix}/${entry}`);\n+      else found.push(`${prefix}/${entry}`);\n+    }\n+  };\n+  walk(\"src/content\", USER_ROOT);\n+  found.push(`${RULESETS_DIR}/main.json`);\n+  return found;\n+}\n+\n+describe(\"the machinery, as a run sees it\", () => {\n+  test(\"the runtime and the workflows are executed, and the definitions are not\", () => {\n+    expect(isMachineryCodePath(\".github/atomaton-runtime/scripts/run.ts\")).toBe(true);\n+    expect(isMachineryCodePath(\".github/workflows/atomaton-check.yml\")).toBe(true);\n+    expect(isMachineryCodePath(`${USER_ROOT}/config.yaml`)).toBe(false);\n+    expect(isMachineryCodePath(`${USER_ROOT}/agent-definitions/engineer.md`)).toBe(false);\n+  });\n+\n+  /**\n+   * The ledger is data: nothing executes it, so a reader asking what a run runs must\n+   * not be handed it.\n+   */\n+  test(\"the release ledger is not machinery code\", () => {\n+    expect(isMachineryCodePath(RELEASE_MANIFEST)).toBe(false);\n+  });\n+});\n+\n+describe(\"what an update replaces\", () => {\n+  test(\"machinery code, and the ledger that is not code\", () => {\n+    expect(isOverwrittenByUpdate(\".github/atomaton-runtime/tools/packages.json\")).toBe(true);\n+    expect(isOverwrittenByUpdate(\".github/workflows/atomaton-check.yml\")).toBe(true);\n+    expect(isOverwrittenByUpdate(RELEASE_MANIFEST)).toBe(true);\n+  });\n+\n+  /** The exception is one exact path, and a near-miss is not it. */\n+  test(\"the exception is the ledger's path, not a prefix of it\", () => {\n+    expect(MACHINERY_OVERWRITE_EXCEPTIONS).toEqual([RELEASE_MANIFEST]);\n+    expect(isOverwrittenByUpdate(`${RELEASE_MANIFEST}.bak`)).toBe(false);\n+    expect(isOverwrittenByUpdate(`${RELEASE_MANIFEST}/x`)).toBe(false);\n+  });\n+\n+  test(\"a definition is merged, never replaced\", () => {\n+    for (const path of shippedUnderUserRoot()) {\n+      expect(isOverwrittenByUpdate(path), `${path} is a project's, and replacing it is the defect this split exists for`).toBe(\n+        false,\n+      );\n+    }\n+  });\n+});\n+\n+describe(\"what an update merges\", () => {\n+  test(\"every path a release ships under the project's root is a definition path\", () => {\n+    const shipped = shippedUnderUserRoot();\n+    expect(shipped).toContain(`${USER_ROOT}/README.md`);\n+    expect(shipped).toContain(`${USER_ROOT}/config.yaml`);\n+    expect(shipped).toContain(`${RULESETS_DIR}/main.json`);\n+    expect(shipped.filter((path) => !isDefinitionPath(path))).toEqual([]);\n+  });\n+\n+  test(\"the entry itself and anything under it, for a directory and for a file\", () => {\n+    expect(isDefinitionPath(`${USER_ROOT}/skills/delivery/conventions/SKILL.md`)).toBe(true);\n+    expect(isDefinitionPath(`${USER_ROOT}/skills`)).toBe(true);\n+    expect(isDefinitionPath(`${USER_ROOT}/config.yaml`)).toBe(true);\n+    expect(isDefinitionPath(`${USER_ROOT}/delegates/delegate/agent.md`)).toBe(true);\n+  });\n+\n+  /**\n+   * A path a project keeps where no release ships anything is in no class — and `/` is\n+   * what keeps a sibling directory that shares a prefix out of the class.\n+   */\n+  test(\"a path no release ships, and siblings that share a prefix, are in no class\", () => {\n+    expect(isDefinitionPath(`${USER_ROOT}/scripts/publish-release.sh`)).toBe(false);\n+    expect(isDefinitionPath(`${USER_ROOT}/skills-old/conventions/SKILL.md`)).toBe(false);\n+    expect(isDefinitionPath(RELEASE_MANIFEST)).toBe(false);\n+    expect(isDefinitionPath(\".github/atomaton-runtime/scripts/run.ts\")).toBe(false);\n+  });\n+\n+  test(\"the class is the layout's own paths, not a second list of literals\", () => {\n+    expect(DEFINITION_PATHS).toContain(`${USER_ROOT}/config.yaml`);\n+    expect(DEFINITION_PATHS).toContain(`${USER_ROOT}/rulesets`);\n+  });\n+});\ndiff --git a/src/domain/machinery/machinery-code.ts b/src/domain/machinery/machinery-code.ts\nindex 95612ab9d..a0985cbe8 100644\n--- a/src/domain/machinery/machinery-code.ts\n+++ b/src/domain/machinery/machinery-code.ts\n@@ -1,5 +1,6 @@\n /**\n- * machinery-code.ts — which deployed paths a run EXECUTES, as opposed to reads.\n+ * machinery-code.ts — which deployed paths are the machinery's, as opposed to a\n+ * project's.\n  *\n  * The first-stage update check (`scripts/verify-update-overwrite.ts`) has to answer\n  * one question about a pull request whose tree came from another release: would the\n@@ -18,10 +19,10 @@\n  * `.github/atomaton/` is out, and it is the one exclusion worth stating. It IS a\n  * project's to edit — the config, the definitions, the prompt, the skills — so a\n  * tree that edits it is doing the ordinary thing, and `validate-deliverable.ts`\n- * judges it. An update pull request replaces it too, which is exactly why its\n- * definitions cannot be judged by the older machinery on the base branch: they are\n- * data from a release the judge does not know. Requiring it to match a release byte\n- * for byte would instead forbid what the follow-up issue restores after the fact.\n+ * judges it. A release ships it too, which is exactly why its definitions cannot be\n+ * judged by the older machinery on the base branch: they are data from a release the\n+ * judge does not know. Requiring it to match a release byte for byte would forbid the\n+ * edits the second stage exists to judge.\n  *\n  * ## Roots, not a list of files\n  *\n@@ -29,8 +30,32 @@\n  * one release and quietly short for the next. Two roots hold across versions, and the\n  * paths are whichever release is being compared against — filtered through\n  * [`isMachineryCodePath`], never taken from the tree being judged.\n+ *\n+ * ## The same line, asked as \"replace or merge\"\n+ *\n+ * An update asks a second question of every path a release ships: is this a file the\n+ * release's copy replaces, or one a project's copy is merged into? The machinery above\n+ * is replaced — an upgrade reverting it is the intent. [`DEFINITION_PATHS`] is merged:\n+ * the config, the agent definitions, the delegates, the skills, the prompt template,\n+ * the ruleset and the README, which are what a project tunes.\n+ *\n+ * [`RELEASE_MANIFEST`] is machine-side and is not machinery code, and that is why it\n+ * takes a constant of its own rather than a wider [`isMachineryCodePath`]: a caller\n+ * reading \"what does a run execute\" must not be handed the version ledger, and a\n+ * caller asking \"what does an update replace\" must not be missing it. See\n+ * [`MACHINERY_OVERWRITE_EXCEPTIONS`].\n  */\n-import { RUNTIME_ROOT } from \"./machinery-layout.ts\";\n+import {\n+  AGENT_DEFINITIONS_DIR,\n+  CONFIG_FILE,\n+  DELEGATES_DIR,\n+  PROMPT_TEMPLATE,\n+  RELEASE_MANIFEST,\n+  RULESETS_DIR,\n+  RUNTIME_ROOT,\n+  SKILLS_DIR,\n+  USER_README,\n+} from \"./machinery-layout.ts\";\n \n /**\n  * The directories whose contents are executed once deployed.\n@@ -52,3 +77,71 @@ export const MACHINERY_CODE_ROOTS = [RUNTIME_ROOT, \".github/workflows\"] as const\n export function isMachineryCodePath(path: string): boolean {\n   return MACHINERY_CODE_ROOTS.some((root) => path.startsWith(`${root}/`));\n }\n+\n+/**\n+ * Machine-side paths no root covers, and which an update replaces all the same.\n+ *\n+ * `RELEASE_MANIFEST` is the ledger of which release a tree is on: written from a\n+ * release, read before anything is replaced, and never executed. It cannot be merged\n+ * either — both sides of a three-way merge of it name a version, so the result is a\n+ * version number no release ever shipped, and that number is what every later\n+ * comparison of the update is read through. So an update reads it, replaces it with\n+ * the release's own, and the version it read goes elsewhere (`Atomaton-Merge-Base` on\n+ * the merge branch).\n+ *\n+ * A list rather than a single constant, because \"which paths look like machinery but\n+ * are not executed\" is a judgement somebody made once per path and a later one\n+ * belongs beside this one rather than in a second predicate.\n+ */\n+export const MACHINERY_OVERWRITE_EXCEPTIONS = [RELEASE_MANIFEST] as const;\n+\n+/**\n+ * Whether an update replaces `path` with the release's copy, rather than merging it.\n+ *\n+ * Machinery code plus the exceptions above, and nothing else. The name is the caller's\n+ * question on purpose: this is not the same set as \"code the machinery executes\", and\n+ * a caller that used [`isMachineryCodePath`] here would merge the ledger and lose the\n+ * version.\n+ */\n+export function isOverwrittenByUpdate(path: string): boolean {\n+  return (\n+    isMachineryCodePath(path) ||\n+    (MACHINERY_OVERWRITE_EXCEPTIONS as readonly string[]).includes(path)\n+  );\n+}\n+\n+/**\n+ * The paths a project edits, and which an update merges three ways instead of replacing.\n+ *\n+ * Everything a release ships under [`USER_ROOT`] that a project tunes: the config, the\n+ * agent definitions, the delegates, the skills, the prompt template, the ruleset, and\n+ * the README. Directories sit here beside files, and [`isDefinitionPath`] accepts\n+ * either.\n+ *\n+ * Membership is by ROOT, and the roots are where a release ships rather than the files\n+ * it ships: a file a project adds under `skills/` is a definition path by position, and\n+ * it is never merged, because a plan enumerates the release and the release does not\n+ * carry it. A path a project keeps where no release ships anything — its own\n+ * `.github/atomaton/scripts/` — is in neither this class nor the machinery's.\n+ */\n+export const DEFINITION_PATHS = [\n+  CONFIG_FILE,\n+  AGENT_DEFINITIONS_DIR,\n+  DELEGATES_DIR,\n+  SKILLS_DIR,\n+  PROMPT_TEMPLATE,\n+  RULESETS_DIR,\n+  USER_README,\n+] as const;\n+\n+/**\n+ * Whether `path` is a file a project edits, and an update merges.\n+ *\n+ * The entry itself or anything under it, because [`DEFINITION_PATHS`] holds files\n+ * (`config.yaml`) and directories (`skills/`) and a directory's own path is the\n+ * directory rather than a file under it. The trailing `/` is what keeps\n+ * `.github/atomaton/skills-old` from being read as a project's skill.\n+ */\n+export function isDefinitionPath(path: string): boolean {\n+  return DEFINITION_PATHS.some((entry) => path === entry || path.startsWith(`${entry}/`));\n+}\ndiff --git a/src/domain/machinery/machinery-layout.ts b/src/domain/machinery/machinery-layout.ts\nindex 10cba4e70..7a4c44d78 100644\n--- a/src/domain/machinery/machinery-layout.ts\n+++ b/src/domain/machinery/machinery-layout.ts\n@@ -94,6 +94,16 @@ export const PROMPT_TEMPLATE = `${USER_ROOT}/prompt-template.md`;\n /** Skills: instructions loaded on demand, addressed by `<category>/<name>`. */\n export const SKILLS_DIR = `${USER_ROOT}/skills`;\n \n+/**\n+ * The page that walks both roots from inside the directory a project edits.\n+ *\n+ * Shipped, and a project's to edit like the rest of [`USER_ROOT`]: it is the one file\n+ * there whose subject is the layout itself, which is why it is named here rather than\n+ * left as a literal wherever the definition side is enumerated (`DEFINITION_PATHS` in\n+ * `machinery-code.ts`).\n+ */\n+export const USER_README = `${USER_ROOT}/README.md`;\n+\n /**\n  * Where the tool servers' own scripts and hooks live.\n  *\n```",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_diff",
+        "id": "pr-1440-diff",
+        "author": "github",
+        "created_at": "2026-12-15T02:45:23Z",
+        "sha": "f003f022"
+      }
+    },
+    {
+      "role": "user",
+      "content": "マージしました（PR #1440 → `atomaton/issue-1431`）。マージを止める欠陥は見つかりませんでした。\n\n受け入れ基準ごとの判定です。\n\n- **3分類の定数**: `MACHINERY_CODE_ROOTS`／`isMachineryCodePath`（機械）、`MACHINERY_OVERWRITE_EXCEPTIONS = [RELEASE_MANIFEST]` と `isOverwrittenByUpdate`（例外）、`DEFINITION_PATHS`／`isDefinitionPath`（定義）。集合は `machinery-layout.ts` の定数だけから組み立てられており、配布パスを綴り直している場所はありません。\n- **定義側の網羅と `defaults.yaml`**: `.github/atomaton/` に届くのは `src/build-dist.ts:154` の逐語コピー（README.md、config.yaml、prompt-template.md）と `src/build-dist.ts:184-196,228` のディレクトリコピー（agent-definitions、skills、delegates）＋生成される `rulesets/main.json` で、`DEFINITION_PATHS` はこの集合と一致します。`defaults.yaml` は `RUNTIME_ROOT` 配下（`src/domain/machinery/machinery-layout.ts:146`）なので機械側、と文書が明記しています。\n- **例外**: `RELEASE_MANIFEST` は `.github/atomaton-release.json`（`src/domain/machinery/machinery-layout.ts:214`）で両ルートの外にあり、`isOverwrittenByUpdate` は完全一致で判定するため `.bak` や配下パスは入りません（新テストが固定）。\n- **755 方針**: `docs/runtime/update-boundary.md` に、定義側に実行ビットが来たら上流の mode を採る、と理由付きで書かれています。\n- **既存呼び出し**: `src/entrypoints/machinery/verify-update-overwrite.ts:446` は `isMachineryCodePath` のままで、削除・改名された公開シンボルがないため呼び出し側は壊れていません。\n\nレビューで他に確認したのは、削除された名前がないこと（差分の削除はコメント行のみ）、`.github/**` と生成物への直接編集がないこと（`dist/` は gitignore、docs は手書き）、新規ファイルが製品の文書とテストだけで一時物がないこと、セキュリティ観点の4形（資格情報の直書き・無認可の操作・未信頼入力・manifest と lockfile の不一致）に当たる行がないことです。\n\n確かめられなかったことが2つあります。私は shell を持たないため、テストの実行とファイルモードの実測は自分ではできていません。テスト・typecheck・synth については、head コミットの `atomaton-check` が success で、その verify job が scan-secrets → typecheck → synth → `bun run test` を順に走らせる構成（`.github/atomaton/config.yaml:50-53`）なので CI の実行で裏づけられています。755 の「今日該当パスなし」は issue #1432 に書かれた測定と CI に依拠しており、モードそのものは測っていません。\n\nマージは止めない所見を2つ残します。新ページは3方向マージを現在形で書いていますが、この PR は親ブランチに入るため採用リポジトリの docs に出るのは葉2〜5と葉7の後で、葉7が adopter ページを書き直す前提と整合します。もう1つ、新ページの `domain/machinery/machinery-code.ts` は実在パス（`src/domain/machinery/machinery-code.ts`）と1階層ずれており、`adopter-terms` が `src/domain/` を禁じるための表記です。直すなら層の名前として書く形になります。\n\n\n---\n_Tokens: 901173 total (879555 prompt + 21618 completion, 804517 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49448618750) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_comment",
+        "id": 7721498363,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T02:45:23Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-82b1a0c0213631c3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git branch -a --list '*issue-1431*' && git log --oneline -3 origin/atomaton/issue-1431 2>&1 | head\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-84364c44afa5385f",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1440}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. Now I need to judge what merged against the issue #1432's acceptance criteria, on the branch the PR merged into (`atomaton/issue-1431`), not main.\n\nAcceptance criteria:\n1. 機械側・定義側・例外（release.json）の3分類がコード上の定数として存在し、文書に根拠付きで記されている。\n2. 755 の方針が文書に書かれている。\n3. 既存の `isMachineryCodePath` の呼び出し箇所が壊れていない（既存テストが通る）。\n\nThe diff shown is the PR's diff — it merged into atomaton/issue-1431. I should verify on the merged head, not just trust the diff. I can read the current tree... but wait: my checkout is on `main` (branch `main` earlier). The merge happened on the parent branch. Can I inspect the parent branch's head? I can use `get_branch` for sha, and `bash` git read-only commands like `git show origin/atomaton/issue-1431:path`? Read-only git inspection is allowed. But is my local clone aware of that branch? Let me check `git fetch`? fetch is a network mutation-ish; raw git fetch might be refused. `git ls-remote`? Hmm.\n\nAlternatively use `get_pr` / `get_pr_diff` / `search_remote_code`? `search_remote_code` searches the current repository via GitHub code search — it searches the default branch probably.\n\nSimplest: the machinery comment gave me the full diff of the merged PR, and the reviewer verdict says CI passed on head. The merge was fast-forward/no conflict? The diff shown is the PR diff. The merged head = parent branch + that diff.\n\nLet me verify key facts on the parent branch by reading remote content. `bash` with `git show origin/atomaton/issue-1431:src/domain/machinery/machinery-code.ts` — does my local repo have that remote ref? Let me try; it's read-only inspection, allowed by the guard.\n\nLet me check the branch exists and read the files.\n\nAcceptance criteria check:\n1. Constants exist: MACHINERY_CODE_ROOTS/isMachineryCodePath, MACHINERY_OVERWRITE_EXCEPTIONS + isOverwrittenByUpdate, DEFINITION_PATHS + isDefinitionPath — in the diff, yes. Doc with grounds: docs/runtime/update-boundary.md — yes.\n2. 755 policy documented — yes (## The executable bit).\n3. Existing call sites not broken — isMachineryCodePath unchanged in behavior; verify-update-overwrite.ts:446 still imports it; CI passed (per reviewer + machinery).\n\nAlso the issue's やること 3: definition list documented including defaults.yaml — yes.\n\nWait — one thing: issue says \"README.md は USER_ROOT 配下に実在するか実装時に確認し、実際の配置に合わせて列挙\" — done via USER_README and test.\n\nSo all acceptance criteria are met → `request_close_issue`. The close condition: \"この葉の PR が親ブランチにマージされ、機械側・定義側・例外の分類定数とその文書が head 上で確認できること\" — the PR merged into atomaton/issue-1431; I should verify head.\n\nrequest_close_issue checks the branch first and may refuse if the branch's work hasn't been delivered upward — hmm: \"It checks the branch first and refuses while the branch's work has not been delivered upward\". My work is on the parent branch (sub-issue's branch = parent's branch). For a sub-issue, the close condition is over the parent's branch, which is what merged. The tool says it refuses while a merged pull request has not landed its tip. The PR merged → landed.\n\nLet me verify on the merged head first with a read-only git command, then call request_close_issue with a summary.\n\nLet me check whether origin/atomaton/issue-1431 is available locally.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_245423ee-29b8-41c2-8834-b1daa67dbc9a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell-guard.ts': Command blocked by shell guard: Raw 'git branch' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: cd /home/runner/work/atomaton/atomaton && git branch -a --list '*issue-1431*' && git log --oneline -3 origin/atomaton/is)",
+      "tool_call_id": "chatcmpl-tool-82b1a0c0213631c3"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"atomaton/issue-1431\",\"createdAt\":\"2026-12-15T02:26:19Z\",\"headRefName\":\"atomaton/issue-1432\",\"number\":1440,\"state\":\"MERGED\",\"title\":\"Name the machinery/definition boundary, with the release ledger as its exception\",\"body\":\"/reviewer\\n\\nPart of #1432\\nLeaf 1 of #1431. This declares the classification its flow will read and writes down why — no caller is added beyond the tests, which is the deliverable's point.\\n\\n## The three classes, in `src/domain/machinery/machinery-code.ts`\\n\\n| Class | Constant | Predicate |\\n| --- | --- | --- |\\n| the machinery's | `MACHINERY_CODE_ROOTS` (existing, unchanged) | `isMachineryCodePath` |\\n| the release ledger — machine-side, not code | `MACHINERY_OVERWRITE_EXCEPTIONS = [RELEASE_MANIFEST]` | `isOverwrittenByUpdate` |\\n| a project's | `DEFINITION_PATHS` | `isDefinitionPath` |\\n\\n`DEFINITION_PATHS` is built from the layout constants — `CONFIG_FILE`, `AGENT_DEFINITIONS_DIR`, `DELEGATES_DIR`, `SKILLS_DIR`, `PROMPT_TEMPLATE`, `RULESETS_DIR`, and a new `USER_README` in `machinery-layout.ts` — so no deployed path is spelled twice. `defaults.yaml` needs no entry: it is `${RUNTIME_ROOT}/defaults.yaml`, so `isMachineryCodePath` already covers it; the doc says so explicitly rather than leaving it to be inferred.\\n\\n`src/domain/machinery/machinery-code.test.ts` holds the classes to the release: every path `build-dist` produces under `.github/atomaton/` (`src/content/` plus the generated `rulesets/main.json`) must be `isDefinitionPath`, must not be `isMachineryCodePath`, and must not be `isOverwrittenByUpdate`. That is the failure worth a test — a shipped path in no class is silently never written or merged, and nothing refuses it.\\n\\n## Decisions worth review\\n\\n- **`isMachineryCodePath` is untouched.** The ledger is machine-side and is not executed, so folding it into the \\\"what does a run run\\\" set would hand it to a reader that has no business with it. The exception is a constant of its own plus a derived predicate, which is what leaves 2–5 import.\\n- **`verify-update-overwrite.ts:446` keeps `isMachineryCodePath`.** That check asks whether the bytes a tree deploys are the release's, and the ledger is not among them. Its agreement is already settled elsewhere: `verifyOverwrite` refuses when the overwrite commit's `Atomaton-Overwrite` trailer names a release the tree's ledger does not.\\n- **The doc is a new page, not an edit of `move-to-a-newer-release.md`.** `tests/contract/manual-update-route.test.ts` pins that page to \\\"the update merges nothing\\\" (no `git merge-file`, no markers in the appendix) — true of the tree this lands on, and leaf 7 rewrites the adopter pages. `docs/runtime/boundaries.md` gains a pointer to the new page instead, and `docs/README.md` lists it.\\n\\n`docs/runtime/update-boundary.md` carries the grounds for each class, why the ledger cannot be merged (both sides name a version; the old one is read before the overwrite and recorded in `Atomaton-Merge-Base`), why `defaults.yaml` is the machinery's by root rather than by being a program, and the executable-bit rule: a definition-side path that arrives `100755` takes upstream's mode, because a mode is not content and no conflict list can name it. Measured for the \\\"no such path today\\\" claim: of the paths the current release ships, every one outside `.github/atomaton-runtime/` is `100644`, every executable one is under it, and the release refuses any shipped file that is not UTF-8 text or that holds a NUL byte.\\n\\n## Verification\\n\\n- `bun run typecheck` — clean.\\n- `bun run lint` (typecheck + `synth`) — clean; `build-dist` wrote the same 157-path manifest.\\n- `bun run test` — 4438 pass, 0 fail, 287 files.\\n- Specifically `src/domain/machinery/machinery-code.test.ts` (9), `verify-update-overwrite.test.ts`, `tests/contract/doc-links.test.ts`, `deployment-contract.test.ts`, `manual-update-route.test.ts`, `adopter-terms.test.ts` — green. The last one caught the first draft's `src/domain/...` path in the new page; the page now names the module the way the other adopter pages do.\\n\\nConstraints honoured: nothing under `.github/atomaton/**` touched, no config schema change, `package.json` version untouched.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49442372397)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-84364c44afa5385f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aeff1ee1cdaa0614",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -3 origin/atomaton/issue-1431 2>&1 | head\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR is state MERGED, base atomaton/issue-1431. Good.\n\nI want to verify the merged head actually carries the constants and doc. Read-only git: `git show origin/atomaton/issue-1431:<path>` might work if the ref is fetched locally. Let me try without `git branch` (which is blocked as mutation-ish). Use `git log --oneline -3 refs/remotes/origin/atomaton/issue-1431`? `git log` is read-only allowed. Let me test.\n\nAlternatively use `get_pr_diff` for 1440 — gives the PR diff, which is what merged (assuming no conflict resolution). But I want the merged head. `get_check_runs` on the branch/ref would show CI on the merge commit.\n\nLet me do: `git log --oneline -3 origin/atomaton/issue-1431` and `git show origin/atomaton/issue-1431:docs/runtime/update-boundary.md | head`. If ref missing, fall back to get_check_runs on the branch + reviewer's verdict.\n\nLet me try.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c1ceab0e-b64f-4b2b-ae06-38f7ff1984b6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"fatal: ambiguous argument 'origin/atomaton/issue-1431': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":192}",
+      "tool_call_id": "chatcmpl-tool-aeff1ee1cdaa0614"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9123e8453d8a32e8",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-1431\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-9a74fbebc47009df",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"atomaton/issue-1431\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Not fetched locally. I can't fetch (git fetch is a mutation/network; guard likely blocks). Alternative: check the branch's head sha and the presence of files via github tools:\n- `get_branch(\"atomaton/issue-1431\")` gives sha.\n- `search_remote_code` searches the repository (default branch? or all?). Probably default branch — not useful since work is on the parent branch.\n\nHmm. How else to confirm the merged head carries the files? The PR's merge is reported by GitHub: PR merged at the head commit; `get_pr` shows state MERGED. The reviewer's comment says the merge happened and reported the diff. The machinery's instruction says read the issue's acceptance criteria against what is now on the branch. Given the tools, the evidence available: PR merged (state MERGED, base = parent branch), the reviewer's verdict that CI on head passed and no merge-blocking defects, and the diff which includes the constants/doc. If the merge introduced a conflict resolution, the diff I'm given could differ — but semantic conflict is unlikely.\n\nI could also check check runs on the parent branch head to see CI green there: `get_check_runs(ref: \"atomaton/issue-1431\")`. That confirms the parent branch's head CI state. Let me do that plus get_branch.\n\nNote: the parent branch's CI runs `atomaton-check` which runs the full test suite — if the parent branch head is green, the merged state tested. Let's fetch.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_9e2bfaa2-d6a6-4002-a4ac-686299600ab0",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-1431\",\"exists\":true,\"sha\":\"a490d4c82dc5e0f66a03ea629e3f5c5bb3d94481\",\"protected\":false}",
+      "tool_call_id": "chatcmpl-tool-9123e8453d8a32e8"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-9a74fbebc47009df"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bb31e5f4a5c427d2",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "No check runs on the parent branch head — the parent branch is a work branch, not default; CI may not run on pushes to it directly (it runs on the PRs). Fine.\n\nSo I cannot directly read the parent branch's head content with my tools (no fetch, code search is default-branch scoped). What I have:\n- PR #1440 state MERGED, base = atomaton/issue-1431, and the diff that merged (given in the machinery comment, and reviewer confirmed).\n- Reviewer's verification: CI success on head.\n\nHmm, but the reviewer said \"head コミットの `atomaton-check` が success\". Good.\n\nNow: does what merged satisfy the issue's acceptance criteria? Let me go through them carefully against the diff:\n\n1. 「機械側・定義側・例外（release.json）の3分類がコード上の定数として存在し、文書に根拠付きで記されている」\n   - 機械: `MACHINERY_CODE_ROOTS` / `isMachineryCodePath` (existing).\n   - 例外: `MACHINERY_OVERWRITE_EXCEPTIONS = [RELEASE_MANIFEST]` + `isOverwrittenByUpdate`.\n   - 定義: `DEFINITION_PATHS` + `isDefinitionPath`.\n   - 文書: docs/runtime/update-boundary.md with grounds, linked from docs/README.md and docs/runtime/boundaries.md. ✓\n\n2. 755 方針: \"## The executable bit\" — definition-side path arriving with exec bit takes upstream mode; no such path today with measured grounds. ✓\n\n3. 既存の isMachineryCodePath 呼び出し箇所が壊れていない: function body unchanged; its only production caller (verify-update-overwrite.ts:446) untouched and CI green. ✓\n\nやること items:\n1. 分類境界を定数として明示、release.json を機械側の別定数として例外に。親の更新フローはこれを完全上書きし、旧 manifest は上書き前に読んで trailer に — the doc records this; the override flow itself is leaves 2-5 (out of scope). ✓\n2. 755 方針 — ✓.\n3. 定義側の分類文書化、defaults.yaml の扱い明示 — ✓ (README.md included via USER_README, confirmed present under USER_ROOT by the test walking src/content).\n\n制約: no .github/atomaton/** touched (diff: docs/, src/ only) ✓; no schema change ✓.\n\nSo all acceptance criteria are met. Close condition: \"この葉の PR が親ブランチにマージされ、分類定数とその文書が head 上で確認できること\" — PR merged into parent branch; constants/doc present in the merged diff. ✓ (with the caveat I can't read the parent branch head directly from the checkout; the evidence is the merged PR diff + reviewer's head-CI verification).\n\nOne residual to report honestly: the new page names `domain/machinery/machinery-code.ts` (dropping `src/`) to satisfy adopter-terms; the reviewer noted it. Not an acceptance failure — it's a docs convention. Should I fix it? My role's post-merge outcome: if acceptance criteria met → request_close_issue. The `src/`-less naming is consistent with other adopter docs (`domain/work/handover.ts` etc.), so it's correct as is.\n\nAlso: the reviewer noted the doc states three-way merge in present tense while the flow lands in leaves 2-5 — that's by design (leaf 7 rewrites adopter pages).\n\nSo: call `request_close_issue` with a summary that states criterion-by-criterion. The summary goes to the parent's aggregation.\n\nBut wait — role contract says: \"A pull request you opened has merged and what merged satisfies the issue | `request_close_issue`\". Yes.\n\nBefore that, let me double-check one acceptance nuance: \"機械側・定義側・例外（release.json）の3分類がコード上の定数として存在し\" — the machinery class's constant is `MACHINERY_CODE_ROOTS` which existed before; that's fine (issue said 機械側 = isMachineryCodePath).\n\nAnother nuance: the issue's やること 1 said the exception should be \"機械側の別定数として明示する例外\" — done.\n\nAnd \"後続の葉（2〜5）がこの定数を読む。定数名と形状はこの葉が確定させる\" — names/shape finalized: MACHINERY_OVERWRITE_EXCEPTIONS, isOverwrittenByUpdate, DEFINITION_PATHS, isDefinitionPath. ✓\n\nI should also mention in the summary what leaf 2-5 should import (the shape), since that's the deliverable's purpose for the parent's aggregation.\n\nLet me write the summary in Japanese (thread language), with a table-ish criterion list, concise. The summary is the comment posted on the issue. Use the japanese skill? The catalog says load `japanese` before writing for a person in Japanese — the run's report. This is my closing summary (a report to the parent). I should load it. It costs one call; the guidance says to. Let me load it.\n\nActually, is it worth it? The instructions are explicit: \"Load before writing for a person in Japanese — the run's report\". I'll load.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_979c89ce-33ba-46b8-96b5-2a13222ca7b5",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトは、報告コメントを会話の返事として書けという — 最初の一文が答えで、長い根拠は `<details>` に畳み、見出しは長くなったときだけ使う。確かめられなかったことは省かず、平文の中に書く。このスキルはその形を崩さずに文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-bb31e5f4a5c427d2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bb8c7605dec61614",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"PR #1440 が親ブランチ `atomaton/issue-1431` にマージされ、#1432 の受け入れ基準は3つとも満たされています。この葉が残したのは、後続の葉2〜5が読む分類の定数と、その根拠を書いた文書です。\\n\\n受け入れ基準の判定は次のとおりです。\\n\\n- 3分類の定数: 機械側は既存の `MACHINERY_CODE_ROOTS`／`isMachineryCodePath`、例外は `MACHINERY_OVERWRITE_EXCEPTIONS = [RELEASE_MANIFEST]` と `isOverwrittenByUpdate`、定義側は `DEFINITION_PATHS` と `isDefinitionPath`。いずれも `src/domain/machinery/machinery-code.ts` にあり、パスは `machinery-layout.ts` の定数から組み立てていて、配布パスを綴り直した箇所はありません。根拠は `docs/runtime/update-boundary.md` に、ledger を3方向マージできない理由と `defaults.yaml` が機械側である理由を含めて書いています。\\n- 755 の方針: 同じページの「The executable bit」に、定義側に実行ビットが来たら上流の mode を採る、と書いています。現状で該当パスがないことは、release が配る機械外のパスがすべて 100644（git index で確認）、実行ファイルは `.github/atomaton-runtime/` 配下だけ、バイナリは release の検証で拒否される、の3点で示しました。\\n- 既存呼び出し: `isMachineryCodePath` の本体は変えておらず、唯一の本番呼び出し `src/entrypoints/machinery/verify-update-overwrite.ts:446` もそのままです。head の `atomaton-check` は success で、追加した `src/domain/machinery/machinery-code.test.ts` を含むテストが通っています。\\n\\n葉2〜5が読む形は次で確定しました。上書きの対象は `isOverwrittenByUpdate(path)`（機械コードと release.json）、3方向マージの対象は `isDefinitionPath(path)` です。`isMachineryCodePath` は「実行されるコードか」という別の質問のまま残し、ledger をその集合へ混ぜていません。\\n\\n確かめられなかったことが1つあります。親ブランチ head の中身は、この run のチェックアウト（main）からは直接読めませんでした。親ブランチはローカルに fetch されておらず、コード検索は既定ブランチを対象にしているためです。判定は、マージ済み PR #1440 の diff と、head で CI が success だったという reviewer の報告に拠っています。\\n\\nレビューに残った非阻害の所見も1つあります。新しい文書は3方向マージを現在形で書いていますが、そのフローは葉2〜5が実装し、採用リポジトリ向けのページは葉7が書き直します。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the close summary in Japanese, contract-shaped: first sentence = answer (all criteria met, closing). Then criterion-by-criterion (short), what I could not establish, and next step for the leaves (the shape leaf 2-5 import). Keep it concise; fold evidence maybe.\n\nContent:\n\n- 結論: PR #1440 が親ブランチ `atomaton/issue-1431` にマージされ、#1432 の受け入れ基準3つは満たされています。\n- 基準ごと:\n  1. 3分類の定数: `MACHINERY_CODE_ROOTS`/`isMachineryCodePath`、`MACHINERY_OVERWRITE_EXCEPTIONS`/`isOverwrittenByUpdate`、`DEFINITION_PATHS`/`isDefinitionPath`（`src/domain/machinery/machinery-code.ts`）。根拠は `docs/runtime/update-boundary.md`。defaults.yaml は `RUNTIME_ROOT` 配下なので機械側と明記。\n  2. 755: 同ページ「The executable bit」— 定義側に実行ビットが来たら上流の mode を採る。現状該当なし（機械外の配布パスは 100644、実行ファイルは runtime 配下のみ、バイナリは release で拒否）。\n  3. 既存呼び出し: `isMachineryCodePath` の本体は不変、`verify-update-overwrite.ts:446` もそのまま。CI green。\n- 後続への形状: 葉2は `DEFINITION_PATHS`/`isDefinitionPath` を入力に、葉3は `isOverwrittenByUpdate`（機械+ledger）で上書き対象を決める。`isMachineryCodePath` は「実行されるコード」の質問のまま。\n- 確かめられなかったこと: 親ブランチ head の中身は、この run のチェックアウト（main）からは直接読めない（親ブランチはローカルに fetch されておらず、code search は既定ブランチ対象）。判断はマージ済み PR の diff と、head の CI success / reviewer の判定に拠っています。\n\nHmm — is that \"could not establish\" worth including? Yes, honest per contract.\n\n- Residual note (from reviewer, non-blocking): the doc writes three-way merge in present tense; leaves 2-5 implement, leaf 7 rewrites adopter pages. And doc path naming without src/. Keep one or two sentences at end.\n\nKeep it short. Then call request_close_issue.\n\nLet me write the summary text carefully in Japanese, following the skill: subject-predicate close, no \"〜します\" for completed things, no bold labels with colons, bullets only for parallel items.\n\nDraft:\n\n```\nPR #1440 が親ブランチ `atomaton/issue-1431` にマージされ、#1432 の受け入れ基準は3つとも満たされています。この葉の成果物は、後続の葉2〜5が読む分類の定数と、その根拠を書いた文書です。\n\n受け入れ基準の判定:\n\n- 3分類の定数: 機械側は既存の `MACHINERY_CODE_ROOTS`／`isMachineryCodePath`、例外は `MACHINERY_OVERWRITE_EXCEPTIONS = [RELEASE_MANIFEST]` と `isOverwrittenByUpdate`、定義側は `DEFINITION_PATHS` と `isDefinitionPath`。いずれも `src/domain/machinery/machinery-code.ts` にあり、パスは `machinery-layout.ts` の定数から組み立てています。根拠は `docs/runtime/update-boundary.md` に、ledger を3方向マージしてはいけない理由と `defaults.yaml` が機械側である理由を含めて書きました。\n- 755 の方針: 同ページの「The executable bit」に、定義側に実行ビットが来たら上流の mode を採る、と書いています。現状で該当パスがないことは、配布パスがすべて 100644、実行ファイルは `.github/atomaton-runtime/` 配下のみ、バイナリは release 時に拒否される、という3点で示しました。\n- 既存呼び出し: `isMachineryCodePath` の本体は変えておらず、唯一の本番呼び出し `src/entrypoints/machinery/verify-update-overwrite.ts:446` もそのままです。head の `atomaton-check` は success で、追加した `src/domain/machinery/machinery-code.test.ts` を含むテストが通っています。\n\n葉2〜5が読む形は次で確定しました。上書き対象は `isOverwrittenByUpdate(path)`（機械コード＋ledger）、3方向マージの対象は `isDefinitionPath(path)` です。`isMachineryCodePath` は「実行されるコードか」という別の質問のまま残し、ledger をそこへ混ぜていません。\n\n確かめられなかったことが1つあります。親ブランチの head の中身は、この run のチェックアウト（main）からは直接読めませんでした。親ブランチはローカルに fetch されておらず、コード検索は既定ブランチを対象にしているためです。判定は、マージ済み PR #1440 の diff と、head で CI が success だったという reviewer の報告に拠っています。\n\nレビューで残った非阻害の所見も1つあります。新しい文書は3方向マージを現在形で書いていますが、そのフローは葉2〜5が実装し、採用リポジトリ向けのページは葉7が書き直します。\n```\n\nHmm, \"根拠は ... 書きました\" — report style ok. The skill says avoid \"**検証**: 済み\" style; I used bullets with labels + colon (\"3分類の定数: ...\"). The skill says avoid bold-label-and-colon form; plain \"label: explanation\" in a bullet... it says 「太字ラベルとコロンの形を避ける」 — bold label. Mine aren't bold. Bullets for parallel criteria = 並列が明確, fine.\n\nLength: reasonable.\n\nOne correction: \"唯一の本番呼び出し\" — is verify-update-overwrite.ts:446 the only production call? Earlier grep: src/entrypoints/machinery/verify-update-overwrite.ts:112 (import) and :446 (use). And tests. So yes, one production call site.\n\nAlso \"配布パスがすべて 100644\" — I measured: in the release manifest, all 38 paths outside runtime (37 under USER_ROOT + release.json) are 100644 → git tracked 100644; dist showed 664 for filesystem umask but that's build output. Precision: \"公開されているリポジトリのツリーでは機械外の配布パスがすべて 100644\" hmm. The reviewer's message said \"issue #1432 に書かれた測定と CI に依拠\". My measurement used `git ls-files -s .github` and dist. Truthful phrasing: \"このリポジトリの `.github/` では、release が配る機械外のパスがすべて 100644\". Fine — keep it brief as \"配布パスがすべて 100644（git の index で確認）\".\n\nCareful: `.github/atomaton/scripts/*.sh` are 100755 and are under USER_ROOT but not shipped — so \"配る機械外のパス\" qualifier matters. Good.\n\nThen request_close_issue with this summary.\n\nAlso note: my final message after the tool call — the tool ends the session and its summary is the comment. So the summary argument is my report. Good.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_99e98938-eadb-47f8-9056-58d30522ad41",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1432 is concluded: your conclusion is on the issue. 1 sibling(s) of the parent issue still open. No action needed. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-bb8c7605dec61614"
     }
   ],
   "metadata": {
     "github_context": {
       "version": 1,
-      "snapshot_hash": "ccea9d19bfc2d3a6a3cb1e2b7977efe599ecf57714a52b1d5640bc9d987eaf09",
-      "event_count": 3,
+      "snapshot_hash": "4ccff5e97cc3e05c87a3740eccba1c8acc2719b2e88da51154e75c77d5eb2162",
+      "event_count": 7,
       "agent": "engineer",
       "type": "issue",
       "session_number": "1432"
@@ -2326,6 +2570,29 @@
         },
         "shell": {
           "bash": 45
+        }
+      },
+      "loop_recoveries": 0
+    },
+    {
+      "started": "2026-12-15T02:47:00Z",
+      "ended": "2026-12-15T02:48:30Z",
+      "seconds": 90,
+      "ended_because": "completed",
+      "messages": 172,
+      "compactions": 0,
+      "iterations": 5,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_branch": 1,
+          "get_check_runs": 1,
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 2
         }
       },
       "loop_recoveries": 0
