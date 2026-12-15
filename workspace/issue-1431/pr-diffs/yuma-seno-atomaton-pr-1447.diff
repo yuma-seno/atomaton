@@ -1,0 +1,851 @@
+diff --git a/src/adapters/github/merge-execution.test.ts b/src/adapters/github/merge-execution.test.ts
+index 03275b4a9..39e8cabf4 100644
+--- a/src/adapters/github/merge-execution.test.ts
++++ b/src/adapters/github/merge-execution.test.ts
+@@ -42,7 +42,23 @@ const READY_READS = [
+     match: ["pr", "view", "7", "mergeStateStatus"],
+     stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }),
+   },
+-  { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
++  // The head's own verdict. Every head the machinery merges has passed `atomaton-check` —
++  // that is what `decideMergeReadiness` requires of a machinery merge — and the agent's
++  // merge does not read it, so one answer serves both.
++  {
++    match: ["commits/abc123/check-runs"],
++    stdout: JSON.stringify({
++      check_runs: [
++        {
++          name: "atomaton-check",
++          status: "completed",
++          conclusion: "success",
++          external_id: "",
++          completed_at: "2026-01-01T00:00:00Z",
++        },
++      ],
++    }),
++  },
+   { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+   { match: ["rules/branches/main"], stdout: "[]" },
+   { match: ["pulls/7/files"], stdout: "" },
+@@ -53,6 +69,53 @@ const READY_READS = [
+   { match: ["api", "issues/7/comments"], stdout: "[]" },
+ ];
+ 
++/**
++ * The definitions' pull request: the machinery's own, into a work branch rather than the
++ * default one.
++ *
++ * `baseRefName` is the whole point of the fixture. `rules/branches/<base>` answers with no
++ * required contexts, which is what a base outside `~DEFAULT_BRANCH` really carries — so
++ * nothing but the check on its head can refuse this merge.
++ */
++const CHILD_VIEW = {
++  isDraft: false,
++  author: { is_bot: true, login: "atomaton[bot]" },
++  state: "OPEN",
++  headRefOid: "abc123",
++  headRefName: "atomaton/update-v0.2.0-definitions",
++  baseRefName: "atomaton/update-v0.2.0",
++  title: "Merge v0.2.0's definitions into this tree",
++  labels: [],
++  body: "",
++};
++
++/** The check run a head carries once it passed, as the endpoint reports it. */
++const PASSED = {
++  name: "atomaton-check",
++  status: "completed",
++  conclusion: "success",
++  external_id: "",
++  completed_at: "2026-01-01T00:00:00Z",
++};
++
++/** The same, concluding a failure: the state a merge with its conflict markers in it is in. */
++const FAILED = { ...PASSED, conclusion: "failure" };
++
++/** Every read the child's merge makes, with the check on each head it is asked about. */
++const CHILD_READS = [
++  ...READY_READS.filter((rule) => !rule.match.includes("commits/abc123/check-runs")),
++  { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [FAILED] }) },
++  { match: ["commits/def456/check-runs"], stdout: JSON.stringify({ check_runs: [PASSED] }) },
++  { match: ["actions/runs?head_sha=def456"], stdout: JSON.stringify({ workflow_runs: [] }) },
++  { match: ["git/refs/heads/"], stdout: "" },
++];
++
++/** The same reads with nothing on the head at all. */
++const CHILD_READS_WITHOUT_CHECK = [
++  ...READY_READS.filter((rule) => !rule.match.includes("commits/abc123/check-runs")),
++  { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
++];
++
+ interface Answer {
+   ok: boolean;
+   error?: string;
+@@ -260,6 +323,76 @@ describe("executeMerge", () => {
+     }
+   });
+ 
++  /**
++   * The machinery's second bound (#1436): the head has to have passed `atomaton-check`.
++   *
++   * On a pull request into the default branch the ruleset asks the same question, so this
++   * is belt and braces there — but the definitions' half of an update is a pull request
++   * into a work branch, and no ruleset covers that base. Without this, `checks: []` and a
++   * clean merge state is all it takes, and the machinery would merge a tree whose
++   * conflicted definitions are still carrying git's markers.
++   */
++  test("the machinery refuses a head no check has passed, and merges nothing", () => {
++    const { configDir, log, calls, cleanUp } = fixture();
++    try {
++      const answer = run(
++        [
++          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(CHILD_VIEW) },
++          ...CHILD_READS_WITHOUT_CHECK,
++          { match: ["pr", "merge"], stdout: "" },
++        ],
++        { actor: "machinery", token: "update-token" },
++        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
++      );
++      expect(answer.ok, answer.error).toBe(true);
++      expect(answer.stage).toBe("not-ready");
++      expect(answer.blockers).toEqual(["checks-missing"]);
++      expect(answer.detail).toContain("atomaton-check");
++      expect(merged(calls()), "the merge call was made anyway").toBe(false);
++    } finally {
++      cleanUp();
++    }
++  });
++
++  /**
++   * A failed check is a refusal, and the same call merges the moment a later head has
++   * passed — which is how a conflicted definitions merge finishes: the markers are
++   * committed, the check on them is red, and a resolver's commit is what turns it green.
++   * One path, two answers, and the second one is decided on the head it is asked about.
++   */
++  test("the machinery merges a definitions pull request once its head has passed, and the head it reads is the one it judges", () => {
++    const { configDir, log, calls, cleanUp } = fixture();
++    const rules = [
++      { match: ["pr", "view", "7", "isDraft,author"], attempt: 1, stdout: JSON.stringify(CHILD_VIEW) },
++      {
++        match: ["pr", "view", "7", "isDraft,author"],
++        attempt: 2,
++        stdout: JSON.stringify({ ...CHILD_VIEW, headRefOid: "def456" }),
++      },
++      ...CHILD_READS,
++      { match: ["pr", "merge"], stdout: "" },
++    ];
++    try {
++      const first = run(rules, { actor: "machinery", token: "update-token" }, {
++        ATOMATON_MACHINERY_ROOT: configDir,
++        FAKE_GH_LOG: log,
++      });
++      expect(first.stage, "a head whose check failed is not merged").toBe("not-ready");
++      expect(first.blockers).toEqual(["checks-failing"]);
++      expect(merged(calls())).toBe(false);
++
++      const second = run(rules, { actor: "machinery", token: "update-token" }, {
++        ATOMATON_MACHINERY_ROOT: configDir,
++        FAKE_GH_LOG: log,
++      });
++      expect(second.ok, second.error).toBe(true);
++      expect(second.stage, "the resolver's commit, once its check passed").toBe("merged");
++      expect(merged(calls())).toBe(true);
++    } finally {
++      cleanUp();
++    }
++  });
++
+   // And an identity nobody can read is not a yes: the same direction every other
+   // unreadable answer in the merge path takes.
+   test("the machinery refuses when the identity it merges as cannot be read", () => {
+diff --git a/src/adapters/github/merge-execution.ts b/src/adapters/github/merge-execution.ts
+index afd445297..d7c241e3b 100644
+--- a/src/adapters/github/merge-execution.ts
++++ b/src/adapters/github/merge-execution.ts
+@@ -26,6 +26,11 @@
+  * That exemption is bounded by the pull request instead: the machinery merges only
+  * one it could have opened itself. See `machineryMayMerge`.
+  *
++ * It is bounded a second time by the head commit: the machinery merges only a head
++ * `atomaton-check` has passed (`decideMergeReadiness`'s machinery block). On the default
++ * branch the ruleset requires the same context, so this changes nothing there; on a
++ * stacked pull request's base, which no ruleset covers, it is the only thing that asks.
++ *
+  * ## What is deliberately not here
+  *
+  * The post-merge handoff — which issue the merged pull request delivers, whether to
+diff --git a/src/domain/delivery/merge-readiness.test.ts b/src/domain/delivery/merge-readiness.test.ts
+index b79a871fb..1b839309a 100644
+--- a/src/domain/delivery/merge-readiness.test.ts
++++ b/src/domain/delivery/merge-readiness.test.ts
+@@ -64,7 +64,11 @@ function signals(overrides: Partial<Signals> = {}): Signals {
+     // The agent path is what most of these cases are about, so it is the default
+     // here. The human case is its own test below.
+     authoredByAgent: true,
+-    checks: [standing("check", "passing")],
++    // Two contexts, because this repository has two kinds and the machinery asks about one
++    // of them by name: `check` stands for whatever the ruleset requires of the base branch,
++    // and `atomaton-check` is the head's own verdict, which is the whole of what a merge
++    // into an uncovered base is judged on (#1436). Both passing is the ordinary head.
++    checks: [standing("check", "passing"), standing("atomaton-check", "passing")],
+     // Nothing is running on the head commit unless a test says so: the ordinary case is
+     // a commit whose runs have all finished.
+     activeRuns: [],
+@@ -679,7 +683,7 @@ describe("decideMergeReadiness", () => {
+       verdict: "conflicting",
+       isDraft: true,
+       authoredByAgent: false,
+-      checks: [standing("check", "failing", { stale: true })],
++      checks: [standing("check", "failing", { stale: true }), standing("atomaton-check", "passing")],
+     });
+     const kinds = decideMergeReadiness(standingOf(caseSignals), declarationOf(caseSignals), "machinery").blockers.map(
+       (b) => b.kind,
+@@ -688,6 +692,103 @@ describe("decideMergeReadiness", () => {
+   });
+ });
+ 
++/**
++ * A pull request whose base is not the default branch (#1436).
++ *
++ * The ruleset covers `~DEFAULT_BRANCH` only, so such a pull request carries no required
++ * contexts at all and every question the verdict asks of the base branch's rules has an
++ * empty answer — `requiredChecks: []` here is that fact, not a repository that requires
++ * nothing. What is left has to be the head's own check, and the pair of pull requests an
++ * update makes reaches the default branch exactly this way: the definitions' half merges
++ * into a work branch called the update branch, first.
++ */
++describe("a pull request into a branch that is not the default one", () => {
++  /** The child of an update: no ruleset on its base, and the machinery merging it. */
++  const intoWorkBranch = { requiredChecks: [] as string[], authoredByAgent: false };
++  const asMachinery = (s: Signals) =>
++    decideMergeReadiness(standingOf(s), declarationOf(s), "machinery");
++
++  test("is judged, and merges when the head carries a passing atomaton-check", () => {
++    const result = asMachinery(signals(intoWorkBranch));
++    expect(result.blockers).toEqual([]);
++    expect(result.ready).toBe(true);
++  });
++
++  test("is refused while nothing has validated its head", () => {
++    const result = asMachinery(signals({ ...intoWorkBranch, checks: [] }));
++    expect(result.blockers.map((b) => b.kind)).toEqual(["checks-missing"]);
++    expect(result.blockers[0]?.detail).toContain("atomaton-check");
++  });
++
++  // A commit being validated right now carries a run and not yet a check of that name, and
++  // calling that "has not run" dispatches a second run of the same work. The recovery is
++  // held down with it.
++  test("a run still going on the head is pending, not missing", () => {
++    const result = asMachinery(
++      signals({
++        ...intoWorkBranch,
++        checks: [],
++        activeRuns: [{ name: "atomaton-check", evidence: { status: "in_progress" } }],
++      }),
++    );
++    expect(result.blockers.map((b) => b.kind)).toEqual(["checks-pending"]);
++    expect(result.needsCiDispatch).toBe(false);
++  });
++
++  // The verdict holds even where GitHub calls the pull request mergeable: a failing check
++  // is not required of this base, so `mergeStateStatus` is `UNSTABLE` and means nothing.
++  test("a failing check on the head is a refusal, although no rule requires it", () => {
++    const result = asMachinery(
++      signals({
++        ...intoWorkBranch,
++        verdict: "unrequired-failure",
++        checks: [standing("atomaton-check", "failing")],
++      }),
++    );
++    expect(result.blockers.map((b) => b.kind)).toEqual(["checks-failing"]);
++  });
++
++  // The mirror a validation writes is what the check is read from, and one that has not
++  // caught up with CI's own run is not the answer (#807) — the same rule, on a base whose
++  // ruleset requires nothing.
++  test("a mirror older than CI's own run is refused rather than read", () => {
++    const result = asMachinery(
++      signals({
++        ...intoWorkBranch,
++        checks: [standing("atomaton-check", "passing", { stale: true })],
++      }),
++    );
++    expect(result.blockers.map((b) => b.kind)).toEqual(["checks-stale"]);
++  });
++
++  // The guard, in the other direction: on the default branch the ruleset requires the same
++  // context, and the refusal is the ruleset's own — said once, not twice.
++  test("the delivery merge is refused for its check once, not twice", () => {
++    const result = asMachinery(
++      signals({
++        authoredByAgent: false,
++        verdict: "blocked",
++        requiredChecks: ["atomaton-check"],
++        checks: [standing("atomaton-check", "failing")],
++      }),
++    );
++    expect(result.blockers.map((b) => b.kind)).toEqual(["checks-failing"]);
++    expect(result.ready).toBe(false);
++  });
++
++  // An agent's merge is not the machinery's, and this requirement is not asked of it: what
++  // an agent merging into a work branch is judged on is what it was before (#1436 scoped
++  // the head check to the actor that merges the pair together).
++  test("an agent's merge into a work branch is not asked for the check", () => {
++    const result = decideMergeReadiness(
++      standingOf(signals({ requiredChecks: [], authoredByAgent: true, checks: [] })),
++      declarationOf(signals({ requiredChecks: [], authoredByAgent: true, checks: [] })),
++      "agent",
++    );
++    expect(result.blockers.map((b) => b.kind)).not.toContain("checks-missing");
++  });
++});
++
+ /**
+  * The judgment's input is the canonical read, taken at the moment of the act (#1149).
+  *
+diff --git a/src/domain/delivery/merge-readiness.ts b/src/domain/delivery/merge-readiness.ts
+index 9420c677a..3f0149bc6 100644
+--- a/src/domain/delivery/merge-readiness.ts
++++ b/src/domain/delivery/merge-readiness.ts
+@@ -52,6 +52,7 @@ import type { MergePolicy } from "./declared-config.ts";
+ import type { MergeGateMatch } from "./merge-gates.ts";
+ import type { CheckStanding, MergeStanding, ThreadStanding } from "../work/thread-standing.ts";
+ import { pathClaimedBy } from "./path-patterns.ts";
++import { CHECK_JOB_NAME } from "./required-check.ts";
+ 
+ /**
+  * A workflow run on the head commit that has not finished.
+@@ -467,6 +468,73 @@ function explainRequiredChecks(signals: MergeStanding): Blocker[] {
+   return blockers;
+ }
+ 
++/**
++ * What the machinery's own check requirement makes of `signals`.
++ *
++ * Empty when the head carries a passing [`CHECK_JOB_NAME`], and one blocker naming the
++ * state it is in otherwise.
++ *
++ * Absent is two states, exactly as it is for a required context: a commit being validated
++ * right now carries a workflow run and no check run of that name yet, and calling that
++ * "has not run" dispatched a second run of the same work. An absent run with nothing
++ * running is the state a stacked pull request starts in — the machinery has pushed its
++ * merge and the check on it has not been written — so this is a refusal the flow comes
++ * back to rather than a fault in it.
++ */
++function machineryCheckBlockers(signals: MergeStanding): Blocker[] {
++  // Said in every one of them, because it is the part a reader cannot see: on the default
++  // branch a ruleset says this too, and on any other base this is the only thing saying it.
++  const why =
++    `the machinery merges only a head "${CHECK_JOB_NAME}" has passed, and no rule of this pull request's base ` +
++    "requires it: a ruleset names the contexts it wants and covers the default branch only, so on a base it " +
++    "does not cover the check on the head is what stands in";
++  const check = checkOn(signals.checks, CHECK_JOB_NAME);
++  if (check.standing === "absent") {
++    if (signals.activeRuns.length > 0) {
++      return [
++        {
++          kind: "checks-pending",
++          detail:
++            `"${CHECK_JOB_NAME}" has not registered on this head yet; ` +
++            `${describeActiveRuns(signals.activeRuns)} unfinished on it, and dispatching CI would duplicate it. ` +
++            why,
++        },
++      ];
++    }
++    return [
++      {
++        kind: "checks-missing",
++        detail: `the head commit carries no "${CHECK_JOB_NAME}" run, so nothing has validated what this merge would land. ${why}`,
++      },
++    ];
++  }
++  if (check.stale === true) {
++    return [
++      {
++        kind: "checks-stale",
++        detail:
++          `"${CHECK_JOB_NAME}" on this head is an older verdict than CI's own run of that name, so the run ` +
++          `that speaks for it is not CI's answer. ${why}`,
++      },
++    ];
++  }
++  switch (check.standing) {
++    case "passing":
++      return [];
++    case "pending":
++      return [{ kind: "checks-pending", detail: `"${CHECK_JOB_NAME}" is ${check.evidence?.status ?? "pending"}. ${why}` }];
++    case "failing": {
++      const where = check.detailsUrl ? ` (${check.detailsUrl})` : "";
++      return [
++        {
++          kind: "checks-failing",
++          detail: `"${CHECK_JOB_NAME}" concluded ${check.evidence?.conclusion ?? "failure"}${where}. ${why}`,
++        },
++      ];
++    }
++  }
++}
++
+ /**
+  * Who is asking to merge.
+  *
+@@ -630,6 +698,21 @@ export function decideMergeReadiness(
+     });
+   }
+ 
++  // The machinery's own bound on what it merges (#1436): a head it has not seen pass
++  // `atomaton-check` is not one it merges. On a pull request into the default branch the
++  // ruleset asks the same question, and the two blocks above have already answered it —
++  // hence the guard, which keeps this from being the same refusal said twice. What is
++  // left is every pull request aimed at a base the ruleset does not cover: a stacked
++  // pull request's base is a work branch, `~DEFAULT_BRANCH` names the other one, so that
++  // pull request carries no required contexts at all. Without this, a verdict made of
++  // those contexts alone reports a head nothing has ever validated as ready — and the
++  // pair of pull requests an update makes reaches the default branch in exactly that
++  // shape (#1431): the definitions' half merges into the update branch first, and the
++  // check on its head is what stands where the ruleset cannot.
++  if (actor === "machinery" && !signals.requiredChecks.includes(CHECK_JOB_NAME)) {
++    blockers.push(...machineryCheckBlockers(signals));
++  }
++
+   // A person's pull request is theirs to merge, whatever the policy says. They
+   // opened it to hear what a reviewer makes of it, and merging it for them ends
+   // that before they have read the answer.
+diff --git a/src/entrypoints/machinery/update-atomaton.test.ts b/src/entrypoints/machinery/update-atomaton.test.ts
+index d38ab0da2..7abc21c21 100644
+--- a/src/entrypoints/machinery/update-atomaton.test.ts
++++ b/src/entrypoints/machinery/update-atomaton.test.ts
+@@ -212,7 +212,23 @@ function rules(
+       }),
+     },
+     { match: ["pr", "view", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+-    { match: ["check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
++    // The head's own verdict: a pull request the machinery merges has passed
++    // `atomaton-check` on the head it merges (`decideMergeReadiness`), and a rule keyed on
++    // the commit answers every head in this fixture alike unless a case overrides it.
++    {
++      match: ["check-runs"],
++      stdout: JSON.stringify({
++        check_runs: [
++          {
++            name: "atomaton-check",
++            status: "completed",
++            conclusion: "success",
++            external_id: "",
++            completed_at: "2026-01-01T00:00:00Z",
++          },
++        ],
++      }),
++    },
+     { match: ["actions/runs?head_sha="], stdout: JSON.stringify({ workflow_runs: [] }) },
+     { match: ["rules/branches/"], stdout: "[]" },
+     { match: ["/files"], stdout: "" },
+@@ -1210,6 +1226,67 @@ function createFor(calls: string[][], head: string): string[] {
+   );
+ }
+ 
++/** The number the fixture gives the definitions' pull request, so the two are distinguishable. */
++const STACKED_PR = 10;
++
++/** The head the fixture says the definitions' branch carries. */
++const STACKED_HEAD = "def456";
++
++/**
++ * What the machinery reads when it judges the definitions' pull request.
++ *
++ * It is a pull request into a branch that is not the default one, which is the whole
++ * reason it is fixtured apart from the update's own: no ruleset covers that base, so the
++ * only thing it is judged on is the check on its head, and its base has to answer as the
++ * update branch for the pair's order to be what the test measures.
++ *
++ * Prepended to the shared rules, before them, because both pull requests are opened by
++ * `gh pr create` and the first matching rule wins.
++ */
++function stackedRules(check: "success" | "failure" | "none" = "success"): FakeGhRule[] {
++  const checkRuns =
++    check === "none"
++      ? []
++      : [
++          {
++            name: "atomaton-check",
++            status: "completed",
++            conclusion: check,
++            external_id: "",
++            completed_at: "2026-01-01T00:00:00Z",
++          },
++        ];
++  return [
++    // The run opens two pull requests, and the first is the definitions' one. Keyed on the
++    // call rather than on `--head`, because the update's own body names the stacked branch
++    // and a body is an argv element like any other.
++    { match: ["pr", "create"], attempt: 1, stdout: `https://example.test/owner/repo/pull/${STACKED_PR}` },
++    { match: ["pr", "create"], attempt: 2, stdout: "https://example.test/owner/repo/pull/9" },
++    {
++      match: ["pr", "view", String(STACKED_PR), "isDraft,author"],
++      stdout: JSON.stringify({
++        isDraft: false,
++        author: { is_bot: true, login: "github-actions[bot]" },
++        state: "OPEN",
++        headRefOid: STACKED_HEAD,
++        headRefName: definitionsBranchFor("v0.2.0"),
++        baseRefName: updateBranchFor("v0.2.0"),
++        title: stackedTitle("v0.2.0"),
++        labels: [],
++        body: "",
++      }),
++    },
++    { match: ["pr", "view", String(STACKED_PR), "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
++    { match: [`commits/${STACKED_HEAD}/check-runs`], stdout: JSON.stringify({ check_runs: checkRuns }) },
++    { match: [`actions/runs?head_sha=${STACKED_HEAD}`], stdout: JSON.stringify({ workflow_runs: [] }) },
++  ];
++}
++
++/** The pull request numbers this run merged, in the order it merged them. */
++function mergedNumbers(calls: string[][]): string[] {
++  return calls.filter((call) => call[0] === "pr" && call[1] === "merge").map((call) => call[2] ?? "");
++}
++
+ /**
+  * The definitions half of an update (#1431, #1434).
+  *
+@@ -1223,7 +1300,13 @@ function createFor(calls: string[][], head: string): string[] {
+ describe("the definitions a release brings", () => {
+   test("are merged onto a branch stacked on the update branch, never onto it", () => {
+     const { dir, bare } = fixtureRepo(DEFINITION_BASE, "v0.1.0");
+-    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { base: DEFINITION_BASE, target: DEFINITION_TARGET });
++    const r = run(
++      dir,
++      [],
++      { ATOMATON_UPDATE_TOKEN: "tok" },
++      { base: DEFINITION_BASE, target: DEFINITION_TARGET },
++      stackedRules(),
++    );
+     expect(r.status).toBe(0);
+ 
+     const updateTip = pushedTip(bare, updateBranchFor("v0.2.0")) ?? "";
+@@ -1255,11 +1338,53 @@ describe("the definitions a release brings", () => {
+     expect(stacked.length, "the stacked pull request was opened").toBeGreaterThan(0);
+     expect(stacked[stacked.indexOf("--base") + 1]).toBe(updateBranchFor("v0.2.0"));
+ 
+-    // And the update branch does not merge itself while that pull request stands: the
+-    // pair is judged together, so the default branch never holds new machinery with
+-    // definitions nobody has merged.
+-    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "merge")).toEqual([]);
+-    expect(r.stderr).toContain("the definitions are on the pull request stacked on this one");
++    // The order they reach the default branch in (#1436), measured from the calls: the
++    // definitions' pull request merges into the update branch first, and the update's own
++    // pull request only after that — judged on the head that merge left, whose check has
++    // passed by then. Anything else would put the release's machinery on the default
++    // branch with this tree's definitions still on a side branch.
++    expect(mergedNumbers(r.ghCalls), "the definitions first, then the update").toEqual([
++      String(STACKED_PR),
++      "9",
++    ]);
++    expect(r.stderr).toContain("merged the definitions' pull request #" + STACKED_PR);
++
++    // And the pull request on the definitions says so, because that is where a reader of it
++    // is: who merges it, on what, and what follows.
++    const stackedBody = (() => {
++      const created = r.ghCalls.find(
++        (call) =>
++          call[0] === "pr" && call[1] === "create" && call[call.indexOf("--head") + 1] === definitionsBranchFor("v0.2.0"),
++      );
++      return created?.[created.indexOf("--body") + 1] ?? "";
++    })();
++    expect(stackedBody).toContain("The machinery merges this pull request into");
++    expect(stackedBody).toContain("then merges into the default branch");
++  });
++
++  /**
++   * The same flow with nothing having validated the definitions' head — a conflicted merge
++   * whose markers are still there, a resolver who has not pushed, a check still running.
++   *
++   * One refusal covers all three, and that is the design: the machinery merges only a head
++   * `atomaton-check` has passed, and the pair comes back to this same call once it has. The
++   * test is on the refusal because it is the state a conflicted merge starts in: the
++   * markers are committed, the check on them is red, and nothing merges until a resolver
++   * turns it green.
++   */
++  test("a definitions pull request nothing has validated is not merged, and neither is the update", () => {
++    const { dir } = fixtureRepo(DEFINITION_BASE, "v0.1.0");
++    const r = run(
++      dir,
++      [],
++      { ATOMATON_UPDATE_TOKEN: "tok" },
++      { base: DEFINITION_BASE, target: DEFINITION_TARGET },
++      stackedRules("none"),
++    );
++    expect(r.status, r.stderr).toBe(0);
++    expect(mergedNumbers(r.ghCalls), "nothing merged").toEqual([]);
++    expect(r.stderr).toContain("the head commit carries no \"atomaton-check\" run");
++    expect(r.stderr).toContain("stands unmerged");
+   });
+ 
+   test("a release whose definitions this tree already holds stacks nothing", () => {
+@@ -1354,8 +1479,12 @@ describe("the definitions a release brings", () => {
+       [],
+       { ATOMATON_UPDATE_TOKEN: "tok" },
+       { base: DEFINITION_BASE, target: DEFINITION_TARGET },
++      // The check on a branch carrying markers is red — that is what the markers are for —
++      // so this is the state the pair is in until a resolver's commit turns it green.
++      stackedRules("failure"),
+     );
+     expect(r.status).toBe(0);
++    expect(mergedNumbers(r.ghCalls), "a conflicted definitions merge is not merged").toEqual([]);
+     const stackedTip = pushedTip(bare, definitionsBranchFor("v0.2.0")) ?? "";
+     expect(stackedTip).not.toBe("");
+     const message = bareGit(bare, ["log", "-1", "--format=%B", stackedTip]);
+diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
+index 7a30f1a85..00ac9635d 100644
+--- a/src/entrypoints/machinery/update-atomaton.ts
++++ b/src/entrypoints/machinery/update-atomaton.ts
+@@ -135,6 +135,7 @@ import { prOnHead } from "./lib/open-pull-request.ts";
+ import { reportDeclinedUpdate } from "./lib/declined-update.ts";
+ import { dispatchPrValidation, dispatchUpdateConflictAgent } from "../../adapters/actions/dispatch-targets.ts";
+ import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
++import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
+ import { definitionsBranchFor, updateBranchFor } from "./lib/update-branch.ts";
+ import {
+   MACHINERY_COMMIT_EMAIL,
+@@ -1115,24 +1116,10 @@ function main(): void {
+     log(`opened pull request #${prNumber}`);
+   }
+ 
+-  // The one window where no event can start this pull request's check: the release
+-  // that adds `atomaton-pr-entry.yml`. `pull_request_target` runs the file the default
+-  // branch holds and there is none there yet, while the `pull_request` trigger the pull
+-  // request itself removes is the other half of what used to start it. Without this the
+-  // required check never registers and the wait below ends in a WARN with `apply-to-self`
+-  // green and the tree still on the previous release.
+-  //
+-  // Validation, not the check workflow directly: it is what writes the mirrored
+-  // `atomaton-check` context a ruleset requires, and what every other entrance to an
+-  // agent on a pull request already goes through.
+-  if (!defaultBranchHasPullRequestEntry(repo)) {
+-    const started = dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false });
+-    log(
+-      started
+-        ? `dispatched validation for #${prNumber}: the default branch carries no ${PR_ENTRY_WORKFLOW} to hand it over`
+-        : `WARN could not dispatch validation for #${prNumber}, and the default branch carries no ${PR_ENTRY_WORKFLOW} to hand it over — its required check will not register by itself`,
+-    );
+-  }
++  // The one window where no event can start this pull request's check: the release that
++  // adds `atomaton-pr-entry.yml`. Asked here, and again after the definitions' merge below,
++  // because that merge moves this pull request's head exactly as a push does.
++  startValidationIfNoEntryWould(repo, prNumber, branch);
+ 
+   // The merge is this run's, and only for an update the overwrite lost nothing on and
+   // whose green covers the checks this tree will have. A tree whose paths were replaced
+@@ -1147,26 +1134,19 @@ function main(): void {
+   // the same answer whether this run is the one that applied the overwrite or a later one
+   // re-dispatched onto the same branch.
+   //
+-  // One input is not the verdict's: a stacked pull request standing on this branch. This
+-  // branch then holds the release's machinery and this tree's definitions, and merging it
+-  // into the default branch is exactly the state the stacked branch exists to prevent.
+-  // Whether and when the pair merges is #1436's judgement, so nothing merges here while
+-  // one stands.
++  // One input is not the verdict's: the definitions, which are on a branch stacked on
++  // this one until they land here. This branch holds the release's machinery and nothing
++  // else in that state, so merging it into the default branch would put new machinery
++  // there with definitions nobody has merged. The order is the other way round (#1436):
++  // their pull request merges into this branch first, and only then is this one judged.
+   const decision = updateMergeVerdict({ localDifferences: localDifferences.length, checks });
+-  // `failed` holds the merge back as surely as a standing stacked pull request does, and
+-  // for the same reason read the other way: nothing carries the release's definitions, so
+-  // merging would put the new machinery on the default branch and drop them.
+-  const mergedDefinitionsWait =
+-    stacked.kind === "built" || stacked.kind === "current" || stacked.kind === "stand-down";
+-  const definitionsBlock = mergedDefinitionsWait || stacked.kind === "failed";
++  const definitionsMerge = landDefinitions({ repo, token, parentBranch: branch, stacked });
++  // The merge moved this branch's head, so the check this pull request is judged on has to
++  // be written again — the app's own push starts it, except in the window below.
++  if (definitionsMerge.merged) startValidationIfNoEntryWould(repo, prNumber, branch);
+   let merging = false;
+-  if (stacked.kind === "failed") {
+-    log(`#${prNumber} stands unmerged: the definitions could not be merged (${stacked.why})`);
+-  } else if (mergedDefinitionsWait) {
+-    log(
+-      `#${prNumber} stands unmerged: the definitions are on the pull request stacked on this one, ` +
+-        "which merges first (#1436)",
+-    );
++  if (!definitionsMerge.landed) {
++    log(`#${prNumber} stands unmerged: ${definitionsMerge.why}`);
+   } else if (!decision.merge) {
+     log(`#${prNumber} stands unmerged: ${decision.why}`);
+   } else {
+@@ -1246,9 +1226,9 @@ function main(): void {
+   // commits move the PR's head and change the count, so a second report is a real one.
+   //
+   // A stacked pull request is the same kind of news for the same reader: the update landed
+-  // and the definitions' half is still to come, and in `issue` mode the notice asks again
+-  // every hour until somebody reads it.
+-  if (!merging && (plan.localDifferences.length > 0 || definitionsBlock) && notice !== null && notice !== 0) {
++  // and the definitions' half has not, and in `issue` mode the notice asks again every hour
++  // until somebody reads it.
++  if (!merging && (plan.localDifferences.length > 0 || !definitionsMerge.landed) && notice !== null && notice !== 0) {
+     reportOnce(repo, notice, said);
+   }
+   if (source > 0 && source !== notice) {
+@@ -1258,6 +1238,114 @@ function main(): void {
+   log(`update to ${targetTag} is on #${prNumber}${merging ? ", merged after the repository's checks passed" : ""}`);
+ }
+ 
++/**
++ * The definitions' pull request: merged into the update branch before this one moves.
++ *
++ * The pair reaches the default branch in one order and it is this one (#1436). This run
++ * put the release's machinery on the update branch and this project's definitions on a
++ * branch stacked above it, so "the definitions are in" is what makes the update branch the
++ * tree a release produces — and only then is that branch judged against the default
++ * branch, on the whole aggregate.
++ *
++ * ## It decides nothing
++ *
++ * The merge is `executeMerge`'s, asked as the machinery, and the machinery merges only a
++ * head `atomaton-check` has passed (`decideMergeReadiness`) and only a pull request it
++ * opened itself (`machineryMayMerge`). That is the whole of what a conflicted merge needs:
++ * the markers are on the branch, the check on it is red while they stand, and a resolver's
++ * commit is what turns it green and brings the pair back to this same call. So there is
++ * deliberately no branch here for "it conflicted" — one path, and the check decides. It is
++ * also why this needs to know nothing about the trailer the conflict list rides on: that
++ * is the check's input (#1435), not the merge's.
++ *
++ * ## Why it cannot fail the run
++ *
++ * The same reason the definitions' half cannot (`stackDefinitions`): the machinery is
++ * already pushed and the update's own pull request is open, so a merge that does not
++ * happen is a state someone reads, not a red run. What it must never do is report a merge
++ * it did not make.
++ */
++function landDefinitions(request: {
++  readonly repo: string;
++  readonly token: UpdateToken;
++  readonly parentBranch: string;
++  readonly stacked: StackedOutcome;
++}): { readonly landed: boolean; readonly merged: boolean; readonly why: string } {
++  const { repo, token, parentBranch, stacked } = request;
++  if (stacked.kind === "none") return { landed: true, merged: false, why: "" };
++  if (stacked.kind === "failed") {
++    return { landed: false, merged: false, why: `the definitions could not be merged (${stacked.why})` };
++  }
++  if (stacked.kind === "stand-down") {
++    return {
++      landed: false,
++      merged: false,
++      why:
++        `the definitions' pull request on \`${stacked.branch}\` sits on an older head of ${parentBranch}, and a ` +
++        "branch a check or a resolver has read is not forced, so it is still to merge",
++    };
++  }
++  let number = 0;
++  if (stacked.kind === "built") {
++    number = stacked.pr;
++  } else {
++    // `current` says the branch sits on this head, not that a pull request stands on it: a
++    // person can have closed it without merging, and then nothing carries the definitions.
++    const standing = prOnHead(repo, stacked.branch, token);
++    if (standing.kind === "open") number = standing.number;
++  }
++  if (number === 0) {
++    return {
++      landed: false,
++      merged: false,
++      why:
++        `no pull request stands on \`${stacked.branch}\`, so the definitions are on it and on nothing that ` +
++        `reaches ${parentBranch}`,
++    };
++  }
++  // The same wait the update's own pull request gets, and for the same reason: the context
++  // is written by the validator as its last act, so on a pull request opened moments ago
++  // every visible check can be green while the deciding one is not in the rollup yet.
++  // Without it the first run after a clean merge stands with "nothing has validated this",
++  // and the pair only finishes on the next dispatch — which is a run nobody asked for.
++  const wait = waitForRequiredCheck(repo, number);
++  if (!wait.found) {
++    return {
++      landed: false,
++      merged: false,
++      why:
++        `the definitions' pull request #${number} carried no ${CHECK_JOB_NAME} check after ${wait.polls} ` +
++        "reads, so nothing has judged it yet — it merges when a run reads it again",
++    };
++  }
++  try {
++    const execution = executeMerge({
++      repo,
++      number,
++      actor: "machinery",
++      token,
++      throwOnFailure: (message) => {
++        throw new Error(message);
++      },
++    });
++    if (execution.stage === "merged") {
++      log(`merged the definitions' pull request #${number} into ${parentBranch}`);
++      return { landed: true, merged: true, why: "" };
++    }
++    return {
++      landed: false,
++      merged: false,
++      why: `the definitions' pull request #${number} did not merge — ${execution.detail}`,
++    };
++  } catch (error) {
++    return {
++      landed: false,
++      merged: false,
++      why: `the definitions' pull request #${number} could not be judged — ${(error as Error).message}`,
++    };
++  }
++}
++
+ /**
+  * The definitions half: merge them, and put the merge on a branch stacked on this one.
+  *
+@@ -1463,8 +1551,11 @@ function stackedBody(
+   lines.push(
+     "## What happens next",
+     "",
+-    `This pull request merges into \`${request.parentBranch}\`, and that branch reaches the default branch ` +
+-      "after it: the pair is judged together, so the default branch never holds the new machinery with " +
++    `The machinery merges this pull request into \`${request.parentBranch}\` once \`atomaton-check\` ` +
++      "passes on its head. That check is the whole of what this merge is judged on: a ruleset covers the " +
++      "default branch only, so nothing requires it of this base, and the machinery reads it from the head " +
++      `rather than hearing it from a rule. \`${request.parentBranch}\` then merges into the default branch as ` +
++      "one change — the pair is judged together, so the default branch never holds the new machinery with " +
+       "definitions nobody has merged yet.",
+   );
+   return `${lines.join("\n").trimEnd()}\n`;
+@@ -1598,4 +1689,31 @@ function defaultBranchHasPullRequestEntry(repo: string): boolean {
+   return read.code === 0;
+ }
+ 
++/**
++ * Start `prNumber`'s validation when nothing else can.
++ *
++ * The one window where no event does it: the release that adds `atomaton-pr-entry.yml`.
++ * `pull_request_target` runs the file the base branch holds and there is none there yet,
++ * while the `pull_request` trigger the pull request itself removes is the other half of
++ * what used to start it. Without this the required check never registers, and the wait
++ * ends in a WARN with `apply-to-self` green and the tree still on the previous release.
++ *
++ * Validation, not the check workflow directly: it is what writes the mirrored
++ * `atomaton-check` context a ruleset requires, and what every other entrance to an agent
++ * on a pull request already goes through.
++ *
++ * Asked twice in a run, for one reason: merging the definitions into the update branch
++ * moves this pull request's head exactly as a push does, so in this window the check on the
++ * new head has no more of a start than the first one did.
++ */
++function startValidationIfNoEntryWould(repo: string, prNumber: number, branch: string): void {
++  if (defaultBranchHasPullRequestEntry(repo)) return;
++  const started = dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false });
++  log(
++    started
++      ? `dispatched validation for #${prNumber}: the default branch carries no ${PR_ENTRY_WORKFLOW} to hand it over`
++      : `WARN could not dispatch validation for #${prNumber}, and the default branch carries no ${PR_ENTRY_WORKFLOW} to hand it over — its required check will not register by itself`,
++  );
++}
++
+ if (import.meta.main) main();
