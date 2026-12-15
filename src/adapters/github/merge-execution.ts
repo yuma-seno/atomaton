@@ -26,6 +26,11 @@
  * That exemption is bounded by the pull request instead: the machinery merges only
  * one it could have opened itself. See `machineryMayMerge`.
  *
+ * It is bounded a second time by the head commit: the machinery merges only a head
+ * `atomaton-check` has passed (`decideMergeReadiness`'s machinery block). On the default
+ * branch the ruleset requires the same context, so this changes nothing there; on a
+ * stacked pull request's base, which no ruleset covers, it is the only thing that asks.
+ *
  * ## What is deliberately not here
  *
  * The post-merge handoff — which issue the merged pull request delivers, whether to

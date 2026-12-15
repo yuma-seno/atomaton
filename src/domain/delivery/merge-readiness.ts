@@ -52,6 +52,7 @@ import type { MergePolicy } from "./declared-config.ts";
 import type { MergeGateMatch } from "./merge-gates.ts";
 import type { CheckStanding, MergeStanding, ThreadStanding } from "../work/thread-standing.ts";
 import { pathClaimedBy } from "./path-patterns.ts";
+import { CHECK_JOB_NAME } from "./required-check.ts";
 
 /**
  * A workflow run on the head commit that has not finished.
@@ -468,6 +469,73 @@ function explainRequiredChecks(signals: MergeStanding): Blocker[] {
 }
 
 /**
+ * What the machinery's own check requirement makes of `signals`.
+ *
+ * Empty when the head carries a passing [`CHECK_JOB_NAME`], and one blocker naming the
+ * state it is in otherwise.
+ *
+ * Absent is two states, exactly as it is for a required context: a commit being validated
+ * right now carries a workflow run and no check run of that name yet, and calling that
+ * "has not run" dispatched a second run of the same work. An absent run with nothing
+ * running is the state a stacked pull request starts in — the machinery has pushed its
+ * merge and the check on it has not been written — so this is a refusal the flow comes
+ * back to rather than a fault in it.
+ */
+function machineryCheckBlockers(signals: MergeStanding): Blocker[] {
+  // Said in every one of them, because it is the part a reader cannot see: on the default
+  // branch a ruleset says this too, and on any other base this is the only thing saying it.
+  const why =
+    `the machinery merges only a head "${CHECK_JOB_NAME}" has passed, and no rule of this pull request's base ` +
+    "requires it: a ruleset names the contexts it wants and covers the default branch only, so on a base it " +
+    "does not cover the check on the head is what stands in";
+  const check = checkOn(signals.checks, CHECK_JOB_NAME);
+  if (check.standing === "absent") {
+    if (signals.activeRuns.length > 0) {
+      return [
+        {
+          kind: "checks-pending",
+          detail:
+            `"${CHECK_JOB_NAME}" has not registered on this head yet; ` +
+            `${describeActiveRuns(signals.activeRuns)} unfinished on it, and dispatching CI would duplicate it. ` +
+            why,
+        },
+      ];
+    }
+    return [
+      {
+        kind: "checks-missing",
+        detail: `the head commit carries no "${CHECK_JOB_NAME}" run, so nothing has validated what this merge would land. ${why}`,
+      },
+    ];
+  }
+  if (check.stale === true) {
+    return [
+      {
+        kind: "checks-stale",
+        detail:
+          `"${CHECK_JOB_NAME}" on this head is an older verdict than CI's own run of that name, so the run ` +
+          `that speaks for it is not CI's answer. ${why}`,
+      },
+    ];
+  }
+  switch (check.standing) {
+    case "passing":
+      return [];
+    case "pending":
+      return [{ kind: "checks-pending", detail: `"${CHECK_JOB_NAME}" is ${check.evidence?.status ?? "pending"}. ${why}` }];
+    case "failing": {
+      const where = check.detailsUrl ? ` (${check.detailsUrl})` : "";
+      return [
+        {
+          kind: "checks-failing",
+          detail: `"${CHECK_JOB_NAME}" concluded ${check.evidence?.conclusion ?? "failure"}${where}. ${why}`,
+        },
+      ];
+    }
+  }
+}
+
+/**
  * Who is asking to merge.
  *
  * `agent` is a run — a reviewer, an engineer — merging with the run's own token.
@@ -628,6 +696,21 @@ export function decideMergeReadiness(
         "which concluded passing later; the ruleset reads the mirror and not that run, so this merge is " +
         "refused until the mirror is written again with the newer conclusion",
     });
+  }
+
+  // The machinery's own bound on what it merges (#1436): a head it has not seen pass
+  // `atomaton-check` is not one it merges. On a pull request into the default branch the
+  // ruleset asks the same question, and the two blocks above have already answered it —
+  // hence the guard, which keeps this from being the same refusal said twice. What is
+  // left is every pull request aimed at a base the ruleset does not cover: a stacked
+  // pull request's base is a work branch, `~DEFAULT_BRANCH` names the other one, so that
+  // pull request carries no required contexts at all. Without this, a verdict made of
+  // those contexts alone reports a head nothing has ever validated as ready — and the
+  // pair of pull requests an update makes reaches the default branch in exactly that
+  // shape (#1431): the definitions' half merges into the update branch first, and the
+  // check on its head is what stands where the ruleset cannot.
+  if (actor === "machinery" && !signals.requiredChecks.includes(CHECK_JOB_NAME)) {
+    blockers.push(...machineryCheckBlockers(signals));
   }
 
   // A person's pull request is theirs to merge, whatever the policy says. They
