@@ -1,29 +1,126 @@
+diff --git a/docs/setup.md b/docs/setup.md
+index 68b16cb60..409dbb8c3 100644
+--- a/docs/setup.md
++++ b/docs/setup.md
+@@ -89,11 +89,12 @@ deliverable into the tree is the step before these, in [the README](../README.md
+    next](work/how-it-works/what-starts-a-run.md#how-to-ask).
+ 
+ 10. **Turn on GitHub Pages, if you want the issue tree.** The
+-    `atomaton-dashboard` branch does not exist until a run has written it, so this
+-    step waits for the first run. Open **Settings > Pages**, set **Source** to
++    `atomaton-dashboard` branch does not exist until Atomaton has written it — at the
++    start or the end of a run, or as an issue closes — so this step waits for the
++    first run. Open **Settings > Pages**, set **Source** to
+     **Deploy from a branch**, and choose `atomaton-dashboard` with **`/ (root)`**.
+     `index.html` is then served at `https://<owner>.github.io/<repo>/`; without
+-    this step the branch is written on every run and nothing serves it. GitHub
++    this step the branch is written and nothing serves it. GitHub
+     serves Pages from a public repository on any plan, and from a private one on
+     Pro, Team or Enterprise Cloud. [What the page shows, and when it is
+     written](work/how-it-works/the-issue-tree-dashboard.md).
+diff --git a/docs/work/how-it-works/the-issue-tree-dashboard.md b/docs/work/how-it-works/the-issue-tree-dashboard.md
+index e8afad64e..3c3ae68ec 100644
+--- a/docs/work/how-it-works/the-issue-tree-dashboard.md
++++ b/docs/work/how-it-works/the-issue-tree-dashboard.md
+@@ -1,12 +1,13 @@
+ # The issue tree on one page
+ 
+-Every run writes one static HTML page to the repository it works on, at the root of
++Atomaton writes one static HTML page to the repository it works on: at the start and
++the end of every run, and again the moment an issue closes. It lives at the root of
+ the orphan branch `atomaton-dashboard` — `index.html`, so GitHub Pages can serve the
+ branch as it stands. It shows every issue tree in the repository at once: one row
+ per issue, its state, the pull requests that deliver it, and how long since anything
+ moved.
+ 
+-There is no server behind it and no JavaScript in it. A runner step generates the
++There is no server behind it and no JavaScript in it. A workflow step generates the
+ file, commits it and pushes it, and a reader opens it as a page.
+ 
+ ## When it is written
+@@ -19,8 +20,14 @@ rather than a stale `running` until the next run.
+ A run that claimed nothing writes nothing at its start — there is no start to show —
+ and its end-of-run write covers the only state that moved.
+ 
+-Neither write can fail a run. A refused API call, a missing branch or a failed push
+-leaves a `::warning::` on the job and the run's own work untouched.
++The third write happens outside any run: closing an issue regenerates the page on the
++spot. That is the moment `needs you` stops being true, and waiting for the next run
++would leave a closed issue asking for you until then. This write waits for nothing
++else — a row reads the issue's closed state, not its labels, so a failed label update
++cannot leave the page stale.
++
++None of these writes can fail a job. A refused API call, a missing branch or a failed
++push leaves a `::warning::` on the job, and the run's own work untouched.
+ 
+ ## What a row says
+ 
+@@ -46,9 +53,12 @@ Every row renders open, and the fold state is not saved: the page has no JavaScr
+ and nothing to write it down to, so a reload shows the same page. Closed trees fold
+ away under one line saying how many there are and which one moved most recently.
+ 
+-The header carries the repository, the clock and the run that last wrote the page,
+-and the counts of trees, issues and pull requests. The chips under it count the
+-trees by their strongest state, and `All` counts every issue behind them.
++The header carries the repository and the clock, the counts of trees, issues and pull
++requests, and — when a run wrote the page — that run's number. A page a close
++regenerated names no run at all: there is no run behind it, and the closing
++workflow's own run number would read as the run of the issue. The chips under the
++header count the trees by their strongest state, and `All` counts every issue behind
++them.
+ 
+ ## What it reads
+ 
+@@ -59,11 +69,11 @@ that shows its most recently updated work and stops rather than walking forever.
+ ## Serving it
+ 
+ Nothing in the deliverable turns GitHub Pages on, because that is a repository
+-setting rather than a file, and the branch does not exist until a run has written
++setting rather than a file, and the branch does not exist until Atomaton has written
+ it. [The setup step](../../setup.md) is where the two settings are named: the
+ `atomaton-dashboard` branch, and the `/ (root)` folder, which is what puts
+ `index.html` at `https://<owner>.github.io/<repo>/`.
+ 
+-Until it is on, the branch is written on every run and nothing serves it. The file
++Until it is on, the branch is written and nothing serves it. The file
+ can still be read from the branch on GitHub, where it shows as source rather than as
+ a page.
+diff --git a/docs/work/how-it-works/work-is-a-tree-of-issues.md b/docs/work/how-it-works/work-is-a-tree-of-issues.md
+index 8752eac63..382b72574 100644
+--- a/docs/work/how-it-works/work-is-a-tree-of-issues.md
++++ b/docs/work/how-it-works/work-is-a-tree-of-issues.md
+@@ -33,4 +33,4 @@ The two commands themselves are
+ 
+ The whole tree is also one page: [the issue tree on one
+ page](the-issue-tree-dashboard.md) is written to the `atomaton-dashboard` branch at
+-the start and the end of every run.
++the start and the end of every run, and again as an issue closes.
 diff --git a/src/domain/record/issue-tree-dashboard.test.ts b/src/domain/record/issue-tree-dashboard.test.ts
-index 4741a4d33..62a07ca63 100644
+index f12da2e59..ce277b78a 100644
 --- a/src/domain/record/issue-tree-dashboard.test.ts
 +++ b/src/domain/record/issue-tree-dashboard.test.ts
-@@ -177,6 +177,16 @@ describe("renderDashboard", () => {
-     expect(html).toContain('run <b>#42</b>');
+@@ -346,6 +346,16 @@ describe("renderDashboard", () => {
+     expect(html).toContain('<script>');
    });
  
-+  // A close between two runs regenerates the page with no run behind it (#1417). The
-+  // header says when it was generated and nothing about a run: a workflow's own run
-+  // number put here is the number a reader takes for the run of the issue.
++  // A close between two runs regenerates the page with no run behind it. The header
++  // says when it was generated and nothing about a run: a workflow's own run number put
++  // there is the number a reader takes for the run of the issue.
 +  test("no run is named on the page when no run wrote it", () => {
-+    const html = renderDashboard([issue({ number: 1 })], { repo: meta.repo, generatedAtUtc: meta.generatedAtUtc }, now);
++    const html = renderDashboard([], { repo: META.repo, generatedAtUtc: META.generatedAtUtc }, NOW);
 +    expect(html).toContain("Updated 12:00 UTC");
 +    expect(html).not.toContain("run #");
-+    expect(html).not.toContain("undefined");
++    expect(html).not.toContain("/actions/runs/");
 +  });
 +
-   test("the page is self-contained: no external request, no script, native folding", () => {
-     const html = renderDashboard([issue({ number: 1 }), issue({ number: 2, parentNumber: 1 })], meta, now);
-     expect(html).not.toMatch(/<script|src="http|url\(http|@import/);
+   test("--stdout's page names the repository and the generation time", () => {
+     const html = renderDashboard([], META, NOW);
+     expect(html).toContain("owner / repo");
 diff --git a/src/domain/record/issue-tree-dashboard.ts b/src/domain/record/issue-tree-dashboard.ts
-index d3a13b51e..e9deee31c 100644
+index 6e9a25747..0e9de45cc 100644
 --- a/src/domain/record/issue-tree-dashboard.ts
 +++ b/src/domain/record/issue-tree-dashboard.ts
-@@ -49,8 +49,16 @@ export interface DashboardMeta {
+@@ -96,8 +96,16 @@ export interface DashboardMeta {
    repo: string;
    /** UTC clock of the generation, `HH:MM`. */
    generatedAtUtc: string;
@@ -42,47 +139,58 @@ index d3a13b51e..e9deee31c 100644
  }
  
  const STATE_WORD: Record<TreeState, string> = {
-@@ -441,7 +449,7 @@ export function renderDashboard(
-       <h1>Issue trees</h1>
-     </div>
-     <div class="bar-meta">
--      Updated ${meta.generatedAtUtc} UTC · run <b>#${escapeHtml(meta.runNumber)}</b><br>
-+      Updated ${meta.generatedAtUtc} UTC${meta.runNumber === undefined ? "" : ` · run <b>#${escapeHtml(meta.runNumber)}</b>`}<br>
-       ${open.length} trees · ${all} issues · ${prTotal} pull requests
-     </div>
-   </div>
-@@ -465,7 +473,7 @@ ${trees}${fold}
-       <span><i style="background:var(--open)"></i>open</span>
-       <span><i style="background:#A2AAB6"></i>done</span>
-     </div>
--    <span>Generated by Atomaton at the start and end of every run · issues and pull requests as of ${meta.generatedAtUtc} UTC</span>
-+    <span>Generated by Atomaton at the start and end of every run, and as an issue closes · issues and pull requests as of ${meta.generatedAtUtc} UTC</span>
-   </footer>
- </main>
- </body>
+@@ -502,8 +510,12 @@ export function renderDashboard(
+   const people = peopleOf(issues);
+   const repoUrl = `https://github.com/${meta.repo}`;
+   const [owner, name] = meta.repo.split("/");
+-  const runUrl = /^\d+$/.test(meta.runNumber) ? `${repoUrl}/actions/runs/${meta.runNumber}` : "";
+-  const runNumber = escapeHtml(meta.runNumber);
++  // A page a close regenerated names no run at all: there is none behind it (see
++  // `DashboardMeta.runNumber`), and the closing workflow's own number would read as
++  // the run of the issue. The header then says only when it was generated.
++  const runNumber = meta.runNumber === undefined ? "" : escapeHtml(meta.runNumber);
++  const runUrl = meta.runNumber !== undefined && /^\d+$/.test(meta.runNumber) ? `${repoUrl}/actions/runs/${meta.runNumber}` : "";
++  const runLabel = runNumber === "" ? "" : ` · ${runUrl ? `<a href="${runUrl}">run #${runNumber}</a>` : `run #${runNumber}`}`;
+   const generated = escapeHtml(meta.generatedAtUtc);
+ 
+   const trees = forest.length === 0
+@@ -535,7 +547,7 @@ export function renderDashboard(
+         New issue
+       </a>
+       <div class="bar-meta">
+-        Updated ${generated} UTC · ${runUrl ? `<a href="${runUrl}">run #${runNumber}</a>` : `run #${runNumber}`}
++        Updated ${generated} UTC${runLabel}
+         · <span class="live" id="live-dot"><span class="pulse"></span>auto</span><br>
+         ${forest.length} trees · ${issues.length} issues · ${prTotal} pull requests
+       </div>
 diff --git a/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts b/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
-index 3c27a426b..fde32207d 100644
+index 82c59823f..80db19139 100644
 --- a/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
 +++ b/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
-@@ -1,6 +1,11 @@
+@@ -1,4 +1,7 @@
  import { describe, expect, test } from "bun:test";
 +import { mkdtempSync } from "node:fs";
 +import { tmpdir } from "node:os";
 +import { join } from "node:path";
- import { checksOf, issuesForPr, repoCoordinates } from "./write-issue-tree-dashboard.ts";
- import type { PrNode } from "./write-issue-tree-dashboard.ts";
+ import {
+   agentOf,
+   checksOf,
+@@ -13,6 +16,8 @@ import {
+   type IssueNode,
+   type PrNode,
+ } from "./write-issue-tree-dashboard.ts";
 +import { removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 +import type { FakeGhRule } from "./testing/harness.ts";
  
  function pr(overrides: Partial<PrNode> & { number: number }): PrNode {
    return {
-@@ -69,3 +74,83 @@ describe("repoCoordinates", () => {
-     expect(() => repoCoordinates("just-a-name")).toThrow();
+@@ -254,3 +259,83 @@ describe("collectIssues", () => {
+     expect(issues[0]?.state).toBe("CLOSED");
    });
  });
 +
 +/**
-+ * The page as the close workflow writes it (#1417).
++ * The page as the close workflow writes it.
 + *
 + * That step passes no `--run-number`, because no run wrote this page — and the
 + * interesting case is the one the page exists for: a node closed while it still carries
@@ -151,34 +259,37 @@ index 3c27a426b..fde32207d 100644
 +
 +  test("the closed node reads done even while its label still says needs you", () => {
 +    const result = page(["--stdout"]);
-+    expect(result.stdout).toContain('<span class="state done">');
++    expect(result.stdout).toContain('data-num="7" data-state="done"');
 +    expect(result.stdout).not.toContain('<span class="state needs">');
 +  });
 +
 +  test("--run-number is still what a run's own step puts on the page", () => {
 +    const result = page(["--stdout", "--run-number", "42"]);
-+    expect(result.stdout).toContain("run <b>#42</b>");
++    expect(result.stdout).toContain("run #42");
 +  });
 +});
 diff --git a/src/entrypoints/machinery/write-issue-tree-dashboard.ts b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
-index bb81d214a..5d8a8d06e 100644
+index 1c564795a..2bab11e9b 100644
 --- a/src/entrypoints/machinery/write-issue-tree-dashboard.ts
 +++ b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
-@@ -3,8 +3,11 @@
+@@ -3,15 +3,22 @@
   * write-issue-tree-dashboard.ts — the issue tree dashboard, one static page.
   *
   * Runs at the start and the end of an agent run (the two steps in
 - * `workflows/atomaton-runner.wac.ts`), collects every issue with its sub-issue
-- * parent and its pull requests, renders the page the approved design
+- * parent, its pull requests and the people in both, renders the page the approved
+- * design (`designs/1399/v6/dashboard-v6.html` on `business-docs`) specifies, and
+- * pushes it to the root of the orphan `atomaton-dashboard` branch — `index.html`, so
+- * Pages needs nothing more than "branch: atomaton-dashboard / root".
 + * `workflows/atomaton-runner.wac.ts`), and again from
 + * `workflows/atomaton-sub-issue-closed.wac.ts` as an issue closes — so a node that
 + * ends `needs you` stops reading that way the moment the close lands, rather than on
-+ * the next run's start. It collects every issue with its sub-issue parent and its
-+ * pull requests, renders the page the approved design
-  * (`designs/1305/v2/issue-tree-dashboard.html`) specifies, and pushes it to the
-  * root of the orphan `atomaton-dashboard` branch — `index.html`, so Pages needs
-  * nothing more than "branch: atomaton-dashboard / root".
-@@ -12,6 +15,10 @@
++ * the next run's start. It collects every issue with its sub-issue parent, its pull
++ * requests and the people in both, renders the page the approved design
++ * (`designs/1399/v6/dashboard-v6.html` on `business-docs`) specifies, and pushes it
++ * to the root of the orphan `atomaton-dashboard` branch — `index.html`, so Pages needs
++ * nothing more than "branch: atomaton-dashboard / root".
+  *
   * Usage:
   *   write-issue-tree-dashboard.ts [--repo OWNER/REPO] [--run-number N] [--stdout]
   *
@@ -189,7 +300,7 @@ index bb81d214a..5d8a8d06e 100644
   * `--stdout` prints the page instead of pushing it, which is how to look at it
   * without touching the branch.
   *
-@@ -38,8 +45,16 @@ import type { DashboardMeta, IssueData, MachineState, PrData } from "../../domai
+@@ -53,8 +60,16 @@ import type {
  import { renderDashboard } from "../../domain/record/issue-tree-dashboard.ts";
  
  export interface WriteDashboardArgs {
@@ -208,7 +319,7 @@ index bb81d214a..5d8a8d06e 100644
  }
  
  export const ref = defineScript<WriteDashboardArgs>(import.meta.url);
-@@ -295,21 +310,26 @@ async function main(): Promise<void> {
+@@ -399,21 +414,26 @@ async function main(): Promise<void> {
    });
    const repo = values.repo ?? process.env.GITHUB_REPOSITORY ?? "";
    if (!repo) throw new Error("no --repo and no GITHUB_REPOSITORY: nowhere to read the issues from");
@@ -216,7 +327,7 @@ index bb81d214a..5d8a8d06e 100644
 +  const runNumber = values["run-number"];
    const now = Date.now();
    const coords = repoCoordinates(repo);
-   const { issues } = collectIssues(coords);
+   const issues = collectIssues(coords);
    const meta: DashboardMeta = {
      repo,
      generatedAtUtc: utcClock(now),
