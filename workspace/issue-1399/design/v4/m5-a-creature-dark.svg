@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- m5-a-creature — the mark itself, alive. One ink; it flips with the browser theme. -->
+  <style>
+    .ink { fill: #F7F7F5; stroke: #F7F7F5 }
+  </style>
+  <mask id="holes">
+    <rect width="128" height="128" fill="#fff"/>
+    <circle cx="52" cy="54" r="7" fill="#000"/>
+    <circle cx="76" cy="54" r="7" fill="#000"/>
+  </mask>
+  <g class="ink" mask="url(#holes)">
+    <g fill="none" stroke-width="15" stroke-linecap="round">
+      <circle cx="62" cy="60" r="26"/>
+      <path d="M88 34 V86" stroke-linecap="butt"/>
+    </g>
+  </g>
+</svg>
