@@ -175,19 +175,28 @@ function diffLines(base: readonly string[], variant: readonly string[]): Hunk[] 
   return hunks;
 }
 
+/** One side's change, as the walk over both sides' changes sees it. */
+interface Edit {
+  readonly side: "ours" | "theirs";
+  readonly hunk: Hunk;
+}
+
 /**
- * Whether `hunk`'s base region is touched by the region `[start, end)`.
+ * Whether `hunk` is part of the disagreement the region `[start, end)` stands for.
  *
- * A pure insertion — a region with no base lines — overlaps a change only when it lands
- * strictly inside it. At the boundary the two are separate edits, and ordering them
- * (the insertion first) is what keeps an added line beside a changed one from reading
- * as a disagreement. Two insertions overlap only when they land on the same point.
+ * An edit beginning inside the region is: the two sides wrote to the same base lines.
+ * An edit covering exactly the region is too, and that clause is the one case a region
+ * with no base lines can be shared — two insertions at the same point.
+ *
+ * An insertion at the region's *first* line is deliberately not: it carries no base
+ * line of its own, so an insertion at position `p` and a rewrite beginning at `p` are
+ * separate intents, and both survive if the insertion is written first. The order the
+ * walk takes is what makes that safe (see [`mergeText`]), and it is the difference from
+ * `git merge-file`, which widens the region and marks that pair: keeping both edits
+ * costs the resolver nothing, and marking them costs a hand-resolution per file.
  */
-function overlaps(start: number, end: number, hunk: Hunk): boolean {
-  if (start === end && hunk.start === hunk.end) return start === hunk.start;
-  if (start === end) return hunk.start < start && start < hunk.end;
-  if (hunk.start === hunk.end) return start < hunk.start && hunk.start < end;
-  return start < hunk.end && hunk.start < end;
+function joins(start: number, end: number, hunk: Hunk): boolean {
+  return hunk.start < end || (hunk.start === start && hunk.end === end);
 }
 
 /**
@@ -250,64 +259,60 @@ interface MergedText {
 /**
  * Three-way merge of one text, line by line.
  *
- * The two change lists against `base` are walked together in base order. A region only
- * one side changed takes that side. A region both sides changed takes theirs, if the two
- * arrived at the same words — that is not a disagreement, however different the routes
- * were. Anything else is a conflict, which covers one side editing lines the other side
- * moved: the region is the span both touched, and splitting it would invent an answer.
+ * The two change lists against `base` are walked as ONE list in base order — sorted by
+ * where each edit begins, then by where it ends. Two things follow from that order
+ * rather than from a special case, and both of them are the point:
+ *
+ *  - An edit that begins where another begins reads the same whichever side it is on,
+ *    so an insertion lands before the change that starts at the same line and the two
+ *    are written in that order (the insertion's line, then the changed lines). That is
+ *    where this differs from `git merge-file`: see [`joins`].
+ *  - The next region can only begin at or after the end of the one before it. Every
+ *    edit beginning inside a region joined it, so the walk never steps back over a line
+ *    it has already written — the property a hand-stitched cursor has to be trusted to
+ *    keep, and did not.
+ *
+ * A region only one side changed takes that side. A region both sides changed takes
+ * theirs, if the two arrived at the same words — not a disagreement, however different
+ * the routes were. Anything else is a conflict over the span both touched; splitting it
+ * would invent an answer.
  */
 function mergeText(base: readonly string[], ours: readonly string[], theirs: readonly string[]): MergedText {
-  const oursHunks = diffLines(base, ours);
-  const theirsHunks = diffLines(base, theirs);
+  const edits: Edit[] = [
+    ...diffLines(base, ours).map((hunk): Edit => ({ side: "ours", hunk })),
+    ...diffLines(base, theirs).map((hunk): Edit => ({ side: "theirs", hunk })),
+  ];
+  // Equal starts and equal ends are two insertions at one point: the side is the last
+  // tie-break, so the order is total and the walk cannot depend on the input order.
+  edits.sort(
+    (a, b) => a.hunk.start - b.hunk.start || a.hunk.end - b.hunk.end || (a.side === "ours" ? -1 : 1),
+  );
 
   const out: string[] = [];
   let cursor = 0;
-  let atOurs = 0;
-  let atTheirs = 0;
   let conflicted = false;
+  let at = 0;
 
-  while (atOurs < oursHunks.length || atTheirs < theirsHunks.length) {
-    const oursNext = oursHunks[atOurs];
-    const theirsNext = theirsHunks[atTheirs];
-
-    // The group starts at whichever side's next hunk begins earlier; a tie goes to
-    // ours, so which map was built first cannot decide the output.
-    const oursFirst = oursNext !== undefined && (theirsNext === undefined || oursNext.start <= theirsNext.start);
-    const seed = oursFirst ? oursNext : theirsNext;
-    if (seed === undefined) break;
-    let start = seed.start;
-    let end = seed.end;
+  while (at < edits.length) {
+    const first = edits[at];
+    if (first === undefined) break;
     const fromOurs: Hunk[] = [];
     const fromTheirs: Hunk[] = [];
-    if (oursFirst) {
-      fromOurs.push(seed);
-      atOurs += 1;
-    } else {
-      fromTheirs.push(seed);
-      atTheirs += 1;
-    }
+    let start = first.hunk.start;
+    let end = first.hunk.end;
 
-    // Every hunk from either side that touches the region joins it, until neither side
-    // has one left: a region overlapping the range as it grows is the same disagreement.
-    let grew = true;
-    while (grew) {
-      grew = false;
-      const nextOurs = oursHunks[atOurs];
-      if (nextOurs !== undefined && overlaps(start, end, nextOurs)) {
-        start = Math.min(start, nextOurs.start);
-        end = Math.max(end, nextOurs.end);
-        fromOurs.push(nextOurs);
-        atOurs += 1;
-        grew = true;
-      }
-      const nextTheirs = theirsHunks[atTheirs];
-      if (nextTheirs !== undefined && overlaps(start, end, nextTheirs)) {
-        start = Math.min(start, nextTheirs.start);
-        end = Math.max(end, nextTheirs.end);
-        fromTheirs.push(nextTheirs);
-        atTheirs += 1;
-        grew = true;
-      }
+    const take = (edit: Edit): void => {
+      (edit.side === "ours" ? fromOurs : fromTheirs).push(edit.hunk);
+      start = Math.min(start, edit.hunk.start);
+      end = Math.max(end, edit.hunk.end);
+      at += 1;
+    };
+
+    take(first);
+    while (at < edits.length) {
+      const next = edits[at];
+      if (next === undefined || !joins(start, end, next.hunk)) break;
+      take(next);
     }
 
     out.push(...base.slice(cursor, start));

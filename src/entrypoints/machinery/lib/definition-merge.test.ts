@@ -179,6 +179,63 @@ describe("three files that all differ", () => {
     expect(plain(result)).toEqual({ files: [["a.yaml", "a\nc\n"]], removed: [], conflicts: [] });
   });
 
+  // The repro from #1439. A change beginning at line `p` and an insertion at `p` were
+  // walked as two regions in the wrong order: the tree's `B` was written, the region's
+  // base line `b` was written again, and the release's `X` ended up after both. Both
+  // intents survive here, so the file is not marked.
+  test("an insertion at a line the other side changed goes before the change", () => {
+    const result = mergeDefinitions(
+      tree({ "a.yaml": "a\nb\nc\n" }),
+      tree({ "a.yaml": "a\nB\nc\n" }),
+      tree({ "a.yaml": "a\nX\nb\nc\n" }),
+    );
+    expect(plain(result)).toEqual({ files: [["a.yaml", "a\nX\nB\nc\n"]], removed: [], conflicts: [] });
+    // The line the tree replaced must not come back: that duplication was the defect.
+    expect(result.files.get("a.yaml")?.match(/^b$/gm) ?? []).toHaveLength(0);
+  });
+
+  test("the same shape at the very first line", () => {
+    const result = mergeDefinitions(
+      tree({ "a.yaml": "a\n" }),
+      tree({ "a.yaml": "A\n" }),
+      tree({ "a.yaml": "x\na\n" }),
+    );
+    expect(plain(result)).toEqual({ files: [["a.yaml", "x\nA\n"]], removed: [], conflicts: [] });
+  });
+
+  // Which side the insertion came from must not decide the answer.
+  test("the sides swapped give the same words", () => {
+    const result = mergeDefinitions(
+      tree({ "a.yaml": "a\nb\nc\n" }),
+      tree({ "a.yaml": "a\nX\nb\nc\n" }),
+      tree({ "a.yaml": "a\nB\nc\n" }),
+    );
+    expect(result.files.get("a.yaml")).toBe("a\nX\nB\nc\n");
+  });
+
+  // Inserting where the other side deleted: the release's line and the deletion are both
+  // kept. `git merge-file` marks this one, because its hunk context widens the region.
+  test("a line inserted where the other side deleted merges cleanly", () => {
+    const result = mergeDefinitions(
+      tree({ "a.yaml": "a\nb\n" }),
+      tree({ "a.yaml": "a\n" }),
+      tree({ "a.yaml": "a\nX\nb\n" }),
+    );
+    expect(plain(result)).toEqual({ files: [["a.yaml", "a\nX\n"]], removed: [], conflicts: [] });
+  });
+
+  // Two lines added in the same place are the one region with no base lines both sides
+  // can hold, and neither can be written without deciding for the other.
+  test("two insertions at one point are a conflict over that point", () => {
+    const result = mergeDefinitions(
+      tree({ "a.yaml": "a\nb\n" }),
+      tree({ "a.yaml": "a\nX\nb\n" }),
+      tree({ "a.yaml": "a\nY\nb\n" }),
+    );
+    expect(result.conflicts).toEqual(["a.yaml"]);
+    expect(result.files.get("a.yaml")).toBe("a\n<<<<<<< ours\nX\n=======\nY\n>>>>>>> theirs\nb\n");
+  });
+
   test("a line without a terminator does not run into the marker below it", () => {
     const result = mergeDefinitions(
       tree({ "a.yaml": "a\nb" }),
