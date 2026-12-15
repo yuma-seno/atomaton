@@ -1,0 +1,1026 @@
+diff --git a/src/domain/work/pr-validation.test.ts b/src/domain/work/pr-validation.test.ts
+index 35ea98a8a..b8e69e293 100644
+--- a/src/domain/work/pr-validation.test.ts
++++ b/src/domain/work/pr-validation.test.ts
+@@ -293,6 +293,49 @@ describe("a call the thread has already served", () => {
+  * verdict renders is a claim about `.github/atomaton/` and this one is about code the
+  * pull request would deploy.
+  */
++/**
++ * The definitions pull request the update opened, whose own history is not what the
++ * machinery wrote (#1435).
++ *
++ * Blocked and handed on like the two above it, and a sentence of its own because neither
++ * of theirs is true here: the tree is not inconsistent and the machinery is the release's
++ * — what is missing is the record of what the merge conflicted on, which is the only
++ * thing that says where a person should look.
++ */
++describe("a definitions pull request that does not carry the machinery's record", () => {
++  const problems = [
++    "the first commit of this branch (1a2b3c4) carries no readable Atomaton-Merge-Base/Atomaton-Conflicts record",
++    "`.github/atomaton/config.yaml` is listed as conflicted and still carries conflict markers",
++  ];
++
++  const decideWith = (childProblems: string[], hold: ThreadHold = free) =>
++    decideValidationOutcome({ conclusion: "", ...agents, hold, childProblems });
++
++  test("blocks the merge and hands the fix on", () => {
++    const outcome = decideWith(problems);
++    expect(outcome.verdict).toBe("child-invalid");
++    expect(contextsPassed(outcome.verdict)).toBe(false);
++    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
++  });
++
++  test("says it is about the record, and counts the problems", () => {
++    const outcome = decideWith(problems);
++    expect(outcome.summary).toContain("(2 problems)");
++    expect(outcome.summary).toContain("does not carry what the update's machinery wrote on it");
++    expect(outcome.summary).not.toContain(".github/atomaton/ is not internally consistent");
++    expect(outcome.summary).not.toContain("\n");
++  });
++
++  test("one problem is not pluralised", () => {
++    expect(decideWith([problems[0] as string]).summary).toContain("(1 problem)");
++  });
++
++  test("an ordinary pull request, which carries none, is unaffected", () => {
++    const outcome = decideValidationOutcome({ conclusion: "success", ...agents, hold: free, childProblems: [] });
++    expect(outcome.verdict).toBe("passed");
++  });
++});
++
+ describe("machinery that is not the release it overwrote from's", () => {
+   const differences = [
+     ".github/atomaton-runtime/scripts/aggregate-sub-issues.ts differs from v0.43.0's release",
+diff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts
+index 0cc006f70..2c54f7822 100644
+--- a/src/domain/work/pr-validation.ts
++++ b/src/domain/work/pr-validation.ts
+@@ -63,6 +63,10 @@ export function conclusionPassed(conclusion: string | null): boolean {
+  * `no-conclusion`        the run timed out, was cancelled, or could not be found.
+  * `deliverable-invalid`  the pull request would merge a `.github/atomaton/` that
+  *                        cannot start a run, so CI was never dispatched.
++ * `child-invalid`        the definitions pull request stacked on an update branch does not
++ *                        carry what the machinery wrote on it -- the conflict record on its
++ *                        first commit, or a diff that stays on the definitions' side of the
++ *                        line -- so CI was never dispatched.
+  * `dispatch-refused`     no dispatch form was valid for this commit, so CI was never
+  *                        started and there is no run to judge. Failing checks and a brief
+  *                        like the one above, and the reason names what is wrong -- it is
+@@ -77,6 +81,7 @@ export type ValidationVerdict =
+   | "failed"
+   | "no-conclusion"
+   | "deliverable-invalid"
++  | "child-invalid"
+   | "machinery-mismatch"
+   | "dispatch-refused"
+   | "deliverable-unchecked";
+@@ -225,6 +230,17 @@ export interface ValidationInput {
+    * reason `dispatchRefused` sits apart from them.
+    */
+   machineryProblems?: readonly string[];
++  /**
++   * Ways this pull request is not the definitions pull request the update opened, from
++   * `lib/child-pull-request.ts`. Absent is the normal case, and so is every pull request
++   * that is not stacked on an update branch.
++   *
++   * Its own field for the reason `machineryProblems` has one: the headlines those two
++   * render are about other trees — `.github/atomaton/`'s consistency, and an update's
++   * machinery against its release — and none of them is true here, where what is missing
++   * is the record the machinery wrote on this branch.
++   */
++  childProblems?: readonly string[];
+   /**
+    * Why the deliverable check did not run, from `verify-update-overwrite.ts`: an update
+    * pull request whose machinery is the release's own, so its definitions are the second
+@@ -472,6 +488,23 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+     };
+   }
+ 
++  // The child pull request's own history, before the definitions it carries: where the
++  // branch is not the one the machinery wrote, what its definitions say is not a question
++  // anything can act on yet. A verdict of its own for the same reason as the two above —
++  // the sentence has to name the record, not a tree that was never read.
++  const childProblems = input.childProblems ?? [];
++  if (childProblems.length > 0) {
++    const count = `${childProblems.length} problem${childProblems.length === 1 ? "" : "s"}`;
++    const headline =
++      `this definitions pull request does not carry what the update's machinery wrote on it ` +
++      `(${count}), so CI was not run.`;
++    return {
++      verdict: "child-invalid",
++      ...next,
++      summary: handedOn ? headline : `${headline}${askFor(engineerAgent)}`,
++    };
++  }
++
+   const deliverableProblems = input.deliverableProblems ?? [];
+   if (deliverableProblems.length > 0) {
+     const count = `${deliverableProblems.length} problem${deliverableProblems.length === 1 ? "" : "s"}`;
+diff --git a/src/entrypoints/machinery/lib/child-pull-request.test.ts b/src/entrypoints/machinery/lib/child-pull-request.test.ts
+new file mode 100644
+index 000000000..3fcbccce9
+--- /dev/null
++++ b/src/entrypoints/machinery/lib/child-pull-request.test.ts
+@@ -0,0 +1,275 @@
++import { afterAll, describe, expect, test } from "bun:test";
++import { spawnSync } from "node:child_process";
++import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { dirname, join } from "node:path";
++import { findConflictMarkers } from "./conflict-markers.ts";
++import { childPullRequestProblems, readChildTrailers } from "./child-pull-request.ts";
++import { hermeticEnv, removeTemp } from "../testing/harness.ts";
++import { RELEASE_MANIFEST } from "../../../domain/machinery/machinery-layout.ts";
++import {
++  CONFLICTS_TRAILER,
++  MACHINERY_COMMIT_EMAIL,
++  MACHINERY_COMMIT_NAME,
++  MERGE_BASE_TRAILER,
++  NO_CONFLICTS,
++  stackedCommitMessage,
++} from "./stacked-update.ts";
++import { definitionsBranchFor, isUpdateBranch, updateBranchFor } from "./update-branch.ts";
++
++/**
++ * The check on the definitions pull request, against real git history.
++ *
++ * The record is a commit message trailer and the four conditions are all about a branch's
++ * history, so a fixture here is a checkout with commits rather than a map of files: the
++ * order the commits are in, who made the first one, and what its message says are the
++ * inputs the check actually has. Nothing about `git` is mocked — the trailer is read back
++ * by git's own parser, which is the half a hand-built message cannot pin.
++ */
++
++const MADE: string[] = [];
++afterAll(() => {
++  for (const dir of MADE) removeTemp(dir);
++});
++
++const MACHINERY = { name: MACHINERY_COMMIT_NAME, email: MACHINERY_COMMIT_EMAIL };
++const DEFINITION = ".github/atomaton/config.yaml";
++const SKILL = ".github/atomaton/skills/demo/SKILL.md";
++const RUNTIME = ".github/atomaton-runtime/tools/mcp/github.ts";
++const TARGET = "v0.2.0";
++const MERGE_BASE = "v0.1.0";
++
++/** `git` in `dir`, throwing when it fails — a fixture that degraded would test nothing. */
++function git(dir: string, args: string[], input?: string): string {
++  const run = spawnSync("git", args, { cwd: dir, encoding: "utf8", input, env: hermeticEnv() });
++  if (run.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${run.stderr}`);
++  return run.stdout;
++}
++
++/** One commit: the files it writes, the message it carries, and who made it. */
++interface Commit {
++  readonly message: string;
++  readonly files?: Readonly<Record<string, string>>;
++  readonly removed?: readonly string[];
++  readonly author?: { readonly name: string; readonly email: string };
++}
++
++/** A checkout whose history is `commits`, oldest first; answers the directory and the SHAs. */
++function history(...commits: Commit[]): { dir: string; shas: string[] } {
++  const dir = mkdtempSync(join(tmpdir(), "child-pr-"));
++  MADE.push(dir);
++  git(dir, ["init", "-q", "-b", "main"]);
++  const shas = commits.map((commit) => {
++    for (const [path, content] of Object.entries(commit.files ?? {})) {
++      mkdirSync(dirname(join(dir, path)), { recursive: true });
++      writeFileSync(join(dir, path), content);
++    }
++    for (const path of commit.removed ?? []) rmSync(join(dir, path), { force: true });
++    git(dir, ["add", "-A"]);
++    const author = commit.author ?? MACHINERY;
++    // `--allow-empty` because a merge that decided the tree already holds the answer still
++    // commits, and the record rides on that commit (`update-atomaton.ts`).
++    git(
++      dir,
++      ["-c", `user.name=${author.name}`, "-c", `user.email=${author.email}`, "commit", "-q", "--allow-empty", "-F", "-"],
++      commit.message,
++    );
++    return git(dir, ["rev-parse", "HEAD"]).trim();
++  });
++  return { dir, shas };
++}
++
++/** The writer's own message, as the first commit of a stacked branch carries it. */
++function record(conflicts: readonly string[]): string {
++  return stackedCommitMessage({
++    target: TARGET,
++    mergeBase: MERGE_BASE,
++    merged: { files: new Map([[SKILL, "merged\n"]]), removed: [], conflicts },
++  });
++}
++
++/** A base commit, and the child commit the update's machinery would have made. */
++function stacked(request: { message?: string; files?: Record<string, string>; author?: Commit["author"] } = {}) {
++  const { dir, shas } = history(
++    { message: "The update branch's own head\n", files: { [DEFINITION]: "before\n" } },
++    {
++      message: request.message ?? record([]),
++      files: request.files ?? { [SKILL]: "merged\n" },
++      ...(request.author === undefined ? {} : { author: request.author }),
++    },
++  );
++  return { dir, base: shas[0] ?? "", head: shas[1] ?? "" };
++}
++
++/** The check as `validate-pull-request.ts` asks it: markers measured from the same tree. */
++function problems(dir: string, base: string, head: string): string[] {
++  return childPullRequestProblems({ root: dir, base, head, markers: findConflictMarkers(dir) });
++}
++
++describe("the record a stacked branch's first commit carries", () => {
++  test("a clean merge's message, committed, reads back as the record it is", () => {
++    const { dir, shas } = history({ message: record([]), files: { [SKILL]: "merged\n" } });
++    expect(readChildTrailers(dir, shas[0] ?? "")).toEqual({ mergeBase: MERGE_BASE, conflicts: [] });
++  });
++
++  test("one line per conflicted path reads back as the list, through git", () => {
++    const { dir, shas } = history({ message: record([SKILL, DEFINITION]), files: { [SKILL]: "merged\n" } });
++    expect(readChildTrailers(dir, shas[0] ?? "")).toEqual({
++      mergeBase: MERGE_BASE,
++      conflicts: [DEFINITION, SKILL],
++    });
++  });
++
++  for (const [why, message] of [
++    ["no merge base at all", `${CONFLICTS_TRAILER}: ${NO_CONFLICTS}`],
++    ["a merge base and no conflicts line", `${MERGE_BASE_TRAILER}: ${MERGE_BASE}`],
++    ["an empty conflicts value", `${CONFLICTS_TRAILER}:\n${MERGE_BASE_TRAILER}: ${MERGE_BASE}`],
++    ["an empty merge base", `${CONFLICTS_TRAILER}: ${NO_CONFLICTS}\n${MERGE_BASE_TRAILER}:`],
++    [
++      "`none` standing beside a real path",
++      `${CONFLICTS_TRAILER}: ${NO_CONFLICTS}\n${CONFLICTS_TRAILER}: ${DEFINITION}\n${MERGE_BASE_TRAILER}: ${MERGE_BASE}`,
++    ],
++    ["two merge bases", `${CONFLICTS_TRAILER}: ${NO_CONFLICTS}\n${MERGE_BASE_TRAILER}: a\n${MERGE_BASE_TRAILER}: b`],
++    ["the record in prose, not in trailers", `The merge conflicted on ${CONFLICTS_TRAILER}: ${DEFINITION}.\n\nLater prose.`],
++  ] as const) {
++    test(`a broken record is null rather than a clean merge — ${why}`, () => {
++      const { dir, shas } = history({ message, files: { [SKILL]: "merged\n" } });
++      expect(readChildTrailers(dir, shas[0] ?? "")).toBeNull();
++    });
++  }
++});
++
++describe("the check on the definitions pull request", () => {
++  test("a clean stack passes", () => {
++    const { dir, base, head } = stacked();
++    expect(problems(dir, base, head)).toEqual([]);
++  });
++
++  test("a record that is not there fails, rather than reading as a clean merge", () => {
++    const { dir, base, head } = stacked({ message: "Merge the definitions three ways\n\nNo record here.\n" });
++    const found = problems(dir, base, head);
++    expect(found).toHaveLength(1);
++    expect(found[0]).toContain("carries no readable");
++    expect(found[0]).toContain(head.slice(0, 7));
++  });
++
++  test("a listed path that still carries markers fails, and says which", () => {
++    const conflicted = `<<<<<<< ours\nours\n=======\ntheirs\n>>>>>>> theirs\n`;
++    const { dir, base, head } = stacked({
++      message: record([DEFINITION]),
++      files: { [DEFINITION]: conflicted },
++    });
++    expect(problems(dir, base, head)).toEqual([
++      `\`${DEFINITION}\` is listed as conflicted and still carries conflict markers`,
++    ]);
++  });
++
++  test("a marker in a path the record does not list is not this check's", () => {
++    // The whole-tree scan reports it in its own words; the record decides what THIS merge
++    // left conflicted, and a file it never touched is not that.
++    const { dir, base, head } = stacked({
++      files: {
++        [DEFINITION]: `<<<<<<< ours\nours\n=======\ntheirs\n>>>>>>> theirs\n`,
++      },
++    });
++    expect(problems(dir, base, head)).toEqual([]);
++  });
++
++  test("a first commit that is not the machinery's fails", () => {
++    const { dir, base, head } = stacked({ author: { name: "A Person", email: "person@example.com" } });
++    const found = problems(dir, base, head);
++    expect(found).toHaveLength(1);
++    expect(found[0]).toContain("A Person <person@example.com>");
++    expect(found[0]).toContain(MACHINERY_COMMIT_NAME);
++  });
++
++  test("a diff that touches the machinery fails, on every path it touches", () => {
++    const { dir, base, head } = stacked({
++      files: {
++        [SKILL]: "merged\n",
++        [RUNTIME]: "// rewritten\n",
++        [RELEASE_MANIFEST]: "{\"version\": \"v9.9.9\"}\n",
++      },
++    });
++    const found = problems(dir, base, head);
++    expect(found).toHaveLength(2);
++    expect(found.join("\n")).toContain(RUNTIME);
++    expect(found.join("\n")).toContain(RELEASE_MANIFEST);
++  });
++
++  test("a machinery file moved out of the machinery is still the machinery's", () => {
++    // Rename detection names only the path the file landed on, so the machinery path it
++    // left — the one this check exists for — would not be in the list at all.
++    const { dir, shas } = history(
++      { message: "The update branch's own head\n", files: { [DEFINITION]: "before\n", [RUNTIME]: "// the release's\n" } },
++      { message: record([]), files: { "src/moved.ts": "// the release's\n" }, removed: [RUNTIME] },
++    );
++    const found = problems(dir, shas[0] ?? "", shas[1] ?? "");
++    expect(found).toHaveLength(1);
++    expect(found[0]).toContain(RUNTIME);
++  });
++
++  test("a path that is neither a definition nor the machinery passes", () => {
++    // This project's own scripts: a release ships nothing there, so an update neither
++    // replaces nor merges it, and a definitions pull request that edits one is nobody's
++    // invariant break. Pinned so the line stays where `isOverwrittenByUpdate` draws it.
++    const { dir, base, head } = stacked({ files: { [SKILL]: "merged\n", ".github/atomaton/scripts/local.ts": "x\n" } });
++    expect(problems(dir, base, head)).toEqual([]);
++  });
++
++  test("a branch with no commit of its own fails", () => {
++    const { dir, shas } = history({ message: record([]), files: { [SKILL]: "merged\n" } });
++    const found = problems(dir, shas[0] ?? "", shas[0] ?? "");
++    expect(found).toHaveLength(1);
++    expect(found[0]).toContain("no commit of its own");
++  });
++
++  test("a base that is not in the checkout fails rather than passing", () => {
++    const { dir, head } = stacked();
++    const found = problems(dir, "0".repeat(40), head);
++    expect(found).toHaveLength(1);
++    expect(found[0]).toContain("is not in this pull request's checkout");
++  });
++
++  test("a missing base SHA fails rather than reading as a clean branch", () => {
++    const { dir, head } = stacked();
++    const found = problems(dir, "", head);
++    expect(found).toHaveLength(1);
++    expect(found[0]).toContain("could not be read");
++  });
++
++  test("a base the update branch moved past still finds the branch's own first commit", () => {
++    // The update branch gained a commit after the child was cut: the child's first commit
++    // is still the one whose record is the machinery's, not the stranger's.
++    const { dir, shas } = history(
++      { message: "The update branch's own head\n", files: { [DEFINITION]: "before\n" } },
++      { message: record([]), files: { [SKILL]: "merged\n" } },
++    );
++    const childHead = shas[1] ?? "";
++    // A later commit on the update branch, which the child's history does not have.
++    git(dir, ["switch", "-q", "-c", "moved", shas[0] ?? ""]);
++    mkdirSync(dirname(join(dir, RUNTIME)), { recursive: true });
++    writeFileSync(join(dir, RUNTIME), "// the release's own\n");
++    git(dir, ["add", "-A"]);
++    git(dir, ["-c", `user.name=${MACHINERY.name}`, "-c", `user.email=${MACHINERY.email}`, "commit", "-q", "-m", "later\n"]);
++    const movedBase = git(dir, ["rev-parse", "HEAD"]).trim();
++    expect(problems(dir, movedBase, childHead)).toEqual([]);
++  });
++});
++
++describe("which branch the check applies to", () => {
++  test("an update branch is where the definitions pull request goes", () => {
++    expect(isUpdateBranch(updateBranchFor("v0.45.0"))).toBe(true);
++  });
++
++  test("the definitions branch itself is not one, at any ordinal", () => {
++    expect(isUpdateBranch(definitionsBranchFor("v0.45.0"))).toBe(false);
++    expect(isUpdateBranch(definitionsBranchFor("v0.45.0", 2))).toBe(false);
++  });
++
++  test("every other branch is somebody else's pull request", () => {
++    for (const branch of ["main", "atomaton/issue-1431", "release/v0.45.0", "atomaton/amend-1"]) {
++      expect(isUpdateBranch(branch)).toBe(false);
++    }
++  });
++});
+diff --git a/src/entrypoints/machinery/lib/child-pull-request.ts b/src/entrypoints/machinery/lib/child-pull-request.ts
+new file mode 100644
+index 000000000..2ba0484ca
+--- /dev/null
++++ b/src/entrypoints/machinery/lib/child-pull-request.ts
+@@ -0,0 +1,209 @@
++/**
++ * child-pull-request.ts — the check on the pull request the update opened.
++ *
++ * An update takes a release's machinery onto the update branch, and opens a second pull
++ * request, stacked on it, carrying the definitions merged three ways (#1434). That merge
++ * may conflict, so the paths it could not settle ride in the FIRST commit's message
++ * trailer — written by `stackedCommitMessage`, read here. Without this reader a clean
++ * merge and a conflicted one are the same branch, and the markers the merge committed
++ * are invisible to the one check that was asked to look for them.
++ *
++ * ## Four problems, and why each is a problem
++ *
++ * **No readable record.** The record is written once, by the machinery, and nothing on
++ * the branch rewrites it: a resolver commits ABOVE it and the first commit stays where it
++ * is. A first commit with no record therefore means the history was rewritten (a squash,
++ * a rebase, a commit made by hand where the machinery's should be) or the record was
++ * never written. Reading either as "nothing conflicted" would pass a branch nobody can
++ * say anything about, so every way the record can be missing or malformed is a problem
++ * and never an empty list (#1435).
++ *
++ * **A listed path still carrying markers.** Only the paths the record lists are read: a
++ * marker elsewhere is not this merge's, and the whole-tree scan
++ * (`lib/conflict-markers.ts`) already reports it in its own words without deciding
++ * anything. Here the record and the tree are put beside each other, and a path that says
++ * it conflicted and still holds both ends of one is a branch waiting for a person rather
++ * than one that failed.
++ *
++ * **A first commit that is not the machinery's.** The record is a claim, and who made the
++ * claim is the part that cannot be self-asserted: a branch whose first commit anyone can
++ * write is a branch whose conflict list anyone can write, and the check on it would then
++ * be reading the author's own word for what to look at. [`MACHINERY_COMMIT_NAME`] is the
++ * identity the update commits as.
++ *
++ * **A diff that touches the machinery.** The code that judges this pull request is the
++ * base branch's, and on a definitions pull request the base is the update branch, whose
++ * machinery is the release's byte for byte. A child that could change those files would
++ * be judging itself — [`isOverwrittenByUpdate`], which is machinery code plus the release
++ * ledger, is the line.
++ *
++ * ## What is not here
++ *
++ * The definitions themselves. Whether a merged `config.yaml` or agent definition holds
++ * together is the second stage's question, answered with the release's own verifier and
++ * handed over as `--definitions-report` (#1375). This module answers only what the
++ * branch's own history can, so the two never become two answers to one question.
++ */
++import { isOverwrittenByUpdate } from "../../../domain/machinery/machinery-code.ts";
++import { git, trailerOf } from "./git-read.ts";
++import {
++  CONFLICTS_TRAILER,
++  MACHINERY_COMMIT_EMAIL,
++  MACHINERY_COMMIT_NAME,
++  MERGE_BASE_TRAILER,
++  NO_CONFLICTS,
++} from "./stacked-update.ts";
++
++/** What a stacked branch's first commit says about the merge that made it. */
++export interface ChildTrailers {
++  /** The release this tree was on: the three-way merge's base. */
++  readonly mergeBase: string;
++  /** The paths the merge left conflicting; empty for a clean merge. */
++  readonly conflicts: readonly string[];
++}
++
++/** The value lines git returned for `key`, one per trailer line, trimmed. */
++function trailerValues(root: string, commit: string, key: string): string[] {
++  const value = trailerOf(root, commit, key);
++  return value === "" ? [] : value.split("\n").map((line) => line.trim());
++}
++
++/**
++ * Read [`ChildTrailers`] out of `commit`, or null when the record is broken.
++ *
++ * Through git's own trailer parser rather than by scanning the message, so a paragraph of
++ * prose that happens to mention a trailer is not a record. A repeated key is how one path
++ * per line is written, and git returns every value of it; a path cannot hold a newline, so
++ * the split is exact.
++ *
++ * Null covers every way the record can be broken, because the reader's only safe direction
++ * is "refuse": no merge-base line, no conflicts line, an empty value on either, a `none`
++ * line standing beside real paths, and a merge base that is two values. The caller turns a
++ * null into a red check; it must never turn one into "clean merge".
++ */
++export function readChildTrailers(root: string, commit: string): ChildTrailers | null {
++  const [mergeBase, ...furtherBases] = trailerValues(root, commit, MERGE_BASE_TRAILER);
++  const conflicts = trailerValues(root, commit, CONFLICTS_TRAILER);
++  // One merge base, and it is a version: two would be two releases in one record.
++  if (mergeBase === undefined || mergeBase === "" || furtherBases.length > 0) return null;
++  if (conflicts.length === 0) return null;
++  if (conflicts.includes(NO_CONFLICTS)) {
++    return conflicts.length === 1 ? { mergeBase, conflicts: [] } : null;
++  }
++  if (conflicts.some((path) => path === "")) return null;
++  return { mergeBase, conflicts: [...new Set(conflicts)].sort() };
++}
++
++/** What the check is given about one pull request. */
++export interface ChildPullRequest {
++  /** The pull request's own checkout — the tree git reads history out of. */
++  readonly root: string;
++  /** The base branch's head: the commit the child branch was cut from. Empty is unreadable. */
++  readonly base: string;
++  /** The pull request's head commit. */
++  readonly head: string;
++  /** The files the checkout carries markers in, from `findConflictMarkers`. */
++  readonly markers: readonly string[];
++}
++
++/** The short SHA a message names, because the full one is forty characters of noise. */
++function short(sha: string): string {
++  return sha.slice(0, 7);
++}
++
++/**
++ * The ways this pull request is not the definitions pull request the machinery wrote.
++ *
++ * Empty means the branch carries the record it should, nothing the record lists is still
++ * conflicted, and the diff stays on the definitions' side of the line. Anything else is a
++ * red check, in sentences a person can act on: each names the path or the commit it is
++ * about.
++ *
++ * The base is read through `merge-base` rather than used as given. Where the update branch
++ * has not moved — the ordinary case, the child cut from its head minutes earlier — that is
++ * the base commit itself. Where it has, the literal `base..head` would list whichever of
++ * the child's commits came after a commit it has nothing to do with, and the "first commit
++ * of the branch" would be somebody else's.
++ */
++export function childPullRequestProblems(request: ChildPullRequest): string[] {
++  const { root, base, head } = request;
++  if (base.trim() === "" || head.trim() === "") {
++    return [
++      "the pull request's own commits could not be read (its base or head SHA is missing), " +
++        "so the record of what the merge conflicted on was not checked",
++    ];
++  }
++
++  const fork = git(root, ["merge-base", base, head]);
++  const forkSha = fork.code === 0 ? fork.text.trim() : "";
++  if (forkSha === "") {
++    return [
++      `the commit this branch was cut from (${short(base)}) is not in this pull request's ` +
++        "checkout, so the record of what the merge conflicted on could not be found",
++    ];
++  }
++
++  const own = git(root, ["rev-list", "--reverse", `${forkSha}..${head}`]);
++  if (own.code !== 0) {
++    return [
++      `the commits above ${short(forkSha)} could not be read ` +
++        `(${(own.stderr.trim() || `git exited ${own.code}`).split("\n")[0]}), so the record of what the merge ` +
++        "conflicted on could not be found",
++    ];
++  }
++  const first = own.text.split("\n").map((line) => line.trim()).filter(Boolean)[0] ?? "";
++  if (first === "") {
++    return [
++      "this branch carries no commit of its own above the branch it was cut from, so the " +
++        "record of what the merge conflicted on is nowhere",
++    ];
++  }
++
++  const problems: string[] = [];
++  const record = readChildTrailers(root, first);
++  if (record === null) {
++    problems.push(
++      `the first commit of this branch (${short(first)}) carries no readable ` +
++        `${MERGE_BASE_TRAILER}/${CONFLICTS_TRAILER} record, so what the merge conflicted on is unknown`,
++    );
++  } else {
++    for (const path of record.conflicts) {
++      if (request.markers.includes(path)) {
++        problems.push(`\`${path}\` is listed as conflicted and still carries conflict markers`);
++      }
++    }
++  }
++
++  const author = git(root, ["log", "-1", "--format=%an%n%ae", first]);
++  const [name = "", email = ""] = author.code === 0 ? author.text.split("\n").map((line) => line.trim()) : [];
++  if (name !== MACHINERY_COMMIT_NAME || email !== MACHINERY_COMMIT_EMAIL) {
++    problems.push(
++      `the first commit of this branch (${short(first)}) was made by ` +
++        `${name === "" ? "nobody this checkout can name" : `\`${name} <${email}>\``}, not by the ` +
++        `machinery (\`${MACHINERY_COMMIT_NAME}\`), so its conflict list is not the merge's own word`,
++    );
++  }
++
++  // `--no-renames` on purpose: with renames detected a move out of the machinery is one
++  // line naming the path it landed on, and the machinery path it left — the one this
++  // check exists for — is not in the list at all.
++  const changed = git(root, ["diff", "--name-only", "--no-renames", `${forkSha}...${head}`]);
++  if (changed.code !== 0) {
++    problems.push(
++      `what this branch changes could not be read ` +
++        `(${(changed.stderr.trim() || `git exited ${changed.code}`).split("\n")[0]}), so it is not known ` +
++        "whether it touches the machinery",
++    );
++  } else {
++    for (const path of changed.text.split("\n").map((line) => line.trim()).filter(Boolean)) {
++      if (isOverwrittenByUpdate(path)) {
++        problems.push(
++          `\`${path}\` is the machinery's, and a definitions pull request may not change the code ` +
++            "that judges it",
++        );
++      }
++    }
++  }
++
++  return problems;
++}
+diff --git a/src/entrypoints/machinery/lib/stacked-update.test.ts b/src/entrypoints/machinery/lib/stacked-update.test.ts
+index ca5b0fef1..19c44b285 100644
+--- a/src/entrypoints/machinery/lib/stacked-update.test.ts
++++ b/src/entrypoints/machinery/lib/stacked-update.test.ts
+@@ -10,7 +10,6 @@ import {
+   mergeChangesNothing,
+   mergeForUpdate,
+   planStackedBranch,
+-  readChildTrailers,
+   stackedCommitMessage,
+   stackedTitle,
+   type ExistingChild,
+@@ -20,10 +19,10 @@ import { definitionsBranchFor, updateBranchFor } from "./update-branch.ts";
+ /**
+  * The shapes a stacked update's branch and trailers have, as functions.
+  *
+- * The writer here and the reader in the child pull request's check (#1435) are two
+- * places that must agree about one format, so what is tested is the agreement itself:
+- * every message this file builds is read back by `readChildTrailers`, and a record
+- * that does not parse comes back as null rather than as a clean merge.
++ * The writer here and the reader in the child pull request's check (#1435) are two places
++ * that must agree about one format. The agreement itself is pinned where the reader lives,
++ * `child-pull-request.test.ts`: it commits every message this file builds and reads it
++ * back through git's own trailer parser, which is the reader's half of the pair.
+  */
+ 
+ const DEFINITION = ".github/atomaton/config.yaml";
+@@ -88,7 +87,6 @@ describe("the trailer a stacked branch's first commit carries", () => {
+     });
+     expect(message).toContain(`${CONFLICTS_TRAILER}: ${NO_CONFLICTS}`);
+     expect(message).toContain(`${MERGE_BASE_TRAILER}: ${mergeBase}`);
+-    expect(readChildTrailers(message)).toEqual({ mergeBase, conflicts: [] });
+   });
+ 
+   test("one line per conflicted path, sorted, and they read back as the list", () => {
+@@ -101,7 +99,6 @@ describe("the trailer a stacked branch's first commit carries", () => {
+       `${CONFLICTS_TRAILER}: ${DEFINITION}`,
+       `${CONFLICTS_TRAILER}: ${SKILL}`,
+     ]);
+-    expect(readChildTrailers(message)).toEqual({ mergeBase, conflicts: [DEFINITION, SKILL] });
+   });
+ 
+   test("a merge that only removes paths still says what it did", () => {
+@@ -129,21 +126,6 @@ describe("the trailer a stacked branch's first commit carries", () => {
+   test("the machinery's identity is exported, because the check compares it", () => {
+     expect(MACHINERY_COMMIT_NAME).toBe("atomaton[bot]");
+   });
+-
+-  for (const [why, message] of [
+-    ["no merge base at all", `${CONFLICTS_TRAILER}: ${NO_CONFLICTS}`],
+-    ["a merge base and no conflicts line", `${MERGE_BASE_TRAILER}: v0.1.0`],
+-    ["an empty conflicts value", `${CONFLICTS_TRAILER}:\n${MERGE_BASE_TRAILER}: v0.1.0`],
+-    ["an empty merge base", `${CONFLICTS_TRAILER}: ${NO_CONFLICTS}\n${MERGE_BASE_TRAILER}:`],
+-    [
+-      "`none` standing beside a real path",
+-      `${CONFLICTS_TRAILER}: ${NO_CONFLICTS}\n${CONFLICTS_TRAILER}: ${DEFINITION}\n${MERGE_BASE_TRAILER}: v0.1.0`,
+-    ],
+-  ] as const) {
+-    test(`a broken record is null rather than a clean merge — ${why}`, () => {
+-      expect(readChildTrailers(message)).toBeNull();
+-    });
+-  }
+ });
+ 
+ describe("which stacked branch this run builds", () => {
+diff --git a/src/entrypoints/machinery/lib/stacked-update.ts b/src/entrypoints/machinery/lib/stacked-update.ts
+index 057143a05..7b00a3829 100644
+--- a/src/entrypoints/machinery/lib/stacked-update.ts
++++ b/src/entrypoints/machinery/lib/stacked-update.ts
+@@ -26,9 +26,9 @@
+  *
+  * A clean merge says so — `Atomaton-Conflicts: none` — and that is not decoration: a
+  * message carrying no `Atomaton-Conflicts` line at all is a broken record rather
+- * than a clean merge, and the reader fails on it (#1435). The reader and this writer
+- * share the constants and the parse below, so the two cannot drift into agreeing
+- * about a shape that is not there.
++ * than a clean merge, and the reader fails on it (#1435). The reader is
++ * `lib/child-pull-request.ts`, and it takes both the constants and the record's type
++ * from here, so the two cannot drift into agreeing about a shape that is not there.
+  *
+  * ## Which branch, and never over one that is already read
+  *
+@@ -167,42 +167,6 @@ export function conflictTrailerLines(conflicts: readonly string[]): string[] {
+   return sorted.map((path) => `${CONFLICTS_TRAILER}: ${path}`);
+ }
+ 
+-/** What a stacked branch's first commit says about the merge that made it. */
+-export interface ChildTrailers {
+-  /** The release this tree was on: the three-way merge's base. */
+-  readonly mergeBase: string;
+-  /** The paths the merge left conflicting; empty for a clean merge. */
+-  readonly conflicts: readonly string[];
+-}
+-
+-/**
+- * Read [`ChildTrailers`] out of a commit message, or null when the record is broken.
+- *
+- * Null covers every way it can be broken, because the reader's only safe direction is
+- * "refuse": no merge-base line, no conflicts line, an empty value on either, and a
+- * `none` line standing beside real paths. The caller turns a null into a red check;
+- * it must never turn one into "clean merge".
+- */
+-export function readChildTrailers(message: string): ChildTrailers | null {
+-  let mergeBase = "";
+-  const conflicts: string[] = [];
+-  for (const line of message.split("\n")) {
+-    const merge = /^Atomaton-Merge-Base:[ \t]*(\S.*)$/.exec(line);
+-    if (merge?.[1] !== undefined) {
+-      mergeBase = merge[1].trim();
+-      continue;
+-    }
+-    const conflict = /^Atomaton-Conflicts:[ \t]*(.*)$/.exec(line);
+-    if (conflict !== null) conflicts.push((conflict[1] ?? "").trim());
+-  }
+-  if (mergeBase === "" || conflicts.length === 0) return null;
+-  if (conflicts.includes(NO_CONFLICTS)) {
+-    return conflicts.length === 1 ? { mergeBase, conflicts: [] } : null;
+-  }
+-  if (conflicts.some((path) => path === "")) return null;
+-  return { mergeBase, conflicts: [...new Set(conflicts)].sort() };
+-}
+-
+ /** One stacked branch an earlier run of this update left on the origin. */
+ export interface ExistingChild {
+   /** Which name it has: `definitionsBranchFor(tag, ordinal)`. */
+diff --git a/src/entrypoints/machinery/lib/update-branch.ts b/src/entrypoints/machinery/lib/update-branch.ts
+index f834e5a37..4211a9cc3 100644
+--- a/src/entrypoints/machinery/lib/update-branch.ts
++++ b/src/entrypoints/machinery/lib/update-branch.ts
+@@ -29,3 +29,20 @@ export function definitionsBranchFor(tag: string, ordinal = 1): string {
+   const first = `atomaton/update-${tag}-definitions`;
+   return ordinal <= 1 ? first : `${first}-${ordinal}`;
+ }
++
++/**
++ * Whether `branch` is an update branch itself — the first of the two names above.
++ *
++ * The check on the child pull request hangs on this (#1435): the pull request into an
++ * update branch is the definitions one, and its first commit's record is the machinery's
++ * to demand. Every other pull request — a sub-issue's, whose base is its parent's issue
++ * branch — carries no such record and must not be asked for one.
++ *
++ * Read BACKWARDS from the two names, which is the direction a reader of them needs: the
++ * suffix test is what keeps a definitions branch, and a rebuild of one, from reading as an
++ * update branch. It is a naming convention rather than a fact about a checkout, and the
++ * two writers above are the only thing that produces either name.
++ */
++export function isUpdateBranch(branch: string): boolean {
++  return branch.startsWith("atomaton/update-") && !/-definitions(?:-\d+)?$/.test(branch);
++}
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index 6593a34d0..f4330b863 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -290,6 +290,17 @@ describe("notifyCiWaiting, through the whole script", () => {
+   const RUN_ID = 4242;
+   const HEAD = "abc123def4567890abcdef1234567890abcdef12";
+ 
++  /**
++   * What the child pull request's fixture is made of, named here because `runValidation`
++   * builds it: the machinery's commit identity is the one the check compares, and the file
++   * the child commit writes is a definition, so the diff stays on the definitions' side of
++   * the line unless a test says otherwise (#1435).
++   */
++  const CHILD_AUTHOR = { name: "atomaton[bot]", email: "atomaton[bot]@users.noreply.github.com" };
++  const UPDATE_BRANCH = "atomaton/update-v0.44.0";
++  const CHILD_FILES: Record<string, string> = { ".github/atomaton/skills/demo/SKILL.md": "merged\n" };
++  const CHILD_RECORD = `Merge v0.44.0's definitions into this tree\n\nAtomaton-Conflicts: none\nAtomaton-Merge-Base: v0.43.0\n`;
++
+   /** One run as the Actions API lists it. */
+   function ciActionRun(status: string, conclusion: string | null, event = "workflow_dispatch"): Record<string, unknown> {
+     return {
+@@ -391,6 +402,20 @@ describe("notifyCiWaiting, through the whole script", () => {
+      * it. A test about what the update follow-up reads needs the commits, not the files.
+      */
+     headTreeGit?: boolean;
++    /**
++     * Build the fixture as the definitions pull request the update opened (#1435): a base
++     * commit under a child commit whose message carries `trailers`, with the pull request's
++     * base an update branch. The base and head the fake GitHub answers with are the SHAs
++     * the checkout really holds, so the check reads the history it was given.
++     */
++    child?: {
++      /** The child commit's whole message, trailer paragraph included. */
++      readonly trailers: string;
++      /** What the child commit writes; a definitions file unless a test says otherwise. */
++      readonly files?: Record<string, string>;
++      readonly baseRefName?: string;
++      readonly author?: { readonly name: string; readonly email: string };
++    };
+   } = {}): Validation {
+     const { existing, poll = ciActionRun("in_progress", null), asked = true } = options;
+     const thread = options.thread ?? [];
+@@ -478,7 +503,7 @@ describe("notifyCiWaiting, through the whole script", () => {
+         mkdirSync(dirname(join(headTreeDir, path)), { recursive: true });
+         writeFileSync(join(headTreeDir, path), content);
+       }
+-      if (options.headTreeGit === true) {
++      if (options.headTreeGit === true || options.child !== undefined) {
+         const git = (args: readonly string[]) => {
+           const run = Bun.spawnSync({
+             cmd: ["git", "-C", headTreeDir, ...args],
+@@ -487,10 +512,48 @@ describe("notifyCiWaiting, through the whole script", () => {
+             env: hermeticEnv(),
+           });
+           if ((run.exitCode ?? 1) !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr?.toString("utf8") ?? ""}`);
++          return run.stdout?.toString("utf8") ?? "";
+         };
+         git(["init", "-q", "-b", "main"]);
+         git(["add", "-A"]);
+-        git(["-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "-m", "the pull request's tree"]);
++        // `--allow-empty` because a fixture about history rather than files has no tree to
++        // commit, and this commit is the base the child's first commit sits on either way.
++        git(["-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "the pull request's tree"]);
++        if (options.child !== undefined) {
++          // The base the child was cut from is the tree every test starts with; the child's
++          // own commit is the one that carries the record, and the SHAs the fake GitHub hands
++          // the script are the SHAs this checkout really has.
++          const base = git(["rev-parse", "HEAD"]).trim();
++          for (const [path, content] of Object.entries(options.child.files ?? CHILD_FILES)) {
++            mkdirSync(dirname(join(headTreeDir, path)), { recursive: true });
++            writeFileSync(join(headTreeDir, path), content);
++          }
++          git(["add", "-A"]);
++          const author = options.child.author ?? CHILD_AUTHOR;
++          // The message through a file rather than through stdin: `Bun.spawnSync` has no
++          // `input`, and a commit message typed twice is a fixture that can disagree with
++          // the trailer the test asserts on.
++          const messageFile = join(dir, "child-message");
++          writeFileSync(messageFile, options.child.trailers);
++          git(["-c", `user.name=${author.name}`, "-c", `user.email=${author.email}`, "commit", "-q", "--allow-empty", "-F", messageFile]);
++          const head = git(["rev-parse", "HEAD"]).trim();
++          const baseRefName = options.child.baseRefName ?? UPDATE_BRANCH;
++          // First-match-wins in the fake, so these replace the ordinary answers: the pull
++          // request's own SHAs and base branch, and the rules of that base — an update branch
++          // requires no status checks, and the mirror below is what the head carries.
++          rules.unshift({
++            match: ["pr", "view", "7", "headRefOid"],
++            stdout: JSON.stringify({ headRefOid: head, baseRefName, baseRefOid: base }),
++          });
++          rules.unshift({ match: [`repos/o/r/rules/branches/${baseRefName}`], stdout: "[]" });
++          // CI already ran on this head and passed, which is every validation after the
++          // first one: the fixture is a history, not a CI run, and what these cases are
++          // about is what the record does to the verdict in front of it.
++          rules.unshift({
++            match: [`actions/workflows/${CI}/runs`],
++            stdout: runs([{ ...ciActionRun("completed", "success"), head_sha: head, display_title: `Atomaton Check on ${head}` }]),
++          });
++        }
+       }
+       const outputFile = join(dir, "out");
+       writeFileSync(outputFile, "");
+@@ -2093,4 +2156,69 @@ describe("notifyCiWaiting, through the whole script", () => {
+       expect(v.out.verdict_passed).toBe("true");
+     }, WAIT);
+   });
++
++  /**
++   * The definitions pull request the update opened (#1435), through the same script.
++   *
++   * The record is a commit trailer and the branch's history is what the check reads, so the
++   * assertion that matters is that a broken record reaches the verdict — and that a sound
++   * one dispatches CI the way every other pull request does — rather than that a function
++   * returns a list. The fixture is the real pair of commits, and the fake GitHub answers
++   * with their SHAs; only the API is fake.
++   */
++  describe("the definitions pull request the update opened", () => {
++    const record = (conflicts: string) =>
++      `Merge v0.44.0's definitions into this tree\n\nAtomaton-Conflicts: ${conflicts}\nAtomaton-Merge-Base: v0.43.0\n`;
++
++    test("a record the machinery wrote is read as the clean one it is", () => {
++      const v = runValidation({ child: { trailers: CHILD_RECORD } });
++      expect(v.out.verdict_passed).toBe("true");
++      expect(v.out.conclusion).toBe("success");
++      expect(v.comments).toEqual([]);
++    });
++
++    test("a record that is not there turns the check red, and CI is not dispatched", () => {
++      const v = runValidation({ child: { trailers: "Merge the definitions three ways\n\nNo record.\n" } });
++      expect(dispatchedCi(v.ghCalls)).toBe(false);
++      expect(v.out.verdict_passed).toBe("false");
++      expect(v.out.summary).toContain("does not carry what the update's machinery wrote on it");
++      // The comment is the only place the paths are named for whoever fixes it.
++      expect(v.comments.join("\n")).toContain("no readable Atomaton-Merge-Base/Atomaton-Conflicts record");
++    });
++
++    test("a listed path that still carries markers turns the check red", () => {
++      const conflicted = "<<<<<<< ours\nours\n=======\ntheirs\n>>>>>>> theirs\n";
++      const v = runValidation({
++        child: {
++          trailers: record(".github/atomaton/skills/demo/SKILL.md"),
++          files: { ".github/atomaton/skills/demo/SKILL.md": conflicted },
++        },
++      });
++      expect(dispatchedCi(v.ghCalls)).toBe(false);
++      expect(v.out.verdict_passed).toBe("false");
++      // The marker notice is the comment this tree gets, and it names the same path the
++      // record does — the verdict is the child's, the words are the longer-standing one's.
++      expect(v.comments.join("\n")).toContain(".github/atomaton/skills/demo/SKILL.md");
++      expect(v.comments.join("\n")).toContain("conflict markers");
++    });
++
++    test("a child that changes the machinery turns the check red", () => {
++      const v = runValidation({
++        child: {
++          trailers: CHILD_RECORD,
++          files: { ".github/atomaton-runtime/tools/mcp/github.ts": "// rewritten\n" },
++        },
++      });
++      expect(dispatchedCi(v.ghCalls)).toBe(false);
++      expect(v.out.verdict_passed).toBe("false");
++      expect(v.comments.join("\n")).toContain("may not change the code");
++    });
++
++    test("a pull request into anything else is not asked for a record", () => {
++      // Every sub-issue's pull request is based on its parent's issue branch and carries no
++      // such record: reading its first commit as a broken one would turn them all red.
++      const v = runValidation({ child: { trailers: "no record at all\n", baseRefName: "atomaton/issue-1431" } });
++      expect(v.out.verdict_passed).toBe("true");
++    });
++  });
+ });
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index 85b843131..cc1f0493e 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -163,6 +163,8 @@ import { turnHeader } from "../../adapters/github/turn-comment.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+ import { claimAftermath, endingAnchor, type ParkClaim } from "./lib/park-handback.ts";
+ import { findConflictMarkers } from "./lib/conflict-markers.ts";
++import { childPullRequestProblems } from "./lib/child-pull-request.ts";
++import { isUpdateBranch } from "./lib/update-branch.ts";
+ import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
+ import { checksWaitMinutes, getWorkflowName } from "../../adapters/runner/config.ts";
+ import { DEFAULT_CI_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+@@ -1426,19 +1428,39 @@ function main(): void {
+   // branch whose rules say what passing means. A failed read is NOT "no head SHA" —
+   // this script mirrors one check run per required context and decides with `every()`,
+   // so a read treated as empty would report a failing run as passed. It stops instead.
+-  const prRead = readPullRequest<{ headRefOid?: string; baseRefName?: string }>(
++  const prRead = readPullRequest<{ headRefOid?: string; baseRefName?: string; baseRefOid?: string }>(
+     repo,
+     Number(values.number),
+-    ["headRefOid", "baseRefName"],
++    ["headRefOid", "baseRefName", "baseRefOid"],
+   );
+   if (!prRead.known) log(prRead.why);
+   const headSha = prRead.known ? (prRead.value.headRefOid ?? "") : "";
+   const baseRef = prRead.known ? (prRead.value.baseRefName ?? "") : "";
++  const baseSha = prRead.known ? (prRead.value.baseRefOid ?? "") : "";
+   if (!headSha) {
+     log("could not read the pull request's head SHA");
+     process.exit(1);
+   }
+ 
++  // The record the update's machinery wrote on the branch it stacked (#1435), read only
++  // where this IS that pull request — one into an update branch. Every other pull request
++  // reaches this script too, and a sub-issue's has no such record to carry: asking it for
++  // one would turn every ordinary pull request red.
++  //
++  // Measured here rather than in a step of its own for the reason the marker scan is: what
++  // the verdict needs is a list of problems, and a step would hand it over as another file
++  // whose absence has to mean "did not look" — this one needs nothing but the checkout the
++  // workflow already brought in.
++  const childProblems: string[] = isUpdateBranch(baseRef)
++    ? childPullRequestProblems({ root: headTree, base: baseSha, head: headSha, markers: conflictMarkers })
++    : [];
++  if (childProblems.length > 0) {
++    log(
++      `this pull request does not carry what the machinery wrote on it (${childProblems.length} ` +
++        "problem(s)); CI will not be dispatched",
++    );
++  }
++
+   // An unknown answer stops the run rather than standing in for "nothing is
+   // required". This is the caller that cannot treat the two alike: it mirrors one
+   // check run per required context, and `passed` below is `every()` over that
+@@ -1473,7 +1495,7 @@ function main(): void {
+   // verdict is decided either way: `decideValidationOutcome` reads the problems
+   // first and never looks at a conclusion.
+   const ci: CiWait =
+-    machineryProblems.length > 0 || deliverableProblems.length > 0 || cannotCheck !== ""
++    machineryProblems.length > 0 || deliverableProblems.length > 0 || cannotCheck !== "" || childProblems.length > 0
+       ? { conclusion: "", runId: 0, runStatus: "", runUrl: "", refused: "" }
+       : runCiAndWait(
+           repo,
+@@ -1555,6 +1577,7 @@ function main(): void {
+     // verdict is the only place this can be said on the thread, and it is what a person
+     // approving a governed-path merge, or the agent dispatched next, reads.
+     deliverableExempt: updateExempt,
++    childProblems,
+     cannotCheck,
+     dispatchRefused: ci.refused,
+     // Only the no-conclusion verdict reads this, and it reads it for the one thing the
+@@ -1666,7 +1689,15 @@ function main(): void {
+   } else if (outcome.verdict !== "passed") {
+     // Both lists: a verdict carries one of them, and whichever it is, the paths are what
+     // its reader acts on.
+-    reportFailure(repo, values.number ?? "", headSha, runUrl, brief, [...machineryProblems, ...deliverableProblems], runLabel);
++    reportFailure(
++      repo,
++      values.number ?? "",
++      headSha,
++      runUrl,
++      brief,
++      [...machineryProblems, ...deliverableProblems, ...childProblems],
++      runLabel,
++    );
+   }
+ 
+   // The last thing this run does with the ask it was started for (#822).
