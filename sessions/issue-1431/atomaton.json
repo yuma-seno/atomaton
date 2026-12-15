@@ -333,7 +333,7 @@
         }
       ],
       "atoma_metadata": {
-        "github_comment_id": 7724232771,
+        "github_comment_id": 7726115325,
         "agent": "atomaton"
       },
       "finish_reason": "tool_calls"
@@ -357,7 +357,7 @@
     },
     {
       "role": "user",
-      "content": "Atomaton: All sub-tasks completed (last: #1434). Re-invoking the parent's agent for aggregation.",
+      "content": "Atomaton: All sub-tasks completed (last: #1434). Re-invoking the parent's agent for aggregation.\n",
       "atoma_metadata": {
         "source": "github",
         "layer": "github-context",
@@ -389,13 +389,73 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#1435→atomaton\",\"#1436→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_508bb4c6885f4151b9f812e7"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1435**\n\nこの葉の成果物は親ブランチ `atomaton/issue-1431` に入り、issue の受入条件はすべて満たしています。子 PR の CI は4条件すべてで赤くなり、`Atomaton-Conflicts: none` の記録は通り、形の壊れた trailer は落ちます。head の `atomaton-check` は緑で、レビューもマージを妨げる欠陥はないと判断しています。葉5 (#1436) はこの検査の判定をそのまま読めます。\n\n受入条件ごとの判定です。\n\n- 先頭コミットの記録 — `lib/child-pull-request.ts` が `merge-base` を切れ目に `rev-list --reverse` で先頭を選び、git の trailer パーサ（`trailerOf`）で読みます。文字列走査はしていません。記録なし・`Atomaton-Merge-Base` なし・空値・`none` と実パスの併存・merge base が2つ、の七形が null になり、コミットして読み返す実テストで固定しています。\n- 一覧のパスのマーカー — `findConflictMarkers` の結果と突き合わせ、記録に載るパスだけを見ます。載らないパスのマーカーは判定に使わず、既存のマーカー通知がそのまま報告します。\n- 新版の定義検証 — この葉では再実装せず、既存の判定に委ねています。レビューの指摘を3箇所で確認したうえで PR 本文の3番目を `update_pr` で書き直しました。`definitions` ジョブは machinery 段が exempt のときだけ走り（`if: needs.machinery.outputs.exempt != ''`）、子は cutFrom の版と一致するので ordinary です。子で定義を裁くのは deliverable チェック（新しい release の `ConfigDeclaration`）で、release 自身の検証器がマージ後の木を見るのは親の再検証です。どちらも赤は既存の `deliverable-invalid` と `--definitions-report` で、テストもそこにあります。\n- 機械のパスを触る差分 — `isOverwrittenByUpdate` に当たるパスがあれば赤にします。`--no-renames` は測って決めました。rename 検出ありだと移動先だけが並び、ファイルが離れた機械のパスが一覧から消えます。\n\n記録として2点残します。PR 本文は直し済みです。もう1点は私の挿入位置の誤りで、`src/domain/work/pr-validation.test.ts:288` の #1373 の doc コメントが隣の `#1435` のブロックの上に残り、`machinery-mismatch` の describe が説明を失っています。2行の移動で直りますが、この葉の PR はマージ済みなので、直すには別 PR とレビュー1回が要ります。レビューは差し戻し対象ではないと判断しているため、場所を残して閉じます。\n\nこの run で測ったのは、マージ済み PR の状態と、レビューが挙げた上記3箇所のコードだけです。テストは実行していません（push 前の測定は 4530 pass / 0 fail）。実 GitHub 経由の dispatch は harness が fake `gh` のため、この葉でも測っていません。PR 本文の「確かめていないこと」に残しています。\n\nLinked pull requests:\n- #1445 葉4: read the update's conflict record on the definitions pull request, and check it (done)\n\n</details>",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7725760058,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T06:20:42Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1436**\n\nPR #1447 が `atomaton/issue-1431` にマージされ、受け入れ基準は4つとも head のテストで緑です。head（`6b2592e`）の `atomaton-check` は success で、完了条件の「head 上のテストで緑」を満たしています。\n\n**受け入れ基準**\n\n1. **base が既定ブランチでない PR の判定** — `decideMergeReadiness` に機構（`actor: \"machinery\"`）向けのブロックを足し、`requiredChecks` が `atomaton-check` を含まないとき、head のその check を見て判定します。`merge-readiness.test.ts` の「a pull request into a branch that is not the default one」が、成功→ready、run 無し→`checks-missing`、実行中→`checks-pending`（CI を二重 dispatch しない）、失敗→`checks-failing`、stale な mirror→`checks-stale`、既定ブランチ宛では同じ拒否を二度言わないこと、agent の判定には掛からないことを測っています。\n2. **head SHA の `atomaton-check` 成功が無ければマージしない** — 未実行・実行中・失敗・stale のいずれも拒否で、`merge-execution.test.ts` の「the machinery refuses a head no check has passed」が `stage: \"not-ready\"` と `gh pr merge` が呼ばれないことを測っています。既定ブランチ宛では ruleset が同じことを要求するので、ブロックは `requiredChecks` に含まれる場合スキップします。\n3. **競合なし→子→親→main** — `update-atomaton.ts` の `landDefinitions` が子 PR を `executeMerge(actor: \"machinery\")` で親ブランチへマージし、子の head に check が現れるのを待ち、親ブランチの head が動いた後は検証を（`atomaton-pr-entry.yml` が無い窓だけ明示 dispatch で）始めさせ、従来どおり required check を待って本体をマージします。`update-atomaton.test.ts` が子 #10 → 親 #9 の順を呼び出しから測っています。\n4. **競合あり→解決コミット後の再検査** — 競合は特別扱いせず、マーカーの入った head の check が赤いのでマージされず、解決コミットで head が動いて緑になれば同じ経路でマージされます。`merge-execution.test.ts` の2回目の run がそれを測り、フロー側でも競合した子がマージされないことを測っています。\n\n**制約** — 定義ファイル自体と設定スキーマには触れていません。`governed_paths` は機構のマージに掛からないまま（新しい権限は作っていません）。`Atomaton-Conflicts` / `Atomaton-Merge-Base` の trailer は読んでいません（#1435 の担当）。\n\n<details><summary>実環境で確かめることが残っている点</summary>\n\n- 子 PR（既定ブランチでない base）の head に `atomaton-check` が実際に書かれることは stub の check run でしか測っていません。CI は枝の base で絞っていないので矛盾はしませんが、実環境で一度の確認が要ります（#1435 と併せて）。\n- `landDefinitions` の `current` 経路（前回の run が建てた子 PR を拾ってマージする側）は、マージまで到達するテストがありません。測っているのは `built` の経路と、head が動いた後の `executeMerge` の再判定です。\n- 子をマージした run が親のマージまで行けずに終わった場合（check 待ちのタイムアウト等）、次の dispatch は update ブランチの tree を「この run が作ったものと違う」として stand-down します。子がマージ済みであることを再開の合図にする配線は入れていません（#1437 の patrol と併せて決める論点）。\n\n</details>\n\nLinked pull requests:\n- #1447 Merge the definitions' pull request into the update branch, then the update into main (done)\n\n</details>",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7726064636,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T06:34:41Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1436). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7726065975,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T06:34:45Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_662d93ddfe9b47c8b060c7b0",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\": \"atomaton\", \"issue\": 1437}]}"
+          }
+        }
+      ],
+      "reasoning_content": "Launch leaf 7 (#1437? no — #1437 is leaf 6? Wait: numbers: #1432 leaf1, #1433 leaf2, #1434 leaf3, #1435 leaf4, #1436 leaf5, #1437 leaf6, #1438 leaf7. Leaves 4 and 5 done (#1435, #1436 reports). Leaf 6 is #1437, leaf 7 is #1438. Leaf 7 depends on all leaves 1–6, so launch leaf 6 (#1437) now; leaf 7 after.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1437→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_662d93ddfe9b47c8b060c7b0"
     }
   ],
   "metadata": {
     "github_context": {
       "version": 1,
-      "snapshot_hash": "8b951daa44aaec0a8135e421a3be53b80422fceda7d3ef0fc258f56bcce9748f",
-      "event_count": 8,
+      "snapshot_hash": "12e42b68a0c85f09e9d826aa7f896d57a9cc68b7c5fa8595bec74e0ed5c7837f",
+      "event_count": 11,
       "agent": "atomaton",
       "type": "issue",
       "session_number": "1431"
@@ -456,6 +516,21 @@
       "seconds": 18,
       "ended_because": "completed",
       "messages": 40,
+      "compactions": 0,
+      "iterations": 1,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        }
+      },
+      "loop_recoveries": 0
+    },
+    {
+      "started": "2026-12-15T06:36:56Z",
+      "ended": "2026-12-15T06:37:09Z",
+      "seconds": 13,
+      "ended_because": "completed",
+      "messages": 46,
       "compactions": 0,
       "iterations": 1,
       "server_calls": {
