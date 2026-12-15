@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <!-- atomaton: the initial, drawn as one stroke weight. The ink flips with the
+       browser's theme, so the mark reads on a light tab and on a dark one. -->
+  <style>
+    .ink { stroke: #15191F }
+    @media (prefers-color-scheme: dark) { .ink { stroke: #F7F7F5 } }
+  </style>
+  <g class="ink" fill="none" stroke-width="12" stroke-linecap="round">
+    <circle cx="48" cy="49" r="19"/>
+    <path d="M67 24 V74" stroke-linecap="butt"/>
+  </g>
+</svg>
