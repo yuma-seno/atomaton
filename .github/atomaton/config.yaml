@@ -19,6 +19,10 @@ base_branch: ""
 environment:
   setup_commands:
     - "bun install --frozen-lockfile"
+    # CJK fonts are absent from the runner image and cannot be fetched at run
+    # time by an agent (no sudo). Japanese text in customer docs and rendered
+    # MP4s silently draws empty boxes without this. See issue #1425.
+    - "sudo apt-get install -y fonts-noto-cjk"
   # Rebuilds of the environment one piece of work may ask for. The refusal goes
   # to the agent, which carries on -- unlike the counters under `chain`.
   max_reloads: 3
