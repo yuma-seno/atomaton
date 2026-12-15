@@ -66,12 +66,10 @@ export const atomatonUpdate = new Workflow("atomaton-update", {
   // nor limits. That is the point: the checks the merge is gated on are started by
   // the token's identity, so this workflow's own permissions cannot widen the gate.
   //
-  // `actions` is here for the one dispatch this run makes: with
-  // `update.on_new_release: pr-agent` it starts `agents.on_update_conflict` on the
-  // update pull request, to write back the paths the overwrite replaced. That is not
-  // a way around the paragraph above: `checks: write` stays absent, so this token
-  // cannot make a check result, while the checks the merge waits on are started by
-  // the update token's push.
+  // `actions` is here for the one dispatch this run makes: the validation it starts for
+  // a release whose pull request nothing else hands over. That is not a way around the
+  // paragraph above: `checks: write` stays absent, so this token cannot make a check
+  // result, while the checks the merge waits on are started by the update token's push.
   permissions: { contents: "read", issues: "write", "pull-requests": "write", checks: "read", actions: "write" },
   concurrency: { group: "atomaton-update", "cancel-in-progress": false },
 }).addJobs(

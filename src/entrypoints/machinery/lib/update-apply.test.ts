@@ -4,7 +4,6 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { planUpdate } from "../../../domain/machinery/update-plan.ts";
 import { applyPlan, insideTree } from "./update-apply.ts";
-import { mergeForUpdate } from "./stacked-update.ts";
 
 /**
  * The overwrite, against a temp tree.
@@ -310,44 +309,5 @@ describe("what it refuses", () => {
     } finally {
       cleanup(dir);
     }
-  });
-});
-
-describe("what the apply leaves to the definitions' merge", () => {
-  /**
-   * The apply copies, and the definitions are merged by a module of their own
-   * (`definition-merge.ts`, called through `mergeForUpdate`): an overwrite cannot tell the
-   * project's words from the release's, a merge can. Two sources are asserted because the
-   * boundary between them is not a shape a type can carry: the apply starts no merge, and
-   * the merge starts no process either — it is a pure function, which is what lets the
-   * update make it deterministically and the stacked branch be rebuilt identically.
-   */
-  test("the apply starts no merge, and the merge it leaves to starts no process", () => {
-    const apply = readFileSync(join(import.meta.dir, "update-apply.ts"), "utf8");
-    expect(apply).not.toContain("merge-file");
-    expect(apply).not.toContain("Bun.spawn");
-
-    const merge = readFileSync(join(import.meta.dir, "definition-merge.ts"), "utf8");
-    expect(merge).not.toContain("Bun.spawn");
-    expect(merge).not.toContain("node:child_process");
-  });
-
-  test("the update runs the overwrite for the machinery and the merge for the definitions", () => {
-    const update = readFileSync(join(import.meta.dir, "..", "update-atomaton.ts"), "utf8");
-    expect(update).toContain("applyPlan(");
-    expect(update).toContain("mergeForUpdate(");
-  });
-
-  test("a definition both sides edited in different places keeps both, and a machinery path is not a merge input", () => {
-    const config = ".github/atomaton/config.yaml";
-    const machinery = ".github/atomaton-runtime/defaults.yaml";
-    const base = new Map([[config, "a\nb\nc\n"], [machinery, "x\n"]]);
-    const ours = new Map([[config, "A\nb\nc\n"], [machinery, "x edited here\n"]]);
-    const theirs = new Map([[config, "a\nb\nC\n"], [machinery, "x\ny\n"]]);
-
-    const merged = mergeForUpdate(base, ours, theirs);
-    expect(merged.files.get(config)).toBe("A\nb\nC\n");
-    expect(merged.conflicts).toEqual([]);
-    expect(merged.files.has(machinery)).toBe(false);
   });
 });

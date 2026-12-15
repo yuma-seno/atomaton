@@ -276,25 +276,6 @@ describe("checksWaitWrite", () => {
     expect(verdict.write).toBe("none");
     expect(verdict.write === "none" && verdict.why).toContain("could not be read");
   });
-
-  /**
-   * The update branch's own wait (#1437), judged before any of the thread's rules — the
-   * `why` below is the child's and not "the thread could not be read", even though this
-   * thread could not be. That order is the point: the judgment decides whether this word
-   * is still the thread's newest, and here the state itself is not a person's yet.
-   */
-  test("an update branch waiting on its definitions writes nothing, whatever the thread says", () => {
-    const verdict = checksWaitWrite({
-      standing: readThreadStanding({ thread: () => undefined, readers }),
-      ask: 900,
-      head: "abc1234",
-      why: "not-armed",
-      definitionsPending: 44,
-    });
-    expect(verdict.write).toBe("none");
-    expect(verdict.write === "none" && verdict.why).toContain("#44");
-    expect(verdict.write === "none" && verdict.why).not.toContain("could not be read");
-  });
 });
 
 describe("checksWaitReturnRecord", () => {

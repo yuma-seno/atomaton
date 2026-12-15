@@ -250,47 +250,6 @@ console.log(JSON.stringify({ first, second, problems: problems ?? null }));
   });
 
   /**
-   * `pr-agent` asking for a run while naming no agent.
-   *
-   * This is the validation-bypass state: `configProblems` refuses the pair, so a tree
-   * that reaches a run with it was changed outside a pull request. The update reads the
-   * policy AFTER it has applied, committed and pushed the plan, so the thing that must
-   * hold is that the read answers rather than throws -- `readable: true` with no agent
-   * -- and the caller's empty-agent arm then leaves the pull request for a person.
-   * Treating it as unreadable would stop the same way but lose the distinction; a throw
-   * would end the run between the push and the pull request (#638).
-   */
-  test("`pr-agent` with no agent named is readable, and names nobody", () => {
-    const root = tree("update:\n  on_new_release: pr-agent\n");
-    try {
-      const r = inChild(root, "console.log(JSON.stringify(config.tryGetUpdateConflictPolicy()));");
-      expect(r.status, r.stderr).toBe(0);
-      expect(JSON.parse(r.stdout)).toEqual({ agent: "", readable: true });
-    } finally {
-      removeTemp(root);
-    }
-  });
-
-  /**
-   * The gate that makes the pair a pair: the name is read only when the mode asks for an
-   * agent. `pr` and `issue` take the release and open their pull request on their own, and
-   * the follow-up issue they file is a person's — a name sitting in `agents` must not
-   * start a run the mode never asked for.
-   */
-  for (const mode of ["pr", "issue"]) {
-    test(`\`${mode}\` with an agent named starts nobody`, () => {
-      const root = tree(`update:\n  on_new_release: ${mode}\nagents:\n  on_update_conflict: engineer\n`);
-      try {
-        const r = inChild(root, "console.log(JSON.stringify(config.tryGetUpdateConflictPolicy()));");
-        expect(r.status, r.stderr).toBe(0);
-        expect(JSON.parse(r.stdout)).toEqual({ agent: "", readable: true });
-      } finally {
-        removeTemp(root);
-      }
-    });
-  }
-
-  /**
    * The third state: a file that is there, parses, and declares nothing.
    *
    * Both halves are one case because they hold each other up. The readers reach their

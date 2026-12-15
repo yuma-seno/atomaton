@@ -17,7 +17,7 @@
  *
  * The third is the closed pull request itself, and it is not a curiosity: a notice is
  * written only where the update was NOT taken automatically, so the modes that open an
- * update pull request at all (`pr`, `pr-agent`) normally have none — the pull request is
+ * update pull request at all (`pr`) normally have none — the pull request is
  * what those modes have instead of a notice. With only the first two, the ordinary
  * declined version would leave its reason in an Actions log, which is exactly the place
  * a person does not read. So the pull request that was closed is the fallback, and it is
