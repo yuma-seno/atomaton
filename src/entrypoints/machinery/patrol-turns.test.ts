@@ -834,6 +834,77 @@ describe("patrol-turns.ts", () => {
   });
 
   /**
+   * The update pull request while its definitions are still on a stacked branch (#1437).
+   *
+   * Its head is the release's machinery over this tree's old definitions, so a request
+   * standing on it — usually the red that verdict left — is one whose fix is the child's
+   * merge, not a run. Restarting it spends a run on a branch that is on its way to green
+   * already, and the run's own report lands on a pull request nobody asked it to touch.
+   */
+  describe("an update pull request still waiting on its definitions", () => {
+    const UPDATE = "atomaton/update-v0.45.0";
+
+    /** The node's head branch, which is what makes it the update's own pull request. */
+    const UPDATE_VIEW: FakeGhRule = {
+      match: ["pr", "view", "9"],
+      stdout: JSON.stringify({ headRefName: UPDATE }),
+    };
+
+    /** The pull requests into the update branch: the stacked definitions child, or none. */
+    const childrenInto = (rows: unknown[]): FakeGhRule => ({
+      match: ["pr", "list", "--base", UPDATE],
+      stdout: JSON.stringify(rows),
+    });
+
+    const OPEN_CHILD = childrenInto([
+      { number: 44, headRefName: `${UPDATE}-definitions`, isCrossRepository: false },
+    ]);
+
+    /** One stranded ask on the update pull request, and nothing else on the thread. */
+    const onePass = (extra: FakeGhRule[]) =>
+      run(
+        PASS,
+        [...extra, ...rulesForNodes([{ number: 9, pullRequest: true, comments: [marker(901, "engineer", 5)] }])],
+      );
+
+    test("the request is not restarted, and nothing is written on the node", () => {
+      const r = onePass([UPDATE_VIEW, OPEN_CHILD]);
+      expect(r.status, r.stderr).toBe(0);
+      expect(dispatches(r.ghCalls)).toEqual([]);
+      expect(markersPosted(r.ghCalls)).toEqual([]);
+      expect(r.stdout).toContain("#9: #44 carries this update's definitions");
+    });
+
+    test("the child merged, so the same request is started as it always was", () => {
+      const r = onePass([UPDATE_VIEW, childrenInto([])]);
+      expect(r.status, r.stderr).toBe(0);
+      const started = dispatches(r.ghCalls);
+      expect(started.length).toBe(1);
+      expect(started[0]).toContain("agent=engineer");
+      expect(started[0]).toContain("number=9");
+      expect(started[0]).toContain("type=pr");
+    });
+
+    test("a child listing that could not be read suppresses nothing", () => {
+      const r = onePass([
+        UPDATE_VIEW,
+        { match: ["pr", "list", "--base", UPDATE], stderr: "gh: Not Found (HTTP 404)", code: 1 },
+      ]);
+      expect(r.status, r.stderr).toBe(0);
+      expect(dispatches(r.ghCalls).length, "the dispatch a failed read must not delete").toBe(1);
+    });
+
+    test("an ordinary pull request is untouched by the check", () => {
+      // Every sub-issue's pull request is a node here too, and its base is its parent's
+      // issue branch: reading that as an update under repair would stop the patrol on
+      // ordinary work.
+      const r = onePass([OPEN_CHILD, { match: ["pr", "view", "9"], stdout: JSON.stringify({ headRefName: "atomaton/issue-1437" }) }]);
+      expect(r.status, r.stderr).toBe(0);
+      expect(dispatches(r.ghCalls).length).toBe(1);
+    });
+  });
+
+  /**
    * The switch a project turns the pass off with. Not by deleting the workflow — that
    * file belongs to the release — so the run has to read it and stop before it lists
    * anything.

@@ -689,3 +689,62 @@ describe("a verdict that hands the pull request to a person", () => {
     expect(handsToPerson(outcome, free)).toBe(false);
   });
 });
+
+/**
+ * An update pull request's red while its definitions are still on a stacked pull request
+ * (#1437).
+ *
+ * The update branch carries the release's machinery against the definitions this tree has
+ * not merged yet — a combination nothing was meant to run — so its checks can fail for a
+ * reason the update's own flow is already correcting. What must not happen is the verdict
+ * reading that as a defect: an engineer started here works on a branch whose fix is the
+ * child's merge, and its own report lands on a pull request that was on its way to green.
+ * What must still happen is the comment, because a person reading "CI concluded failure"
+ * with nobody started would ask for the same fix by hand.
+ */
+describe("a red verdict on an update branch whose definitions are still stacked", () => {
+  const pending = (conclusion: string, definitionsPending?: number, hold: ThreadHold = free) =>
+    decideValidationOutcome({ conclusion, ...agents, hold, definitionsPending });
+
+  test("starts nobody, and stays red so the merge is still blocked", () => {
+    const outcome = pending("failure", 44);
+    expect(outcome.verdict).toBe("failed");
+    expect(contextsPassed(outcome.verdict)).toBe(false);
+    expect(outcome.next).toBeUndefined();
+  });
+
+  test("the failure comment says it is not the final verdict, and names the child", () => {
+    const outcome = pending("failure", 44);
+    expect(outcome.summary).toContain("not the final verdict");
+    expect(outcome.summary).toContain("#44");
+    // The sentence a person needs is what the verdict hands over, so it survives the
+    // brief's re-judgment on the thread rather than living in the summary alone.
+    expect(outcome.handOver?.clause).toContain("not the final verdict");
+    expect(outcome.handOver?.clause).toContain("#44");
+  });
+
+  test("it is not the hand-back-to-a-person state, which would move the turn labels", () => {
+    // `handsToPerson` is the one place a red could still start something: the label write
+    // runs `ensureMergeableAtHandoff`, which dispatches a validation on a failing head.
+    expect(handsToPerson(pending("failure", 44), free)).toBe(false);
+  });
+
+  test("once the definitions have merged the fix is dispatched as before", () => {
+    const outcome = pending("failure", undefined);
+    expect(outcome.verdict).toBe("failed");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+  });
+
+  test("a child whose number the read could not give is not suppression", () => {
+    // The rule for an unreadable listing is the caller's — it hands no number — and the
+    // verdict it gets is the ordinary red. Asserted here because the alternative reading
+    // (suppress whenever an update branch is red) is what would delete a real dispatch.
+    expect(pending("failure", undefined).summary).not.toContain("not the final verdict");
+  });
+
+  test("green on the same branch is unchanged", () => {
+    const outcome = pending("success", 44);
+    expect(outcome.verdict).toBe("passed");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+  });
+});
