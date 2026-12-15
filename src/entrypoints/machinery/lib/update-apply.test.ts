@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { planUpdate } from "../../../domain/machinery/update-plan.ts";
-import { applyPlan } from "./update-apply.ts";
+import { applyPlan, insideTree } from "./update-apply.ts";
 
 /**
  * The overwrite, against a temp tree.
@@ -188,6 +188,28 @@ describe("what the overwrite replaces, and names", () => {
     } finally {
       cleanup(dir);
     }
+  });
+});
+
+describe("where a path lands", () => {
+  /**
+   * One check, two writers: this module writes the release's machinery whole, and
+   * `update-atomaton.ts` writes the merged definitions. Both take paths out of a
+   * release's manifest, and a prefix test over the path itself answers "which side of
+   * the update" rather than "where does this land" — `isDefinitionPath` accepts
+   * `.github/atomaton/skills/../../..` by prefix. So the check is on the destination,
+   * here, and a caller that skipped it would be the one place a manifest wrote outside
+   * the checkout.
+   */
+  test("a path inside the tree answers where, and one that climbs out answers null", () => {
+    const root = "/work/tree";
+    expect(insideTree(root, ".github/atomaton/config.yaml")).toBe("/work/tree/.github/atomaton/config.yaml");
+    // Inside, after climbing: the destination is what decides, not the spelling.
+    expect(insideTree(root, ".github/atomaton/skills/../../../notes.md")).toBe("/work/tree/notes.md");
+    expect(insideTree(root, ".github/atomaton/skills/../../../../outside.md")).toBeNull();
+    expect(insideTree(root, "../sibling/file.md")).toBeNull();
+    // A directory whose name extends the root's is not inside it.
+    expect(insideTree(root, "../tree-elsewhere/file.md")).toBeNull();
   });
 });
 

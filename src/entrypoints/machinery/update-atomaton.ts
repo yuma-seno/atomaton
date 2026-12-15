@@ -149,7 +149,7 @@ import {
   type StackedMerge,
 } from "./lib/stacked-update.ts";
 import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
-import { applyPlan } from "./lib/update-apply.ts";
+import { applyPlan, insideTree } from "./lib/update-apply.ts";
 import { waitForRequiredCheck } from "./lib/wait-for-required-check.ts";
 import {
   UPSTREAM_REPOSITORY,
@@ -241,8 +241,25 @@ export type StackedOutcome =
       readonly written: number;
       readonly removed: number;
     }
-  /** The merge could not be made: the body says why, and nothing merged itself. */
-  | { readonly kind: "failed"; readonly why: string };
+  /** The merge could not be made: the body says why and how far it got. */
+  | { readonly kind: "failed"; readonly why: string; readonly left: StackedFailure };
+
+/**
+ * How far a definitions merge got before it stopped.
+ *
+ * The body's one sentence has to be true for a reader who is about to act: "nothing was
+ * pushed" and "the branch is on the origin with no pull request" are different next
+ * steps, and the second is reachable after a merge that wrote and pushed fine and then
+ * failed at the pull request — the state a person resumes by opening one rather than by
+ * running the update again.
+ */
+export type StackedFailure =
+  /** Nothing reached the tree, the branch or the origin. */
+  | { readonly kind: "nothing" }
+  /** The branch holds the merge here — written, and possibly not yet committed — and was not pushed. */
+  | { readonly kind: "local"; readonly branch: string }
+  /** The branch is on the origin, with no pull request opened on it. */
+  | { readonly kind: "pushed"; readonly branch: string };
 
 /** How many of a list a report renders before it counts the rest. */
 const MAX_LISTED = 15;
@@ -421,9 +438,36 @@ function definitionsSection(target: string, outcome: StackedOutcome): string[] {
         "",
         `The definitions could not be merged here: ${outcome.why}`,
         "",
+        ...failedLeft(outcome.left),
+      ];
+  }
+}
+
+/**
+ * What the definitions half left behind, in the words a person acts on.
+ *
+ * One sentence per state, because the next step differs: nothing to undo, a local
+ * branch to push, or a pushed branch a pull request can be opened on without running
+ * the update again. The one thing none of them may say is "nothing happened".
+ */
+function failedLeft(left: StackedFailure): string[] {
+  switch (left.kind) {
+    case "nothing":
+      return [
         "Nothing was written, pushed or opened for them, so this branch carries the release's machinery and " +
           "this tree's definitions — a state for a person to finish, not one to merge.",
-        "",
+      ];
+    case "local":
+      return [
+        `The merge is in this checkout on \`${left.branch}\` and was not pushed: nothing upstream changed, and ` +
+          "running the update again rebuilds the branch. This branch carries the release's machinery and this " +
+          "tree's definitions until it is.",
+      ];
+    case "pushed":
+      return [
+        `The merge is pushed to \`${left.branch}\`, and no pull request was opened on it. Opening one against ` +
+          "this branch is what finishes the definitions — there is nothing to redo. Until it merges, this " +
+          "branch carries the release's machinery and this tree's definitions.",
       ];
   }
 }
@@ -461,8 +505,11 @@ export function doneComment(
             `follow-up issue names each of them with where its old content still is, the commits that restore ` +
             `them go on #${prNumber}, and the merge follows those commits.`
           : definitions.kind === "failed"
-            ? "The definitions this release brings could not be merged here, so it does not merge itself: " +
-              "merging would put the new machinery on the base branch and drop them."
+            ? definitions.left.kind === "pushed"
+              ? `The definitions are already merged on \`${definitions.left.branch}\`, which has no pull ` +
+                "request on it yet: this one does not merge itself until that one exists and has landed."
+              : "The definitions this release brings could not be merged here, so it does not merge itself: " +
+                "merging would put the new machinery on the base branch and drop them."
             : stackedStanding(definitions)
               ? `Its definitions are on the pull request stacked above it, so this one merges once that one has — ` +
                 `#${prNumber} carries the release's machinery and this tree's definitions until then.`
@@ -992,7 +1039,7 @@ function main(): void {
   // origin — a stacked branch is cut from it — and nothing else this run has not done.
   const stacked =
     updateHead === ""
-      ? ({ kind: "failed", why: `could not say which commit \`${branch}\` holds` } as const)
+      ? ({ kind: "failed", why: `could not say which commit \`${branch}\` holds`, left: { kind: "nothing" } } as const)
       : stackDefinitions({
           repo,
           token,
@@ -1241,8 +1288,22 @@ function stackDefinitions(request: {
     return { kind: "none" };
   }
 
+  // Every path this merge would write or remove, checked BEFORE the branch is cut: the
+  // release's manifest is where they come from, and a path that resolves outside the
+  // checkout is a refusal that costs nothing rather than a write nobody meant. The same
+  // check `applyPlan` makes — `isDefinitionPath` says which side of the update a path
+  // belongs to, not where it lands (`insideTree`).
+  const landing = new Map<string, string>();
+  for (const path of [...merged.files.keys(), ...merged.removed]) {
+    const destination = insideTree(machineryPath("."), path);
+    if (destination === null) {
+      return { kind: "failed", why: `\`${path}\` resolves outside the tree`, left: { kind: "nothing" } };
+    }
+    landing.set(path, destination);
+  }
+
   const existing = existingChildren(request, parentHead);
-  if ("fail" in existing) return { kind: "failed", why: existing.fail };
+  if ("fail" in existing) return { kind: "failed", why: existing.fail, left: { kind: "nothing" } };
   const plan = planStackedBranch(existing.children, parentHead);
   const branch = definitionsBranchFor(tag, plan.ordinal);
   if (plan.kind === "current") {
@@ -1258,12 +1319,16 @@ function stackDefinitions(request: {
   }
 
   const switched = gitOrFail(["switch", "-C", branch, parentHead], `create the branch ${branch}`);
-  if ("fail" in switched) return { kind: "failed", why: switched.fail };
-  const written = writeDefinitions(merged);
-  if ("fail" in written) return { kind: "failed", why: written.fail };
+  if ("fail" in switched) return { kind: "failed", why: switched.fail, left: { kind: "nothing" } };
+  // Past this point the working tree is the branch, so a stop leaves something behind and
+  // the body says which: a partially written tree is not "nothing happened" either.
+  const written = writeDefinitions(merged, landing);
+  if ("fail" in written) {
+    return { kind: "failed", why: written.fail, left: { kind: "local", branch } };
+  }
 
   const staged = gitOrFail(["add", "-A"], "stage the merged definitions");
-  if ("fail" in staged) return { kind: "failed", why: staged.fail };
+  if ("fail" in staged) return { kind: "failed", why: staged.fail, left: { kind: "local", branch } };
   // A merge that decided the tree already holds the answer leaves nothing staged. The
   // commit is made anyway, and it has to be: GitHub refuses a pull request whose base and
   // head are the same commit, and the head has to be a commit that carries the trailers
@@ -1277,13 +1342,16 @@ function stackDefinitions(request: {
     ],
     "commit the merged definitions",
   );
-  if ("fail" in committed) return { kind: "failed", why: committed.fail };
+  if ("fail" in committed) return { kind: "failed", why: committed.fail, left: { kind: "local", branch } };
 
+  // Not forced: what is on this branch may be a resolver's work, and a forced push would
+  // take a commit out from under the check that read it. Pinned by the "the push argv"
+  // cases in `update-atomaton.test.ts`, which assert both answers.
   const pushed = pushBranch(branch, request.token, false);
-  if ("fail" in pushed) return { kind: "failed", why: pushed.fail };
+  if ("fail" in pushed) return { kind: "failed", why: pushed.fail, left: { kind: "local", branch } };
 
   const opened = openStackedPullRequest(request, branch);
-  if ("fail" in opened) return { kind: "failed", why: opened.fail };
+  if ("fail" in opened) return { kind: "failed", why: opened.fail, left: { kind: "pushed", branch } };
   const resolver =
     merged.conflicts.length > 0 ? startResolver(request, opened.pr, merged.conflicts) : "";
 
@@ -1298,16 +1366,30 @@ function stackDefinitions(request: {
   };
 }
 
-/** Write the merged definitions into this checkout, which is the stacked branch. */
-function writeDefinitions(merged: StackedMerge): { ok: true } | { fail: string } {
-  const root = machineryPath(".");
+/**
+ * Write the merged definitions into this checkout, which is the stacked branch.
+ *
+ * `landing` is every path this merge touches, resolved and checked against the tree
+ * before the branch was cut (`insideTree`). Nothing is resolved again here: a write that
+ * re-derives its destination is the second place the answer can differ from the one that
+ * was checked.
+ */
+function writeDefinitions(
+  merged: StackedMerge,
+  landing: ReadonlyMap<string, string>,
+): { ok: true } | { fail: string } {
+  const at = (path: string): string => {
+    const destination = landing.get(path);
+    if (destination === undefined) throw new Error(`\`${path}\` was not among the paths checked before writing`);
+    return destination;
+  };
   try {
     for (const path of [...merged.files.keys()].sort()) {
-      const destination = join(root, path);
+      const destination = at(path);
       mkdirSync(dirname(destination), { recursive: true });
       writeFileSync(destination, merged.files.get(path) ?? "");
     }
-    for (const path of merged.removed) rmSync(join(root, path), { force: true });
+    for (const path of merged.removed) rmSync(at(path), { force: true });
   } catch (error) {
     return { fail: `could not write the merged definitions: ${(error as Error).message}` };
   }

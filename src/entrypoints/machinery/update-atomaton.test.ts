@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { NOTICE_MARKER } from "./notify-new-release.ts";
 import { updateBranchFor, updateTitle, pushArgs, branchDisagreementComment } from "./update-atomaton.ts";
 import { definitionsBranchFor } from "./lib/update-branch.ts";
+import { stackedTitle } from "./lib/stacked-update.ts";
 import { updateTokenFromEnv } from "../../adapters/github/update-token.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
@@ -1161,12 +1162,29 @@ describe("the push argv", () => {
     // A test's file remote, and an SSH remote the checkout already carries: the
     // update token is not this run's to add there, and no header is reset.
     for (const url of ["/tmp/atomaton-fixture/remote.git", "git@github.com:owner/repo.git"]) {
-      expect(pushArgs(url, TOKEN, BRANCH)).toEqual([
+      expect(pushArgs(url, TOKEN, BRANCH, false)).toEqual([
         "push",
-        "--force",
         url,
         `HEAD:refs/heads/${BRANCH}`,
       ]);
+    }
+  });
+
+  /**
+   * The premise the whole stacked branch rests on, as argv (#1434): the machinery
+   * never force-pushes it. What is on that branch may be a resolver's commit, and a
+   * forced push would take it out from under the check that just read it — a loss no
+   * test of the merge itself could see, because the merge would still be correct.
+   *
+   * The update branch keeps its `--force` (a branch nobody has filled, from a plan two
+   * runs compute the same), so both answers are pinned here. This is the shape the
+   * stacked push is made with: `pushBranch(branch, token, false)`, which is
+   * `update-atomaton.ts`'s only call with a third argument.
+   */
+  test("the stacked branch is pushed without `--force`, and the update branch with it", () => {
+    for (const url of ["https://github.com/owner/repo", "https://github.com/owner/repo.git", "/tmp/remote.git"]) {
+      expect(pushArgs(url, TOKEN, BRANCH, false), "the stacked branch is never forced").not.toContain("--force");
+      expect(pushArgs(url, TOKEN, BRANCH), "the update branch is").toContain("--force");
     }
   });
 });
@@ -1185,7 +1203,11 @@ const DEFINITION_TARGET: Tree = { [CHECK]: "check: two\n", [SKILL]: "two\n" };
 
 /** The `pr create` whose `--head` is `head`, or [] when none was made. */
 function createFor(calls: string[][], head: string): string[] {
-  return calls.find((call) => call[call.indexOf("--head") + 1] === head) ?? [];
+  return (
+    calls.find(
+      (call) => call[0] === "pr" && call[1] === "create" && call[call.indexOf("--head") + 1] === head,
+    ) ?? []
+  );
 }
 
 /**
@@ -1267,6 +1289,62 @@ describe("the definitions a release brings", () => {
       "the update is idempotent: a re-run does not rebuild what already sits on this head",
     ).toBeNull();
     expect(createFor(again.ghCalls, definitionsBranchFor("v0.2.0"))).toEqual([]);
+  });
+
+  test("a merge path that resolves outside the tree is refused before anything is written", () => {
+    // `isDefinitionPath` answers which side of the update a path belongs to, and it
+    // answers by prefix — so this path is a definition path and lands outside the
+    // checkout. The release's manifest is the only place it can come from, which is why
+    // the check is on the resolved destination and is made before the branch is cut.
+    const escape = ".github/atomaton/skills/../../../../atomaton-escape.md";
+    const { dir, bare } = fixtureRepo(DEFINITION_BASE, "v0.1.0");
+    const r = run(
+      dir,
+      [],
+      { ATOMATON_UPDATE_TOKEN: "tok" },
+      { base: DEFINITION_BASE, target: { ...DEFINITION_TARGET, [escape]: "written somewhere else\n" } },
+    );
+    expect(r.status, r.stderr).toBe(0);
+
+    // Nothing happened anywhere: no branch here, no branch on the origin, no file
+    // outside the tree, and the tree exactly as the run's own commit left it.
+    expect(pushedTip(bare, definitionsBranchFor("v0.2.0"))).toBeNull();
+    expect(gitIn(dir, ["status", "--porcelain"]).trim(), "the tree holds nothing uncommitted").toBe("");
+    expect(existsSync(join(dir, "..", "atomaton-escape.md")), "nothing escaped the checkout").toBe(false);
+
+    // And the body says which path, and that this is a "nothing was written" stop.
+    const body = createFor(r.ghCalls, updateBranchFor("v0.2.0"));
+    const text = body[body.indexOf("--body") + 1] ?? "";
+    expect(text).toContain("resolves outside the tree");
+    expect(text).toContain("Nothing was written, pushed or opened");
+    expect(r.stderr).toContain("resolves outside the tree");
+  });
+
+  test("a branch pushed without its pull request says so, rather than saying nothing happened", () => {
+    const { dir, bare } = fixtureRepo(DEFINITION_BASE, "v0.1.0");
+    const r = run(
+      dir,
+      [],
+      { ATOMATON_UPDATE_TOKEN: "tok" },
+      { base: DEFINITION_BASE, target: DEFINITION_TARGET },
+      [
+        // Only the stacked pull request fails to open, and it is named by its title: the
+        // update branch's own `pr create` carries this branch's name in its body, so a
+        // rule matching the branch would answer both.
+        { match: ["pr", "create", stackedTitle("v0.2.0")], code: 1, stderr: "boom" },
+      ],
+    );
+    expect(r.status, r.stderr).toBe(0);
+
+    // The state a person resumes from: the branch is on the origin, and there is no
+    // pull request on it. Saying "nothing was written" here would send them to re-run
+    // the whole update for a branch that is already there.
+    expect(pushedTip(bare, definitionsBranchFor("v0.2.0")), "the branch is on the origin").not.toBeNull();
+    const body = createFor(r.ghCalls, updateBranchFor("v0.2.0"));
+    const text = body[body.indexOf("--body") + 1] ?? "";
+    expect(text).toContain("could not open the stacked pull request");
+    expect(text).toContain("no pull request was opened on it");
+    expect(text).not.toContain("Nothing was written, pushed or opened");
   });
 
   test("a conflict is committed with the markers, and listed in the trailer", () => {
