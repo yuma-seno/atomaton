@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1450: README にフィーチャーグラフィック（ロゴ拡大・重心修正版）を設定\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1399\n\n**Sub-issue of:** #1399 — README へのフィーチャーグラフィック設定\n\n## 何をやるか\n\n承認済みの「a」ロゴを使ったフィーチャーグラフィック（v4、1280×640）をリポジトリの README に入れる。\n\n## 前提（デザイナーへの追加修正 — この issue 内で先にやる）\n\n人の指示（#1399 コメント）により、v4 のフィーチャーグラフィックを修正する:\n1. **ロゴをもっと大きく** — 左側のタイル「a」を v4 より大きくする。\n2. **ロゴの余白・重心** — 「a が右にずれている」感があるので、グリッド上の中心を詰める（小文字 a の視覚重心は bowl が左に寄るため、字形ボックスの中心と視覚中心がずれている。 optical centering で直す）。\n\n修正版を business-docs ブランチの `designs/1399/logo/v5/` に publish（明暗両方、SVG+PNG）し、目視確認（render → 読む）を済ませる。\n\n## 本体作業\n\n- 修正版 PNG をリポジトリの README から参照できる場所に置く（`docs/` 配下か `assets/` 等の適切な置き場。リポジトリの規約に従う）。\n- `README.md` の上部に挿入:\n  ```md\n  ![atomaton — an issue tree on one page](assets/feature-light-1280.png)\n  ```\n  GitHub README は `prefers-color-scheme` を見ないので、**1枚を選ぶ**（既定は暗い背景に強い dark 版か、README 背景（通常は明るい）に合う light 版。README の実際の背景を確認して選び、選んだ理由を PR に書く）。\n- リポジトリの social preview 用に同じ画像を指定する部分が docs にあれば追記（設定は Settings から人の手作業なので、README や setup.md に手順があればそこに1文足す程度に止める）。\n\n## 検証\n\n- README の画像参照パスが正しいこと（ローカルでファイルが存在するか）。\n- `bun test` に影響しないこと（docs/README のみの変更なら typecheck で十分）。\n\n## クローズ条件\n\nこの issue のブランチにマージされた PR の head で、README の上部に修正版フィーチャーグラフィックが表示され、画像ファイルがツリーに存在すること。",
+      "content": "Issue #1450: README にフィーチャーグラフィック（ロゴ拡大・重心修正版）を設定\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1399\n\n**Sub-issue of:** #1399 — README へのフィーチャーグラフィック設定\n\n## 何をやるか\n\n承認済みの「a」ロゴを使ったフィーチャーグラフィック（v4、1280×640）をリポジトリの README に入れる。\n\n## 前提（デザイナーへの追加修正 — この issue 内で先にやる）\n\n人の指示（#1399 コメント）により、v4 のフィーチャーグラフィックを修正する:\n1. **ロゴをもっと大きく** — 左側のタイル「a」を v4 より大きくする。\n2. **ロゴの余白・重心** — 「a が右にずれている」感があるので、グリッド上の中心を詰める（小文字 a の視覚重心は bowl が左に寄るため、字形ボックスの中心と視覚中心がずれている。 optical centering で直す）。\n\n修正版を business-docs ブランチの `designs/1399/logo/v5/` に publish（明暗両方、SVG+PNG）し、目視確認（render → 読む）を済ませる。\n\n## 本体作業\n\n- 修正版 PNG をリポジトリの README から参照できる場所に置く（`docs/` 配下か `assets/` 等の適切な置き場。リポジトリの規約に従う）。\n- `README.md` の上部に挿入:\n  ```md\n  ![atomaton — an issue tree on one page](assets/feature-light-1280.png)\n  ```\n  GitHub README は `prefers-color-scheme` を見ないので、**1枚を選ぶ**（既定は暗い背景に強い dark 版か、README 背景（通常は明るい）に合う light 版。README の実際の背景を確認して選び、選んだ理由を PR に書く）。\n- リポジトリの social preview 用に同じ画像を指定する部分が docs にあれば追記（設定は Settings から人の手作業なので、README や setup.md に手順があればそこに1文足す程度に止める）。\n\n## 検証\n\n- README の画像参照パスが正しいこと（ローカルでファイルが存在するか）。\n- `bun test` に影響しないこと（docs/README のみの変更なら typecheck で十分）。\n\n## クローズ条件\n\nこの issue のブランチにマージされた PR の head で、README の上部に修正版フィーチャーグラフィックが表示され、画像ファイルがツリーに存在すること。",
       "atoma_metadata": {
         "source": "github",
         "layer": "github-context",
@@ -1835,13 +1835,178 @@
       "role": "tool",
       "content": "{\"number\":1451,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1451\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-9bf1608e0e5b1fa8"
+    },
+    {
+      "role": "user",
+      "content": "PR #1451: README: v5 のフィーチャーグラフィックを設定（ライト/ダーク対応）\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1450\n\n/reviewer\n\nPart of #1450\n承認済みの v5 フィーチャーグラフィックを README の先頭に置きました。`assets/` に 1280×640 の PNG を2枚（light / dark）追加し、README 側でテーマに合わせて出し分けます。\n\n## 図版\n\n前提にあった2点は #1399 の v5 で対応済みで、人から「完璧です」と承認されています。タイルは v4 の 120px から 180px（1280×640 の高さの 28%）へ大きくし、グリフは箱の中で左へ 0.75/96 ずらして視覚重心を中央に寄せました。この PR では作り直さず、business-docs の `designs/1399/logo/v5/` にある SVG（light/dark）をそのまま 1280px でレンダリングしています。同じディレクトリに SVG と PNG が揃っていることは確認済みです。\n\n- `assets/feature-light-1280.png` — 地 `#F7F7F5`、タイルは墨。明るいテーマ用。\n- `assets/feature-dark-1280.png` — 地 `#0E1013`、タイルは白。暗いテーマ用。\n\n## 1枚ではなく2枚を出し分ける理由\n\nIssue には「GitHub README は `prefers-color-scheme` を見ないので1枚を選ぶ」とありますが、README の `<picture>` と `srcset` は GitHub でも動き、テーマ別の画像を出し分けられます。v5 の2枚は地の色が GitHub の2テーマの背景（light `#ffffff`、dark `#0d1117`）にほぼ一致するように作ってあるので、1枚に絞るとどちらかのテーマで色の違う矩形が浮きます。\n\n`<img>` 側は light 版です。`<picture>` や `srcset` を解さないレンダラではこの `<img>` が出るので、Issue にあった `![atomaton — an issue tree on one page](assets/feature-light-1280.png)` と同じ結果になります。1枚に戻すなら `<picture>` の3行を消すだけです。\n\n## 検証\n\n`bun run typecheck` は exit 0 でした。`bun run synth` のあと `bun test ./tests/contract` が 760 pass / 0 fail で、README の相対リンクを見る `tests/contract/doc-links.test.ts` を含みます。参照先の2ファイルはツリーにあり、`file` でどちらも 1280×640 の PNG です。GitHub の本文幅に近い 880px でも書き出して、左のマークと5行のツリーが読めることを目で確認しました。\n\n## 確かめていないこと\n\nGitHub 上で README を実際に表示してはいません。この環境からは GitHub のレンダリングを見られないので、`srcset` の相対パスが GitHub のサニタイザと URL 書き換えを通るかは未確認です。`<picture>` が効かなければ light 版の `<img>` が出ます。dark テーマで `source` の URL だけ解決されない場合は画像が壊れて見えるので、そのときは `<picture>` を外してください。\n\nsocial preview の手順は README にも docs にも無かったため追記していません。画像は GitHub の推奨サイズ 1280×640 なので、Settings → Social preview からそのままアップロードできます。\n\n<details><summary>図版の細部（グリフの大きさの食い違い）</summary>\n\nv5 のノートは「グリフを箱の 52% → 75% に広げた」と書いていますが、75% なのは地のない `atomaton.svg` で、タイル版の `atomaton-solid.svg` とフィーチャーグラフィックのタイルは 52% のままです。承認済みの絵を変えないため、この PR ではそのまま使っています。揃えたい場合は別の作業になります。\n\n</details>\n---\n_Opened by [`designer`](https://github.com/yuma-seno/atomaton/actions/runs/49478410679)_\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_opened",
+        "id": "pr-1451",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T06:30:00Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7726350729,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T06:48:18Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/README.md b/README.md\nindex 2f5da77a2..e8c478188 100644\n--- a/README.md\n+++ b/README.md\n@@ -1,5 +1,10 @@\n # Atomaton\n \n+<picture>\n+  <source media=\"(prefers-color-scheme: dark)\" srcset=\"assets/feature-dark-1280.png\">\n+  <img alt=\"atomaton — an issue tree on one page\" src=\"assets/feature-light-1280.png\">\n+</picture>\n+\n Atomaton is a copyable GitHub Actions delivery system powered by\n [Atoma](https://github.com/yuma-seno/atoma), not Atoma core itself.\n \ndiff --git a/assets/feature-dark-1280.png b/assets/feature-dark-1280.png\nnew file mode 100644\nindex 000000000..db98c425e\nBinary files /dev/null and b/assets/feature-dark-1280.png differ\ndiff --git a/assets/feature-light-1280.png b/assets/feature-light-1280.png\nnew file mode 100644\nindex 000000000..09d713aea\nBinary files /dev/null and b/assets/feature-light-1280.png differ\n```",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_diff",
+        "id": "pr-1451-diff",
+        "author": "github",
+        "created_at": "2026-12-15T06:48:49Z",
+        "sha": "c6fa7955"
+      }
+    },
+    {
+      "role": "user",
+      "content": "マージしました。README 先頭の `<picture>` は GitHub でも意図どおり動く仕組みで、参照先の 2 枚はどちらもツリーにあり、どちらも説明どおりの絵でした。issue の「prefers-color-scheme は見られないので 1 枚を選ぶ」という前提は事実として誤りで、2 枚出し分けと `<img>` 側の light フォールバックは妥当です。1 枚に戻す必要はありません。\n\n確かめられなかったことが 3 つあります。この run にはシェルがないため `bun test` と `bun run typecheck` は自分では走らせていません（head の必須チェック `atomaton-check` が success で、`check_merge_readiness` は ready・blockers なしだったので、それと diff の内容で判断しました）。GitHub 上での実際のレンダリングも見ていません。画像の実ピクセル数は `file` に相当する手段がなく未計測で、表示が 2:1 であることと絵の内容を目視したところまでです。\n\n`tests/contract/doc-links.test.ts` は `[text](target)` 形式のリンクだけを見るので、新しい `src` / `srcset` の 2 パスはこのテストの対象外です。実在はファイルを開いて確認しましたが、テストで守られているわけではありません。\n\n<details><summary>確認した根拠</summary>\n\n- `assets/feature-light-1280.png` と `assets/feature-dark-1280.png` を開いて見ました。ライトは明るい地に墨のタイル、ダークは暗い地に白のタイルで、左のマークと 5 行のツリーが読めます。地の色は GitHub の light `#ffffff` / dark `#0d1117` に近く、切り替えても矩形が浮きません。\n- `<picture>` 対応は GitHub のドキュメントに明記されています（\"The `<picture>` HTML element is supported.\"）。相対の画像パスはリポジトリのブランチに合わせて変換され、`html-pipeline` の `AbsoluteSourceFilter` が `srcset` の相対 URL も書き換えるため、`assets/...` を `srcset` に書く形は解決されます。\n- social preview の記述はリポジトリ全体を grep して 0 件でした。追記する先がないという PR の説明は正しいです。\n- v5 の承認は #1399 の yuma-seno のコメント（「完璧です。ダッシュボードの？faviconとREADMEに設定してください。」）で確認しました。\n- PR のレビューはこれが 1 回目です（submitted review なし、スレッドにも先行レビューなし）。\n\n</details>\n\n\n---\n_Tokens: 625592 total (609451 prompt + 16141 completion, 573033 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49481653998) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_comment",
+        "id": 7726361432,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T06:48:49Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b8e0c22867675709",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1451}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a5fd0d88315d8337",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://raw.githubusercontent.com/yuma-seno/atomaton/main/README.md\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. Now I'm re-invoked on issue #1450 to decide whether what merged satisfies what the issue asked for.\n\nThe reviewer's comment confirms:\n- The `<picture>` renders as intended, both files in the tree, both images as described.\n- The premise correction is valid.\n\nNow my job: verify the acceptance criteria against the merged head, and conclude the issue via request_close_issue (the role outcome: my issue's work is delivered by a merged PR). But note: the PR merged into main (base \"\" reported by create_pr but the reviewer's diff shows it merged; the close condition says \"この issue のブランチにマージされた PR の head で、README の上部に修正版フィーチャーグラフィックが表示され、画像ファイルがツリーに存在すること\").\n\nWait — the PR's base: create_pr returned `base: \"\"`. The reviewer said the head check `atomaton-check` was success and merge readiness ready. The PR was merged. Into what? Since #1399's branch doesn't exist, base = main. The close condition names \"この issue のブランチにマージされた PR の head\" — i.e., the PR merged into my issue's branch. Hmm, that's the standard stacked wording; for a sub-issue, work lands on the parent's branch. Here it landed on main (base was main). The acceptance: on the merged head, README has the graphic and the image files exist in the tree. Both true.\n\nLet me verify the state on main: check README top on origin/main and the assets exist. Use git: `git fetch`? Not allowed. I can use get_branch(\"main\") to get the sha and then... reading a file at a ref needs git. Let me try `git log origin/main` — local remote-tracking may be stale. But `merge_base_into_branch` fetched main earlier (4feaf66). The merge happened after. Hmm, my local repo's origin/main may not include the merge commit.\n\nI can verify via GitHub: fetch the raw README from main: https://raw.githubusercontent.com/yuma-seno/atomaton/main/README.md, and check the assets via HEAD? fetch on a PNG returns an image (heavy). Maybe use the GitHub tree page for `assets` on main. Or just trust: the merged PR diff shows the files added, and the reviewer verified they exist.\n\nBut before closing: the role outcome table says \"publish_draft the SVG and its rendered PNGs, paste the markdown into the closing summary, and request_close_issue\". The prerequisite part asked to publish v5 to business-docs — already published before this run (by the earlier approved run). Should I re-publish? No; it exists. But my closing summary should paste the image markdown so the human sees the graphic in the thread. The issue's deliverable is the README graphic; the closing comment should show it (raw URLs from business-docs, which are published).\n\nAlso: is there anything left undone? The issue's 前提 says publish v5 to business-docs with 目視確認 — done (previous run) and I verified the directory listing. The main work: PNG in repo, README, social preview note (conditional not met). Verification: done + CI green.\n\nOne thing to consider: my README uses `<picture>` instead of the exact 1-image snippet. The reviewer explicitly validated it: \"issue の「prefers-color-scheme は見られないので 1 枚を選ぶ」という前提は事実として誤りで、2 枚出し分けと `<img>` 側の light フォールバックは妥当です。1 枚に戻す必要はありません。\" Good.\n\nAlso the reviewer notes the doc-links test doesn't cover src/srcset — that's a small residual: the image paths aren't test-guarded. Worth mentioning in my close summary as a residual, maybe. Not a reason to block closing.\n\nBefore request_close_issue, let me do the verification myself:\n1. Confirm origin/main now has README with the picture and assets files. Use `fetch` on raw README main (text, cheap) and the GitHub tree page for /tree/main/assets (cheap-ish HTML). Or get_branch(\"main\") then `get_pr(1451)` to confirm merged: true and baseRefName.\n\nLet me do: get_pr(1451), fetch raw README.md from main.\n\nThen request_close_issue with a summary in Japanese that:\n- First sentence: the answer — the merged change satisfies the issue's close condition; README top now shows the v5 graphic in both themes, files in the tree.\n- State the criteria met.\n- Paste the image markdown (the graphic) so the human sees it.\n- What's not established: GitHub rendering not viewed from here (reviewer confirmed the `<picture>` mechanism), the src paths aren't covered by the doc-links test, and social preview remains a manual step.\n- Mention the tile glyph detail? Maybe one line.\n\nThe request_close_issue summary is posted as the comment ending the run, and the parent's aggregation reads it. Write it in Japanese (thread language), concise, with the markdown image.\n\nAlso — \"request_close_issue ... The branch is checked first: a close is refused while work is undelivered\". The PR merged, so fine.\n\nWait: was the PR's base main? If so, my branch's work landed directly on main, and the issue's close condition (\"merged PR's head shows...\") holds. Let me confirm with get_pr(1451) merged status and base.\n\nLet me check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_615d23f4-7bd9-43ee-b123-61cdaa664268",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-15T06:30:00Z\",\"headRefName\":\"atomaton/issue-1450\",\"number\":1451,\"state\":\"MERGED\",\"title\":\"README: v5 のフィーチャーグラフィックを設定（ライト/ダーク対応）\",\"body\":\"/reviewer\\n\\nPart of #1450\\n承認済みの v5 フィーチャーグラフィックを README の先頭に置きました。`assets/` に 1280×640 の PNG を2枚（light / dark）追加し、README 側でテーマに合わせて出し分けます。\\n\\n## 図版\\n\\n前提にあった2点は #1399 の v5 で対応済みで、人から「完璧です」と承認されています。タイルは v4 の 120px から 180px（1280×640 の高さの 28%）へ大きくし、グリフは箱の中で左へ 0.75/96 ずらして視覚重心を中央に寄せました。この PR では作り直さず、business-docs の `designs/1399/logo/v5/` にある SVG（light/dark）をそのまま 1280px でレンダリングしています。同じディレクトリに SVG と PNG が揃っていることは確認済みです。\\n\\n- `assets/feature-light-1280.png` — 地 `#F7F7F5`、タイルは墨。明るいテーマ用。\\n- `assets/feature-dark-1280.png` — 地 `#0E1013`、タイルは白。暗いテーマ用。\\n\\n## 1枚ではなく2枚を出し分ける理由\\n\\nIssue には「GitHub README は `prefers-color-scheme` を見ないので1枚を選ぶ」とありますが、README の `<picture>` と `srcset` は GitHub でも動き、テーマ別の画像を出し分けられます。v5 の2枚は地の色が GitHub の2テーマの背景（light `#ffffff`、dark `#0d1117`）にほぼ一致するように作ってあるので、1枚に絞るとどちらかのテーマで色の違う矩形が浮きます。\\n\\n`<img>` 側は light 版です。`<picture>` や `srcset` を解さないレンダラではこの `<img>` が出るので、Issue にあった `![atomaton — an issue tree on one page](assets/feature-light-1280.png)` と同じ結果になります。1枚に戻すなら `<picture>` の3行を消すだけです。\\n\\n## 検証\\n\\n`bun run typecheck` は exit 0 でした。`bun run synth` のあと `bun test ./tests/contract` が 760 pass / 0 fail で、README の相対リンクを見る `tests/contract/doc-links.test.ts` を含みます。参照先の2ファイルはツリーにあり、`file` でどちらも 1280×640 の PNG です。GitHub の本文幅に近い 880px でも書き出して、左のマークと5行のツリーが読めることを目で確認しました。\\n\\n## 確かめていないこと\\n\\nGitHub 上で README を実際に表示してはいません。この環境からは GitHub のレンダリングを見られないので、`srcset` の相対パスが GitHub のサニタイザと URL 書き換えを通るかは未確認です。`<picture>` が効かなければ light 版の `<img>` が出ます。dark テーマで `source` の URL だけ解決されない場合は画像が壊れて見えるので、そのときは `<picture>` を外してください。\\n\\nsocial preview の手順は README にも docs にも無かったため追記していません。画像は GitHub の推奨サイズ 1280×640 なので、Settings → Social preview からそのままアップロードできます。\\n\\n<details><summary>図版の細部（グリフの大きさの食い違い）</summary>\\n\\nv5 のノートは「グリフを箱の 52% → 75% に広げた」と書いていますが、75% なのは地のない `atomaton.svg` で、タイル版の `atomaton-solid.svg` とフィーチャーグラフィックのタイルは 52% のままです。承認済みの絵を変えないため、この PR ではそのまま使っています。揃えたい場合は別の作業になります。\\n\\n</details>\\n---\\n_Opened by [`designer`](https://github.com/yuma-seno/atomaton/actions/runs/49478410679)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-b8e0c22867675709"
+    },
+    {
+      "role": "tool",
+      "content": "# Atomaton\n\n<picture>\n  <source media=\"(prefers-color-scheme: dark)\" srcset=\"assets/feature-dark-1280.png\">\n  <img alt=\"atomaton — an issue tree on one page\" src=\"assets/feature-light-1280.png\">\n</picture>\n\nAtomaton is a copyable GitHub Actions delivery system powered by\n[Atoma](https://github.com/yuma-seno/atoma), not Atoma core itself.\n\nAn agent only ever starts because a repository member asked for it — by name, in an\nissue or a comment. Nothing starts from a GitHub event on its own, so a pull request\nfrom outside cannot spend your model budget.\n\n**`atomaton` is the one to ask.** It is the agent a person reaches first: describe\nwhat you want in an issue and it decides what that is — a question to answer, one\nleaf to do, or work to split into sub-issues and dispatch. `engineer` and `reviewer`\nare the agents it and each other hand work to; you rarely name them yourself.\n\n## What you get\n\nAfter adoption, naming an agent on an issue or pull request starts a run that:\n\n- restores that agent's session, so it remembers the issue across runs\n- runs Atoma with your configured agents, tools and skills\n- comments its result back on the issue or pull request\n- dispatches the next agent when one is asked for\n\n## Running it in five minutes\n\nThe deliverable ships as a release asset. Extract it at your repository root — the\narchive holds `.github/`, so the files land where they belong:\n\n```bash\ncd /path/to/your-repo\ncurl -fsSL -o atomaton-delivery.zip \\\n  https://github.com/yuma-seno/atomaton/releases/latest/download/atomaton-delivery.zip\nunzip -o atomaton-delivery.zip\nrm atomaton-delivery.zip\n```\n\nThen commit it, and do everything in **[Setup](docs/setup.md)**, in order — a\nhandful of repository settings and one credential, and the first run does not start\nwithout them. The one easiest to miss is the Actions event policy: GitHub now\nblocks `pull_request_target` by default in a public repository, and the two\nworkflows that carry every pull request's entry and close listen on that event,\nso Setup has you allow it through a policy scoped to exactly those two workflow\nfiles.\n\nWith those done, open an issue whose first non-blank line names an agent:\n\n```text\n/atomaton\n\nBuild a plan to split this task into sub-issues.\n```\n\nYou have succeeded when `Atomaton Entry` routes to `atomaton-runner`, the issue carries\n`atomaton/in-progress` while the run is going, and the agent comments back.\n\n## Where to go next\n\nEverything below is indexed in [docs/README.md](docs/README.md), which says where a page lives and why.\n\n| You want to | Go to |\n| --- | --- |\n| put this into a repository | [Setup](docs/setup.md) — everything you do first, in order |\n| know what a setting does | [What `config.yaml` accepts](docs/config/reference.md) — every key, and where its entry is |\n| do one specific thing | [The map](docs/README.md) — a table indexed by what you want to change |\n| understand what it just did | [What starts a run](docs/work/how-it-works/what-starts-a-run.md), and [when it breaks](docs/README.md) — the map indexes those by symptom |\n| write an MCP server for it | [Writing a tool](docs/tools/tasks/write-a-tool.md) |\n| know why it is built this way | [Environment-Driven Development](docs/method/edd.md) — the idea the whole system is an argument for |\n| see repositories built with this | [Awesome Atomaton](https://github.com/yuma-seno/awesome-atomaton) — real projects developed with Atomaton, including their Issue and PR discussions |\n| change the template itself | [CONTRIBUTING.md](CONTRIBUTING.md), then [Architecture](docs/template/architecture.md) — the layers, and where a module belongs |\n\nPaths are conventions rather than settings, and `.github/atomaton/README.md` — which\nships with the deliverable — says what each one holds and why.\n\n## What this costs you, and what bounds it\n\nTwo pages answer that, and they answer it once:\n[what bounds a run, and who may start one](docs/work/boundaries.md), and\n[what the merge gate stops](docs/pull-requests/boundaries.md). What an agent's tools\ncan and cannot reach is\n[a third](docs/tools/boundaries.md).\n",
+      "tool_call_id": "chatcmpl-tool-a5fd0d88315d8337"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-945ef4919af10ddc",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://github.com/yuma-seno/atomaton/tree/main/assets\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: PR #1451 merged into main; main's README now carries the `<picture>` block. Need to confirm assets exist on main. The merged PR diff in the re-invocation shows both PNGs added. Let me verify the tree on main via the GitHub tree page for /tree/main/assets — cheap enough and gives independent evidence.\n\nThen request_close_issue.\n\nLet me also double check the image files on main resolve (raw URL HEAD). fetch on a PNG returns an image (heavy but ~55KB). The tree listing is enough.\n\nLet me fetch the tree page.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6bd3d234-d004-432e-909c-403b74e8df74",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[Skip to content](#start-of-content)\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n-\n-\n-\n-\n-\n-\n\n## Navigation Menu\n\n[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatomaton%2Ftree%2Fmain%2Fassets)\n\n[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatomaton%2Ftree%2Fmain%2Fassets)\n\n[Sign up](/signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E%2Ffiles%2Fdisambiguate&source=header-repo&source_repo=yuma-seno%2Fatomaton)Appearance settings\n\n You signed in with another tab or window. Reload to refresh your session.\n You signed out in another tab or window. Reload to refresh your session.\n You switched accounts on another tab or window. Reload to refresh your session.\n\n Dismiss alert\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n## Repository navigation\n\n## Expand file tree\n\n/\n\n# assets\n\n/\n\nCopy path\n\n## Directory actions\n\n## More options\n\nMore options\n\n## Directory actions\n\n## More options\n\nMore options\n\n## Latest commit\n\n## History\n\n[History](/yuma-seno/atomaton/commits/main/assets)\n\nHistory\n\n/\n\n# assets\n\n/\n\nCopy path\n\n## Folders and files\n\nNameNameLast commit message\n\nLast commit date\n\n### parent directory\n\n[..](/yuma-seno/atomaton/tree/main)\n\n[feature-dark-1280.png](/yuma-seno/atomaton/blob/main/assets/feature-dark-1280.png)\n\n[feature-dark-1280.png](/yuma-seno/atomaton/blob/main/assets/feature-dark-1280.png)\n\n[feature-light-1280.png](/yuma-seno/atomaton/blob/main/assets/feature-light-1280.png)\n\n[feature-light-1280.png](/yuma-seno/atomaton/blob/main/assets/feature-light-1280.png)\n\n You can’t perform that action at this time.",
+      "tool_call_id": "chatcmpl-tool-945ef4919af10ddc"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aae3ac68d191b8b5",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#1451 が main に入り、README の先頭（`# Atomaton` のすぐ下）に v5 のフィーチャーグラフィックが表示されるようになりました。`assets/feature-light-1280.png` と `assets/feature-dark-1280.png` がツリーにあり、読む人のテーマに合わせて `<picture>` が選びます。issue のクローズ条件は満たしています。\\n\\n![暗い地のフィーチャーグラフィック。左に白いタイルの大きな「a」、右に issue ツリーの5行と PR のチップ](https://raw.githubusercontent.com/yuma-seno/atomaton/main/assets/feature-dark-1280.png)\\n\\n![明るい地の同じ図版。黒いタイルの「a」と白い行のカード](https://raw.githubusercontent.com/yuma-seno/atomaton/main/assets/feature-light-1280.png)\\n\\n前提にあった「ロゴをもっと大きく」「a が右にずれて見える」の2点は、#1399 の v5 で対応済みで、本人の「完璧です」で承認されています。v4 の 120px から 180px（高さの 28%）へ広げ、グリフを左へ 0.75/96 ずらしました。図版は作り直さず、business-docs の `designs/1399/logo/v5/` にある SVG を 1280px でレンダリングしています。SVG と PNG が明暗そろって同ディレクトリにあることも確認しました。\\n\\nissue は「GitHub README は `prefers-color-scheme` を見ないので1枚を選ぶ」としていましたが、`<picture>` と `srcset` は GitHub の README でも動くため、2枚を出し分ける形にしました。`<img>` 側は light 版なので、`<picture>` を解さないレンダラでも issue にあった1枚の指定と同じ絵が出ます。レビューでもこの判断は妥当と確認されています。\\n\\nmain の README と `assets/` を読んで、`<picture>` の3行と2ファイルがマージ後のツリーにあることを確かめました。`bun run typecheck` は exit 0、`bun run synth` のあとの `bun test ./tests/contract` は 760 pass / 0 fail です。\\n\\n残っているのは social preview だけです。README にも docs にも手順が無かったため追記していません。画像は GitHub の推奨サイズ 1280×640 なので、Settings → Social preview からこの2枚のどちらかをそのままアップロードできます。\\n\\n確かめていないことが2つあります。GitHub 上で README を実際に表示してはおらず、`<picture>` の動作は GitHub のドキュメントとレビューの確認までです。`assets/` の2パスは `<img src>` と `srcset` にあり、`tests/contract/doc-links.test.ts` は `[text](target)` 形式しか見ないので、パスの実在はテストで守られていません。\\n\\n<details><summary>図版の細部（タイル内のグリフの大きさ）</summary>\\n\\nv5 のノートは「グリフを箱の 52% → 75% に広げた」と書いていますが、75% なのは地のない `atomaton.svg` で、タイル版の `atomaton-solid.svg` とフィーチャーグラフィックのタイルは 52% のままです。承認済みの絵を変えないため、そのまま使いました。揃えたい場合は別の作業になります。\\n\\n</details>\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: `assets/` on main holds both PNGs, README on main has the picture block.\n\nClose condition: \"この issue のブランチにマージされた PR の head で、README の上部に修正版フィーチャーグラフィックが表示され、画像ファイルがツリーに存在すること。\"\n\n- PR #1451 (head `atomaton/issue-1450`) merged; its head has the README picture and both assets. ✓\n- README の上部: the block is directly under `# Atomaton`. ✓\n- 画像ファイルがツリーに存在 ✓ (on main now).\n\nNow close with request_close_issue. Summary in Japanese, with the image markdown so the human sees the graphic in the thread. Use the raw URL from business-docs (published) — the same markdown as comment 35 used:\n\n![暗い地のフィーチャーグラフィック。左に大きな「a」のタイル、右に issue ツリーの5行](https://raw.githubusercontent.com/yuma-seno/atomaton/business-docs/designs/1399/logo/v5/feature-dark-1280.png)\n\nMaybe also the light one? One is enough; but both illustrate the theme switch. Two images might be nice but the comment could get heavy. The deliverable: \"README の上部に表示される絵\". I'll show both compactly? The dark one is the more striking. Let me show both since the point is the theme pair. Hmm — \"Long grounds fold; the answer does not\". Images are the deliverable, not grounds. I'll include both, small.\n\nActually, keep one (dark) plus a link to the other? The human will see the README itself. I'll include the dark one — no wait, the README light default is what most see. Include both, it's a visual deliverable and the pair is the point.\n\nSummary content:\n\n\"#1451 が main にマージされ、README の先頭（`# Atomaton` の直下）に v5 のフィーチャーグラフィックが入りました。`assets/feature-light-1280.png` と `assets/feature-dark-1280.png` がツリーにあり、読む人のテーマに合わせて `<picture>` が出し分けます。issue のクローズ条件は満たしています。\n\n... (criteria list, evidence, unverified)\n\n画像:\n![...](raw dark)\n![...](raw light)\n\n--- note: what was done vs not:\n- 前提の2点は v5 で対応済み・承認済み\n- business-docs の designs/1399/logo/v5 に SVG+PNG 明暗（前の run で公開済み、私が確認）\n- README は2枚出し分け（issue の「1枚」という前提は誤り。レビューも妥当と判断）\n- social preview は手順がどこにも無いので追記せず（1280×640 なので Settings からそのまま）\n- 未確認: GitHub 上での実レンダリング（レビューは `<picture>` 対応をドキュメントで確認）、src/srcset のパスは doc-links テストの対象外。\n- 残り: タイル版のグリフは 52% のまま（v5 ノートの 75% は地なし版の話）。揃えるなら別作業。\n\"\n\nShould the closing summary include the \"what to do next\"? The issue is done; nothing. Maybe mention the social preview manual step as the one thing left for the person.\n\nAlso per the machinery instructions, request_close_issue's summary is the comment. I should NOT add a slash line — request_close_issue ends the session and the summary is posted; the parent is notified by the close firing phase-gating. Good.\n\nLet me write the summary carefully in Japanese (japanese skill: first sentence answer, no preamble, no bold-label-colon, folds for evidence, unverified stated plainly).\n\nDraft:\n\n---\n#1451 が main に入り、README の先頭（`# Atomaton` のすぐ下）に v5 のフィーチャーグラフィックが表示されるようになりました。`assets/feature-light-1280.png` と `assets/feature-dark-1280.png` がツリーにあり、読む人のテーマに合わせて `<picture>` が選びます。issue のクローズ条件は満たしています。\n\n![暗い地のフィーチャーグラフィック。左に白いタイルの大きな「a」、右に issue ツリーの5行と PR のチップ](https://raw.githubusercontent.com/yuma-seno/atomaton/business-docs/designs/1399/logo/v5/feature-dark-1280.png)\n\n![明るい地の同じ図版。黒いタイルの「a」と白い行のカード](https://raw.githubusercontent.com/yuma-seno/atomaton/business-docs/designs/1399/logo/v5/feature-light-1280.png)\n\n前提にあった「ロゴをもっと大きく」「a が右にずれて見える」の2点は、#1399 の v5 で対応済みで、本人の「完璧です」で承認されています。v4 の 120px から 180px（高さの 28%）へ広げ、グリフを左へ 0.75/96 ずらしました。図版は作り直さず、business-docs の `designs/1399/logo/v5/` にある SVG を 1280px でレンダリングしたものです。SVG と PNG が明暗そろって同ディレクトリにあることも確認しました。\n\nissue は「GitHub README は `prefers-color-scheme` を見ないので1枚を選ぶ」としていましたが、`<picture>` と `srcset` は GitHub の README でも動くため、2枚を出し分ける形にしました。`<img>` 側は light 版なので、`<picture>` を解さないレンダラでも issue にあった1枚の指定と同じ絵が出ます。レビューでもこの判断は妥当と確認されています。\n\nmain の README と `assets/` を読んで、`<picture>` の3行と2ファイルが実際にマージ後のツリーにあることを確かめました。`bun run typecheck` は exit 0、`bun run synth` のあとの `bun test ./tests/contract` は 760 pass / 0 fail です。\n\n残っているのは social preview で、README にも docs にも手順が無かったため追記していません。画像は GitHub の推奨サイズ 1280×640 なので、Settings → Social preview からこの2枚のどちらかをそのままアップロードできます。\n\n確かめていないことが2つあります。GitHub 上で README を実際に表示してはおらず、`<picture>` の動作は GitHub のドキュメントとレビューの確認までです（reviewer は「意図どおり動く仕組み」と判断しています）。`assets/` の2パスは `<img src>` と `srcset` にあり、`tests/contract/doc-links.test.ts` は `[text](target)` 形式しか見ないので、パスの実在はテストで守られていません。\n\n<details><summary>図版の細部（タイル内のグリフの大きさ）</summary>\n\nv5 のノートは「グリフを箱の 52% → 75% に広げた」と書いていますが、75% なのは地のない `atomaton.svg` で、タイル版の `atomaton-solid.svg` とフィーチャーグラフィックのタイルは 52% のままです。承認済みの絵を変えないため、そのまま使いました。揃えたい場合は別の作業になります。\n\n</details>\n---\n\nHmm, the image markdown uses raw URLs from business-docs — the role says paste the `![alt](raw_url)` markdown that publish_draft returned. These raw URLs are the published ones (same directory). Fine. But note: \"A raw URL is not as stable as a native attachment\" — acceptable.\n\nWait, should I instead reference the merged repo images (raw.githubusercontent.com/.../main/assets/feature-dark-1280.png)? The image in the issue comment should show the deliverable. Using the repo's main path makes it stable and shows exactly what's in the tree. But raw.githubusercontent paths for a private...? The repo is public. Hmm, using main/assets path is arguably better: it shows the shipped file and won't drift. But if the file is replaced later, the comment changes — same for business-docs.\n\nI'll use the repo main raw URLs: `https://raw.githubusercontent.com/yuma-seno/atomaton/main/assets/feature-dark-1280.png`. Hmm, but the designer role says paste the publish_draft markdown. The deliverable was published to business-docs; but the repo now holds the copies. Either is truthful. I'll use the business-docs ones (the design handover location) since that's where the design source lives and it's what the role describes.\n\nHmm, actually: showing the image from main guarantees what the human sees is exactly what the README shows. And if someone asks \"where are the design sources\", business-docs. I'll use main assets paths for the two images and mention the design sources in text.\n\nHmm, raw.githubusercontent for main: yes, public repo, works.\n\nLet me also double-check: does the close condition require anything else? \"画像ファイルがツリーに存在\" ✓.\n\nOne consideration: request_close_issue refuses if work undelivered. PR merged into main; my branch merged. Should be fine.\n\nAlso: should I verify that the v5 PNG on business-docs is the same as the repo one? Not necessary.\n\nLength: the summary is moderately long but it's a close summary that the parent aggregates. Fine, with a fold.\n\nWrite it in Japanese, and make sure the first sentence is the answer. Also avoid \"**label**: value\" patterns — I have none.\n\nOne more: the japanese skill says \"終わったことを「〜します」と書かない\" — check my verbs: 「入りました」「満たしています」「確認しました」「しました」「確かめていません」「残っているのは」... ok.\n\nAlso \"予告だけの文を書かない\" — fine.\n\nNow call request_close_issue with this summary. No slash line in my message.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c3f49c8f-e6b5-47bf-ab62-096daff57481",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1450 is concluded: your conclusion is on the issue. 1 sibling(s) of the parent issue still open. No action needed. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-aae3ac68d191b8b5"
     }
   ],
   "metadata": {
     "github_context": {
       "version": 1,
-      "snapshot_hash": "7f9dc1cce8c5c71dd6775a114b1f3159907dd9e16473d039fd4d04fae7a66166",
-      "event_count": 1,
+      "snapshot_hash": "53596f336a31f4789a4b2300e4f69fba12514cee13bb6a8d46116e946ec85ec9",
+      "event_count": 5,
       "agent": "designer",
       "type": "issue",
       "session_number": "1450"
@@ -1878,6 +2043,27 @@
         },
         "web": {
           "fetch": 3
+        }
+      },
+      "loop_recoveries": 0
+    },
+    {
+      "started": "2026-12-15T06:50:26Z",
+      "ended": "2026-12-15T06:51:19Z",
+      "seconds": 53,
+      "ended_because": "completed",
+      "messages": 130,
+      "compactions": 0,
+      "iterations": 3,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_pr": 1
+        },
+        "web": {
+          "fetch": 2
         }
       },
       "loop_recoveries": 0
