@@ -76,12 +76,17 @@ export {
 export {
   INLINE_IMAGE_EXTENSIONS,
   PUBLISH_DRAFT_SCHEMA,
+  VIDEO_EXTENSIONS,
   blobUrlFor,
   extensionOf,
   indexInfoFor,
   inlineImageFor,
+  markdownForVideo,
+  pngSize,
+  playButtonPng,
   rawUrlFor,
   resolveDraftFiles,
+  thumbnailTargetFor,
 } from "./lib/attachments/publish-draft.ts";
 export { REQUEST_ABORT_MS, UPLOAD_LIMIT_BYTES, isSingleImage } from "./lib/attachments/shared.ts";
 export type { DraftFile } from "./lib/attachments/publish-draft.ts";
