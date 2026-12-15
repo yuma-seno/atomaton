@@ -225,24 +225,130 @@
           }
         }
       ],
-      "reasoning_content": "Now launch independent children: 葉1, 葉2 are independent (start now). 葉3 depends on 1,2 and #1430 merge; 葉4 depends on 1,3; 葉5 depends on 3,4; 葉6 after 1430; 葉7 after all. Launch 1432, 1433 now.",
-      "finish_reason": "tool_calls",
       "atoma_metadata": {
         "github_comment_id": 7720320095,
         "agent": "atomaton"
-      }
+      },
+      "reasoning_content": "Now launch independent children: 葉1, 葉2 are independent (start now). 葉3 depends on 1,2 and #1430 merge; 葉4 depends on 1,3; 葉5 depends on 3,4; 葉6 after 1430; 葉7 after all. Launch 1432, 1433 now.",
+      "finish_reason": "tool_calls"
     },
     {
       "role": "tool",
       "content": "{\"dispatched\":[\"#1432→atomaton\",\"#1433→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_3b9075a5215f40f4a662f6a0"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1432**\n\nPR #1440 が親ブランチ `atomaton/issue-1431` にマージされ、#1432 の受け入れ基準は3つとも満たされています。この葉が残したのは、後続の葉2〜5が読む分類の定数と、その根拠を書いた文書です。\n\n受け入れ基準の判定は次のとおりです。\n\n- 3分類の定数: 機械側は既存の `MACHINERY_CODE_ROOTS`／`isMachineryCodePath`、例外は `MACHINERY_OVERWRITE_EXCEPTIONS = [RELEASE_MANIFEST]` と `isOverwrittenByUpdate`、定義側は `DEFINITION_PATHS` と `isDefinitionPath`。いずれも `src/domain/machinery/machinery-code.ts` にあり、パスは `machinery-layout.ts` の定数から組み立てていて、配布パスを綴り直した箇所はありません。根拠は `docs/runtime/update-boundary.md` に、ledger を3方向マージできない理由と `defaults.yaml` が機械側である理由を含めて書いています。\n- 755 の方針: 同じページの「The executable bit」に、定義側に実行ビットが来たら上流の mode を採る、と書いています。現状で該当パスがないことは、release が配る機械外のパスがすべて 100644（git index で確認）、実行ファイルは `.github/atomaton-runtime/` 配下だけ、バイナリは release の検証で拒否される、の3点で示しました。\n- 既存呼び出し: `isMachineryCodePath` の本体は変えておらず、唯一の本番呼び出し `src/entrypoints/machinery/verify-update-overwrite.ts:446` もそのままです。head の `atomaton-check` は success で、追加した `src/domain/machinery/machinery-code.test.ts` を含むテストが通っています。\n\n葉2〜5が読む形は次で確定しました。上書きの対象は `isOverwrittenByUpdate(path)`（機械コードと release.json）、3方向マージの対象は `isDefinitionPath(path)` です。`isMachineryCodePath` は「実行されるコードか」という別の質問のまま残し、ledger をその集合へ混ぜていません。\n\n確かめられなかったことが1つあります。親ブランチ head の中身は、この run のチェックアウト（main）からは直接読めませんでした。親ブランチはローカルに fetch されておらず、コード検索は既定ブランチを対象にしているためです。判定は、マージ済み PR #1440 の diff と、head で CI が success だったという reviewer の報告に拠っています。\n\nレビューに残った非阻害の所見も1つあります。新しい文書は3方向マージを現在形で書いていますが、そのフローは葉2〜5が実装し、採用リポジトリ向けのページは葉7が書き直します。\n\nLinked pull requests:\n- #1440 Name the machinery/definition boundary, with the release ledger as its exception (done)\n\n</details>",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7721549527,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T02:47:58Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1433**\n\nこの葉の受け入れ基準はすべて満たされています。純粋関数 `mergeDefinitions` とそのテストが親ブランチ `atomaton/issue-1431`（head `86dc6aa`）にマージされ、その head の2ファイルを木に置いて `bun test ./src/entrypoints/machinery/lib/definition-merge.test.ts` を走らせた結果は 30 pass / 0 fail、`bun run typecheck` は exit 0 でした（実行後に削除し、work tree は clean）。\n\n| 受け入れ基準 | 根拠 |\n| --- | --- |\n| ローカル削除 × 上流変更 | マーカー付き競合。ours 側が空で theirs の内容が入る |\n| 上流削除 × ローカル変更 | マーカー付き競合。theirs 側が空 |\n| 両側追加 | 内容が違えば競合。base に無い場合と空ファイルの場合の両方 |\n| 両側が同じ内容に収束 | 差分ゼロとして出力なし |\n| 差分なし（3つすべて一致） | 出力なし |\n| 片側のみ変更 | ローカルはそのまま、上流は取り込む |\n| 3つすべて異なり行単位で競合しない | クリーンにマージ |\n| base が空で両側が別内容 | マーカー付き競合 |\n| 決定的 | 同一入力で同一バイト列、マップの挿入順に依存しない、出力はソート済み |\n| マーカーの形が既存と整合 | `<<<<<<< ours` / `=======` / `>>>>>>> theirs` が `conflict-markers.ts` の `/^<{7}(?: |$)/`・`/^>{7}(?: |$)/` に一致し、`carriesConflictMarkers` が競合した内容で true、クリーンな内容で false になるテストが通る |\n\n制約も満たしています。モジュールは import も IO も外部プロセスも持たず（モジュールの `grep` が何も返さない）、葉1の境界定数（`isMachineryCodePath`、release.json）を持ち込みません。PR #1439 が変えたのは新規2ファイルだけで、挿入 748・削除 0。`update-apply.ts` と `update-apply.test.ts` には触れておらず、設定スキーマも変えていません。葉1の定数も作っていません。\n\n`git merge-file` と結果が違う点が1つあります。変更領域の先頭と同じ位置への挿入を、git は競合にしますが、この実装は挿入行を先に書いて両方の意図を残します（`definition-merge.ts:184-200` のコメントと PR 本文に根拠を書きました）。issue の受け入れ基準はこれを求めていないので、ブロッカーにしていません。\n\n確かめていないことが2つあります。この stacked PR には required check が無く `get_check_runs` は head に何も返さないため、「head 上で緑」は CI の判定ではなく、その head から取得した2ファイルを main の木に置いて走らせた私自身の測定です。リポジトリ全体の `bun test ./src/entrypoints/machinery` は親ブランチ上では走らせていません（この run からブランチを切り替えられないため）。マージ前の issue ブランチでは 1336 pass / 0 fail でした。リポジトリ全体の検証は、親ブランチを default ブランチへ届ける aggregate の PR で走ります。\n\nLinked pull requests:\n- #1439 定義物の3方向マージを決定的な純粋関数にする (done)\n\n</details>",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7721625631,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T02:52:02Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1433). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7721627352,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T02:52:07Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "葉1（#1432）と葉2（#1433）が親ブランチに着地しました。次の依存関係を確認します。#1430 はまだ open ですが、葉3〜6 は #1430 マージ後に着手する制約があります。まず #1430 の状態を確認します。",
+      "tool_calls": [
+        {
+          "id": "call_3143225a691b4fc18e7facd2",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\":1430}"
+          }
+        }
+      ],
+      "reasoning_content": "Re-entry: children 1432, 1433 done; 1434-1438 pending. Launch the next wave: 1434, 1435, 1436 (all depend on #1430 merge + leaves 1-2 which are merged). Leaf 4 (1435) depends on leaf 1 & 3; but can it start? It depends on leaf 3 for trailer writer, but shape is shared — could still be written. Architect said leaf 4 depends on leaf 1; leaf 3 writes trailer. To be safe, launch 1434 (leaf 3), 1435 (leaf 4), 1436 (leaf 6) — 1436 depends on nothing but #1430 merge. Leaf 7 waits for all. Leaf 5 depends on 3 and 4.\n\nHmm, leaf 4 vs leaf 3 order: both can proceed in parallel if they agree trailer shape? The issue said shape is common with leaf 4's reader. Launching both risks mismatch. Safer: launch leaf 3 and leaf 6 now; leaf 4 after 3. Actually the acceptance criteria for leaf 4 includes trailer shape test against leaf 3. I'll launch 1434 and 1436 now, then 1435 after 1434, 1437... Let me just launch 1434, 1436 now.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":\"2026-12-15T01:46:26Z\",\"createdAt\":\"2026-12-15T01:08:22Z\",\"labels\":[],\"number\":1430,\"state\":\"CLOSED\",\"title\":\"Restore the local changes v0.44.0 overwrote\",\"body\":\"<!-- atomaton:follow-up:atomaton/update-v0.44.0@v0.44.0 -->\\n\\n`v0.44.0` was taken onto this repository by overwriting the delivery tree with that release's own files, and 5 path(s) differed from `v0.43.0`, the release the tree came from. Those are paths this repository had written itself, and #1429 carries `v0.44.0`'s copy of each rather than theirs.\\n\\n## What was overwritten\\n\\n| path | what the release did | what this repository had | what to do |\\n| --- | --- | --- | --- |\\n| `.github/atomaton/agent-definitions/designer.md` | left it unchanged | `5e8f725289ec:.github/atomaton/agent-definitions/designer.md` | write this repository's copy back, over v0.44.0's |\\n| `.github/atomaton/agent-definitions/reviewer.md` | changed it | `5e8f725289ec:.github/atomaton/agent-definitions/reviewer.md` | write this repository's copy back, over v0.44.0's |\\n| `.github/atomaton/config.yaml` | left it unchanged | `5e8f725289ec:.github/atomaton/config.yaml` | write this repository's copy back, over v0.44.0's |\\n| `.github/atomaton/skills/design/vector-design/SKILL.md` | left it unchanged | `5e8f725289ec:.github/atomaton/skills/design/vector-design/SKILL.md` | write this repository's copy back, over v0.44.0's |\\n| `.github/atomaton/skills/design/visual-design/SKILL.md` | left it unchanged | `5e8f725289ec:.github/atomaton/skills/design/visual-design/SKILL.md` | write this repository's copy back, over v0.44.0's |\\n\\n`what this repository had` is a path inside this repository's history, at the commit the overwrite was made on top of — `git show 5e8f725289ec:<path>` from any clone carrying the update branch. Those bytes were in the tree until the overwrite replaced them, and they are the copy to restore.\\n\\nThe other side of every difference is `v0.43.0`'s own release asset, at the same path: `gh release download v0.43.0 --pattern atomaton-delivery.zip`, then the member the path names. That is what this repository had edited, deleted or shadowed, and `v0.44.0`'s version of the same path is what stands on the branch now. Nothing here is unrecoverable; what is missing is the decision, per path, which of the two this repository wants.\\n\\n## Where the work goes\\n\\nCommit straight onto `atomaton/update-v0.44.0`, the branch #1429 is on: `git switch atomaton/update-v0.44.0`, restore the paths above, commit and push. Not a branch of its own and not a second pull request — the update is already in review on that one, and splitting the restore away from it leaves the reviewer judging a tree nobody described.\\n\\nThe first-stage verdict on #1429 is pinned to the overwrite commit `bc8d45c87a14`, not to the branch's head, so a commit on top of it does not turn that check red: the exemption says the update wrote the release's machinery, and it goes on saying it however many follow-up commits land above it. Push and let the checks run on the result.\\n\\n## Done when\\n\\n#1429 carries the restored paths and passes the ordinary CI and the reviewer like any other pull request. Nothing else judges this work: the follow-up commits are the last thing between an update that replaced these paths and an update that did not lose them.\\n\",\"total_comments\":0,\"children\":[],\"pull_requests\":[]}",
+      "tool_call_id": "call_3143225a691b4fc18e7facd2"
+    },
+    {
+      "role": "assistant",
+      "content": "#1430 は closed（2026-12-15）で、葉3〜7 の着手制約は満たされています。依存を満たすのは葉3のみ（葉1・2 着地済み、#1430 closed）なので、葉3を起動します。葉4〜6 は葉3の着地後に、葉7 は全葉の着地後に起動します。",
+      "tool_calls": [
+        {
+          "id": "call_9e87ffec6e0741518411896b",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\": \"atomaton\", \"issue\": 1433}]}"
+          }
+        }
+      ],
+      "reasoning_content": "#1430 closed (2026-12-15). Constraint satisfied. But leaf 3 depends on leaves 1+2 (merged) and #1430 (closed) — ready. Leaf 4 depends on leaves 1+2, and shares trailer shape with leaf 3 — architect said leaf 3 is the writer, leaf 4 the reader; shape must be common. Launching 3 and 4 together risks shape drift, but both bodies specify the shape. The instruction said \"launch the ones now satisfied\" — dependencies for leaf 4: leaf 1 (boundary), leaf 3 (writer) \"と trailer の形状を共通にする\". Leaf 4 could be built with shape spec; but strictly leaf 4 depends on leaf 3's writer existing. To be safe, launch leaf 3 now (leaf 5 depends on 3+4; leaf 6 depends on #1430 only + leaf 3's dispatch not affected... leaf 6 depends on leaf 3's behavior; leaf 7 depends on all). Leaf 6's constraint says start after #1430 — which is now closed. Leaf 6 tests that conflict-resolution dispatch (leaf 3's) is unaffected — better after leaf 3. So launch only leaf 3 now.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'launch_sub_agent' on MCP server 'atomaton' reported an error: Error: All dispatches failed: #1433/atomaton: #1433 is not open, so atomaton was not started on it; the issue says so.",
+      "tool_call_id": "call_9e87ffec6e0741518411896b"
+    },
+    {
+      "role": "assistant",
+      "content": "#1433 は既に着地済みです。次に起動すべきは葉3（#1434）です。",
+      "tool_calls": [
+        {
+          "id": "call_a83fd409c6224c2898ab6abc",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\": \"atomaton\", \"issue\": 1434}]}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls",
+      "atoma_metadata": {
+        "github_comment_id": 7721678801,
+        "agent": "atomaton"
+      }
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1434→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_a83fd409c6224c2898ab6abc"
     }
   ],
   "metadata": {
     "github_context": {
       "version": 1,
-      "snapshot_hash": "ae13ee3b84e88336b9e92b3394e6986c1a7991ebbd56b1425480ded2622e832d",
-      "event_count": 3,
+      "snapshot_hash": "b548035ae73526e1a4aa2378f76b718d2230720a05f725b99b75105b384d2119",
+      "event_count": 6,
       "agent": "atomaton",
       "type": "issue",
       "session_number": "1431"
@@ -274,6 +380,24 @@
         },
         "github": {
           "create_sub_issue": 7,
+          "get_issue": 1
+        }
+      },
+      "loop_recoveries": 0
+    },
+    {
+      "started": "2026-12-15T02:54:11Z",
+      "ended": "2026-12-15T02:54:48Z",
+      "seconds": 37,
+      "ended_because": "completed",
+      "messages": 35,
+      "compactions": 0,
+      "iterations": 3,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 2
+        },
+        "github": {
           "get_issue": 1
         }
       },
