@@ -131,7 +131,8 @@ If you know the key and not the artifact,
 [When a check will not settle](github/when-it-breaks.md)
 
 **`runtime/`** — the half of the deliverable you do not edit.
-[What an upgrade replaces, and what is yours](runtime/boundaries.md)
+[What an upgrade replaces, and what is yours](runtime/boundaries.md) ·
+[Which paths an update replaces, and which it merges](runtime/update-boundary.md)
 
 ## By what went wrong
 

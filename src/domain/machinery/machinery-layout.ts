@@ -95,6 +95,16 @@ export const PROMPT_TEMPLATE = `${USER_ROOT}/prompt-template.md`;
 export const SKILLS_DIR = `${USER_ROOT}/skills`;
 
 /**
+ * The page that walks both roots from inside the directory a project edits.
+ *
+ * Shipped, and a project's to edit like the rest of [`USER_ROOT`]: it is the one file
+ * there whose subject is the layout itself, which is why it is named here rather than
+ * left as a literal wherever the definition side is enumerated (`DEFINITION_PATHS` in
+ * `machinery-code.ts`).
+ */
+export const USER_README = `${USER_ROOT}/README.md`;
+
+/**
  * Where the tool servers' own scripts and hooks live.
  *
  * There is deliberately no `TOOLS_FILE` beside this. The file the core reads is
