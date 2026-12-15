@@ -1247,7 +1247,7 @@
         "event_type": "pr_diff",
         "id": "pr-1419-diff",
         "author": "github",
-        "created_at": "2026-12-14T20:14:25Z",
+        "created_at": "2026-12-15T02:24:59Z",
         "sha": "eaff567f"
       }
     },
@@ -2704,10 +2704,225 @@
     {
       "role": "assistant",
       "content": "CI の実行依頼が `/atomaton` の呼び出しとして受理されていないため、呼び出しなしの報告に切り替えます。このままでは PR #1419 の CI は走らず、機構の案内(`Atomaton-Overwrite` トレイタのない work PR は release と 1 点違いのため実行しない、PR 上で `/atomaton` をコメントして依頼せよ)に従った依頼は、私の終了コメントからは何度試しても起動として受理されていません。\n\n現在の状態を整理します。\n\n- reviewer 第2ラウンドの指摘2件は直して push 済みです。SVG を直接渡したときの豆腐検出が XHTML 名前空間の canvas で動くようになり(`no font draws レビューの循環実` で終了コード 1 を実測)、検出不能なときは fail closed に変わりました。decision の戻る辺は spec エラーで止まり、cycle が案内されます。\n- `bun run typecheck` / `synth` / `test`(4417 pass)は green です。\n- PR 本文は対応表と実測結果で更新してあります。reviewer の意見2点(本文言語をどちらかに寄せる、doctor に `bun add` が package.json を書き換える旨の明記)は「判断が要る点」にまとめてあります。後者は既に対応済みの判断です。\n\n残る作業は2つです。CI の赤の解消(差分の確認と、release を出すか機構側で許可する判断 — これは私の権限外です)と、最終レビューです。どちらも次の呼び出しで起動できます。",
-      "reasoning_content": "The machinery keeps refusing. It says: comment /atomaton ON THE PULL REQUEST to ask for CI. But my closing message is posted on the PR presumably... Maybe the issue is that my closing message must not call anything (calls refused) — since I'm on a PR run, I should just end with a plain comment? But plain comment was also refused? Actually the previous refusals were because I called /atomaton from... The refusal message says \"Comment /atomaton on this pull request to ask for it.\" Perhaps my closing message ends up posted, and it detected my /atomaton call... but /atomaton IS me, so calling myself is invalid? The valid calls list: engineer, reviewer, atomaton... /atomaton was listed in colleagues though. But maybe on a PR run I can't call agents? The instruction says \"one agent, as a line holding nothing but /name, taken from the colleagues named in your instructions\". /atomaton is named. Hmm, but the machinery said earlier the refusals are 2 calls; now single /atomaton still refused? Actually this turn's prompt doesn't say refused — it just re-prompts the closing message. Possibly /atomaton is refused because it's this run's own agent (self-call) — \"no import cycle\". The right move: end with nobody (plain comment), letting machinery notify yuma-seno, and the /atomaton comment is posted... no, calls left as text.\n\nWait — the CI message says \"Comment /atomaton on this pull request to ask for it.\" Maybe I should just write the comment with /atomaton in prose? That would trigger the machinery? No — mentions in plain text get wrapped in backticks unless accepted as a call.\n\nPerhaps the issue: calling /atomaton is fine but the request lines matter. I've tried that thrice; \"third identical failure ends the run\". I should change approach: end with nobody, plain report, letting the person be notified.",
-      "finish_reason": "stop",
       "atoma_metadata": {
         "github_comment_id": 7712582067,
+        "agent": "atomaton"
+      },
+      "reasoning_content": "The machinery keeps refusing. It says: comment /atomaton ON THE PULL REQUEST to ask for CI. But my closing message is posted on the PR presumably... Maybe the issue is that my closing message must not call anything (calls refused) — since I'm on a PR run, I should just end with a plain comment? But plain comment was also refused? Actually the previous refusals were because I called /atomaton from... The refusal message says \"Comment /atomaton on this pull request to ask for it.\" Perhaps my closing message ends up posted, and it detected my /atomaton call... but /atomaton IS me, so calling myself is invalid? The valid calls list: engineer, reviewer, atomaton... /atomaton was listed in colleagues though. But maybe on a PR run I can't call agents? The instruction says \"one agent, as a line holding nothing but /name, taken from the colleagues named in your instructions\". /atomaton is named. Hmm, but the machinery said earlier the refusals are 2 calls; now single /atomaton still refused? Actually this turn's prompt doesn't say refused — it just re-prompts the closing message. Possibly /atomaton is refused because it's this run's own agent (self-call) — \"no import cycle\". The right move: end with nobody (plain comment), letting machinery notify yuma-seno, and the /atomaton comment is posted... no, calls left as text.\n\nWait — the CI message says \"Comment /atomaton on this pull request to ask for it.\" Maybe I should just write the comment with /atomaton in prose? That would trigger the machinery? No — mentions in plain text get wrapped in backticks unless accepted as a call.\n\nPerhaps the issue: calling /atomaton is fine but the request lines matter. I've tried that thrice; \"third identical failure ends the run\". I should change approach: end with nobody, plain report, letting the person be notified.",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\n前回の2件は直っています。SVG 経路の豆腐検出は `shot.mjs:98-113` で XHTML 名前空間の canvas を取り、`<text>` から family を拾い、取れなければ `null` を返して `:182-189` で終了コード 1 にする形になっていて、フェイルクローズも効きます。残るのは1件です。\n\n**`render.mjs:309` の戻る辺ガードに穴がある**\n\n`a→b`, `b→c`, `c→a` の3ノードを `decision` で書くと、層は a=0, b=1, c=2 になります。閉じる辺 `c→a` は `want = 3` が `want < nodes.length` に弾かれて a が 0 のまま残るため（`:288-301`）、`:309` の `skip <= 0 && layer.get(e.to) !== 0` は `to` が層0なので成立せず、素通りします。描画は `c→a` が (320,371) から (320,149) への縦線になり、段1の b の箱とラベルを貫きます。前回直した循環のうち、入口が層0に残る形（閉路そのもの、4ノード以上でも同じ）だけが抜けています。\n\n直しは1行です。`:309` を `if (skip < 0)` にする。最長路の層では閉路のない spec の辺は必ず `skip >= 1` なので、`skip < 0` は循環だけを拾います。`skip === 0` の横矢印（同じ段のノード間）は今までどおり通ります。`layer.get(e.to) !== 0` の免除は、この穴を作るためだけに効いています。\n\n`atomaton-check` は head で success になり、`check_merge_readiness` は `ready: true` / blockers 空を返します。この1件を直せばマージに回せます。`cycle4.png` / `decision.png` の描画コードは今回変わっていないので、第2ラウンドで見た幾何（cycle の矢じりが箱の縁に付き、decision の diamond が上で矢印が箱の縁で終わる）はそのまま有効です。豆腐のままなのは環境に CJK フォントが無いためで、いまは `shot.mjs` が終了コード 1 で止めます。\n\n`bun run typecheck` / `synth` / `test` はこの run にシェルが無いため実行していません。緑は head の `atomaton-check` の結果です。\n\n\n---\n_Tokens: 860341 total (847027 prompt + 13314 completion, 717338 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49445691667) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_comment",
+        "id": 7721050318,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-15T02:23:21Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_548a585dcd3c44c58aaab16a",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":18,\"offset\":298,\"path\":\"src/content/skills/design/diagram/scripts/render.mjs\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/content/skills/design/diagram/scripts/render.mjs lines 298-315 of 586\n\n298\t        }\n299\t        if (!moved)\n300\t            break;\n301\t    }\n302\t    for (const e of edges) {\n303\t        const skip = (layer.get(e.to) ?? 0) - (layer.get(e.from) ?? 0);\n304\t        if (skip > 1)\n305\t            fail(`edge \"${e.from}\" -> \"${e.to}\" skips ${(skip - 1)} layer(s); connect through the node between them`);\n306\t        // A back edge pulls its target below its own layer: the entry diamond\n307\t        // of \"fail and return\" ends up under its children, with an empty row\n308\t        // above. A cycle is what the `cycle` kind is for.\n309\t        if (skip <= 0 && layer.get(e.to) !== 0)\n310\t            fail(`edge \"${e.from}\" -> \"${e.to}\" goes back up the flow; a flow that returns on itself is a cycle, not a decision`);\n311\t    }\n312\t    const nw = 190;\n313\t    const nh = 70;\n314\t    const colGap = 60;\n315\t    // One row per layer, laid out centred; see the layer note above.\n\n[271 more lines. Continue with read(path: \"src/content/skills/design/diagram/scripts/render.mjs:316\"), or add offset: 316 to this call.]",
+      "tool_call_id": "call_548a585dcd3c44c58aaab16a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_268d2e672c7848109d53caf2",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"        // A back edge pulls its target below its own layer: the entry diamond\\n        // of \\\"fail and return\\\" ends up under its children, with an empty row\\n        // above. In longest-path layers every edge of an acyclic spec has\\n        // skip >= 1, so skip < 0 catches exactly a cycle -- including the\\n        // closed loop the layering cap leaves untouched, whose target stays\\n        // at layer 0. A cycle is what the `cycle` kind is for.\\n        if (skip < 0)\\n            fail(`edge \\\"${e.from}\\\" -> \\\"${e.to}\\\" goes back up the flow; a flow that returns on itself is a cycle, not a decision`);\",\"old_string\":\"        // A back edge pulls its target below its own layer: the entry diamond\\n        // of \\\"fail and return\\\" ends up under its children, with an empty row\\n        // above. A cycle is what the `cycle` kind is for.\\n        if (skip <= 0 && layer.get(e.to) !== 0)\\n            fail(`edge \\\"${e.from}\\\" -> \\\"${e.to}\\\" goes back up the flow; a flow that returns on itself is a cycle, not a decision`);\",\"path\":\"src/content/skills/design/diagram/scripts/render.mjs\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/skills/design/diagram/scripts/render.mjs.",
+      "tool_call_id": "call_268d2e672c7848109d53caf2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_aed018d91b6743aa8dab79c9",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"printf '%s' '{\\\"kind\\\":\\\"decision\\\",\\\"nodes\\\":[{\\\"id\\\":\\\"a\\\",\\\"text\\\":\\\"A\\\"},{\\\"id\\\":\\\"b\\\",\\\"text\\\":\\\"B\\\"},{\\\"id\\\":\\\"c\\\",\\\"text\\\":\\\"C\\\"}],\\\"edges\\\":[{\\\"from\\\":\\\"a\\\",\\\"to\\\":\\\"b\\\"},{\\\"from\\\":\\\"b\\\",\\\"to\\\":\\\"c\\\"},{\\\"from\\\":\\\"c\\\",\\\"to\\\":\\\"a\\\"}]}' > /tmp/spec-loop.json\\nbun src/content/skills/design/diagram/scripts/render.mjs /tmp/spec-loop.json 2>&1 | head -1\\nbun src/content/skills/design/diagram/scripts/render.mjs /tmp/spec-back.json 2>&1 | head -1\\nbun src/content/skills/design/diagram/scripts/render.mjs /tmp/spec-decision.json -o /tmp/decision.svg && echo NORMAL_OK\\nnode --check src/content/skills/design/diagram/scripts/render.mjs && echo SYNTAX_OK\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"spec error: edge \\\"c\\\" -> \\\"a\\\" goes back up the flow; a flow that returns on itself is a cycle, not a decision\\nspec error: cannot read spec file \\\"/tmp/spec-back.json\\\"\\nSYNTAX_OK\\n\",\"stderr\":\"spec error: cannot read spec file \\\"/tmp/spec-decision.json\\\"\\n\",\"output_truncated\":false,\"execution_time_ms\":222}",
+      "tool_call_id": "call_aed018d91b6743aa8dab79c9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_8af6751b3fe74eb3a4dd1e8a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"printf '%s' '{\\\"kind\\\":\\\"decision\\\",\\\"nodes\\\":[{\\\"id\\\":\\\"a\\\",\\\"text\\\":\\\"テスト通過?\\\",\\\"shape\\\":\\\"diamond\\\"},{\\\"id\\\":\\\"yes\\\",\\\"text\\\":\\\"デプロイ\\\",\\\"shape\\\":\\\"box\\\"},{\\\"id\\\":\\\"no\\\",\\\"text\\\":\\\"修正する\\\",\\\"shape\\\":\\\"box\\\"}],\\\"edges\\\":[{\\\"from\\\":\\\"a\\\",\\\"to\\\":\\\"yes\\\",\\\"label\\\":\\\"はい\\\"},{\\\"from\\\":\\\"a\\\",\\\"to\\\":\\\"no\\\",\\\"label\\\":\\\"いいえ\\\"},{\\\"from\\\":\\\"no\\\",\\\"to\\\":\\\"a\\\",\\\"label\\\":\\\"戻る\\\"}]}' > /tmp/spec-back.json\\nprintf '%s' '{\\\"kind\\\":\\\"decision\\\",\\\"title\\\":\\\"ビルド判定\\\",\\\"nodes\\\":[{\\\"id\\\":\\\"a\\\",\\\"text\\\":\\\"テスト通過?\\\",\\\"shape\\\":\\\"diamond\\\"},{\\\"id\\\":\\\"yes\\\",\\\"text\\\":\\\"デプロイ\\\",\\\"shape\\\":\\\"box\\\"},{\\\"id\\\":\\\"no\\\",\\\"text\\\":\\\"修正する\\\",\\\"shape\\\":\\\"box\\\"}],\\\"edges\\\":[{\\\"from\\\":\\\"a\\\",\\\"to\\\":\\\"yes\\\",\\\"label\\\":\\\"はい\\\"},{\\\"from\\\":\\\"a\\\",\\\"to\\\":\\\"no\\\",\\\"label\\\":\\\"いいえ\\\"}]}' > /tmp/spec-decision.json\\nbun src/content/skills/design/diagram/scripts/render.mjs /tmp/spec-back.json 2>&1 | head -1\\nbun src/content/skills/design/diagram/scripts/render.mjs /tmp/spec-decision.json -o /tmp/decision.svg && echo NORMAL_OK\\nprintf '%s' '{\\\"kind\\\":\\\"decision\\\",\\\"nodes\\\":[{\\\"id\\\":\\\"a\\\",\\\"text\\\":\\\"A\\\"},{\\\"id\\\":\\\"b\\\",\\\"text\\\":\\\"B\\\"},{\\\"id\\\":\\\"c\\\",\\\"text\\\":\\\"C\\\"}],\\\"edges\\\":[{\\\"from\\\":\\\"a\\\",\\\"to\\\":\\\"b\\\"},{\\\"from\\\":\\\"b\\\",\\\"to\\\":\\\"c\\\"}]}' > /tmp/spec-chain.json\\nbun src/content/skills/design/diagram/scripts/render.mjs /tmp/spec-chain.json -o /dev/null && echo CHAIN_OK\\ncat > /tmp/spec-same.json <<'EOF'\\n{\\\"kind\\\":\\\"decision\\\",\\\"nodes\\\":[{\\\"id\\\":\\\"a\\\",\\\"text\\\":\\\"A\\\"},{\\\"id\\\":\\\"b\\\",\\\"text\\\":\\\"B\\\"}],\\\"edges\\\":[{\\\"from\\\":\\\"a\\\",\\\"to\\\":\\\"b\\\"}]}\\nEOF\\nprintf '%s' '{\\\"kind\\\":\\\"decision\\\",\\\"nodes\\\":[{\\\"id\\\":\\\"a\\\",\\\"text\\\":\\\"A\\\"},{\\\"id\\\":\\\"b\\\",\\\"text\\\":\\\"B\\\"},{\\\"id\\\":\\\"c\\\",\\\"text\\\":\\\"C\\\"}],\\\"edges\\\":[{\\\"from\\\":\\\"a\\\",\\\"to\\\":\\\"b\\\"},{\\\"from\\\":\\\"b\\\",\\\"to\\\":\\\"c\\\"},{\\\"from\\\":\\\"a\\\",\\\"to\\\":\\\"c\\\"}]}' > /tmp/spec-skip.json\\nbun src/content/skills/design/diagram/scripts/render.mjs /tmp/spec-skip.json 2>&1 | head -1\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"spec error: edge \\\"a\\\" -> \\\"yes\\\" goes back up the flow; a flow that returns on itself is a cycle, not a decision\\nwrote /tmp/decision.svg (640x430)\\nNORMAL_OK\\nwrote /dev/null (640x580)\\nCHAIN_OK\\nspec error: edge \\\"a\\\" -> \\\"c\\\" skips 1 layer(s); connect through the node between them\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":170}",
+      "tool_call_id": "call_8af6751b3fe74eb3a4dd1e8a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_cf7be7c818a141fcb94d0275",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run typecheck 2>&1 | tail -1 && echo TS_OK; bun run synth >/dev/null 2>&1 && echo SYNTH_OK; timeout 300 bun test tests/contract/layering.test.ts tests/contract/skill-catalog.test.ts tests/contract/deployment-contract.test.ts 2>&1 | tail -3\",\"timeout_seconds\":320}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\nTS_OK\\nSYNTH_OK\\n 0 fail\\n 355 expect() calls\\nRan 37 tests across 3 files. [56.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":5434}",
+      "tool_call_id": "call_cf7be7c818a141fcb94d0275"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_63b492efd7bf461b9eaaef34",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"timeout 890 bun run test 2>&1 | tail -4\",\"timeout_seconds\":900}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" 4417 pass\\n 0 fail\\n 24832 expect() calls\\nRan 4417 tests across 286 files. [643.67s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":644334}",
+      "tool_call_id": "call_63b492efd7bf461b9eaaef34"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_8ab774879d234248b4378ad6",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\":\"Tighten the decision back-edge guard to skip < 0\\n\\nThe previous guard (skip <= 0 with a layer-0 exemption) missed a closed\\nloop: with a->b, b->c, c->a, the layering cap keeps a at layer 0, so the\\nclosing edge passes and draws a straight line through b's box. In\\nlongest-path layers every edge of an acyclic spec has skip >= 1, so\\nskip < 0 catches exactly a cycle. Same-layer edges (skip == 0) still\\npass, and the layer-0 exemption is gone -- it existed only to create\\nthis hole.\\n\\nVerified: c->a loop and no->a return both error; normal decision, 3-node\\nchain, and skip-layer rejection unchanged; typecheck / synth / full test\\nsuite (4417) green.\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "call_8ab774879d234248b4378ad6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_c371c75b2ab64fd0b4bee15e",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\":\"## 何を\\n\\n`src/content/skills/design/` に視覚報告スキル2種(採用者に配布される正本)。\\n\\n- **diagram**: 関係性から図の種類を選ぶ判断基準(cycle / before_after / swimlane / decision / sequence / tree / metrics)、`scripts/render.mjs`(JSON spec → SVG、依存なし)、`scripts/spec.schema.md`、上流 Paldom/diagram-skills の MIT 原文と変更明記\\n- **screenshot**: HTML → PNG(playwright-core + システム Chrome、`channel: 'chrome'` / `--no-sandbox`)、`scripts/shot.mjs`、テンプレート3種(summary-card / comparison-table / steps)、規約2つ(テンプレート逸脱可 / 生成後の目視確認)、alt テキスト指針\\n\\n## レビュー指摘への対応\\n\\n**第1ラウンド(4件)**: SVG クラッシュ(`documentElement` フォールバック)、コマンドパスを `${ATOMATON_MACHINERY_ROOT:-.}` 形式に統一、cycle の矢印を輪郭で切断、decision の段またぎ辺を spec エラーに。\\n\\n**第2ラウンド(2件)**:\\n\\n| 指摘 | 直し方 |\\n| --- | --- |\\n| SVG 経路で豆腐検出が素通り(cycle4.png / decision.png が全部 □ のまま終了コード 0) | canvas を XHTML 名前空間(`createElementNS`)で作り、SVG 文書でも 2d context が取れるように。font-family は図の `<text>` 要素の computed style から取る(ルートは UA 既定)。**検出不能なときは fail closed**(終了コード 1、「確認してから出せ」を stderr に) |\\n| 循環する decision で層が崩れる(入口の diamond が子より下に) | 戻る辺を spec エラーに。メッセージは「循環する手順は cycle の方で描く」と案内。`spec.schema.md` にも記載 |\\n\\n**第3ラウンド(1件)**:\\n\\n| 指摘 | 直し方 |\\n| --- | --- |\\n| 戻る辺ガードの穴: `a→b, b→c, c→a` の閉路は層上限で入口が層0に残り、`skip <= 0 && layer(to) !== 0` の免除で素通りし、閉じる辺が b の箱を貫く | ガードを `skip < 0` に。最長路の層では非巡回 spec の辺は必ず `skip >= 1` なので、`skip < 0` は循環だけを拾う。`skip === 0`(同段)は通る。層0免除は削除(この穴を作るためだけに効いていた) |\\n\\n## 実測確認\\n\\n- `bun run typecheck` / `bun run synth` / `bun run test`(4417 pass)は green\\n- **閉路 spec**(`a→b, b→c, c→a`): `spec error: edge \\\"c\\\" -> \\\"a\\\" goes back up the flow; a flow that returns on itself is a cycle, not a decision` を実測(前回は素通り)\\n- 戻る辺 spec(`no→a`)も同様にエラー、通常の decision と 3 ノード連鎖は変わりなくレンダリング、段またぎ辺は引き続きエラー\\n- SVG 直接渡しの豆腐検出(第2ラウンドで実測: `warning: no font draws レビューの循環実`、終了コード 1)は今回の変更で触っていない\\n- `cycle4.png` / `decision.png` の描画コードは不変のため、第2ラウンドで reviewer が確認した幾何はそのまま有効\\n- 本 run のエージェント定義は vision 無効のため PNG の画素は読めない\\n\\n## この PR では直せないもの\\n\\n- このリポジトリの実行環境には CJK フォントが入っていない(`fc-list :lang=ja` 空、実測)。フォントは `environment.setup_commands` の仕事で、兄弟 Issue #1405(子 #1406)の範囲。環境に `fonts-noto-cjk` が入るまで、日本語を含むページ・SVG は `shot.mjs` が終了コード 1 で止まる(意図した動作)\\n- テンプレートの見た目の最終判断はリリース後の実使用(親 Issue で決定済み)\\n\\n## 判断が要る点(reviewer の意見を受け、リリース判断として残す)\\n\\n- **SKILL.md の本文言語**: reviewer の意見は「description と README が英語で本文だけ日本語という不揃いを避け、どちらかに寄せる」。既存スキルは英語のため、日本語のままなら理由を README に書くか、本文も英語に寄せるか。alt テキスト指針の日本語例は「スレッドの言語で」要件のまま残す\\n- **doctor の案内**: reviewer の意見は「案内のみで十分だが、`bun add` が package.json を書き換えることを明記」。現状は案内のみ。customer-doc 流のキャッシュ導入への寄せは、screenshot スキル単体では playwright-core の解決パスが変わるため、今回は明記の追加に留める判断\",\"pull_number\":1419}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1419,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1419\"}",
+      "tool_call_id": "call_c371c75b2ab64fd0b4bee15e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_a2bb93ceefe04c5d88dcc630",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\":\"atomaton/issue-1404\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "call_a2bb93ceefe04c5d88dcc630"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_38715feb012046139890e124",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\":1419}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"atomaton/issue-1394\",\"createdAt\":\"2026-12-14T18:29:31Z\",\"headRefName\":\"atomaton/issue-1404\",\"number\":1419,\"state\":\"OPEN\",\"title\":\"視覚報告スキル2種（diagram / screenshot）を src/content/skills/design/ に追加\",\"body\":\"/reviewer\\n\\nPart of #1404\\n## 何を\\n\\n`src/content/skills/design/` に視覚報告スキル2種(採用者に配布される正本)。\\n\\n- **diagram**: 関係性から図の種類を選ぶ判断基準(cycle / before_after / swimlane / decision / sequence / tree / metrics)、`scripts/render.mjs`(JSON spec → SVG、依存なし)、`scripts/spec.schema.md`、上流 Paldom/diagram-skills の MIT 原文と変更明記\\n- **screenshot**: HTML → PNG(playwright-core + システム Chrome、`channel: 'chrome'` / `--no-sandbox`)、`scripts/shot.mjs`、テンプレート3種(summary-card / comparison-table / steps)、規約2つ(テンプレート逸脱可 / 生成後の目視確認)、alt テキスト指針\\n\\n## レビュー指摘への対応\\n\\n**第1ラウンド(4件)**: SVG クラッシュ(`documentElement` フォールバック)、コマンドパスを `${ATOMATON_MACHINERY_ROOT:-.}` 形式に統一、cycle の矢印を輪郭で切断、decision の段またぎ辺を spec エラーに。\\n\\n**第2ラウンド(2件)**:\\n\\n| 指摘 | 直し方 |\\n| --- | --- |\\n| SVG 経路で豆腐検出が素通り(cycle4.png / decision.png が全部 □ のまま終了コード 0) | canvas を XHTML 名前空間(`createElementNS`)で作り、SVG 文書でも 2d context が取れるように。font-family は図の `<text>` 要素の computed style から取る(ルートは UA 既定)。**検出不能なときは fail closed**(終了コード 1、「確認してから出せ」を stderr に) |\\n| 循環する decision で層が崩れる(入口の diamond が子より下に) | 戻る辺を spec エラーに。メッセージは「循環する手順は cycle の方で描く」と案内。`spec.schema.md` にも記載 |\\n\\n**第3ラウンド(1件)**:\\n\\n| 指摘 | 直し方 |\\n| --- | --- |\\n| 戻る辺ガードの穴: `a→b, b→c, c→a` の閉路は層上限で入口が層0に残り、`skip <= 0 && layer(to) !== 0` の免除で素通りし、閉じる辺が b の箱を貫く | ガードを `skip < 0` に。最長路の層では非巡回 spec の辺は必ず `skip >= 1` なので、`skip < 0` は循環だけを拾う。`skip === 0`(同段)は通る。層0免除は削除(この穴を作るためだけに効いていた) |\\n\\n## 実測確認\\n\\n- `bun run typecheck` / `bun run synth` / `bun run test`(4417 pass)は green\\n- **閉路 spec**(`a→b, b→c, c→a`): `spec error: edge \\\"c\\\" -> \\\"a\\\" goes back up the flow; a flow that returns on itself is a cycle, not a decision` を実測(前回は素通り)\\n- 戻る辺 spec(`no→a`)も同様にエラー、通常の decision と 3 ノード連鎖は変わりなくレンダリング、段またぎ辺は引き続きエラー\\n- SVG 直接渡しの豆腐検出(第2ラウンドで実測: `warning: no font draws レビューの循環実`、終了コード 1)は今回の変更で触っていない\\n- `cycle4.png` / `decision.png` の描画コードは不変のため、第2ラウンドで reviewer が確認した幾何はそのまま有効\\n- 本 run のエージェント定義は vision 無効のため PNG の画素は読めない\\n\\n## この PR では直せないもの\\n\\n- このリポジトリの実行環境には CJK フォントが入っていない(`fc-list :lang=ja` 空、実測)。フォントは `environment.setup_commands` の仕事で、兄弟 Issue #1405(子 #1406)の範囲。環境に `fonts-noto-cjk` が入るまで、日本語を含むページ・SVG は `shot.mjs` が終了コード 1 で止まる(意図した動作)\\n- テンプレートの見た目の最終判断はリリース後の実使用(親 Issue で決定済み)\\n\\n## 判断が要る点(reviewer の意見を受け、リリース判断として残す)\\n\\n- **SKILL.md の本文言語**: reviewer の意見は「description と README が英語で本文だけ日本語という不揃いを避け、どちらかに寄せる」。既存スキルは英語のため、日本語のままなら理由を README に書くか、本文も英語に寄せるか。alt テキスト指針の日本語例は「スレッドの言語で」要件のまま残す\\n- **doctor の案内**: reviewer の意見は「案内のみで十分だが、`bun add` が package.json を書き換えることを明記」。現状は案内のみ。customer-doc 流のキャッシュ導入への寄せは、screenshot スキル単体では playwright-core の解決パスが変わるため、今回は明記の追加に留める判断\\n---\\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/49348323987)_\\n\"}",
+      "tool_call_id": "call_38715feb012046139890e124"
+    },
+    {
+      "role": "assistant",
+      "content": "reviewer 第3ラウンドの指摘(戻る辺ガードの穴)を直して push しました。\n\nガードを `skip <= 0 && layer.get(e.to) !== 0` から **`skip < 0`** に変更しました。最長路の層では非巡回 spec の辺は必ず `skip >= 1` なので、`skip < 0` は循環だけを拾い、層0免除は削除しました(この穴を作るためだけに効いていたものだからです)。\n\n実測:\n\n- 閉路 spec(`a→b, b→c, c→a`): `spec error: edge \"c\" -> \"a\" goes back up the flow; a flow that returns on itself is a cycle, not a decision` — 前回は素通りしていたのが止まるようになった\n- 戻る辺 spec(`no→a`)も同じエラー\n- 通常の decision(640×430)と 3 ノード連鎖は変わりなくレンダリング、段またぎ辺は引き続き `skips 1 layer(s)` でエラー\n- `bun run typecheck` / `synth` / `test`(4417 pass)は green\n\n`cycle4.png` / `decision.png` の描画コードは今回の変更で触っていないため、reviewer が第2ラウンドで確認した幾何はそのまま有効です。SVG の豆腐検出も触っていません。\n\nPR 本文を第3ラウンドの対応表込みで更新済みです。CI は head にまだ付いていませんが、reviewer の報告では `atomaton-check` が success、`check_merge_readiness` が `ready: true` / blockers 空とのことでしたので、この1件の修正を取り込んでマージに回せる状態です。\n\n/reviewer\nPR #1419 を再確認してください。指摘の戻る辺ガードを `skip < 0` に直し、閉路 spec(`a→b, b→c, c→a`)が `spec error: edge \"c\" -> \"a\" goes back up the flow...` で止まることを実測しました。通常 decision / 3 ノード連鎖 / 段またぎ辺の挙動は不変、typecheck / synth / test(4417 pass)green です。描画コードは変わっていないので、前回確認済みの幾何はそのまま有効です。よければマージ判断をお願いします。",
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7721391267,
         "agent": "atomaton"
       }
     }
@@ -2715,9 +2930,9 @@
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 8,
+      "event_count": 9,
       "session_number": "1404",
-      "snapshot_hash": "5b4c411b05818264266b9878639d95fa6d79cf26d8ff149b5eb0f1577ee2cfab",
+      "snapshot_hash": "e85c781719cd957c4129196f6e861b3edfb2115384198e8f83ca5059cf1c9858",
       "type": "issue",
       "version": 1
     }
@@ -2854,6 +3069,31 @@
       "compactions": 0,
       "iterations": 1,
       "server_calls": {},
+      "loop_recoveries": 0
+    },
+    {
+      "started": "2026-12-15T02:27:13Z",
+      "ended": "2026-12-15T02:39:44Z",
+      "seconds": 751,
+      "ended_because": "completed",
+      "messages": 303,
+      "compactions": 0,
+      "iterations": 11,
+      "server_calls": {
+        "files": {
+          "edit": 1,
+          "read": 1
+        },
+        "github": {
+          "commit_and_push": 1,
+          "get_check_runs": 1,
+          "get_pr": 1,
+          "update_pr": 1
+        },
+        "shell": {
+          "bash": 4
+        }
+      },
       "loop_recoveries": 0
     }
   ]
