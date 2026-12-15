@@ -137,8 +137,8 @@
       <h1>Issue trees</h1>
     </div>
     <div class="bar-meta">
-      Updated 01:42 UTC · run <b>#2084</b><br>
-      9 trees · 480 issues · 443 pull requests
+      Updated 01:47 UTC · run <b>#2085</b><br>
+      8 trees · 480 issues · 438 pull requests
     </div>
   </div>
 </header>
@@ -148,8 +148,8 @@
     <span class="count all">All <span class="n">480</span></span>
     <span class="count"><span class="pip" style="background:var(--need)"></span>Needs you <span class="n">1</span></span>
     <span class="count"><span class="pip" style="background:var(--run)"></span>Running <span class="n">3</span></span>
-    <span class="count"><span class="pip" style="background:var(--open)"></span>Open <span class="n">5</span></span>
-    <span class="count"><span class="pip" style="background:#A2AAB6"></span>Done <span class="n">319</span></span>
+    <span class="count"><span class="pip" style="background:var(--open)"></span>Open <span class="n">4</span></span>
+    <span class="count"><span class="pip" style="background:#A2AAB6"></span>Done <span class="n">317</span></span>
   </div>
   <p class="lede">One line is one issue and the pull request that delivers it; the bar counts that issue's own sub-issues. Fold a row by clicking it.</p>
 
@@ -160,18 +160,78 @@
         <span class="issue"><span class="num">#1395</span><span class="ttl">開発の流れについて具体的な内容を用意したい</span></span>
         <span class="prog"></span>
         <span class="prs"><span class="none">—</span></span>
-        <span class="age">9h</span>
+        <span class="age">10h</span>
       </div>
   </section>
   <section class="tree">
-      <div class="row root">
-        <span class="caret"></span>
-        <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
-        <span class="issue"><span class="num">#1431</span><span class="ttl">更新方式を見直し、定義物は積み重ねPRで3方向マージする</span></span>
-        <span class="prog"></span>
-        <span class="prs"><span class="none">—</span></span>
-        <span class="age">1m</span>
-      </div>
+      <details class="node" open>
+        <summary class="row root">
+          <span class="caret"></span>
+          <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+          <span class="issue"><span class="num">#1431</span><span class="ttl">更新方式を見直し、定義物は積み重ねPRで3方向マージする</span></span>
+          <span class="prog"><span class="meter"><i style="flex:1;background:var(--run-bar)"></i><i style="flex:6;background:var(--open-bar)"></i></span><span class="t">0/7</span></span>
+          <span class="prs"><span class="none">—</span></span>
+          <span class="age">1m</span>
+        </summary>
+        <div class="children">
+          <div class="row">
+            <span class="caret"></span>
+            <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+            <span class="issue"><span class="num">#1432</span><span class="ttl">葉1: 定義物と機械の分類境界を定数と文書にする（release.json 例外と 755 方針を含む）</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="none">—</span></span>
+            <span class="age">1m</span>
+          </div>
+          <div class="row">
+            <span class="caret"></span>
+            <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+            <span class="issue"><span class="num">#1433</span><span class="ttl">葉2: 定義物の決定的な3方向マージを純粋関数として作る</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="none">—</span></span>
+            <span class="age">2m</span>
+          </div>
+          <div class="row">
+            <span class="caret"></span>
+            <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+            <span class="issue"><span class="num">#1438</span><span class="ttl">葉7: 文書・移行・契約テスト書き換え、リリース2回を跨ぐ検証項目の残置</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="none">—</span></span>
+            <span class="age">2m</span>
+          </div>
+          <div class="row">
+            <span class="caret"></span>
+            <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+            <span class="issue"><span class="num">#1437</span><span class="ttl">葉6: patrol・期限切れ・通知が親更新中の赤を最終判定にしない</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="none">—</span></span>
+            <span class="age">2m</span>
+          </div>
+          <div class="row">
+            <span class="caret"></span>
+            <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+            <span class="issue"><span class="num">#1436</span><span class="ttl">葉5: 子→親のマージ判定と親の最終判定を決める</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="none">—</span></span>
+            <span class="age">3m</span>
+          </div>
+          <div class="row">
+            <span class="caret"></span>
+            <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+            <span class="issue"><span class="num">#1435</span><span class="ttl">葉4: 競合一覧の保持（trailer）と子 PR の CI を作る</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="none">—</span></span>
+            <span class="age">3m</span>
+          </div>
+          <div class="row">
+            <span class="caret"></span>
+            <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+            <span class="issue"><span class="num">#1434</span><span class="ttl">葉3: 親更新フローを書き換える（機械のみ上書き＋積み重ね PR 作成＋冪等性）</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="none">—</span></span>
+            <span class="age">3m</span>
+          </div>
+        </div>
+      </details>
   </section>
   <section class="tree">
       <details class="node" open>
@@ -273,16 +333,6 @@
       <div class="row root">
         <span class="caret"></span>
         <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
-        <span class="issue"><span class="num">#1430</span><span class="ttl">Restore the local changes v0.44.0 overwrote</span></span>
-        <span class="prog"></span>
-        <span class="prs"><span class="none">—</span></span>
-        <span class="age">34m</span>
-      </div>
-  </section>
-  <section class="tree">
-      <div class="row root">
-        <span class="caret"></span>
-        <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
         <span class="issue"><span class="num">#1401</span><span class="ttl">初期インストール・プロバイダ切替用セットアップワークフローの導入</span></span>
         <span class="prog"></span>
         <span class="prs"><span class="none">—</span></span>
@@ -321,7 +371,7 @@
   </section>
   <div class="fold">
     <span class="tri">▸</span>
-    <span><b>463 done issues</b> folded away · the most recent, <span style="font-family:var(--mono)">#1426</span> The update-overwrite check refuses an ordinary pull request whose branch predates the newest release, 4h ago</span>
+    <span><b>457 done issues</b> folded away · the most recent, <span style="font-family:var(--mono)">#1430</span> Restore the local changes v0.44.0 overwrote, 2m ago</span>
   </div>
 
   <footer>
@@ -331,7 +381,7 @@
       <span><i style="background:var(--open)"></i>open</span>
       <span><i style="background:#A2AAB6"></i>done</span>
     </div>
-    <span>Generated by Atomaton at the start and end of every run · issues and pull requests as of 01:42 UTC</span>
+    <span>Generated by Atomaton at the start and end of every run · issues and pull requests as of 01:47 UTC</span>
   </footer>
 </main>
 </body>
