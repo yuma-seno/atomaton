@@ -34,11 +34,14 @@ import {
   CREATE_PR_SCHEMA,
   GET_BRANCH_SCHEMA,
   GET_CHECK_RUNS_SCHEMA,
+  GET_JOB_LOG_SCHEMA,
+  GET_WORKFLOW_RUN_SCHEMA,
   ISSUE_ARGS_SCHEMA,
   ISSUE_COMMENTS_SCHEMA,
   ISSUE_CONTEXT_NUMBER_ARG_SCHEMA,
   LIST_ISSUES_SCHEMA,
   LIST_PRS_SCHEMA,
+  LIST_WORKFLOW_RUNS_SCHEMA,
   OPEN_BASE_EDIT_PR_SCHEMA,
   PR_CONTEXT_NUMBER_ARG_SCHEMA,
   REPO,
@@ -54,11 +57,14 @@ import {
   checkMergeReadiness,
   getBranch,
   getCheckRuns,
+  getJobLog,
+  getWorkflowRun,
   getPr,
   getPrDiff,
   getPrReviews,
   listPrReviewComments,
   listPrs,
+  listWorkflowRuns,
   searchCode,
 } from "./lib/github/pr-read.ts";
 import { mergePr } from "./lib/github/merge.ts";
@@ -127,6 +133,35 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
     handler: mergeBaseIntoBranch,
   }),
   defineMcpTool({ name: "get_check_runs", description: "Retrieve GitHub Actions and other check runs for a commit, branch, or tag. Use this to verify CI status after pushing or before merge decisions. Returns one object per check with `name`, `status`, `conclusion` and `html_url` -- follow the URL for a failing check's log, which is not included. Does not wait for incomplete checks.", schema: GET_CHECK_RUNS_SCHEMA, handler: getCheckRuns }),
+  defineMcpTool({
+    name: "list_workflow_runs",
+    description:
+      "List GitHub Actions workflow runs in this repository, newest first, optionally for one workflow file, branch or status. " +
+      "Returns {limit, total, returned, runs}; each run is {id, name, status, conclusion, head_branch, head_sha, created_at, html_url}. " +
+      "`limit` defaults to 10, maximum 50. `total` is GitHub's count of the same filter, and a `note` says when the list is a page of it or was cut to fit the output budget. " +
+      "Use get_workflow_run with a run's `id` for its jobs and steps. Read-only.",
+    schema: LIST_WORKFLOW_RUNS_SCHEMA,
+    handler: listWorkflowRuns,
+  }),
+  defineMcpTool({
+    name: "get_workflow_run",
+    description:
+      "Read one workflow run and its jobs. Returns the run's {id, name, status, conclusion, head_branch, head_sha, created_at, html_url} and `jobs`, each with {id, name, status, conclusion, failed_steps, steps}, " +
+      "where `steps` are {name, status, conclusion} (at most 40 per job; `failed_steps` always names the failing ones). A `note` says when jobs were not all shown. " +
+      "Use get_job_log with a job's `id` for its log. Read-only.",
+    schema: GET_WORKFLOW_RUN_SCHEMA,
+    handler: getWorkflowRun,
+  }),
+  defineMcpTool({
+    name: "get_job_log",
+    description:
+      "Read the log of one workflow job as text: a header naming the line range, then the lines, with GitHub's per-line timestamps removed. " +
+      "At most about 8,000 characters come back and they are the END of the log, where a failure is; the log is cut from the start, " +
+      "and the text says so and names the `end_line` that reads the part before it. Pass `end_line` to read a window ending there. " +
+      "Fails when the log has expired (GitHub keeps them for a limited time) or the token cannot read Actions. Read-only.",
+    schema: GET_JOB_LOG_SCHEMA,
+    handler: getJobLog,
+  }),
   defineMcpTool({
     name: "check_merge_readiness",
     description:

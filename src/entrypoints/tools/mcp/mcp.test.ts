@@ -557,7 +557,7 @@ describe("mcp/github.ts", () => {
       jsonrpc: "2.0", id: 2, method: "tools/list", params: {},
     });
     const names = r.result.tools.map((t: { name: string }) => t.name);
-    for (const tool of ["create_sub_issue", "create_root_issue", "create_pr", "update_pr", "get_issue", "search_remote_code", "get_pr_diff", "sync_branch", "merge_base_into_branch"]) {
+    for (const tool of ["create_sub_issue", "create_root_issue", "create_pr", "update_pr", "get_issue", "search_remote_code", "get_pr_diff", "sync_branch", "merge_base_into_branch", "list_workflow_runs", "get_workflow_run", "get_job_log"]) {
       expect(names).toContain(tool);
     }
   });
@@ -4982,6 +4982,151 @@ describe("mcp/github.ts", () => {
       ]);
       // The 2KB App description is the whole point of the projection.
       expect(r.result.content[0].text).not.toContain("xxxx");
+    });
+
+    describe("workflow runs, jobs and job logs", () => {
+      /** The argv the fake `gh` was started with, one per call. */
+      const callsOf = (log: string) =>
+        readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+
+      async function withLog<T>(run: (log: string) => Promise<T>): Promise<T> {
+        const dir = mkdtempSync(join(tmpdir(), "atomaton-workflow-read-"));
+        try {
+          return await run(join(dir, "gh.log"));
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      }
+
+      test("list_workflow_runs asks for the filter it was given and keeps eight fields", async () => {
+        await withLog(async (log) => {
+          const run = {
+            id: 11, name: "CI", status: "completed", conclusion: "failure", head_branch: "feat/x", head_sha: "abc",
+            created_at: "2026-01-01T00:00:00Z", html_url: "https://github.com/owner/repo/actions/runs/11",
+            actor: { login: "a", description: "x".repeat(2000) }, head_commit: { message: "m".repeat(2000) },
+            repository: { description: "r".repeat(2000) },
+          };
+          const r = await call(
+            "list_workflow_runs",
+            { workflow: "atomaton-check.yml", branch: "feat/x", status: "failure", limit: 5 },
+            [{ match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ total_count: 1, workflow_runs: [run] }) }],
+            { FAKE_GH_LOG: log },
+          );
+          expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+          const out = JSON.parse(r.result.content[0].text);
+          expect(out.runs).toEqual([
+            { id: 11, name: "CI", status: "completed", conclusion: "failure", head_branch: "feat/x", head_sha: "abc",
+              created_at: "2026-01-01T00:00:00Z", html_url: "https://github.com/owner/repo/actions/runs/11" },
+          ]);
+          expect(out).toMatchObject({ limit: 5, total: 1, returned: 1 });
+          expect(r.result.content[0].text).not.toContain("xxxx");
+          expect(callsOf(log).at(-1)).toContain(
+            "repos/owner/repo/actions/workflows/atomaton-check.yml/runs?per_page=5&branch=feat%2Fx&status=failure",
+          );
+        });
+      });
+
+      test("list_workflow_runs says when the list is a page of a larger set, and when it cut runs to fit", async () => {
+        const many = Array.from({ length: 50 }, (_, i) => ({ id: i, name: "n".repeat(300), html_url: "u".repeat(300) }));
+        const r = await call("list_workflow_runs", { limit: 50 }, [
+          { match: ["actions/runs?per_page=50"], stdout: JSON.stringify({ total_count: 400, workflow_runs: many }) },
+        ]);
+        const out = JSON.parse(r.result.content[0].text);
+        expect(out.returned).toBeLessThan(50);
+        expect(out.total).toBe(400);
+        expect(out.note).toContain("not shown");
+        const short = await call("list_workflow_runs", { limit: 1 }, [
+          { match: ["actions/runs?per_page=1"], stdout: JSON.stringify({ total_count: 9, workflow_runs: [{ id: 1 }] }) },
+        ]);
+        expect(JSON.parse(short.result.content[0].text).note).toContain("1 of 9");
+      });
+
+      test("list_workflow_runs refuses a limit above its maximum", async () => {
+        const r = await call("list_workflow_runs", { limit: 51 }, []);
+        expect(r.result.isError).toBe(true);
+      });
+
+      test("get_workflow_run lists jobs with their steps and names the failing step", async () => {
+        await withLog(async (log) => {
+          const steps = Array.from({ length: 45 }, (_, i) => ({
+            name: `step ${i + 1}`, status: "completed", number: i + 1, started_at: "t",
+            conclusion: i === 43 ? "failure" : "success",
+          }));
+          const r = await call(
+            "get_workflow_run",
+            { run_id: 11 },
+            [
+              { match: ["actions/runs/11/jobs"], stdout: JSON.stringify({ total_count: 1, jobs: [
+                { id: 22, name: "test", status: "completed", conclusion: "failure", runner_name: "r", labels: ["x".repeat(500)], steps },
+              ] }) },
+              { match: ["actions/runs/11"], stdout: JSON.stringify({ id: 11, name: "CI", status: "completed", conclusion: "failure",
+                head_branch: "main", head_sha: "abc", created_at: "t", html_url: "u", repository: { description: "r".repeat(500) } }) },
+            ],
+            { FAKE_GH_LOG: log },
+          );
+          expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+          const out = JSON.parse(r.result.content[0].text);
+          expect(out).toMatchObject({ id: 11, conclusion: "failure", head_branch: "main" });
+          expect(out.jobs).toHaveLength(1);
+          expect(out.jobs[0]).toMatchObject({ id: 22, name: "test", conclusion: "failure", failed_steps: ["step 44"] });
+          expect(out.jobs[0].steps[0]).toEqual({ name: "step 1", status: "completed", conclusion: "success" });
+          // 45 steps, 40 listed, and the text says the other five exist.
+          expect(out.jobs[0].steps).toHaveLength(40);
+          expect(out.jobs[0].steps_note).toContain("5 further steps");
+          expect(r.result.content[0].text).not.toContain("xxxx");
+          const argvs = callsOf(log);
+          expect(argvs.some((argv) => argv.includes("repos/owner/repo/actions/runs/11"))).toBe(true);
+          expect(argvs.some((argv) => argv.includes("repos/owner/repo/actions/runs/11/jobs?per_page=100"))).toBe(true);
+        });
+      });
+
+      test("get_job_log keeps the end of the log and names the call that reads the part before it", async () => {
+        await withLog(async (log) => {
+          const lines = Array.from({ length: 2000 }, (_, i) => `2026-01-01T00:00:00.0000000Z line ${i + 1} ${"x".repeat(20)}`);
+          const r = await call(
+            "get_job_log",
+            { job_id: 22 },
+            [{ match: ["actions/jobs/22/logs"], stdout: lines.join("\n") }],
+            { FAKE_GH_LOG: log },
+          );
+          expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+          const text: string = r.result.content[0].text;
+          expect(text.length).toBeLessThan(9_000);
+          expect(text).toContain("line 2000 ");
+          expect(text).not.toContain("line 1 ");
+          expect(text).not.toContain("2026-01-01T00:00:00");
+          const marker = /get_job_log\(job_id: 22, end_line: (\d+)\)/.exec(text);
+          expect(marker, "the cut is named in the text").not.toBeNull();
+          expect(callsOf(log).at(-1)).toContain("repos/owner/repo/actions/jobs/22/logs");
+          // Following the marker reads the lines just before the window.
+          const earlier = await call("get_job_log", { job_id: 22, end_line: Number(marker![1]) }, [
+            { match: ["actions/jobs/22/logs"], stdout: lines.join("\n") },
+          ]);
+          const earlierText: string = earlier.result.content[0].text;
+          expect(earlierText).toContain(`line ${marker![1]} `);
+          expect(earlierText).not.toContain("line 2000 ");
+        });
+      });
+
+      test("get_job_log returns a short log whole, without a cut marker", async () => {
+        const r = await call("get_job_log", { job_id: 5 }, [{ match: ["actions/jobs/5/logs"], stdout: "a\nb\nc" }]);
+        const text: string = r.result.content[0].text;
+        expect(text).toContain("lines 1-3 of 3");
+        expect(text).not.toContain("not shown");
+      });
+
+      test("an API error comes back as a tool error carrying GitHub's reason", async () => {
+        const r = await call("get_job_log", { job_id: 5 }, [
+          { match: ["actions/jobs/5/logs"], code: 1, stderr: "gh: Resource not accessible by integration (HTTP 403)" },
+        ]);
+        expect(r.result.isError).toBe(true);
+        expect(r.result.content[0].text).toContain("HTTP 403");
+        const run = await call("get_workflow_run", { run_id: 1 }, [
+          { match: ["actions/runs/1"], code: 1, stderr: "gh: Not Found (HTTP 404)" },
+        ]);
+        expect(run.result.isError).toBe(true);
+        expect(run.result.content[0].text).toContain("HTTP 404");
+      });
     });
 
     test("get_branch answers the question without the head commit object", async () => {

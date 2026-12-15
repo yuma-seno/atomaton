@@ -17,8 +17,8 @@ import { mergeInputOn, type MergeInput } from "../../../../../adapters/github/me
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { endingIdentity } from "../../../lib/turn-identity.ts";
-import { REPO, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, filterCount, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, pick } from "./plumbing.ts";
-import { PER_ITEM_BUDGET } from "../../../../../shared/tool-output.ts";
+import { REPO, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, filterCount, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, LIST_WORKFLOW_RUNS_SCHEMA, GET_WORKFLOW_RUN_SCHEMA, GET_JOB_LOG_SCHEMA, pick } from "./plumbing.ts";
+import { PER_ITEM_BUDGET, TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
 
 export function getPr(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
   const pr = readPullRequestOrThrow<{ body?: unknown }>(REPO, prContextNumber(a), [
@@ -167,6 +167,105 @@ export function getCheckRuns(a: z.infer<typeof GET_CHECK_RUNS_SCHEMA>): string {
   // empty and never the failure, and the URL is what a reader follows to the log.
   // `details_url` is dropped as a near-duplicate of it.
   return JSON.stringify((d?.check_runs ?? []).map((run) => pick(run, ["name", "status", "conclusion", "html_url"])));
+}
+
+/**
+ * Workflow runs, newest first, projected to what picks the one to read next.
+ *
+ * `total` is GitHub's count of the same filter, so `returned` below it says the list is a
+ * page and not everything. `workflow` goes into the path, not the query, because that is
+ * the only place the API takes it; it is encoded so a name cannot add path segments.
+ */
+export function listWorkflowRuns(a: z.infer<typeof LIST_WORKFLOW_RUNS_SCHEMA>): string {
+  const limit = a.limit ?? 10;
+  const query = [`per_page=${limit}`];
+  if (a.branch) query.push(`branch=${encodeURIComponent(a.branch)}`);
+  if (a.status) query.push(`status=${a.status}`);
+  const base = a.workflow ? `actions/workflows/${encodeURIComponent(a.workflow)}/runs` : "actions/runs";
+  const d = ghJsonOrThrow<{ total_count?: number; workflow_runs?: unknown[] }>("api", `repos/${REPO}/${base}?${query.join("&")}`);
+  const runs = (d?.workflow_runs ?? []).map((run) =>
+    pick(run, ["id", "name", "status", "conclusion", "head_branch", "head_sha", "created_at", "html_url"]),
+  );
+  const { kept, omitted } = fitItems(runs);
+  const total = d?.total_count ?? runs.length;
+  const note =
+    omitted > 0
+      ? `${omitted} of the ${runs.length} runs fetched are not shown to stay within the output budget; ask for a smaller limit.`
+      : total > runs.length
+        ? `Showing the newest ${runs.length} of ${total} matching runs; narrow with workflow, branch or status to reach older ones.`
+        : undefined;
+  return JSON.stringify({ limit, total, returned: kept.length, ...(note ? { note } : {}), runs: kept });
+}
+
+/** Steps listed per job before the rest are summarised; a matrix job can carry dozens. */
+const MAX_STEPS_PER_JOB = 40;
+
+/**
+ * One run and its jobs, each with its steps and the names of those that failed.
+ *
+ * Two reads, because the run object does not carry its jobs. `failed_steps` is derived so
+ * the answer to "what broke" does not depend on the step list surviving the cap.
+ */
+export function getWorkflowRun(a: z.infer<typeof GET_WORKFLOW_RUN_SCHEMA>): string {
+  const run = ghJsonOrThrow<unknown>("api", `repos/${REPO}/actions/runs/${a.run_id}`);
+  const d = ghJsonOrThrow<{ total_count?: number; jobs?: unknown[] }>("api", `repos/${REPO}/actions/runs/${a.run_id}/jobs?per_page=100`);
+  const jobs = (d?.jobs ?? []).map((job) => {
+    const steps = ((job as { steps?: unknown[] }).steps ?? []).map((s) => pick(s, ["name", "status", "conclusion"]));
+    const failed = steps.filter((s) => s.conclusion === "failure").map((s) => s.name);
+    return {
+      ...pick(job, ["id", "name", "status", "conclusion"]),
+      failed_steps: failed,
+      steps: steps.slice(0, MAX_STEPS_PER_JOB),
+      ...(steps.length > MAX_STEPS_PER_JOB
+        ? { steps_note: `${steps.length - MAX_STEPS_PER_JOB} further steps not listed; failed_steps names the failing ones.` }
+        : {}),
+    };
+  });
+  const { kept, omitted } = fitItems(jobs);
+  const total = d?.total_count ?? jobs.length;
+  const note =
+    omitted > 0 || total > jobs.length
+      ? `Showing ${kept.length} of ${total} jobs; the rest are not shown.`
+      : undefined;
+  return JSON.stringify({
+    ...pick(run, ["id", "name", "status", "conclusion", "head_branch", "head_sha", "created_at", "html_url"]),
+    jobs: kept,
+    ...(note ? { note } : {}),
+  });
+}
+
+/**
+ * The end of a job's log, which is where a failure is, with the way to read what precedes it.
+ *
+ * A log is cut from the FRONT (`write-a-tool.md` rule 3). The window is whole lines ending
+ * at `end_line`, so the marker can name the exact `end_line` that continues backwards;
+ * a character cut could not be addressed by an argument. The per-line timestamp GitHub
+ * prefixes is dropped: it is ~28 characters of every line and the run page has the times.
+ * Not `ghJsonOrThrow`: the body is text.
+ */
+export function getJobLog(a: z.infer<typeof GET_JOB_LOG_SCHEMA>): string {
+  const { code, stdout, stderr } = gh("api", `repos/${REPO}/actions/jobs/${a.job_id}/logs`);
+  if (code) mcpFail(stderr || stdout);
+  const lines = stdout.split("\n").map((line) => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, ""));
+  const total = lines.length;
+  const end = Math.min(a.end_line ?? total, total);
+  let used = 0;
+  let start = end;
+  while (start > 0) {
+    const length = (lines[start - 1] ?? "").length + 1;
+    if (used + length > TOOL_OUTPUT_BUDGET && start < end) break;
+    used += length;
+    start -= 1;
+  }
+  // A single line past the budget is cut on its own: the window is never empty.
+  const body = capText(lines.slice(start, end).join("\n"), TOOL_OUTPUT_BUDGET, "tail").text;
+  const header = `job ${a.job_id} log, lines ${start + 1}-${end} of ${total}`;
+  const before =
+    start > 0
+      ? `\n[lines 1-${start} not shown; get_job_log(job_id: ${a.job_id}, end_line: ${start}) reads the part before this]`
+      : "";
+  const after = end < total ? `\n[lines ${end + 1}-${total} follow this window]` : "";
+  return `${header}${before}\n${body}${after}`;
 }
 
 export function getPrReviews(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {

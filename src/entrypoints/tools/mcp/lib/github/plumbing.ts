@@ -368,6 +368,32 @@ export const GET_BRANCH_SCHEMA = z.object({
 export const GET_CHECK_RUNS_SCHEMA = z.object({
   ref: z.string().min(1).describe("Commit SHA, branch name, or tag whose GitHub check runs should be returned."),
 });
+export const LIST_WORKFLOW_RUNS_SCHEMA = z.object({
+  workflow: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Workflow file name (for example 'atomaton-check.yml') or numeric workflow id. Omit for every workflow."),
+  branch: z.string().min(1).optional().describe("Only runs whose head branch is this."),
+  status: z
+    .enum([
+      "queued", "in_progress", "completed", "waiting", "requested", "pending",
+      "success", "failure", "cancelled", "skipped", "timed_out", "action_required", "neutral", "stale",
+    ])
+    .optional()
+    .describe("A run status (queued, in_progress, completed ...) or a conclusion (success, failure, cancelled ...)."),
+  limit: positiveInt("Maximum runs to return, newest first. Defaults to 10; maximum 50.").max(50).optional(),
+});
+export const GET_WORKFLOW_RUN_SCHEMA = z.object({
+  run_id: positiveInt("Workflow run id, as `list_workflow_runs` returns it as `id`."),
+});
+export const GET_JOB_LOG_SCHEMA = z.object({
+  job_id: positiveInt("Job id, as `get_workflow_run` returns it in `jobs[].id`."),
+  end_line: positiveInt(
+    "Read the window that ENDS at this log line (1-based, inclusive) instead of at the end of the log. " +
+      "A truncated result names the value that reads the part before it.",
+  ).optional(),
+});
 export const SYNC_BRANCH_SCHEMA = z.object({
   branch: z.string().optional().describe("Branch to synchronize. Defaults to the current Atomaton branch."),
 });
