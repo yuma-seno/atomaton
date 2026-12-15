@@ -1,0 +1,396 @@
+diff --git a/docs/README.md b/docs/README.md
+index 465dbc30d..92d02a16e 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -131,7 +131,8 @@ If you know the key and not the artifact,
+ [When a check will not settle](github/when-it-breaks.md)
+ 
+ **`runtime/`** — the half of the deliverable you do not edit.
+-[What an upgrade replaces, and what is yours](runtime/boundaries.md)
++[What an upgrade replaces, and what is yours](runtime/boundaries.md) ·
++[Which paths an update replaces, and which it merges](runtime/update-boundary.md)
+ 
+ ## By what went wrong
+ 
+diff --git a/docs/runtime/boundaries.md b/docs/runtime/boundaries.md
+index 44379d6f5..f41062572 100644
+--- a/docs/runtime/boundaries.md
++++ b/docs/runtime/boundaries.md
+@@ -8,6 +8,10 @@ and the scripts the workflows run. Nothing in it is a setting. `.github/workflow
+ is generated as well; GitHub decides where that lives. `.github/atomaton/README.md`
+ walks both directories from inside them, and says why the line falls where it does.
+ 
++Which of those paths an update replaces and which it merges is
++[the boundary the update reads](update-boundary.md) — three classes, one exception,
++and the rule for the executable bit.
++
+ ## How an upgrade decides, file by file
+ 
+ There used to be a table here saying which paths were yours outright, which were
+diff --git a/docs/runtime/update-boundary.md b/docs/runtime/update-boundary.md
+new file mode 100644
+index 000000000..7c475c10f
+--- /dev/null
++++ b/docs/runtime/update-boundary.md
+@@ -0,0 +1,78 @@
++# Which paths an update replaces, and which it merges
++
++An update of the delivery tree asks every path a release ships one question — does the
++release's copy replace this tree's, or is it merged into it? — and the class the path
++is in answers it. The classes are constants in
++`domain/machinery/machinery-code.ts`, beside the constant that says what a run
++executes, and they are code rather than prose for the same reason that one is: a
++release adds and removes paths, so a list written down on a page is right for one
++release and quietly short for the next. A shipped path in no class is one no update
++ever writes or merges, and nothing refuses it.
++
++| Class | Declared as | Paths | What an update does |
++| --- | --- | --- | --- |
++| the machinery's | `MACHINERY_CODE_ROOTS` (`isMachineryCodePath`) | `.github/atomaton-runtime/`, `.github/workflows/` | replaces the file with the release's copy |
++| the release ledger | `MACHINERY_OVERWRITE_EXCEPTIONS` | `.github/atomaton-release.json` | reads it, then replaces it |
++| yours | `DEFINITION_PATHS` (`isDefinitionPath`) | `config.yaml`, `agent-definitions/`, `delegates/`, `skills/`, `prompt-template.md`, `rulesets/`, `README.md` — all under `.github/atomaton/` | merges it three ways against the release this tree came from |
++
++The two questions an update asks are `isOverwrittenByUpdate` — the first row plus the
++second — and `isDefinitionPath`, the third. A path no release ships is never named by
++a plan, because a plan enumerates the release: your own workflows, a skill you added,
++and the scripts some trees keep in `.github/atomaton/scripts/` are never written,
++deleted or merged.
++
++## Why the release ledger is a class of its own
++
++`.github/atomaton-release.json` is machine-side and is not machinery code, and the two
++halves of that are why it is neither of the other classes.
++
++Machine-side, because it is what an update reads to know which release it is upgrading
++from — written from the release, never by a project. Not machinery code, because
++nothing executes it: `isMachineryCodePath` answers which files a run runs, and the
++check that holds an update's machinery to a release byte for byte stays inside that
++question.
++
++Nor can it be merged. Both sides of a three-way merge of it name a version, so the
++conflict is by construction, and every way out of it writes a version no release ever
++shipped — while the version is what the rest of the update is compared through. So an
++update reads the ledger before it overwrites, replaces it with the release's own, and
++records the version it read in the `Atomaton-Merge-Base` trailer of the branch the
++definitions are merged on. That trailer is the merge's common ancestor, which is why
++reading the old ledger first is not tidiness.
++
++## `defaults.yaml` is the machinery's
++
++`.github/atomaton-runtime/defaults.yaml` (`DEFAULTS_FILE`) is under the runtime root,
++so it is machine-side by the same rule as everything else there, and an update
++replaces it. What decides a path's class is the ROOT it is under, not whether the file
++is a program: the defaults file is read at the start of every run rather than executed,
++and that changes nothing about who owns it.
++
++A project overrides an entry of it in `config.yaml`, which is a definition path and
++merges. The defaults file is what those overrides sit on, so a local edit to it would
++be a second default that nothing shows.
++
++## The executable bit
++
++A merge reads content, and a file's mode is not content, so the one case that needs a
++rule of its own is a mode that differs between the two sides:
++
++**A definition-side path that arrives with the executable bit set takes upstream's
++mode.** The content is merged as usual; the mode is the one the release ships, never
++this tree's, and never whichever side the content came out of. Keeping the local mode
++instead would make a mode a local difference that nothing reports: a list of files
++does not carry modes, so no conflict list could name it.
++
++No definition path has the bit today. Every file the current release ships outside
++`.github/atomaton-runtime/` is mode `100644`, and every executable file in it is under
++that root — `scripts/`, `tools/hooks/` and `tools/mcp/`. A binary cannot arrive on the
++definition side either: the release refuses any shipped file that is not UTF-8 text or
++that holds a NUL byte, so what is left there to merge is text.
++
++Your own executable scripts, such as the ones under `.github/atomaton/scripts/`, are in
++no class: a plan enumerates the release, so an update never looks at them and no mode
++is decided for them.
++
++The update itself, and what it does to a tree that has edited these files, is
++[what an upgrade replaces, and what is yours](boundaries.md) and
++[move to a newer release](tasks/move-to-a-newer-release.md).
+diff --git a/src/domain/machinery/machinery-code.test.ts b/src/domain/machinery/machinery-code.test.ts
+new file mode 100644
+index 000000000..5fd788720
+--- /dev/null
++++ b/src/domain/machinery/machinery-code.test.ts
+@@ -0,0 +1,123 @@
++/**
++ * machinery-code.test.ts — the three classes an update sorts a release's paths into.
++ *
++ * ## The failure this exists for
++ *
++ * A path that is in none of the classes is not refused by anything: the update's plan
++ * walks the release, asks each path what it is, and a path nothing answers for is one
++ * no update ever writes or merges — an adopter's copy of it silently stops moving. The
++ * classes are therefore held to the tree here, from the release's own side
++ * (`src/content/` and the generated ruleset), rather than restated as a second list.
++ *
++ * The second failure is the exception. `.github/atomaton-release.json` is
++ * machine-side, and the tempting simplification is to fold it into
++ * [`isMachineryCodePath`] so that "what an update replaces" is one predicate. That
++ * would put the version ledger in the set the first-stage check compares byte for
++ * byte, and — for a caller reading "what does a run execute" — in a set that has
++ * nothing to do with execution.
++ */
++import { describe, expect, test } from "bun:test";
++import { readdirSync, statSync } from "node:fs";
++import { join } from "node:path";
++import {
++  DEFINITION_PATHS,
++  MACHINERY_OVERWRITE_EXCEPTIONS,
++  isDefinitionPath,
++  isMachineryCodePath,
++  isOverwrittenByUpdate,
++} from "./machinery-code.ts";
++import { RELEASE_MANIFEST, RULESETS_DIR, USER_ROOT } from "./machinery-layout.ts";
++
++/**
++ * Every path a release ships under `.github/atomaton/`, as `build-dist.ts` produces it.
++ *
++ * `src/content/` is copied there verbatim (`BUILT_FROM`), and the ruleset is the one
++ * shipped path written from source rather than copied — `deployment-contract.test.ts`
++ * holds both ends of that mapping to the trees that exist.
++ */
++function shippedUnderUserRoot(): string[] {
++  const found: string[] = [];
++  const walk = (dir: string, prefix: string): void => {
++    for (const entry of readdirSync(dir)) {
++      const path = join(dir, entry);
++      if (statSync(path).isDirectory()) walk(path, `${prefix}/${entry}`);
++      else found.push(`${prefix}/${entry}`);
++    }
++  };
++  walk("src/content", USER_ROOT);
++  found.push(`${RULESETS_DIR}/main.json`);
++  return found;
++}
++
++describe("the machinery, as a run sees it", () => {
++  test("the runtime and the workflows are executed, and the definitions are not", () => {
++    expect(isMachineryCodePath(".github/atomaton-runtime/scripts/run.ts")).toBe(true);
++    expect(isMachineryCodePath(".github/workflows/atomaton-check.yml")).toBe(true);
++    expect(isMachineryCodePath(`${USER_ROOT}/config.yaml`)).toBe(false);
++    expect(isMachineryCodePath(`${USER_ROOT}/agent-definitions/engineer.md`)).toBe(false);
++  });
++
++  /**
++   * The ledger is data: nothing executes it, so a reader asking what a run runs must
++   * not be handed it.
++   */
++  test("the release ledger is not machinery code", () => {
++    expect(isMachineryCodePath(RELEASE_MANIFEST)).toBe(false);
++  });
++});
++
++describe("what an update replaces", () => {
++  test("machinery code, and the ledger that is not code", () => {
++    expect(isOverwrittenByUpdate(".github/atomaton-runtime/tools/packages.json")).toBe(true);
++    expect(isOverwrittenByUpdate(".github/workflows/atomaton-check.yml")).toBe(true);
++    expect(isOverwrittenByUpdate(RELEASE_MANIFEST)).toBe(true);
++  });
++
++  /** The exception is one exact path, and a near-miss is not it. */
++  test("the exception is the ledger's path, not a prefix of it", () => {
++    expect(MACHINERY_OVERWRITE_EXCEPTIONS).toEqual([RELEASE_MANIFEST]);
++    expect(isOverwrittenByUpdate(`${RELEASE_MANIFEST}.bak`)).toBe(false);
++    expect(isOverwrittenByUpdate(`${RELEASE_MANIFEST}/x`)).toBe(false);
++  });
++
++  test("a definition is merged, never replaced", () => {
++    for (const path of shippedUnderUserRoot()) {
++      expect(isOverwrittenByUpdate(path), `${path} is a project's, and replacing it is the defect this split exists for`).toBe(
++        false,
++      );
++    }
++  });
++});
++
++describe("what an update merges", () => {
++  test("every path a release ships under the project's root is a definition path", () => {
++    const shipped = shippedUnderUserRoot();
++    expect(shipped).toContain(`${USER_ROOT}/README.md`);
++    expect(shipped).toContain(`${USER_ROOT}/config.yaml`);
++    expect(shipped).toContain(`${RULESETS_DIR}/main.json`);
++    expect(shipped.filter((path) => !isDefinitionPath(path))).toEqual([]);
++  });
++
++  test("the entry itself and anything under it, for a directory and for a file", () => {
++    expect(isDefinitionPath(`${USER_ROOT}/skills/delivery/conventions/SKILL.md`)).toBe(true);
++    expect(isDefinitionPath(`${USER_ROOT}/skills`)).toBe(true);
++    expect(isDefinitionPath(`${USER_ROOT}/config.yaml`)).toBe(true);
++    expect(isDefinitionPath(`${USER_ROOT}/delegates/delegate/agent.md`)).toBe(true);
++  });
++
++  /**
++   * A path a project keeps where no release ships anything is in no class — and `/` is
++   * what keeps a sibling directory that shares a prefix out of the class.
++   */
++  test("a path no release ships, and siblings that share a prefix, are in no class", () => {
++    expect(isDefinitionPath(`${USER_ROOT}/scripts/publish-release.sh`)).toBe(false);
++    expect(isDefinitionPath(`${USER_ROOT}/skills-old/conventions/SKILL.md`)).toBe(false);
++    expect(isDefinitionPath(RELEASE_MANIFEST)).toBe(false);
++    expect(isDefinitionPath(".github/atomaton-runtime/scripts/run.ts")).toBe(false);
++  });
++
++  test("the class is the layout's own paths, not a second list of literals", () => {
++    expect(DEFINITION_PATHS).toContain(`${USER_ROOT}/config.yaml`);
++    expect(DEFINITION_PATHS).toContain(`${USER_ROOT}/rulesets`);
++  });
++});
+diff --git a/src/domain/machinery/machinery-code.ts b/src/domain/machinery/machinery-code.ts
+index 95612ab9d..a0985cbe8 100644
+--- a/src/domain/machinery/machinery-code.ts
++++ b/src/domain/machinery/machinery-code.ts
+@@ -1,5 +1,6 @@
+ /**
+- * machinery-code.ts — which deployed paths a run EXECUTES, as opposed to reads.
++ * machinery-code.ts — which deployed paths are the machinery's, as opposed to a
++ * project's.
+  *
+  * The first-stage update check (`scripts/verify-update-overwrite.ts`) has to answer
+  * one question about a pull request whose tree came from another release: would the
+@@ -18,10 +19,10 @@
+  * `.github/atomaton/` is out, and it is the one exclusion worth stating. It IS a
+  * project's to edit — the config, the definitions, the prompt, the skills — so a
+  * tree that edits it is doing the ordinary thing, and `validate-deliverable.ts`
+- * judges it. An update pull request replaces it too, which is exactly why its
+- * definitions cannot be judged by the older machinery on the base branch: they are
+- * data from a release the judge does not know. Requiring it to match a release byte
+- * for byte would instead forbid what the follow-up issue restores after the fact.
++ * judges it. A release ships it too, which is exactly why its definitions cannot be
++ * judged by the older machinery on the base branch: they are data from a release the
++ * judge does not know. Requiring it to match a release byte for byte would forbid the
++ * edits the second stage exists to judge.
+  *
+  * ## Roots, not a list of files
+  *
+@@ -29,8 +30,32 @@
+  * one release and quietly short for the next. Two roots hold across versions, and the
+  * paths are whichever release is being compared against — filtered through
+  * [`isMachineryCodePath`], never taken from the tree being judged.
++ *
++ * ## The same line, asked as "replace or merge"
++ *
++ * An update asks a second question of every path a release ships: is this a file the
++ * release's copy replaces, or one a project's copy is merged into? The machinery above
++ * is replaced — an upgrade reverting it is the intent. [`DEFINITION_PATHS`] is merged:
++ * the config, the agent definitions, the delegates, the skills, the prompt template,
++ * the ruleset and the README, which are what a project tunes.
++ *
++ * [`RELEASE_MANIFEST`] is machine-side and is not machinery code, and that is why it
++ * takes a constant of its own rather than a wider [`isMachineryCodePath`]: a caller
++ * reading "what does a run execute" must not be handed the version ledger, and a
++ * caller asking "what does an update replace" must not be missing it. See
++ * [`MACHINERY_OVERWRITE_EXCEPTIONS`].
+  */
+-import { RUNTIME_ROOT } from "./machinery-layout.ts";
++import {
++  AGENT_DEFINITIONS_DIR,
++  CONFIG_FILE,
++  DELEGATES_DIR,
++  PROMPT_TEMPLATE,
++  RELEASE_MANIFEST,
++  RULESETS_DIR,
++  RUNTIME_ROOT,
++  SKILLS_DIR,
++  USER_README,
++} from "./machinery-layout.ts";
+ 
+ /**
+  * The directories whose contents are executed once deployed.
+@@ -52,3 +77,71 @@ export const MACHINERY_CODE_ROOTS = [RUNTIME_ROOT, ".github/workflows"] as const
+ export function isMachineryCodePath(path: string): boolean {
+   return MACHINERY_CODE_ROOTS.some((root) => path.startsWith(`${root}/`));
+ }
++
++/**
++ * Machine-side paths no root covers, and which an update replaces all the same.
++ *
++ * `RELEASE_MANIFEST` is the ledger of which release a tree is on: written from a
++ * release, read before anything is replaced, and never executed. It cannot be merged
++ * either — both sides of a three-way merge of it name a version, so the result is a
++ * version number no release ever shipped, and that number is what every later
++ * comparison of the update is read through. So an update reads it, replaces it with
++ * the release's own, and the version it read goes elsewhere (`Atomaton-Merge-Base` on
++ * the merge branch).
++ *
++ * A list rather than a single constant, because "which paths look like machinery but
++ * are not executed" is a judgement somebody made once per path and a later one
++ * belongs beside this one rather than in a second predicate.
++ */
++export const MACHINERY_OVERWRITE_EXCEPTIONS = [RELEASE_MANIFEST] as const;
++
++/**
++ * Whether an update replaces `path` with the release's copy, rather than merging it.
++ *
++ * Machinery code plus the exceptions above, and nothing else. The name is the caller's
++ * question on purpose: this is not the same set as "code the machinery executes", and
++ * a caller that used [`isMachineryCodePath`] here would merge the ledger and lose the
++ * version.
++ */
++export function isOverwrittenByUpdate(path: string): boolean {
++  return (
++    isMachineryCodePath(path) ||
++    (MACHINERY_OVERWRITE_EXCEPTIONS as readonly string[]).includes(path)
++  );
++}
++
++/**
++ * The paths a project edits, and which an update merges three ways instead of replacing.
++ *
++ * Everything a release ships under [`USER_ROOT`] that a project tunes: the config, the
++ * agent definitions, the delegates, the skills, the prompt template, the ruleset, and
++ * the README. Directories sit here beside files, and [`isDefinitionPath`] accepts
++ * either.
++ *
++ * Membership is by ROOT, and the roots are where a release ships rather than the files
++ * it ships: a file a project adds under `skills/` is a definition path by position, and
++ * it is never merged, because a plan enumerates the release and the release does not
++ * carry it. A path a project keeps where no release ships anything — its own
++ * `.github/atomaton/scripts/` — is in neither this class nor the machinery's.
++ */
++export const DEFINITION_PATHS = [
++  CONFIG_FILE,
++  AGENT_DEFINITIONS_DIR,
++  DELEGATES_DIR,
++  SKILLS_DIR,
++  PROMPT_TEMPLATE,
++  RULESETS_DIR,
++  USER_README,
++] as const;
++
++/**
++ * Whether `path` is a file a project edits, and an update merges.
++ *
++ * The entry itself or anything under it, because [`DEFINITION_PATHS`] holds files
++ * (`config.yaml`) and directories (`skills/`) and a directory's own path is the
++ * directory rather than a file under it. The trailing `/` is what keeps
++ * `.github/atomaton/skills-old` from being read as a project's skill.
++ */
++export function isDefinitionPath(path: string): boolean {
++  return DEFINITION_PATHS.some((entry) => path === entry || path.startsWith(`${entry}/`));
++}
+diff --git a/src/domain/machinery/machinery-layout.ts b/src/domain/machinery/machinery-layout.ts
+index 10cba4e70..7a4c44d78 100644
+--- a/src/domain/machinery/machinery-layout.ts
++++ b/src/domain/machinery/machinery-layout.ts
+@@ -94,6 +94,16 @@ export const PROMPT_TEMPLATE = `${USER_ROOT}/prompt-template.md`;
+ /** Skills: instructions loaded on demand, addressed by `<category>/<name>`. */
+ export const SKILLS_DIR = `${USER_ROOT}/skills`;
+ 
++/**
++ * The page that walks both roots from inside the directory a project edits.
++ *
++ * Shipped, and a project's to edit like the rest of [`USER_ROOT`]: it is the one file
++ * there whose subject is the layout itself, which is why it is named here rather than
++ * left as a literal wherever the definition side is enumerated (`DEFINITION_PATHS` in
++ * `machinery-code.ts`).
++ */
++export const USER_README = `${USER_ROOT}/README.md`;
++
+ /**
+  * Where the tool servers' own scripts and hooks live.
+  *
