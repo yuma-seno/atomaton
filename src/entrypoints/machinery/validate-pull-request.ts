@@ -163,6 +163,9 @@ import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { claimAftermath, endingAnchor, type ParkClaim } from "./lib/park-handback.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
+import { childPullRequestProblems } from "./lib/child-pull-request.ts";
+import { isUpdateBranch } from "./lib/update-branch.ts";
+import { definitionsPendingOn } from "./lib/definitions-pending.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { checksWaitMinutes, getWorkflowName } from "../../adapters/runner/config.ts";
 import { DEFAULT_CI_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
@@ -1426,17 +1429,51 @@ function main(): void {
   // branch whose rules say what passing means. A failed read is NOT "no head SHA" —
   // this script mirrors one check run per required context and decides with `every()`,
   // so a read treated as empty would report a failing run as passed. It stops instead.
-  const prRead = readPullRequest<{ headRefOid?: string; baseRefName?: string }>(
+  const prRead = readPullRequest<{ headRefOid?: string; baseRefName?: string; baseRefOid?: string }>(
     repo,
     Number(values.number),
-    ["headRefOid", "baseRefName"],
+    ["headRefOid", "baseRefName", "baseRefOid"],
   );
   if (!prRead.known) log(prRead.why);
   const headSha = prRead.known ? (prRead.value.headRefOid ?? "") : "";
   const baseRef = prRead.known ? (prRead.value.baseRefName ?? "") : "";
+  const baseSha = prRead.known ? (prRead.value.baseRefOid ?? "") : "";
   if (!headSha) {
     log("could not read the pull request's head SHA");
     process.exit(1);
+  }
+
+  // The record the update's machinery wrote on the branch it stacked (#1435), read only
+  // where this IS that pull request — one into an update branch. Every other pull request
+  // reaches this script too, and a sub-issue's has no such record to carry: asking it for
+  // one would turn every ordinary pull request red.
+  //
+  // Measured here rather than in a step of its own for the reason the marker scan is: what
+  // the verdict needs is a list of problems, and a step would hand it over as another file
+  // whose absence has to mean "did not look" — this one needs nothing but the checkout the
+  // workflow already brought in.
+  const childProblems: string[] = isUpdateBranch(baseRef)
+    ? childPullRequestProblems({ root: headTree, base: baseSha, head: headSha, markers: conflictMarkers })
+    : [];
+  if (childProblems.length > 0) {
+    log(
+      `this pull request does not carry what the machinery wrote on it (${childProblems.length} ` +
+        "problem(s)); CI will not be dispatched",
+    );
+  }
+
+  // The definitions this branch is still waiting on (#1437). Read on the HEAD branch, not
+  // the base: the pull request that carries a new machinery against this tree's old
+  // definitions is the update branch's own, and the child that fixes it is the one based
+  // on it. While that child is open the red below is the intended state rather than a
+  // defect, so the verdict says so and starts nobody.
+  const headRef = (values.branch ?? "").trim();
+  const definitionsPending = isUpdateBranch(headRef) ? definitionsPendingOn(repo, headRef) : undefined;
+  if (definitionsPending !== undefined) {
+    log(
+      `${headRef} waits on #${definitionsPending} for its definitions, so a red here is not the final verdict; ` +
+        "no agent will be dispatched on it",
+    );
   }
 
   // An unknown answer stops the run rather than standing in for "nothing is
@@ -1473,7 +1510,7 @@ function main(): void {
   // verdict is decided either way: `decideValidationOutcome` reads the problems
   // first and never looks at a conclusion.
   const ci: CiWait =
-    machineryProblems.length > 0 || deliverableProblems.length > 0 || cannotCheck !== ""
+    machineryProblems.length > 0 || deliverableProblems.length > 0 || cannotCheck !== "" || childProblems.length > 0
       ? { conclusion: "", runId: 0, runStatus: "", runUrl: "", refused: "" }
       : runCiAndWait(
           repo,
@@ -1555,6 +1592,8 @@ function main(): void {
     // verdict is the only place this can be said on the thread, and it is what a person
     // approving a governed-path merge, or the agent dispatched next, reads.
     deliverableExempt: updateExempt,
+    childProblems,
+    definitionsPending,
     cannotCheck,
     dispatchRefused: ci.refused,
     // Only the no-conclusion verdict reads this, and it reads it for the one thing the
@@ -1666,7 +1705,15 @@ function main(): void {
   } else if (outcome.verdict !== "passed") {
     // Both lists: a verdict carries one of them, and whichever it is, the paths are what
     // its reader acts on.
-    reportFailure(repo, values.number ?? "", headSha, runUrl, brief, [...machineryProblems, ...deliverableProblems], runLabel);
+    reportFailure(
+      repo,
+      values.number ?? "",
+      headSha,
+      runUrl,
+      brief,
+      [...machineryProblems, ...deliverableProblems, ...childProblems],
+      runLabel,
+    );
   }
 
   // The last thing this run does with the ask it was started for (#822).

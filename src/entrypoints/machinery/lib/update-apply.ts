@@ -57,6 +57,24 @@ export interface ApplyResult {
 export type Applied = { result: ApplyResult } | { why: string };
 
 /**
+ * Where `path` lands inside the tree at `treeRoot`, or null when it would escape it.
+ *
+ * The one path check both writers make. `applyPlan` below writes a release's files
+ * whole, and `writeDefinitions` in `update-atomaton.ts` writes the merged definitions;
+ * neither may be the place a release's manifest turns a relative path into one outside
+ * the checkout. A prefix test over the path alone does not answer this — `.github/atomaton/skills/../../..`
+ * is a definition path to `isDefinitionPath`, which answers which side of the update a
+ * path belongs to rather than where it lands — so the check is made on the resolved
+ * destination, here, where both callers reach it.
+ */
+export function insideTree(treeRoot: string, path: string): string | null {
+  const root = resolve(treeRoot);
+  const destination = resolve(join(root, path));
+  if (destination !== root && !destination.startsWith(root + sep)) return null;
+  return destination;
+}
+
+/**
  * Apply `plan` to the tree at `treeRoot`, overwriting it with `target`.
  *
  * `target` is the release being taken, as its archive carries it. Writes are
@@ -70,11 +88,7 @@ export function applyPlan(
 ): Applied {
   const root = resolve(treeRoot);
   /** Where `path` lands inside the tree, or null when it would escape it. */
-  const inside = (path: string): string | null => {
-    const destination = resolve(join(root, path));
-    if (destination !== root && !destination.startsWith(root + sep)) return null;
-    return destination;
-  };
+  const inside = (path: string): string | null => insideTree(treeRoot, path);
 
   const overwritten = [...target.keys()].sort();
   // What the target release does not have and the tree may: the plan's `deleted`

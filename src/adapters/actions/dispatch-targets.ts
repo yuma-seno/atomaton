@@ -22,6 +22,7 @@
  * | `dispatchPostMergeAgent` | `pull_request.closed`, when an agent did the merging |
  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |
  * | `dispatchUpdateFollowUpAgent` | `update.on_new_release: pr-agent` — nothing fires for the follow-up work an overwrite leaves behind |
+ * | `dispatchUpdateConflictAgent` | the definition merge a stacked update pull request commits — nothing fires for markers the machinery itself wrote |
  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |
  * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report-config-findings.ts` used to post |
  * | `dispatchRunner` (`dispatch.ts`) | every hand-off from one agent to the next |
@@ -507,6 +508,35 @@ export function dispatchUpdateFollowUpAgent(repo: string, prNumber: number, agen
         "When the paths are restored and the push is on the branch, end your run with a line naming " +
         "`reviewer`: the repository's checks run on the result and the reviewer takes the pull request " +
         "on from there.",
+    }) === "dispatched"
+  );
+}
+
+/**
+ * Start `engineer` on a stacked update pull request whose definitions did not merge.
+ *
+ * The definitions a release brings are merged three ways on a branch stacked on the
+ * update branch (#1431), and where the two sides wrote to the same lines the merge
+ * commits git's markers rather than picking a winner. Somebody has to resolve them,
+ * and it is a resolver's work rather than a person's: the request says which files,
+ * what "resolved" means, and which paths on that branch are the release's own.
+ *
+ * `directive` is written by the caller (`lib/stacked-update.ts`), because the list of
+ * files is the merge's answer and this module never sees it. What belongs here is
+ * only the dispatch: one comment carrying the marker and the ask, and the run it
+ * starts on the pull request.
+ */
+export function dispatchUpdateConflictAgent(
+  repo: string,
+  prNumber: number,
+  agent: string,
+  directive: string,
+): boolean {
+  return (
+    dispatchDirective(repo, prNumber, agent, {
+      context: `the stacked update pull request #${prNumber} carries definitions that did not merge, so ${agent} was to resolve them`,
+      type: "pr",
+      directive,
     }) === "dispatched"
   );
 }

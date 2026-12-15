@@ -42,7 +42,23 @@ const READY_READS = [
     match: ["pr", "view", "7", "mergeStateStatus"],
     stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }),
   },
-  { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+  // The head's own verdict. Every head the machinery merges has passed `atomaton-check` —
+  // that is what `decideMergeReadiness` requires of a machinery merge — and the agent's
+  // merge does not read it, so one answer serves both.
+  {
+    match: ["commits/abc123/check-runs"],
+    stdout: JSON.stringify({
+      check_runs: [
+        {
+          name: "atomaton-check",
+          status: "completed",
+          conclusion: "success",
+          external_id: "",
+          completed_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+    }),
+  },
   { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
   { match: ["rules/branches/main"], stdout: "[]" },
   { match: ["pulls/7/files"], stdout: "" },
@@ -51,6 +67,53 @@ const READY_READS = [
   // has been said on it, so no run has handed the turn to anybody. Last, because a case
   // that overrides the merge state does so by replacing the FIRST rule.
   { match: ["api", "issues/7/comments"], stdout: "[]" },
+];
+
+/**
+ * The definitions' pull request: the machinery's own, into a work branch rather than the
+ * default one.
+ *
+ * `baseRefName` is the whole point of the fixture. `rules/branches/<base>` answers with no
+ * required contexts, which is what a base outside `~DEFAULT_BRANCH` really carries — so
+ * nothing but the check on its head can refuse this merge.
+ */
+const CHILD_VIEW = {
+  isDraft: false,
+  author: { is_bot: true, login: "atomaton[bot]" },
+  state: "OPEN",
+  headRefOid: "abc123",
+  headRefName: "atomaton/update-v0.2.0-definitions",
+  baseRefName: "atomaton/update-v0.2.0",
+  title: "Merge v0.2.0's definitions into this tree",
+  labels: [],
+  body: "",
+};
+
+/** The check run a head carries once it passed, as the endpoint reports it. */
+const PASSED = {
+  name: "atomaton-check",
+  status: "completed",
+  conclusion: "success",
+  external_id: "",
+  completed_at: "2026-01-01T00:00:00Z",
+};
+
+/** The same, concluding a failure: the state a merge with its conflict markers in it is in. */
+const FAILED = { ...PASSED, conclusion: "failure" };
+
+/** Every read the child's merge makes, with the check on each head it is asked about. */
+const CHILD_READS = [
+  ...READY_READS.filter((rule) => !rule.match.includes("commits/abc123/check-runs")),
+  { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [FAILED] }) },
+  { match: ["commits/def456/check-runs"], stdout: JSON.stringify({ check_runs: [PASSED] }) },
+  { match: ["actions/runs?head_sha=def456"], stdout: JSON.stringify({ workflow_runs: [] }) },
+  { match: ["git/refs/heads/"], stdout: "" },
+];
+
+/** The same reads with nothing on the head at all. */
+const CHILD_READS_WITHOUT_CHECK = [
+  ...READY_READS.filter((rule) => !rule.match.includes("commits/abc123/check-runs")),
+  { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
 ];
 
 interface Answer {
@@ -255,6 +318,76 @@ describe("executeMerge", () => {
       expect(answer.stage).toBe("refused");
       expect(answer.detail).toContain("opened by");
       expect(merged(calls()), "the merge call was made anyway").toBe(false);
+    } finally {
+      cleanUp();
+    }
+  });
+
+  /**
+   * The machinery's second bound (#1436): the head has to have passed `atomaton-check`.
+   *
+   * On a pull request into the default branch the ruleset asks the same question, so this
+   * is belt and braces there — but the definitions' half of an update is a pull request
+   * into a work branch, and no ruleset covers that base. Without this, `checks: []` and a
+   * clean merge state is all it takes, and the machinery would merge a tree whose
+   * conflicted definitions are still carrying git's markers.
+   */
+  test("the machinery refuses a head no check has passed, and merges nothing", () => {
+    const { configDir, log, calls, cleanUp } = fixture();
+    try {
+      const answer = run(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(CHILD_VIEW) },
+          ...CHILD_READS_WITHOUT_CHECK,
+          { match: ["pr", "merge"], stdout: "" },
+        ],
+        { actor: "machinery", token: "update-token" },
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.ok, answer.error).toBe(true);
+      expect(answer.stage).toBe("not-ready");
+      expect(answer.blockers).toEqual(["checks-missing"]);
+      expect(answer.detail).toContain("atomaton-check");
+      expect(merged(calls()), "the merge call was made anyway").toBe(false);
+    } finally {
+      cleanUp();
+    }
+  });
+
+  /**
+   * A failed check is a refusal, and the same call merges the moment a later head has
+   * passed — which is how a conflicted definitions merge finishes: the markers are
+   * committed, the check on them is red, and a resolver's commit is what turns it green.
+   * One path, two answers, and the second one is decided on the head it is asked about.
+   */
+  test("the machinery merges a definitions pull request once its head has passed, and the head it reads is the one it judges", () => {
+    const { configDir, log, calls, cleanUp } = fixture();
+    const rules = [
+      { match: ["pr", "view", "7", "isDraft,author"], attempt: 1, stdout: JSON.stringify(CHILD_VIEW) },
+      {
+        match: ["pr", "view", "7", "isDraft,author"],
+        attempt: 2,
+        stdout: JSON.stringify({ ...CHILD_VIEW, headRefOid: "def456" }),
+      },
+      ...CHILD_READS,
+      { match: ["pr", "merge"], stdout: "" },
+    ];
+    try {
+      const first = run(rules, { actor: "machinery", token: "update-token" }, {
+        ATOMATON_MACHINERY_ROOT: configDir,
+        FAKE_GH_LOG: log,
+      });
+      expect(first.stage, "a head whose check failed is not merged").toBe("not-ready");
+      expect(first.blockers).toEqual(["checks-failing"]);
+      expect(merged(calls())).toBe(false);
+
+      const second = run(rules, { actor: "machinery", token: "update-token" }, {
+        ATOMATON_MACHINERY_ROOT: configDir,
+        FAKE_GH_LOG: log,
+      });
+      expect(second.ok, second.error).toBe(true);
+      expect(second.stage, "the resolver's commit, once its check passed").toBe("merged");
+      expect(merged(calls())).toBe(true);
     } finally {
       cleanUp();
     }

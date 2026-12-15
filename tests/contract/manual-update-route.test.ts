@@ -1,6 +1,7 @@
 /**
- * manual-update-route.test.ts — the by-hand upgrade route is the overwrite, or it is
- * not written down at all.
+ * manual-update-route.test.ts — the by-hand upgrade route is the update's own route:
+ * the machinery overwritten, the definitions merged three ways, or it is not written
+ * down at all.
  *
  * ## The failure this exists for
  *
@@ -21,21 +22,23 @@
  *
  * ## What changed underneath it
  *
- * The update merges nothing any more: it overwrites the delivery tree with the release's
- * own files, and a path this tree had written is named in one follow-up issue and
- * restored by a commit on the update's pull request. So the by-hand route could not go
- * on being "the extract plus the merge the machinery runs" — there is no such merge to
- * be the same as — and it is now the same shape as the machinery: extract, then find
- * what the extract replaced. What this file pins moved with it.
+ * The update used to merge nothing: it overwrote the delivery tree and handed back what
+ * the tree had written. It now overwrites the machinery only, and merges the
+ * definitions three ways against the release the tree came from, on a branch stacked on
+ * the update's (#1431). So the by-hand route is the same two halves: extract the
+ * machinery, merge the definitions with `git merge-file`, and find what the extract
+ * replaced. What this file pins moved with it; it used to assert that no merge ran.
  *
  * ## What is pinned, and why each one
  *
  * - **One source for the block.** The notice renders `handProcedureCommands`, and the
  *   page's appendix block must equal it line for line. Two copies of a procedure do not
  *   stay equal on their own — this pair did not.
- * - **The block overwrites, and has no merge in it.** `git merge-file` was the old
- *   route's whole justification; a page that still prints it describes a procedure the
- *   machinery does not run, and the next editor reads it as the thing to preserve.
+ * - **The block overwrites the machinery, and merges the definitions.** An extract of the
+ *   whole archive would replace a definition with the release's copy and discard the
+ *   tree's words with nothing compared, which is the failure the stacked update exists
+ *   to remove. The extract names the machinery's roots, and `git merge-file` does the
+ *   definitions against the release the tree came from.
  * - **It compares against the release the commit records.** The extract replaces the
  *   manifest, so a base read from the worktree afterwards is the release being taken,
  *   and every path would differ from itself. Read from the commit, it is the release the
@@ -48,6 +51,9 @@
  *   `HEAD` alone cannot tell a path the reader deleted from one the release has just
  *   added, and it says nothing at all about a file of the reader's standing where the
  *   release adds one — the case the extract replaces with the reader's copy gone.
+ * - **Only definitions are merged, and only machinery is reported.** Merging the
+ *   machinery would keep a reverted fix; reporting a definition as "changed here" would
+ *   be the follow-up the update no longer makes.
  * - **The block stages nothing.** The archive is downloaded into the repository root and
  *   removed there; `git add -A` between the two would commit the archive.
  * - **The page still says what happens to what it replaces.** The prose is the part that
@@ -117,17 +123,23 @@ describe("the by-hand upgrade route", () => {
   });
 
   /**
-   * The route the machinery runs has no merge in it, so neither has this one. A block
-   * that still merges three ways is a second procedure, and the difference between the
-   * two is the whole of what this file is about.
+   * The route the machinery runs overwrites the machinery and merges the definitions, so
+   * this one does both. A block that extracts the whole archive is a second procedure
+   * that loses a definition's local words, and a block that merges the machinery keeps a
+   * reverted fix.
    */
-  test("the block takes the release by overwriting, and merges nothing", () => {
+  test("the block overwrites the machinery and merges the definitions three ways", () => {
     const block = handProcedureCommands("v0.2.0");
     const joined = block.join("\n");
-    expect(joined, "the extract is what takes the release").toContain("unzip -o ");
-    expect(joined, "the update merges nothing, so neither does this").not.toContain("git merge-file");
-    expect(joined, "and there are no markers to resolve").not.toContain("-L ");
-    expect(appendix, "nor does the page describe resolving markers anywhere").not.toContain("<<<<<<<");
+    const extract = block.find((line) => line.startsWith("unzip -o ")) ?? "";
+    expect(extract, "the machinery is taken by overwriting").toContain(".github/atomaton-runtime/");
+    expect(extract).toContain(".github/workflows/");
+    expect(extract, "the definitions are not extracted over").not.toContain(".github/atomaton/");
+    expect(joined, "the definitions are merged, not overwritten").toContain("git merge-file");
+    expect(joined, "against the release the tree came from, with the update's marker labels").toContain(
+      '-L ours -L base -L theirs "$p" "$d/$p" "$n/$p"',
+    );
+    expect(appendix, "the page says what the markers are and who resolves them").toContain("conflict markers");
   });
 
   /**
@@ -159,7 +171,10 @@ describe("the by-hand upgrade route", () => {
    */
   test("the base release decides what a path was, before HEAD decides what happened to it", () => {
     const block = handProcedureCommands("v0.2.0");
-    const at = (needle: string) => block.findIndex((line) => line.trimStart().startsWith(needle));
+    // The machinery's arm of the loop: the definitions' arm asks the same questions for
+    // a different reason, and is pinned by the test above.
+    const machinery = block.slice(block.findIndex((line) => line.trim() === "*)"));
+    const at = (needle: string) => machinery.findIndex((line) => line.trimStart().startsWith(needle));
     const baseFirst = at('if [ ! -f "$d/$p" ]');
     const added = at('if git show "HEAD:$p" > /dev/null 2>&1; then echo "yours where the release adds one');
     const deleted = at("elif ! git show");
@@ -168,7 +183,7 @@ describe("the by-hand upgrade route", () => {
     expect(deleted, "and only a path the base shipped can read as deleted").toBeGreaterThan(added);
     // No branch prints anything for a path the base never shipped and HEAD does not have:
     // that is the release adding a file, which is not a local difference.
-    expect(block.join("\n"), "a released-only path is not news").not.toContain("added here");
+    expect(machinery.join("\n"), "a released-only path is not news").not.toContain("added here");
   });
 
   /**
@@ -214,13 +229,13 @@ describe("the by-hand upgrade route", () => {
    */
   test("both places say the route is the overwrite the update runs", () => {
     const prose = appendix.replace(/```[\s\S]*?```/g, "");
-    expect(prose, "the extract overwrites what the release ships").toContain("overwriting");
-    expect(prose, "and it is the update's route now").toContain("what an update is now");
+    expect(prose, "the extract overwrites the machinery").toContain("overwriting");
+    expect(prose, "the definitions are merged, as the update merges them").toContain("merged three ways");
     expect(prose, "what it replaced is a decision per path").toContain("decision");
 
     expect(notice).toContain("This is the update's own route");
-    // The update stopped merging, so the notice must not offer a merge as the way to
-    // reconcile what the overwrite replaced.
+    // The update's merge is its own, not `git merge-file` run by the workflow, and the
+    // notice must not say otherwise.
     expect(notice).not.toContain("the same `git merge-file` the update runs");
     expect(notice).not.toContain("add the merge back");
   });

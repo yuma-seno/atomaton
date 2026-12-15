@@ -8,6 +8,10 @@ and the scripts the workflows run. Nothing in it is a setting. `.github/workflow
 is generated as well; GitHub decides where that lives. `.github/atomaton/README.md`
 walks both directories from inside them, and says why the line falls where it does.
 
+Which of those paths an update replaces and which it merges is
+[the boundary the update reads](update-boundary.md) — three classes, one exception,
+and the rule for the executable bit.
+
 ## How an upgrade decides, file by file
 
 There used to be a table here saying which paths were yours outright, which were

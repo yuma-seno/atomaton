@@ -64,7 +64,11 @@ function signals(overrides: Partial<Signals> = {}): Signals {
     // The agent path is what most of these cases are about, so it is the default
     // here. The human case is its own test below.
     authoredByAgent: true,
-    checks: [standing("check", "passing")],
+    // Two contexts, because this repository has two kinds and the machinery asks about one
+    // of them by name: `check` stands for whatever the ruleset requires of the base branch,
+    // and `atomaton-check` is the head's own verdict, which is the whole of what a merge
+    // into an uncovered base is judged on (#1436). Both passing is the ordinary head.
+    checks: [standing("check", "passing"), standing("atomaton-check", "passing")],
     // Nothing is running on the head commit unless a test says so: the ordinary case is
     // a commit whose runs have all finished.
     activeRuns: [],
@@ -679,12 +683,109 @@ describe("decideMergeReadiness", () => {
       verdict: "conflicting",
       isDraft: true,
       authoredByAgent: false,
-      checks: [standing("check", "failing", { stale: true })],
+      checks: [standing("check", "failing", { stale: true }), standing("atomaton-check", "passing")],
     });
     const kinds = decideMergeReadiness(standingOf(caseSignals), declarationOf(caseSignals), "machinery").blockers.map(
       (b) => b.kind,
     );
     expect(kinds).toEqual(["draft", "conflicting", "checks-stale"]);
+  });
+});
+
+/**
+ * A pull request whose base is not the default branch (#1436).
+ *
+ * The ruleset covers `~DEFAULT_BRANCH` only, so such a pull request carries no required
+ * contexts at all and every question the verdict asks of the base branch's rules has an
+ * empty answer — `requiredChecks: []` here is that fact, not a repository that requires
+ * nothing. What is left has to be the head's own check, and the pair of pull requests an
+ * update makes reaches the default branch exactly this way: the definitions' half merges
+ * into a work branch called the update branch, first.
+ */
+describe("a pull request into a branch that is not the default one", () => {
+  /** The child of an update: no ruleset on its base, and the machinery merging it. */
+  const intoWorkBranch = { requiredChecks: [] as string[], authoredByAgent: false };
+  const asMachinery = (s: Signals) =>
+    decideMergeReadiness(standingOf(s), declarationOf(s), "machinery");
+
+  test("is judged, and merges when the head carries a passing atomaton-check", () => {
+    const result = asMachinery(signals(intoWorkBranch));
+    expect(result.blockers).toEqual([]);
+    expect(result.ready).toBe(true);
+  });
+
+  test("is refused while nothing has validated its head", () => {
+    const result = asMachinery(signals({ ...intoWorkBranch, checks: [] }));
+    expect(result.blockers.map((b) => b.kind)).toEqual(["checks-missing"]);
+    expect(result.blockers[0]?.detail).toContain("atomaton-check");
+  });
+
+  // A commit being validated right now carries a run and not yet a check of that name, and
+  // calling that "has not run" dispatches a second run of the same work. The recovery is
+  // held down with it.
+  test("a run still going on the head is pending, not missing", () => {
+    const result = asMachinery(
+      signals({
+        ...intoWorkBranch,
+        checks: [],
+        activeRuns: [{ name: "atomaton-check", evidence: { status: "in_progress" } }],
+      }),
+    );
+    expect(result.blockers.map((b) => b.kind)).toEqual(["checks-pending"]);
+    expect(result.needsCiDispatch).toBe(false);
+  });
+
+  // The verdict holds even where GitHub calls the pull request mergeable: a failing check
+  // is not required of this base, so `mergeStateStatus` is `UNSTABLE` and means nothing.
+  test("a failing check on the head is a refusal, although no rule requires it", () => {
+    const result = asMachinery(
+      signals({
+        ...intoWorkBranch,
+        verdict: "unrequired-failure",
+        checks: [standing("atomaton-check", "failing")],
+      }),
+    );
+    expect(result.blockers.map((b) => b.kind)).toEqual(["checks-failing"]);
+  });
+
+  // The mirror a validation writes is what the check is read from, and one that has not
+  // caught up with CI's own run is not the answer (#807) — the same rule, on a base whose
+  // ruleset requires nothing.
+  test("a mirror older than CI's own run is refused rather than read", () => {
+    const result = asMachinery(
+      signals({
+        ...intoWorkBranch,
+        checks: [standing("atomaton-check", "passing", { stale: true })],
+      }),
+    );
+    expect(result.blockers.map((b) => b.kind)).toEqual(["checks-stale"]);
+  });
+
+  // The guard, in the other direction: on the default branch the ruleset requires the same
+  // context, and the refusal is the ruleset's own — said once, not twice.
+  test("the delivery merge is refused for its check once, not twice", () => {
+    const result = asMachinery(
+      signals({
+        authoredByAgent: false,
+        verdict: "blocked",
+        requiredChecks: ["atomaton-check"],
+        checks: [standing("atomaton-check", "failing")],
+      }),
+    );
+    expect(result.blockers.map((b) => b.kind)).toEqual(["checks-failing"]);
+    expect(result.ready).toBe(false);
+  });
+
+  // An agent's merge is not the machinery's, and this requirement is not asked of it: what
+  // an agent merging into a work branch is judged on is what it was before (#1436 scoped
+  // the head check to the actor that merges the pair together).
+  test("an agent's merge into a work branch is not asked for the check", () => {
+    const result = decideMergeReadiness(
+      standingOf(signals({ requiredChecks: [], authoredByAgent: true, checks: [] })),
+      declarationOf(signals({ requiredChecks: [], authoredByAgent: true, checks: [] })),
+      "agent",
+    );
+    expect(result.blockers.map((b) => b.kind)).not.toContain("checks-missing");
   });
 });
 
