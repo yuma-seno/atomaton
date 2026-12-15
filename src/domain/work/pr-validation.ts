@@ -63,6 +63,10 @@ export function conclusionPassed(conclusion: string | null): boolean {
  * `no-conclusion`        the run timed out, was cancelled, or could not be found.
  * `deliverable-invalid`  the pull request would merge a `.github/atomaton/` that
  *                        cannot start a run, so CI was never dispatched.
+ * `child-invalid`        the definitions pull request stacked on an update branch does not
+ *                        carry what the machinery wrote on it -- the conflict record on its
+ *                        first commit, or a diff that stays on the definitions' side of the
+ *                        line -- so CI was never dispatched.
  * `dispatch-refused`     no dispatch form was valid for this commit, so CI was never
  *                        started and there is no run to judge. Failing checks and a brief
  *                        like the one above, and the reason names what is wrong -- it is
@@ -77,6 +81,7 @@ export type ValidationVerdict =
   | "failed"
   | "no-conclusion"
   | "deliverable-invalid"
+  | "child-invalid"
   | "machinery-mismatch"
   | "dispatch-refused"
   | "deliverable-unchecked";
@@ -225,6 +230,17 @@ export interface ValidationInput {
    * reason `dispatchRefused` sits apart from them.
    */
   machineryProblems?: readonly string[];
+  /**
+   * Ways this pull request is not the definitions pull request the update opened, from
+   * `lib/child-pull-request.ts`. Absent is the normal case, and so is every pull request
+   * that is not stacked on an update branch.
+   *
+   * Its own field for the reason `machineryProblems` has one: the headlines those two
+   * render are about other trees — `.github/atomaton/`'s consistency, and an update's
+   * machinery against its release — and none of them is true here, where what is missing
+   * is the record the machinery wrote on this branch.
+   */
+  childProblems?: readonly string[];
   /**
    * Why the deliverable check did not run, from `verify-update-overwrite.ts`: an update
    * pull request whose machinery is the release's own, so its definitions are the second
@@ -467,6 +483,23 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
       `(${count}), so CI was not run.`;
     return {
       verdict: "machinery-mismatch",
+      ...next,
+      summary: handedOn ? headline : `${headline}${askFor(engineerAgent)}`,
+    };
+  }
+
+  // The child pull request's own history, before the definitions it carries: where the
+  // branch is not the one the machinery wrote, what its definitions say is not a question
+  // anything can act on yet. A verdict of its own for the same reason as the two above —
+  // the sentence has to name the record, not a tree that was never read.
+  const childProblems = input.childProblems ?? [];
+  if (childProblems.length > 0) {
+    const count = `${childProblems.length} problem${childProblems.length === 1 ? "" : "s"}`;
+    const headline =
+      `this definitions pull request does not carry what the update's machinery wrote on it ` +
+      `(${count}), so CI was not run.`;
+    return {
+      verdict: "child-invalid",
       ...next,
       summary: handedOn ? headline : `${headline}${askFor(engineerAgent)}`,
     };

@@ -26,9 +26,9 @@
  *
  * A clean merge says so — `Atomaton-Conflicts: none` — and that is not decoration: a
  * message carrying no `Atomaton-Conflicts` line at all is a broken record rather
- * than a clean merge, and the reader fails on it (#1435). The reader and this writer
- * share the constants and the parse below, so the two cannot drift into agreeing
- * about a shape that is not there.
+ * than a clean merge, and the reader fails on it (#1435). The reader is
+ * `lib/child-pull-request.ts`, and it takes both the constants and the record's type
+ * from here, so the two cannot drift into agreeing about a shape that is not there.
  *
  * ## Which branch, and never over one that is already read
  *
@@ -165,42 +165,6 @@ export function conflictTrailerLines(conflicts: readonly string[]): string[] {
   const sorted = [...conflicts].sort();
   if (sorted.length === 0) return [`${CONFLICTS_TRAILER}: ${NO_CONFLICTS}`];
   return sorted.map((path) => `${CONFLICTS_TRAILER}: ${path}`);
-}
-
-/** What a stacked branch's first commit says about the merge that made it. */
-export interface ChildTrailers {
-  /** The release this tree was on: the three-way merge's base. */
-  readonly mergeBase: string;
-  /** The paths the merge left conflicting; empty for a clean merge. */
-  readonly conflicts: readonly string[];
-}
-
-/**
- * Read [`ChildTrailers`] out of a commit message, or null when the record is broken.
- *
- * Null covers every way it can be broken, because the reader's only safe direction is
- * "refuse": no merge-base line, no conflicts line, an empty value on either, and a
- * `none` line standing beside real paths. The caller turns a null into a red check;
- * it must never turn one into "clean merge".
- */
-export function readChildTrailers(message: string): ChildTrailers | null {
-  let mergeBase = "";
-  const conflicts: string[] = [];
-  for (const line of message.split("\n")) {
-    const merge = /^Atomaton-Merge-Base:[ \t]*(\S.*)$/.exec(line);
-    if (merge?.[1] !== undefined) {
-      mergeBase = merge[1].trim();
-      continue;
-    }
-    const conflict = /^Atomaton-Conflicts:[ \t]*(.*)$/.exec(line);
-    if (conflict !== null) conflicts.push((conflict[1] ?? "").trim());
-  }
-  if (mergeBase === "" || conflicts.length === 0) return null;
-  if (conflicts.includes(NO_CONFLICTS)) {
-    return conflicts.length === 1 ? { mergeBase, conflicts: [] } : null;
-  }
-  if (conflicts.some((path) => path === "")) return null;
-  return { mergeBase, conflicts: [...new Set(conflicts)].sort() };
 }
 
 /** One stacked branch an earlier run of this update left on the origin. */

@@ -10,7 +10,6 @@ import {
   mergeChangesNothing,
   mergeForUpdate,
   planStackedBranch,
-  readChildTrailers,
   stackedCommitMessage,
   stackedTitle,
   type ExistingChild,
@@ -20,10 +19,10 @@ import { definitionsBranchFor, updateBranchFor } from "./update-branch.ts";
 /**
  * The shapes a stacked update's branch and trailers have, as functions.
  *
- * The writer here and the reader in the child pull request's check (#1435) are two
- * places that must agree about one format, so what is tested is the agreement itself:
- * every message this file builds is read back by `readChildTrailers`, and a record
- * that does not parse comes back as null rather than as a clean merge.
+ * The writer here and the reader in the child pull request's check (#1435) are two places
+ * that must agree about one format. The agreement itself is pinned where the reader lives,
+ * `child-pull-request.test.ts`: it commits every message this file builds and reads it
+ * back through git's own trailer parser, which is the reader's half of the pair.
  */
 
 const DEFINITION = ".github/atomaton/config.yaml";
@@ -88,7 +87,6 @@ describe("the trailer a stacked branch's first commit carries", () => {
     });
     expect(message).toContain(`${CONFLICTS_TRAILER}: ${NO_CONFLICTS}`);
     expect(message).toContain(`${MERGE_BASE_TRAILER}: ${mergeBase}`);
-    expect(readChildTrailers(message)).toEqual({ mergeBase, conflicts: [] });
   });
 
   test("one line per conflicted path, sorted, and they read back as the list", () => {
@@ -101,7 +99,6 @@ describe("the trailer a stacked branch's first commit carries", () => {
       `${CONFLICTS_TRAILER}: ${DEFINITION}`,
       `${CONFLICTS_TRAILER}: ${SKILL}`,
     ]);
-    expect(readChildTrailers(message)).toEqual({ mergeBase, conflicts: [DEFINITION, SKILL] });
   });
 
   test("a merge that only removes paths still says what it did", () => {
@@ -129,21 +126,6 @@ describe("the trailer a stacked branch's first commit carries", () => {
   test("the machinery's identity is exported, because the check compares it", () => {
     expect(MACHINERY_COMMIT_NAME).toBe("atomaton[bot]");
   });
-
-  for (const [why, message] of [
-    ["no merge base at all", `${CONFLICTS_TRAILER}: ${NO_CONFLICTS}`],
-    ["a merge base and no conflicts line", `${MERGE_BASE_TRAILER}: v0.1.0`],
-    ["an empty conflicts value", `${CONFLICTS_TRAILER}:\n${MERGE_BASE_TRAILER}: v0.1.0`],
-    ["an empty merge base", `${CONFLICTS_TRAILER}: ${NO_CONFLICTS}\n${MERGE_BASE_TRAILER}:`],
-    [
-      "`none` standing beside a real path",
-      `${CONFLICTS_TRAILER}: ${NO_CONFLICTS}\n${CONFLICTS_TRAILER}: ${DEFINITION}\n${MERGE_BASE_TRAILER}: v0.1.0`,
-    ],
-  ] as const) {
-    test(`a broken record is null rather than a clean merge — ${why}`, () => {
-      expect(readChildTrailers(message)).toBeNull();
-    });
-  }
 });
 
 describe("which stacked branch this run builds", () => {
