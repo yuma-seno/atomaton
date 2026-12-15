@@ -181,6 +181,8 @@ import { claimAftermath, endingAnchor, type ParkClaim } from "./lib/park-handbac
 import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
+import { definitionsPendingOn } from "./lib/definitions-pending.ts";
+import { isUpdateBranch } from "./lib/update-branch.ts";
 
 /** What the wait was for, and why it will never finish. */
 export type ExpiryReason = "not-armed" | "no-conclusion";
@@ -443,6 +445,12 @@ export interface ChecksWaitState {
    * anchor's fields follow.
    */
   ciRun?: CiRunState;
+  /**
+   * The still-open pull request this branch's definitions are stacked on, when the node
+   * being expired is an update branch (#1437). Absent is every other node and a read that
+   * failed.
+   */
+  definitionsPending?: number;
 }
 
 /**
@@ -482,8 +490,27 @@ export type ChecksWaitWrite =
  *     what the rule compares, so a push that changed the head makes the next expiry a
  *     question the person has not been asked about, and a notice for an older head
  *     never stands a newer one down.
+ *   - an update branch whose definitions are still on a stacked pull request writes
+ *     nothing at all (#1437), and that check comes before every rule below it: the
+ *     judgment decides whether this handover's WORD is the thread's newest, and here the
+ *     state itself is not a person's yet. Suppressing it is not a claim about the thread.
  */
 export function checksWaitWrite(state: ChecksWaitState): ChecksWaitWrite {
+  // The update's own wait while its definitions are still being merged into it (#1437):
+  // the checks it waited on are the new machinery against the definitions this tree still
+  // has, so the wait has no answer a person could act on — the update's own flow produces
+  // that answer when the stacked pull request merges and this commit is checked again.
+  // Nothing is written and no label moves, which is what `none` means everywhere else.
+  const pending = state.definitionsPending;
+  if (pending !== undefined) {
+    return {
+      write: "none",
+      why:
+        `#${pending} carries this update's definitions and has not merged into this branch yet, so ` +
+        "what the checks measured is the new machinery against the old definitions — not a verdict, " +
+        "and not a wait to hand to a person",
+    };
+  }
   const anchor = waitAnchor(state.standing, state.ask, state.why);
   const verdict = handbackStands({
     standing: state.standing,
@@ -644,12 +671,23 @@ function main(): void {
   // not been asked. The judgment's own reads are the canonical one's (#1066) and are made
   // at the decision below — this read is the notice's, not the judgment's.
   let head = "";
+  // The head branch, read in the same call: whether this node is an update branch still
+  // waiting on its definitions (#1437) is a question about that branch, and asking it here
+  // costs one field rather than a second read of the pull request.
+  let headRef = "";
   try {
-    const pr = readPullRequest<{ headRefOid?: string }>(repo, num, ["headRefOid"]);
-    if (pr.known) head = (pr.value.headRefOid ?? "").trim();
+    const pr = readPullRequest<{ headRefOid?: string; headRefName?: string }>(repo, num, [
+      "headRefOid",
+      "headRefName",
+    ]);
+    if (pr.known) {
+      head = (pr.value.headRefOid ?? "").trim();
+      headRef = (pr.value.headRefName ?? "").trim();
+    }
   } catch (e) {
     console.error(`::warning::could not read #${num}'s head: ${(e as Error).message}`);
   }
+  const definitionsPending = isUpdateBranch(headRef) ? definitionsPendingOn(repo, headRef) : undefined;
 
   // The decision's reads, made now (#961, #1066): the thread, the node's closure — so a
   // node closed while the wait ran stands the hand-back down and the labels come off
@@ -686,6 +724,7 @@ function main(): void {
     head,
     why,
     ciRun,
+    definitionsPending,
   });
   if (decision.write === "none") {
     console.error(`::warning::the expiry on #${num} stands down: ${decision.why}`);

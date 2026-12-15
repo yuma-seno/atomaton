@@ -403,6 +403,12 @@ describe("notifyCiWaiting, through the whole script", () => {
      */
     headTreeGit?: boolean;
     /**
+     * The pull request's head branch, as `--branch` carries it. A sub-issue's by default;
+     * a test about an update pull request gives the update branch, because that is the
+     * fact that says the pull request carries a release.
+     */
+    branch?: string;
+    /**
      * Build the fixture as the definitions pull request the update opened (#1435): a base
      * commit under a child commit whose message carries `trailers`, with the pull request's
      * base an update branch. The base and head the fake GitHub answers with are the SHAs
@@ -562,7 +568,7 @@ describe("notifyCiWaiting, through the whole script", () => {
         [
           "--repo", "o/r",
           "--number", "7",
-          "--branch", "atomaton/issue-7",
+          "--branch", options.branch ?? "atomaton/issue-7",
           "--def-dir", defDir,
           "--deliverable-report", report,
           "--cannot-check", cannotCheck,
@@ -2213,6 +2219,62 @@ describe("notifyCiWaiting, through the whole script", () => {
       expect(v.out.verdict_passed).toBe("false");
       expect(v.comments.join("\n")).toContain("may not change the code");
     });
+
+    /**
+     * The update branch's own pull request, while the definitions are still stacked on it
+     * (#1437). Its red is the release's machinery over this tree's old definitions — the
+     * one combination nothing was meant to run — so it is reported and nobody is started:
+     * the child's merge is the fix, and the commit is checked again after it.
+     */
+    const childrenInto = (rows: unknown[]): FakeGhRule => ({
+      match: ["pr", "list", "--base", UPDATE_BRANCH],
+      stdout: JSON.stringify(rows),
+    });
+
+    const OPEN_CHILD = childrenInto([
+      { number: 44, headRefName: `${UPDATE_BRANCH}-definitions`, isCrossRepository: false },
+    ]);
+
+    test("its red starts nobody, and the comment says it is not the final verdict", () => {
+      const v = runValidation({
+        ...redVerdict,
+        branch: UPDATE_BRANCH,
+        thread: [{ id: 1, body: "/engineer", user: { type: "User" } }],
+        agents: ["engineer"],
+        extraRules: [OPEN_CHILD],
+      });
+      // A call the thread is waiting with, and a red to answer it: without the suppression
+      // this is exactly the dispatch the pass above proves happens.
+      expect(v.out.next_agent).toBe("");
+      expect(v.out.verdict_passed).toBe("false");
+      const comment = v.comments.join("\n");
+      expect(comment).toContain("not the final verdict");
+      expect(comment).toContain("#44");
+    }, WAIT);
+
+    test("once the child has merged the same red dispatches the call it always did", () => {
+      const v = runValidation({
+        ...redVerdict,
+        branch: UPDATE_BRANCH,
+        thread: [{ id: 1, body: "/engineer", user: { type: "User" } }],
+        agents: ["engineer"],
+        extraRules: [childrenInto([])],
+      });
+      expect(v.out.next_agent).toBe("engineer");
+      expect(v.comments.join("\n")).not.toContain("not the final verdict");
+    }, WAIT);
+
+    test("a sub-issue's own pull request is not the update's", () => {
+      // The read hangs on the head branch: the child fixture below is a pull request INTO
+      // an update branch, and the suppression is for the one going out of it.
+      const v = runValidation({
+        ...redVerdict,
+        thread: [{ id: 1, body: "/engineer", user: { type: "User" } }],
+        agents: ["engineer"],
+        extraRules: [OPEN_CHILD],
+      });
+      expect(v.out.next_agent).toBe("engineer");
+    }, WAIT);
 
     test("a pull request into anything else is not asked for a record", () => {
       // Every sub-issue's pull request is based on its parent's issue branch and carries no

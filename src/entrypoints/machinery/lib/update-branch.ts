@@ -31,6 +31,25 @@ export function definitionsBranchFor(tag: string, ordinal = 1): string {
 }
 
 /**
+ * Which ordinal of the definitions branch `branch` is on `update` — the two writers above
+ * read backwards, and `undefined` where `branch` is not one of theirs.
+ *
+ * The reverse direction exists because a reader holding a branch name has to answer
+ * whether an update's definitions are still on a branch of their own (#1437), and the
+ * answer must come from the same two names the update creates rather than from a second
+ * spelling of them. A branch that is not `update`'s, and an `update` that is not an
+ * update branch at all, are both `undefined`: a pull request into a sub-issue's branch
+ * carries no definitions sibling, and reading one there would suppress a real dispatch.
+ */
+export function definitionsOrdinalOn(update: string, branch: string): number | undefined {
+  if (!isUpdateBranch(update)) return undefined;
+  const first = `${update}-definitions`;
+  if (branch === first) return 1;
+  const rest = branch.startsWith(`${first}-`) ? branch.slice(first.length + 1) : "";
+  return /^\d+$/.test(rest) ? Number(rest) : undefined;
+}
+
+/**
  * Whether `branch` is an update branch itself — the first of the two names above.
  *
  * The check on the child pull request hangs on this (#1435): the pull request into an

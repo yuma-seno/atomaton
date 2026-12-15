@@ -165,6 +165,7 @@ import { claimAftermath, endingAnchor, type ParkClaim } from "./lib/park-handbac
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { childPullRequestProblems } from "./lib/child-pull-request.ts";
 import { isUpdateBranch } from "./lib/update-branch.ts";
+import { definitionsPendingOn } from "./lib/definitions-pending.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { checksWaitMinutes, getWorkflowName } from "../../adapters/runner/config.ts";
 import { DEFAULT_CI_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
@@ -1461,6 +1462,20 @@ function main(): void {
     );
   }
 
+  // The definitions this branch is still waiting on (#1437). Read on the HEAD branch, not
+  // the base: the pull request that carries a new machinery against this tree's old
+  // definitions is the update branch's own, and the child that fixes it is the one based
+  // on it. While that child is open the red below is the intended state rather than a
+  // defect, so the verdict says so and starts nobody.
+  const headRef = (values.branch ?? "").trim();
+  const definitionsPending = isUpdateBranch(headRef) ? definitionsPendingOn(repo, headRef) : undefined;
+  if (definitionsPending !== undefined) {
+    log(
+      `${headRef} waits on #${definitionsPending} for its definitions, so a red here is not the final verdict; ` +
+        "no agent will be dispatched on it",
+    );
+  }
+
   // An unknown answer stops the run rather than standing in for "nothing is
   // required". This is the caller that cannot treat the two alike: it mirrors one
   // check run per required context, and `passed` below is `every()` over that
@@ -1578,6 +1593,7 @@ function main(): void {
     // approving a governed-path merge, or the agent dispatched next, reads.
     deliverableExempt: updateExempt,
     childProblems,
+    definitionsPending,
     cannotCheck,
     dispatchRefused: ci.refused,
     // Only the no-conclusion verdict reads this, and it reads it for the one thing the

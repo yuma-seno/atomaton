@@ -242,6 +242,19 @@ export interface ValidationInput {
    */
   childProblems?: readonly string[];
   /**
+   * The still-open pull request this update branch's definitions are stacked on, when the
+   * branch being judged is an update branch (#1437). Absent is every other pull request,
+   * every update whose child has merged, and a read that failed.
+   *
+   * The red this suppresses is the intended one: an update branch carries the new
+   * machinery against the definitions this tree has not merged yet, so its checks can fail
+   * for a combination nothing was meant to run. That is the machinery's own flow in
+   * progress, and starting an engineer on it spends a run on a branch whose fix is the
+   * child's merge — so the verdict stays red, its comment still names what failed, and
+   * nobody is dispatched.
+   */
+  definitionsPending?: number;
+  /**
    * Why the deliverable check did not run, from `verify-update-overwrite.ts`: an update
    * pull request whose machinery is the release's own, so its definitions are the second
    * stage's to judge. Absent is the normal case.
@@ -560,6 +573,22 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   // posts, so a dispatched run gets the one line and reads the comment for the rest.
   // The automatic retry this replaced started the opener without a call, on a verdict
   // nobody had asked it to act on.
+  // Red, and the update's own red while its definitions are still stacked (#1437): the
+  // branch carries the new machinery against definitions this tree has not merged yet, so
+  // a failure here is a state the machinery's flow is already correcting rather than a
+  // defect to hand an engineer. The sentence is owed to the thread either way — a person
+  // reading "CI concluded failure" alone would ask for the fix #N's merge is producing —
+  // so it is written whatever the hold says, and `next` is not spread.
+  const pending = input.definitionsPending;
+  if (pending !== undefined) {
+    const lead = `CI concluded ${normalised}.`;
+    const clause =
+      `This is not the final verdict: #${pending} carries this update's definitions and has not merged into ` +
+      `this branch yet, so what ran is the new machinery against the definitions this tree still has. ` +
+      `Nothing was dispatched, and this commit is checked again once #${pending} merges.`;
+    return { verdict: "failed", handOver: { lead, clause }, summary: `${lead} ${clause}` };
+  }
+
   if (handedOn) {
     return { verdict: "failed", ...next, summary: `CI concluded ${normalised}.` };
   }

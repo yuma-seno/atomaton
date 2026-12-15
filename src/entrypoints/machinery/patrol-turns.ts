@@ -149,6 +149,7 @@ import { handbackStands } from "../../domain/work/handback.ts";
 import type { IdentifiedComment } from "../../domain/work/thread.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
+import { definitionsPendingOnPullRequest } from "./lib/definitions-pending.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 
@@ -376,6 +377,23 @@ type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children" 
 function patrolNode(repo: string, node: OpenNode): Verdict {
   const number = node.number;
   const type: "issue" | "pr" = node.pull_request === undefined ? "issue" : "pr";
+
+  // An update branch whose definitions are still on a stacked pull request (#1437), before
+  // anything else is spent on the node. Its red is the new machinery against this tree's
+  // old definitions — a state the update's own flow is correcting, whose next word is the
+  // child's merge rather than a run — so the pass neither restarts what the thread asks
+  // for nor counts an attempt against it. Read here rather than after the thread because
+  // the answer does not depend on the thread: this node is not one any request may start.
+  if (type === "pr") {
+    const pending = definitionsPendingOnPullRequest(repo, number);
+    if (pending !== undefined) {
+      log(
+        `#${number}: #${pending} carries this update's definitions and has not merged into this branch yet — ` +
+          "nothing is restarted or escalated here",
+      );
+      return "skipped";
+    }
+  }
 
   const standing = threadStandingOn({ repo, number, nodeClosed: false });
   if (!standing.readable) return "skipped";
