@@ -18,7 +18,7 @@
     },
     {
       "role": "user",
-      "content": "\n@yuma-seno `atomaton` is asked to take up this issue.\n\nThe machinery put this report here during a run, and no person asked for a run on it.\nReported from #1422 by `engineer` (https://github.com/yuma-seno/atomaton/actions/runs/49372434856).\n\nStart with the reproduction. If it no longer reproduces, or the defect is already fixed, comment the evidence and propose closing — the decision to close is the notifying person's. Otherwise take it as a normal run: investigate, fix, open a pull request, and let the reviewer judge it.",
+      "content": "\n@yuma-seno `atomaton` is asked to take up this issue.\n\nThe machinery put this report here during a run, and no person asked for a run on it.\nReported from #1422 by `engineer` (https://github.com/yuma-seno/atomaton/actions/runs/49372434856).\n\nStart with the reproduction. If it no longer reproduces, or the defect is already fixed, comment the evidence and propose closing — the decision to close is the notifying person's. Otherwise take it as a normal run: investigate, fix, open a pull request, and let the reviewer judge it.\n",
       "atoma_metadata": {
         "source": "github",
         "layer": "github-context",
@@ -213,23 +213,154 @@
           }
         }
       ],
-      "finish_reason": "tool_calls",
       "atoma_metadata": {
-        "github_comment_id": 7711774124,
+        "github_comment_id": 7725643182,
         "agent": "atomaton"
-      }
+      },
+      "finish_reason": "tool_calls"
     },
     {
       "role": "tool",
       "content": "Issue #1425 is concluded: your conclusion is on the issue. #1425 is not a tracked sub-issue; nothing to aggregate. Nothing else is yours to do here.",
       "tool_call_id": "call_aaa69f4b370941bb8ee0af52"
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\nPRの作成まではしてよ。マージの判断はするから。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7725546611,
+        "author": "yuma-seno",
+        "created_at": "2026-12-15T06:12:57Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_34347b9543944720947ea30f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git status; git log --oneline -3; git branch -a | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"On branch main\\nYour branch is up to date with 'origin/main'.\\n\\nnothing to commit, working tree clean\\ndc59554 Merge pull request #1441 from yuma-seno/atomaton/issue-1399\\n* main\\n  remotes/origin/atomaton-dashboard\\n  remotes/origin/atomaton-data\\n  remotes/origin/main\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":369}",
+      "tool_call_id": "call_34347b9543944720947ea30f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_2fbc6cfcd90e4b73a583a66e",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"  setup_commands:\\n    - \\\"bun install --frozen-lockfile\\\"\\n    # CJK fonts are absent from the runner image and cannot be fetched at run\\n    # time by an agent (no sudo). Japanese text in customer docs and rendered\\n    # MP4s silently draws empty boxes without this. See issue #1425.\\n    - \\\"sudo apt-get install -y fonts-noto-cjk\\\"\",\"old_string\":\"  setup_commands:\\n    - \\\"bun install --frozen-lockfile\\\"\",\"path\":\".github/atomaton/config.yaml\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The change is one line in config.yaml — but the tooling refuses config.yaml edits via open_base_edit_pr (\"config.yaml is refused\"). However I can edit config.yaml in the working tree directly? The rules say config.yaml is governed — engineer-side commit_and_push might refuse paths? The safest: edit config.yaml locally, create branch, commit_and_push, create_pr with reviewer @yuma-seno? create_pr reviewer must be agent name or \"\" for a person. yuma-seno is a person → reviewer: \"\".\n\nEdit config.yaml setup_commands.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in .github/atomaton/config.yaml.",
+      "tool_call_id": "call_2fbc6cfcd90e4b73a583a66e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_a352f80622654fcbbc1b6a52",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git checkout -b atomaton/issue-1425 && git add .github/atomaton/config.yaml && git commit -m \\\"Install CJK fonts in run environment setup\\n\\nfc-list finds zero CJK fonts on the runner; Japanese text in customer\\ndocs and rendered MP4s draws empty boxes. fonts-noto-cjk is installed\\nas a privileged setup command so runs have it from the start (#1425).\\\"\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell-guard.ts': Command blocked by shell guard: Raw 'git checkout' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: git checkout -b atomaton/issue-1425 && git add .github/atomaton/config.yaml && git commit -m \"Install CJK fonts in run e)",
+      "tool_call_id": "call_a352f80622654fcbbc1b6a52"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_303fc7c4c61543e5808f87a8",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\":\"Install CJK fonts in run environment setup\\n\\nfc-list finds zero CJK fonts on the runner; Japanese text in customer\\ndocs and rendered MP4s draws empty boxes. fonts-noto-cjk is installed\\nas a privileged setup command so runs have it from the start (#1425).\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "call_303fc7c4c61543e5808f87a8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_83065dbab0224ae284e8103a",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\":\"Closes #1425 の件のうち、人の設定変更が必要な CJK フォント導入を `config.yaml` に反映します。\\n\\n## 変更内容\\n\\n- `environment.setup_commands` に `sudo apt-get install -y fonts-noto-cjk` を追加（コメント付き）。setup は特権ステップなので sudo が付いた形でそのまま通ります。\\n\\n## 根拠（#1425 の実測）\\n\\n- `fc-list | grep -ic 'cjk\\\\|noto.*jp\\\\|ipa\\\\|takao'` → **0**。`/usr/share/fonts/truetype/` は dejavu / lato / liberation / noto（CJK なし、emoji のみ）。\\n- 日本語を含む顧客ドキュメントや MP4 のレンダリングで、フォントが無いと空の四角が描かれたまま exit 0 になるため、受け入れ基準（日本語ナレーション付き MP4 の目視確認）が原理的に満たせません。\\n- #1425 のもう1件（`bun <script>` の $HOME 書き込み失敗）は `BUN_INSTALL_CACHE_DIR` が既に設定済みで再現しないため、この PR では扱いません。\\n\\n## 検証\\n\\n`config.yaml` は governed ファイルのため、マージ後の `reload_environment` / 新規 run で `fc-list` に CJK フォントが現れることを確認する必要があります（この run 内では検証不能）。\",\"reviewer\":\"\\\"\\\"\",\"title\":\"Install CJK fonts in run environment setup\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'create_pr' on MCP server 'github' reported an error: Error: `\"\"` has no agent definition under .github/atomaton/agent-definitions, so no run would ever start for it: the name would be written where a dispatch is read from, and the reader would skip it because it can start nothing. Agents that do have a definition: architect, atomaton, auditor, designer, engineer, reviewer. Pass one of those as `reviewer`, or \"\" to hand the pull request to a person.",
+      "tool_call_id": "call_83065dbab0224ae284e8103a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_4cd628bfdce5410eb9d279ba",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\":\"#1425 のうち、人の設定変更が必要な CJK フォント導入を `config.yaml` に反映します。**マージの判断は @yuma-seno にお任せします。**\\n\\n## 変更内容\\n\\n- `environment.setup_commands` に `sudo apt-get install -y fonts-noto-cjk` を追加（コメント付き）。setup は特権ステップなので sudo が付いた形でそのまま通ります。\\n\\n## 根拠（#1425 の実測）\\n\\n- `fc-list | grep -ic 'cjk\\\\|noto.*jp\\\\|ipa\\\\|takao'` → **0**。`/usr/share/fonts/truetype/` は dejavu / lato / liberation / noto（CJK なし、emoji のみ）。\\n- 日本語を含む顧客ドキュメントや MP4 のレンダリングで、フォントが無いと空の四角が描かれたまま exit 0 になるため、受け入れ基準（日本語ナレーション付き MP4 の目視確認）が原理的に満たせません。\\n- #1425 のもう1件（`bun <script>` の $HOME 書き込み失敗）は `BUN_INSTALL_CACHE_DIR` が既に設定済みで再現しないため、この PR では扱いません。\\n\\n## 検証\\n\\n`config.yaml` は governed ファイルのため、マージ後の `reload_environment` / 新規 run で `fc-list` に CJK フォントが現れることを確認する必要があります（この run 内では検証不能）。\",\"reviewer\":\"\",\"title\":\"Install CJK fonts in run environment setup\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1448,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1448\",\"base\":\"\",\"validation_dispatched\":true}",
+      "tool_call_id": "call_4cd628bfdce5410eb9d279ba"
     }
   ],
   "metadata": {
     "github_context": {
       "version": 1,
-      "snapshot_hash": "a8b88485841005ef382c5414132c33c2f7a0caca23c6181d583a2db5b4f5f18a",
-      "event_count": 2,
+      "snapshot_hash": "14efe35eac7dccbb42cbe63a7f2591b24bf3c94e1ecf9a1de5273323ed76e5bd",
+      "event_count": 3,
       "agent": "atomaton",
       "type": "issue",
       "session_number": "1425"
@@ -250,6 +381,28 @@
         },
         "shell": {
           "bash": 9
+        }
+      },
+      "loop_recoveries": 0
+    },
+    {
+      "started": "2026-12-15T06:15:38Z",
+      "ended": "2026-12-15T06:16:25Z",
+      "seconds": 47,
+      "ended_because": "completed",
+      "messages": 37,
+      "compactions": 0,
+      "iterations": 6,
+      "server_calls": {
+        "files": {
+          "edit": 1
+        },
+        "github": {
+          "commit_and_push": 1,
+          "create_pr": 2
+        },
+        "shell": {
+          "bash": 2
         }
       },
       "loop_recoveries": 0
