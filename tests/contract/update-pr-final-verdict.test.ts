@@ -49,7 +49,14 @@ function ships(config: unknown): ReleaseConfig {
 function reportFor(checks: ReturnType<typeof checksVerdict>): UpdateReport {
   const files = release({ ".github/atomaton/config.yaml": "checks: {}\n" });
   const plan = planUpdate("v1.0.0", "v1.1.0", files, files, files);
-  return { plan, overwritten: [".github/atomaton/config.yaml"], removed: [], leftovers: [], checks };
+  return {
+    plan,
+    overwritten: [".github/atomaton/config.yaml"],
+    removed: [],
+    leftovers: [],
+    checks,
+    definitions: { kind: "none" },
+  };
 }
 
 describe("the checks a pull request runs are planned from the default branch", () => {

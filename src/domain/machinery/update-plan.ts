@@ -165,6 +165,33 @@ export function planUpdate(
 }
 
 /**
+ * The same plan, over the paths `keeps` accepts.
+ *
+ * An update used to act on every path a release ships, and acts on the machinery's
+ * now: the definitions are merged on a branch stacked on the update's own, so the
+ * update branch must neither write nor report them (`docs/runtime/update-boundary.md`,
+ * #1431). Everything the plan derives is derived here again from the surviving
+ * entries, so a restricted plan is a plan rather than a plan with holes in it: the
+ * apply step reads `entries` for its deletions and `localDifferences` for what it
+ * replaced, and both have to answer for the same paths.
+ */
+export function restrictPlan(plan: UpdatePlan, keeps: (path: string) => boolean): UpdatePlan {
+  const entries = plan.entries.filter((entry) => keeps(entry.path));
+  const by = (outcome: UpdateOutcome) => entries.filter((e) => e.outcome === outcome).map((e) => e.path);
+  return {
+    base: plan.base,
+    target: plan.target,
+    entries,
+    take: by("take"),
+    add: by("add"),
+    delete: by("delete"),
+    merge: by("merge"),
+    kept: entries.filter((e) => e.outcome === "keep"),
+    localDifferences: entries.filter((e) => e.oursModified),
+  };
+}
+
+/**
  * Paths present in the tree, under the paths the release owns, that the target
  * release does not ship.
  *
