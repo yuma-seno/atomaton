@@ -11,6 +11,7 @@ import { ref as checkSubIssueClosureRef } from "../entrypoints/machinery/check-s
 import { ref as pruneAtomaDataRef } from "../entrypoints/machinery/prune-atomaton-data.ts";
 import { ref as stopOnCloseRef } from "../entrypoints/machinery/stop-on-close.ts";
 import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
+import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
 
 // FALLBACK for manually closed sub-issues.
 // Primary aggregation happens in atomaton-pr-closed.wac.ts (pull_request_target).
@@ -22,6 +23,8 @@ import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn
 //   stop-run         (independent; a person closing an issue an agent is working on)
 //   strip-turn-labels (independent; every closed issue -- a closed node carries
 //                     neither turn label, #352)
+//   dashboard        (independent; every closed issue -- the page is regenerated so
+//                     the node stops reading `needs you` before the next run)
 //
 // `stop-run` rides on this event for the same reason `prune` does: closing is the
 // moment the question becomes askable, so the trigger and the condition are one thing.
@@ -119,6 +122,38 @@ const stripTurnLabelsStep = new TypedOutputsStep(
   [] as const,
 );
 
+/**
+ * The dashboard is regenerated the moment an issue closes (#1417).
+ *
+ * A node that ends `needs you` used to keep saying it until the next run started:
+ * the page is otherwise written only at a run's start and end, so a close between
+ * two runs left it stale for as long as nothing else happened. Closing is the moment
+ * that state becomes wrong, so the trigger and the correction are the same thing —
+ * the reason `prune` and `strip-turn-labels` ride this event too.
+ *
+ * It renders the closed issue as `done` on its own, without waiting for the label
+ * job beside it: `classifyState` reads `CLOSED` before it reads any label. So this
+ * depends on nothing, and a label write that failed cannot leave the page stale.
+ *
+ * No `--run-number`, because no run is writing this. The alternative was the
+ * workflow's own `GITHUB_RUN_NUMBER`, which the script dropped as a fallback for
+ * exactly this call site: the header would name a run of `atomaton-sub-issue-closed`
+ * where a reader takes the number for the run of the issue.
+ */
+const writeDashboardStep = new TypedOutputsStep(
+  {
+    name: "Write the issue tree dashboard (an issue closed)",
+    shell: "bash",
+    env: {
+      GH_TOKEN: "${{ github.token }}",
+      GITHUB_REPOSITORY: "${{ github.repository }}",
+    },
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, writeIssueTreeDashboardRef, {})}
+`,
+  },
+  [] as const,
+);
+
 export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", {
   name: "Atomaton Sub-Issue Closed",
   on: {
@@ -202,6 +237,11 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
         new SetupBunAction({ name: "Setup Bun" }),
         pruneStep,
+      ]),
+      new DefinedJob("dashboard", { "runs-on": "ubuntu-latest", "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
+        defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+        new SetupBunAction({ name: "Setup Bun" }),
+        writeDashboardStep,
       ]),
     ]),
 );

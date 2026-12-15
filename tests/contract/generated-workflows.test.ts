@@ -1902,6 +1902,38 @@ describe("generated workflows", () => {
   });
 
   /**
+   * A closed issue stops reading `needs you` the moment it closes (#1417).
+   *
+   * The page is otherwise written only at a run's start and end, so a close between two
+   * runs left it stale until something else happened. It rides this event like `prune`
+   * and `stop-run` do, and depends on nothing: the render reads the closed state, not
+   * the turn labels the job beside it is removing.
+   *
+   * `--run-number` is the other half. A run's own two steps name the run; the close step
+   * names none, because there is no run behind it and the workflow's own number is not
+   * one.
+   */
+  test("a close regenerates the dashboard, with no run number to borrow", () => {
+    const job = load("atomaton-sub-issue-closed.yml").jobs?.["dashboard"];
+    expect(job, "closing an issue must regenerate the dashboard").toBeDefined();
+    expect(job).not.toHaveProperty("needs");
+    const write = (job?.steps ?? []).find((candidate) =>
+      scriptsOf(candidate).includes("write-issue-tree-dashboard.ts"),
+    );
+    expect(write, "the job has to write the page").toBeDefined();
+    expect(write?.env?.GH_TOKEN ?? "", "pushing the branch needs the token").toContain("github.token");
+    expect(argument(write, "--run-number"), "no run wrote the page a close regenerates").toBeUndefined();
+
+    const inRun = (load("atomaton-runner.yml").jobs?.["run"]?.steps ?? []).filter((candidate) =>
+      scriptsOf(candidate).includes("write-issue-tree-dashboard.ts"),
+    );
+    expect(inRun.length, "a run writes the page at its start and its end").toBe(2);
+    for (const step of inRun) {
+      expect(argument(step, "--run-number"), "a run's own steps still name the run").toBe("${{ github.run_number }}");
+    }
+  });
+
+  /**
    * A slash command on a closed issue does not start an agent, and the three ways
    * that guard could fire where it should not are all in its condition: without the
    * parsed-command clause it would answer ordinary comments on every closed issue,

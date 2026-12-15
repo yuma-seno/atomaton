@@ -1,12 +1,13 @@
 # The issue tree on one page
 
-Every run writes one static HTML page to the repository it works on, at the root of
+Atomaton writes one static HTML page to the repository it works on: at the start and
+the end of every run, and again the moment an issue closes. It lives at the root of
 the orphan branch `atomaton-dashboard` — `index.html`, so GitHub Pages can serve the
 branch as it stands. It shows every issue tree in the repository at once: one row
 per issue, its state, the pull requests that deliver it, and how long since anything
 moved.
 
-There is no server behind it and no JavaScript in it. A runner step generates the
+The page carries no server behind it. A workflow step generates the
 file, commits it and pushes it, and a reader opens it as a page.
 
 ## When it is written
@@ -19,8 +20,14 @@ rather than a stale `running` until the next run.
 A run that claimed nothing writes nothing at its start — there is no start to show —
 and its end-of-run write covers the only state that moved.
 
-Neither write can fail a run. A refused API call, a missing branch or a failed push
-leaves a `::warning::` on the job and the run's own work untouched.
+The third write happens outside any run: closing an issue regenerates the page on the
+spot. That is the moment `needs you` stops being true, and waiting for the next run
+would leave a closed issue asking for you until then. This write waits for nothing
+else — a row reads the issue's closed state, not its labels, so a failed label update
+cannot leave the page stale.
+
+None of these writes can fail a job. A refused API call, a missing branch or a failed
+push leaves a `::warning::` on the job, and the run's own work untouched.
 
 ## What a row says
 
@@ -37,18 +44,33 @@ Beside it, four facts about the row:
 - a row with sub-issues under it wears the strongest state anywhere beneath it —
   `needs you` over `running` over `open` over `done` — so a parent answers for a
   child that needs you;
-- the pull request chips are the pull requests that name the issue in their branch
-  (`...-issue-N`) or close it in their body, each carrying its state and its head
-  commit's CI verdict;
+- pull requests stand as their own rows beneath the issue they deliver, wearing a
+  `PR` mark and their state; each names the agents working on it, and the row's
+  verdict comes from the labels alone — CI red alone does not change what a row says;
 - the age is how long since the issue last changed, as `12m`, `1h` or `2d`.
 
-Every row renders open, and the fold state is not saved: the page has no JavaScript
-and nothing to write it down to, so a reload shows the same page. Closed trees fold
-away under one line saying how many there are and which one moved most recently.
+The page's JavaScript, embedded in the file itself, keeps the reader's choices and
+refreshes the page in place:
 
-The header carries the repository, the clock and the run that last wrote the page,
-and the counts of trees, issues and pull requests. The chips under it count the
-trees by their strongest state, and `All` counts every issue behind them.
+- search over titles and numbers, filtering by state and by who opened or commented,
+  and sorting — `Show` defaults to active work only, and `Active / Done / All` among
+  the views;
+- fold state, filters and the theme choice (auto / light / dark, auto following the
+  browser) persist in `localStorage`, so a reload shows the page the way you left it;
+- expand-all and collapse-all buttons, and a `New issue` button that opens GitHub;
+- the page refetches itself every ten seconds — immediately when the tab is
+  reopened — and swaps the live regions in place, reapplying the filters, sort and
+  folds, so a closed issue stops asking for you without a reload.
+
+Closed trees fold away under one line saying how many there are and which one moved
+most recently.
+
+The header carries the repository and the clock, the counts of trees, issues and pull
+requests, and — when a run wrote the page — that run's number. A page a close
+regenerated names no run at all: there is no run behind it, and the closing
+workflow's own run number would read as the run of the issue. The chips under the
+header count the trees by their strongest state, and `All` counts every issue behind
+them.
 
 ## What it reads
 
@@ -59,11 +81,11 @@ that shows its most recently updated work and stops rather than walking forever.
 ## Serving it
 
 Nothing in the deliverable turns GitHub Pages on, because that is a repository
-setting rather than a file, and the branch does not exist until a run has written
+setting rather than a file, and the branch does not exist until Atomaton has written
 it. [The setup step](../../setup.md) is where the two settings are named: the
 `atomaton-dashboard` branch, and the `/ (root)` folder, which is what puts
 `index.html` at `https://<owner>.github.io/<repo>/`.
 
-Until it is on, the branch is written on every run and nothing serves it. The file
+Until it is on, the branch is written and nothing serves it. The file
 can still be read from the branch on GitHub, where it shows as source rather than as
 a page.

@@ -33,4 +33,4 @@ The two commands themselves are
 
 The whole tree is also one page: [the issue tree on one
 page](the-issue-tree-dashboard.md) is written to the `atomaton-dashboard` branch at
-the start and the end of every run.
+the start and the end of every run, and again as an issue closes.
