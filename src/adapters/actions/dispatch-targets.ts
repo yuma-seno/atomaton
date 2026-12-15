@@ -21,8 +21,6 @@
  * | `dispatchTagDeploy` | `push` of a tag a deployment created, and the publish that follows |
  * | `dispatchPostMergeAgent` | `pull_request.closed`, when an agent did the merging |
  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |
- * | `dispatchUpdateFollowUpAgent` | `update.on_new_release: pr-agent` — nothing fires for the follow-up work an overwrite leaves behind |
- * | `dispatchUpdateConflictAgent` | the definition merge a stacked update pull request commits — nothing fires for markers the machinery itself wrote |
  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |
  * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report-config-findings.ts` used to post |
  * | `dispatchRunner` (`dispatch.ts`) | every hand-off from one agent to the next |
@@ -464,80 +462,6 @@ export function dispatchUpdate(repo: string, source: number): boolean {
     UPDATE_WORKFLOW,
     ["--repo", repo, "-f", `source=${source > 0 ? String(source) : ""}`],
     log,
-  );
-}
-
-/**
- * Start the agent `update.on_new_release: pr-agent` names, on the update pull request
- * whose overwrite replaced paths this repository had written.
- *
- * `agents.on_update_conflict` is that agent, and this is the one moment the mode can act
- * in: the overwrite applies and its pull request opens, the first-stage check passes over
- * the commit that wrote it, and the follow-up issue is filed with the paths. What is left
- * is the work, and it belongs on that pull request's branch — which is why the agent is
- * started HERE rather than on the issue. A run started on the issue is checked out on the
- * base branch and its first commit creates `atomaton/issue-<n>`; the restoring commits
- * have to land on the update branch, so the pull request is the thread it is started on
- * and the issue is where it reads what to restore.
- *
- * The directive comment is this dispatch's marker AND its run's ask, the way the
- * post-merge re-invocation does it -- tagged `include`, because it is the first message
- * the restoring agent reads and it is what tells it what to do.
- *
- * One limit is the agent's rather than the merge's: GitHub refuses a workflow file
- * written with a token that holds no `workflow` scope (#650), and the agent's holds none.
- * The directive says so — a path this issue names under `.github/workflows/` is a
- * person's, and the agent names it in its report rather than failing its push on it.
- */
-export function dispatchUpdateFollowUpAgent(repo: string, prNumber: number, agent: string, issue: number): boolean {
-  return (
-    dispatchDirective(repo, prNumber, agent, {
-      context: `the update pull request #${prNumber} overwrote paths this repository had written, so ${agent} was to restore them`,
-      type: "pr",
-      directive:
-        "Atomaton: this pull request takes a newer release onto this tree by overwriting it with that " +
-        `release's own files, and it replaced content this repository had written. #${issue} names every ` +
-        "path with where its old content still is. Restore them here — write each path back from the " +
-        "parent commit the issue names, over the release's copy, and delete again the paths this " +
-        "repository had removed — and commit on THIS pull request's branch: not a branch of your own and " +
-        "not a second pull request. The first-stage verdict on this pull request is pinned to the " +
-        "overwrite commit rather than to the branch's head, so your commit does not turn it red. " +
-        "One limit on where you can write: a path under `.github/workflows/` is a person's, because " +
-        "GitHub refuses a workflow file written with your token and the push carrying it would be " +
-        "rejected. Leave that path the release's and name it in your report so a person can finish it. " +
-        "When the paths are restored and the push is on the branch, end your run with a line naming " +
-        "`reviewer`: the repository's checks run on the result and the reviewer takes the pull request " +
-        "on from there.",
-    }) === "dispatched"
-  );
-}
-
-/**
- * Start `engineer` on a stacked update pull request whose definitions did not merge.
- *
- * The definitions a release brings are merged three ways on a branch stacked on the
- * update branch (#1431), and where the two sides wrote to the same lines the merge
- * commits git's markers rather than picking a winner. Somebody has to resolve them,
- * and it is a resolver's work rather than a person's: the request says which files,
- * what "resolved" means, and which paths on that branch are the release's own.
- *
- * `directive` is written by the caller (`lib/stacked-update.ts`), because the list of
- * files is the merge's answer and this module never sees it. What belongs here is
- * only the dispatch: one comment carrying the marker and the ask, and the run it
- * starts on the pull request.
- */
-export function dispatchUpdateConflictAgent(
-  repo: string,
-  prNumber: number,
-  agent: string,
-  directive: string,
-): boolean {
-  return (
-    dispatchDirective(repo, prNumber, agent, {
-      context: `the stacked update pull request #${prNumber} carries definitions that did not merge, so ${agent} was to resolve them`,
-      type: "pr",
-      directive,
-    }) === "dispatched"
   );
 }
 

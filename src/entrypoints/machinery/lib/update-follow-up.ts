@@ -2,19 +2,16 @@
  * update-follow-up.ts — the wiring between "what the overwrite replaced" and the issue
  * that hands it back.
  *
- * Three things happen here, in this order, and each of them can decline:
+ * Two things happen here, in this order, and each of them can decline:
  *
  *  1. The replaced paths are recomputed from the pull request's own history
  *     (`overwritten-paths.ts`). Nothing is read off the pull request's body.
  *  2. One issue is opened for them, unless this branch already has one
  *     (`follow-up-issue.ts`), and the body is `update-follow-up.ts`'s in the domain.
- *  3. Where `update.on_new_release: pr-agent` names an agent, it is started on the update
- *     pull request — the branch the restoring commits land on.
  *
- * Only an issue THIS call opened starts anything. An issue that already stood was given
- * to whoever the project names the first time it was validated, or it is waiting for a
- * person; starting a second run on the same work is the duplicate this module's search
- * exists to prevent.
+ * The issue stands for a person, who restores the paths on the update pull request's
+ * branch. Only an issue THIS call opened is new; one that already stood is left as it is,
+ * which is the duplicate this module's search exists to prevent.
  *
  * ## Where it belongs in the run
  *
@@ -24,8 +21,6 @@
  * and it is before the branch can merge — the update run does not merge a tree whose
  * paths it replaced, so the follow-up has the merge still ahead of it.
  */
-import { tryGetUpdateConflictPolicy } from "../../../adapters/runner/config.ts";
-import { dispatchUpdateFollowUpAgent } from "../../../adapters/actions/dispatch-targets.ts";
 import { followUpBody, followUpMarker, followUpTitle, followUpTitleQuery } from "../../../domain/machinery/update-follow-up.ts";
 import { ensureFollowUpIssue, type FollowUpOutcome } from "./follow-up-issue.ts";
 import { overwrittenByTheUpdate } from "./overwritten-paths.ts";
@@ -45,11 +40,6 @@ export interface FollowUpFiling {
   readonly headTree: string;
   /** Where a release's files come from. Injected so the comparison is testable without a network. */
   readonly release?: ReleaseLookup;
-  /**
-   * The `pr-agent` answer. Read from config.yaml unless a caller passes one — the one
-   * caller does not, and a test does.
-   */
-  readonly policy?: { readonly agent: string; readonly readable: boolean };
 }
 
 /**
@@ -89,35 +79,11 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
     parentCommit: read.trail.parent,
     differences: read.differences,
   };
-  const filed = ensureFollowUpIssue({
+  return ensureFollowUpIssue({
     repo: filing.repo,
     title: followUpTitle(request.tag),
     query: followUpTitleQuery(request.tag),
     marker: followUpMarker(request.branch, request.tag),
     body: followUpBody(request),
   });
-  if (!filed.opened) return filed;
-
-  const policy = filing.policy ?? tryGetUpdateConflictPolicy();
-  if (!policy.readable) {
-    log(
-      "WARN config.yaml could not be read, so whether an agent takes the follow-up up is unknown; " +
-        "the issue stands for a person",
-    );
-    return filed;
-  }
-  if (policy.agent === "") {
-    log(
-      `#${filed.number} stands for a person: \`update.on_new_release\` does not name an agent for this ` +
-        `(\`pr-agent\` with \`agents.on_update_conflict\` set is what starts one)`,
-    );
-    return filed;
-  }
-  const started = dispatchUpdateFollowUpAgent(filing.repo, filing.pullRequest, policy.agent, filed.number);
-  log(
-    started
-      ? `started \`${policy.agent}\` on #${filing.pullRequest} to restore the paths #${filed.number} names`
-      : `WARN could not start \`${policy.agent}\` on #${filing.pullRequest}; #${filed.number} stands for a person`,
-  );
-  return filed;
 }

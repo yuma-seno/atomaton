@@ -37,7 +37,6 @@ const LOOKUP = `(tag) => {
 
 interface Filing {
   readonly headTree: string;
-  readonly policy?: { agent: string; readable: boolean };
 }
 
 /** Call `fileUpdateFollowUp` in a child process whose `gh` is the fake. */
@@ -51,7 +50,6 @@ function run(filing: Filing, rules: Rule[]): { answer: FollowUpOutcome; calls: s
     pullRequest: 12,
     branch: "atomaton/update-v0.2.0",
     headTree: filing.headTree,
-    ...(filing.policy ? { policy: filing.policy } : {}),
   };
   const script =
     `const m = await import(${JSON.stringify(SRC)});` +
@@ -94,10 +92,7 @@ const dispatched: Rule = { match: ["workflow", "run"], stdout: "" };
 
 describe("filing the follow-up", () => {
   test("one issue is opened, with the release and the replaced path in it, and nobody is started", () => {
-    // The policy is passed rather than read: `fileUpdateFollowUp`'s default reads this
-    // repository's own config.yaml, which ships `pr-agent` and a name, so a run without
-    // it starts somebody and this test would be measuring that instead of `pr`.
-    const { answer, calls } = run({ headTree: history(), policy: { agent: "", readable: true } }, [
+    const { answer, calls } = run({ headTree: history() }, [
       openIssueList,
       created,
       dispatched,
@@ -123,41 +118,10 @@ describe("filing the follow-up", () => {
   });
 
   /**
-   * `pr-agent` is the one mode that starts somebody, and it starts them on the pull
-   * request: the restoring commits have to land on that branch, not on one cut from the
-   * base.
+   * The idempotency that matters: a re-validation finds the issue it would have written.
    */
-  test("`pr-agent` starts the agent it names, on the pull request rather than the issue", () => {
-    const { answer, calls, stderr } = run({ headTree: history(), policy: { agent: "engineer", readable: true } }, [
-      // `dispatchRunner` posts its directive as a comment (`--jq .id`), reads the thread
-      // back to confirm the marker is there — the freshness probe, which refuses a read
-      // that does not show it — and then dispatches.
-      { match: ["api", "issues/12/comments", "POST"], stdout: "555" },
-      {
-        match: ["api", "issues/12/comments", "--paginate"],
-        stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
-      },
-      // The dispatch also asks whether its target is open — a run started on a closed
-      // pull request is a run whose commits land nowhere.
-      { match: ["api", "repos/o/r/issues/12"], stdout: JSON.stringify({ state: "open", number: 12 }) },
-      openIssueList,
-      created,
-      dispatched,
-    ]);
-    expect(answer.opened).toBe(true);
-    const started = calls.filter((call) => call[0] === "workflow" && call[1] === "run");
-    expect(started, stderr).toHaveLength(1);
-    const posted = calls.filter((call) => call[0] === "api" && call.includes("POST"));
-    expect(posted.length, "the directive is the run's ask").toBeGreaterThan(0);
-    expect(posted.some((call) => call.some((arg) => arg.includes("/issues/12/"))), "on pull request 12").toBe(true);
-  });
-
-  /**
-   * The idempotency that matters: a re-validation finds the issue it would have written,
-   * and starts nobody on work that is already somebody's.
-   */
-  test("an issue that already stands is neither opened again nor staffed again", () => {
-    const { answer, calls } = run({ headTree: history(), policy: { agent: "engineer", readable: true } }, [
+  test("an issue that already stands is not opened again", () => {
+    const { answer, calls } = run({ headTree: history() }, [
       {
         match: ["issue", "list"],
         stdout: JSON.stringify([

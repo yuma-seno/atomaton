@@ -13,7 +13,7 @@
  * ## Which is sometimes the whole of it, and sometimes the first step
  *
  * `update.on_new_release` decides. In `issue` mode — the default — the notice is
- * written and the release waits for a person. In `pr` and `pr-agent` modes the
+ * written and the release waits for a person. In `pr` mode the
  * machinery takes the release itself, and a notice would then be a second thread
  * about work already under way: the update is dispatched from here and the pull
  * request it opens is where everything is reported. So no notice is written on that
@@ -116,13 +116,12 @@ const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/ru
  * drift apart. They had: the page's copy carried a `git checkout` line the notice's
  * did not, and their comments disagreed about which root to run at.
  *
- * The block is the update's own route, run by hand: the machinery — the runtime and the
- * workflows — is overwritten with the release's own files, and the definitions are
- * merged three ways, `git merge-file` against the release the tree came from. The
- * machinery's difference is reported, and its copy of each path is still in the commit;
- * the definitions' difference is merged, with markers where the two sides disagree.
- * The update does the same in two pull requests, the second stacked on the first, and
- * by hand it is one branch.
+ * The block is the update's machinery half, run by hand: the machinery — the runtime and
+ * the workflows — is overwritten with the release's own files, and its difference is
+ * reported, with its copy of each path still in the commit. The definitions go further
+ * than the update does: the update leaves them alone and shows the release's change in
+ * the pull request, while by hand they are merged three ways, `git merge-file` against
+ * the release the tree came from, with markers where the two sides disagree.
  *
  * The comparison is against the release the tree CAME FROM, not against the new one,
  * and that is the half a reader would get wrong: a path the release changed and this
@@ -434,12 +433,10 @@ export function noticeBody(input: NoticeInput): string {
       "",
       "Comment **`!upgrade`** on this issue, or run the **Atomaton Update** workflow from the Actions tab.",
       "The update overwrites the machinery — the runtime and the workflows — with the release's own files on a",
-      "branch, and opens a second pull request stacked on it with your definitions (the config, the agent",
-      "definitions, the skills, the prompt template) merged three ways against the release your tree came from.",
-      "A definition that merges cleanly lands without anyone; one that conflicts is committed with markers, and",
-      "the agent named in `agents.on_update_conflict` is asked to resolve it on that pull request. A machinery",
-      "path your tree had edited is not lost: the release's copy stands there, and one follow-up issue names",
-      "it with where your copy still is.",
+      "branch and opens a pull request for it. Your definitions (the config, the agent definitions, the skills,",
+      "the prompt template) are not touched: the pull request body shows what the release changed in them, and",
+      "taking any of it is your own change. A machinery path your tree had edited is not lost: the release's",
+      "copy stands there, and one follow-up issue names it with where your copy still is.",
       "",
     );
     const plan = input.plan;
@@ -467,12 +464,11 @@ export function noticeBody(input: NoticeInput): string {
   }
 
   lines.push(
-    "**Or by hand.** This is the update's own route, run yourself: the release's machinery",
-    "overwrites yours, and your definitions are merged three ways against the release your tree",
-    "came from. The machinery paths this tree had written itself are the ones the overwrite",
+    "**Or by hand.** This is the update's machinery route, run yourself, with your definitions",
+    "merged three ways against the release your tree came from. The machinery paths this tree had written itself are the ones the overwrite",
     "replaced, and your copy of each is still in the commit, so nothing is lost — what is missing",
     "is the decision, per path, and the resolution of any definition the merge left markers in.",
-    "What by hand does not give you is the two pull requests, the checks run on them, the record",
+    "What by hand does not give you is the pull request, the checks run on it, the record",
     "of what was decided, and the follow-up issue that names the replaced paths for you — the",
     "section below is the paths upstream stopped shipping, which this route does not delete either:",
     "",
@@ -668,7 +664,7 @@ function main(): void {
   }
 
   // What the repository asked the machinery to do with a newer release, read before
-  // anything is downloaded: in `pr` and `pr-agent` modes the answer can end this run
+  // anything is downloaded: in `pr` mode the answer can end this run
   // here -- no notice, and none of the two asset downloads the update is about to do
   // for itself on the same tree.
   //

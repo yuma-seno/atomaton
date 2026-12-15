@@ -142,7 +142,7 @@ const CONFIG_SCHEMA: ConfigSchema = {
     // than `anyName`, because each key is a specific workflow's decision and a
     // misspelled one would silently start nobody -- the failure this whole module
     // is about. `REQUIRED_AGENT_KEYS` below is what makes an absent one a problem.
-    agents: { children: { on_config_finding: null, on_update_conflict: null, on_agent_issue: null } },
+    agents: { children: { on_config_finding: null, on_agent_issue: null } },
     // `watch` and `servers` are the two levels the compiler cannot see inside:
     // `Record<string, …>` names no keys to check, so what may be in them is written
     // here by hand -- and for `servers` the reason is the core's: every key inside a
@@ -474,30 +474,6 @@ export function configProblems(facts: DeliverableFacts): string[] {
     problems.push(
       `\`${rule.path}\` is '${String(value)}', which is not a ${rule.noun}. ` +
         `Set ${valueList(rule.values)} (the first is the default).`,
-    );
-  }
-  // `pr-agent` is a rule about a PAIR of keys rather than about one value, so it stays
-  // in this file: the mode asks for an agent to write back what the overwrite
-  // replaced, and there is nothing to fall back to -- the run that would start it is
-  // the one place nobody is watching.
-  const mode = valueAt(config, "update.on_new_release");
-  // The one conditional requirement in this file, and the reason both names are in
-  // the sentence: either key is the edit that fixes it. `pr-agent` is the repository
-  // asking for an agent to restore the replaced paths, and there is nothing to fall
-  // back to -- the run that would start it is the one place nobody is watching.
-  const conflictAgent = typeof agents.on_update_conflict === "string" ? agents.on_update_conflict.trim() : "";
-  if (mode === "pr-agent" && conflictAgent === "") {
-    problems.push(
-      "`update.on_new_release` is `pr-agent`, so `agents.on_update_conflict` must name the agent " +
-        "started on the update pull request to write back the paths the overwrite replaced.",
-    );
-  }
-  // Checked whether or not the mode is on, because the name is read the moment
-  // somebody turns the mode on -- and a name that resolves to no definition is the
-  // same failure however long it sat unused.
-  if (conflictAgent !== "" && agentNames.length > 0 && !agentNames.includes(conflictAgent)) {
-    problems.push(
-      `\`agents.on_update_conflict\` names '${conflictAgent}', which has no agent-definitions/${conflictAgent}.md.`,
     );
   }
 

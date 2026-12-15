@@ -276,25 +276,6 @@ describe("checksWaitWrite", () => {
     expect(verdict.write).toBe("none");
     expect(verdict.write === "none" && verdict.why).toContain("could not be read");
   });
-
-  /**
-   * The update branch's own wait (#1437), judged before any of the thread's rules — the
-   * `why` below is the child's and not "the thread could not be read", even though this
-   * thread could not be. That order is the point: the judgment decides whether this word
-   * is still the thread's newest, and here the state itself is not a person's yet.
-   */
-  test("an update branch waiting on its definitions writes nothing, whatever the thread says", () => {
-    const verdict = checksWaitWrite({
-      standing: readThreadStanding({ thread: () => undefined, readers }),
-      ask: 900,
-      head: "abc1234",
-      why: "not-armed",
-      definitionsPending: 44,
-    });
-    expect(verdict.write).toBe("none");
-    expect(verdict.write === "none" && verdict.why).toContain("#44");
-    expect(verdict.write === "none" && verdict.why).not.toContain("could not be read");
-  });
 });
 
 describe("checksWaitReturnRecord", () => {
@@ -346,78 +327,6 @@ describe("expire-checks-wait.ts", () => {
     // The one identity the notice carries (#961): the head it was posted for, which
     // is what a later expiry of a different wait on the same head reads.
     expect(text).toContain("<!-- atomaton:expiry-head=abc1234 -->");
-  });
-
-  /**
-   * An update pull request while its definitions are still on a stacked branch (#1437).
-   *
-   * The head here is the release's machinery and `.github/atomaton/` is still this tree's,
-   * so a check that never concluded on it is a state the update's own flow is producing
-   * the answer to: the child merges, the head moves, and the commit is checked again. A
-   * person handed "the turn is yours" over that is sent to ask for a fix the merge is
-   * already making — and the guard then holds the node for them while nothing runs.
-   */
-  describe("an update branch still waiting on its definitions", () => {
-    const UPDATE = "atomaton/update-v0.45.0";
-
-    /** The pull request's head is the update branch, which is what the question hangs on. */
-    const UPDATE_VIEW: FakeGhRule = {
-      match: ["pr", "view", "7"],
-      stdout: JSON.stringify({ headRefOid: "abc1234", headRefName: UPDATE, baseRefName: "main" }),
-    };
-
-    /** The pull requests into the update branch: the stacked definitions child, or none. */
-    const childrenInto = (rows: unknown[]): FakeGhRule => ({
-      match: ["pr", "list", "--base", UPDATE],
-      stdout: JSON.stringify(rows),
-    });
-
-    const OPEN_CHILD = childrenInto([
-      { number: 44, headRefName: `${UPDATE}-definitions`, isCrossRepository: false },
-    ]);
-
-    test("the wait is not handed to a person: no notice, no label moved", () => {
-      const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
-        rules: [UPDATE_VIEW, OPEN_CHILD, ...standingRules(thread([WAIT_ENDING]))],
-      });
-      expect(r.status, r.stderr).toBe(0);
-      expect(postedComments(r)).toEqual([]);
-      expect([...added(r), ...removed(r)]).toEqual([]);
-      // The stand-down's only trace, and it names what the wait is really on.
-      expect(r.stderr).toContain("#44");
-    });
-
-    test("the child merged, so the same wait is handed back as it always was", () => {
-      const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
-        rules: [UPDATE_VIEW, childrenInto([]), ...standingRules(thread([WAIT_ENDING]))],
-      });
-      expect(r.status, r.stderr).toBe(0);
-      expect(added(r)).toContain("atomaton/waiting-for-person");
-    });
-
-    test("a child listing that could not be read suppresses nothing", () => {
-      // The asymmetry, deliberately: deleting a dispatch that should have happened leaves
-      // a red nothing acts on, while one dispatch too many costs a run.
-      const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
-        rules: [
-          UPDATE_VIEW,
-          { match: ["pr", "list", "--base", UPDATE], stderr: "gh: Not Found (HTTP 404)", code: 1 },
-          ...standingRules(thread([WAIT_ENDING])),
-        ],
-      });
-      expect(r.status, r.stderr).toBe(0);
-      expect(added(r)).toContain("atomaton/waiting-for-person");
-    });
-
-    test("an ordinary pull request, whose head is not an update branch, is untouched", () => {
-      // The read is scoped by the head: every other node reaches this script too, and a
-      // suppression that leaked onto them would stop the expiry doing its whole job.
-      const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
-        rules: [OPEN_CHILD, ...standingRules(thread([WAIT_ENDING]))],
-      });
-      expect(r.status, r.stderr).toBe(0);
-      expect(added(r)).toContain("atomaton/waiting-for-person");
-    });
   });
 
   /**

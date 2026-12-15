@@ -33,7 +33,7 @@ import { ref as notifyNewReleaseRef } from "../entrypoints/machinery/notify-new-
 // result, and the checks that gate the merge are started by the update token's push.
 //
 // One secret is READ, and only for the project that asked for it: with
-// `update.on_new_release` set to `pr` or `pr-agent` the notice dispatches the update
+// `update.on_new_release` set to `pr` the notice dispatches the update
 // workflow, and `ATOMATON_UPDATE_TOKEN` is what that run then pushes, opens its pull
 // request and merges with -- and what this notice reads an open pull request as,
 // since no `pull-requests` is declared here. A token without `Actions` is enough for

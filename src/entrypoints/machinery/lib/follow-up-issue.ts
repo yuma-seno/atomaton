@@ -128,9 +128,8 @@ export function ensureFollowUpIssue(request: FollowUpIssueRequest): FollowUpOutc
     return { number: 0, opened: false, why };
   }
   const number = numberOf(created.stdout);
-  // No `--assignee`: whose run picks this up is `agents.on_update_conflict`'s answer
-  // where the project chose `pr-agent`, and a person's where it did not. An assignee
-  // here would be this module naming an agent or a person, which it has no way to know.
+  // No `--assignee`: an assignee here would be this module naming a person, which it has
+  // no way to know.
   log(`opened${number > 0 ? ` #${number}` : ""}: ${created.stdout.trim()}`);
   return { number, opened: true, why: "" };
 }

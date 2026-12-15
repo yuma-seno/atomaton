@@ -14,8 +14,8 @@ import type { FollowUpOutcome } from "./follow-up-issue.ts";
  * and a closed follow-up (open one). The third and fourth are the ones a search alone
  * gets wrong in opposite directions, and both are silent when they are.
  *
- * The `--assignee` absence is asserted too: whose run picks the issue up is
- * `agents.on_update_conflict`'s answer or a person's, never this module's.
+ * The `--assignee` absence is asserted too: who picks the issue up is never this
+ * module's to say.
  */
 const SRC = join(import.meta.dir, "follow-up-issue.ts");
 
