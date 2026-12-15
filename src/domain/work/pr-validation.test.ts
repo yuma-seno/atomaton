@@ -293,6 +293,49 @@ describe("a call the thread has already served", () => {
  * verdict renders is a claim about `.github/atomaton/` and this one is about code the
  * pull request would deploy.
  */
+/**
+ * The definitions pull request the update opened, whose own history is not what the
+ * machinery wrote (#1435).
+ *
+ * Blocked and handed on like the two above it, and a sentence of its own because neither
+ * of theirs is true here: the tree is not inconsistent and the machinery is the release's
+ * — what is missing is the record of what the merge conflicted on, which is the only
+ * thing that says where a person should look.
+ */
+describe("a definitions pull request that does not carry the machinery's record", () => {
+  const problems = [
+    "the first commit of this branch (1a2b3c4) carries no readable Atomaton-Merge-Base/Atomaton-Conflicts record",
+    "`.github/atomaton/config.yaml` is listed as conflicted and still carries conflict markers",
+  ];
+
+  const decideWith = (childProblems: string[], hold: ThreadHold = free) =>
+    decideValidationOutcome({ conclusion: "", ...agents, hold, childProblems });
+
+  test("blocks the merge and hands the fix on", () => {
+    const outcome = decideWith(problems);
+    expect(outcome.verdict).toBe("child-invalid");
+    expect(contextsPassed(outcome.verdict)).toBe(false);
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+  });
+
+  test("says it is about the record, and counts the problems", () => {
+    const outcome = decideWith(problems);
+    expect(outcome.summary).toContain("(2 problems)");
+    expect(outcome.summary).toContain("does not carry what the update's machinery wrote on it");
+    expect(outcome.summary).not.toContain(".github/atomaton/ is not internally consistent");
+    expect(outcome.summary).not.toContain("\n");
+  });
+
+  test("one problem is not pluralised", () => {
+    expect(decideWith([problems[0] as string]).summary).toContain("(1 problem)");
+  });
+
+  test("an ordinary pull request, which carries none, is unaffected", () => {
+    const outcome = decideValidationOutcome({ conclusion: "success", ...agents, hold: free, childProblems: [] });
+    expect(outcome.verdict).toBe("passed");
+  });
+});
+
 describe("machinery that is not the release it overwrote from's", () => {
   const differences = [
     ".github/atomaton-runtime/scripts/aggregate-sub-issues.ts differs from v0.43.0's release",

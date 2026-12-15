@@ -290,6 +290,17 @@ describe("notifyCiWaiting, through the whole script", () => {
   const RUN_ID = 4242;
   const HEAD = "abc123def4567890abcdef1234567890abcdef12";
 
+  /**
+   * What the child pull request's fixture is made of, named here because `runValidation`
+   * builds it: the machinery's commit identity is the one the check compares, and the file
+   * the child commit writes is a definition, so the diff stays on the definitions' side of
+   * the line unless a test says otherwise (#1435).
+   */
+  const CHILD_AUTHOR = { name: "atomaton[bot]", email: "atomaton[bot]@users.noreply.github.com" };
+  const UPDATE_BRANCH = "atomaton/update-v0.44.0";
+  const CHILD_FILES: Record<string, string> = { ".github/atomaton/skills/demo/SKILL.md": "merged\n" };
+  const CHILD_RECORD = `Merge v0.44.0's definitions into this tree\n\nAtomaton-Conflicts: none\nAtomaton-Merge-Base: v0.43.0\n`;
+
   /** One run as the Actions API lists it. */
   function ciActionRun(status: string, conclusion: string | null, event = "workflow_dispatch"): Record<string, unknown> {
     return {
@@ -391,6 +402,20 @@ describe("notifyCiWaiting, through the whole script", () => {
      * it. A test about what the update follow-up reads needs the commits, not the files.
      */
     headTreeGit?: boolean;
+    /**
+     * Build the fixture as the definitions pull request the update opened (#1435): a base
+     * commit under a child commit whose message carries `trailers`, with the pull request's
+     * base an update branch. The base and head the fake GitHub answers with are the SHAs
+     * the checkout really holds, so the check reads the history it was given.
+     */
+    child?: {
+      /** The child commit's whole message, trailer paragraph included. */
+      readonly trailers: string;
+      /** What the child commit writes; a definitions file unless a test says otherwise. */
+      readonly files?: Record<string, string>;
+      readonly baseRefName?: string;
+      readonly author?: { readonly name: string; readonly email: string };
+    };
   } = {}): Validation {
     const { existing, poll = ciActionRun("in_progress", null), asked = true } = options;
     const thread = options.thread ?? [];
@@ -478,7 +503,7 @@ describe("notifyCiWaiting, through the whole script", () => {
         mkdirSync(dirname(join(headTreeDir, path)), { recursive: true });
         writeFileSync(join(headTreeDir, path), content);
       }
-      if (options.headTreeGit === true) {
+      if (options.headTreeGit === true || options.child !== undefined) {
         const git = (args: readonly string[]) => {
           const run = Bun.spawnSync({
             cmd: ["git", "-C", headTreeDir, ...args],
@@ -487,10 +512,48 @@ describe("notifyCiWaiting, through the whole script", () => {
             env: hermeticEnv(),
           });
           if ((run.exitCode ?? 1) !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr?.toString("utf8") ?? ""}`);
+          return run.stdout?.toString("utf8") ?? "";
         };
         git(["init", "-q", "-b", "main"]);
         git(["add", "-A"]);
-        git(["-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "-m", "the pull request's tree"]);
+        // `--allow-empty` because a fixture about history rather than files has no tree to
+        // commit, and this commit is the base the child's first commit sits on either way.
+        git(["-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "the pull request's tree"]);
+        if (options.child !== undefined) {
+          // The base the child was cut from is the tree every test starts with; the child's
+          // own commit is the one that carries the record, and the SHAs the fake GitHub hands
+          // the script are the SHAs this checkout really has.
+          const base = git(["rev-parse", "HEAD"]).trim();
+          for (const [path, content] of Object.entries(options.child.files ?? CHILD_FILES)) {
+            mkdirSync(dirname(join(headTreeDir, path)), { recursive: true });
+            writeFileSync(join(headTreeDir, path), content);
+          }
+          git(["add", "-A"]);
+          const author = options.child.author ?? CHILD_AUTHOR;
+          // The message through a file rather than through stdin: `Bun.spawnSync` has no
+          // `input`, and a commit message typed twice is a fixture that can disagree with
+          // the trailer the test asserts on.
+          const messageFile = join(dir, "child-message");
+          writeFileSync(messageFile, options.child.trailers);
+          git(["-c", `user.name=${author.name}`, "-c", `user.email=${author.email}`, "commit", "-q", "--allow-empty", "-F", messageFile]);
+          const head = git(["rev-parse", "HEAD"]).trim();
+          const baseRefName = options.child.baseRefName ?? UPDATE_BRANCH;
+          // First-match-wins in the fake, so these replace the ordinary answers: the pull
+          // request's own SHAs and base branch, and the rules of that base — an update branch
+          // requires no status checks, and the mirror below is what the head carries.
+          rules.unshift({
+            match: ["pr", "view", "7", "headRefOid"],
+            stdout: JSON.stringify({ headRefOid: head, baseRefName, baseRefOid: base }),
+          });
+          rules.unshift({ match: [`repos/o/r/rules/branches/${baseRefName}`], stdout: "[]" });
+          // CI already ran on this head and passed, which is every validation after the
+          // first one: the fixture is a history, not a CI run, and what these cases are
+          // about is what the record does to the verdict in front of it.
+          rules.unshift({
+            match: [`actions/workflows/${CI}/runs`],
+            stdout: runs([{ ...ciActionRun("completed", "success"), head_sha: head, display_title: `Atomaton Check on ${head}` }]),
+          });
+        }
       }
       const outputFile = join(dir, "out");
       writeFileSync(outputFile, "");
@@ -2092,5 +2155,70 @@ describe("notifyCiWaiting, through the whole script", () => {
       expect(v.out.conclusion).toBe("success");
       expect(v.out.verdict_passed).toBe("true");
     }, WAIT);
+  });
+
+  /**
+   * The definitions pull request the update opened (#1435), through the same script.
+   *
+   * The record is a commit trailer and the branch's history is what the check reads, so the
+   * assertion that matters is that a broken record reaches the verdict — and that a sound
+   * one dispatches CI the way every other pull request does — rather than that a function
+   * returns a list. The fixture is the real pair of commits, and the fake GitHub answers
+   * with their SHAs; only the API is fake.
+   */
+  describe("the definitions pull request the update opened", () => {
+    const record = (conflicts: string) =>
+      `Merge v0.44.0's definitions into this tree\n\nAtomaton-Conflicts: ${conflicts}\nAtomaton-Merge-Base: v0.43.0\n`;
+
+    test("a record the machinery wrote is read as the clean one it is", () => {
+      const v = runValidation({ child: { trailers: CHILD_RECORD } });
+      expect(v.out.verdict_passed).toBe("true");
+      expect(v.out.conclusion).toBe("success");
+      expect(v.comments).toEqual([]);
+    });
+
+    test("a record that is not there turns the check red, and CI is not dispatched", () => {
+      const v = runValidation({ child: { trailers: "Merge the definitions three ways\n\nNo record.\n" } });
+      expect(dispatchedCi(v.ghCalls)).toBe(false);
+      expect(v.out.verdict_passed).toBe("false");
+      expect(v.out.summary).toContain("does not carry what the update's machinery wrote on it");
+      // The comment is the only place the paths are named for whoever fixes it.
+      expect(v.comments.join("\n")).toContain("no readable Atomaton-Merge-Base/Atomaton-Conflicts record");
+    });
+
+    test("a listed path that still carries markers turns the check red", () => {
+      const conflicted = "<<<<<<< ours\nours\n=======\ntheirs\n>>>>>>> theirs\n";
+      const v = runValidation({
+        child: {
+          trailers: record(".github/atomaton/skills/demo/SKILL.md"),
+          files: { ".github/atomaton/skills/demo/SKILL.md": conflicted },
+        },
+      });
+      expect(dispatchedCi(v.ghCalls)).toBe(false);
+      expect(v.out.verdict_passed).toBe("false");
+      // The marker notice is the comment this tree gets, and it names the same path the
+      // record does — the verdict is the child's, the words are the longer-standing one's.
+      expect(v.comments.join("\n")).toContain(".github/atomaton/skills/demo/SKILL.md");
+      expect(v.comments.join("\n")).toContain("conflict markers");
+    });
+
+    test("a child that changes the machinery turns the check red", () => {
+      const v = runValidation({
+        child: {
+          trailers: CHILD_RECORD,
+          files: { ".github/atomaton-runtime/tools/mcp/github.ts": "// rewritten\n" },
+        },
+      });
+      expect(dispatchedCi(v.ghCalls)).toBe(false);
+      expect(v.out.verdict_passed).toBe("false");
+      expect(v.comments.join("\n")).toContain("may not change the code");
+    });
+
+    test("a pull request into anything else is not asked for a record", () => {
+      // Every sub-issue's pull request is based on its parent's issue branch and carries no
+      // such record: reading its first commit as a broken one would turn them all red.
+      const v = runValidation({ child: { trailers: "no record at all\n", baseRefName: "atomaton/issue-1431" } });
+      expect(v.out.verdict_passed).toBe("true");
+    });
   });
 });
