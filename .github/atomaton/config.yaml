@@ -33,8 +33,13 @@ environment:
     - "pip install --quiet --upgrade --target=/opt/pylibs edge-tts"
     # `pip --target` installs no import hook, and the `edge-tts` script it writes into
     # the target runs under the system `python3` without seeing the modules (measured:
-    # `ModuleNotFoundError`). PYTHONPATH is therefore the whole mechanism -- appended
-    # to whatever was there, and carried into every later step by `$GITHUB_ENV`.
+    # `ModuleNotFoundError`). PYTHONPATH is therefore the whole mechanism -- but the
+    # `$GITHUB_ENV` line below reaches only the job's steps, not the agent's shell
+    # server: its environment is assembled from a fixed list in the machinery
+    # (`buildAgentEnv`), which PYTHONPATH is not on. The shell server's own `env` block
+    # is what carries it to the process a skill's scripts actually run in. Written as
+    # a literal rather than `${PYTHONPATH}`: atoma expands `${NAME}` against its own
+    # environment, which does not hold PYTHONPATH.
     - 'echo "PYTHONPATH=/opt/pylibs${PYTHONPATH:+:$PYTHONPATH}" >> "$GITHUB_ENV"'
   # Rebuilds of the environment one piece of work may ask for. The refusal goes
   # to the agent, which carries on -- unlike the counters under `chain`.
@@ -378,6 +383,16 @@ tools:
       request_timeout_secs: 900
       hooks:
         {}
+    # The shipped shell server, overridden to carry the one variable edge-tts needs.
+    # `PYTHONPATH` is not on the machinery's fixed list of names an agent's environment
+    # is built from, so the `$GITHUB_ENV` line in `environment.setup_commands` reaches
+    # the job's steps and stops there -- and `edge-tts` installed with `pip --target`
+    # imports only through PYTHONPATH (measured: `ModuleNotFoundError` without it). A
+    # literal, not `${PYTHONPATH}`: atoma expands `${NAME}` against its own environment,
+    # which does not hold the variable.
+    shell:
+      env:
+        PYTHONPATH: "/opt/pylibs"
 
   # What a server of this repository's own imports, as opposed to something the
   # runner already has. Installed beside the machinery checkout rather than in the
