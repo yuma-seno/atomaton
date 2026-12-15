@@ -59,6 +59,7 @@ themselves.
 | `customer-doc` | `docs/` | A run must deliver a document a customer will open — a docx report, a pptx deck or an xlsx estimate. |
 | `diagram` | `design/` | A run needs an explanatory figure — a loop, a before/after, a branch, a message exchange, a breakdown, or numbers as the headline — rendered from a JSON spec to SVG. |
 | `environment` | `engineering/` | Something needed is not installed, an install fails, or the work tree is broken. |
+| `explainer-video` | `design/` | A run must deliver a short narrated explainer video — a concept, a flow, a mechanism — as an MP4. |
 | `gh-actions-surface` | `security/` | An audit covers CI and workflow files. |
 | `invariant-shape` | `engineering/` | A design or review touches a boundary, a handover, a permission, or a value other code will trust. |
 | `japanese` | `writing/` | Writing for a person in Japanese — the report, a question, a pull request body. |
@@ -123,7 +124,7 @@ added.
 | `web` | Fetches a URL. Searching the web is a skill, not a tool. |
 | `search` | Ranked search over this repository's issues and code. |
 | `atomaton` | Atomaton's own operations: sub-issues, handoffs, stopping a run. |
-| `attachments` | The two directions a file moves. `fetch_attachment` saves a file a person attached under /tmp, so a document can be opened and edited — and then published — instead of being pasted into the conversation; it reads only GitHub's two attachment hosts and sends no credential. `publish_draft` puts drafts on a branch and returns a blob URL for each — plus, for an image, a raw URL and the `![alt](raw_url)` markdown that a comment renders in place. It is the whole delivery path for a file a run produces: GitHub's own upload endpoint refuses the token a run holds — `uploads.github.com` answers 404 to every POST from an Actions installation token, which is measured — so nothing is uploaded. |
+| `attachments` | The two directions a file moves. `fetch_attachment` saves a file a person attached under /tmp, so a document can be opened and edited — and then published — instead of being pasted into the conversation; it reads only GitHub's two attachment hosts and sends no credential. `publish_draft` puts drafts on a branch and returns a blob URL for each — plus, for an image, a raw URL and the `![alt](raw_url)` markdown that a comment renders in place, and, for a video, a thumbnail of its first frame with a play button on it and the markdown that shows it and links the video. The thumbnail is made with ffmpeg, which the runner installs with the other packages the shipped servers need; where it is missing the video is published alone and its answer says so. It is the whole delivery path for a file a run produces: GitHub's own upload endpoint refuses the token a run holds — `uploads.github.com` answers 404 to every POST from an Actions installation token, which is measured — so nothing is uploaded. |
 | `atomaton_env` | Rebuilding the run's environment, and concluding the run's own issue. |
 | `delegate` | Runs one small piece of work in a sub-run and returns what it found. Offers the writing folders from `delegates.yaml`. |
 | `delegate_readonly` | The same, with a sub-run that reads and searches and cannot change anything. |

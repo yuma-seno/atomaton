@@ -963,6 +963,13 @@ describe("generated workflows", () => {
         "ATOMATON_FAKE_GH",
         "the fake-gh seam; a run must never have it set, so it is deliberately not carried",
       ],
+      [
+        // The same shape for `publish_draft`'s ffmpeg: set, every video publish draws its
+        // thumbnail with a stand-in script, which a test needs (the binary is a 68MB
+        // package this repository does not carry) and a run must never do.
+        "ATOMATON_FAKE_FFMPEG",
+        "the fake-ffmpeg seam; a run must never have it set, so it is deliberately not carried",
+      ],
     ]);
 
     // The environment a server sees is what `buildAgentEnv` produces — the generated
