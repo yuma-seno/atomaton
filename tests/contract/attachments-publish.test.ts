@@ -3,16 +3,22 @@ import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inflateSync } from "node:zlib";
 import { hermeticEnv, makeConfigDir } from "../../src/entrypoints/machinery/testing/harness.ts";
 import {
   INLINE_IMAGE_EXTENSIONS,
+  VIDEO_EXTENSIONS,
   blobUrlFor,
   extensionOf,
   indexInfoFor,
   inlineImageFor,
   isSingleImage,
+  markdownForVideo,
+  pngSize,
+  playButtonPng,
   rawUrlFor,
   resolveDraftFiles,
+  thumbnailTargetFor,
 } from "../../src/entrypoints/tools/mcp/attachments.ts";
 import { defaultBranchFrom } from "../../src/adapters/github/branch-reads.ts";
 import { DEFAULT_DOCS_BRANCH } from "../../src/adapters/runner/config.ts";
@@ -167,6 +173,76 @@ function docsBranchConfig(branch: string): Record<string, string> {
 /** Every config directory a test made, removed in `afterAll` below. */
 const configs: string[] = [];
 
+/**
+ * The RGBA bytes of a PNG, for the picture `playButtonPng` writes.
+ *
+ * Walks the chunks, inflates the one IDAT and drops the per-row filter byte — which is
+ * asserted to be `none` on every row, because that is what the encoder writes and the
+ * reason a test can read its pixels without a decoder.
+ */
+function decompressedPixels(png: Buffer): Buffer {
+  const { width, height } = pngSize(png);
+  const idat: Buffer[] = [];
+  for (let at = 8; at < png.length; ) {
+    const length = png.readUInt32BE(at);
+    if (png.subarray(at + 4, at + 8).toString("latin1") === "IDAT") idat.push(png.subarray(at + 8, at + 8 + length));
+    at += 12 + length;
+  }
+  const rows = inflateSync(Buffer.concat(idat));
+  const stride = width * 4 + 1;
+  const pixels = Buffer.alloc(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    expect(rows[y * stride], `row ${y} carries a filter this helper cannot undo`).toBe(0);
+    rows.copy(pixels, y * width * 4, y * stride + 1, (y + 1) * stride);
+  }
+  return pixels;
+}
+
+/**
+ * The ffmpeg stand-in a video publish is driven with: the whole path runs without the
+ * binary, which the runner installs for a run and this repository does not carry at all.
+ *
+ * It models the two passes by what it is given, because the difference is what makes the
+ * assertions mean anything. Handed the video, it writes a frame whose size is derived from
+ * that video's own bytes — `frameSize(bytes)` below — so two videos cannot be mistaken for
+ * one another. Handed a PNG, it is the composite pass, and it writes a picture of the
+ * frame's size, which is what an overlay onto the frame produces.
+ *
+ * It writes with `playButtonPng`, the encoder under test, rather than base64 pasted here:
+ * what the assertions then read is a real PNG made from this repository's own code. Set as
+ * `ATOMATON_FAKE_FFMPEG`, the seam `ATOMATON_FAKE_GH` is.
+ */
+function writeFakeFfmpeg(directory: string): string {
+  const path = join(directory, "fake-ffmpeg.ts");
+  const encoder = join(process.cwd(), "src/entrypoints/tools/mcp/attachments.ts");
+  writeFileSync(
+    path,
+    [
+      `import { readFileSync, writeFileSync } from "node:fs";`,
+      `import { pngSize, playButtonPng } from ${JSON.stringify(encoder)};`,
+      `const argv = process.argv.slice(2);`,
+      `const input = argv[argv.indexOf("-i") + 1]!;`,
+      `const bytes = readFileSync(input);`,
+      `const isPng = bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));`,
+      // The frame pass takes the video's length; the composite pass keeps the frame's size.
+      `const size = isPng ? pngSize(bytes).width : ${FRAME_SIZE}(bytes.length);`,
+      `writeFileSync(argv[argv.length - 1]!, playButtonPng(size));`,
+      "",
+    ].join("\n"),
+  );
+  return path;
+}
+
+/**
+ * The square size the stand-in takes a "frame" at, from the video's own byte length.
+ *
+ * Modulo a small prime so a real fixture cannot ask for a picture of thousands of pixels a
+ * side, and offset so no video gets a zero-sized frame.
+ */
+function FRAME_SIZE(byteLength: number): number {
+  return 256 + (byteLength % 197);
+}
+
 afterAll(() => {
   for (const dir of configs) rmSync(dir, { recursive: true, force: true });
 });
@@ -209,6 +285,31 @@ describe("the tool the agents are handed", () => {
     expect(tool!.inputSchema.required).toContain("message");
     const item = tool!.inputSchema.properties.files.items;
     expect(Object.keys(item.properties).sort()).toEqual(["path", "target"]);
+  }, 30_000);
+
+  /**
+   * The description is the only thing an agent reads before deciding how to deliver a
+   * video, and it said "A VIDEO gets neither" — true until this tool learned to composite
+   * a thumbnail, and a sentence that would now lose the picture it can show.
+   */
+  test("publish_draft describes what a video gets, rather than saying it gets nothing", async () => {
+    const response = await sendRequest("attachments.ts", {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/list",
+      params: {},
+    });
+    const tool = (response.result.tools as { name: string; description: string }[]).find(
+      (candidate) => candidate.name === "publish_draft",
+    );
+    expect(tool!.description).not.toContain("A VIDEO gets neither");
+    expect(tool!.description).toContain("thumbnail_target");
+    expect(tool!.description).toContain(".thumb.png");
+    // It has to say the runner supplies ffmpeg, or an agent reads a missing thumbnail as
+    // something it can fix by editing config.yaml — which is governed, and is not where a
+    // shipped server's packages are declared.
+    expect(tool!.description).toContain("the runner installs");
+    expect(tool!.description).not.toContain("tools.packages");
   }, 30_000);
 });
 
@@ -338,6 +439,100 @@ describe("the strings whose exact shape decides what lands on the branch", () =>
       expect(extensionOf("a.b/shot")).toBe("");
       expect(extensionOf(".png")).toBe("");
       expect(extensionOf("no/extension")).toBe("");
+    });
+  });
+
+  /**
+   * A video cannot be rendered by `![alt](url)` — a raw URL is an image reference and
+   * GitHub makes a player only of its own attachment host — so it is published twice:
+   * the video, and a thumbnail of its first frame that a comment CAN show. What is left
+   * to decide in the answer is the two strings below, and they are pure for that reason:
+   * ffmpeg is the only part of this that needs a binary, and it is not in the way of the
+   * part that decides whether the comment renders.
+   */
+  describe("a video is published with a thumbnail a comment shows", () => {
+    test("the thumbnail lands beside the video, and nothing that is not a video gets one", () => {
+      expect(thumbnailTargetFor("videos/12/intro.mp4")).toBe("videos/12/intro.mp4.thumb.png");
+      expect(thumbnailTargetFor("videos/12/intro.webm")).toBe("videos/12/intro.webm.thumb.png");
+      // Case is folded, as it is for an image.
+      expect(thumbnailTargetFor("videos/12/INTRO.MP4")).toBe("videos/12/INTRO.MP4.thumb.png");
+      for (const target of ["designs/12/shot.png", "designs/12/report.pdf", "designs/12/notes.md", "Makefile"]) {
+        expect(thumbnailTargetFor(target), target).toBeNull();
+      }
+      // Two encodings of one recording keep a thumbnail each, which a name derived from
+      // the bare stem would not give them.
+      expect(thumbnailTargetFor("videos/12/intro.mp4")).not.toBe(thumbnailTargetFor("videos/12/intro.webm"));
+    });
+
+    test("the markdown shows the thumbnail and links the video's blob view, not its raw URL", () => {
+      const markdown = markdownForVideo("owner/repo", "business-docs", "videos/12/intro.mp4", "videos/12/intro.mp4.thumb.png");
+      expect(markdown).toBe(
+        "[![intro](https://raw.githubusercontent.com/owner/repo/business-docs/videos/12/intro.mp4.thumb.png)]" +
+          "(https://github.com/owner/repo/blob/business-docs/videos/12/intro.mp4)",
+      );
+      // The raw host appears once, as the thumbnail a comment renders, and never as the
+      // destination: a link is followed by the reader's browser, which carries no session
+      // to that host and is answered 404 for a private repository.
+      expect(markdown.indexOf("raw.githubusercontent.com")).toBeLessThan(markdown.indexOf("](https://github.com/"));
+      expect(markdown.endsWith("(https://github.com/owner/repo/blob/business-docs/videos/12/intro.mp4)")).toBe(true);
+    });
+
+    test("an alt that would close the image early is escaped, and a parenthesis is encoded", () => {
+      const markdown = markdownForVideo("o/r", "b", "videos/1/a](evil)clip.mp4", "videos/1/a](evil)clip.mp4.thumb.png");
+      // Unescaped, that `]` ends the image and the rest becomes a link somewhere else.
+      expect(markdown).toContain("[![a\\](evil)clip](");
+      expect(markdown).toContain("a%5D%28evil%29clip.mp4.thumb.png");
+      const parens = markdownForVideo("o/r", "b", "videos/1/a(1).mp4", "videos/1/a(1).mp4.thumb.png");
+      expect(parens).toContain("a%281%29.mp4.thumb.png");
+      expect(parens).toContain("/videos/1/a%281%29.mp4)");
+    });
+
+    /**
+     * The picture a comment shows: an opaque white triangle on a translucent dark disc,
+     * on nothing else. Read back out of the bytes by decompressing the one IDAT, which is
+     * only possible because the encoder writes no row filter — the same thing the test is
+     * holding.
+     */
+    test("the play button is a PNG of the size asked for, with a white glyph on a dark disc", () => {
+      const png = playButtonPng(64);
+      expect(png.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+      expect(pngSize(png)).toEqual({ width: 64, height: 64 });
+      // 8-bit RGBA, which is what makes a translucent disc possible at all.
+      expect(png[24]).toBe(8);
+      expect(png[25]).toBe(6);
+
+      const pixels = decompressedPixels(png);
+      const at = (x: number, y: number) => {
+        const offset = (y * 64 + x) * 4;
+        return [...pixels.subarray(offset, offset + 4)];
+      };
+      // The centre is inside the triangle: near-white and near-opaque.
+      const centre = at(32, 32);
+      expect(centre[0]).toBeGreaterThan(230);
+      expect(centre[3]).toBeGreaterThan(230);
+      // Just inside the disc and outside the glyph: dark, and translucent — a frame
+      // showing through is the point, since a solid disc hides it.
+      const disc = at(16, 32);
+      expect(disc[0]).toBeLessThan(10);
+      expect(disc[3]).toBeGreaterThan(80);
+      expect(disc[3]).toBeLessThan(160);
+      // The corners are outside the disc: fully transparent.
+      expect(at(0, 0)[3]).toBe(0);
+      expect(at(63, 63)[3]).toBe(0);
+    });
+
+    test("a frame that is not a PNG is reported rather than measured", () => {
+      expect(() => pngSize(Buffer.from("not a png at all, only text"))).toThrow(/not a PNG/);
+    });
+
+    test("every documented video extension is one this tool acts on, and the description says so", () => {
+      for (const extension of VIDEO_EXTENSIONS) {
+        expect(thumbnailTargetFor(`videos/1/a.${extension}`), extension).not.toBeNull();
+      }
+      // Nothing in the image list is a video and nothing in the video list is an image:
+      // one set gets `![alt](raw)`, the other gets a thumbnail, and an extension in both
+      // would render one of them wrongly.
+      expect(VIDEO_EXTENSIONS.filter((extension) => INLINE_IMAGE_EXTENSIONS.includes(extension))).toEqual([]);
     });
   });
 
@@ -541,6 +736,256 @@ describe("publishing onto a real remote", () => {
       expect(report.blob_url).toContain("/designs/12/report.pdf");
       expect(report.raw_url).toBeUndefined();
       expect(report.markdown).toBeUndefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  /**
+   * The whole tool on a video: the video and its thumbnail land in ONE commit, and the
+   * answer carries the markdown a comment shows them by.
+   *
+   * ffmpeg is replaced through `ATOMATON_FAKE_FFMPEG` rather than required, because the
+   * binary arrives with a run's environment and nothing here installs it — but everything
+   * the server does with it runs: the first pass, the size read out of the frame it wrote,
+   * the button drawn to that size, and the composite written where the commit takes it from.
+   */
+  test("a video is published with its thumbnail in the same commit, and markdown that links it", async () => {
+    const { root, remote, work } = makeGitFixture();
+    try {
+      const bytes = Buffer.from("000000206674797069736f6d0000020069736f6d69736f32", "hex");
+      const video = join(root, "intro.mp4");
+      writeFileSync(video, bytes);
+
+      const published = payloadOf(
+        await callPublish(
+          work,
+          { files: [{ path: video, target: "videos/12/intro.mp4" }], message: "publish a video" },
+          { ATOMATON_FAKE_FFMPEG: writeFakeFfmpeg(root) },
+        ),
+      );
+
+      // Both paths, one commit — a thumbnail published later would be a picture of a
+      // video whose URL is not there yet.
+      expect(git(root, "--git-dir", remote, "ls-tree", "-r", "--name-only", DEFAULT_DOCS_BRANCH).split("\n").sort()).toEqual([
+        "videos/12/intro.mp4",
+        "videos/12/intro.mp4.thumb.png",
+      ]);
+      expect(published.files).toHaveLength(1);
+
+      const [entry] = published.files;
+      expect(entry.target).toBe("videos/12/intro.mp4");
+      expect(entry.blob_url).toBe(`https://github.com/owner/repo/blob/${DEFAULT_DOCS_BRANCH}/videos/12/intro.mp4`);
+      expect(entry.thumbnail_target).toBe("videos/12/intro.mp4.thumb.png");
+      expect(entry.markdown).toBe(
+        `[![intro](https://raw.githubusercontent.com/owner/repo/${DEFAULT_DOCS_BRANCH}/videos/12/intro.mp4.thumb.png)]` +
+          `(${entry.blob_url})`,
+      );
+      expect(entry.notice).toBeUndefined();
+
+      // The thumbnail on the branch is the PNG the stand-in wrote, read back out of the
+      // commit rather than trusted: a path with the wrong bytes renders as a broken image.
+      const committed = execFileSync(
+        "git",
+        ["--git-dir", remote, "cat-file", "blob", `${DEFAULT_DOCS_BRANCH}:videos/12/intro.mp4.thumb.png`],
+        { env: hermeticEnv() },
+      );
+      expect(pngSize(committed)).toEqual({ width: FRAME_SIZE(bytes.length), height: FRAME_SIZE(bytes.length) });
+      // And the video's own bytes are untouched by any of it.
+      const storedVideo = execFileSync("git", ["--git-dir", remote, "cat-file", "blob", `${DEFAULT_DOCS_BRANCH}:videos/12/intro.mp4`], {
+        env: hermeticEnv(),
+      });
+      expect(Buffer.compare(storedVideo, bytes)).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  /**
+   * Two videos in one call: each answer names its own thumbnail, and each thumbnail is the
+   * frame of its own video.
+   *
+   * The extraction writes its frame into ONE scratch name per publish, so the second video
+   * is the case where a stale file would be picked up and both thumbnails would be pictures
+   * of the first video. The stand-in takes a frame whose size comes from the video it was
+   * handed, which is what makes the two distinguishable at all.
+   */
+  test("two videos in one call get a thumbnail each, taken from its own video", async () => {
+    const { root, remote, work } = makeGitFixture();
+    try {
+      const first = Buffer.from("the first video, and it is the longer one\n");
+      const second = Buffer.from("the second\n");
+      const intro = join(root, "intro.mp4");
+      const outro = join(root, "outro.webm");
+      writeFileSync(intro, first);
+      writeFileSync(outro, second);
+
+      const published = payloadOf(
+        await callPublish(
+          work,
+          {
+            files: [
+              { path: intro, target: "videos/12/intro.mp4" },
+              { path: outro, target: "videos/12/outro.webm" },
+            ],
+            message: "publish two videos",
+          },
+          { ATOMATON_FAKE_FFMPEG: writeFakeFfmpeg(root) },
+        ),
+      );
+
+      expect(published.files.map((file: { thumbnail_target: string }) => file.thumbnail_target)).toEqual([
+        "videos/12/intro.mp4.thumb.png",
+        "videos/12/outro.webm.thumb.png",
+      ]);
+      for (const [entry, name] of [
+        [published.files[0], "intro.mp4"],
+        [published.files[1], "outro.webm"],
+      ] as const) {
+        expect(entry.markdown).toContain(`/videos/12/${name}.thumb.png`);
+        expect(entry.markdown).toContain(`/videos/12/${name})`);
+        expect(entry.notice).toBeUndefined();
+      }
+      expect(published.files[0].markdown).not.toContain("outro");
+      expect(published.files[1].markdown).not.toContain("intro");
+
+      expect(git(root, "--git-dir", remote, "ls-tree", "-r", "--name-only", DEFAULT_DOCS_BRANCH).split("\n").sort()).toEqual([
+        "videos/12/intro.mp4",
+        "videos/12/intro.mp4.thumb.png",
+        "videos/12/outro.webm",
+        "videos/12/outro.webm.thumb.png",
+      ]);
+      // Each thumbnail is the size of the frame of the video it belongs to, so neither is
+      // the other's frame left behind in the scratch directory.
+      for (const [target, video] of [
+        ["videos/12/intro.mp4.thumb.png", first],
+        ["videos/12/outro.webm.thumb.png", second],
+      ] as const) {
+        const committed = execFileSync("git", ["--git-dir", remote, "cat-file", "blob", `${DEFAULT_DOCS_BRANCH}:${target}`], {
+          env: hermeticEnv(),
+        });
+        expect(pngSize(committed).width).toBe(FRAME_SIZE(video.length));
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  test("a video and an image in one call each get their own fields, and a document gets none", async () => {
+    const { root, remote, work } = makeGitFixture();
+    try {
+      const video = join(root, "intro.mp4");
+      const image = join(root, "shot.png");
+      const document = join(root, "report.pdf");
+      writeFileSync(video, "not really an mp4\n");
+      writeFileSync(image, Buffer.from("89504e470d0a1a0a", "hex"));
+      writeFileSync(document, "%PDF-1.4\n");
+
+      const published = payloadOf(
+        await callPublish(
+          work,
+          {
+            files: [
+              { path: image, target: "videos/12/shot.png" },
+              { path: video, target: "videos/12/intro.mp4" },
+              { path: document, target: "videos/12/report.pdf" },
+            ],
+            message: "publish a video, an image and a document",
+          },
+          { ATOMATON_FAKE_FFMPEG: writeFakeFfmpeg(root) },
+        ),
+      );
+
+      // One entry per file the caller named, in their order: the thumbnail is reported
+      // by the video's entry, not as a fourth file.
+      expect(published.files.map((file: { target: string }) => file.target)).toEqual([
+        "videos/12/shot.png",
+        "videos/12/intro.mp4",
+        "videos/12/report.pdf",
+      ]);
+      const [shot, intro, report] = published.files;
+      expect(shot.raw_url).toContain("/videos/12/shot.png");
+      expect(isSingleImage(shot.markdown, shot.raw_url)).toBe(true);
+      expect(shot.thumbnail_target).toBeUndefined();
+      expect(intro.thumbnail_target).toBe("videos/12/intro.mp4.thumb.png");
+      expect(intro.markdown).toContain(`[![intro](`);
+      expect(intro.raw_url).toBeUndefined();
+      expect(report.markdown).toBeUndefined();
+      expect(report.raw_url).toBeUndefined();
+
+      expect(git(root, "--git-dir", remote, "ls-tree", "-r", "--name-only", DEFAULT_DOCS_BRANCH).split("\n").sort()).toEqual([
+        "videos/12/intro.mp4",
+        "videos/12/intro.mp4.thumb.png",
+        "videos/12/report.pdf",
+        "videos/12/shot.png",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  /**
+   * The gap case, which is the ordinary one for a project that has not declared ffmpeg:
+   * the video is delivered, and the entry says why there is no thumbnail and no markdown
+   * rather than leaving the caller to paste a bare URL and wonder.
+   *
+   * No `ATOMATON_FAKE_FFMPEG` here. Where the package IS resolvable ffmpeg runs and fails
+   * on these bytes, and the answer is a notice either way — which is the property being
+   * held, since the reason is not this test's subject.
+   */
+  test("a video with no ffmpeg to take its frame is published alone, and says why", async () => {
+    const { root, remote, work } = makeGitFixture();
+    try {
+      const video = join(root, "intro.mp4");
+      writeFileSync(video, "not really an mp4\n");
+
+      const published = payloadOf(
+        await callPublish(work, { files: [{ path: video, target: "videos/12/intro.mp4" }], message: "publish a video" }),
+      );
+
+      expect(git(root, "--git-dir", remote, "ls-tree", "-r", "--name-only", DEFAULT_DOCS_BRANCH)).toBe("videos/12/intro.mp4");
+      const [entry] = published.files;
+      expect(entry.blob_url).toContain("/videos/12/intro.mp4");
+      expect(typeof entry.notice, "a video with no thumbnail has to say why").toBe("string");
+      expect(entry.notice).toContain("no thumbnail");
+      expect(entry.thumbnail_target).toBeUndefined();
+      expect(entry.markdown).toBeUndefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  test("a caller's own file at the thumbnail's path lands, and the video says what happened", async () => {
+    const { root, remote, work } = makeGitFixture();
+    try {
+      const video = join(root, "intro.mp4");
+      const mine = join(root, "mine.png");
+      writeFileSync(video, "not really an mp4\n");
+      writeFileSync(mine, "the caller's own picture\n");
+
+      const published = payloadOf(
+        await callPublish(
+          work,
+          {
+            files: [
+              { path: video, target: "videos/12/intro.mp4" },
+              { path: mine, target: "videos/12/intro.mp4.thumb.png" },
+            ],
+            message: "publish a video and a file where its thumbnail would go",
+          },
+          { ATOMATON_FAKE_FFMPEG: writeFakeFfmpeg(root) },
+        ),
+      );
+
+      // Their file is what lands — it was named first and a publish may not silently
+      // replace one draft with another — and the video's entry reports the collision
+      // instead of a markdown pointing at a picture that is not its own.
+      expect(git(root, "--git-dir", remote, "show", `${DEFAULT_DOCS_BRANCH}:videos/12/intro.mp4.thumb.png`)).toBe(
+        "the caller's own picture",
+      );
+      const [videoEntry] = published.files;
+      expect(videoEntry.markdown).toBeUndefined();
+      expect(videoEntry.notice).toContain("already publishes");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
