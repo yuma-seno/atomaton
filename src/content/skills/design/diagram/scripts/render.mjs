@@ -271,7 +271,12 @@ const renderDecision = (spec) => {
     });
     if (nodes.length < 1)
         fail("decision needs at least one node");
-    const ids = new Set(nodes.map((n) => n.id));
+    const ids = new Set();
+    for (const n of nodes) {
+        if (ids.has(n.id))
+            fail(`duplicate node id "${n.id}": edges could not tell the two apart`);
+        ids.add(n.id);
+    }
     for (const e of edges) {
         if (!ids.has(e.from))
             fail(`edge references unknown node id "${e.from}"`);
@@ -404,6 +409,13 @@ const renderSequence = (spec) => {
         const y = 140 + mi * msgH;
         const fx = xs[actors.indexOf(m.from)] ?? 0;
         const tx = xs[actors.indexOf(m.to)] ?? 0;
+        if (fx === tx) {
+            // A message to oneself has no span to draw an arrow across: give it a
+            // short one beside the lifeline, with its text after the head.
+            parts.push(arrow(fx, y, fx + 40, y));
+            parts.push(text(fx + 48, y + 4, m.text, { size: 13, fill: INK }));
+            return;
+        }
         parts.push(arrow(fx, y, tx, y));
         parts.push(text((fx + tx) / 2, y - 8, m.text, { size: 13, anchor: "middle", fill: INK }));
     });
@@ -429,7 +441,6 @@ const renderTree = (spec) => {
     const siblingGap = 30;
     let maxDepth = 0;
     // Width-based placement: leaves consume columns; parents centre over children.
-    let cursor = 0;
     const placed = [];
     const measure = (n, depth) => {
         maxDepth = Math.max(maxDepth, depth);

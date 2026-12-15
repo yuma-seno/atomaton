@@ -955,6 +955,33 @@ describe("publishing onto a real remote", () => {
     }
   }, 60_000);
 
+  test("an ffmpeg that never finishes is cut off, and the video is published alone with a notice", async () => {
+    const { root, remote, work } = makeGitFixture();
+    try {
+      const video = join(root, "intro.mp4");
+      writeFileSync(video, "not really an mp4\n");
+      const hang = join(root, "hang-ffmpeg.ts");
+      writeFileSync(hang, "setTimeout(() => {}, 600_000);\n");
+
+      const started = Date.now();
+      const published = payloadOf(
+        await callPublish(work, { files: [{ path: video, target: "videos/12/intro.mp4" }], message: "publish a video" }, {
+          ATOMATON_FAKE_FFMPEG: hang,
+          ATOMATON_FFMPEG_TIMEOUT_MS: "500",
+        }),
+      );
+
+      expect(Date.now() - started).toBeLessThan(30_000);
+      expect(git(root, "--git-dir", remote, "ls-tree", "-r", "--name-only", DEFAULT_DOCS_BRANCH)).toBe("videos/12/intro.mp4");
+      const [entry] = published.files;
+      expect(entry.notice).toContain("no thumbnail");
+      expect(entry.notice).toContain("did not finish");
+      expect(entry.markdown).toBeUndefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   test("a caller's own file at the thumbnail's path lands, and the video says what happened", async () => {
     const { root, remote, work } = makeGitFixture();
     try {

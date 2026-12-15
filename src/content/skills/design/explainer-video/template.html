@@ -148,15 +148,16 @@
     text(TITLE, 40, 60, C.text, `bold 30px ${SANS}`);
     if (seg.cap) withA(prog(t, seg.s, seg.s + 0.4), () => text(seg.cap, 40, 98, seg.c, `bold 19px ${SANS}`));
   }
-  function intro(t) {                                   // title card: 0 ~ 2.6s
-    const a = Math.min(prog(t, 0.1, 0.8), 1 - prog(t, 2.0, 2.6));
+  function intro(t) {                                   // title card: fully visible from frame 0 to 2.0s, then fades out
+    // Frame 0 is the poster frame a published video is represented by, so the
+    // title card must already be on screen there rather than fading in.
+    const a = 1 - prog(t, 2.0, 2.6);
     withA(a, () => {
-      const lift = (1 - ease(prog(t, 0.1, 1.0))) * 20;
       ctx.save(); ctx.strokeStyle = INTRO.color; ctx.lineWidth = 4; ctx.shadowColor = INTRO.color; ctx.shadowBlur = 20;
-      ctx.beginPath(); ctx.arc(W / 2, 250 + lift, 52, 0, TAU); ctx.stroke(); ctx.restore();
-      text(INTRO.num, W / 2, 252 + lift, INTRO.color, `bold 52px ${MONO}`, 'center', 'middle');
-      text(INTRO.title, W / 2, 370 + lift, '#ffffff', `bold 46px ${SANS}`, 'center', 'middle');
-      withA(prog(t, 0.6, 1.3), () => text(INTRO.sub, W / 2, 435, C.dim, `22px ${SANS}`, 'center', 'middle'));
+      ctx.beginPath(); ctx.arc(W / 2, 250, 52, 0, TAU); ctx.stroke(); ctx.restore();
+      text(INTRO.num, W / 2, 252, INTRO.color, `bold 52px ${MONO}`, 'center', 'middle');
+      text(INTRO.title, W / 2, 370, '#ffffff', `bold 46px ${SANS}`, 'center', 'middle');
+      text(INTRO.sub, W / 2, 435, C.dim, `22px ${SANS}`, 'center', 'middle');
     });
   }
   function progress(frame, t) {                         // segmented progress bar along the bottom

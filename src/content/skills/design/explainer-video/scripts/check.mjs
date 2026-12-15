@@ -19,7 +19,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { cjkFontWorks, launchBrowser, loadPackage, resolvePackage } from "./deps.mjs";
+import { previewPlan } from "./preview-plan.mjs";
+import { FONT_STACK, cjkFontWorks, launchBrowser, loadPackage, resolvePackage } from "./deps.mjs";
 
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]/g;
 /**
@@ -149,13 +150,8 @@ if (script === "cjk" && !(await cjkFontWorks(main.page))) {
 // ── render every frame ────────────────────────────────────────────────────────
 // The preview frames are decided first so a worker knows what to keep; everything
 // else is rendered and thrown away, because an error at frame 641 is the point.
-// 0.65 into the segment: far enough in that a typewriter has finished, early enough
-// that a label in flight is still over empty space rather than on the box it is
-// travelling to — a preview is a picture to judge, and a moment chosen badly reads
-// as a layout defect that is not there.
-const segFrames = segs.map(seg => Math.round(((seg.s + (seg.e - seg.s) * 0.65) * meta.scale) * meta.fps));
-const wanted = new Map(segFrames.map((frame, i) => [Math.max(0, Math.min(meta.frames - 1, frame)), i]));
-wanted.set(meta.frames - 1, "last");
+const plan = previewPlan(segs, meta);
+const wanted = new Set(plan.map(entry => entry.frame));
 
 const images = new Map();
 const workers = await Promise.all(Array.from({ length: Math.min(PARALLEL, meta.frames) }, () => newPage()));
@@ -184,7 +180,7 @@ await Promise.all(workers.map(async ({ page: worker, errors }, index) => {
 // ── previews ──────────────────────────────────────────────────────────────────
 mkdirSync(previewDir, { recursive: true });
 const written = [];
-for (const [frame, which] of wanted) {
+for (const { frame, which } of plan) {
   const data = images.get(frame);
   if (!data) { fail(`no preview frame was produced for ${which === "last" ? "the last frame" : `segment ${which + 1}`}`); continue; }
   const name = which === "last" ? "last.png" : `seg-${String(which + 1).padStart(2, "0")}.png`;
@@ -195,7 +191,8 @@ for (const [frame, which] of wanted) {
 
 if (flag("--sheet") && images.size > 0) {
   const sheetPage = await newPage();
-  const sheet = await sheetPage.page.evaluate(([captions, frames]) => {
+  const shown = plan.filter(entry => images.has(entry.frame));
+  const sheet = await sheetPage.page.evaluate(([captions, frames, font]) => {
     const cols = 2, rows = Math.ceil(frames.length / cols), cw = 620, ch = 349;
     const c = document.createElement("canvas");
     c.width = cols * cw; c.height = rows * (ch + 54);
@@ -207,18 +204,16 @@ if (flag("--sheet") && images.size > 0) {
         const col = i % cols, row = Math.floor(i / cols);
         const ox = col * cw + 10, oy = row * (ch + 54) + 10;
         x.drawImage(img, ox, oy, cw - 20, ch - 20);
-        x.fillStyle = "#dbe7ff"; x.font = "bold 20px sans-serif";
+        x.fillStyle = "#dbe7ff"; x.font = `bold 20px ${font}`;
         x.fillText(captions[i] ?? "", ox, oy + ch - 2);
         done();
       };
       img.src = data;
     }))).then(() => c.toDataURL("image/png"));
   }, [
-    [...images.keys()].map(frame => {
-      const which = wanted.get(frame);
-      return which === "last" ? `last frame (${frame})` : `${which + 1}. ${segs[which].cap || "(intro)"}`;
-    }),
-    [...images.values()],
+    shown.map(({ frame, which }) => (which === "last" ? `last frame (${frame})` : `${which + 1}. ${segs[which].cap || "(intro)"}`)),
+    shown.map(({ frame }) => images.get(frame)),
+    FONT_STACK,
   ]);
   const path = join(previewDir, "sheet.png");
   writeFileSync(path, Buffer.from(sheet.split(",")[1], "base64"));

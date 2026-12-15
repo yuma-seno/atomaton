@@ -3,7 +3,18 @@
 //   bun run scripts/shot.mjs <input.html> <output.png> [--width N] [--height N]
 //                          [--full-page] [--wait-ms N]
 // If playwright-core or Chrome is missing, the doctor message below says
-// what to install. No other dependencies.
+// what to install. Package and browser lookup is shared with the
+// explainer-video skill's deps.mjs, which searches the work tree's
+// node_modules and the machinery's install root, and tries the Chrome
+// channels and the usual Linux executables (including chromium-browser).
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { launchBrowser, loadPackage, resolvePackage } from "../../explainer-video/scripts/deps.mjs";
+const USAGE = "usage: bun run scripts/shot.mjs <input.html> <output.png> [--width N] [--height N] [--full-page] [--wait-ms N]";
+/** A file:// URL for a path, escaped (a `#`, `?` or `%` in the path is part of the name). */
+export function inputUrl(input, cwd = process.cwd()) {
+    return pathToFileURL(resolve(cwd, input)).href;
+}
 function parseArgs(argv) {
     let input = null;
     let output = null;
@@ -49,8 +60,8 @@ function parseArgs(argv) {
             }
             case "-h":
             case "--help":
-                console.log("usage: bun run scripts/shot.mjs <input.html> <output.png> [--width N] [--height N] [--full-page] [--wait-ms N]");
-                return null;
+                console.log(USAGE);
+                return { help: true };
             default:
                 if (input === null)
                     input = a;
@@ -63,7 +74,7 @@ function parseArgs(argv) {
         }
     }
     if (input === null || output === null) {
-        console.log("usage: bun run scripts/shot.mjs <input.html> <output.png> [--width N] [--height N] [--full-page] [--wait-ms N]");
+        console.error(USAGE);
         return null;
     }
     return { input, output, width, height, fullPage, waitMs };
@@ -92,9 +103,7 @@ function doctor(why) {
 function findMissingGlyphs() {
     // An SVG document's createElement makes SVG elements, which have no 2d
     // context; the canvas has to be created in the XHTML namespace, where the
-    // name selects HTMLCanvasElement. The family comes from a diagram <text>
-    // if there is one -- the root's computed family is the UA default, not
-    // what the drawing uses.
+    // name selects HTMLCanvasElement.
     const canvas = document.createElementNS("http://www.w3.org/1999/xhtml", "canvas");
     canvas.width = 64;
     canvas.height = 64;
@@ -104,14 +113,7 @@ function findMissingGlyphs() {
     const root = document.body ?? document.documentElement;
     if (!root)
         return null;
-    const textEl = root.querySelector("text, [class], [style]");
-    const family =
-        (textEl ? getComputedStyle(textEl).fontFamily : "") ||
-        getComputedStyle(root).fontFamily ||
-        "sans-serif";
-    if (!family || family === "inherit")
-        return null;
-    const signature = (ch) => {
+    const signature = (family, ch) => {
         ctx.clearRect(0, 0, 64, 64);
         ctx.fillStyle = "#000";
         ctx.font = `48px ${family}`;
@@ -126,17 +128,39 @@ function findMissingGlyphs() {
         }
         return hash >>> 0;
     };
-    const missingSignature = signature("\uE000");
+    // Each character is judged in the family of the element that draws it, not
+    // in the first family the page happens to use.
+    const missingSignatures = new Map();
     const missing = [];
     const seen = new Set();
-    for (const ch of ((document.body?.innerText ?? document.documentElement?.textContent) || "").slice(0, 4000)) {
-        if (seen.has(ch) || !/[\u3040-\u30ff\u3400-\u9fff]/.test(ch))
-            continue;
-        seen.add(ch);
-        if (signature(ch) === missingSignature)
-            missing.push(ch);
-        if (seen.size >= 64)
+    let budget = 4000;
+    for (const el of [root, ...root.querySelectorAll("*")]) {
+        if (budget <= 0 || seen.size >= 64)
             break;
+        if (/^(script|style)$/i.test(el.localName))
+            continue;
+        let own = "";
+        for (const node of el.childNodes)
+            if (node.nodeType === 3)
+                own += node.data;
+        if (!own.trim())
+            continue;
+        const family = getComputedStyle(el).fontFamily || "sans-serif";
+        if (family === "inherit")
+            continue;
+        if (!missingSignatures.has(family))
+            missingSignatures.set(family, signature(family, "\uE000"));
+        for (const ch of own.slice(0, budget)) {
+            const key = `${family}\u0000${ch}`;
+            if (seen.has(key) || !/[\u3040-\u30ff\u3400-\u9fff]/.test(ch))
+                continue;
+            seen.add(key);
+            if (signature(family, ch) === missingSignatures.get(family) && !missing.includes(ch))
+                missing.push(ch);
+            if (seen.size >= 64)
+                break;
+        }
+        budget -= own.length;
     }
     return missing;
 }
@@ -144,35 +168,23 @@ async function main() {
     const args = parseArgs(process.argv.slice(2));
     if (!args)
         process.exit(1);
-    let pw;
+    if (args.help)
+        process.exit(0);
+    const packageDir = resolvePackage("playwright-core");
+    if (!packageDir)
+        doctor("playwright-core is not installed where this script can find it");
+    let browser;
     try {
-        const specifier = "playwright-core";
-        pw = await import(specifier);
+        ({ browser } = await launchBrowser(loadPackage(packageDir).chromium));
     }
     catch (e) {
-        doctor(`playwright-core is not installed (${e.message.split("\n")[0] ?? "unknown error"})`);
+        doctor(e.message.split("\n")[0] ?? "no chromium launch succeeded");
     }
-    const playwright = pw;
-    let browser = null;
-    const channels = ["chrome", "chromium"];
-    let lastError = "";
-    for (const channel of channels) {
-        try {
-            browser = (await playwright.chromium.launch({ channel, args: ["--no-sandbox"] }));
-            break;
-        }
-        catch (e) {
-            lastError = e.message.split("\n")[0] ?? "";
-        }
-    }
-    if (!browser)
-        doctor(lastError || "no chromium launch succeeded");
     const active = browser;
     try {
         const page = (await active.newPage());
         await page.setViewportSize({ width: args.width, height: args.height });
-        const url = new URL(`file://${args.input.startsWith("/") ? args.input : process.cwd() + "/" + args.input}`).href;
-        await page.goto(url, { waitUntil: "load", timeout: 30000 });
+        await page.goto(inputUrl(args.input), { waitUntil: "load", timeout: 30000 });
         await page.waitForLoadState("load");
         if (args.waitMs > 0)
             await new Promise((r) => setTimeout(r, args.waitMs));
@@ -201,7 +213,10 @@ async function main() {
         await active.close();
     }
 }
-main().catch((e) => {
-    console.error(e.message);
-    process.exit(1);
-});
+// Importing this file (a test does) must not start a render.
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+    main().catch((e) => {
+        console.error(e.message);
+        process.exit(1);
+    });
+}

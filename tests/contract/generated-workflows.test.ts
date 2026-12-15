@@ -991,6 +991,12 @@ describe("generated workflows", () => {
         "ATOMATON_FAKE_FFMPEG",
         "the fake-ffmpeg seam; a run must never have it set, so it is deliberately not carried",
       ],
+      [
+        // Shortens the ffmpeg deadline so a test can reach the timeout without waiting
+        // it out; a run keeps the default.
+        "ATOMATON_FFMPEG_TIMEOUT_MS",
+        "a test-only shortening of the ffmpeg deadline; a run uses the default, so it is deliberately not carried",
+      ],
     ]);
 
     // The environment a server sees is what `buildAgentEnv` produces — the generated
