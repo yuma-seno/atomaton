@@ -346,6 +346,16 @@ describe("renderDashboard", () => {
     expect(html).toContain('<script>');
   });
 
+  // A close between two runs regenerates the page with no run behind it. The header
+  // says when it was generated and nothing about a run: a workflow's own run number put
+  // there is the number a reader takes for the run of the issue.
+  test("no run is named on the page when no run wrote it", () => {
+    const html = renderDashboard([], { repo: META.repo, generatedAtUtc: META.generatedAtUtc }, NOW);
+    expect(html).toContain("Updated 12:00 UTC");
+    expect(html).not.toContain("run #");
+    expect(html).not.toContain("/actions/runs/");
+  });
+
   test("--stdout's page names the repository and the generation time", () => {
     const html = renderDashboard([], META, NOW);
     expect(html).toContain("owner / repo");

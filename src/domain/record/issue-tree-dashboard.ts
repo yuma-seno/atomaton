@@ -96,8 +96,16 @@ export interface DashboardMeta {
   repo: string;
   /** UTC clock of the generation, `HH:MM`. */
   generatedAtUtc: string;
-  /** The run whose end (or start) wrote this page. */
-  runNumber: string;
+  /**
+   * The run whose start or end wrote this page, when a run did.
+   *
+   * Absent when something other than a run wrote it: `atomaton-sub-issue-closed`
+   * regenerates the page the moment an issue closes, so a closed issue stops reading
+   * `needs you` before the next run starts. There is no run behind that, and the
+   * header says so by carrying no run at all rather than a workflow run number where
+   * a reader takes it for the run of the issue.
+   */
+  runNumber?: string;
 }
 
 const STATE_WORD: Record<TreeState, string> = {
@@ -502,8 +510,12 @@ export function renderDashboard(
   const people = peopleOf(issues);
   const repoUrl = `https://github.com/${meta.repo}`;
   const [owner, name] = meta.repo.split("/");
-  const runUrl = /^\d+$/.test(meta.runNumber) ? `${repoUrl}/actions/runs/${meta.runNumber}` : "";
-  const runNumber = escapeHtml(meta.runNumber);
+  // A page a close regenerated names no run at all: there is none behind it (see
+  // `DashboardMeta.runNumber`), and the closing workflow's own number would read as
+  // the run of the issue. The header then says only when it was generated.
+  const runNumber = meta.runNumber === undefined ? "" : escapeHtml(meta.runNumber);
+  const runUrl = meta.runNumber !== undefined && /^\d+$/.test(meta.runNumber) ? `${repoUrl}/actions/runs/${meta.runNumber}` : "";
+  const runLabel = runNumber === "" ? "" : ` · ${runUrl ? `<a href="${runUrl}">run #${runNumber}</a>` : `run #${runNumber}`}`;
   const generated = escapeHtml(meta.generatedAtUtc);
 
   const trees = forest.length === 0
@@ -535,7 +547,7 @@ export function renderDashboard(
         New issue
       </a>
       <div class="bar-meta">
-        Updated ${generated} UTC · ${runUrl ? `<a href="${runUrl}">run #${runNumber}</a>` : `run #${runNumber}`}
+        Updated ${generated} UTC${runLabel}
         · <span class="live" id="live-dot"><span class="pulse"></span>auto</span><br>
         ${forest.length} trees · ${issues.length} issues · ${prTotal} pull requests
       </div>

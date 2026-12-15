@@ -3,14 +3,21 @@
  * write-issue-tree-dashboard.ts — the issue tree dashboard, one static page.
  *
  * Runs at the start and the end of an agent run (the two steps in
- * `workflows/atomaton-runner.wac.ts`), collects every issue with its sub-issue
- * parent, its pull requests and the people in both, renders the page the approved
- * design (`designs/1399/v6/dashboard-v6.html` on `business-docs`) specifies, and
- * pushes it to the root of the orphan `atomaton-dashboard` branch — `index.html`, so
- * Pages needs nothing more than "branch: atomaton-dashboard / root".
+ * `workflows/atomaton-runner.wac.ts`), and again from
+ * `workflows/atomaton-sub-issue-closed.wac.ts` as an issue closes — so a node that
+ * ends `needs you` stops reading that way the moment the close lands, rather than on
+ * the next run's start. It collects every issue with its sub-issue parent, its pull
+ * requests and the people in both, renders the page the approved design
+ * (`designs/1399/v6/dashboard-v6.html` on `business-docs`) specifies, and pushes it
+ * to the root of the orphan `atomaton-dashboard` branch — `index.html`, so Pages needs
+ * nothing more than "branch: atomaton-dashboard / root".
  *
  * Usage:
  *   write-issue-tree-dashboard.ts [--repo OWNER/REPO] [--run-number N] [--stdout]
+ *
+ * `--run-number` is the run whose start or end writes the page, and a caller that is
+ * not a run leaves it off: the header then carries no run number at all (see
+ * `WriteDashboardArgs`).
  *
  * `--stdout` prints the page instead of pushing it, which is how to look at it
  * without touching the branch.
@@ -53,8 +60,16 @@ import type {
 import { renderDashboard } from "../../domain/record/issue-tree-dashboard.ts";
 
 export interface WriteDashboardArgs {
-  /** The run whose start or end writes the page. */
-  "run-number": string;
+  /**
+   * The run whose start or end writes the page.
+   *
+   * Optional because not every writer is a run: `atomaton-sub-issue-closed` regenerates
+   * the page as an issue closes, where no agent run exists to name. Left off, the page
+   * carries no run number — deliberately not `GITHUB_RUN_NUMBER`, which is always set
+   * in a step and would fill the header with the workflow's own run number, the number
+   * a reader takes for the run of the issue.
+   */
+  "run-number"?: string;
 }
 
 export const ref = defineScript<WriteDashboardArgs>(import.meta.url);
@@ -399,21 +414,26 @@ async function main(): Promise<void> {
   });
   const repo = values.repo ?? process.env.GITHUB_REPOSITORY ?? "";
   if (!repo) throw new Error("no --repo and no GITHUB_REPOSITORY: nowhere to read the issues from");
-  const runNumber = values["run-number"] ?? process.env.GITHUB_RUN_NUMBER ?? "unknown";
+  const runNumber = values["run-number"];
   const now = Date.now();
   const coords = repoCoordinates(repo);
   const issues = collectIssues(coords);
   const meta: DashboardMeta = {
     repo,
     generatedAtUtc: utcClock(now),
-    runNumber: String(runNumber),
+    runNumber,
   };
   const html = renderDashboard(issues, meta, now);
   if (values.stdout) {
     console.log(html);
     return;
   }
-  const why = pushPage(html, `dashboard: after run ${runNumber} (${issues.length} issues)`);
+  // The commit says which run wrote the page, and a writer that is not a run says
+  // only when — a close between two runs is the case that has no number.
+  const message = runNumber === undefined
+    ? `dashboard: between runs (${issues.length} issues)`
+    : `dashboard: after run ${runNumber} (${issues.length} issues)`;
+  const why = pushPage(html, message);
   if (why) {
     // A dashboard is never the thing that breaks a run — see the module comment.
     console.log(`::warning::Issue tree dashboard not written: ${why}`);
