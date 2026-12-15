@@ -7,7 +7,7 @@ branch as it stands. It shows every issue tree in the repository at once: one ro
 per issue, its state, the pull requests that deliver it, and how long since anything
 moved.
 
-There is no server behind it and no JavaScript in it. A workflow step generates the
+The page carries no server behind it. A workflow step generates the
 file, commits it and pushes it, and a reader opens it as a page.
 
 ## When it is written
@@ -44,14 +44,26 @@ Beside it, four facts about the row:
 - a row with sub-issues under it wears the strongest state anywhere beneath it —
   `needs you` over `running` over `open` over `done` — so a parent answers for a
   child that needs you;
-- the pull request chips are the pull requests that name the issue in their branch
-  (`...-issue-N`) or close it in their body, each carrying its state and its head
-  commit's CI verdict;
+- pull requests stand as their own rows beneath the issue they deliver, wearing a
+  `PR` mark and their state; each names the agents working on it, and the row's
+  verdict comes from the labels alone — CI red alone does not change what a row says;
 - the age is how long since the issue last changed, as `12m`, `1h` or `2d`.
 
-Every row renders open, and the fold state is not saved: the page has no JavaScript
-and nothing to write it down to, so a reload shows the same page. Closed trees fold
-away under one line saying how many there are and which one moved most recently.
+The page's JavaScript, embedded in the file itself, keeps the reader's choices and
+refreshes the page in place:
+
+- search over titles and numbers, filtering by state and by who opened or commented,
+  and sorting — `Show` defaults to active work only, and `Active / Done / All` among
+  the views;
+- fold state, filters and the theme choice (auto / light / dark, auto following the
+  browser) persist in `localStorage`, so a reload shows the page the way you left it;
+- expand-all and collapse-all buttons, and a `New issue` button that opens GitHub;
+- the page refetches itself every ten seconds — immediately when the tab is
+  reopened — and swaps the live regions in place, reapplying the filters, sort and
+  folds, so a closed issue stops asking for you without a reload.
+
+Closed trees fold away under one line saying how many there are and which one moved
+most recently.
 
 The header carries the repository and the clock, the counts of trees, issues and pull
 requests, and — when a run wrote the page — that run's number. A page a close
