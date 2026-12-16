@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hermeticEnv, importable, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
@@ -826,6 +826,126 @@ describe("a parent that owns a second branch", () => {
       });
       expect(value.base).toBe("atomaton/issue-290");
       expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+});
+
+describe("branch-placement.ts startOf", () => {
+  const startOfIssue1 = `process.stdout.write(JSON.stringify(placement.startOf(placement.cutPlanOf("o/r", 1))));`;
+  const NO_CREATE: FakeGhRule = { match: ["api", "git/refs"], stdout: "" };
+
+  test("a parent with a branch is the start", () => {
+    const { root, work } = makeRemote(["atomaton/issue-12"]);
+    try {
+      const { value, ghCalls } = run<unknown>(startOfIssue1, work, {
+        rules: [...SUB_ISSUE, ownsBranches(12, ["atomaton/issue-12"]), noPullRequestsFrom("atomaton/issue-12"), NO_CREATE],
+      });
+      expect(value).toEqual({ kind: "branch", name: "atomaton/issue-12" });
+      expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  test("a parent that never committed starts at its own parent's branch", () => {
+    const { root, work } = makeRemote(["atomaton/issue-13"]);
+    try {
+      const { value, ghCalls } = run<unknown>(startOfIssue1, work, {
+        rules: [
+          parentOf(1, 12, ["num=12", "num=13"]),
+          parentOf(12, 13),
+          parentOf(13, null),
+          ownsBranches(12),
+          noPullRequestsFrom("atomaton/issue-12"),
+          ownsBranches(13, ["atomaton/issue-13"]),
+          noPullRequestsFrom("atomaton/issue-13"),
+          NO_CREATE,
+        ],
+      });
+      expect(value).toEqual({ kind: "branch", name: "atomaton/issue-13" });
+      expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  test("a root starts at the base", () => {
+    const { root, work } = makeRemote();
+    try {
+      const { value, ghCalls } = run<unknown>(startOfIssue1, work, { rules: [parentOf(1, null), NO_CREATE] });
+      expect(value).toEqual({ kind: "base" });
+      expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  test("a parent whose work reached the base starts at the base", () => {
+    const { root, work } = makeRemote();
+    try {
+      const { value, ghCalls } = run<unknown>(startOfIssue1, work, {
+        rules: [...SUB_ISSUE, ownsBranches(12), pullRequestsFrom("atomaton/issue-12", [{ base: "main", head: "a1b2c3" }]), NO_CREATE],
+      });
+      expect(value).toEqual({ kind: "base" });
+      expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  test("an unreadable parent is unknown", () => {
+    const { root, work } = makeRemote();
+    try {
+      const { value, ghCalls } = run<{ kind: string }>(startOfIssue1, work, {
+        rules: [{ match: ["graphql", "num=1"], code: 1, stdout: "" }, NO_CREATE],
+      });
+      expect(value.kind).toBe("unknown");
+      expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+});
+
+/**
+ * #1483. A run that starts detached on its parent's tip works on the parent's tree, so the
+ * branch cut at commit time carries its edits over without a conflict — even though `main`
+ * has since changed the same file.
+ */
+describe("branchForCommit after a detached start on the parent's tip", () => {
+  test("cuts atomaton/issue-N on the parent, keeping an edit to a file main and the parent differ on", () => {
+    const { root, seed, work } = makeRemote(["atomaton/issue-12"]);
+    try {
+      git(seed, "checkout", "atomaton/issue-12");
+      writeFileSync(join(seed, "value.txt"), "parent\n");
+      git(seed, "commit", "-am", "the parent's change");
+      git(seed, "push", "origin", "atomaton/issue-12");
+      const parentTip = git(seed, "rev-parse", "HEAD");
+      git(seed, "checkout", "main");
+      writeFileSync(join(seed, "value.txt"), "main\n");
+      git(seed, "commit", "-am", "main moved on");
+      git(seed, "push", "origin", "main");
+
+      git(work, "config", "user.name", "Atomaton Test");
+      git(work, "config", "user.email", "atomaton@example.com");
+      git(work, "fetch", "origin");
+      git(work, "checkout", "--detach", "refs/remotes/origin/atomaton/issue-12");
+      writeFileSync(join(work, "value.txt"), "child\n");
+
+      const body = `process.stdout.write(JSON.stringify({ branch: placement.branchForCommit("o/r") }));`;
+      const { value } = run<{ branch: string; threw?: string }>(body, work, {
+        rules: [...SUB_ISSUE, ownsBranches(12, ["atomaton/issue-12"]), noPullRequestsFrom("atomaton/issue-12"), branchList(1, [], ["issue-12"])],
+        env: { TYPE: "issue", NUMBER: "1" },
+      });
+
+      expect(value.threw).toBeUndefined();
+      expect(value.branch).toBe("atomaton/issue-1");
+      expect(git(work, "rev-parse", "--abbrev-ref", "HEAD")).toBe("atomaton/issue-1");
+      expect(git(work, "rev-parse", "HEAD")).toBe(parentTip);
+      expect(git(work, "status", "--porcelain")).toBe("M value.txt");
+      expect(readFileSync(join(work, "value.txt"), "utf8")).toBe("child\n");
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 5 });
     }

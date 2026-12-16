@@ -104,7 +104,7 @@ function run(script: string, fixture: Fixture, env: Record<string, string>): Run
       cwd: fixture.work,
       // Empty for the variables a caller does not set, so a value left in this run's own
       // environment cannot answer for the script.
-      env: { ...hermeticEnv(), BRANCH_NAME: "", BASE_BRANCH: "", GITHUB_ENV: githubEnv, ...env },
+      env: { ...hermeticEnv(), BRANCH_NAME: "", STACK_BRANCH: "", BASE_BRANCH: "", GITHUB_ENV: githubEnv, ...env },
     });
     return {
       status: result.status,
@@ -196,6 +196,25 @@ describe("the branch an `issue` run starts from", () => {
       expect(result.status).toBe(0);
       expect(head(fixture).branch, "on the base").toBe("main");
       expect(result.env.BRANCH, "but nothing for `create_pr` to read").toBeUndefined();
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * The #1483 shape: the parent's branch is behind `main`, and the child must work on the
+   * parent's tree. Detached, so `branchForCommit` cuts `atomaton/issue-N` from it instead of
+   * pushing the child's commits onto the parent.
+   */
+  test("a stacked start is detached on the parent's tip and publishes no BRANCH", () => {
+    const fixture = makeFixture(["atomaton/issue-9"]);
+    try {
+      const result = run("checkout-issue-branch.ts", fixture, { STACK_BRANCH: "atomaton/issue-9", BASE_BRANCH: "main" });
+
+      expect(result.status).toBe(0);
+      expect(head(fixture).branch).toBe("HEAD");
+      expect(head(fixture).commit).toBe(git(fixture.work, "rev-parse", "refs/remotes/origin/atomaton/issue-9"));
+      expect(result.env.BRANCH).toBeUndefined();
     } finally {
       rmSync(fixture.root, { recursive: true, force: true });
     }
