@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_RUNNER, resolveRunsOn, runsOnOutput } from "./runner-label.ts";
+import { DEFAULT_RUNNER, resolveRunsOn, runsOnOutput, runnerFromVariable } from "./runner-label.ts";
 
 describe("which machine a project's commands run on", () => {
   test("unset takes the shipped default", () => {
@@ -62,6 +62,33 @@ describe("handing the value to the next job", () => {
   test("what it produces parses back to what went in", () => {
     for (const labels of [["ubuntu-latest"], ["self-hosted", "linux", "gpu"]]) {
       expect(JSON.parse(runsOnOutput(labels))).toEqual(labels);
+    }
+  });
+});
+
+describe("the runner an entry without runs_on gets from the repository variable", () => {
+  test("unset, empty or unusable is the hosted default; a JSON array is taken", () => {
+    expect(runnerFromVariable(undefined)).toEqual([DEFAULT_RUNNER]);
+    expect(runnerFromVariable("")).toEqual([DEFAULT_RUNNER]);
+    expect(runnerFromVariable("self-hosted")).toEqual([DEFAULT_RUNNER]);
+    expect(runnerFromVariable("[]")).toEqual([DEFAULT_RUNNER]);
+    expect(runnerFromVariable('["self-hosted","linux"]')).toEqual(["self-hosted", "linux"]);
+  });
+});
+
+describe("a repository variable's JSON string", () => {
+  test("a JSON array of labels is read as the list", () => {
+    expect(resolveRunsOn('["self-hosted","linux","runpool"]')).toEqual({
+      labels: ["self-hosted", "linux", "runpool"],
+      problems: [],
+    });
+  });
+
+  test("broken JSON, an empty list, a non-array and non-string entries are invalid and fall back", () => {
+    for (const raw of ['["self-hosted"', "[]", '["a", 7]', '["a", ""]', "[null]"]) {
+      const resolved = resolveRunsOn(raw);
+      expect(resolved.labels, raw).toEqual([DEFAULT_RUNNER]);
+      expect(resolved.problems.length, raw).toBeGreaterThan(0);
     }
   });
 });

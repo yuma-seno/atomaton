@@ -75,13 +75,14 @@ describe("parsing a config.yaml", () => {
     expect(text.match(/Bun\.YAML\.parse/g) ?? []).toHaveLength(1);
   });
 
-  // The five scripts that used to parse it themselves -- the pull-request checker among
+  // The scripts that used to parse it themselves -- the pull-request checker among
   // them, which parsed the tree under `--root`. Named rather than discovered, because
-  // the point is that these five go through the boundary and a sixth has to be added here.
+  // the point is that these go through the boundary and a sixth has to be added here.
   const BOUNDARY_CALLERS = [
     "entrypoints/machinery/merge-tool-packages.ts",
     "entrypoints/machinery/read-secret-names.ts",
     "entrypoints/machinery/validate-deliverable.ts",
+    "entrypoints/machinery/warn-runs-on.ts",
     "entrypoints/machinery/write-metrics-report.ts",
     "entrypoints/machinery/write-tools-file.ts",
   ];

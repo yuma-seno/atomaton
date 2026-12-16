@@ -1,3 +1,4 @@
+import { runsOn } from "./actions/runs-on.ts";
 import { Workflow, NormalJob } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
@@ -136,8 +137,25 @@ import { runAgentStep, startStopWatcherStep } from "./runner/run-agent.ts";
 // the single, complete, top-to-bottom picture of what this job does, not
 // just a name-list requiring you to hunt down each step's own declaration.
 
+/** What the run job's steps call by name. A hosted runner has all of them; a custom image may not. */
+export const REQUIRED_TOOLS = ["sudo", "useradd", "visudo", "setfacl", "git", "gh", "jq", "curl", "node", "npm", "pip3"] as const;
+
+const preflightToolsStep = new TypedOutputsStep({
+  name: "Check the runner image has the tools this run needs",
+  shell: "bash",
+  run: `missing=""
+for tool in ${REQUIRED_TOOLS.join(" ")}; do
+  command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
+done
+if [ -n "$missing" ]; then
+  echo "::error::this runner image lacks:$missing. Put them in the image (a self-hosted runner's image is not set up by this workflow), then run again."
+  exit 1
+fi
+`,
+});
+
 const runJob = new NormalJob("run", {
-  "runs-on": "ubuntu-latest",
+  "runs-on": runsOn("agent"),
   "timeout-minutes": JOB_TIMEOUT_MINUTES,
   concurrency: {
     group: "atomaton-${{ inputs.type }}-${{ inputs.number }}",
@@ -154,7 +172,11 @@ const runJob = new NormalJob("run", {
   // there is one source: the move step writes it, and the three steps before that
   // one (validate, make the run directory, checkout) do not read it.
 }).addSteps([
-  // First, before the checkout: nothing should run at all on an input this job
+  // Before everything: a self-hosted image is the one machine nothing here installs
+  // onto, so a missing tool is named here, all of them at once, rather than as the
+  // first of several failures later in the run.
+  preflightToolsStep,
+  // Next, before the checkout: nothing should run at all on an input this job
   // is going to splice into shell text.
   validateInputsStep,
   // Second, and before anything slow. This is the clock the agent's budget is

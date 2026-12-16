@@ -28,6 +28,7 @@ Change what runs:
 - [Add a tool server](how-to/add-a-tool-server.md)
 - [Change what a delegate may reach](how-to/change-delegates.md)
 - [Install dependencies the runs need](how-to/install-dependencies.md)
+- [Run every job on a self-hosted runner](how-to/run-on-a-self-hosted-runner.md)
 
 Run and steer work:
 

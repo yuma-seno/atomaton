@@ -314,11 +314,14 @@ else
     URL="https://github.com/yuma-seno/atoma/releases/download/\${VERSION}/atoma-linux-x86_64"
   fi
   echo "Downloading Atoma \${VERSION} ..."
+  # Downloaded to a file this user owns and moved with sudo: a self-hosted runner is a
+  # non-root user and /usr/local/bin is root's. Hosted runners have passwordless sudo too.
+  TMP_ATOMA="$(mktemp)"
   waits=(15 60 180)
   attempt=1
   while :; do
     rc=0
-    status=$(curl -sSL --connect-timeout 20 --max-time 120 -o /usr/local/bin/atoma -w '%{http_code}' "$URL") || rc=$?
+    status=$(curl -sSL --connect-timeout 20 --max-time 120 -o "$TMP_ATOMA" -w '%{http_code}' "$URL") || rc=$?
     if [ "$rc" -eq 0 ] && [ "$status" = "200" ]; then
       break
     fi
@@ -343,7 +346,10 @@ else
     sleep "$wait"
     attempt=$((attempt + 1))
   done
-  chmod +x /usr/local/bin/atoma
+  # install with mode 0755 rather than mv: mv keeps this user as owner and the 0600 mktemp
+  # mode, and the tool servers run as other users that must be able to execute it.
+  sudo install -m 0755 "$TMP_ATOMA" /usr/local/bin/atoma
+  rm -f "$TMP_ATOMA"
 fi
 atoma --version
 `,

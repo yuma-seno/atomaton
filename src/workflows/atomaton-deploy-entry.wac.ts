@@ -1,3 +1,4 @@
+import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
@@ -111,7 +112,7 @@ export const atomatonDeployEntry = new Workflow("atomaton-deploy-entry", {
   startJob(
     "hand-off",
     {
-      "runs-on": "ubuntu-latest",
+      "runs-on": runsOn("default"),
       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     },
     [

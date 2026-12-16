@@ -1,3 +1,4 @@
+import { runsOn } from "./actions/runs-on.ts";
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
@@ -8,6 +9,7 @@ import { DownloadArtifactAction, SetupBunAction, UploadArtifactAction } from "./
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
 import { RUN_DIR_EXPR } from "./runner/paths.ts";
 import { ref as expireChecksWaitRef } from "../entrypoints/machinery/expire-checks-wait.ts";
+import { ref as warnRunsOnRef } from "../entrypoints/machinery/warn-runs-on.ts";
 import { ref as validatePullRequestRef } from "../entrypoints/machinery/validate-pull-request.ts";
 import { ref as validateDeliverableRef } from "../entrypoints/machinery/validate-deliverable.ts";
 import { ref as verifyUpdateOverwriteRef } from "../entrypoints/machinery/verify-update-overwrite.ts";
@@ -196,6 +198,26 @@ fi
  * coming for. What still fails the job is 2 with no reason written, because that is the
  * script saying the check did not happen and not saying why — an answer nobody can act on.
  */
+/**
+ * Warnings about the runner variables, on the pull request's own config. Never fails the
+ * job: a bad value already stops every workflow at start-up through `fromJSON`, so this
+ * only makes the reason readable.
+ */
+const runsOnWarningsStep = new TypedOutputsStep({
+  name: "Warn about runner variables that are invalid or ignored",
+  shell: "bash",
+  env: {
+    ATOMATON_RUNS_ON: "${{ vars.ATOMATON_RUNS_ON }}",
+    ATOMATON_RUNS_ON_AGENT: "${{ vars.ATOMATON_RUNS_ON_AGENT }}",
+    ATOMATON_RUNS_ON_WATCH: "${{ vars.ATOMATON_RUNS_ON_WATCH }}",
+    REPO_PRIVATE: "${{ github.event.repository.private }}",
+  },
+  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, warnRunsOnRef, {
+    config: `${PR_HEAD_DIR}/.github/atomaton/config.yaml`,
+  })} || true
+`,
+});
+
 const deliverableStep = new TypedOutputsStep({
   name: "Validate the deliverable this pull request would merge",
   shell: "bash",
@@ -314,7 +336,7 @@ const uploadReleaseStep = new UploadArtifactAction({
 const machineryJob = new DefinedJob(
   "machinery",
   {
-    "runs-on": "ubuntu-latest",
+    "runs-on": runsOn("default"),
     // A full clone of the branch plus one release asset. Minutes, not a wait.
     "timeout-minutes": WAIT_MARGIN_MINUTES,
     permissions: { contents: "read", "pull-requests": "read" },
@@ -383,7 +405,7 @@ exit \$STATUS
 const definitionsJob = new DefinedJob(
   "definitions",
   {
-    "runs-on": "ubuntu-latest",
+    "runs-on": runsOn("default"),
     // Not the five minutes a script job gets: this one installs the atoma CLI as well, and
     // that step's own retry loop documents a worst case of about twelve minutes on a bad
     // day. Timing out here is safe — the verdict reads it as "did not complete" and goes red
@@ -571,7 +593,7 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
   ...startJob(
     "validate",
     {
-      "runs-on": "ubuntu-latest",
+      "runs-on": runsOn("default"),
       // The longest wait a check plan can be given, plus what this job does either side
       // of it. Both numbers are `domain/delivery/wave-plan.ts`'s: the script's own
       // deadline is derived from `checks.jobs` and clamped to `WAIT_CEILING_MINUTES`, so
@@ -610,6 +632,7 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
       // that never overrides it gets, and what an adopter's next run will use.
       installAtomaCliStep(ATOMA_DEFAULT_VERSION),
       overwriteStep,
+      runsOnWarningsStep,
       deliverableStep,
       validateStep,
       // Through `scripts/dispatch-agent.ts`, and so through `adapters/actions/dispatch.ts`, rather

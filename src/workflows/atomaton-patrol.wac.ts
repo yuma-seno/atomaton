@@ -1,9 +1,11 @@
+import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ref as patrolTurnsRef } from "../entrypoints/machinery/patrol-turns.ts";
+import { ref as patrolRunnerHealthRef } from "../entrypoints/machinery/patrol-runner-health.ts";
 
 // The half-hourly look for a turn nobody is taking up.
 //
@@ -69,7 +71,7 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
   startJob(
     "patrol",
     {
-      "runs-on": "ubuntu-latest",
+      "runs-on": runsOn("watch"),
       // The shared script budget. A pass is one listing plus one thread read per open
       // node, and a dispatch for the few that need one — minutes, not the shape of a
       // job that waits for anything. A killed pass is safe by construction: every node
@@ -87,6 +89,21 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
           REPO: "${{ github.repository }}",
         },
         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, patrolTurnsRef, { repo: "\${REPO}" })}\n`,
+      }),
+      // Its own step so a failure here cannot cost the pass above, and the other way round.
+      // The variables arrive as `env` because the script reads the repository's own
+      // settings, and the warnings it prints are for the run log of whoever opens it.
+      new TypedOutputsStep({
+        name: "Warn about runner variables and runs stuck in the queue",
+        shell: "bash",
+        env: {
+          GH_TOKEN: "${{ github.token }}",
+          REPO: "${{ github.repository }}",
+          ATOMATON_RUNS_ON: "${{ vars.ATOMATON_RUNS_ON }}",
+          ATOMATON_RUNS_ON_AGENT: "${{ vars.ATOMATON_RUNS_ON_AGENT }}",
+          ATOMATON_RUNS_ON_WATCH: "${{ vars.ATOMATON_RUNS_ON_WATCH }}",
+        },
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, patrolRunnerHealthRef, { repo: "\${REPO}" })}\n`,
       }),
     ],
   ).jobs(),
