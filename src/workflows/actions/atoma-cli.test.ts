@@ -43,6 +43,8 @@ type Outcome = {
   readonly downloads: readonly string[];
   readonly waits: readonly string[];
   readonly installed: boolean;
+  /** What was run through `sudo`, one command per line. */
+  readonly sudoed: readonly string[];
 };
 
 /**
@@ -85,6 +87,8 @@ function install(version: string, statuses: readonly string[], exits: readonly n
     // Logged rather than slept: the schedule is asserted, the clock is not spent.
     stub(bin, "sleep", `echo "$*" >> ${JSON.stringify(waits)}`);
     stub(bin, "cargo", "exit 0");
+    // The runner is not root on a self-hosted machine; the step must go through sudo.
+    stub(bin, "sudo", `echo "$*" >> ${JSON.stringify(join(root, "sudo.log"))}\nexec "$@"`);
     stub(bin, "atoma", 'echo "atoma test"');
 
     const generated = scriptFor(version);
@@ -98,7 +102,9 @@ function install(version: string, statuses: readonly string[], exits: readonly n
     });
 
     const installed = join(root, "atoma");
+    const sudoLog = join(root, "sudo.log");
     return {
+      sudoed: existsSync(sudoLog) ? readFileSync(sudoLog, "utf8").split("\n").filter(Boolean) : [],
       exitCode: result.status,
       output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
       downloads: readFileSync(downloads, "utf8").split("\n").filter(Boolean),
@@ -118,6 +124,17 @@ describe("installing the Atoma CLI", () => {
     expect(outcome.downloads.length, "one download per attempt").toBe(3);
     expect(outcome.waits.length, "and a wait between them").toBe(2);
     expect(outcome.installed, "the third answer was the binary, and it is executable").toBe(true);
+  });
+
+  // A self-hosted runner is a non-root user and /usr/local/bin is root's, so the download
+  // cannot be written there directly.
+  test("the binary is placed with sudo, and is not downloaded into the root-owned directory", () => {
+    const outcome = install("v0.7.0", ["200"]);
+    expect(outcome.exitCode, outcome.output).toBe(0);
+    expect(outcome.installed).toBe(true);
+    expect(outcome.sudoed.length).toBe(1);
+    expect(outcome.sudoed[0]).toMatch(/^install -m 0755 \S+ .*atoma$/);
+    expect(outcome.downloads[0], "curl must not write to the destination itself").not.toContain("-o /usr/local/bin/atoma");
   });
 
   test("a connection that never completed is asked again", () => {

@@ -75,3 +75,20 @@ describe("the runner an entry without runs_on gets from the repository variable"
     expect(runnerFromVariable('["self-hosted","linux"]')).toEqual(["self-hosted", "linux"]);
   });
 });
+
+describe("a repository variable's JSON string", () => {
+  test("a JSON array of labels is read as the list", () => {
+    expect(resolveRunsOn('["self-hosted","linux","runpool"]')).toEqual({
+      labels: ["self-hosted", "linux", "runpool"],
+      problems: [],
+    });
+  });
+
+  test("broken JSON, an empty list, a non-array and non-string entries are invalid and fall back", () => {
+    for (const raw of ['["self-hosted"', "[]", '["a", 7]', '["a", ""]', "[null]"]) {
+      const resolved = resolveRunsOn(raw);
+      expect(resolved.labels, raw).toEqual([DEFAULT_RUNNER]);
+      expect(resolved.problems.length, raw).toBeGreaterThan(0);
+    }
+  });
+});
