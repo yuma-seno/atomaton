@@ -18,6 +18,7 @@
  */
 import { parseArgs } from "node:util";
 import { gh, ghJson } from "../../adapters/github/gh.ts";
+import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import {
   QUEUED_ALERT_MINUTES,
   RUNNER_STALL_MARKER,
@@ -79,7 +80,7 @@ function checkQueue(repo: string): void {
   }
   if (stalled.length === 0) {
     if (notice > 0) {
-      const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment", "No run has been queued past the threshold in the latest pass.");
+      const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment", `${LLM_CONTEXT_TAG.write("exclude")}\nNo run has been queued past the threshold in the latest pass.`);
       log(`#${notice}: no stalled run left; ${closed.code === 0 ? "closed" : "could not close it"}`);
     }
     return;
