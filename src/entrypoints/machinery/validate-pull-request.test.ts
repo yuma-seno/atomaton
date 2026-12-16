@@ -845,12 +845,12 @@ describe("notifyCiWaiting, through the whole script", () => {
   }, WAIT);
 
   /**
-   * The follow-up (#1374): the first-stage exemption is the moment the overwrite commit is
+   * The follow-up (#1374): the first-stage exemption is the moment the head's machinery is
    * known to be the release's, and it is where the replaced paths are read back.
    *
    * What this pins is the wiring rather than the filing — the release download is a
    * network seam, and `lib/update-follow-up.test.ts` covers the whole path with it
-   * injected. Here the tree is a real checkout whose history carries no overwrite commit,
+   * injected. Here the tree is a real checkout whose history carries no update commit,
    * so the recomputation refuses: no issue reaches `gh`, and the run still ends green,
    * because a follow-up that could not be established is not a CI verdict.
    */
