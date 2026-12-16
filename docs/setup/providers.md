@@ -80,8 +80,9 @@ Register an OpenAI API key as `CODEX_API_KEY`. Five things to know:
 The provider is **not** a `config.yaml` setting; that file has no provider key. In order:
 
 1. The agent definition's `provider:` field, in `.github/atomaton/agent-definitions/<agent>.md`.
-2. The repository variable `ATOMA_PROVIDER`, which wins over the definition. An empty
-   variable counts as unset.
+   When it is set, it decides: the `ATOMA_PROVIDER` variable does **not** override it.
+2. Otherwise the repository variable `ATOMA_PROVIDER`. An empty variable counts as unset.
+   Use it to choose a provider for every definition that sets none.
 3. If neither names one and exactly **one** provider credential is set, that credential
    selects the provider. Two credentials with nothing naming one is an error that names
    both, never a silent choice.
@@ -142,7 +143,7 @@ endpoint would send its credential somewhere else.
 
 | Variable | Effect |
 | --- | --- |
-| `ATOMA_PROVIDER` | Overrides the definition's `provider:`; one of the eleven values. |
+| `ATOMA_PROVIDER` | Names the provider for a definition that sets no `provider:`; one of the eleven values. A definition's own `provider:` takes precedence. |
 | `*_BASE_URL` | Moves that provider's endpoint. |
 | `ATOMA_CLAUDE_ACP_BIN`, `ATOMA_CLAUDE_BIN` | Replace the `claude-agent-acp` / `claude` executables. |
 | `ATOMA_ANTIGRAVITY_BIN`, `ATOMA_ANTIGRAVITY_EFFORT` | Replace the `agy` binary; set reasoning effort (`low`, `medium`, `high`, `xhigh`, `max`). |
