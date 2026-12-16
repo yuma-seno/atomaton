@@ -19,6 +19,7 @@ import { postTurnComment, postTurnCommentDetailed, recordEndingComment } from ".
 import { z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { isAttended, unattendedNotice } from "../../../../../domain/work/unattended-pull-request.ts";
 import { resolveBranch, stackedPrBase } from "../../../../../adapters/github/branch-placement.ts";
+import { isUpdateBranch } from "../../../../../domain/machinery/update-follow-up.ts";
 import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
 import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
 import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
@@ -336,6 +337,14 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
 
   const branch = resolveBranch();
   log(`createPr: resolved branch=${JSON.stringify(branch)}`);
+  // An update branch already has its pull request, and a restoring run commits onto it.
+  // Opening another from here would aim at the issue's base, not at the update's.
+  if (isUpdateBranch(branch)) {
+    mcpFail(
+      `'${branch}' is an update branch and already has its pull request: commit_and_push publishes to it, ` +
+        "and nothing needs opening. Report on this issue instead.",
+    );
+  }
 
   const worktree = gitRun("status", "--porcelain");
   if (worktree.code) mcpFail(worktree.stderr || worktree.stdout);
