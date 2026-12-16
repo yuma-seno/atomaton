@@ -190,7 +190,10 @@ describe("the preflight checklist", () => {
     expect(blocks.length, `${SETUP} has no fenced blocks to compare`).toBeGreaterThan(0);
 
     const duplicated: string[] = [];
-    for (const page of markdownUnder("docs").filter((file) => file !== SETUP)) {
+    // `docs/setup/` is the page's replacement and carries the same blocks on purpose while
+    // both exist; the old page and the scan go away together in the cutover.
+    const pages = markdownUnder("docs").filter((file) => file !== SETUP && !file.startsWith("docs/setup/"));
+    for (const page of pages) {
       const other = readFileSync(page, "utf8").replace(/\r\n/g, "\n");
       const normalised = other.replace(/^[ \t]+/gm, "");
       for (const block of blocks) if (normalised.includes(block)) duplicated.push(`${page}: ${block.split("\n")[0]}…`);

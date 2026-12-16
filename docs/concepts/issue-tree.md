@@ -1,0 +1,43 @@
+# The issue tree
+
+Work in Atomaton is a tree of issues. The `atomaton` agent files sub-issues under the issue it was given, and an `engineer` opens a pull request under the issue it delivers. Each issue or pull request is a node with at most one parent, and a pull request is always a leaf.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/docs/issue-tree-dark.svg"><img alt="The issue tree dashboard: a parent issue with child issues and pull requests beneath it, each marked needs you, running, open or done." src="../../assets/docs/issue-tree-light.svg"></picture>
+
+## Branches follow the tree
+
+- A run creates its branch at its first commit, not at the start. A run that only reports or closes leaves no branch.
+- An issue's branch is named `atomaton/issue-N`. After a merge deletes it, the next work on that issue takes the name again, cut fresh from the base branch. If a merged branch is still there, the next one is `atomaton/issue-N-2`, then `-3`.
+- An unmerged branch is resumed by the issue's next run.
+- A sub-issue's branch is cut from its parent's branch and merges back into it, so siblings see each other's work as it lands.
+- The parent's branch is created from the base branch when the first child commits. It reaches the base branch as one pull request once every child is done. **The default branch gets nothing until the top delivers.**
+- A merge into a parent's branch does not deploy and is not checked against `merge.policy`, `merge.governed_paths` or `merge.gates`; only the final pull request into the base branch is.
+- If a parent's branch moves ahead, the child brings it in with a merge (never a rebase). On a conflict, the agent resolves it.
+
+## Stop and close reach the whole tree
+
+| | Reach | Ending | Undone by |
+| --- | --- | --- | --- |
+| `!stop` | The node and everything under it | Held | `!resume` over the same subtree |
+| Close | The node and everything under it | Over | Nothing; reopening is not an undo |
+
+They differ in finality, not in reach: stop holds the work, close ends it. A merged pull request has left the tree, so neither touches it. See [commands and labels](../reference/commands-and-labels.md).
+
+## The dashboard
+
+Atomaton writes one static HTML page showing every issue tree in the repository: one row per issue, its state, the pull requests delivering it, and how long since anything moved.
+
+| State | Meaning |
+| --- | --- |
+| `needs you` | Open and carrying `atomaton/waiting-for-person`: the work is waiting on a person. |
+| `running` | Open and carrying `atomaton/in-progress`: an agent holds it now. |
+| `open` | Open with neither label. |
+| `done` | Closed (a merged or closed pull request counts as done). |
+
+A parent shows the strongest state anywhere beneath it (`needs you`, then `running`, `open`, `done`), so a parent answers for a child that needs you. Pull requests appear as their own rows under the issue they deliver; their state comes from labels alone, so red CI does not change it.
+
+**Where it lives.** The page is `index.html` on the orphan branch `atomaton-dashboard`. You can read it as source on GitHub straight away. To serve it as a page, turn on GitHub Pages from that branch and the `/ (root)` folder; this is optional, see [GitHub settings](../setup/github-settings.md).
+
+**When it updates.** At the start and the end of every run, and again the moment an issue closes. A failure to write it never fails a run. The page checks for a newer version about every 10 seconds and refreshes in place; it also has search, filters and sorting.
+
+It reads at most 400 closed issues and 60 pages of 80 items, so a very large repository shows its most recently updated work.
