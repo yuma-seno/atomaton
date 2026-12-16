@@ -60,6 +60,7 @@
  *   plan-deploy.ts --ref refs/tags/v1.0.0 --default-branch main
  *                  [--before SHA --after SHA] [--trigger merge] [--target production]
  */
+import { runnerFromVariable } from "../../domain/delivery/runner-label.ts";
 import {
   type DeployJob,
   mayDispatchNewTags,
@@ -287,7 +288,7 @@ export function main(): void {
   );
   const repo = (values.repo ?? "").trim();
 
-  const { jobs, problems } = resolveDeployJobs(getDeploySection());
+  const { jobs, problems } = resolveDeployJobs(getDeploySection(), undefined, runnerFromVariable(process.env.ATOMATON_RUNS_ON));
   if (problems.length > 0) {
     for (const problem of problems) console.error(`::error::.github/atomaton/config.yaml: ${problem}`);
     console.error("::error::`deploy` could not be read, so nothing was deployed.");

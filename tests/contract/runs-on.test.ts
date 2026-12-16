@@ -21,7 +21,9 @@ describe("runs-on selection by repository variable", () => {
     for (const file of readdirSync(dir).filter((f) => f.endsWith(".wac.ts"))) {
       const text = readFileSync(join(dir, file), "utf8");
       expect(text.match(/"runs-on":\s*"[^"]*"/g) ?? [], `${file} has a literal runs-on`).toEqual([]);
-      expect(text.match(/"runs-on":\s*(?!runsOn\(|CONFIG_READER_RUNS_ON|"\$\{\{ fromJSON\(matrix)/g) ?? [], file).toEqual([]);
+      for (const line of text.split("\n").filter((l) => /^\s*"runs-on":/.test(l))) {
+        expect(/"runs-on":\s*(runsOn\(|CONFIG_READER_RUNS_ON|"\$\{\{ fromJSON\(matrix)/.test(line), `${file}: ${line}`).toBe(true);
+      }
     }
     expect(CONFIG_READER_RUNS_ON).toBe("ubuntu-latest");
   });

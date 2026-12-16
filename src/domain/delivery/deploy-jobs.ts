@@ -225,6 +225,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function resolveDeployJobs(
   deploy: unknown,
   keys?: Readonly<Record<string, readonly string[]>>,
+  defaultRunner?: readonly string[],
 ): DeployJobsResolution {
   const section = isRecord(deploy) ? deploy : {};
   const problems: string[] = [];
@@ -234,7 +235,7 @@ export function resolveDeployJobs(
   for (const trigger of TRIGGERS) {
     const arm = DEPLOY_ARMS[trigger];
     // `keys` is another release's vocabulary, by list; absent means this code's own.
-    const resolved = resolveDeclaredJobs(section[arm.key], { ...arm.rules, keys: keys?.[arm.key] });
+    const resolved = resolveDeclaredJobs(section[arm.key], { ...arm.rules, keys: keys?.[arm.key], defaultRunner });
     problems.push(...resolved.problems);
     for (const job of resolved.jobs) {
       // Across arms, not within one. A name is how a dispatch asks for a single
