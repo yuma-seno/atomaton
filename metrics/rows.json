@@ -52847,14 +52847,14 @@
   {
     "path": "sessions/issue-1528/engineer.json",
     "agent": "engineer",
-    "messages": 47,
+    "messages": 53,
     "calls": 18,
     "failed": 0,
     "refused": 0,
     "skills": [
       "conventions"
     ],
-    "reported": false,
+    "reported": true,
     "tools": {
       "load_skill": 1,
       "read": 2,
@@ -52893,6 +52893,28 @@
             "bash": 12
           }
         },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-16T18:03:02Z",
+        "ended": "2026-12-16T18:03:31Z",
+        "seconds": 29,
+        "ended_because": "completed",
+        "messages": 51,
+        "compactions": 0,
+        "iterations": 7,
+        "server_calls": {},
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-16T18:03:32Z",
+        "ended": "2026-12-16T18:03:43Z",
+        "seconds": 11,
+        "ended_because": "completed",
+        "messages": 53,
+        "compactions": 0,
+        "iterations": 6,
+        "server_calls": {},
         "loop_recoveries": 0
       }
     ]
