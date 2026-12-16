@@ -137,7 +137,7 @@
       <h1>Issue trees</h1>
     </div>
     <div class="bar-meta">
-      Updated 15:22 UTC · run <b>#343</b><br>
+      Updated 15:22 UTC · run <b>#2316</b><br>
       10 trees · 480 issues · 445 pull requests
     </div>
   </div>
@@ -146,13 +146,59 @@
 <main class="wrap">
   <div class="summary">
     <span class="count all">All <span class="n">480</span></span>
-    <span class="count"><span class="pip" style="background:var(--need)"></span>Needs you <span class="n">3</span></span>
-    <span class="count"><span class="pip" style="background:var(--run)"></span>Running <span class="n">4</span></span>
+    <span class="count"><span class="pip" style="background:var(--need)"></span>Needs you <span class="n">4</span></span>
+    <span class="count"><span class="pip" style="background:var(--run)"></span>Running <span class="n">3</span></span>
     <span class="count"><span class="pip" style="background:var(--open)"></span>Open <span class="n">3</span></span>
     <span class="count"><span class="pip" style="background:#A2AAB6"></span>Done <span class="n">307</span></span>
   </div>
   <p class="lede">One line is one issue and the pull request that delivers it; the bar counts that issue's own sub-issues. Fold a row by clicking it.</p>
 
+  <section class="tree">
+      <details class="node" open>
+        <summary class="row root">
+          <span class="caret"></span>
+          <span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>
+          <span class="issue"><span class="num">#1500</span><span class="ttl">生成ワークフロー全体の runs-on を config.yaml で設定可能にする（self-hosted / runpool 対応）</span></span>
+          <span class="prog"><span class="meter"><i style="flex:4;background:var(--done-bar)"></i></span><span class="t">4/4</span></span>
+          <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1524</span>merged</span></span></span>
+          <span class="age">1m</span>
+        </summary>
+        <div class="children">
+          <div class="row done">
+            <span class="caret"></span>
+            <span class="state done"><span class="pip" style="background:#A2AAB6"></span>done</span>
+            <span class="issue"><span class="num">#1519</span><span class="ttl">docs: self-hosted への切り替え手順・ランナー 0 台問題・安全面を追記する</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1521</span>merged</span></span></span>
+            <span class="age">3h</span>
+          </div>
+          <div class="row done">
+            <span class="caret"></span>
+            <span class="state done"><span class="pip" style="background:#A2AAB6"></span>done</span>
+            <span class="issue"><span class="num">#1504</span><span class="ttl">patrol: ランナー変数の警告と、queued のまま滞留した run の通知</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1512</span>merged</span></span></span>
+            <span class="age">3h</span>
+          </div>
+          <div class="row done">
+            <span class="caret"></span>
+            <span class="state done"><span class="pip" style="background:#A2AAB6"></span>done</span>
+            <span class="issue"><span class="num">#1503</span><span class="ttl">値の検証と警告（validate-pr）、エージェント実行ジョブの事前点検、atoma の sudo 書込修正</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1507</span>merged</span></span></span>
+            <span class="age">4h</span>
+          </div>
+          <div class="row done">
+            <span class="caret"></span>
+            <span class="state done"><span class="pip" style="background:#A2AAB6"></span>done</span>
+            <span class="issue"><span class="num">#1501</span><span class="ttl">runsOn(kind) を追加し、生成ワークフロー全ジョブの runs-on をリポジトリ変数で切り替え可能にする（設計文書つき）</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1502</span>merged</span></span></span>
+            <span class="age">4h</span>
+          </div>
+        </div>
+      </details>
+  </section>
   <section class="tree">
       <div class="row root">
         <span class="caret"></span>
@@ -242,59 +288,13 @@
       </div>
   </section>
   <section class="tree">
-      <details class="node" open>
-        <summary class="row root">
-          <span class="caret"></span>
-          <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
-          <span class="issue"><span class="num">#1500</span><span class="ttl">生成ワークフロー全体の runs-on を config.yaml で設定可能にする（self-hosted / runpool 対応）</span></span>
-          <span class="prog"><span class="meter"><i style="flex:4;background:var(--done-bar)"></i></span><span class="t">4/4</span></span>
-          <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1524</span>merged</span></span></span>
-          <span class="age">1m</span>
-        </summary>
-        <div class="children">
-          <div class="row done">
-            <span class="caret"></span>
-            <span class="state done"><span class="pip" style="background:#A2AAB6"></span>done</span>
-            <span class="issue"><span class="num">#1519</span><span class="ttl">docs: self-hosted への切り替え手順・ランナー 0 台問題・安全面を追記する</span></span>
-            <span class="prog"></span>
-            <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1521</span>merged</span></span></span>
-            <span class="age">3h</span>
-          </div>
-          <div class="row done">
-            <span class="caret"></span>
-            <span class="state done"><span class="pip" style="background:#A2AAB6"></span>done</span>
-            <span class="issue"><span class="num">#1504</span><span class="ttl">patrol: ランナー変数の警告と、queued のまま滞留した run の通知</span></span>
-            <span class="prog"></span>
-            <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1512</span>merged</span></span></span>
-            <span class="age">3h</span>
-          </div>
-          <div class="row done">
-            <span class="caret"></span>
-            <span class="state done"><span class="pip" style="background:#A2AAB6"></span>done</span>
-            <span class="issue"><span class="num">#1503</span><span class="ttl">値の検証と警告（validate-pr）、エージェント実行ジョブの事前点検、atoma の sudo 書込修正</span></span>
-            <span class="prog"></span>
-            <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1507</span>merged</span></span></span>
-            <span class="age">4h</span>
-          </div>
-          <div class="row done">
-            <span class="caret"></span>
-            <span class="state done"><span class="pip" style="background:#A2AAB6"></span>done</span>
-            <span class="issue"><span class="num">#1501</span><span class="ttl">runsOn(kind) を追加し、生成ワークフロー全ジョブの runs-on をリポジトリ変数で切り替え可能にする（設計文書つき）</span></span>
-            <span class="prog"></span>
-            <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1502</span>merged</span></span></span>
-            <span class="age">4h</span>
-          </div>
-        </div>
-      </details>
-  </section>
-  <section class="tree">
       <div class="row root">
         <span class="caret"></span>
         <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
         <span class="issue"><span class="num">#1529</span><span class="ttl">`atomaton-dashboard` ブランチに、機械で読める `data.json` も出す</span></span>
         <span class="prog"></span>
         <span class="prs"><span class="prs"><span class="pr"><span class="mark">◷</span><span class="n">#1533</span>review</span></span></span>
-        <span class="age">5m</span>
+        <span class="age">6m</span>
       </div>
   </section>
   <section class="tree">
@@ -314,7 +314,7 @@
             <span class="issue"><span class="num">#1530</span><span class="ttl">branch-placement.ts の切り先解決を「計画」と「実行」に分ける（挙動は変えない）</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="prs"><span class="pr"><span class="mark">◷</span><span class="n">#1532</span>review</span></span></span>
-            <span class="age">6m</span>
+            <span class="age">7m</span>
           </div>
           <div class="row">
             <span class="caret"></span>
