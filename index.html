@@ -137,8 +137,8 @@
       <h1>Issue trees</h1>
     </div>
     <div class="bar-meta">
-      Updated 02:06 UTC · run <b>#2186</b><br>
-      8 trees · 480 issues · 449 pull requests
+      Updated 02:08 UTC · run <b>#2186</b><br>
+      7 trees · 480 issues · 446 pull requests
     </div>
   </div>
 </header>
@@ -148,8 +148,8 @@
     <span class="count all">All <span class="n">480</span></span>
     <span class="count"><span class="pip" style="background:var(--need)"></span>Needs you <span class="n">2</span></span>
     <span class="count"><span class="pip" style="background:var(--run)"></span>Running <span class="n">2</span></span>
-    <span class="count"><span class="pip" style="background:var(--open)"></span>Open <span class="n">4</span></span>
-    <span class="count"><span class="pip" style="background:#A2AAB6"></span>Done <span class="n">315</span></span>
+    <span class="count"><span class="pip" style="background:var(--open)"></span>Open <span class="n">3</span></span>
+    <span class="count"><span class="pip" style="background:#A2AAB6"></span>Done <span class="n">312</span></span>
   </div>
   <p class="lede">One line is one issue and the pull request that delivers it; the bar counts that issue's own sub-issues. Fold a row by clicking it.</p>
 
@@ -174,14 +174,50 @@
       </div>
   </section>
   <section class="tree">
-      <div class="row root">
-        <span class="caret"></span>
-        <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
-        <span class="issue"><span class="num">#1401</span><span class="ttl">プロバイダを設定する際に定義ファイルを書き換えなくても動くようにしたい</span></span>
-        <span class="prog"></span>
-        <span class="prs"><span class="none">—</span></span>
-        <span class="age">1m</span>
-      </div>
+      <details class="node" open>
+        <summary class="row root">
+          <span class="caret"></span>
+          <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+          <span class="issue"><span class="num">#1401</span><span class="ttl">プロバイダを設定する際に定義ファイルを書き換えなくても動くようにしたい</span></span>
+          <span class="prog"><span class="meter"><i style="flex:4;background:var(--open-bar)"></i></span><span class="t">0/4</span></span>
+          <span class="prs"><span class="none">—</span></span>
+          <span class="age">1m</span>
+        </summary>
+        <div class="children">
+          <div class="row">
+            <span class="caret"></span>
+            <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+            <span class="issue"><span class="num">#1480</span><span class="ttl">providers.yaml の形式と利用者上書きの置き場所を決め、読み込み処理を作る</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="none">—</span></span>
+            <span class="age">1m</span>
+          </div>
+          <div class="row">
+            <span class="caret"></span>
+            <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+            <span class="issue"><span class="num">#1483</span><span class="ttl">文書を新方式に合わせ、ATOMA_PROVIDER の優先順位の食い違いを直す</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="none">—</span></span>
+            <span class="age">1m</span>
+          </div>
+          <div class="row">
+            <span class="caret"></span>
+            <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+            <span class="issue"><span class="num">#1482</span><span class="ttl">同梱の定義と delegates から provider/model/extra_* を外し tier に置き換える</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="none">—</span></span>
+            <span class="age">1m</span>
+          </div>
+          <div class="row">
+            <span class="caret"></span>
+            <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+            <span class="issue"><span class="num">#1481</span><span class="ttl">atoma 呼び出し前にプロバイダ・表・上書きから定義を合成する</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="none">—</span></span>
+            <span class="age">1m</span>
+          </div>
+        </div>
+      </details>
   </section>
   <section class="tree">
       <div class="row root">
@@ -190,7 +226,7 @@
         <span class="issue"><span class="num">#1474</span><span class="ttl">update 特例: リリースを PR ツリー外に展開し、下流ジョブで PR ツリーのスクリプトを実行しない</span></span>
         <span class="prog"></span>
         <span class="prs"><span class="none">—</span></span>
-        <span class="age">3m</span>
+        <span class="age">5m</span>
       </div>
   </section>
   <section class="tree">
@@ -223,19 +259,9 @@
         <span class="age">40d</span>
       </div>
   </section>
-  <section class="tree">
-      <div class="row root">
-        <span class="caret"></span>
-        <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
-        <span class="issue"><span class="num">#390</span><span class="ttl">新しいツールを本物の secrets で事前検証する経路が無い（machinery は常に default branch から）</span></span>
-        <span class="prog"></span>
-        <span class="prs"><span class="none">—</span></span>
-        <span class="age">52d</span>
-      </div>
-  </section>
   <div class="fold">
     <span class="tri">▸</span>
-    <span><b>472 done issues</b> folded away · the most recent, <span style="font-family:var(--mono)">#1463</span> アップデートの仕組み周りを整理したい, 4m ago</span>
+    <span><b>469 done issues</b> folded away · the most recent, <span style="font-family:var(--mono)">#1463</span> アップデートの仕組み周りを整理したい, 6m ago</span>
   </div>
 
   <footer>
@@ -245,7 +271,7 @@
       <span><i style="background:var(--open)"></i>open</span>
       <span><i style="background:#A2AAB6"></i>done</span>
     </div>
-    <span>Generated by Atomaton at the start and end of every run · issues and pull requests as of 02:06 UTC</span>
+    <span>Generated by Atomaton at the start and end of every run · issues and pull requests as of 02:08 UTC</span>
   </footer>
 </main>
 </body>
