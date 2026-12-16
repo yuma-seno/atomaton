@@ -149,10 +149,12 @@ describe("the API dialect", () => {
     }
   });
 
-  test("a provider with no Responses variant refuses, naming it", () => {
-    expect(() =>
-      composeAgentDefinition(def("api: responses\ntier: deep"), table, none, { ...facts, atomaProvider: "claude-code" }),
-    ).toThrow("provider 'claude-code' has no Responses API");
+  test("a provider with no Responses variant is used as it is", () => {
+    const out = composeAgentDefinition(def("api: responses\ntier: deep"), table, none, {
+      ...facts,
+      atomaProvider: "claude-code",
+    });
+    expect([out.provider, out.model]).toEqual(["claude-code", "opus"]);
   });
 
   test("an unknown api value is refused", () => {

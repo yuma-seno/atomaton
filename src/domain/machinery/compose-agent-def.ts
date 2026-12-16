@@ -20,7 +20,7 @@
  * `api: responses` asks for the provider's Responses variant (`orcarouter` becomes
  * `orcarouter-responses`), the only dialect whose tool results can carry an image, so an
  * agent with `vision: true` needs it. Absent, or `chat-completions`, the provider is the
- * plain one. It is a separate axis from `tier`: the tier says how strong the model is,
+ * plain one, and so it is for a provider that has no Responses variant. It is a separate axis from `tier`: the tier says how strong the model is,
  * this says how it is spoken to. `api:` is dropped from the composed text like `tier:`.
  *
  * ## Which provider
@@ -125,7 +125,7 @@ export function composeAgentDefinition(
     throw new ComposeError(`agent '${facts.agent}': tier '${tier}' is not one of ${TIERS.join(", ")}`);
   }
 
-  const provider = withDialect(chooseProvider(fields, facts), api, facts.agent);
+  const provider = withDialect(chooseProvider(fields, facts), api);
   const entry = table[provider];
   if (entry === undefined) {
     throw new ComposeError(
@@ -171,13 +171,12 @@ function stringOr(value: unknown, fallback: string): string {
 }
 
 /** The provider spoken to in the dialect asked for; the Responses names are `<provider>-responses`. */
-function withDialect(provider: ProviderName, api: unknown, agent: string): ProviderName {
+function withDialect(provider: ProviderName, api: unknown): ProviderName {
   if (api !== "responses" || provider.endsWith("-responses")) return provider;
   const responses = `${provider}-responses`;
-  if (!(PROVIDERS as readonly string[]).includes(responses)) {
-    throw new ComposeError(`agent '${agent}': provider '${provider}' has no Responses API, so \`api: responses\` cannot be met`);
-  }
-  return responses as ProviderName;
+  // A provider with no Responses variant (the CLI ones, which carry tool-result images
+  // themselves) is used as it is: refusing would make every vision agent unrunnable there.
+  return (PROVIDERS as readonly string[]).includes(responses) ? (responses as ProviderName) : provider;
 }
 
 function chooseProvider(fields: Record<string, unknown>, facts: ComposeFacts): ProviderName {
