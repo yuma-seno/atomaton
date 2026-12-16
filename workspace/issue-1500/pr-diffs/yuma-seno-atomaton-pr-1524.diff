@@ -1,0 +1,1865 @@
+diff --git a/docs/README.md b/docs/README.md
+index 4ee2fde5d..4716bc704 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -28,6 +28,7 @@ Change what runs:
+ - [Add a tool server](how-to/add-a-tool-server.md)
+ - [Change what a delegate may reach](how-to/change-delegates.md)
+ - [Install dependencies the runs need](how-to/install-dependencies.md)
++- [Run every job on a self-hosted runner](how-to/run-on-a-self-hosted-runner.md)
+ 
+ Run and steer work:
+ 
+diff --git a/docs/design/runner-selection.md b/docs/design/runner-selection.md
+new file mode 100644
+index 000000000..4af61a6f1
+--- /dev/null
++++ b/docs/design/runner-selection.md
+@@ -0,0 +1,83 @@
++# ランナーの選択（`runs-on`）をリポジトリ変数で切り替える
++
++## 結論
++
++ランナーは `config.yaml` ではなく、リポジトリ変数 `ATOMATON_RUNS_ON` で指定する。生成ワークフローの `runs-on` は、この変数を実行時に `fromJSON` で読む式に統一する。式には「private リポのときだけ設定値を使う」条件も入れる。
++
++依頼の前提を 2 つ変えている。
++
++- **`config.yaml` は使えない。** `runs-on` の式はファイルを読めない。`config.yaml` を読むには先に別ジョブが要り、そのジョブは自分の載るランナーを決める前に動くので `ubuntu-latest` に固定するしかない。既存の `plan-checks` がこの形で、固定はテストにも明記されている（契約テストが `plan-checks` / `plan-deploy` の固定を意図的な例外として明記している）。これでは「全ジョブを self-hosted で」を満たせない。
++- **未設定時の「バイト同一」は守れない。** 生成ワークフローは全利用者に同一ファイルで配られ、更新処理はリリースの manifest どおりに上書きする。リポごとに描画すると、更新時に「手で書き換えたファイル」として止まる。守れるのは「未設定なら `ubuntu-latest` で動く」という動作の同一性。ファイルは一度だけ、全利用者で同じ形に変わる。
++
++リポジトリ変数は `runs-on` の中で `vars` として読めるので前段ジョブが要らない。PR からも `GITHUB_TOKEN` からも書き換えられないため「PR で実行先を変えられない」という既存の約束も保てる。リリースで上書きされることもない。
++
++## 1. 設定の形
++
++値は常に JSON 配列（例 `["self-hosted","linux","runpool"]`）。
++
++| 変数 | 対象 |
++| --- | --- |
++| `ATOMATON_RUNS_ON` | 生成ワークフローの全ジョブ（既定） |
++| `ATOMATON_RUNS_ON_AGENT` | `atomaton-runner` の `run` ジョブだけを上書き |
++| `ATOMATON_RUNS_ON_WATCH` | `atomaton-patrol` と `atomaton-run-watch` を上書き（0 台問題用）。未設定なら全体の値にそろえる（利用者承認済み） |
++
++全ジョブの `runs-on` は `runsOn(kind)`（kind は `agent` / `watch` / `default`）が返す式にする。たとえば agent は次の式になる。
++
++```
++${{ fromJSON(github.event.repository.private && (vars.ATOMATON_RUNS_ON_AGENT || vars.ATOMATON_RUNS_ON) || '["ubuntu-latest"]') }}
++```
++
++- 変数が未設定、または public リポなら `["ubuntu-latest"]`。
++- `checks.jobs[]` と `deploy.on_merge[]` などの各リストで `runs_on` を明示したジョブは、従来どおりその値が勝つ。未指定の既定は `DEFAULT_RUNNER` から `ATOMATON_RUNS_ON` に変えた。計画ジョブ（`plan-checks` / `plan-deploy`）の `env` で渡し、計画スクリプトが `runnerFromVariable` で読んで規則へ渡す（domain は環境を読まない）。優先順位は「ジョブの明示 → リポ変数 → `ubuntu-latest`」の一本のみ。
++- `plan-checks` / `plan-deploy` は `ubuntu-latest` 固定のまま（`CONFIG_READER_RUNS_ON`）。config を読むジョブなので自分自身を config で置けない、という意図的な例外。
++- reusable workflow `atomaton-runner.yml` に入力は足さない。呼ばれた側でも `vars` は呼び出し元リポの値で、`github.event` は呼び出し元のイベントである（仕様の理解。実測は下記）。
++- `runner-label.ts` の「エージェントは Linux」の決定は維持。
++- 値の検証（JSON 文字列を `resolveRunsOn` で読む）と警告は実装済み（validate-pr と patrol）。式の側で JSON が壊れていればワークフローは起動時にエラーになり、気づかないうちに別のランナーへ流れることはない。
++
++## 2. self-hosted イメージに必要な道具
++
++エージェント実行ジョブは次を「すでに入っている」前提で使う（`ubuntu-latest` にはある）。
++
++- `sudo`（パスワード無し）、`visudo`、`useradd`、`setfacl`（acl）。ツール分離に使う。
++- `git`、`gh`、`jq`、`curl`。
++- `node` と `npm`（claude-code と ACP アダプタを `npm install -g`）。
++- `python` と `pip3`。事前点検（`REQUIRED_TOOLS`）は `.pip` が空かどうかに関係なく `pip3` を必須にしている。
++- `/usr/local/bin` への書き込みは sudo 経由（`actions/atoma-cli.ts` は一時ファイルに落として `sudo install -m 0755` で置く）。書き込める `/usr/local/bin` は要らない。
++
++ジョブ自身が入れるもの: `bun`（`oven-sh/setup-bun`）、`atoma`、claude-code と ACP、npm の MCP パッケージ。`docker` は使わない。`cargo` は `atoma_version: source` のときだけ。`environment.setup_commands` の中身は各プロジェクトの責任。
++
++役割分担:
++
++- runpool 側: 上の道具をイメージで用意する（ジョブのたびに apt で入れると毎回時間がかかり、root も要る）。
++- Atomaton 側: エージェント実行ジョブの先頭に事前点検ステップを足し、`command -v` で不足を一度に挙げて止める（実装済み）。`actions/setup-node` を足す案は、hosted でも毎回時間が増え、`gh` / `jq` / `setfacl` は結局イメージ頼みなので採らない。
++
++利用者の実測（`myoung34/github-runner:ubuntu-noble`、runner ユーザー）: 在るのは `sudo`（パスワード無し）、`useradd`、`visudo`、`git`、`gh`、`jq`、`curl`、`node`、`pip3`、`python3`。無いのは `setfacl`（acl）と `npm`。`/usr/local/bin` は root 所有で runner から書けないため、`atoma-cli.ts` の sudo 無し `curl -o` は self-hosted で失敗した（`sudo install` に直して解消済み）。runner は root 実行を拒否する（`RUNNER_ALLOW_RUNASROOT=1` で回避可）ので、非 root + sudo 前提の確認を優先する。イメージ側は runpool で別途起票する。
++
++## 3. 安全面
++
++- **public リポの実行は式の中で止める。** private でなければ変数は読まれず `ubuntu-latest` に落ちる。`atomaton-check` は `pull_request_target` 経由で PR の宣言コマンドを走らせるので、public リポで self-hosted を使うと fork PR のコードがホストで動く。警告だけではジョブがホストに載った時点で手遅れなので、実行先を決める式に条件を入れた。後で public に変えた場合も自動で hosted に戻る。
++- **宣言ジョブの明示 `runs_on` は対象外。** public リポが `checks.jobs[].runs_on` に self-hosted ラベルを明示すれば同じ穴がある。macOS など hosted ラベルの正当な使い方があり、ラベルだけでは判別できないため、止めずに警告にとどめる（validate-pr の警告。patrol はこの警告を出さない）。
++- **Secrets を受け取るジョブ**（runner、credentialled checks、deploy）も同じホストで動く。ホストのネットワーク到達性とマウントは残るため、runpool 側の運用（public に登録しない、ホストのディレクトリや Docker ソケットを渡さない、可能なら rootless Podman かネットワーク分離）で閉じる。
++- **エージェントのツール分離**は root か sudo を前提にする。コンテナ内 root の分離強度がそのままホストの守りになる。
++
++## 4. 移行と検証
++
++- 後方互換は動作の同一性で保証し、契約テストで固定する: 全ジョブの `runs-on` が `runsOn()` 由来でリテラルが残らないこと、private/public × 変数有無での式の評価結果、未設定時の評価が `["ubuntu-latest"]` であること。
++- 切り替え手順は [run every job on a self-hosted runner](../how-to/run-on-a-self-hosted-runner.md) にある。要点: runpool のランナーを private リポに登録し、`ATOMATON_RUNS_ON` を設定し、Actions の実行記録で runner 名を確かめる。
++- **ランナーが 0 台だと待ち続ける。** GitHub には待ち行列のタイムアウトがなく、`timeout-minutes` は開始後からしか数えない。patrol が「queued のまま N 分を超えた run」を通知する（実装済み。既定 15 分、設定キーはない）。patrol も self-hosted だと 0 台のとき自分が動かないため `ATOMATON_RUNS_ON_WATCH` を設けた。
++
++## 棄てた選択肢
++
++- **生成時に確定させる**: リリースは全利用者に同一ファイルを配り、更新は上書きなので、リポごとの描画は差分検出を止める。
++- **`config.yaml` と前段ジョブ**: 前段が `ubuntu-latest` 固定になり全ジョブを載せられない。全ワークフローの待ち時間が 1 ジョブ分増える。
++- **`config.yaml` を正としてリポ変数へ同期**: `GITHUB_TOKEN` は変数を書けず、結局同じ値を人が 2 か所で保つ。
++- **matrix で `runs-on` を渡す**: check run の名前が変わり、ruleset が求める context が消える（`runner-label.ts` の冒頭コメント）。
++
++## 実測の結果
++
++次の 2 点は **実測できていない**。実装した run には、使い捨てブランチへワークフローを push して `schedule` / `workflow_dispatch` / reusable workflow を実行する手段（Actions の dispatch と run ログの取得）がなかった。
++
++1. `schedule` / `workflow_dispatch` で `github.event.repository.private` が入るか: **未測定**。入らなければ `private && …` が偽になり、patrol と new-release は `["ubuntu-latest"]` に落ちる。危ない側には倒れないが、「全ジョブ」からは外れる。入らなかった場合の代替式の案は `github.event.repository.private` の代わりに `github.event.repository.visibility != 'public'`（これも同じイベントペイロードなので同様に空の可能性がある）で、確実な代替は「リポジトリ変数 `ATOMATON_ALLOW_SELF_HOSTED=true` を人が置いたときだけ変数を読む」形にすること。いずれも未検証の提案。
++2. reusable workflow 内で `vars` が `runs-on` に効くか: **未測定**。GitHub の仕様上は呼び出し元リポの `vars` が見える、という理解のみ。
++
++人がやる場合の手順: 使い捨てブランチに `on: [schedule, workflow_dispatch, workflow_call]` で `runs-on: ${{ fromJSON(github.event.repository.private && vars.ATOMATON_RUNS_ON || '["ubuntu-latest"]') }}` と、その式の値を出力するステップを持つワークフローを置き、各イベントで実行して出力を読む。
+diff --git a/docs/how-to/run-on-a-self-hosted-runner.md b/docs/how-to/run-on-a-self-hosted-runner.md
+new file mode 100644
+index 000000000..59b1d1355
+--- /dev/null
++++ b/docs/how-to/run-on-a-self-hosted-runner.md
+@@ -0,0 +1,149 @@
++# Run every job on a self-hosted runner
++
++By default every job Atomaton generates runs on `ubuntu-latest`. A private repository
++can move them all to a runner you operate — for example a pool from
++[runpool](https://github.com/yuma-seno/runpool) — with one repository variable. Nothing
++in `config.yaml` changes, and removing the variable puts everything back.
++
++Why the runner is a variable and not a `config.yaml` key, and the options that were
++rejected, are in the [design note](../design/runner-selection.md).
++
++What this page says about behaviour is read from the generated workflows and the scripts
++behind them. It has not been run end to end on a self-hosted pool; what is not measured
++is listed at the end.
++
++## Switch
++
++1. Register the runners on the private repository. Give them labels the next step can
++   name, such as `self-hosted`, `linux` and `runpool`.
++2. Set the repository variable `ATOMATON_RUNS_ON` (Settings → Secrets and variables →
++   Actions → Variables) to a JSON array of those labels:
++
++   ```json
++   ["self-hosted","linux","runpool"]
++   ```
++
++   It must be a JSON array. A bare label such as `self-hosted` is a valid `runs_on` in
++   `config.yaml` but not here, and a value that does not parse stops every workflow at
++   start-up — see [what warns you](#what-warns-you).
++3. Start a run, open it in the Actions tab, and read the runner name the job reports. A
++   self-hosted runner shows under the name you registered it with.
++
++The three variables, and what each covers:
++
++| Variable | Jobs it places |
++| --- | --- |
++| `ATOMATON_RUNS_ON` | every generated job — the default |
++| `ATOMATON_RUNS_ON_AGENT` | only the `run` job of `atomaton-runner`, the one that starts the agent. Unset means `ATOMATON_RUNS_ON` |
++| `ATOMATON_RUNS_ON_WATCH` | `atomaton-patrol` and `atomaton-run-watch`. Unset means `ATOMATON_RUNS_ON` |
++
++For the jobs that run your own commands — the entries of `checks.jobs` and
++`deploy.on_merge` — the order is: the entry's own
++[`runs_on`](../reference/pipeline-entries.md#runs_on), then `ATOMATON_RUNS_ON`, then
++`ubuntu-latest`. The `_AGENT` and `_WATCH` variables do not reach them.
++
++Two planning jobs, `plan-checks` and `plan-deploy`, stay on `ubuntu-latest` whatever the
++variables say. They read `config.yaml` to find out where the other jobs go, so
++`config.yaml` cannot place them.
++
++**To go back**, delete the variable (or variables). The next run is on `ubuntu-latest`.
++
++## What the runner image needs
++
++The agent's `run` job calls these by name and installs none of them:
++
++`sudo`, `useradd`, `visudo`, `setfacl`, `git`, `gh`, `jq`, `curl`, `node`, `npm`, `pip3`
++
++The runner is expected to be a non-root user with passwordless `sudo`: the job creates
++users for tool isolation, and installs the `atoma` binary into `/usr/local/bin` with
++`sudo`. `bun`, `atoma`, the agent CLI and its adapter, and the npm tool-server packages
++are installed by the job itself. `docker` is not used.
++
++The first step of the `run` job, *Check the runner image has the tools this run needs*,
++looks each name up with `command -v` and fails the job once, listing everything missing
++("this runner image lacks: …"). A missing tool is therefore one red step at the top of
++the run, not a failure partway through. The job does not install anything for you on a
++self-hosted image: put the tools in the image.
++
++An image that was tried: `myoung34/github-runner:ubuntu-noble`, as the `runner` user. It
++has `sudo` without a password, `useradd`, `visudo`, `git`, `gh`, `jq`, `curl`, `node`
++and `pip3`, and lacks `setfacl` (the `acl` package) and `npm`. That is a report from the
++person who tried it, not something this documentation re-measured; the fix belongs in
++the runpool image.
++
++## When there are no runners
++
++If the pool has no runner registered, or none free, a job stays `queued`. GitHub has no
++queue timeout, and `timeout-minutes` only counts from the moment a job starts, so
++nothing ends the wait.
++
++`atomaton-patrol`, which runs every half hour, looks at the newest 100 queued workflow
++runs. When any has been queued for more than 15 minutes, it opens one issue titled
++*Atomaton: workflow runs are stuck in the queue*, lists the runs longest-waiting first,
++and adds a `::warning title=Atomaton queued runs::` line to its own run log. It updates
++that issue while runs stay stalled and closes it when none are. The 15 minutes is fixed
++in this release and has no setting. A notice can therefore take up to about 45 minutes
++to appear.
++
++The patrol is a job too. With every job on one pool and no runner on it, the patrol
++waits in the same queue and says nothing. Give the patrol and `atomaton-run-watch`
++somewhere that is not that pool:
++
++```json
++["ubuntu-latest"]
++```
++
++as `ATOMATON_RUNS_ON_WATCH`. On a private repository that costs hosted minutes for those
++two small jobs, and it is the only way the notice can arrive while the pool is empty.
++
++## Safety
++
++- **A public repository never uses the variables.** Each generated `runs-on` takes the
++  variable only when the repository is private; otherwise it is `ubuntu-latest`. The
++  reason is that `atomaton-check` runs a pull request's declared commands, so a
++  self-hosted runner on a public repository would run a stranger's code on your
++  machine. If a private repository is later made public, jobs return to
++  `ubuntu-latest` on their own.
++- **An explicit `runs_on` is not covered.** A `checks.jobs` or `deploy.on_merge` entry
++  that names a self-hosted label in a public repository is not blocked, because a label
++  alone cannot be told apart from a legitimate hosted one such as `macos-latest`. It
++  only draws a warning. Do not use a self-hosted runner for a public repository.
++- **Ephemeral runners are cleaner, not isolated.** A runner that is discarded after one
++  job leaves no state for the next job, but the host stays what it was: its network
++  reachability and anything mounted into it are still within reach of the job. Jobs that
++  receive secrets — the agent's `run`, checks that name `secrets`, deployments — run on
++  the same host.
++- **Do not hand the runner a Docker socket or host directories.** Whoever controls a
++  job can use a Docker socket to control the host. The agent's tool isolation relies on
++  root or `sudo`, so how strong the container's root is decides how well the host is
++  protected.
++
++## What warns you
++
++| Where | When | What it says |
++| --- | --- | --- |
++| Pull request check *Warn about runner variables that are invalid or ignored* | a variable is not a JSON array, is an empty list, or has an entry that is not a non-empty string | "repository variable … is invalid", with the reason |
++| the same | the repository is public and a variable is set | "… is set but ignored", because the repository is public |
++| the same | the repository is public and a `runs_on` in `checks.jobs` or `deploy.on_merge` names a self-hosted label | "… names a self-hosted runner in a public repository" |
++| `atomaton-patrol` | the same variable problems, read on the default branch, under *Atomaton runner variables* | the same sentences |
++| `atomaton-patrol` | a run queued more than 15 minutes | the notice issue described above |
++
++The pull request step never fails the check: a warning that blocked merging would be a
++second outage on top of the first. The pull request step reads the variables from the
++repository, and the `runs_on` entries from the pull request's own `config.yaml`.
++
++## What is not measured
++
++- Whether `github.event.repository.private` is present in the payload of `schedule` and
++  `workflow_dispatch` runs. If it is absent, the expression is false there and
++  `atomaton-patrol` and `atomaton-new-release` run on `ubuntu-latest` even for a private
++  repository. That fails safe, but those two stay off your pool.
++- Whether `vars` reaches `runs-on` inside the reusable workflow `atomaton-runner.yml`.
++  GitHub's rule is that a called workflow sees the caller's variables; nothing here has
++  confirmed that for `runs-on`.
++- A run on a real self-hosted pool of the whole path above.
++
++To settle the first two, push a throwaway branch with a workflow triggered by
++`schedule`, `workflow_dispatch` and `workflow_call` whose `runs-on` is
++`${{ fromJSON(github.event.repository.private && vars.ATOMATON_RUNS_ON || '["ubuntu-latest"]') }}`
++and which prints that value, run it by each trigger, and read the output.
+diff --git a/src/adapters/runner/config.ts b/src/adapters/runner/config.ts
+index 20ab45181..5ded5449a 100644
+--- a/src/adapters/runner/config.ts
++++ b/src/adapters/runner/config.ts
+@@ -498,8 +498,8 @@ export function getMergeGates(): MergeGatesResolution {
+  * Empty means this project runs nothing through `atomaton-check.yml`, which is the
+  * normal state for a repository pointing `checks.your_workflow` at its own workflow.
+  */
+-export function getChecks(): DeclaredJobsResolution {
+-  return resolveChecks(loadConfig().checks);
++export function getChecks(defaultRunner?: readonly string[]): DeclaredJobsResolution {
++  return resolveChecks(loadConfig().checks, undefined, defaultRunner);
+ }
+ 
+ /**
+diff --git a/src/domain/delivery/check-jobs.ts b/src/domain/delivery/check-jobs.ts
+index 5ca7c4275..ef524030d 100644
+--- a/src/domain/delivery/check-jobs.ts
++++ b/src/domain/delivery/check-jobs.ts
+@@ -58,9 +58,13 @@ export const CHECK_SPLITS = [
+  * `keys` overrides the entry key set for a validator judging another release's tree --
+  * see `DeclaredJobsRules.keys`.
+  */
+-export function resolveChecks(section: unknown, keys?: readonly string[]): DeclaredJobsResolution {
++export function resolveChecks(
++  section: unknown,
++  keys?: readonly string[],
++  defaultRunner?: readonly string[],
++): DeclaredJobsResolution {
+   const container = typeof section === "object" && section !== null ? (section as Record<string, unknown>) : {};
+-  return resolveDeclaredJobs(container.jobs, { ...CHECKS, keys });
++  return resolveDeclaredJobs(container.jobs, { ...CHECKS, keys, defaultRunner });
+ }
+ 
+ /**
+diff --git a/src/domain/delivery/declared-jobs.test.ts b/src/domain/delivery/declared-jobs.test.ts
+index ea0d77e5c..44f2e190c 100644
+--- a/src/domain/delivery/declared-jobs.test.ts
++++ b/src/domain/delivery/declared-jobs.test.ts
+@@ -1,4 +1,5 @@
+ import { describe, expect, test } from "bun:test";
++import { CHECKS } from "./check-jobs.ts";
+ import { DEFAULT_RUNNER, resolveDeclaredJobs, type DeclaredJobsRules } from "./declared-jobs.ts";
+ 
+ const CHECKED: DeclaredJobsRules = {
+@@ -306,3 +307,15 @@ describe("the wave and the ceiling", () => {
+     expect(problems[0]).toContain("GitHub stops a job at six hours");
+   });
+ });
++
++describe("the runner an entry without runs_on gets", () => {
++  test("an explicit runs_on wins over the default handed in, which wins over hosted", () => {
++    const rules = { ...CHECKS, keys: undefined } as DeclaredJobsRules;
++    const entry = (extra: object) => ({ jobs: [{ name: "a", commands: ["true"], ...extra }] });
++    const run = (section: unknown, defaultRunner?: readonly string[]) =>
++      resolveDeclaredJobs((section as { jobs: unknown }).jobs, { ...rules, defaultRunner }).jobs[0]?.runsOn;
++    expect(run(entry({}))).toEqual([DEFAULT_RUNNER]);
++    expect(run(entry({}), ["self-hosted", "linux"])).toEqual(["self-hosted", "linux"]);
++    expect(run(entry({ runs_on: "macos-latest" }), ["self-hosted", "linux"])).toEqual(["macos-latest"]);
++  });
++});
+diff --git a/src/domain/delivery/declared-jobs.ts b/src/domain/delivery/declared-jobs.ts
+index 256f59a94..6c0d6c4b2 100644
+--- a/src/domain/delivery/declared-jobs.ts
++++ b/src/domain/delivery/declared-jobs.ts
+@@ -116,6 +116,8 @@ export interface DeclaredJobsRules<Extra extends object = Record<never, never>>
+    * key gets the behaviour it had.
+    */
+   readonly defaultTimeoutMinutes: number;
++  /** The labels an entry without its own `runs_on` gets; the hosted default when absent. */
++  readonly defaultRunner?: readonly string[];
+   /** Present only for a list with keys of its own. */
+   readonly extra?: ExtraKeys<Extra>;
+   /**
+@@ -236,7 +238,9 @@ export function resolveDeclaredJobs<Extra extends object = Record<never, never>>
+     );
+     if (timeoutMinutes === null) return;
+ 
+-    const runner = resolveRunsOn(entry.runs_on);
++    // Precedence: the entry's own `runs_on`, then the repository variable's value
++    // (handed in by the caller, because this tree reads no environment), then hosted.
++    const runner = resolveRunsOn(entry.runs_on ?? rules.defaultRunner);
+     for (const problem of runner.problems) problems.push(`${where}: ${problem}`);
+ 
+     seen.add(name);
+diff --git a/src/domain/delivery/deploy-jobs.ts b/src/domain/delivery/deploy-jobs.ts
+index ccab00922..f53f02eb4 100644
+--- a/src/domain/delivery/deploy-jobs.ts
++++ b/src/domain/delivery/deploy-jobs.ts
+@@ -225,6 +225,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
+ export function resolveDeployJobs(
+   deploy: unknown,
+   keys?: Readonly<Record<string, readonly string[]>>,
++  defaultRunner?: readonly string[],
+ ): DeployJobsResolution {
+   const section = isRecord(deploy) ? deploy : {};
+   const problems: string[] = [];
+@@ -234,7 +235,7 @@ export function resolveDeployJobs(
+   for (const trigger of TRIGGERS) {
+     const arm = DEPLOY_ARMS[trigger];
+     // `keys` is another release's vocabulary, by list; absent means this code's own.
+-    const resolved = resolveDeclaredJobs(section[arm.key], { ...arm.rules, keys: keys?.[arm.key] });
++    const resolved = resolveDeclaredJobs(section[arm.key], { ...arm.rules, keys: keys?.[arm.key], defaultRunner });
+     problems.push(...resolved.problems);
+     for (const job of resolved.jobs) {
+       // Across arms, not within one. A name is how a dispatch asks for a single
+diff --git a/src/domain/delivery/runner-health.test.ts b/src/domain/delivery/runner-health.test.ts
+new file mode 100644
+index 000000000..96bd85621
+--- /dev/null
++++ b/src/domain/delivery/runner-health.test.ts
+@@ -0,0 +1,67 @@
++import { describe, expect, test } from "bun:test";
++import {
++  QUEUED_ALERT_MINUTES,
++  RUNNER_STALL_MARKER,
++  runnerVariableWarnings,
++  stalledQueuedRuns,
++  stalledRunsBody,
++} from "./runner-health.ts";
++
++const NOW = new Date("2026-01-01T12:00:00Z");
++const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString();
++const run = (id: number, status: string, minutes: number) => ({ id, status, created_at: minutesAgo(minutes), name: `w${id}` });
++
++describe("stalledQueuedRuns", () => {
++  test("a run queued exactly the threshold is not stalled; one minute more is", () => {
++    const found = stalledQueuedRuns([run(1, "queued", QUEUED_ALERT_MINUTES), run(2, "queued", QUEUED_ALERT_MINUTES + 1)], NOW);
++    expect(found.map((r) => r.id)).toEqual([2]);
++  });
++
++  test("only queued runs count, and the longest wait comes first", () => {
++    const found = stalledQueuedRuns([run(1, "in_progress", 120), run(2, "queued", 30), run(3, "queued", 90)], NOW);
++    expect(found.map((r) => [r.id, r.minutesQueued])).toEqual([[3, 90], [2, 30]]);
++  });
++
++  test("an unreadable timestamp is left out", () => {
++    expect(stalledQueuedRuns([{ id: 1, status: "queued", created_at: "nope" }, { id: 2, status: "queued" }], NOW)).toEqual([]);
++  });
++
++  test("the threshold is a parameter", () => {
++    expect(stalledQueuedRuns([run(1, "queued", 6)], NOW, 5)).toHaveLength(1);
++  });
++});
++
++describe("runnerVariableWarnings", () => {
++  test("nothing set says nothing, public or private", () => {
++    expect(runnerVariableWarnings({}, true)).toEqual([]);
++    expect(runnerVariableWarnings({ ATOMATON_RUNS_ON: " " }, false)).toEqual([]);
++  });
++
++  test("a valid array on a private repository is fine", () => {
++    expect(runnerVariableWarnings({ ATOMATON_RUNS_ON: '["self-hosted","linux"]' }, true)).toEqual([]);
++  });
++
++  test("a value that is not JSON, an empty array and a bad entry are each reported by name", () => {
++    const warnings = runnerVariableWarnings(
++      { ATOMATON_RUNS_ON: "self-hosted", ATOMATON_RUNS_ON_AGENT: "[]", ATOMATON_RUNS_ON_WATCH: '["a", 3]' },
++      true,
++    );
++    expect(warnings.some((w) => w.startsWith("ATOMATON_RUNS_ON is not valid JSON"))).toBe(true);
++    expect(warnings.some((w) => w.startsWith("ATOMATON_RUNS_ON_AGENT:"))).toBe(true);
++    expect(warnings.some((w) => w.startsWith("ATOMATON_RUNS_ON_WATCH:"))).toBe(true);
++  });
++
++  test("a variable on a public repository is reported as ignored", () => {
++    const warnings = runnerVariableWarnings({ ATOMATON_RUNS_ON: '["self-hosted"]' }, false);
++    expect(warnings).toHaveLength(1);
++    expect(warnings[0]).toContain("public");
++  });
++});
++
++describe("stalledRunsBody", () => {
++  test("carries the marker the next pass finds it by, and one line per run", () => {
++    const body = stalledRunsBody([{ id: 1, name: "ci", url: "https://x/1", minutesQueued: 40 }]);
++    expect(body.startsWith(RUNNER_STALL_MARKER)).toBe(true);
++    expect(body).toContain("[ci](https://x/1): 40 min");
++  });
++});
+diff --git a/src/domain/delivery/runner-health.ts b/src/domain/delivery/runner-health.ts
+new file mode 100644
+index 000000000..1cfb01327
+--- /dev/null
++++ b/src/domain/delivery/runner-health.ts
+@@ -0,0 +1,128 @@
++/**
++ * runner-health.ts — what the patrol says about the runners the repository variables name.
++ *
++ * Two questions, both answerable without a runner of the kind in question:
++ *
++ * - Is a workflow run still `queued` long after it should have started? With every job on
++ *   a self-hosted pool, zero registered runners leaves jobs queued for ever: GitHub has no
++ *   queue timeout, and `timeout-minutes` only counts from the start.
++ * - Do `ATOMATON_RUNS_ON`, `_AGENT` and `_WATCH` hold what `runs-on` can use?
++ *
++ * Pure: the caller reads the API and the environment.
++ */
++import { resolveRunsOn } from "./runner-label.ts";
++
++/**
++ * How long a run may stay queued before the patrol says so.
++ *
++ * Fifteen minutes, because a hosted runner picks a job up in seconds and a busy pool in a
++ * few minutes; a run queued past this is waiting on capacity that is not coming, or on a
++ * pool shared with a long job. The patrol runs every half hour, so the notice lands
++ * within 45 minutes of the first stalled run at worst.
++ */
++export const QUEUED_ALERT_MINUTES = 15;
++
++/** The fields of a workflow run this reads, as the REST API names them. */
++export interface WorkflowRunSummary {
++  id: number;
++  name?: string | null;
++  status?: string | null;
++  created_at?: string | null;
++  html_url?: string | null;
++}
++
++export interface StalledRun {
++  id: number;
++  name: string;
++  url: string;
++  minutesQueued: number;
++}
++
++/**
++ * The runs still `queued` for MORE than `thresholdMinutes`, longest-waiting first.
++ *
++ * Strictly more: a run queued for exactly the threshold is not yet over it. An entry with
++ * no readable `created_at` is left out rather than guessed at, since a false alarm costs a
++ * person's attention and a missed one is caught by the next pass.
++ */
++export function stalledQueuedRuns(
++  runs: readonly WorkflowRunSummary[],
++  now: Date,
++  thresholdMinutes: number = QUEUED_ALERT_MINUTES,
++): StalledRun[] {
++  const stalled: StalledRun[] = [];
++  for (const run of runs) {
++    if (run.status !== "queued") continue;
++    const created = Date.parse(run.created_at ?? "");
++    if (Number.isNaN(created)) continue;
++    const minutesQueued = (now.getTime() - created) / 60_000;
++    if (minutesQueued <= thresholdMinutes) continue;
++    stalled.push({
++      id: run.id,
++      name: run.name ?? `run ${run.id}`,
++      url: run.html_url ?? "",
++      minutesQueued: Math.floor(minutesQueued),
++    });
++  }
++  return stalled.sort((a, b) => b.minutesQueued - a.minutesQueued);
++}
++
++/** The three variables, in the order they are reported. */
++export const RUNS_ON_VARIABLES = ["ATOMATON_RUNS_ON", "ATOMATON_RUNS_ON_AGENT", "ATOMATON_RUNS_ON_WATCH"] as const;
++
++/**
++ * Warnings about the runner variables, one sentence each.
++ *
++ * An unset or blank variable is fine and says nothing: that is the hosted default. The
++ * value is a JSON array of labels; it is parsed here and the result handed to
++ * `resolveRunsOn`, so a string form that function learns to read later is caught by the
++ * same call and this parse can be dropped then.
++ *
++ * `isPrivate` is the repository's own answer from the API and not the event payload, which
++ * may not carry it on `schedule`. A public repository ignores the variables (the
++ * `runs-on` expression is gated on `private`), so a value there is a mistake worth saying.
++ */
++export function runnerVariableWarnings(
++  env: Readonly<Record<string, string | undefined>>,
++  isPrivate: boolean,
++): string[] {
++  const warnings: string[] = [];
++  for (const name of RUNS_ON_VARIABLES) {
++    const raw = env[name]?.trim();
++    if (!raw) continue;
++    let parsed: unknown;
++    try {
++      parsed = JSON.parse(raw);
++    } catch {
++      warnings.push(`${name} is not valid JSON (expected an array such as ["self-hosted","linux"]): ${raw}`);
++      continue;
++    }
++    for (const problem of resolveRunsOn(parsed).problems) warnings.push(`${name}: ${problem}`);
++    if (typeof parsed === "string") warnings.push(`${name} is a JSON string; write a JSON array of labels`);
++    if (!isPrivate) {
++      warnings.push(`${name} is set but this repository is public, so it is ignored and every job runs on ubuntu-latest`);
++    }
++  }
++  return warnings;
++}
++
++/** Marks the issue the patrol keeps for stalled runs, so it is found again and kept to one. */
++export const RUNNER_STALL_MARKER = "<!-- atomaton:runner-stall -->";
++
++export const RUNNER_STALL_TITLE = "Atomaton: workflow runs are stuck in the queue";
++
++/** The notice's body: the marker, what is wrong, and the runs, longest-waiting first. */
++export function stalledRunsBody(stalled: readonly StalledRun[], thresholdMinutes: number = QUEUED_ALERT_MINUTES): string {
++  const lines = stalled.map((run) => `- ${run.url ? `[${run.name}](${run.url})` : run.name}: ${run.minutesQueued} min`);
++  return [
++    RUNNER_STALL_MARKER,
++    "",
++    `${stalled.length} workflow run(s) have been queued for more than ${thresholdMinutes} minutes. ` +
++      "If the jobs run on a self-hosted pool, it may have no runner registered or none free; " +
++      "GitHub never times a queued job out, so they wait until a runner appears or they are cancelled.",
++    "",
++    ...lines,
++    "",
++    "The patrol updates this issue while runs stay queued and closes it once none are.",
++  ].join("\n");
++}
+diff --git a/src/domain/delivery/runner-label.test.ts b/src/domain/delivery/runner-label.test.ts
+index c5022821d..891d65d13 100644
+--- a/src/domain/delivery/runner-label.test.ts
++++ b/src/domain/delivery/runner-label.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, test } from "bun:test";
+-import { DEFAULT_RUNNER, resolveRunsOn, runsOnOutput } from "./runner-label.ts";
++import { DEFAULT_RUNNER, resolveRunsOn, runsOnOutput, runnerFromVariable } from "./runner-label.ts";
+ 
+ describe("which machine a project's commands run on", () => {
+   test("unset takes the shipped default", () => {
+@@ -65,3 +65,30 @@ describe("handing the value to the next job", () => {
+     }
+   });
+ });
++
++describe("the runner an entry without runs_on gets from the repository variable", () => {
++  test("unset, empty or unusable is the hosted default; a JSON array is taken", () => {
++    expect(runnerFromVariable(undefined)).toEqual([DEFAULT_RUNNER]);
++    expect(runnerFromVariable("")).toEqual([DEFAULT_RUNNER]);
++    expect(runnerFromVariable("self-hosted")).toEqual([DEFAULT_RUNNER]);
++    expect(runnerFromVariable("[]")).toEqual([DEFAULT_RUNNER]);
++    expect(runnerFromVariable('["self-hosted","linux"]')).toEqual(["self-hosted", "linux"]);
++  });
++});
++
++describe("a repository variable's JSON string", () => {
++  test("a JSON array of labels is read as the list", () => {
++    expect(resolveRunsOn('["self-hosted","linux","runpool"]')).toEqual({
++      labels: ["self-hosted", "linux", "runpool"],
++      problems: [],
++    });
++  });
++
++  test("broken JSON, an empty list, a non-array and non-string entries are invalid and fall back", () => {
++    for (const raw of ['["self-hosted"', "[]", '["a", 7]', '["a", ""]', "[null]"]) {
++      const resolved = resolveRunsOn(raw);
++      expect(resolved.labels, raw).toEqual([DEFAULT_RUNNER]);
++      expect(resolved.problems.length, raw).toBeGreaterThan(0);
++    }
++  });
++});
+diff --git a/src/domain/delivery/runner-label.ts b/src/domain/delivery/runner-label.ts
+index d66b0d672..dfaf745de 100644
+--- a/src/domain/delivery/runner-label.ts
++++ b/src/domain/delivery/runner-label.ts
+@@ -61,6 +61,7 @@ export function resolveRunsOn(configured: unknown): { labels: string[]; problems
+ 
+   if (typeof configured === "string") {
+     const label = configured.trim();
++    if (label.startsWith("[")) return resolveJsonRunsOn(label);
+     if (!label) return { labels: [DEFAULT_RUNNER], problems: ["runs_on is empty; using " + DEFAULT_RUNNER] };
+     return { labels: [label], problems: [] };
+   }
+@@ -80,6 +81,30 @@ export function resolveRunsOn(configured: unknown): { labels: string[]; problems
+   return { labels: [DEFAULT_RUNNER], problems: [`runs_on must be a string or a list of strings; using ${DEFAULT_RUNNER}`] };
+ }
+ 
++/**
++ * A repository variable's value, which is a JSON array of labels as a string.
++ *
++ * Stricter than the list form above, and on purpose: `fromJSON` in the generated
++ * `runs-on` takes the variable whole, so a value with one bad entry is a value the
++ * workflow itself cannot start on. Dropping the bad entry here would report a runner
++ * that is not the one the workflow asks for.
++ */
++function resolveJsonRunsOn(text: string): { labels: string[]; problems: string[] } {
++  const fallback = (problem: string) => ({ labels: [DEFAULT_RUNNER], problems: [`${problem}; using ${DEFAULT_RUNNER}`] });
++  let parsed: unknown;
++  try {
++    parsed = JSON.parse(text);
++  } catch {
++    return fallback("runs_on is not valid JSON");
++  }
++  if (!Array.isArray(parsed)) return fallback("runs_on must be a JSON array of strings");
++  if (parsed.length === 0) return fallback("runs_on is an empty list");
++  if (!parsed.every((entry) => typeof entry === "string" && entry.trim())) {
++    return fallback("runs_on has entries that are not non-empty strings");
++  }
++  return { labels: parsed.map((entry: string) => entry.trim()), problems: [] };
++}
++
+ /**
+  * The value to write into `$GITHUB_OUTPUT` for a later job's `runs-on`.
+  *
+@@ -91,3 +116,22 @@ export function resolveRunsOn(configured: unknown): { labels: string[]; problems
+ export function runsOnOutput(labels: readonly string[]): string {
+   return JSON.stringify(labels);
+ }
++
++/**
++ * The runner an entry with no `runs_on` of its own gets: the repository variable
++ * `ATOMATON_RUNS_ON` (a JSON array of labels, handed to the planning job as an
++ * environment variable), else the hosted default. An unusable value falls back
++ * rather than failing; validating it is not this function's job.
++ */
++export function runnerFromVariable(raw: string | undefined): string[] {
++  if (!raw) return [DEFAULT_RUNNER];
++  try {
++    const parsed: unknown = JSON.parse(raw);
++    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((l) => typeof l === "string" && l.trim())) {
++      return parsed as string[];
++    }
++  } catch {
++    // not JSON: handled below
++  }
++  return [DEFAULT_RUNNER];
++}
+diff --git a/src/entrypoints/machinery/lib/notice-issue.ts b/src/entrypoints/machinery/lib/notice-issue.ts
+index 9fd8714fb..190756adc 100644
+--- a/src/entrypoints/machinery/lib/notice-issue.ts
++++ b/src/entrypoints/machinery/lib/notice-issue.ts
+@@ -39,10 +39,13 @@ export const NOTICE_MARKER = "<!-- atomaton:new-release -->";
+  * So the request asks for `state` and the answer is filtered on it, which is correct
+  * whichever way the flag behaves.
+  */
+-export function findOpenNotice(repo: string): number | null {
++export function findOpenNotice(
++  repo: string,
++  notice: { marker: string; titleWords: string } = { marker: NOTICE_MARKER, titleWords: "Atomaton release" },
++): number | null {
+   const result = ghRead(
+     "issue", "list", "--repo", repo, "--state", "open",
+-    "--search", `"Atomaton release" in:title`,
++    "--search", `"${notice.titleWords}" in:title`,
+     "--json", "number,body,state",
+   );
+   if (result.code !== 0) {
+@@ -66,7 +69,7 @@ export function findOpenNotice(repo: string): number | null {
+     // not a notice this run may touch.
+     return (
+       typeof issue.body === "string" &&
+-      issue.body.includes(NOTICE_MARKER) &&
++      issue.body.includes(notice.marker) &&
+       (issue.state === undefined || issue.state === "OPEN")
+     );
+   }) as { number?: unknown } | undefined;
+diff --git a/src/entrypoints/machinery/patrol-runner-health.ts b/src/entrypoints/machinery/patrol-runner-health.ts
+new file mode 100644
+index 000000000..070be1098
+--- /dev/null
++++ b/src/entrypoints/machinery/patrol-runner-health.ts
+@@ -0,0 +1,110 @@
++/**
++ * patrol-runner-health.ts — the patrol's look at the runners, beside its look at the turns.
++ *
++ * Two things, in `domain/delivery/runner-health.ts`:
++ *
++ * - the `ATOMATON_RUNS_ON*` variables, which arrive in the environment, are checked and each
++ *   problem is printed as a `::warning::` annotation on the patrol run;
++ * - workflow runs queued for more than `QUEUED_ALERT_MINUTES` are put on ONE open issue
++ *   (found by its marker), which is edited while they stay queued and closed when none are.
++ *   Editing in place is the de-duplication: a pass never opens a second notice.
++ *
++ * Usage:
++ *
++ *   patrol-runner-health.ts --repo OWNER/REPO
++ *
++ * Exits 0 whenever it ran. A listing that cannot be read is logged and nothing is written:
++ * a pass that cannot see the queue must not read as "nothing is stuck".
++ */
++import { parseArgs } from "node:util";
++import { gh, ghJson } from "../../adapters/github/gh.ts";
++import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
++import {
++  QUEUED_ALERT_MINUTES,
++  RUNNER_STALL_MARKER,
++  RUNNER_STALL_TITLE,
++  runnerVariableWarnings,
++  stalledQueuedRuns,
++  stalledRunsBody,
++  type WorkflowRunSummary,
++} from "../../domain/delivery/runner-health.ts";
++import { defineScript } from "./lib/script-ref.ts";
++import { findOpenNotice } from "./lib/notice-issue.ts";
++
++/** CLI contract for this script, used by `atomaton-patrol.wac.ts` to build a typed argv. */
++export interface PatrolRunnerHealthArgs {
++  repo: string;
++}
++
++export const ref = defineScript<PatrolRunnerHealthArgs>(import.meta.url);
++
++function log(message: string): void {
++  console.log(`[patrol-runner-health] ${message}`);
++}
++
++/** Whether the repository is private, from the API rather than the event payload. */
++function repositoryIsPrivate(repo: string): boolean | undefined {
++  try {
++    return ghJson<{ private?: boolean }>("api", `repos/${repo}`)?.private;
++  } catch {
++    return undefined;
++  }
++}
++
++function checkVariables(repo: string): void {
++  const isPrivate = repositoryIsPrivate(repo);
++  // Unreadable means unknown, and unknown is not public: say nothing about visibility.
++  for (const warning of runnerVariableWarnings(process.env, isPrivate !== false)) {
++    console.log(`::warning title=Atomaton runner variables::${warning}`);
++  }
++}
++
++function checkQueue(repo: string): void {
++  let runs: WorkflowRunSummary[];
++  try {
++    // The newest 100 queued runs. A pool with none registered stalls the oldest ones
++    // first, and any one of a hundred past the threshold is enough to say so.
++    runs = ghJson<{ workflow_runs?: WorkflowRunSummary[] }>(
++      "api",
++      `repos/${repo}/actions/runs?status=queued&per_page=100`,
++    )?.workflow_runs ?? [];
++  } catch (error) {
++    log(`the queued runs could not be read, so nothing was said: ${(error as Error).message.split("\n")[0]}`);
++    return;
++  }
++  const stalled = stalledQueuedRuns(runs, new Date());
++  const notice = findOpenNotice(repo, { marker: RUNNER_STALL_MARKER, titleWords: RUNNER_STALL_TITLE });
++  if (notice === null) {
++    log("the open notice could not be looked up, so nothing was written");
++    return;
++  }
++  if (stalled.length === 0) {
++    if (notice > 0) {
++      const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment", `${LLM_CONTEXT_TAG.write("exclude")}\nNo run has been queued past the threshold in the latest pass.`);
++      log(`#${notice}: no stalled run left; ${closed.code === 0 ? "closed" : "could not close it"}`);
++    }
++    return;
++  }
++  const body = stalledRunsBody(stalled, QUEUED_ALERT_MINUTES);
++  const result =
++    notice === 0
++      ? gh("issue", "create", "--repo", repo, "--title", RUNNER_STALL_TITLE, "--body", body)
++      : gh("issue", "edit", String(notice), "--repo", repo, "--body", body);
++  console.log(`::warning title=Atomaton queued runs::${stalled.length} run(s) queued for over ${QUEUED_ALERT_MINUTES} minutes`);
++  if (result.code !== 0) {
++    console.error(`[patrol-runner-health] could not write the notice: ${(result.stderr || result.stdout).trim().split("\n")[0]}`);
++  }
++}
++
++function main(): void {
++  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { repo: { type: "string" } } });
++  const repo = (values.repo ?? process.env.REPO ?? "").trim();
++  if (!repo) {
++    console.error("usage: patrol-runner-health.ts --repo OWNER/REPO");
++    process.exit(2);
++  }
++  checkVariables(repo);
++  checkQueue(repo);
++}
++
++if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/plan-checks.ts b/src/entrypoints/machinery/plan-checks.ts
+index af28dd5a6..28e67ce81 100644
+--- a/src/entrypoints/machinery/plan-checks.ts
++++ b/src/entrypoints/machinery/plan-checks.ts
+@@ -31,6 +31,7 @@
+  * Usage:
+  *   plan-checks.ts
+  */
++import { runnerFromVariable } from "../../domain/delivery/runner-label.ts";
+ import { getChecks } from "../../adapters/runner/config.ts";
+ import { CHECK_SPLITS, NO_CHECKS } from "../../domain/delivery/check-jobs.ts";
+ import { publishWaves } from "./lib/publish-matrix.ts";
+@@ -39,7 +40,7 @@ import { defineScript } from "./lib/script-ref.ts";
+ export const ref = defineScript(import.meta.url);
+ 
+ export function main(): void {
+-  const { jobs, problems } = getChecks();
++  const { jobs, problems } = getChecks(runnerFromVariable(process.env.ATOMATON_RUNS_ON));
+   if (problems.length > 0) {
+     for (const problem of problems) console.error(`::error::${problem}`);
+     console.error("::error::`checks` could not be read, so none of its entries ran.");
+diff --git a/src/entrypoints/machinery/plan-deploy.ts b/src/entrypoints/machinery/plan-deploy.ts
+index 0f9ca9c49..b05cfa72b 100644
+--- a/src/entrypoints/machinery/plan-deploy.ts
++++ b/src/entrypoints/machinery/plan-deploy.ts
+@@ -60,6 +60,7 @@
+  *   plan-deploy.ts --ref refs/tags/v1.0.0 --default-branch main
+  *                  [--before SHA --after SHA] [--trigger merge] [--target production]
+  */
++import { runnerFromVariable } from "../../domain/delivery/runner-label.ts";
+ import {
+   type DeployJob,
+   mayDispatchNewTags,
+@@ -287,7 +288,7 @@ export function main(): void {
+   );
+   const repo = (values.repo ?? "").trim();
+ 
+-  const { jobs, problems } = resolveDeployJobs(getDeploySection());
++  const { jobs, problems } = resolveDeployJobs(getDeploySection(), undefined, runnerFromVariable(process.env.ATOMATON_RUNS_ON));
+   if (problems.length > 0) {
+     for (const problem of problems) console.error(`::error::.github/atomaton/config.yaml: ${problem}`);
+     console.error("::error::`deploy` could not be read, so nothing was deployed.");
+diff --git a/src/entrypoints/machinery/warn-runs-on.test.ts b/src/entrypoints/machinery/warn-runs-on.test.ts
+new file mode 100644
+index 000000000..0f8acaab6
+--- /dev/null
++++ b/src/entrypoints/machinery/warn-runs-on.test.ts
+@@ -0,0 +1,37 @@
++import { describe, expect, test } from "bun:test";
++import { runsOnWarnings } from "./warn-runs-on.ts";
++
++const GOOD = { ATOMATON_RUNS_ON: '["self-hosted","linux"]' };
++
++describe("warnings about the runner variables", () => {
++  test("a valid value on a private repository says nothing", () => {
++    expect(runsOnWarnings(GOOD, true, {})).toEqual([]);
++    expect(runsOnWarnings({}, false, {})).toEqual([]);
++  });
++
++  test("a value that is not a JSON array is reported", () => {
++    for (const raw of ['["a"', "[]", "ubuntu-latest", '["a",1]']) {
++      const warnings = runsOnWarnings({ ATOMATON_RUNS_ON_AGENT: raw }, true, {});
++      expect(warnings.length, raw).toBe(1);
++      expect(warnings[0]).toContain("ATOMATON_RUNS_ON_AGENT is invalid");
++    }
++  });
++
++  test("a variable set on a public repository is reported as ignored", () => {
++    const warnings = runsOnWarnings(GOOD, false, {});
++    expect(warnings).toHaveLength(1);
++    expect(warnings[0]).toContain("ignored");
++  });
++
++  test("a self-hosted runs_on in config.yaml is reported on a public repository only", () => {
++    const config = {
++      checks: { jobs: [{ name: "a", runs_on: ["self-hosted", "linux"] }, { name: "b", runs_on: "macos-latest" }] },
++      deploy: { on_merge: [{ name: "d", runs_on: "self-hosted" }] },
++    };
++    const warnings = runsOnWarnings({}, false, config);
++    expect(warnings).toHaveLength(2);
++    expect(warnings[0]).toContain("checks.jobs[0].runs_on");
++    expect(warnings[1]).toContain("deploy.on_merge[0].runs_on");
++    expect(runsOnWarnings({}, true, config)).toEqual([]);
++  });
++});
+diff --git a/src/entrypoints/machinery/warn-runs-on.ts b/src/entrypoints/machinery/warn-runs-on.ts
+new file mode 100644
+index 000000000..6f7113ee5
+--- /dev/null
++++ b/src/entrypoints/machinery/warn-runs-on.ts
+@@ -0,0 +1,89 @@
++#!/usr/bin/env bun
++/**
++ * warn-runs-on.ts — say, on a pull request, what the runner variables are doing.
++ *
++ * `runs-on` takes `ATOMATON_RUNS_ON` through `fromJSON`, so a value that is not JSON
++ * fails every workflow at start-up, where nothing explains it. And a public repository
++ * ignores the variables altogether, which is silent too. This prints a `::warning::`
++ * for each, and for an explicit `runs_on` naming a self-hosted label on a public
++ * repository -- the one case where the project's own file asks for what the gate refuses
++ * the variable. It never fails: a warning that stops a pull request is a second outage.
++ *
++ * Usage (values arrive as environment, from `vars`):
++ *   ATOMATON_RUNS_ON=... ATOMATON_RUNS_ON_AGENT=... ATOMATON_RUNS_ON_WATCH=... \
++ *   REPO_PRIVATE=true|false warn-runs-on.ts --config pr-head/.github/atomaton/config.yaml
++ */
++import { parseArgs } from "node:util";
++import { readConfigFile } from "../../adapters/runner/config.ts";
++import { resolveRunsOn } from "../../domain/delivery/runner-label.ts";
++import { defineScript } from "./lib/script-ref.ts";
++
++export interface WarnRunsOnArgs {
++  /** The tree's `config.yaml`. */
++  config: string;
++}
++
++export const ref = defineScript<WarnRunsOnArgs>(import.meta.url);
++
++const VARIABLES = ["ATOMATON_RUNS_ON", "ATOMATON_RUNS_ON_AGENT", "ATOMATON_RUNS_ON_WATCH"] as const;
++
++/** Every `runs_on` a project wrote on a `checks.jobs` or `deploy.*` entry. */
++function explicitRunsOn(config: unknown): { where: string; value: unknown }[] {
++  const found: { where: string; value: unknown }[] = [];
++  const root = (config ?? {}) as { checks?: { jobs?: unknown }; deploy?: Record<string, unknown> };
++  const scan = (where: string, list: unknown) => {
++    if (!Array.isArray(list)) return;
++    list.forEach((entry, i) => {
++      const value = (entry as { runs_on?: unknown } | null)?.runs_on;
++      if (value !== undefined) found.push({ where: `${where}[${i}]`, value });
++    });
++  };
++  scan("checks.jobs", root.checks?.jobs);
++  for (const [key, list] of Object.entries(root.deploy ?? {})) scan(`deploy.${key}`, list);
++  return found;
++}
++
++/** The warnings for these variables and this tree, as plain sentences. */
++export function runsOnWarnings(
++  env: Readonly<Record<string, string | undefined>>,
++  isPrivate: boolean,
++  config: unknown,
++): string[] {
++  const warnings: string[] = [];
++  for (const name of VARIABLES) {
++    const raw = env[name];
++    if (!raw) continue;
++    // `fromJSON` needs an array; a bare label is a valid `runs_on` in config.yaml but not here.
++    const problems = raw.trim().startsWith("[") ? resolveRunsOn(raw).problems : ['it must be a JSON array such as ["self-hosted","linux"]'];
++    for (const problem of problems) {
++      warnings.push(`repository variable ${name} is invalid: ${problem}. Every workflow that reads it fails to start.`);
++    }
++    if (!isPrivate) {
++      warnings.push(`repository variable ${name} is set but ignored: this repository is public, so every job runs on ubuntu-latest.`);
++    }
++  }
++  if (!isPrivate) {
++    for (const { where, value } of explicitRunsOn(config)) {
++      const labels = resolveRunsOn(value).labels;
++      if (labels.some((label) => label.toLowerCase() === "self-hosted")) {
++        warnings.push(`${where}.runs_on names a self-hosted runner in a public repository: a stranger's pull request could run on it.`);
++      }
++    }
++  }
++  return warnings;
++}
++
++function main(): void {
++  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { config: { type: "string" } } });
++  if (!values.config) {
++    console.error("usage: warn-runs-on.ts --config config.yaml");
++    process.exit(2);
++  }
++  const read = readConfigFile(values.config);
++  const config = read.status === "read" ? read.config : undefined;
++  for (const warning of runsOnWarnings(process.env, process.env.REPO_PRIVATE === "true", config)) {
++    console.log(`::warning::${warning}`);
++  }
++}
++
++if (import.meta.main) main();
+diff --git a/src/workflows/actions/atoma-cli.test.ts b/src/workflows/actions/atoma-cli.test.ts
+index 501c27070..2f5ea7c60 100644
+--- a/src/workflows/actions/atoma-cli.test.ts
++++ b/src/workflows/actions/atoma-cli.test.ts
+@@ -43,6 +43,8 @@ type Outcome = {
+   readonly downloads: readonly string[];
+   readonly waits: readonly string[];
+   readonly installed: boolean;
++  /** What was run through `sudo`, one command per line. */
++  readonly sudoed: readonly string[];
+ };
+ 
+ /**
+@@ -85,6 +87,8 @@ function install(version: string, statuses: readonly string[], exits: readonly n
+     // Logged rather than slept: the schedule is asserted, the clock is not spent.
+     stub(bin, "sleep", `echo "$*" >> ${JSON.stringify(waits)}`);
+     stub(bin, "cargo", "exit 0");
++    // The runner is not root on a self-hosted machine; the step must go through sudo.
++    stub(bin, "sudo", `echo "$*" >> ${JSON.stringify(join(root, "sudo.log"))}\nexec "$@"`);
+     stub(bin, "atoma", 'echo "atoma test"');
+ 
+     const generated = scriptFor(version);
+@@ -98,7 +102,9 @@ function install(version: string, statuses: readonly string[], exits: readonly n
+     });
+ 
+     const installed = join(root, "atoma");
++    const sudoLog = join(root, "sudo.log");
+     return {
++      sudoed: existsSync(sudoLog) ? readFileSync(sudoLog, "utf8").split("\n").filter(Boolean) : [],
+       exitCode: result.status,
+       output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
+       downloads: readFileSync(downloads, "utf8").split("\n").filter(Boolean),
+@@ -120,6 +126,17 @@ describe("installing the Atoma CLI", () => {
+     expect(outcome.installed, "the third answer was the binary, and it is executable").toBe(true);
+   });
+ 
++  // A self-hosted runner is a non-root user and /usr/local/bin is root's, so the download
++  // cannot be written there directly.
++  test("the binary is placed with sudo, and is not downloaded into the root-owned directory", () => {
++    const outcome = install("v0.7.0", ["200"]);
++    expect(outcome.exitCode, outcome.output).toBe(0);
++    expect(outcome.installed).toBe(true);
++    expect(outcome.sudoed.length).toBe(1);
++    expect(outcome.sudoed[0]).toMatch(/^install -m 0755 \S+ .*atoma$/);
++    expect(outcome.downloads[0], "curl must not write to the destination itself").not.toContain("-o /usr/local/bin/atoma");
++  });
++
+   test("a connection that never completed is asked again", () => {
+     // curl prints `000` for a response it never got, and exits non-zero for it.
+     const outcome = install("v0.7.0", ["000", "200"], [7, 0]);
+diff --git a/src/workflows/actions/atoma-cli.ts b/src/workflows/actions/atoma-cli.ts
+index a503a4053..5a58128e1 100644
+--- a/src/workflows/actions/atoma-cli.ts
++++ b/src/workflows/actions/atoma-cli.ts
+@@ -314,11 +314,14 @@ else
+     URL="https://github.com/yuma-seno/atoma/releases/download/\${VERSION}/atoma-linux-x86_64"
+   fi
+   echo "Downloading Atoma \${VERSION} ..."
++  # Downloaded to a file this user owns and moved with sudo: a self-hosted runner is a
++  # non-root user and /usr/local/bin is root's. Hosted runners have passwordless sudo too.
++  TMP_ATOMA="$(mktemp)"
+   waits=(15 60 180)
+   attempt=1
+   while :; do
+     rc=0
+-    status=$(curl -sSL --connect-timeout 20 --max-time 120 -o /usr/local/bin/atoma -w '%{http_code}' "$URL") || rc=$?
++    status=$(curl -sSL --connect-timeout 20 --max-time 120 -o "$TMP_ATOMA" -w '%{http_code}' "$URL") || rc=$?
+     if [ "$rc" -eq 0 ] && [ "$status" = "200" ]; then
+       break
+     fi
+@@ -343,7 +346,10 @@ else
+     sleep "$wait"
+     attempt=$((attempt + 1))
+   done
+-  chmod +x /usr/local/bin/atoma
++  # install with mode 0755 rather than mv: mv keeps this user as owner and the 0600 mktemp
++  # mode, and the tool servers run as other users that must be able to execute it.
++  sudo install -m 0755 "$TMP_ATOMA" /usr/local/bin/atoma
++  rm -f "$TMP_ATOMA"
+ fi
+ atoma --version
+ `,
+diff --git a/src/workflows/actions/runs-on.ts b/src/workflows/actions/runs-on.ts
+new file mode 100644
+index 000000000..ddd8ad1b6
+--- /dev/null
++++ b/src/workflows/actions/runs-on.ts
+@@ -0,0 +1,49 @@
++/**
++ * runs-on.ts — where every generated job runs, chosen by repository variables.
++ *
++ * `runs-on` cannot read a file, and the jobs before the one that reads `config.yaml`
++ * run on a hosted runner regardless, so the runner is a repository VARIABLE
++ * (`ATOMATON_RUNS_ON`, a JSON array of labels) rather than a `config.yaml` key. The
++ * generated files are the same for every adopter; an unset variable evaluates to
++ * `["ubuntu-latest"]`, which is what every workflow ran on before this existed.
++ *
++ * A public repository never reads the variables: a self-hosted runner there would run
++ * a stranger's pull request code, so `github.event.repository.private` gates them.
++ */
++
++/** The runner an unset variable, and every public repository, gets. */
++const HOSTED = '["ubuntu-latest"]';
++
++/** Jobs of the same kind share a variable; each falls back to the one for everything. */
++export type RunnerKind = "agent" | "watch" | "default";
++
++const ALL = "vars.ATOMATON_RUNS_ON";
++
++const VARIABLE: Record<RunnerKind, string> = {
++  default: ALL,
++  agent: `(vars.ATOMATON_RUNS_ON_AGENT || ${ALL})`,
++  watch: `(vars.ATOMATON_RUNS_ON_WATCH || ${ALL})`,
++};
++
++/**
++ * The `runs-on` expression for a job of this kind. Typed as `string` because the
++ * generator's type for `runs-on` does not admit an expression that yields an array.
++ */
++export function runsOn(kind: RunnerKind): string {
++  return `\${{ fromJSON(github.event.repository.private && ${VARIABLE[kind]} || '${HOSTED}') }}`;
++}
++
++/**
++ * The jobs that read `config.yaml` (`plan-checks`, `plan-deploy`). They stay on a
++ * hosted runner on purpose: they are the jobs that find out what the configuration
++ * says, so they cannot be placed by it. Their matrix entries take the variable
++ * instead, through `ATOMATON_RUNS_ON` in their environment.
++ */
++export const CONFIG_READER_RUNS_ON = "ubuntu-latest";
++
++/**
++ * The value a planning job's environment carries as `ATOMATON_RUNS_ON`: the variable
++ * on a private repository, empty otherwise, so the planner gives an entry with no
++ * `runs_on` of its own the same runner every other job gets.
++ */
++export const PLAN_RUNS_ON_ENV = "${{ github.event.repository.private && vars.ATOMATON_RUNS_ON || '' }}";
+diff --git a/src/workflows/atomaton-check.wac.ts b/src/workflows/atomaton-check.wac.ts
+index 130b3fdd5..bb82ce900 100644
+--- a/src/workflows/atomaton-check.wac.ts
++++ b/src/workflows/atomaton-check.wac.ts
+@@ -1,3 +1,4 @@
++import { CONFIG_READER_RUNS_ON, PLAN_RUNS_ON_ENV, runsOn } from "./actions/runs-on.ts";
+ import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
+ import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
+ import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
+@@ -223,7 +224,7 @@ const planStep = new TypedOutputsStep(
+     name: "Read `checks`",
+     id: PLAN_STEP_ID,
+     shell: "bash",
+-    env: { [PR_HEAD_VAR]: PR_HEAD_REF },
++    env: { [PR_HEAD_VAR]: PR_HEAD_REF, ATOMATON_RUNS_ON: PLAN_RUNS_ON_ENV },
+     run:
+       scriptArrivalRun(WORKTREE_MACHINERY, planChecksRef, {
+         prHeadVar: PR_HEAD_VAR,
+@@ -253,7 +254,7 @@ const planStep = new TypedOutputsStep(
+ const planChecksJob = new DefinedJob<Record<CheckWaveOutput | "degraded", string>>(
+   PLAN_JOB,
+   {
+-    "runs-on": "ubuntu-latest",
++    "runs-on": CONFIG_READER_RUNS_ON,
+     "timeout-minutes": 5,
+     permissions: { contents: "read" },
+     outputs: {
+@@ -431,7 +432,7 @@ function waveJobAt(slot: number, kind: CheckKind): DefinedJob {
+ const toolsJob = new DefinedJob<{ degraded: string }>(
+   TOOLS_JOB_NAME,
+   {
+-    "runs-on": "ubuntu-latest",
++    "runs-on": runsOn("default"),
+     "timeout-minutes": 30,
+     permissions: { contents: "read" },
+     outputs: { degraded: `\${{ steps.${TOOLS_CHECK_STEP_ID}.outputs.degraded }}` },
+@@ -557,7 +558,7 @@ export const checkResultJob = new DefinedJob(
+     // would call a malformed `checks` a pass.
+     needs: [planChecksJob, ...waveJobs, toolsJob],
+     if: JobCondition.always(),
+-    "runs-on": "ubuntu-latest",
++    "runs-on": runsOn("default"),
+     "timeout-minutes": 5,
+     permissions: { contents: "read" },
+   },
+diff --git a/src/workflows/atomaton-deploy-entry.wac.ts b/src/workflows/atomaton-deploy-entry.wac.ts
+index 601e3b97f..5c5b7040f 100644
+--- a/src/workflows/atomaton-deploy-entry.wac.ts
++++ b/src/workflows/atomaton-deploy-entry.wac.ts
+@@ -1,3 +1,4 @@
++import { runsOn } from "./actions/runs-on.ts";
+ import { Workflow } from "@github-actions-workflow-ts/lib";
+ import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
+ import { SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
+@@ -111,7 +112,7 @@ export const atomatonDeployEntry = new Workflow("atomaton-deploy-entry", {
+   startJob(
+     "hand-off",
+     {
+-      "runs-on": "ubuntu-latest",
++      "runs-on": runsOn("default"),
+       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+     },
+     [
+diff --git a/src/workflows/atomaton-deploy.wac.ts b/src/workflows/atomaton-deploy.wac.ts
+index 69d2f0bab..9d40f9805 100644
+--- a/src/workflows/atomaton-deploy.wac.ts
++++ b/src/workflows/atomaton-deploy.wac.ts
+@@ -1,3 +1,4 @@
++import { CONFIG_READER_RUNS_ON, PLAN_RUNS_ON_ENV, runsOn } from "./actions/runs-on.ts";
+ import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
+ import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
+ import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
+@@ -173,7 +174,7 @@ function deployWaveFallback(): string {
+ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_minutes" | "wait_attempts", string>>(
+   PLAN_JOB,
+   {
+-    "runs-on": "ubuntu-latest",
++    "runs-on": CONFIG_READER_RUNS_ON,
+     "timeout-minutes": 5,
+     permissions: { contents: "read" },
+     outputs: {
+@@ -213,6 +214,7 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_m
+         // the ref the run was started at, which is what a person picking a branch in
+         // the Actions tab is choosing.
+         ATOMATON_DEPLOY_REF: "${{ inputs.ref || github.ref }}",
++        ATOMATON_RUNS_ON: PLAN_RUNS_ON_ENV,
+         ATOMATON_DEPLOY_TRIGGER: "${{ inputs.trigger }}",
+         ATOMATON_DEPLOY_TARGET_INPUT: "${{ inputs.target }}",
+         ATOMATON_DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}",
+@@ -430,7 +432,7 @@ const dispatchNewTagsJob = new DefinedJob(
+   {
+     needs: [planJob, ...deployWaveJobs],
+     if: deployWavesSucceeded(),
+-    "runs-on": "ubuntu-latest",
++    "runs-on": runsOn("default"),
+     // Exactly what the deployment the wait is for may last. This job only polls, so it
+     // needs nothing beyond that — but a wait shorter than the thing it waits for reports
+     // a timeout as a publish failure.
+diff --git a/src/workflows/atomaton-entry.wac.ts b/src/workflows/atomaton-entry.wac.ts
+index 9fddd87e1..72d122d76 100644
+--- a/src/workflows/atomaton-entry.wac.ts
++++ b/src/workflows/atomaton-entry.wac.ts
+@@ -1,3 +1,4 @@
++import { runsOn } from "./actions/runs-on.ts";
+ import { Workflow, Step } from "@github-actions-workflow-ts/lib";
+ import type { IssuesOpenedEvent } from "@octokit/webhooks-types";
+ import { JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
+@@ -53,7 +54,7 @@ export const atomatonEntry = new Workflow("atomaton-entry", {
+   startJob(
+     "route",
+     {
+-      "runs-on": "ubuntu-latest",
++      "runs-on": runsOn("default"),
+       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+       // Only a repository member's issue starts an agent. An outside contributor
+       // may open issues freely; none of them spend model budget or hand an agent
+diff --git a/src/workflows/atomaton-manual-comment.wac.ts b/src/workflows/atomaton-manual-comment.wac.ts
+index 8bf65c57b..c912262fb 100644
+--- a/src/workflows/atomaton-manual-comment.wac.ts
++++ b/src/workflows/atomaton-manual-comment.wac.ts
+@@ -1,3 +1,4 @@
++import { runsOn } from "./actions/runs-on.ts";
+ import { Workflow } from "@github-actions-workflow-ts/lib";
+ import type { IssueCommentCreatedEvent } from "@octokit/webhooks-types";
+ import { Condition, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
+@@ -412,7 +413,7 @@ export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
+   startJob(
+     "parse",
+     {
+-      "runs-on": "ubuntu-latest",
++      "runs-on": runsOn("default"),
+       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+       // Broader than PARSE_ALLOWED on purpose: this job now also needs to
+       // run for ANY human comment (regardless of association) so guardStep
+diff --git a/src/workflows/atomaton-new-release.wac.ts b/src/workflows/atomaton-new-release.wac.ts
+index 485a8e4d7..85a9f1c9a 100644
+--- a/src/workflows/atomaton-new-release.wac.ts
++++ b/src/workflows/atomaton-new-release.wac.ts
+@@ -1,3 +1,4 @@
++import { runsOn } from "./actions/runs-on.ts";
+ import { Workflow } from "@github-actions-workflow-ts/lib";
+ import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
+ import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+@@ -79,7 +80,7 @@ export const atomatonNewRelease = new Workflow("atomaton-new-release", {
+   startJob(
+     "notify",
+     {
+-      "runs-on": "ubuntu-latest",
++      "runs-on": runsOn("default"),
+       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+     },
+     [
+diff --git a/src/workflows/atomaton-patrol.wac.ts b/src/workflows/atomaton-patrol.wac.ts
+index eb7178808..1f4b449ac 100644
+--- a/src/workflows/atomaton-patrol.wac.ts
++++ b/src/workflows/atomaton-patrol.wac.ts
+@@ -1,9 +1,11 @@
++import { runsOn } from "./actions/runs-on.ts";
+ import { Workflow } from "@github-actions-workflow-ts/lib";
+ import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+ import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
+ import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
+ import { SetupBunAction } from "./actions/third-party.ts";
+ import { ref as patrolTurnsRef } from "../entrypoints/machinery/patrol-turns.ts";
++import { ref as patrolRunnerHealthRef } from "../entrypoints/machinery/patrol-runner-health.ts";
+ 
+ // The half-hourly look for a turn nobody is taking up.
+ //
+@@ -69,7 +71,7 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
+   startJob(
+     "patrol",
+     {
+-      "runs-on": "ubuntu-latest",
++      "runs-on": runsOn("watch"),
+       // The shared script budget. A pass is one listing plus one thread read per open
+       // node, and a dispatch for the few that need one — minutes, not the shape of a
+       // job that waits for anything. A killed pass is safe by construction: every node
+@@ -88,6 +90,21 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
+         },
+         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, patrolTurnsRef, { repo: "\${REPO}" })}\n`,
+       }),
++      // Its own step so a failure here cannot cost the pass above, and the other way round.
++      // The variables arrive as `env` because the script reads the repository's own
++      // settings, and the warnings it prints are for the run log of whoever opens it.
++      new TypedOutputsStep({
++        name: "Warn about runner variables and runs stuck in the queue",
++        shell: "bash",
++        env: {
++          GH_TOKEN: "${{ github.token }}",
++          REPO: "${{ github.repository }}",
++          ATOMATON_RUNS_ON: "${{ vars.ATOMATON_RUNS_ON }}",
++          ATOMATON_RUNS_ON_AGENT: "${{ vars.ATOMATON_RUNS_ON_AGENT }}",
++          ATOMATON_RUNS_ON_WATCH: "${{ vars.ATOMATON_RUNS_ON_WATCH }}",
++        },
++        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, patrolRunnerHealthRef, { repo: "\${REPO}" })}\n`,
++      }),
+     ],
+   ).jobs(),
+ );
+diff --git a/src/workflows/atomaton-pr-closed.wac.ts b/src/workflows/atomaton-pr-closed.wac.ts
+index 285fa9cfb..c8558bc16 100644
+--- a/src/workflows/atomaton-pr-closed.wac.ts
++++ b/src/workflows/atomaton-pr-closed.wac.ts
+@@ -1,3 +1,4 @@
++import { runsOn } from "./actions/runs-on.ts";
+ import { Workflow } from "@github-actions-workflow-ts/lib";
+ import type { PullRequestClosedEvent } from "@octokit/webhooks-types";
+ import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+@@ -96,7 +97,7 @@ const parseMetadataStep = new TypedOutputsStep(
+ const parseJob = new DefinedJob(
+   "parse",
+   {
+-    "runs-on": "ubuntu-latest",
++    "runs-on": runsOn("default"),
+     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+     // No `merged` gate, where it had one: the rejection side reads this number
+     // too, so `parse` runs for both outcomes of `closed`. The merge-side jobs
+@@ -140,7 +141,7 @@ echo "parent_issue=\${PARENT}" >> "$GITHUB_OUTPUT"
+ const resolveParentJob = new DefinedJob(
+   "resolve-parent",
+   {
+-    "runs-on": "ubuntu-latest",
++    "runs-on": runsOn("default"),
+     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+     if: JobCondition.isNot(parseJob.rawOutputs.parent_issue, ""),
+     needs: [parseJob],
+@@ -204,7 +205,7 @@ const reinvokeStep = new TypedOutputsStep(
+ const reinvokeJob = new DefinedJob(
+   "reinvoke-origin-agent",
+   {
+-    "runs-on": "ubuntu-latest",
++    "runs-on": runsOn("default"),
+     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+     // A merge test of its own, not the one `needs: parse` used to lend it.
+     if: JobCondition.is(githubEventRaw<PullRequestClosedEvent>((e) => e.pull_request.merged), true),
+@@ -275,7 +276,7 @@ const rejectedStep = new TypedOutputsStep({
+ const notifyRejectedJob = new DefinedJob(
+   "notify-rejected",
+   {
+-    "runs-on": "ubuntu-latest",
++    "runs-on": runsOn("default"),
+     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+     // Only the close that merged nothing, and only for this repository's own
+     // pull requests. The second test is the trust boundary, and it exists
+@@ -355,7 +356,7 @@ const stopOnPrCloseStep = new TypedOutputsStep(
+ const stopRunJob = new DefinedJob(
+   "stop-run",
+   {
+-    "runs-on": "ubuntu-latest",
++    "runs-on": runsOn("default"),
+     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+     // No `if`, and no `needs`: both outcomes of `closed` can leave a run working, and the
+     // job reads nothing the jobs above it produce.
+@@ -392,7 +393,7 @@ const stripTurnLabelsStep = new TypedOutputsStep(
+ const stripTurnLabelsJob = new DefinedJob(
+   "strip-turn-labels",
+   {
+-    "runs-on": "ubuntu-latest",
++    "runs-on": runsOn("default"),
+     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+     // No `if`, and no `needs`: both outcomes of `closed` carry the labels off,
+     // whoever closed it, and the job reads nothing the jobs above produce.
+@@ -419,7 +420,7 @@ export const atomatonPrClosed = new Workflow("atomaton-pr-closed", {
+   new DefinedJob(
+     "notify-parent",
+     {
+-      "runs-on": "ubuntu-latest",
++      "runs-on": runsOn("default"),
+       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+       // The merge gate is written here now, where it used to be inherited from
+       // `parse` through `needs`: parse runs for both outcomes of `closed`, and
+@@ -463,7 +464,7 @@ PR #\${PR_NUMBER} merged: \${PR_TITLE} (\${PR_URL})"
+   new DefinedJob(
+     "aggregate-sub-issues",
+     {
+-      "runs-on": "ubuntu-latest",
++      "runs-on": runsOn("default"),
+       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+       // Not when the judgement was dispatched: it re-invokes the parent itself once
+       // the sub-issue is closed, and aggregating here would start the parent on a
+diff --git a/src/workflows/atomaton-pr-entry.wac.ts b/src/workflows/atomaton-pr-entry.wac.ts
+index a02e8ba73..29351a684 100644
+--- a/src/workflows/atomaton-pr-entry.wac.ts
++++ b/src/workflows/atomaton-pr-entry.wac.ts
+@@ -1,3 +1,4 @@
++import { runsOn } from "./actions/runs-on.ts";
+ import { Workflow } from "@github-actions-workflow-ts/lib";
+ import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
+ import type { PullRequestEvent } from "@octokit/webhooks-types";
+@@ -110,7 +111,7 @@ export const atomatonPrEntry = new Workflow("atomaton-pr-entry", {
+   startJob(
+     "hand-off",
+     {
+-      "runs-on": "ubuntu-latest",
++      "runs-on": runsOn("default"),
+       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+     },
+     [
+diff --git a/src/workflows/atomaton-run-watch.wac.ts b/src/workflows/atomaton-run-watch.wac.ts
+index 4c96cb142..44d665521 100644
+--- a/src/workflows/atomaton-run-watch.wac.ts
++++ b/src/workflows/atomaton-run-watch.wac.ts
+@@ -1,3 +1,4 @@
++import { runsOn } from "./actions/runs-on.ts";
+ import { Workflow } from "@github-actions-workflow-ts/lib";
+ import type { WorkflowRunCompletedEvent } from "@octokit/webhooks-types";
+ import { DefinedJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+@@ -145,7 +146,7 @@ export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
+   permissions: ATOMATON_WORKFLOW_PERMISSIONS,
+ }).addJob(
+   new DefinedJob("watch", {
+-    "runs-on": "ubuntu-latest",
++    "runs-on": runsOn("watch"),
+     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+   }, [
+     // The DEFAULT branch head, which is what `github.sha` is on a `workflow_run`
+diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
+index 8b1cee650..6fa41355d 100644
+--- a/src/workflows/atomaton-runner.wac.ts
++++ b/src/workflows/atomaton-runner.wac.ts
+@@ -1,3 +1,4 @@
++import { runsOn } from "./actions/runs-on.ts";
+ import { Workflow, NormalJob } from "@github-actions-workflow-ts/lib";
+ import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
+ import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
+@@ -136,8 +137,25 @@ import { runAgentStep, startStopWatcherStep } from "./runner/run-agent.ts";
+ // the single, complete, top-to-bottom picture of what this job does, not
+ // just a name-list requiring you to hunt down each step's own declaration.
+ 
++/** What the run job's steps call by name. A hosted runner has all of them; a custom image may not. */
++export const REQUIRED_TOOLS = ["sudo", "useradd", "visudo", "setfacl", "git", "gh", "jq", "curl", "node", "npm", "pip3"] as const;
++
++const preflightToolsStep = new TypedOutputsStep({
++  name: "Check the runner image has the tools this run needs",
++  shell: "bash",
++  run: `missing=""
++for tool in ${REQUIRED_TOOLS.join(" ")}; do
++  command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
++done
++if [ -n "$missing" ]; then
++  echo "::error::this runner image lacks:$missing. Put them in the image (a self-hosted runner's image is not set up by this workflow), then run again."
++  exit 1
++fi
++`,
++});
++
+ const runJob = new NormalJob("run", {
+-  "runs-on": "ubuntu-latest",
++  "runs-on": runsOn("agent"),
+   "timeout-minutes": JOB_TIMEOUT_MINUTES,
+   concurrency: {
+     group: "atomaton-${{ inputs.type }}-${{ inputs.number }}",
+@@ -154,7 +172,11 @@ const runJob = new NormalJob("run", {
+   // there is one source: the move step writes it, and the three steps before that
+   // one (validate, make the run directory, checkout) do not read it.
+ }).addSteps([
+-  // First, before the checkout: nothing should run at all on an input this job
++  // Before everything: a self-hosted image is the one machine nothing here installs
++  // onto, so a missing tool is named here, all of them at once, rather than as the
++  // first of several failures later in the run.
++  preflightToolsStep,
++  // Next, before the checkout: nothing should run at all on an input this job
+   // is going to splice into shell text.
+   validateInputsStep,
+   // Second, and before anything slow. This is the clock the agent's budget is
+diff --git a/src/workflows/atomaton-sub-issue-closed.wac.ts b/src/workflows/atomaton-sub-issue-closed.wac.ts
+index db78b2fbf..725e4a8fe 100644
+--- a/src/workflows/atomaton-sub-issue-closed.wac.ts
++++ b/src/workflows/atomaton-sub-issue-closed.wac.ts
+@@ -1,3 +1,4 @@
++import { runsOn } from "./actions/runs-on.ts";
+ import { Workflow } from "@github-actions-workflow-ts/lib";
+ import type { IssuesClosedEvent } from "@octokit/webhooks-types";
+ import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
+@@ -164,7 +165,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed",
+   startJob(
+     "check",
+     {
+-      "runs-on": "ubuntu-latest",
++      "runs-on": runsOn("default"),
+       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+       // No trust guard here, and none is needed. This workflow fires on
+       // `issues: closed`, and GitHub starts no run for an event its own token
+@@ -190,7 +191,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed",
+         new DefinedJob(
+           "aggregate",
+           {
+-            "runs-on": "ubuntu-latest",
++            "runs-on": runsOn("default"),
+             "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+             if: JobCondition.is(checkJob.rawOutputs.is_sub_issue, "true"),
+             needs: [checkJob],
+@@ -219,7 +220,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed",
+       new DefinedJob(
+         "stop-run",
+         {
+-          "runs-on": "ubuntu-latest",
++          "runs-on": runsOn("default"),
+           "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+           if: JobCondition.isNot(githubEventRaw<IssuesClosedEvent>((e) => e.sender.type), "Bot"),
+         },
+@@ -228,17 +229,17 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed",
+       new DefinedJob(
+         "strip-turn-labels",
+         {
+-          "runs-on": "ubuntu-latest",
++          "runs-on": runsOn("default"),
+           "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+         },
+         [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), stripTurnLabelsStep],
+       ),
+-      new DefinedJob("prune", { "runs-on": "ubuntu-latest", "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
++      new DefinedJob("prune", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
+         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+         new SetupBunAction({ name: "Setup Bun" }),
+         pruneStep,
+       ]),
+-      new DefinedJob("dashboard", { "runs-on": "ubuntu-latest", "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
++      new DefinedJob("dashboard", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
+         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+         new SetupBunAction({ name: "Setup Bun" }),
+         writeDashboardStep,
+diff --git a/src/workflows/atomaton-update.wac.ts b/src/workflows/atomaton-update.wac.ts
+index d16118193..85bfc4f2f 100644
+--- a/src/workflows/atomaton-update.wac.ts
++++ b/src/workflows/atomaton-update.wac.ts
+@@ -1,3 +1,4 @@
++import { runsOn } from "./actions/runs-on.ts";
+ import { Workflow } from "@github-actions-workflow-ts/lib";
+ import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+ import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
+@@ -76,7 +77,7 @@ export const atomatonUpdate = new Workflow("atomaton-update", {
+   startJob(
+     "update",
+     {
+-      "runs-on": "ubuntu-latest",
++      "runs-on": runsOn("default"),
+       // The update's own budget, not the shared five: a clean application waits
+       // for the repository's checks before it merges, and the check's own path
+       // (plan job, dispatched check, matrix) is minutes on its own. A job killed
+diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
+index fe41ed7ae..9cac04b9d 100644
+--- a/src/workflows/atomaton-validate-pr.wac.ts
++++ b/src/workflows/atomaton-validate-pr.wac.ts
+@@ -1,3 +1,4 @@
++import { runsOn } from "./actions/runs-on.ts";
+ import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
+ import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
+ import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
+@@ -8,6 +9,7 @@ import { DownloadArtifactAction, SetupBunAction, UploadArtifactAction } from "./
+ import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
+ import { RUN_DIR_EXPR } from "./runner/paths.ts";
+ import { ref as expireChecksWaitRef } from "../entrypoints/machinery/expire-checks-wait.ts";
++import { ref as warnRunsOnRef } from "../entrypoints/machinery/warn-runs-on.ts";
+ import { ref as validatePullRequestRef } from "../entrypoints/machinery/validate-pull-request.ts";
+ import { ref as validateDeliverableRef } from "../entrypoints/machinery/validate-deliverable.ts";
+ import { ref as verifyUpdateOverwriteRef } from "../entrypoints/machinery/verify-update-overwrite.ts";
+@@ -196,6 +198,26 @@ fi
+  * coming for. What still fails the job is 2 with no reason written, because that is the
+  * script saying the check did not happen and not saying why — an answer nobody can act on.
+  */
++/**
++ * Warnings about the runner variables, on the pull request's own config. Never fails the
++ * job: a bad value already stops every workflow at start-up through `fromJSON`, so this
++ * only makes the reason readable.
++ */
++const runsOnWarningsStep = new TypedOutputsStep({
++  name: "Warn about runner variables that are invalid or ignored",
++  shell: "bash",
++  env: {
++    ATOMATON_RUNS_ON: "${{ vars.ATOMATON_RUNS_ON }}",
++    ATOMATON_RUNS_ON_AGENT: "${{ vars.ATOMATON_RUNS_ON_AGENT }}",
++    ATOMATON_RUNS_ON_WATCH: "${{ vars.ATOMATON_RUNS_ON_WATCH }}",
++    REPO_PRIVATE: "${{ github.event.repository.private }}",
++  },
++  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, warnRunsOnRef, {
++    config: `${PR_HEAD_DIR}/.github/atomaton/config.yaml`,
++  })} || true
++`,
++});
++
+ const deliverableStep = new TypedOutputsStep({
+   name: "Validate the deliverable this pull request would merge",
+   shell: "bash",
+@@ -314,7 +336,7 @@ const uploadReleaseStep = new UploadArtifactAction({
+ const machineryJob = new DefinedJob(
+   "machinery",
+   {
+-    "runs-on": "ubuntu-latest",
++    "runs-on": runsOn("default"),
+     // A full clone of the branch plus one release asset. Minutes, not a wait.
+     "timeout-minutes": WAIT_MARGIN_MINUTES,
+     permissions: { contents: "read", "pull-requests": "read" },
+@@ -383,7 +405,7 @@ exit \$STATUS
+ const definitionsJob = new DefinedJob(
+   "definitions",
+   {
+-    "runs-on": "ubuntu-latest",
++    "runs-on": runsOn("default"),
+     // Not the five minutes a script job gets: this one installs the atoma CLI as well, and
+     // that step's own retry loop documents a worst case of about twelve minutes on a bad
+     // day. Timing out here is safe — the verdict reads it as "did not complete" and goes red
+@@ -571,7 +593,7 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
+   ...startJob(
+     "validate",
+     {
+-      "runs-on": "ubuntu-latest",
++      "runs-on": runsOn("default"),
+       // The longest wait a check plan can be given, plus what this job does either side
+       // of it. Both numbers are `domain/delivery/wave-plan.ts`'s: the script's own
+       // deadline is derived from `checks.jobs` and clamped to `WAIT_CEILING_MINUTES`, so
+@@ -610,6 +632,7 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
+       // that never overrides it gets, and what an adopter's next run will use.
+       installAtomaCliStep(ATOMA_DEFAULT_VERSION),
+       overwriteStep,
++      runsOnWarningsStep,
+       deliverableStep,
+       validateStep,
+       // Through `scripts/dispatch-agent.ts`, and so through `adapters/actions/dispatch.ts`, rather
+diff --git a/tests/contract/config-parse-sites.test.ts b/tests/contract/config-parse-sites.test.ts
+index f74a8805a..d3bd3987d 100644
+--- a/tests/contract/config-parse-sites.test.ts
++++ b/tests/contract/config-parse-sites.test.ts
+@@ -75,13 +75,14 @@ describe("parsing a config.yaml", () => {
+     expect(text.match(/Bun\.YAML\.parse/g) ?? []).toHaveLength(1);
+   });
+ 
+-  // The five scripts that used to parse it themselves -- the pull-request checker among
++  // The scripts that used to parse it themselves -- the pull-request checker among
+   // them, which parsed the tree under `--root`. Named rather than discovered, because
+-  // the point is that these five go through the boundary and a sixth has to be added here.
++  // the point is that these go through the boundary and a sixth has to be added here.
+   const BOUNDARY_CALLERS = [
+     "entrypoints/machinery/merge-tool-packages.ts",
+     "entrypoints/machinery/read-secret-names.ts",
+     "entrypoints/machinery/validate-deliverable.ts",
++    "entrypoints/machinery/warn-runs-on.ts",
+     "entrypoints/machinery/write-metrics-report.ts",
+     "entrypoints/machinery/write-tools-file.ts",
+   ];
+diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
+index 37fcf9970..5cd60d979 100644
+--- a/tests/contract/generated-workflows.test.ts
++++ b/tests/contract/generated-workflows.test.ts
+@@ -1731,8 +1731,10 @@ describe("generated workflows", () => {
+    *
+    * `runs-on` accepts no expression that can read a file, so the value has to be a
+    * job output before the real job starts — which is why a job goes first, and why it
+-   * is pinned to `ubuntu-latest`: it is the job that finds out what the configured
+-   * runner is, so it cannot itself be on it.
++   * is pinned to `ubuntu-latest` (`CONFIG_READER_RUNS_ON`; this is the one intended
++   * exception to `runsOn()`, and it exists only because the job reads the config): it is
++   * the job that finds out what the configured runner is, so it cannot itself be on it.
++   * Entries that declare no `runs_on` take the `ATOMATON_RUNS_ON` variable instead.
+    */
+   test("every job that runs a project's commands takes its runner from configuration", () => {
+     for (const [file, workJobs, planJob] of [
+diff --git a/tests/contract/patrol-runner-health.test.ts b/tests/contract/patrol-runner-health.test.ts
+new file mode 100644
+index 000000000..da2e9b119
+--- /dev/null
++++ b/tests/contract/patrol-runner-health.test.ts
+@@ -0,0 +1,33 @@
++import { describe, expect, test } from "bun:test";
++import { readFileSync } from "node:fs";
++import { join } from "node:path";
++
++const source = readFileSync(join(import.meta.dir, "../../src/workflows/atomaton-patrol.wac.ts"), "utf8");
++
++describe("atomaton-patrol runner health step", () => {
++  test("runs the runner-health script, after the turns pass, with the three variables as env", () => {
++    expect(source).toContain("patrol-runner-health.ts");
++    expect(source.indexOf("patrolTurnsRef, {")).toBeLessThan(source.indexOf("patrolRunnerHealthRef, {"));
++    for (const name of ["ATOMATON_RUNS_ON", "ATOMATON_RUNS_ON_AGENT", "ATOMATON_RUNS_ON_WATCH"]) {
++      expect(source).toContain(`${name}: "\${{ vars.${name} }}"`);
++    }
++  });
++
++  test("the generated patrol workflow carries the step and the three variables", () => {
++    let yml: string;
++    try {
++      yml = readFileSync(join(import.meta.dir, "../../dist/.github/workflows/atomaton-patrol.yml"), "utf8");
++    } catch {
++      return; // not synthesised in this checkout; the source test above still holds
++    }
++    expect(yml).toContain("Warn about runner variables and runs stuck in the queue");
++    expect(yml).toContain("patrol-runner-health.ts");
++    for (const name of ["ATOMATON_RUNS_ON", "ATOMATON_RUNS_ON_AGENT", "ATOMATON_RUNS_ON_WATCH"]) {
++      expect(yml).toContain(`${name}: \${{ vars.${name} }}`);
++    }
++  });
++
++  test("the patrol itself stays on the watch runner", () => {
++    expect(source).toContain('"runs-on": runsOn("watch")');
++  });
++});
+diff --git a/tests/contract/runner-preflight-and-warnings.test.ts b/tests/contract/runner-preflight-and-warnings.test.ts
+new file mode 100644
+index 000000000..586f864b7
+--- /dev/null
++++ b/tests/contract/runner-preflight-and-warnings.test.ts
+@@ -0,0 +1,47 @@
++/**
++ * runner-preflight-and-warnings.test.ts — what a self-hosted runner is told before it fails.
++ *
++ * The generated workflows are read from `dist/`, as the other contract tests do.
++ */
++import { describe, expect, test } from "bun:test";
++import { readFileSync } from "node:fs";
++
++interface Step {
++  name?: string;
++  run?: string;
++  env?: Record<string, string>;
++}
++type Workflow = { jobs: Record<string, { steps?: Step[] }> };
++
++function workflow(file: string): Workflow {
++  return Bun.YAML.parse(readFileSync(`dist/.github/workflows/${file}`, "utf8")) as Workflow;
++}
++
++describe("the agent job's first step checks the image", () => {
++  const steps = workflow("atomaton-runner.yml").jobs.run!.steps!;
++
++  test("it is the first step and lists every missing tool at once", () => {
++    const first = steps[0]!;
++    expect(first.run).toContain("command -v");
++    for (const tool of ["sudo", "useradd", "visudo", "setfacl", "git", "gh", "jq", "curl", "node", "npm", "pip3"]) {
++      expect(first.run, tool).toMatch(new RegExp(`\\b${tool}\\b`));
++    }
++    // It collects before it fails: one `exit 1` after the loop, none inside it.
++    expect(first.run!.indexOf("exit 1")).toBeGreaterThan(first.run!.indexOf("done"));
++    expect(first.run).toContain("image");
++  });
++});
++
++describe("validate-pr warns about the runner variables", () => {
++  const steps = workflow("atomaton-validate-pr.yml").jobs.validate!.steps!;
++  const warn = steps.find((step) => step.run?.includes("warn-runs-on"));
++
++  test("the step exists, takes the three variables, and cannot fail the job", () => {
++    expect(warn).toBeDefined();
++    for (const name of ["ATOMATON_RUNS_ON", "ATOMATON_RUNS_ON_AGENT", "ATOMATON_RUNS_ON_WATCH"]) {
++      expect(warn!.env?.[name], name).toBe(`\${{ vars.${name} }}`);
++    }
++    expect(warn!.env?.REPO_PRIVATE).toContain("github.event.repository.private");
++    expect(warn!.run).toContain("|| true");
++  });
++});
+diff --git a/tests/contract/runs-on.test.ts b/tests/contract/runs-on.test.ts
+new file mode 100644
+index 000000000..c388f06b7
+--- /dev/null
++++ b/tests/contract/runs-on.test.ts
+@@ -0,0 +1,71 @@
++import { describe, expect, test } from "bun:test";
++import { readdirSync, readFileSync } from "node:fs";
++import { join } from "node:path";
++import { CONFIG_READER_RUNS_ON, runsOn, type RunnerKind } from "../../src/workflows/actions/runs-on.ts";
++
++/** Evaluates the one expression shape `runsOn` emits, with GitHub's `&&`/`||` semantics. */
++function evaluate(kind: RunnerKind, ctx: { priv: boolean; vars: Record<string, string> }): unknown {
++  const expr = runsOn(kind).replace(/^\$\{\{ fromJSON\(/, "").replace(/\) \}\}$/, "");
++  const vars = new Proxy(ctx.vars, { get: (t, k) => t[k as string] ?? "" });
++  // GitHub's `||`/`&&` return an operand, and empty string is falsey, as in JS.
++  const value = new Function("github", "vars", `return (${expr});`)({ event: { repository: { private: ctx.priv } } }, vars);
++  return JSON.parse(value as string);
++}
++
++const HOSTED = ["ubuntu-latest"];
++const SELF = '["self-hosted","linux","runpool"]';
++
++describe("runs-on selection by repository variable", () => {
++  test("no workflow source names a runner literally except the config-reading jobs", () => {
++    const dir = join(import.meta.dir, "../../src/workflows");
++    for (const file of readdirSync(dir).filter((f) => f.endsWith(".wac.ts"))) {
++      const text = readFileSync(join(dir, file), "utf8");
++      expect(text.match(/"runs-on":\s*"[^"]*"/g) ?? [], `${file} has a literal runs-on`).toEqual([]);
++      for (const line of text.split("\n").filter((l) => /^\s*"runs-on":/.test(l))) {
++        expect(/"runs-on":\s*(runsOn\(|CONFIG_READER_RUNS_ON|"\$\{\{ fromJSON\(matrix)/.test(line), `${file}: ${line}`).toBe(true);
++      }
++    }
++    expect(CONFIG_READER_RUNS_ON).toBe("ubuntu-latest");
++  });
++
++  test("every generated job's runs-on is the runsOn expression, bar the config readers and matrix jobs", () => {
++    const dist = join(import.meta.dir, "../../dist/.github/workflows");
++    let files: string[] = [];
++    try {
++      files = readdirSync(dist).filter((f) => f.startsWith("atomaton-") && f.endsWith(".yml"));
++    } catch {
++      return; // not synthesised in this checkout; the source test above still holds
++    }
++    for (const file of files) {
++      const text = readFileSync(join(dist, file), "utf8");
++      for (const m of text.matchAll(/^\s+runs-on:\s*(.*)$/gm)) {
++        const value = (m[1] ?? "").trim();
++        const ok = value.includes("github.event.repository.private") || value.includes("matrix.runs_on") || value === "ubuntu-latest";
++        expect(ok, `${file}: ${value}`).toBe(true);
++        if (value === "ubuntu-latest") expect(["atomaton-check.yml", "atomaton-deploy.yml"], file).toContain(file);
++      }
++    }
++  });
++
++  for (const kind of ["default", "agent", "watch"] as const) {
++    test(`${kind}: unset evaluates to ubuntu-latest, private or public`, () => {
++      expect(evaluate(kind, { priv: true, vars: {} })).toEqual(HOSTED);
++      expect(evaluate(kind, { priv: false, vars: {} })).toEqual(HOSTED);
++    });
++    test(`${kind}: a public repository never reads the variables`, () => {
++      expect(
++        evaluate(kind, { priv: false, vars: { ATOMATON_RUNS_ON: SELF, ATOMATON_RUNS_ON_AGENT: SELF, ATOMATON_RUNS_ON_WATCH: SELF } }),
++      ).toEqual(HOSTED);
++    });
++    test(`${kind}: a private repository takes ATOMATON_RUNS_ON`, () => {
++      expect(evaluate(kind, { priv: true, vars: { ATOMATON_RUNS_ON: SELF } })).toEqual(["self-hosted", "linux", "runpool"]);
++    });
++  }
++
++  test("agent and watch prefer their own variable; default ignores them", () => {
++    const vars = { ATOMATON_RUNS_ON: SELF, ATOMATON_RUNS_ON_AGENT: '["a"]', ATOMATON_RUNS_ON_WATCH: '["w"]' };
++    expect(evaluate("agent", { priv: true, vars })).toEqual(["a"]);
++    expect(evaluate("watch", { priv: true, vars })).toEqual(["w"]);
++    expect(evaluate("default", { priv: true, vars })).toEqual(["self-hosted", "linux", "runpool"]);
++  });
++});
