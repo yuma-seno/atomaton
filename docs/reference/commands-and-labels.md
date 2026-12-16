@@ -1,0 +1,77 @@
+# Commands and labels
+
+What a person writes to start, stop and resume work, and what the four state labels on an issue or pull request mean. For the agents a command names, see [agents.md](agents.md) and [agent-definition.md](agent-definition.md); for what a new issue or pull request triggers, see [pipeline-entries.md](pipeline-entries.md).
+
+## Who may issue a command
+
+| Source | Reads commands when |
+| --- | --- |
+| A comment by a person | The commenter's `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`. Any other association starts nothing. |
+| A comment by a bot | The comment contains `atomaton:dispatch` (the marker the machinery writes for agent hand-offs). Any other bot comment is ignored. |
+| A new issue | The opener's `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`. |
+
+Commands are read from comments on issues and on pull requests alike (one `issue_comment` workflow handles both). Fenced code blocks are skipped: a command inside one is a quotation, not a request.
+
+## Syntax
+
+A command is a line whose whole content (after trimming) is the command. A command named inside a sentence is not read. Instructions go on the lines after it. The first command in a comment is the one acted on.
+
+| Command | Exact form | Valid in |
+| --- | --- | --- |
+| Agent handoff | `/<agent>` | comment on an issue or pull request; new issue body |
+| Clean restart | `/<agent> recover` | comments only |
+| Stop | `!stop` | comments |
+| Resume | `!resume` | comments |
+| Upgrade | `!upgrade` | comments |
+
+`<agent>` matches `[a-z][a-z0-9-]*`. Anything after `/<agent>` on the same line other than `recover` is rejected: the machinery comments `Atomaton command error: Unknown command syntax: ...` and starts nothing. A `!` command takes nothing after it on the line (`!resume now` is rejected with an error saying to use `/<agent>` with instructions on the following lines). The three control names are `stop`, `resume` and `upgrade`; any other `!word` is not a command.
+
+### `/<agent>`
+
+Starts the named agent on this issue or pull request, continuing that agent's saved session with the lines below the command as the instruction. On a pull request the request goes to validation, which waits for CI, before the agent starts.
+
+### `/<agent> recover`
+
+Starts the agent with `session_mode=recover`: the saved session is archived and rebuilt from the issue instead of continued. A failed run's notice offers both choices: comment `/<agent>` to continue, or `/<agent> recover` to start clean.
+
+### `!stop`
+
+Asks the run currently executing on the node to stop and save its session. It is not a cancel. The running job polls the thread for the request (default interval 30 seconds), so it is not instant. The machinery deletes the comment (so the resumed agent does not read it as an instruction), posts a receipt naming who asked, and keeps the removed text in the receipt. If the same comment held further commands, the receipt names them and says they were not acted on. Where the node's work is parked waiting on child issues, `!stop` also ends the park and takes `atomaton/in-progress` off. Works on a closed node too: a run can continue after an agent closes its own issue, and refusing `!stop` there would remove the only way to stop it. It reaches the work under a parent issue as well as the node it was typed on.
+
+Closing an issue or a pull request by hand also asks the run on it to stop, by posting the same request; an agent closing its own issue does not.
+
+### `!resume`
+
+Starts again the agent that last ran on the node (read from the most recent result comment's agent tag), on its saved session, with no instruction. On a parent issue it also restarts the descendants that a stop held: nodes that are open, have nothing running, and whose last run ended on a stop. To resume with an instruction use `/<agent>`.
+
+### `!upgrade`
+
+Dispatches the update workflow, which takes a newer template release onto the repository. It is a command rather than a button only in that the comment starts the workflow; the new-release notice and `update.on_new_release` ([config.md](config.md)) are the other routes to the same update.
+
+### In a new issue
+
+A bare `/<agent>` on a line of its own, anywhere in the body outside fenced code, starts that agent when the issue is opened. If the first non-blank line starts with `/`, it is tried first; a first line that is not a valid name logs a warning and the scan continues. Blank lines and HTML comments are skipped. `recover` and `!` commands are not read in an issue body.
+
+## What happens to a command that cannot run
+
+| Situation | Result |
+| --- | --- |
+| Another run holds the turn (`atomaton/in-progress`) and a person comments | The comment is deleted and the author is mentioned in a notice that names who holds the turn; the removed text is kept inside the notice. Exempt: a comment whose first command is `!stop`. |
+| One comment carries two commands | Refused the same way: it is deleted, and the notice says each command belongs in its own comment. |
+| A command (other than `!stop`) on a closed issue or pull request | Nothing is started; a notice says so and the comment is left in place. |
+
+## State labels
+
+| Label (default) | Config key | Applied | Removed | Read from it |
+| --- | --- | --- | --- | --- |
+| `atomaton/in-progress` | `chain.labels.in_progress` | At the start of a run, once it has claimed the node's turn (the runner's `taking` step). | When the turn goes back to a person, when the node closes, or when a `!stop` ends a park. | An agent holds the turn; a comment now is removed. It is also what keeps two runs off one node. |
+| `atomaton/waiting-for-person` | `chain.labels.waiting_for_person` | When the turn returns to a person: the run released it, a hand-off was refused, a validation finished with nothing to dispatch. | When the next run takes the turn, or the node closes. | Only a person's reply moves this node on. |
+| `atomaton/sub-issue` | `chain.labels.sub_issue` | When the `create_sub_issue` tool files a child under the run's issue. | Not removed by any code found. | The issue is a child delivery task; the parent's aggregation counts open children by this label. |
+| `atomaton/launched` | `chain.labels.launched` | After the `launch_sub_agent` tool has dispatched an agent on a sub-issue. A failure to add it is only a warning. | Not removed by any code found. | A parent started this child itself. Nothing found reads it for a decision. |
+
+- The first two are complements: `manage-turn-labels.ts` writes exactly one on an open node and neither on a closed one. It decides from the thread (`taking`, `giving-back`, `reconciling`, `closing`), not from what a step reports, and it checks by reading back that the move landed.
+- The labels are written by the machinery. `create_root_issue` and `create_sub_issue` refuse a `labels` argument that carries either turn label, and `create_root_issue` refuses the sub-issue label.
+- Label names are configurable with `chain.labels.in_progress`, `chain.labels.waiting_for_person`, `chain.labels.sub_issue` and `chain.labels.launched` ([config.md](config.md)); the defaults apply for any key not set.
+- Creation: each writer creates its label if it is missing (`gh label create --force`), with a colour and description: in-progress `0366d6`, waiting-for-person `fbca04`, sub-issue `8250df`, launched `1f883d`. No repository setup is needed. Nothing was found that creates a label other than at the moment it is first applied.
+
+See [glossary.md](glossary.md) for the terms used here.

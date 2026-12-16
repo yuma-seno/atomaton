@@ -20,7 +20,7 @@ import { forgetToolDefaults, toolDefaults, whatEachIsFor } from "./shipped-serve
  * page on GitHub are not the same door, and a link from one to the other is a
  * network round trip for somebody standing in the directory.
  */
-const PAGES = ["src/content/README.md", "docs/tools/reference.md"];
+const PAGES = ["src/content/README.md", "docs/tools/reference.md", "docs/reference/tools.md"];
 
 describe("the servers Atomaton ships", () => {
   test("every one has a line saying what it is for", () => {
