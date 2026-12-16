@@ -1,0 +1,1043 @@
+diff --git a/docs/concepts/how-it-works.md b/docs/concepts/how-it-works.md
+new file mode 100644
+index 000000000..cd7e27e65
+--- /dev/null
++++ b/docs/concepts/how-it-works.md
+@@ -0,0 +1,77 @@
++# How Atomaton works
++
++You type `/agent-name` in an issue or comment. Atomaton checks that you are a repository member, then runs that agent in GitHub Actions. The agent does its work, leaves one comment saying what happened, and can name the next agent to call, which starts the same cycle again. Everything lives in your repository: the conversation, the comments and the branches.
++
++<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/docs/architecture-dark.svg"><img alt="Type /agent-name in an issue or comment. Atomaton Entry accepts it from a repository member, and atomaton-runner runs that agent. The agent comments with its result and can call the next agent, which starts the cycle again." src="../../assets/docs/architecture-light.svg"></picture>
++
++## What starts a run
++
++Somebody asks. Nothing starts from a GitHub event on its own: opening a pull request, pushing to it or reviewing it starts no agent.
++
++| Who asks | How |
++| --- | --- |
++| A person | The first visible line of a new issue, or a line in a comment on an issue or pull request, is `/engineer` (or any agent name). |
++| An agent | Its comment has a line with only `/next-agent`; the lines after it are the request. |
++
++Put the command on its own line and the instructions below it:
++
++```text
++/atomaton
++Build a plan to split this task into sub-issues.
++```
++
++Start with `/atomaton` if you are unsure: it decides whether the request is a question, one task, or work to split into sub-issues. A security audit is the same: ask `/atomaton`, which splits it into areas and files the findings. Naming `auditor` yourself is fine for re-running one area, but it skips that step, so filing the findings is then yours. Only repository members can start a run; see [security](security.md).
++
++In a comment, `/agent recover` starts the agent from a clean session instead of continuing the old one.
++
++## The stages of a run
++
++1. **Restored conversation.** The runner restores the agent's earlier conversation on this issue, so the run continues rather than starting blank. A pull request run joins its parent issue's conversation.
++2. **Work.** The agent works on the issue or pull request, committing to its own branch (see [the issue tree](issue-tree.md)).
++3. **One comment.** The run ends with a single comment on the thread, which says what happened and who holds the work next: one agent, one person, or nobody.
++4. **Saved session.** The conversation is saved for the next run, even if the run failed.
++5. **Dispatch of the next agent.** If the comment named an agent, that agent is started; otherwise the work is back with a person.
++
++## How a run ends
++
++Every run is filed as one of these kinds of ending:
++
++- **Finished**: done, with a report.
++- **No report**: ran to an end without saying anything; goes back to a person.
++- **Handed off**: named the next agent, which runs on the same issue.
++- **Parked**: work is still open under it (a sub-issue or pull request), so it waits for that work.
++- **Awaiting checks**: a merge is waiting for CI results.
++- **Stopped**: a person asked it to stop with `!stop`.
++- **Spent**: it reached its iteration, runtime or context limit.
++- **Looped**: it got stuck repeating itself and was cut off.
++- **Chain over**: a chain of runs went on too long, so the next agent was not started.
++- **Failed**: the run itself did not complete. The comment links the run log and says the session was saved; continue with `/agent` or start clean with `/agent recover`.
++
++## Rules worth knowing
++
++- **One run per issue.** A second run for the same issue or pull request waits until the first finishes.
++- **Comments during a run are deleted.** Write them again after the run ends; the notice quotes your text so nothing is lost. `!stop` is exempt.
++- **Agents call each other explicitly.** GitHub raises no event for actions done with its own token, so an agent cannot trigger the next one by commenting alone; Atomaton dispatches it.
++
++## The bundled agents
++
++Six agents ship as a template. Add one by adding a definition file under `.github/atomaton/agent-definitions/`; remove one by deleting its file.
++
++| Agent | What it does |
++| --- | --- |
++| `atomaton` | The one you reach first. Answers questions, splits work into sub-issues, hands implementation to `engineer`, and collects what its children deliver. |
++| `engineer` | Implements one ready task, validates it, and opens a pull request. |
++| `reviewer` | Reviews one pull request for merge-blocking defects and applies the merge policy. |
++| `architect` | Decides how to build something when the answer needs a second opinion; writes the decision down and builds nothing. |
++| `auditor` | Audits one area of the repository for security weaknesses on request; reports findings and changes nothing. |
++| `designer` | Designs one visual deliverable (a mascot, logo, icon or palette) as SVG and publishes it. |
++
++See [the agent definition reference](../reference/agent-definition.md) for every setting.
++
++## Read next
++
++- [The issue tree](issue-tree.md): how sub-issues and branches nest.
++- [Pull requests](pull-requests.md): how a pull request is checked and merged.
++- [Memory](memory.md): what survives from one run to the next.
++- [Security](security.md): who can start a run and what it can cost.
++- [Why environment-driven](why-environment-driven.md): the design idea behind all of this.
+diff --git a/docs/concepts/issue-tree.md b/docs/concepts/issue-tree.md
+new file mode 100644
+index 000000000..d61d157b3
+--- /dev/null
++++ b/docs/concepts/issue-tree.md
+@@ -0,0 +1,43 @@
++# The issue tree
++
++Work in Atomaton is a tree of issues. The `atomaton` agent files sub-issues under the issue it was given, and an `engineer` opens a pull request under the issue it delivers. Each issue or pull request is a node with at most one parent, and a pull request is always a leaf.
++
++<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/docs/issue-tree-dark.svg"><img alt="The issue tree dashboard: a parent issue with child issues and pull requests beneath it, each marked needs you, running, open or done." src="../../assets/docs/issue-tree-light.svg"></picture>
++
++## Branches follow the tree
++
++- A run creates its branch at its first commit, not at the start. A run that only reports or closes leaves no branch.
++- An issue's branch is named `atomaton/issue-N`. After a merge deletes it, the next work on that issue takes the name again, cut fresh from the base branch. If a merged branch is still there, the next one is `atomaton/issue-N-2`, then `-3`.
++- An unmerged branch is resumed by the issue's next run.
++- A sub-issue's branch is cut from its parent's branch and merges back into it, so siblings see each other's work as it lands.
++- The parent's branch is created from the base branch when the first child commits. It reaches the base branch as one pull request once every child is done. **The default branch gets nothing until the top delivers.**
++- A merge into a parent's branch does not deploy and is not checked against `merge.policy`, `merge.governed_paths` or `merge.gates`; only the final pull request into the base branch is.
++- If a parent's branch moves ahead, the child brings it in with a merge (never a rebase). On a conflict, the agent resolves it.
++
++## Stop and close reach the whole tree
++
++| | Reach | Ending | Undone by |
++| --- | --- | --- | --- |
++| `!stop` | The node and everything under it | Held | `!resume` over the same subtree |
++| Close | The node and everything under it | Over | Nothing; reopening is not an undo |
++
++They differ in finality, not in reach: stop holds the work, close ends it. A merged pull request has left the tree, so neither touches it. See [commands and labels](../reference/commands-and-labels.md).
++
++## The dashboard
++
++Atomaton writes one static HTML page showing every issue tree in the repository: one row per issue, its state, the pull requests delivering it, and how long since anything moved.
++
++| State | Meaning |
++| --- | --- |
++| `needs you` | Open and carrying `atomaton/waiting-for-person`: the work is waiting on a person. |
++| `running` | Open and carrying `atomaton/in-progress`: an agent holds it now. |
++| `open` | Open with neither label. |
++| `done` | Closed (a merged or closed pull request counts as done). |
++
++A parent shows the strongest state anywhere beneath it (`needs you`, then `running`, `open`, `done`), so a parent answers for a child that needs you. Pull requests appear as their own rows under the issue they deliver; their state comes from labels alone, so red CI does not change it.
++
++**Where it lives.** The page is `index.html` on the orphan branch `atomaton-dashboard`. You can read it as source on GitHub straight away. To serve it as a page, turn on GitHub Pages from that branch and the `/ (root)` folder; this is optional, see [GitHub settings](../setup/github-settings.md).
++
++**When it updates.** At the start and the end of every run, and again the moment an issue closes. A failure to write it never fails a run. The page checks for a newer version about every 10 seconds and refreshes in place; it also has search, filters and sorting.
++
++It reads at most 400 closed issues and 60 pages of 80 items, so a very large repository shows its most recently updated work.
+diff --git a/docs/concepts/memory.md b/docs/concepts/memory.md
+new file mode 100644
+index 000000000..0d9c484f2
+--- /dev/null
++++ b/docs/concepts/memory.md
+@@ -0,0 +1,33 @@
++# Memory: what persists across runs
++
++Two things outlive a run, and both are stored on the `atomaton-data` branch rather than in your working branches: the agent's **session** (its conversation, restored at the start of the next run) and the **workspace** at `/tmp/atomaton-workspace` (scratch files). Nothing else carries over. If an agent needs a fact next time, it must be in the session, the workspace, a comment or a commit.
++
++## The session
++
++- Each agent has one saved conversation per issue or pull request, stored as `sessions/<type>-<number>/<agent>.json`.
++- It is restored before the agent's first turn, so a run continues the earlier discussion instead of starting blank.
++- It is saved whatever ended the run, a failure included. Only a run that never started the agent skips the save.
++- If the save fails, a comment on the issue or pull request says so. The next run then continues from an older conversation.
++- A clean restart is your choice: `/<agent> recover` archives the old session as `sessions/<type>-<number>/archive/<agent>-N.json` and builds a new one. See [commands and labels](../reference/commands-and-labels.md).
++- Two runs finishing at once do not overwrite each other: the save retries its push.
++- Sessions are kept permanently; they are not pruned.
++
++## The workspace
++
++Agents write notes, check scripts and intermediate dumps to `/tmp/atomaton-workspace`. It is restored at the start of every run on an issue and saved at the end, so the next run and the other agents on that issue see the files.
++
++- A sub-issue and its pull request share the root issue's workspace (stored as `workspace/issue-<root>`), because they are one piece of work.
++- If another agent saved in the meantime, the save merges its files in. Without a concurrent save the workspace is replaced whole, so a file an agent deleted stays deleted.
++- When the issue is closed, its workspace is pruned from the branch.
++- It is outside the repository, so `git add -A` never picks it up. Nothing to configure, nothing for `.gitignore`.
++- The `files` tool refuses paths outside the repository and the workspace, so a write elsewhere fails with an error rather than silently vanishing.
++
++## What is not kept
++
++- **Repository state.** A session records what the agent said and did, not what the code looked like then. Agents re-read the code each run.
++- **Durable storage.** The workspace is not a place for anything you would mind losing. Anything the project needs belongs in the repository, or in `environment.setup_commands` ([config reference](../reference/config.md)).
++- **Full tool output.** Each tool result is capped as it arrives in the session. The calls stay, so an agent can see what it already looked at and re-fetch what it needs.
++
++Saving and restoring change nothing in your repository.
++
++See [how a run works](how-it-works.md) for where restore and save sit in a run, and [security](security.md) for who can start one.
+diff --git a/docs/concepts/pipeline.md b/docs/concepts/pipeline.md
+new file mode 100644
+index 000000000..5acc50886
+--- /dev/null
++++ b/docs/concepts/pipeline.md
+@@ -0,0 +1,42 @@
++# Pipeline
++
++Your checks and deployments run from the configuration on your **default branch**, never from the branch, tag or pull request being worked on. A pull request can change what your commands do (that is the change under test) but not which checks exist, which secrets a job is handed, or the gate that judges it. A new check therefore takes effect once it is merged, not while the pull request that adds it is under review.
++
++## Which branch's configuration applies
++
++- **Checks.** `atomaton-check.yml` has one trigger, `workflow_dispatch`, and is started from the default branch with the commit under test as an input (`pr_head`). A person's pull request reaches it through `atomaton-pr-entry.yml`, which fires on `pull_request_target` (the base branch's files) and checks out nothing from the pull request.
++- **Deployments.** `atomaton-deploy.yml` also has only `workflow_dispatch`, started at the default branch with the ref to deploy (`ref`) and, for a push, the two commits it delivered (`push_before`, `push_after`). The file a push actually reaches, `atomaton-deploy-entry.yml`, decides whether any `deploy` entry wants the push and hands it over. It holds `contents: read` and `actions: write`, and no secrets.
++- **Your commands** still run against the tree being checked or deployed. Only the declaration comes from the default branch.
++- **The pull request's own `config.yaml`** is read by nothing that runs. The only reader is the deliverable check, which reads it as data (see [pull requests](pull-requests.md)).
++- **An extra planning job** reads `config.yaml` first, because `runs-on` cannot read a file. It always runs on `ubuntu-latest`.
++
++An agent can write configuration but cannot write a workflow. A pipeline that lives in `config.yaml` is one an agent can set up and repair; one in workflow YAML always needs a person. `your_workflow` is the escape hatch.
++
++## Checks that need a credential
++
++- Each job gets only the secrets its own entry names. An entry naming none runs in a job with no secret slots at all.
++- An entry that names a secret runs in the default branch's tree, so a relative path like `./scripts/check.sh` is the released file. The pull request is available as data at `$ATOMATON_PR_TREE`: read it, do not execute it. Nothing enforces that; it rests on review.
++- An entry naming no secret runs against the pull request in place, with no credential to take.
++- One workflow can carry at most ten secrets; an eleventh is a configuration error. Integration tests that need both the change and a real credential belong after the merge.
++
++## Deployments
++
++- **Waves.** Entries in one `wave` run together; the next wave starts when that one finishes. No `wave` means one wave. A failure stops at the wave boundary and does not cancel sibling entries; nothing after it runs.
++- **Timeouts.** `timeout_minutes` defaults to 30 for a check and 60 for a deployment.
++- **Branch protection.** Before an `on_merge` or `on_tag` deployment starts, its branch must be covered by a ruleset requiring a pull request, or the run is refused. The shipped ruleset covers the default branch only, so `branches: [develop]` needs a ruleset of your own. A refusal also happens when the rules cannot be read, or when rulesets are unavailable. `on_demand` is not checked.
++- **Tags.** A tag deploys only if its commit is inside one of the entry's branches; otherwise it deploys nothing and says so in the log.
++- **An agent's merge starts nothing downstream.** It merges with `GITHUB_TOKEN`, which raises no events. Use `deploy.your_workflow` or `deploy.on_merge` rather than chaining off a push.
++- **Merge method.** Tags made reachable by a merge deploy only with a merge commit, which is what the shipped ruleset allows. Squash and rebase write new commits.
++
++## Limits
++
++Configuration cannot express these; use `your_workflow`:
++
++- job `permissions` beyond the shipped ones (check: `contents: read`; deploy: `contents: write`, `id-token: write`);
++- a deployment approval gate (`environment:`);
++- GitHub's artifact store and cache;
++- triggers other than merge, tag and manual dispatch, such as a schedule.
++
++Service containers and matrices are still possible, as commands.
++
++Nothing in `checks` verifies that your tool servers answer a call. The built-in `atomaton-tools` job only checks that they start. Keys are in [the config reference](../reference/config.md).
+diff --git a/docs/concepts/pull-requests.md b/docs/concepts/pull-requests.md
+new file mode 100644
+index 000000000..384526a29
+--- /dev/null
++++ b/docs/concepts/pull-requests.md
+@@ -0,0 +1,49 @@
++# Pull requests
++
++An agent's pull request is validated by CI, handed to a reviewer if one was named, and merged by an agent only when nothing on a short list of blockers applies. Anything that changes `merge.governed_paths` (default `.github/**`), anything a `merge.gates` entry claims, and any pull request a person opened is left for a person to merge. The gate stops agents, not people, and it does not look inside the code: whether your commands pass is your CI's job.
++
++## What happens after `create_pr`
++
++1. **Validation starts.** `create_pr` ends by dispatching `atomaton-validate-pr.yml`; an agent's own pull request raises no event by itself. The workflow runs your configured CI on the branch, writes the result as a check run, and then acts on it.
++2. **The agent that was named runs.** `create_pr` requires a `reviewer` argument: an agent name, or `""` for nobody. A named agent runs when CI finishes, on green and on red alike. On red, the failure is posted first so that run sees it.
++3. **Nobody named.** The pull request carries a notice saying nothing is scheduled to look at it, and on a green result the turn labels move from `atomaton/in-progress` to `atomaton/waiting-for-person`.
++4. **A person closes it unmerged.** A person is told on the linked issue and can carry on with a comment. Nothing is closed for them, and the branch is kept so the agent can resume from it. No notice is sent when the issue is already closed, when the pull request has no `atomaton:origin-agent` tag, or when it comes from a fork.
++
++## The check on the deliverable
++
++Before your CI is asked to run, every agent pull request is checked for one thing: whether the `.github/atomaton/` it would merge can still start a run. This is not your pipeline and is not configurable. It checks that:
++
++- every `mcp_servers` name in every agent definition exists (`atoma validate`, the same resolution a run performs), along with `knows_about` targets and `extra_body` keys;
++- `config.yaml` uses only keys Atomaton reads;
++- `checks` and `deploy` use their own lists or a `your_workflow`, never both;
++- `merge.gates`, every `deploy` list and every `secrets` list parse;
++- a named `your_workflow` file exists.
++
++It reads the pull request as data and starts nothing. A separate `atomaton-tools` job does start the servers the definitions name, but from the default branch's copy and with no repository secret and no `GH_TOKEN`. A failure turns the required check red and lists the problems in a comment. It does not stop an agent working: runs read their machinery from the default branch. An update pull request is judged differently: its code under `.github/atomaton-runtime/` and `.github/workflows/` must match the release asset byte for byte.
++
++## What the merge gate stops
++
++An agent merging into the base branch is blocked, and told why, when any of these hold:
++
++| Blocker | Meaning |
++| --- | --- |
++| `merge.policy` is not `auto` | `manual` means a person always merges. |
++| A person opened the pull request | An agent reviews and reports, and leaves the merge. |
++| The turn was handed back to a person | The agent does not merge over that decision. |
++| It changes `merge.governed_paths` | Default `.github/**`. Later `!` patterns carve exceptions out. |
++| A `merge.gates` entry matches | Your own conditions; the reason you wrote is shown to the person. |
++| The changed files, or a gate, cannot be read | Fails closed: the merge falls to a person. |
++| Draft, conflicts, behind, or the ruleset's requirements unmet | GitHub's own merge state, computed against the active ruleset. |
++
++Why the whole of `.github/**`: that is where an agent's limits live. An agent that could merge a change there could widen its own reach, and the next run would already obey it.
++
++## What it does not stop
++
++- **People.** A person can merge anything, and the gate is not a required status check on them. What GitHub itself enforces is in `.github/atomaton/rulesets/main.json`: no deletion or force-push of the default branch, merge commits only, and the `atomaton-check` context required.
++- **Stacked merges.** A sub-issue's pull request into its parent's branch skips the policy, governed-path and gate checks. The parent's pull request into the base branch is where they apply. See [the issue tree](issue-tree.md).
++- **Credentials in the run.** The provider key and `GITHUB_TOKEN` are always in an agent's environment. Other secrets reach it only if declared in `tools.secrets`, a file this gate covers.
++- **Behaviour.** Nothing here runs your code to see if it works.
++- **Repositories without branch rules.** On a private repository where rulesets are unavailable, GitHub refuses nothing and `merge` is the whole gate.
++- **Releases.** Atomaton has no release concept. The promotion pull request is yours to open and review.
++
++Every setting is in [the config reference](../reference/config.md) (`merge`) and [GitHub settings](../setup/github-settings.md).
+diff --git a/docs/concepts/security.md b/docs/concepts/security.md
+new file mode 100644
+index 000000000..c6d822163
+--- /dev/null
++++ b/docs/concepts/security.md
+@@ -0,0 +1,58 @@
++# Security: who can start a run, and what it can cost
++
++Only a repository member (`OWNER`, `MEMBER` or `COLLABORATOR`) can start an agent, so outside contributors can neither inject instructions nor spend your model budget. Secrets are confined: a tool only receives what its own configuration names, and the shell tool runs as a separate OS user that cannot read the run's keys. Cost is bounded by who may start a run, by a stop on runs that change nothing, and by a four-hour job limit; there is no token or spend ceiling, so set a limit with your model provider. A few protections exist only as GitHub settings, listed at the end.
++
++## Who can start an agent
++
++Anyone can open issues, comment and raise pull requests, but none of that dispatches an agent unless the actor's association is `OWNER`, `MEMBER` or `COLLABORATOR`. The issue and comment workflows check this before doing anything. Agents themselves reach the runner through `workflow_dispatch`, which an outside contributor cannot invoke.
++
++Two workflows listen on `pull_request_target`, which runs in your base repository's context: `atomaton-pr-entry.yml` and `atomaton-pr-closed.yml`. `atomaton-pr-closed.yml` acts on a merge and on a close without merge. For a close it requires the pull request's branch to be in your own repository, so a fork cannot start an agent that way. These are the two files to allow in your Actions policy ([GitHub settings](../setup/github-settings.md)). Review that trust model before adding any `pull_request_target` workflow of your own.
++
++## Reserved variables
++
++Some names are reserved: you cannot put them in `tools.secrets`. A reserved name is rejected when the configuration is read, rather than silently skipped. They fall into these groups:
++
++- The run's own credentials, such as `ORCAROUTER_API_KEY` and `CODEX_API_KEY`.
++- Variables the runner sets for the agent, such as `GH_TOKEN`, `GITHUB_RUN_ID`, `ATOMATON_RUN_DIR`, `ATOMATON_RUN_URL`, `ATOMATON_DISPATCHED_BY`, `ATOMATON_ASK_ID`, and the `XDG_*` and package-cache directory variables.
++- Anything that moves a credential: each provider's `*_BASE_URL` (`OPENROUTER`, `ORCAROUTER`, `ANTHROPIC`, `COPILOT`, `OPENAI`), `ATOMA_PROVIDER`, the `ATOMA_*_BIN` variables and `ATOMA_ANTIGRAVITY_EFFORT`. The endpoint is where a key is sent and the binary is which program receives it, so letting a definition set either would let it redirect a key.
++
++Checks and deployments have their own separate reserved lists.
++
++## Which credentials a tool holds
++
++Credentials are never inherited. A tool server receives only the secrets named in its own `env:` block, and `shell` receives none. A delegated sub-run gets provider keys from a file that is deleted before any tool starts, not through its environment. See [tools](tools.md).
++
++## Separate OS users
++
++The `files` and `shell` servers, and any server you add yourself, run as the `atomaton-untrusted` user. The runner may start commands as that user and as nobody else. The shipped servers that hold credentials run as a different user, and the credentials directory is mode `0700`. A command in `shell` therefore cannot read the keys the run holds.
++
++This protects a key from a tool that was not given it. It does not protect a key you route to a third-party server: assume that server and the other untrusted servers can read it.
++
++## Cost limits
++
++- **Who may start a run.** The member check above is the first bound: untrusted input spends nothing.
++- **Repeating runs.** `chain.after_runs_without_change` (default `2`) stops a chain of handoffs when that many consecutive runs pushed, opened and merged nothing. The run still finishes and reports; only the handoff is withheld, and a comment says which agent would have run next. `/<agent>` resumes it. A person's comment or a run that did change something resets the count.
++- **One run's time.** The runner job times out at 240 minutes. The agent must finish five minutes earlier, to leave time to save the session and report. This is not configurable. A run stopped on that budget saves its session and `/<agent>` continues it; a run killed by the job timeout is lost.
++- **No token or spend ceiling.** Chain length is not capped, and nothing limits tokens. Use your provider's spend limit for a hard cap.
++
++## What agents will not merge
++
++With `merge.policy: auto`, agents still leave these to a person ([pull requests](pull-requests.md)):
++
++- A pull request that changes a path in `merge.governed_paths`, which ships as `.github/**`.
++- A pull request that a `merge.gates` entry claims.
++- A pull request a person opened.
++
++## What GitHub settings must protect
++
++These live in repository settings. Merging a file does not apply them, and a workflow cannot apply them for you.
++
++- **Workflow permissions.** A workflow's `permissions` block can narrow its token but never widen it. In Settings > Actions > General, allow read and write permissions and turn on "Allow GitHub Actions to create and approve pull requests".
++- **Actions policy.** Allow `pull_request_target` for the two workflows named above, and no others.
++- **The branch ruleset.** `.github/atomaton/rulesets/main.json` targets your default branch: no deletion, no force-push, a pull request required with merge commits as the only method, and the `atomaton-check` status required. A person with admin must import it; a workflow cannot, and if it is missing nothing reports that.
++- **Merge method.** Allow merge commits only, and delete head branches automatically. Squash and rebase rewrite commits, so a tag on a branch's own commits could not deploy.
++- **Held checks.** GitHub holds `pull_request` runs on an agent's pull request for approval, so a check can sit at `action_required`. That is expected; do not delete the held run.
++
++No agent definition declares a provider-side web tool, so web access goes through the `web` server, which is logged and size-capped.
++
++Setup steps are in [GitHub settings](../setup/github-settings.md).
+diff --git a/docs/concepts/tools.md b/docs/concepts/tools.md
+new file mode 100644
+index 000000000..5f3645f60
+--- /dev/null
++++ b/docs/concepts/tools.md
+@@ -0,0 +1,48 @@
++# Tools
++
++An agent can only use the tool servers its own `mcp_servers` list names, and a server receives a credential only if its own `env:` block names it. Atomaton ships a set of servers, `tools` in `config.yaml` adds to it, and an agent never holds a secret just because your repository has one. Reaching something outside GitHub takes three separate decisions: the secret exists, the run may hold it, and one named server receives it.
++
++## What an agent can reach
++
++- **The shipped set** lives in `.github/atomaton-runtime/defaults.yaml`: `files`, `files_readonly`, `shell`, `github`, `github_public`, `web`, `search`, `atomaton`, `attachments`, `atomaton_env`, `delegate` and `delegate_readonly`. Read the file to see a server's `command`, `args` and `env`; do not edit it, because an update replaces it. The full list is in [the tools reference](../reference/tools.md).
++- **`tools.servers`** in `config.yaml` adds your own servers. A name Atomaton already ships is overridden field by field, so raising one timeout does not mean copying the whole entry. There is no way to remove a shipped server, and no need: a server nobody names is never started.
++- **A name that does not exist** in an agent's `mcp_servers` stops the run before any tool starts. Every agent pull request is checked for this (see [pull requests](pull-requests.md)).
++- **Read-only twins.** `files_readonly` is `files` without `edit` and `write`, and `atomaton_env` is `atomaton` without `launch_sub_agent`. A narrower `hooks` block on a shipped name in `tools.servers` replaces that server's.
++
++## How a credential reaches a tool
++
++A server gets only what its own `env:` names. Anything recognised as a credential is stripped from a server's environment first, so `env: {}`, the default, means no credentials.
++
++`shell` ships with `env: {}`. It can run anything, so a credential it can read is one the agent can send anywhere. The GitHub token is therefore declared on the servers that call GitHub's API (`github`, `github_public`, `search`, `atomaton`, `atomaton_env`) and not inherited.
++
++| Layer | Decides |
++| --- | --- |
++| Repository secrets | the value |
++| `tools.secrets` | whether the run may hold it |
++| `tools.servers.<name>.env: ${NAME}` | which server receives it |
++
++Authorising a credential does not deliver it. To give a server a secret: add the repository secret, list its name in `tools.secrets`, and write `NAME: "${NAME}"` in that server's `env`. For a shipped server, an entry with only `env` overrides just that field. Never write the value, only the `${NAME}` reference.
++
++`tools.secrets` rejects a malformed name, a reserved name, a duplicate and an eleventh entry, and the run fails rather than silently skipping them. The secrets a check or deployment names on its own entry are separate: they never enter an agent's environment, and need no routing step. A tool that needs a credential you would rather not give an agent can be a step in `checks.jobs` instead.
++
++## Delegates
++
++`delegate` runs one small piece of work (reading files, searching a tree, running one command) in a separate `atoma` sub-run and returns one report. Its transcript is thrown away, so the reading does not stay in your session.
++
++| Server | Sub-run gets | Tools offered |
++| --- | --- | --- |
++| `delegate` | `files`, `shell` | `delegate`, `delegate_large` |
++| `delegate_readonly` | `files_readonly` | `delegate_readonly`, `delegate_readonly_large` |
++
++- **Not a second agent.** It runs once, cannot reach GitHub, cannot dispatch anything, and cannot delegate again.
++- **Subset rule.** A sub-run's servers must be a subset of its caller's, checked at call time. A read-only agent such as the reviewer therefore uses `delegate_readonly`. If the caller's servers cannot be read, the call is refused.
++- **Your files.** Each delegate is a folder under `.github/atomaton/delegates/` with `agent.md` (model and role prompt) and `tools.yaml` (servers handed to it), listed in `delegates.yaml`. The folder name is the tool name. The two files' server names must match, or the server refuses to start.
++- **The model** is the `provider:` and `model:` line in `agent.md`. The shipped delegates use `orcarouter`. Which provider works depends on the credential you hold (see [providers](../setup/providers.md)).
++- **Credentials.** The sub-run is given provider keys through a file that is deleted at start, not through its environment, and it receives no GitHub token.
++- **Time limit.** A sub-run stops after ten minutes and reports why.
++
++## Limits
++
++- Routing keeps a secret out of servers that were not given it. It does not protect against the server you gave it to.
++- Nothing calls your own servers to see that they answer correctly; the pull request check only confirms they start (see [pipeline](pipeline.md)).
++- Changing `tools.secrets` or `tools.servers` is a change to `.github/atomaton/config.yaml`, which agents cannot merge on their own (see [pull requests](pull-requests.md)).
+diff --git a/docs/concepts/why-environment-driven.md b/docs/concepts/why-environment-driven.md
+new file mode 100644
+index 000000000..a7891bd3a
+--- /dev/null
++++ b/docs/concepts/why-environment-driven.md
+@@ -0,0 +1,137 @@
++# Environment-Driven Development (EDD)
++
++*Development that drives the environment forward.*
++
++## Definition
++
++Environment-driven development treats the environment an agent runs in as a
++development target in its own right, alongside the product, and improves it
++using what the environment itself recorded about its own runs.
++
++Every run reveals something the environment lacks. That gap is fixed in the
++environment rather than worked around inside the run, and the improved
++environment carries into every run that follows.
++
++A note on the name. `Environment-Driven` reads, in English, as *driven by the
++environment*. This method means the opposite direction: development is what
++drives the environment forward. The name points at the subject; this document
++supplies the direction.
++
++## Where it comes from
++
++Two existing practices meet here.
++
++**Infrastructure as Code** turned state into a declaration. Rewrite the
++declaration and the applied state changes with it. What it does not carry is any
++account of its own operation: why the state is what it is, what was tried before,
++what failed.
++
++**Harness engineering** builds the scaffolding an agent works inside — tools,
++permissions, instructions, checks. That is the act of building it. What happened
++afterwards leaves as run logs and is gone.
++
++Put the two together and a property neither one needed on its own becomes
++necessary: **the environment has to keep a record of its own operation.** Once
++the environment is something an agent changes, changes need material. What was
++attempted, what failed, why a decision went the way it did. Held anywhere but the
++environment, improvement becomes guesswork.
++
++Environment-driven development is the name for that meeting point.
++
++## What is at the centre
++
++> The information needed to improve the environment stays inside the
++> environment; the environment is changed on the basis of that information; and
++> the change takes effect on the next run.
++>
++> **This loop is closed within the environment.**
++
++The property is self-referential: the environment holds the material for its own
++improvement.
++
++Whether the loop is closed is what decides whether this method is in effect. The
++parts of the loop are not ranked. Wherever information escapes, the loop opens,
++and improvement stops accumulating.
++
++## What "environment" covers
++
++When a person did the work, three things shaped the result: their skill, what
++they were asked for, and everything else. The first two correspond to the model
++and the instruction. **The remainder is the environment.**
++
++For a person, most of that remainder lived inside them. Only tools and
++dependencies were ever written down.
++
++- What had been tried, and what had failed, they remembered.
++- Which systems they could reach, their own account decided.
++- How far to go before checking with someone, they understood.
++
++None of that transfers to an agent. What is not written down does not exist.
++An agent's environment therefore covers, on top of tools and dependencies:
++
++- **What earlier runs produced** — without a record, the same failure repeats.
++- **What can be reached, and which credentials arrive there** — undeclared, a
++  credential is either handed to everything or missing from the one place that
++  needs it.
++- **How much may be completed without asking** — undeclared, a person decides it
++  again on every run.
++
++Those three are absent from the usual definition of a development environment.
++They never needed to be there: the person supplied them.
++
++## How the loop opens
++
++Every failure below is the same failure — the loop is not closed. None ranks
++above another.
++
++**Information leaves the environment**
++
++- A person fills a gap during the run. What they said is in no record, the
++  environment is unchanged, and the next run meets the same gap.
++- Run records stay on one machine. Later runs and other people cannot read them.
++- Reasons are not kept. The same question is settled twice, or a decision is
++  reversed by someone who never saw why it was made.
++
++**Changes do not reach execution**
++
++- The declaration is not an input to execution. Conventions are written down and
++  behaviour does not change.
++- The machinery is somewhere it cannot be changed, so what may be declared is
++  fixed by the machinery rather than by the team.
++
++**Changes are not made**
++
++- Whoever observed the gap cannot propose the fix, so it waits until someone
++  else notices.
++- The fix is applied to the run instead of the environment. The gap is stepped
++  around and nothing is left behind.
++
++**Improvement is lost**
++
++- The environment belongs to an individual and does not survive a handover.
++- Changes carry no history. What changed, and why, cannot be recovered.
++
++## What this method does not prescribe
++
++Implementations, products, models, and specific arrangements are out of scope.
++Where each part of the environment lives, and how much runs without asking, are
++decided per situation.
++
++Nor does it require that agents be able to change everything. Some of the
++environment sits outside any declaration — repository settings, secret values,
++platform permissions. Those are changed by people. What the method asks is that
++they be named as part of the environment, so that the intended state can be read
++and a drift from it can be seen.
++
++## Adjacent concepts
++
++| Concept | What it manages | Relation to EDD |
++| --- | --- | --- |
++| Prompt engineering | The content of one instruction | EDD's subject is what surrounds the instruction |
++| Context engineering | What is assembled for one run | Context is built per run and discarded with it. The environment sits outside the run and persists across runs |
++| Harness engineering | Building the scaffolding an agent works inside | EDD keeps developing it, from what the environment recorded about its own runs |
++| Dev Environment as Code | Tools, dependencies, and runtimes for human development | Narrower scope. EDD also covers records, credential routing, and delegation limits |
++| Shared memory layers | An agent's memory, synchronised across people | Covers records alone. Where execution still belongs to individuals, the rest of the loop stays open |
++| Environment as Code | A whole production environment — infrastructure, services, configuration, data | A different term for a different subject |
++
++If you are changing Atomaton's own source rather than using it, read [the architecture](../contributing/architecture.md).
+diff --git a/docs/contributing/architecture.md b/docs/contributing/architecture.md
+new file mode 100644
+index 000000000..0d618ba9c
+--- /dev/null
++++ b/docs/contributing/architecture.md
+@@ -0,0 +1,359 @@
++# Architecture
++
++*What the layers are, what each one may name, and where a module belongs.*
++
++## Why this document exists
++
++The rules below were settled in discussion and, until this file, existed only in
++a chat log and in the comment at the top of one module. `docs/method/edd.md` names that
++as a way the loop opens:
++
++> Reasons are not kept. The same question is settled twice, or a decision is
++> reversed by someone who never saw why it was made.
++
++An agent working in this repository reads this file to know where its change
++belongs. Whoever disagrees with a rule changes it here first.
++
++## The dependency rule
++
++Arrows point inward. Nothing in an inner layer may import from an outer one.
++
++| Layer | May import | What it is |
++| --- | --- | --- |
++| `src/domain/**` | `shared/` | The rules. Pure: no I/O, no `process`, no clock, no randomness, and no outside-world shape in its types. |
++| `src/shared/**` | nothing | Leaf algorithms that know nothing about this product. |
++| `src/adapters/**` | `domain/`, `shared/` | Everything that touches the outside — and, as the subsystem layer, the use-case mediation that runs across those contacts. |
++| `src/entrypoints/**` | `entrypoints/`, `adapters/`, `domain/`, `shared/` — the runtime, never the generator | Thin CLIs and servers: arguments and exit codes. |
++| `src/workflows/**` | `entrypoints/`, `adapters/`, `domain/`, `shared/`, and itself — never `content/`, which is data it walks, not a module it imports | The generator: `.wac.ts` sources compiled by `bun run synth` into the released workflows. Runs only while building; the runtime never imports it. |
++| `src/content/**` | — | Data, not this repository's code: what ships to an adopter, its executable scripts included. |
++
++**There is no `app/` layer, and the declaration used to say there was.** For as
++long as architecture.md declared one — *use cases: one scenario, orchestrating
++adapters* — exactly one module lived in it, `src/app/aggregation.ts`, while the
++dispatch state machine (`adapters/actions/dispatch.ts`), the work-tree
++operations, and the shaping of a sub-issue report were already mediation between
++adapters, already in `adapters/`. The declaration named a layer the tree had
++drawn nowhere, so what changed was the declaration, not the code:
++
++- **`adapters/` is the subsystem layer.** Mediating several of its own adapters
++  into one scenario is one of the things the layer holds, not a ring above it.
++  `adapters/aggregation.ts` — the one dispatch gate — sits at the layer's root
++  for the same reason `adapters.test.ts` does: it reaches across `github/` and
++  `actions/`, so it cannot live under either.
++- **The exchange that makes the mediation safe is declared: `domain/` stays
++  pure.** Mediation may carry GitHub's names, `gh`'s failure shapes and its I/O
++  because `domain/` carries none — the outside world reaches the domain only as
++  arguments. [The next section](#what-the-domain-may-say-about-github) is that
++  boundary's other half. The purity tests in `layering.test.ts` are the I/O half
++  of the exchange; the doc-comment rule — a domain concept may not be *defined*
++  by a mechanism — is the shape half.
++
++Inside `adapters/`, one folder per thing spoken to: `github/` (the `gh` CLI,
++GraphQL, tags in comment bodies, labels), `actions/` (dispatching a workflow),
++`runner/` (the process we are inside — `config.yaml` on disk, the machinery root
++in the environment, the ops log in temp), `mcp/` (defining a tool, reporting on
++one), `atoma/` (the session file). Modules that mediate across those folders sit
++at the layer's root, as `aggregation.ts` does.
++
++`types/` at the repository root holds ambient `.d.ts` declarations. It is not a
++layer, which is why it is not under `src/`.
++
++`tests/contract/layering.test.ts` reads every import, fails on an arrow that
++points the wrong way, and fails on a cycle. It is a ratchet, not a design: it sees
++imports, not meaning, and none of the defects this refactor was opened for are
++visible to it. What the test does hold is the declaration itself: every top-level
++directory under `src/` is declared there or pinned as data, so a new one arrives
++as a failing test rather than as a set of files nobody's definition covers.
++
++**`workflows/` is a code layer whose product is not code.** Each generator in it
++is written against the `github-actions-workflow-ts` DSL and compiled at build
++time: `bun run synth` runs `src/synth-workflows.ts`, which reads nothing but this
++tree's `.wac.ts` sources — `WORKFLOW_SOURCE_DIR` there is the whole bound on what
++that build accepts — and writes the workflow YAMLs through the output path
++`wac.config.ts` names, `dist/.github/workflows/`. The same `synth` script's other
++half, `src/build-dist.ts`, builds the deployed trees the section below maps. Both
++of those drivers sit at `src/`'s root, beside the layers they run rather than
++inside any of them. An adopter receives the YAML through a release and never
++these sources, and nothing in the runtime executes them.
++
++One more file sits at that root and is neither a driver nor a layer:
++`src/verify-release-archive.ts`, which `publish-release.sh` runs against the built
++artifact just before it publishes it. It ships nowhere — an adopter has no release
++to build — so it belongs to no layer either, and the layering test pins the root's
++contents by name so that a fourth file arrives as a decision rather than as a
++directory nobody's rule covers.
++
++**Every import in it is one an outer layer can justify.** The workflow sources
++are the type-checked callers of the machinery scripts: each imports a script's
++`ref` and `Args` (`entrypoints/machinery/lib/script-ref.ts`) rather than
++hand-typing the deployed `.ts` path, so a rename or a changed argument is a
++`tsc --noEmit` failure here instead of a broken `run:` step on an adopter's
++tree. The generated files are written against the rules rather than beside
++them — the secret slots and the deployed layout arrive from `domain/`, the
++labels a comment may carry from `adapters/github/` — and `actions/` beside the
++sources holds the step builders they share. One arrow is forbidden, and it is
++the one "everything" used to allow: nothing in the runtime may import the
++generator. That is the whole content of the `entrypoints` row in the layering
++test — its imports were uncheckable only while "may import anything" was a true
++sentence, and it stopped being one when a layer joined the tree outside it.
++
++**`content/` is data, and its scripts are the one code the arrow rule does not
++reach.** Nothing inside this repository imports it and no binding here
++type-checks it: `build-dist.ts` copies it into the deliverable verbatim, file
++by name at `src/content/`'s root and directory wholesale below. The one
++executable code in it ships like any other file — `skills/docs/customer-doc/scripts/*.mjs`,
++run by `bun` from the deployed
++`.github/atomaton/skills/docs/customer-doc/scripts/` path, so the code a run
++executes is the code the adopter received, importing its own `deps.mjs` beside
++it and nothing from this tree. What binds it is not the dependency rule but the
++delivery contract: it reaches `dist/` through the copy and only through the
++copy — `tests/contract/deployment-contract.test.ts` keeps the root-level list
++in step with `src/content/` — and it must hold for any project using Atomaton,
++so a script there may not speak about this repository's build any more than a
++document one may. The layering test pins the shape instead of checking imports:
++`src/content/` holds no TypeScript, so a `.ts` dropped there fails as an
++undeclared entry rather than silently joining a graph nobody gave it a place
++in.
++
++## What the domain may say about GitHub
++
++This product is not portable and is not trying to be. It runs on Actions, it
++stores its work in issues, and a person's view of it is the issue thread. The
++domain is therefore allowed to speak GitHub. What it may not do is depend on
++GitHub.
++
++Three categories, and the test that separates them:
++
++> **Is this a noun a person doing the work would recognise, or one only someone
++> implementing on GitHub would know?**
++
++| | Where it lives | Examples |
++| --- | --- | --- |
++| **Borrowed vocabulary** — concepts GitHub *chose*, which we adopt on purpose | `domain/`, keeping GitHub's own names | issue, pull request, review, merge, the tree, the thread |
++| **Mechanism** — how GitHub happens to implement something | `adapters/` | label, check run, `workflow_dispatch`, GraphQL fields, orphan branches, the job timeout |
++| **Defect** — where GitHub does not do what it appears to | one table, in `adapters/github/` | `closingIssuesReferences` dropped, search tokenisation, no workflow run for our own token's events |
++
++Renaming `Issue` to `WorkItem` is not on the list. It is a generalisation nobody
++asked for, and it would move the code away from the product rather than towards
++the model.
++
++The word is in the code anyway, in one place and in prose only:
++`src/domain/work/handoff.ts` calls the linked parent a *WorkItem* in the comments
++around `decidePostMergeHandoff`, because what that decision is about is the node a
++pull request delivers to — an issue, or a sub-issue under one. No type, function or
++file is named `WorkItem`, and the vocabulary stays GitHub's. A reader who finds the
++word there should read it as "the parent node this pull request delivers to", not as
++a rename in progress.
++
++### The rule that was actually broken
++
++A domain concept may carry a GitHub name. It may not be **defined** by a
++mechanism.
++
++```ts
++/** A run holds this node now — the in-progress label is on it. */
++running: boolean;
++```
++
++`running` is a sound domain concept. Its definition is a label, which is
++mechanism. The field stays; the definition changes. Reviewing for this means
++reading doc comments, not import lists.
++
++## The four domains
++
++Measured before splitting: `src/domain/` had 26 internal import edges. Exactly
++one of them ran between two modules of the work domain (`progress` to
++`dispatch-chain`), while the delivery modules formed a dense cluster of twelve.
++
++That asymmetry is not tidiness: sharing no types, each work module was a
++standalone predicate over primitives, and a domain with a model in it would have
++them meeting somewhere. `turn.ts` is that model and they do meet: measured over the
++non-test modules under `src/domain/`, counting each relative import statement whose
++target is inside the domain, there are 87 now and 42 of them run between modules of
++the work domain alone.
++`completion-mention.ts` reads `turn.ts`'s `TurnEnding`, and
++`pr-validation.ts` and `unattended-pull-request.ts` read the `NextTurn` it names;
++`thread.ts` reads `handover.ts`'s states; `handover.ts` reads `comment-command.ts`
++and `stale-lock.ts`. The direction inside a context is still one way — the layering
++test fails on a cycle — so what changed is that the modules have a vocabulary to
++share, not that the contexts may reach into each other.
++| Directory | What it holds |
++| --- | --- |
++| `domain/work/` | The tree, a turn on a node, who goes next, what stop and close reach. |
++| `domain/delivery/` | What the adopting project declares it checks and deploys. |
++| `domain/machinery/` | What Atomaton ships, where it lands, and which tree is trusted. |
++| `domain/record/` | What the environment keeps about its own operation — `docs/method/edd.md`'s centre. |
++
++A module goes where its **vocabulary** is, not where its caller is. A pure rule
++written entirely in the store's path shapes belongs to the store, even though it
++is pure.
++
++They are not four peers. Measured after the split, three edges crossed a context
++boundary, and they all ran the same way. Three more have been added since; all six
++still run inward:
++
++```text
++delivery  ->  work, machinery
++record    ->  work
++work      ->  (nothing)
++machinery ->  (nothing)
++```
++
++- `delivery/deliverable-integrity.ts` reads `work/filed-issue.ts`, so that
++  `agents.on_agent_issue` may be `off` rather than a name. It no longer reads
++  `work/control-commands.ts`: a control command is written with a bang, so it
++  cannot collide with an agent's name and there is nothing left for that check to
++  compare.
++- `delivery/declared-secrets.ts` reads `machinery/machinery-layout.ts`, because
++  which secrets a job may reach depends on which tree it runs from.
++- `record/tool-tally.ts` reads `work/session.ts`, because what it counts is what
++  a turn left behind.
++- `delivery/standing-verdict.ts` reads `work/pr-validation.ts`, and
++  `record/closing-report.ts` and `record/tool-trouble.ts` read `work/session.ts`
++  beside `tool-tally.ts` — a verdict, and the other two readings of what a turn
++  left behind, in the same direction as the ones above.
++
++So the rule inside `domain/` is the same as the rule outside it: arrows point
++inward, and `work` and `machinery` are the inside. An edge the other way is the
++signal that a module is in the wrong context — not something to add to the list
++above.
++
++## Where the deployed tree splits, and why
++
++Two roots, and the line between them is **declaration versus mechanism** —
++stated first in `deploy-jobs.ts`: *an agent can write configuration and cannot
++write a workflow.*
++
++| Path | Who changes it | Holds |
++| --- | --- | --- |
++| `.github/atomaton/` | the adopting team, agents included | `config.yaml`, prompt template, agent definitions, skills, rulesets, **and `scripts/`** |
++| `.github/atomaton-runtime/` | upstream, through a pull request | the machinery: `scripts/`, `tools/` |
++
++The deployed layout is a published interface — an adopter's tree is replaced by
++position, so a path there is not one to move on a whim — and the source layout
++is ours, sorted by layer. They agree on nothing: `content/` deploys to
++`.github/atomaton/`, `entrypoints/machinery/` to
++`.github/atomaton-runtime/scripts/`, `entrypoints/tools/` to
++`.github/atomaton-runtime/tools/`. `BUILT_FROM` in `machinery-layout.ts` is the
++whole correspondence, and `build-dist.ts` reads it rather than deriving one name
++from the other.
++
++`workflows/` is the one source tree absent from `BUILT_FROM`, and for the same
++reason those names disagree: what it builds is not a deployed directory. It
++compiles to `dist/.github/workflows/` in the `synth` step — `WORKFLOW_SOURCE_DIR`
++in `synth-workflows.ts` is what the build reads, `wac.config.ts`'s
++`outputPaths` is where it writes — and no source of it is published.
++
++`.github/atomaton/scripts/` is where a project puts the commands its
++`config.yaml` names. It is not shipped — an adopter creates it — and this
++repository keeps its own there directly, so that
++`./.github/atomaton/scripts/tag-release.sh` is a path that means the same thing
++here and in an adopted repository. A path anywhere else would be an example
++nobody could copy.
++
++Scripts there run with whatever credentials the job declares. That is not a new
++opening: `config.yaml`'s `commands` have always been agent-writable, and the list
++they are read from is the default branch's — which is what keeps a pull request
++from naming a secret it would then be handed. Review is the gate, here as
++everywhere.
++
++**What is hand-written lives in `.github/` directly, with no mirror.** This
++repository's `release.yml` sits in `.github/workflows/` beside the generated ones,
++and its release scripts sit in `.github/atomaton/scripts/`. The update machinery's
++plan enumerates the release, never the tree: a path the release does not ship is a
++path it never proposes touching, so hand-written files survive every update
++untouched and need no second copy. They used to be mirrored in `self/`, because
++the self-deploy rebuilt `.github/` from scratch and would have deleted anything
++hand-written left in place; the rebuild became an update that only ever proposes
++paths the release ships, and the mirror went with it.
++
++**An upgrade replaces the machinery, and that is the intent.** A project may edit
++anything under `.github/atomaton-runtime/`; the next upgrade puts the shipped
++version back. This is a template, not a library — the whole tree is theirs to
++change, and an upgrade that reverted nothing would be an upgrade that shipped
++nothing. The upgrade arrives as a commit, so a reverted edit is in that diff and
++in git history: it can be read, and it can be put back. `docs/runtime/tasks/move-to-a-newer-release.md` treats
++uptake as vendoring for this reason, and #435 holds what is left of making that
++easy.
++
++This repository's own release scripts live at `.github/atomaton/scripts/`. Nothing
++ships there: the directory is the adopter's to create, and this repository keeping
++its own in it is what makes the path in `config.yaml` a line an adopter can copy
++rather than translate.
++
++**Atomaton's release starts the servers it would ship, and stops before publishing
++if they disagree with it.** `.github/atomaton/scripts/publish-release.sh` runs
++`.github/atomaton/scripts/check-live-tools.sh` between building `dist/` and creating
++the release. That script starts every tool server the artifact declares and asks
++`atoma validate --with-live-tools` what each one actually advertises, which is what
++decides whether every `tool_allowlist` / `tool_denylist` pattern still names a tool
++that exists, whether two `unprefixed` servers claim one name, and whether a server
++starts at all.
++
++It runs there — on the default branch, against `dist/` — because that is the tree
++about to be published, and it is the last place a disagreement can withhold
++something. In this repository it is also the only place. `atomaton-tools` does ask a
++version of the question on every pull request, but the step it can run there is
++`check-live-tools.ts`, which resolves its paths against the checkout's `.github/` —
++the last release, not the pull request — so the tree a pull request would ship is
++covered after the merge or not at all. The script that would answer for it lives
++under `.github/atomaton/scripts/`, a directory no release ships, which is why the
++shipped workflow cannot run it.
++
++On an adopted tree there is no such gap: `.github/` *is* the deliverable, so
++`atomaton-tools` asks the question of every pull request, holds no repository
++secret, and is what turns a guard that has stopped guarding into a red check rather
++than a discovery after the merge. Both scripts here are this repository's own and
++neither ships, so nothing in this section is a property of an adopted repository's
++release —
++[what a pull request is checked against](../concepts/pull-requests.md)
++is the adopter-facing half.
++
++## Open questions
++
++Each entry is a place where the model and the code disagree and the fix needs a
++decision rather than an edit. Add to this list rather than forcing a shape.
++
++### Nothing asks a node how long it took
++
++This entry said the ledger's unit was the run and that *how long did #42 take*
++was unanswerable. Measured, it is answerable today:
++
++```text
++sessions/issue-909/engineer.json   2 runs, 772s   completed, completed
++sessions/issue-909/reviewer.json   1 run,   36s   completed
++```
++
++The core appends a record per run — `started`, `ended`, `seconds`,
++`ended_because`, `iterations` — into the session; sessions are filed under a
++directory per node; and pruning removes `workspace/` only, never a session. So
++the per-node history exists, is grouped by node, and is permanent.
++
++What is missing is a reader. `write-metrics-report.ts` walks every session and
++reports per window and per agent, never per node. That is a report somebody can
++add when they want the number, not a decision about where the authority lives —
++and a `NodeHistory` type with no consumer would be the generalisation this
++repository keeps removing.
++
++Left here because the question "how long did that piece of work take" is one a
++person will eventually ask, and the answer being one `group by` away is worth
++saying out loud.
++
++### The check-run shape is still GitHub's, in a domain that does not build one
++
++`pr-validation.ts` no longer returns check runs — `contextsPassed(verdict)` is the
++rule, and `validate-pull-request.ts` writes one per required context from it. What
++is left is that the caller spells `"success" | "failure"` itself, which is the
++Checks API's vocabulary, in an entrypoint. That is the right layer for it and the
++wrong distance from the rule it comes from. Small, and not obviously worth a type.
++
++### The core has a cap of its own
++
++Two of the three were ours and are now one, in `shared/tool-output.ts`. The third
++is `atoma`'s `domain::tool_output`, which caps a tool result before it ever
++reaches a session — so a result can meet a cap twice, with two sets of numbers and
++two notes, and a person reading a session cannot tell which one cut it.
++
++Not something this repository can close on its own: the core is handed a layout,
++not a policy, and giving it one is a change to what `atoma` takes as an argument.
++
+diff --git a/tests/contract/adopter-terms.test.ts b/tests/contract/adopter-terms.test.ts
+index 82a9b3728..b9ae89275 100644
+--- a/tests/contract/adopter-terms.test.ts
++++ b/tests/contract/adopter-terms.test.ts
+@@ -49,7 +49,8 @@ import { describe, expect, test } from "bun:test";
+ import { readFileSync, readdirSync, statSync } from "node:fs";
+ 
+ /** The one page whose subject is the template's own source. */
+-const EXEMPT = "docs/template/architecture.md";
++// The page is on both paths while the old docs tree coexists with the new one.
++const EXEMPT = ["docs/template/architecture.md", "docs/contributing/architecture.md"];
+ 
+ type Rule = {
+   /** What a hit looks like. */
+@@ -162,7 +163,7 @@ function hits(file: string, rule: Rule): string[] {
+ }
+ 
+ describe("what an adopter reads is about their repository", () => {
+-  const docs = filesUnder("docs").filter((file) => file !== EXEMPT);
++  const docs = filesUnder("docs").filter((file) => !EXEMPT.includes(file));
+   const shipped = filesUnder("src/content");
+ 
+   test("there are pages to check, and the exempt one is among them", () => {
+@@ -170,7 +171,8 @@ describe("what an adopter reads is about their repository", () => {
+     expect(shipped.length, "the shipped tree is empty, so this file is checking nothing").toBeGreaterThan(5);
+     // Named rather than assumed: a rename of the exempt page would otherwise turn
+     // this whole file into a check of a tree that no longer has the page in it.
+-    expect(filesUnder("docs"), `${EXEMPT} is the one exempt page and it is not there any more`).toContain(EXEMPT);
++    const NEW_PAGE = "docs/contributing/architecture.md";
++    expect(filesUnder("docs"), `${NEW_PAGE} is the exempt page and it is not there any more`).toContain(NEW_PAGE);
+   });
+ 
+   test.each(RULES.map((rule) => [rule.pattern.source, rule] as const))(
+diff --git a/tests/contract/layering.test.ts b/tests/contract/layering.test.ts
+index 174546077..59c1ad4e9 100644
+--- a/tests/contract/layering.test.ts
++++ b/tests/contract/layering.test.ts
+@@ -1,7 +1,7 @@
+ /**
+  * layering.test.ts — the arrows point inward, and nothing says so but this.
+  *
+- * `docs/template/architecture.md` sorts `src/` into layers and states the rule. Nothing
++ * `docs/contributing/architecture.md` (also at `docs/template/architecture.md` until the old tree is removed) sorts `src/` into layers and states the rule. Nothing
+  * enforced it: `package.json`'s lint is `tsc` and `synth`, and none of the other
+  * contract tests reads an import. A layout with no ratchet is a layout that holds
+  * until the first change made in a hurry.
+@@ -32,7 +32,7 @@ const SRC = join(process.cwd(), "src");
+  *
+  * Every top-level directory under `src/` is declared here or pinned as data
+  * (`content/` — a test below holds that label in place), so a new one is a layer
+- * decision made here first, alongside `docs/template/architecture.md`. The two
++ * decision made here first, alongside `docs/contributing/architecture.md`. The two
+  * files at `src/`'s root are the `synth` drivers, outside every layer, and are
+  * pinned by name the same way.
+  *
+diff --git a/tests/contract/live-tools-check.test.ts b/tests/contract/live-tools-check.test.ts
+index 82bf651b8..cbc9a5fe2 100644
+--- a/tests/contract/live-tools-check.test.ts
++++ b/tests/contract/live-tools-check.test.ts
+@@ -34,6 +34,8 @@ import { resolveDeployJobs } from "../../src/domain/delivery/deploy-jobs.ts";
+ 
+ const CHECK = ".github/atomaton/scripts/check-live-tools.sh";
+ const RELEASE = ".github/atomaton/scripts/publish-release.sh";
++// The page about this repository's own source, on both paths while the old docs tree coexists.
++const ARCHITECTURE_PAGES = ["docs/template/architecture.md", "docs/contributing/architecture.md"];
+ const DELIVERABLE_VALIDATOR = "src/entrypoints/machinery/validate-deliverable.ts";
+ 
+ function body(path: string): string {
+@@ -179,12 +181,14 @@ describe("where it is wired", () => {
+    * they do read.
+    */
+   test("the page about this repository's source says whose release starts the servers", () => {
+-    const guide = body("docs/template/architecture.md");
+-    expect(guide).toContain("Atomaton's release starts the servers it would ship");
+-    expect(
+-      guide.includes("**A release starts the servers it would ship"),
+-      "an unqualified 'a release' reads as the reader's own",
+-    ).toBe(false);
++    for (const path of ARCHITECTURE_PAGES) {
++      const guide = body(path);
++      expect(guide, path).toContain("Atomaton's release starts the servers it would ship");
++      expect(
++        guide.includes("**A release starts the servers it would ship"),
++        `${path}: an unqualified 'a release' reads as the reader's own`,
++      ).toBe(false);
++    }
+   });
+ 
+   /**
+@@ -192,7 +196,7 @@ describe("where it is wired", () => {
+    *
+    * `docs/` is being split into a tree, and the qualified sentence above will move
+    * pages more than once. A test that names the page it is on guards the page; what
+-   * needs guarding is the claim, wherever an adopter meets it. `template/architecture.md`
++   * needs guarding is the claim, wherever an adopter meets it. `architecture.md`
+    * is the one page that is explicitly about this repository's own source, so it is
+    * the one place an unqualified statement would be read as ours.
+    */
+@@ -209,7 +213,7 @@ describe("where it is wired", () => {
+     expect(pages.length, "there are pages to check").toBeGreaterThan(5);
+ 
+     const claiming = pages
+-      .filter((page) => page !== "docs/template/architecture.md")
++      .filter((page) => !ARCHITECTURE_PAGES.includes(page))
+       .filter((page) => /(?<!Atomaton's )release starts the servers/.test(body(page)));
+     expect(
+       claiming,
+diff --git a/tests/contract/post-merge-reinvoke.test.ts b/tests/contract/post-merge-reinvoke.test.ts
+index 24d775512..23d5bf7b0 100644
+--- a/tests/contract/post-merge-reinvoke.test.ts
++++ b/tests/contract/post-merge-reinvoke.test.ts
+@@ -96,7 +96,7 @@ describe("post-merge re-invocation", () => {
+    * The membership gate the reviewer required on #269, and the one test that
+    * catches its absence: this is the only event-driven job in the
+    * repository that fires on an outcome an outside contributor can produce, so
+-   * without this test the boundary in `docs/work/boundaries.md` -- an agent
++   * without this test the boundary in `docs/concepts/security.md` -- an agent
+    * only works where a repository member asked for one -- is a paragraph, not a
+    * property. A fork's pull request closed unmerged must write nothing,
+    * however its body is written.
+diff --git a/tests/contract/security-audit.test.ts b/tests/contract/security-audit.test.ts
+index 4845f95da..1ce9a65df 100644
+--- a/tests/contract/security-audit.test.ts
++++ b/tests/contract/security-audit.test.ts
+@@ -46,6 +46,7 @@ const atomaton = read(join(AGENT_DIR, "atomaton.md"));
+ const auditTaskPage = read("docs/agents/tasks/audit-a-repository-for-security-weaknesses.md");
+ const docMap = read("docs/README.md");
+ const startingARun = read("docs/work/how-it-works/what-starts-a-run.md");
++const conceptsHowItWorks = read("docs/concepts/how-it-works.md");
+ const auditorRaw = readFileSync(join(AGENT_DIR, "auditor.md"), "utf8");
+ const auditor = auditorRaw.replace(/\s+/g, " ");
+ const procedure = read(join(SKILL_DIR, "security/on-demand-audit/SKILL.md"));
+@@ -138,6 +139,10 @@ describe("a round always has a return path", () => {
+     expect(startingARun, "naming `auditor` directly costs the filing step, and says so").toContain(
+       "it skips that step",
+     );
++    expect(conceptsHowItWorks, "the new page says the same about naming `auditor` directly").toContain(
++      "it skips that step",
++    );
++    expect(conceptsHowItWorks, "and sends the reader to `/atomaton`").toContain("ask `/atomaton`");
+   });
+ 
+   test("the agent that reports can close, which is what wakes the dispatcher", () => {
