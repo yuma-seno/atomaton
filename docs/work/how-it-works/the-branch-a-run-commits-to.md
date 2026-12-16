@@ -16,7 +16,8 @@
   sitting on its own landing's merge commit reads as delivered.
 - A sub-issue's branch is cut from its parent's and merges back into it, so
   sibling tasks see each other's work as it lands. The parent's branch is created
-  from the base branch when the first child commits — until then it does not
+  from where its own first commit would be cut (its parent's branch, or the base
+  branch for a root) when the first child commits — until then it does not
   exist — and reaches the base branch as one pull request once every child is
   done. Deployment is not dispatched for a merge into a parent branch: that work
   is still in progress, and only the final pull request into the base branch
@@ -31,7 +32,11 @@
   the parent's work was merged into — a grandparent's branch, or the base branch
   once the work has gone all the way up — not from a parent branch made again from
   the base tip. Only a parent that has never committed leaves no branch of its own,
-  and only then is one created. A branch that merged but was not deleted counts as
+  and only then is one created — where that parent's own first commit would have
+  been cut from, so a parent that is itself a sub-issue starts from its parent's
+  branch (made the same way if that is missing too), and only a root parent starts
+  from the base tip. If that place cannot be read, no branch is created and the
+  child is cut from the base. A branch that merged but was not deleted counts as
   delivered too: its work has already gone where the merge put it, and nothing
   merges that branch upward again.
 - Which branch that walk starts from is the newest one the parent owns, not its
