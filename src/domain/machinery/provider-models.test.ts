@@ -95,3 +95,11 @@ describe("a project's model overrides", () => {
     expect(problemsOf(() => parseModelOverrides({ tier: {} }))).toContain("tier");
   });
 });
+
+describe("the shipped table's free tier", () => {
+  test("OrcaRouter's free tier is `orcarouter/free`", () => {
+    const table = parseProviderTable(shipped);
+    expect(table.orcarouter?.models.free).toBe("orcarouter/free");
+    expect(table["orcarouter-responses"]?.models.free).toBe("orcarouter/free");
+  });
+});
