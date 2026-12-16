@@ -299,6 +299,15 @@ export interface AtomatonConfig {
   };
 
   /**
+   * Which model an agent runs, where `providers.yaml` and the definition's `tier:` are not
+   * what a project wants: `tiers` replaces a tier's model for every agent, `agents.<name>`
+   * moves one agent to another tier or names its model. Read and checked by
+   * `parseModelOverrides` (`domain/machinery/provider-models.ts`), which is why the
+   * interface leaves the interior `unknown`.
+   */
+  models?: unknown;
+
+  /**
    * What an agent can reach beyond what Atomaton ships, and under what extra watch.
    *
    * Additive. The eight servers a run starts with and the hooks that watch all of

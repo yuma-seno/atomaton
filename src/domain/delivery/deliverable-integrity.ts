@@ -63,6 +63,7 @@ import {
   PATROL_MODES,
 } from "./declared-config.ts";
 import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW } from "./shipped-workflows.ts";
+import { parseModelOverrides, ProviderModelsError } from "../machinery/provider-models.ts";
 
 /**
  * The `agents` keys every config.yaml must set, and the one value each may take
@@ -143,6 +144,8 @@ const CONFIG_SCHEMA: ConfigSchema = {
     // misspelled one would silently start nobody -- the failure this whole module
     // is about. `REQUIRED_AGENT_KEYS` below is what makes an absent one a problem.
     agents: { children: { on_config_finding: null, on_agent_issue: null } },
+    // The interior is `parseModelOverrides`'s, run by `configProblems` below.
+    models: null,
     // `watch` and `servers` are the two levels the compiler cannot see inside:
     // `Record<string, …>` names no keys to check, so what may be in them is written
     // here by hand -- and for `servers` the reason is the core's: every key inside a
@@ -410,6 +413,13 @@ export function configProblems(facts: DeliverableFacts): string[] {
   // reached the default branch and failed there, where the message belongs to a job
   // nobody was reading.
   problems.push(...resolveChecks(config.checks, declaration.entryKeys.checks).problems);
+
+  try {
+    parseModelOverrides(config.models);
+  } catch (error) {
+    if (!(error instanceof ProviderModelsError)) throw error;
+    problems.push(...error.problems.map((problem) => `\`models\`: ${problem}`));
+  }
 
   const tools = isRecord(config.tools) ? config.tools : {};
   problems.push(...resolveDeclaredSecrets(tools.secrets, TOOL_SECRETS).problems);

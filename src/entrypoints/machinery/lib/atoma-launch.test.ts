@@ -7,13 +7,13 @@
  * that a child which never comes back is stopped at the ceiling with what it wrote
  * still there.
  */
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TOOL_USER } from "../../../domain/machinery/machinery-layout.ts";
-import { LAUNCH_HEADROOM_SECS, TIMED_OUT, launchCeilingSecs, runBounded, stopProcess } from "./atoma-launch.ts";
+import { LAUNCH_HEADROOM_SECS, TIMED_OUT, agentDefinitionPath, launchCeilingSecs, runBounded, stopProcess } from "./atoma-launch.ts";
 
 /** Two files in a directory of their own, as the caller would have supplied them. */
 function files(): { outFile: string; logsFile: string } {
@@ -262,5 +262,21 @@ describe("the ceiling above atoma's own budget", () => {
       expect(launchCeilingSecs(budget)).toBe(budget + LAUNCH_HEADROOM_SECS);
       expect(launchCeilingSecs(budget)).toBeGreaterThan(budget);
     }
+  });
+});
+
+describe("which definition atoma is given", () => {
+  const saved = process.env.ATOMA_COMPOSED_AGENT_DEF;
+  afterEach(() => {
+    if (saved === undefined) delete process.env.ATOMA_COMPOSED_AGENT_DEF;
+    else process.env.ATOMA_COMPOSED_AGENT_DEF = saved;
+  });
+  test("the composed file the credential step exported wins over the shipped one", () => {
+    process.env.ATOMA_COMPOSED_AGENT_DEF = "/tmp/composed/engineer.md";
+    expect(agentDefinitionPath("engineer", "/m")).toBe("/tmp/composed/engineer.md");
+  });
+  test("without it, the shipped definition under the machinery root is used", () => {
+    delete process.env.ATOMA_COMPOSED_AGENT_DEF;
+    expect(agentDefinitionPath("engineer", "/m")).toBe("/m/.github/atomaton/agent-definitions/engineer.md");
   });
 });

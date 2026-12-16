@@ -155,6 +155,33 @@ line is written from — so an agent absent from here is one this agent cannot
 name. It is not a permission: invocation happens in the calling automation, and
 nothing enforces this field beyond the definition existing.
 
+## `models`
+
+```yaml
+models:
+  tiers:
+    fast: some/model          # a tier's model, for every agent
+  agents:
+    engineer: { tier: deep }  # one agent on another tier
+    reviewer: { model: x/y }  # or on a model outright
+```
+
+Overrides for which model an agent runs, in `config.yaml`. Before atoma starts, the
+machinery takes the definition's `tier:` (`deep`, `standard` or `fast`), picks the
+provider, and looks the model up in the shipped `providers.yaml`; this section replaces
+that lookup for a tier or for one agent. The model for one agent beats the tier override,
+which beats the table.
+
+The provider is `ATOMA_PROVIDER` if set, else the definition's `provider:`, else the one
+provider whose credential is set. A provider with no entry in the table, or no model for
+the tier, stops the run before the environment is built, naming which. A tier override
+is not scoped to a provider, so a project holding credentials for several should choose
+with `ATOMA_PROVIDER` first.
+
+A definition with no `tier:` and with `provider:`/`model:` of its own is run as written,
+so definitions that have not moved to tiers keep working; `models.agents.<name>` still
+applies to them.
+
 ## Repository variables
 
 Repository **variables** — not secrets — for choosing a provider and for reaching
