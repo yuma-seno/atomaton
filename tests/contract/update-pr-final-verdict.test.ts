@@ -55,7 +55,7 @@ function reportFor(checks: ReturnType<typeof checksVerdict>): UpdateReport {
     removed: [],
     leftovers: [],
     checks,
-    definitions: { kind: "none" },
+    definitionsDiff: "",
   };
 }
 

@@ -82,12 +82,9 @@ export function isMachineryCodePath(path: string): boolean {
  * Machine-side paths no root covers, and which an update replaces all the same.
  *
  * `RELEASE_MANIFEST` is the ledger of which release a tree is on: written from a
- * release, read before anything is replaced, and never executed. It cannot be merged
- * either — both sides of a three-way merge of it name a version, so the result is a
- * version number no release ever shipped, and that number is what every later
- * comparison of the update is read through. So an update reads it, replaces it with
- * the release's own, and the version it read goes elsewhere (`Atomaton-Merge-Base` on
- * the merge branch).
+ * release, read before anything is replaced, and never executed. It is replaced like
+ * the machinery, never merged: a merge would write a version no release ever shipped,
+ * and that number is what every later comparison of the update is read through.
  *
  * A list rather than a single constant, because "which paths look like machinery but
  * are not executed" is a judgement somebody made once per path and a later one

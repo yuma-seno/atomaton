@@ -6,8 +6,6 @@ import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { NOTICE_MARKER } from "./notify-new-release.ts";
 import { updateBranchFor, updateTitle, pushArgs, branchDisagreementComment } from "./update-atomaton.ts";
-import { definitionsBranchFor } from "./lib/update-branch.ts";
-import { stackedTitle } from "./lib/stacked-update.ts";
 import { updateTokenFromEnv } from "../../adapters/github/update-token.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
@@ -271,13 +269,6 @@ function rules(
     { match: ["issue", "comment"], stdout: "" },
   ];
 }
-
-/**
- * The two modes, as the trees that declare them.
- *
- * `pr-agent` names `engineer`; `pr` names nobody, because nothing would be read.
- */
-const PR_AGENT = "base_branch: main\ndeploy: {}\nupdate:\n  on_new_release: pr-agent\nagents:\n  on_update_conflict: engineer\n";
 
 const run = (
   dir: string,
@@ -805,19 +796,6 @@ describe("an update that replaces content this repository wrote", () => {
       "the notice already says it",
     ).toEqual([]);
   });
-
-  /**
-   * `update.on_new_release: pr-agent` is read where the follow-up issue is opened, not
-   * here: this run has no issue and no pull request the agent could be started on
-   * before the overwrite commit exists. What this pins is that the update run itself
-   * starts nobody — a dispatch from here would be a second answer to the same question.
-   */
-  test("`pr-agent` starts nobody here; the follow-up issue is where an agent is named", () => {
-    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised by the adopter\n" }, "v0.1.0", PR_AGENT);
-    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
-    expect(r.status).toBe(0);
-    expect(r.ghCalls.filter((call) => call[0] === "workflow")).toEqual([]);
-  });
 });
 
 /**
@@ -1178,327 +1156,55 @@ describe("the push argv", () => {
     // A test's file remote, and an SSH remote the checkout already carries: the
     // update token is not this run's to add there, and no header is reset.
     for (const url of ["/tmp/atomaton-fixture/remote.git", "git@github.com:owner/repo.git"]) {
-      expect(pushArgs(url, TOKEN, BRANCH, false)).toEqual([
+      expect(pushArgs(url, TOKEN, BRANCH)).toEqual([
         "push",
+        "--force",
         url,
         `HEAD:refs/heads/${BRANCH}`,
       ]);
     }
   });
-
-  /**
-   * The premise the whole stacked branch rests on, as argv (#1434): the machinery
-   * never force-pushes it. What is on that branch may be a resolver's commit, and a
-   * forced push would take it out from under the check that just read it — a loss no
-   * test of the merge itself could see, because the merge would still be correct.
-   *
-   * The update branch keeps its `--force` (a branch nobody has filled, from a plan two
-   * runs compute the same), so both answers are pinned here. This is the shape the
-   * stacked push is made with: `pushBranch(branch, token, false)`, which is
-   * `update-atomaton.ts`'s only call with a third argument.
-   */
-  test("the stacked branch is pushed without `--force`, and the update branch with it", () => {
-    for (const url of ["https://github.com/owner/repo", "https://github.com/owner/repo.git", "/tmp/remote.git"]) {
-      expect(pushArgs(url, TOKEN, BRANCH, false), "the stacked branch is never forced").not.toContain("--force");
-      expect(pushArgs(url, TOKEN, BRANCH), "the update branch is").toContain("--force");
-    }
-  });
 });
 
-/** `git` against the bare origin: what a branch there actually carries. */
-function bareGit(bare: string, args: string[]): string {
-  const r = spawnSync("git", ["--git-dir", bare, ...args], { encoding: "utf8", env: hermeticEnv() });
-  if (r.status !== 0) throw new Error(`git ${args.join(" ")} in ${bare} failed: ${r.stderr}`);
-  return r.stdout;
-}
-
-/** A release that ships a definition file, and the tree on the release the update starts from. */
 const SKILL = ".github/atomaton/skills/demo/SKILL.md";
 const DEFINITION_BASE: Tree = { ...BASE_FILES, [SKILL]: "one\n" };
 const DEFINITION_TARGET: Tree = { [CHECK]: "check: two\n", [SKILL]: "two\n" };
 
-/** The `pr create` whose `--head` is `head`, or [] when none was made. */
-function createFor(calls: string[][], head: string): string[] {
-  return (
-    calls.find(
-      (call) => call[0] === "pr" && call[1] === "create" && call[call.indexOf("--head") + 1] === head,
-    ) ?? []
-  );
+/** The body of the one pull request the run created. */
+function createdBody(calls: string[][]): string {
+  const create = calls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
+  return create[create.indexOf("--body") + 1] ?? "";
 }
 
-/** The number the fixture gives the definitions' pull request, so the two are distinguishable. */
-const STACKED_PR = 10;
-
-/** The head the fixture says the definitions' branch carries. */
-const STACKED_HEAD = "def456";
-
-/**
- * What the machinery reads when it judges the definitions' pull request.
- *
- * It is a pull request into a branch that is not the default one, which is the whole
- * reason it is fixtured apart from the update's own: no ruleset covers that base, so the
- * only thing it is judged on is the check on its head, and its base has to answer as the
- * update branch for the pair's order to be what the test measures.
- *
- * Prepended to the shared rules, before them, because both pull requests are opened by
- * `gh pr create` and the first matching rule wins.
- */
-function stackedRules(check: "success" | "failure" | "none" = "success"): FakeGhRule[] {
-  const checkRuns =
-    check === "none"
-      ? []
-      : [
-          {
-            name: "atomaton-check",
-            status: "completed",
-            conclusion: check,
-            external_id: "",
-            completed_at: "2026-01-01T00:00:00Z",
-          },
-        ];
-  return [
-    // The run opens two pull requests, and the first is the definitions' one. Keyed on the
-    // call rather than on `--head`, because the update's own body names the stacked branch
-    // and a body is an argv element like any other.
-    { match: ["pr", "create"], attempt: 1, stdout: `https://example.test/owner/repo/pull/${STACKED_PR}` },
-    { match: ["pr", "create"], attempt: 2, stdout: "https://example.test/owner/repo/pull/9" },
-    {
-      match: ["pr", "view", String(STACKED_PR), "isDraft,author"],
-      stdout: JSON.stringify({
-        isDraft: false,
-        author: { is_bot: true, login: "github-actions[bot]" },
-        state: "OPEN",
-        headRefOid: STACKED_HEAD,
-        headRefName: definitionsBranchFor("v0.2.0"),
-        baseRefName: updateBranchFor("v0.2.0"),
-        title: stackedTitle("v0.2.0"),
-        labels: [],
-        body: "",
-      }),
-    },
-    { match: ["pr", "view", String(STACKED_PR), "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
-    { match: [`commits/${STACKED_HEAD}/check-runs`], stdout: JSON.stringify({ check_runs: checkRuns }) },
-    { match: [`actions/runs?head_sha=${STACKED_HEAD}`], stdout: JSON.stringify({ workflow_runs: [] }) },
-  ];
-}
-
-/** The pull request numbers this run merged, in the order it merged them. */
-function mergedNumbers(calls: string[][]): string[] {
-  return calls.filter((call) => call[0] === "pr" && call[1] === "merge").map((call) => call[2] ?? "");
-}
-
-/**
- * The definitions half of an update (#1431, #1434).
- *
- * What a release ships is the machinery's and this project's at once, with opposite
- * owners: the update branch replaces the first and must not touch the second. So the
- * definitions are merged three ways onto a branch stacked on the update branch, and the
- * two pull requests reach the default branch in that order. Everything below is measured
- * against a real git origin — the commits, their parents and their trailers are the
- * record the child pull request's check reads (#1435), so nothing here may be a mock.
- */
 describe("the definitions a release brings", () => {
-  test("are merged onto a branch stacked on the update branch, never onto it", () => {
+  test("are left as the project has them, and shown as a diff in the pull request body", () => {
     const { dir, bare } = fixtureRepo(DEFINITION_BASE, "v0.1.0");
-    const r = run(
-      dir,
-      [],
-      { ATOMATON_UPDATE_TOKEN: "tok" },
-      { base: DEFINITION_BASE, target: DEFINITION_TARGET },
-      stackedRules(),
-    );
+    const before = readFileSync(join(dir, SKILL), "utf8");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { base: DEFINITION_BASE, target: DEFINITION_TARGET });
     expect(r.status).toBe(0);
 
-    const updateTip = pushedTip(bare, updateBranchFor("v0.2.0")) ?? "";
-    const stackedTip = pushedTip(bare, definitionsBranchFor("v0.2.0")) ?? "";
-    expect(updateTip, "the update branch is pushed").not.toBe("");
-    expect(stackedTip, "and so is the branch the definitions are on").not.toBe("");
+    expect(readFileSync(join(dir, SKILL), "utf8"), "the tree's definition is untouched").toBe(before);
+    const tip = pushedTip(bare, updateBranchFor("v0.2.0")) ?? "";
+    expect(spawnSync("git", ["--git-dir", bare, "show", `${tip}:${SKILL}`], { encoding: "utf8" }).stdout).toBe(before);
+    expect(
+      r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create"),
+      "one pull request: nothing is stacked",
+    ).toHaveLength(1);
 
-    // The acceptance criterion, measured: the update branch's tree holds this project's
-    // definition, byte for byte, and the stacked branch holds the release's.
-    expect(bareGit(bare, ["show", `${updateTip}:${SKILL}`])).toBe("one\n");
-    expect(bareGit(bare, ["show", `${stackedTip}:${SKILL}`])).toBe("two\n");
-
-    // The trailers ride on the branch's own first commit — the one whose parent is the
-    // update branch's head — which is the only commit guaranteed to be the machinery's.
-    const own = bareGit(bare, ["rev-list", "--reverse", `${updateTip}..${stackedTip}`])
-      .trim()
-      .split("\n");
-    expect(own, "exactly one commit above the update branch").toHaveLength(1);
-    expect(bareGit(bare, ["rev-parse", `${stackedTip}^`]).trim()).toBe(updateTip);
-    const message = bareGit(bare, ["log", "-1", "--format=%B", stackedTip]);
-    expect(message).toContain("Atomaton-Merge-Base: v0.1.0");
-    expect(message, "a clean merge says so rather than leaving the line out").toContain(
-      "Atomaton-Conflicts: none",
-    );
-
-    // The stacked pull request is opened against the update branch, which is what makes
-    // it a stacked one.
-    const stacked = createFor(r.ghCalls, definitionsBranchFor("v0.2.0"));
-    expect(stacked.length, "the stacked pull request was opened").toBeGreaterThan(0);
-    expect(stacked[stacked.indexOf("--base") + 1]).toBe(updateBranchFor("v0.2.0"));
-
-    // The order they reach the default branch in (#1436), measured from the calls: the
-    // definitions' pull request merges into the update branch first, and the update's own
-    // pull request only after that — judged on the head that merge left, whose check has
-    // passed by then. Anything else would put the release's machinery on the default
-    // branch with this tree's definitions still on a side branch.
-    expect(mergedNumbers(r.ghCalls), "the definitions first, then the update").toEqual([
-      String(STACKED_PR),
-      "9",
-    ]);
-    expect(r.stderr).toContain("merged the definitions' pull request #" + STACKED_PR);
-
-    // And the pull request on the definitions says so, because that is where a reader of it
-    // is: who merges it, on what, and what follows.
-    const stackedBody = (() => {
-      const created = r.ghCalls.find(
-        (call) =>
-          call[0] === "pr" && call[1] === "create" && call[call.indexOf("--head") + 1] === definitionsBranchFor("v0.2.0"),
-      );
-      return created?.[created.indexOf("--body") + 1] ?? "";
-    })();
-    expect(stackedBody).toContain("The machinery merges this pull request into");
-    expect(stackedBody).toContain("then merges into the default branch");
+    const body = createdBody(r.ghCalls);
+    const section = body.slice(body.indexOf("## 定義の差分"));
+    expect(section).toContain("```diff");
+    expect(section).toContain("-one");
+    expect(section).toContain("+two");
   });
 
-  /**
-   * The same flow with nothing having validated the definitions' head — a conflicted merge
-   * whose markers are still there, a resolver who has not pushed, a check still running.
-   *
-   * One refusal covers all three, and that is the design: the machinery merges only a head
-   * `atomaton-check` has passed, and the pair comes back to this same call once it has. The
-   * test is on the refusal because it is the state a conflicted merge starts in: the
-   * markers are committed, the check on them is red, and nothing merges until a resolver
-   * turns it green.
-   */
-  test("a definitions pull request nothing has validated is not merged, and neither is the update", () => {
-    const { dir } = fixtureRepo(DEFINITION_BASE, "v0.1.0");
-    const r = run(
-      dir,
-      [],
-      { ATOMATON_UPDATE_TOKEN: "tok" },
-      { base: DEFINITION_BASE, target: DEFINITION_TARGET },
-      stackedRules("none"),
-    );
-    expect(r.status, r.stderr).toBe(0);
-    expect(mergedNumbers(r.ghCalls), "nothing merged").toEqual([]);
-    expect(r.stderr).toContain("the head commit carries no \"atomaton-check\" run");
-    expect(r.stderr).toContain("stands unmerged");
-  });
-
-  test("a release whose definitions this tree already holds stacks nothing", () => {
-    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
+  test("a release that does not change them says so under the same heading", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
     expect(r.status).toBe(0);
-    expect(pushedTip(bare, definitionsBranchFor("v0.2.0"))).toBeNull();
-    expect(createFor(r.ghCalls, definitionsBranchFor("v0.2.0"))).toEqual([]);
-    // The update itself is unchanged: one pull request, and it merges on its own check.
-    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "merge")).toHaveLength(1);
-  });
-
-  test("a second run rewrites neither the stacked branch nor its pull request", () => {
-    const { dir, bare } = fixtureRepo(DEFINITION_BASE, "v0.1.0");
-    const options = { base: DEFINITION_BASE, target: DEFINITION_TARGET };
-    const first = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, options);
-    expect(first.status).toBe(0);
-    const stackedTip = pushedTip(bare, definitionsBranchFor("v0.2.0"));
-
-    const again = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, options);
-    expect(again.status).toBe(0);
-    expect(pushedTip(bare, definitionsBranchFor("v0.2.0")), "the same branch, the same commit").toBe(
-      stackedTip,
-    );
-    expect(
-      pushedTip(bare, definitionsBranchFor("v0.2.0", 2)),
-      "the update is idempotent: a re-run does not rebuild what already sits on this head",
-    ).toBeNull();
-    expect(createFor(again.ghCalls, definitionsBranchFor("v0.2.0"))).toEqual([]);
-  });
-
-  test("a merge path that resolves outside the tree is refused before anything is written", () => {
-    // `isDefinitionPath` answers which side of the update a path belongs to, and it
-    // answers by prefix — so this path is a definition path and lands outside the
-    // checkout. The release's manifest is the only place it can come from, which is why
-    // the check is on the resolved destination and is made before the branch is cut.
-    const escape = ".github/atomaton/skills/../../../../atomaton-escape.md";
-    const { dir, bare } = fixtureRepo(DEFINITION_BASE, "v0.1.0");
-    const r = run(
-      dir,
-      [],
-      { ATOMATON_UPDATE_TOKEN: "tok" },
-      { base: DEFINITION_BASE, target: { ...DEFINITION_TARGET, [escape]: "written somewhere else\n" } },
-    );
-    expect(r.status, r.stderr).toBe(0);
-
-    // Nothing happened anywhere: no branch here, no branch on the origin, no file
-    // outside the tree, and the tree exactly as the run's own commit left it.
-    expect(pushedTip(bare, definitionsBranchFor("v0.2.0"))).toBeNull();
-    expect(gitIn(dir, ["status", "--porcelain"]).trim(), "the tree holds nothing uncommitted").toBe("");
-    expect(existsSync(join(dir, "..", "atomaton-escape.md")), "nothing escaped the checkout").toBe(false);
-
-    // And the body says which path, and that this is a "nothing was written" stop.
-    const body = createFor(r.ghCalls, updateBranchFor("v0.2.0"));
-    const text = body[body.indexOf("--body") + 1] ?? "";
-    expect(text).toContain("resolves outside the tree");
-    expect(text).toContain("Nothing was written, pushed or opened");
-    expect(r.stderr).toContain("resolves outside the tree");
-  });
-
-  test("a branch pushed without its pull request says so, rather than saying nothing happened", () => {
-    const { dir, bare } = fixtureRepo(DEFINITION_BASE, "v0.1.0");
-    const r = run(
-      dir,
-      [],
-      { ATOMATON_UPDATE_TOKEN: "tok" },
-      { base: DEFINITION_BASE, target: DEFINITION_TARGET },
-      [
-        // Only the stacked pull request fails to open, and it is named by its title: the
-        // update branch's own `pr create` carries this branch's name in its body, so a
-        // rule matching the branch would answer both.
-        { match: ["pr", "create", stackedTitle("v0.2.0")], code: 1, stderr: "boom" },
-      ],
-    );
-    expect(r.status, r.stderr).toBe(0);
-
-    // The state a person resumes from: the branch is on the origin, and there is no
-    // pull request on it. Saying "nothing was written" here would send them to re-run
-    // the whole update for a branch that is already there.
-    expect(pushedTip(bare, definitionsBranchFor("v0.2.0")), "the branch is on the origin").not.toBeNull();
-    const body = createFor(r.ghCalls, updateBranchFor("v0.2.0"));
-    const text = body[body.indexOf("--body") + 1] ?? "";
-    expect(text).toContain("could not open the stacked pull request");
-    expect(text).toContain("no pull request was opened on it");
-    expect(text).not.toContain("Nothing was written, pushed or opened");
-  });
-
-  test("a conflict is committed with the markers, and listed in the trailer", () => {
-    const { dir, bare } = fixtureRepo({ ...DEFINITION_BASE, [SKILL]: "ours\n" }, "v0.1.0");
-    const r = run(
-      dir,
-      [],
-      { ATOMATON_UPDATE_TOKEN: "tok" },
-      { base: DEFINITION_BASE, target: DEFINITION_TARGET },
-      // The check on a branch carrying markers is red — that is what the markers are for —
-      // so this is the state the pair is in until a resolver's commit turns it green.
-      stackedRules("failure"),
-    );
-    expect(r.status).toBe(0);
-    expect(mergedNumbers(r.ghCalls), "a conflicted definitions merge is not merged").toEqual([]);
-    const stackedTip = pushedTip(bare, definitionsBranchFor("v0.2.0")) ?? "";
-    expect(stackedTip).not.toBe("");
-    const message = bareGit(bare, ["log", "-1", "--format=%B", stackedTip]);
-    expect(message).toContain(`Atomaton-Conflicts: ${SKILL}`);
-    expect(bareGit(bare, ["show", `${stackedTip}:${SKILL}`])).toContain("<<<<<<< ours");
-
-    // The request names the path, and says who was started for it. The fixture's
-    // config.yaml names nobody (`agents.on_update_conflict` is unset), so the honest
-    // state is a pull request standing for a person — the one the body must not dress
-    // up as resolved. That a named agent is started is `dispatchUpdateConflictAgent`'s
-    // own contract (`adapters/actions`), not this run's to re-measure through a fake
-    // that cannot read back the marker it posts.
-    const stacked = createFor(r.ghCalls, definitionsBranchFor("v0.2.0"));
-    expect(stacked[stacked.indexOf("--body") + 1] ?? "").toContain(SKILL);
-    expect(r.stderr).toContain("no agent is named for it");
+    const body = createdBody(r.ghCalls);
+    expect(body).toContain("## 定義の差分");
+    expect(body).toContain("does not change the definitions");
+    expect(body).not.toContain("```diff");
   });
 });

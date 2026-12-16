@@ -559,7 +559,7 @@ describe("which releases are in the window", () => {
 /**
  * `update.on_new_release`, from the noticing side.
  *
- * A `pr` or `pr-agent` repository takes the release itself: the update is dispatched
+ * A `pr` repository takes the release itself: the update is dispatched
  * from here, and the pull request it opens is the one thread its report lands on. A
  * notice beside it would be a second thread about the same release, so none is
  * written -- and none of the notice's comparisons run either.
@@ -571,7 +571,6 @@ describe("which releases are in the window", () => {
  */
 describe("when the repository asked for the update to be taken", () => {
   const PR_MODE = "base_branch: main\nupdate:\n  on_new_release: pr\n";
-  const AGENT_MODE = "base_branch: main\nupdate:\n  on_new_release: pr-agent\n";
 
   /** The answers a dispatched update needs: no pull request yet, and the dispatch landing. */
   const dispatchable: FakeGhRule[] = [
@@ -639,13 +638,6 @@ describe("when the repository asked for the update to be taken", () => {
 
     expect(notices(r.ghCalls), "the pull request is the announcement").toEqual([]);
     expect(r.ghCalls.filter((call) => call[0] === "release"), "the update does the comparing").toEqual([]);
-  });
-
-  test("`pr-agent` starts the update the same way", () => {
-    const r = announce(behindWith(AGENT_MODE), dispatchable, { ATOMATON_UPDATE_TOKEN: "tok" });
-    expect(r.status).toBe(0);
-    expect(started(r.ghCalls)).toHaveLength(1);
-    expect(notices(r.ghCalls)).toEqual([]);
   });
 
   /**

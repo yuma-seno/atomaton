@@ -33,60 +33,55 @@
  * rather than the base's tip, because the base can take a release after the cut, and a
  * tip comparison would refuse the child for its parent's step.
  *
- * Claiming a release is not enough on its own, which is the point of the commit
- * below. An ordinary pull request can edit that file to say anything.
- *
- * ## The commit, not the head
- *
- * `update-atomaton.ts` writes the tree as a whole-file overwrite, in one commit whose
- * message carries `Atomaton-Overwrite: <tag>`. That commit's TREE is what is compared
- * here — not the branch's head. The follow-up work that restores a project's local
- * differences lands on top of it (`#1374`, `#1375`), so a head comparison would turn
- * red the moment the first follow-up commit arrives, which is why the criterion is
- * pinned to the moment the overwrite was made.
- *
- * The trailer's tag must be the release the tree claims. Without that, a pull request
- * could name a release whose machinery it does carry in the commit while telling the
- * rest of the machinery it is a newer one.
- *
- * And the commit has to be the BRANCH's own: every commit the base branch already
- * carries is excluded from the search. A merged update leaves its overwrite commit in
- * the default branch's history for good, so after the first release that lands this way
- * every later branch inherits one — and a pull request claiming that older tag, with no
- * overwrite of its own, would otherwise be exempted against a tree it never wrote, free
- * to edit `.github/atomaton/` afterwards. Excluding what the base carries is the whole
- * of what makes "the commit that overwrote this tree" mean this tree.
+ * An ordinary pull request can edit that file to say anything, so the claim alone decides
+ * nothing: what decides is the comparison below.
  *
  * ## What is compared, and against what
  *
- * Every path the release ships under [`MACHINERY_CODE_ROOTS`] — the code that runs:
- * the runtime and the workflows — is read out of the overwrite commit's tree and
- * compared with the release asset's own member, byte for byte. The release is
- * downloaded by tag from `UPSTREAM_REPOSITORY` through `lib/release-files.ts`, the
- * one reader of a release archive, and its manifest must name that tag for the
- * comparison to mean anything.
+ * The tree's HEAD, not a commit the branch marked as its overwrite. Whatever the branch's history, the tree that
+ * would be deployed is the head, and the criterion is about that tree: a project's
+ * definitions may change after the overwrite (the follow-up work edits them), but the
+ * machinery may not. Nothing about HOW the tree came to be is asked, so no commit marker
+ * is needed: a head whose machinery is a genuine newer release's, byte for byte, is safe
+ * whoever wrote it.
  *
- * The list of paths comes from THAT RELEASE, never from the tree being judged: a tree
- * that chose which of its files are compared would choose none.
+ * Three conditions, all required:
  *
- * The comparison is one-directional — every path the release ships must be present
- * and identical. A file of the project's own under those directories is not a
- * difference: `.github/workflows/release.yml` is this repository's own and no release
- * ships it, so set equality would refuse every update pull request there ever is.
+ * 1. The release is NEWER than the base's. The baseline is the default branch's own
+ *    manifest, never the tree's, and the release is downloaded by tag from
+ *    `UPSTREAM_REPOSITORY` through `lib/release-files.ts`, the one reader of a release
+ *    archive; its manifest must name that tag. Without "newer", a pull request carrying an
+ *    old release's machinery — one with a known hole — would be as exempt as a new one.
+ * 2. Everything the release ships under [`MACHINERY_CODE_ROOTS`] is in the head, identical,
+ *    and nothing else the machinery owns is: no extra file under the runtime root, and no
+ *    extra `atomaton-*` workflow. A file the release does not ship is code nobody compared.
+ *    A project's own workflow (`.github/workflows/release.yml`) is not the machinery's
+ *    namespace and is not a difference.
+ * 3. The files a runtime reads from around the code it runs — `bunfig.toml`, `package.json`,
+ *    `tsconfig*.json`, `.env*` and the like, at the repository root and in `.github/`, where
+ *    bun looks them up from the script's directory — are the BASE's, unchanged. A matching
+ *    runtime run with a planted preload is not the release's behaviour. A project's own
+ *    `package.json` is legitimate, so it is the difference from the base that is refused.
+ *
+ * The list of paths comes from THAT RELEASE and from this script, never from the tree being
+ * judged: a tree that chose which of its files are compared would choose none.
+ *
+ * Not done here: keeping later jobs from running the tree's scripts at all. This script
+ * only reads the tree through git; whether a downstream job extracts the release outside
+ * the PR tree is that job's workflow, and conditions 2 and 3 are what make running the
+ * tree's own copy safe meanwhile.
  *
  * ## Nothing here can end in green by not knowing
  *
- * No trailer in the branch's own history, a base or a history that cannot be read, an
- * asset that cannot be downloaded, a manifest that names another tag, an asset with no
- * machinery paths in it, a path its manifest names and its archive does not carry: each
- * is a refusal carrying its reason. The one direction this check may never take is
- * "could not establish, so pass" — that is what a pull request claiming an update it
- * did not make would be counting on.
+ * A claimed release that is not newer than the base's (or whose tag cannot be ordered), a
+ * history that cannot be read, an asset that cannot be downloaded, a manifest that names
+ * another tag, an asset with no machinery paths in it, a path its manifest names and its
+ * archive does not carry: each is a refusal carrying its reason. The one direction this
+ * check may never take is "could not establish, so pass".
  *
  * The release the branch was cut from is the one read here that may fail without being a
  * refusal: it can only ever add the "ordinary" answer, so a read that did not happen
- * falls back to the default branch's comparison — the behaviour this check had before it
- * existed — with the reason in the log.
+ * falls back to the default branch's comparison, with the reason in the log.
  *
  * ## Usage
  *
@@ -110,8 +105,8 @@ import { parseArgs } from "node:util";
 import { ghRead } from "../../adapters/github/gh.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { MACHINERY_CODE_ROOTS, isMachineryCodePath } from "../../domain/machinery/machinery-code.ts";
-import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
-import { OVERWRITE_TRAILER, git, gitOrFail } from "./lib/git-read.ts";
+import { RELEASE_MANIFEST, RUNTIME_ROOT } from "../../domain/machinery/machinery-layout.ts";
+import { git, gitOrFail } from "./lib/git-read.ts";
 import { readLocalManifest, releaseFiles, type ReleaseFiles, type ReleaseLookup } from "./lib/release-files.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -138,14 +133,12 @@ export interface VerifyUpdateOverwriteArgs {
   /** Where to write why the deliverable check does not apply. Written empty when it does. */
   exempt?: string;
   /**
-   * Where to write the SHA of the commit the exemption rests on. Written empty otherwise.
+   * Where to write the SHA of the head the exemption rests on. Written empty otherwise.
    *
-   * The second stage (#1375) runs the release's verifier out of THAT commit's tree rather
-   * than out of the branch's head, because that commit is the tree this comparison proved.
-   * A follow-up commit can rewrite any module under the runtime root, and a stage that ran
-   * the head's copy would be running bytes nobody compared — chosen, in effect, by the pull
-   * request it is judging. So the commit this check resolved is the one thing the stage
-   * below cannot work out for itself.
+   * The second stage (#1375) runs the release's verifier out of THAT commit's tree. It is
+   * the head, and since the head's machinery was just proven the release's, that tree and
+   * the head's copy are the same bytes; the stage keeps naming the commit so it never
+   * has to work out which commit was judged.
    */
   commit?: string;
 }
@@ -156,13 +149,6 @@ function log(message: string): void {
   console.error(`[verify-update-overwrite] ${message}`);
 }
 
-/**
- * The trailer, and the two readers both halves of the update lane use.
- *
- * Moved to `lib/git-read.ts` when the local differences came to be recomputed
- * elsewhere: one wrapper for one command, rather than a second copy that drifts.
- */
-export { OVERWRITE_TRAILER } from "./lib/git-read.ts";
 export type { ReleaseLookup } from "./lib/release-files.ts";
 
 /**
@@ -296,46 +282,54 @@ function cutFromRelease(root: string, repo: string, number: string): { version: 
 }
 
 /**
- * The newest commit in the branch's history carrying the overwrite trailer.
+ * The newer-than comparison on two release tags, `vMAJOR.MINOR.PATCH` with an optional
+ * `-prerelease`. Anything else cannot be ordered, and an order nobody can read is not
+ * "newer": the caller refuses it.
  *
- * Newest first, because the trailer is what `update-atomaton.ts` writes once at the
- * moment of the overwrite, and a branch re-overwritten has the newer mark. The value
- * is git's own trailer parse (`%(trailers:key=...)`), not a scan of the message for
- * the string, so a commit that merely mentions the trailer in prose — this script's
- * own subject, say — is not mistaken for one that carries it.
- *
- * The checkout must carry the branch's history: `atomaton-validate-pr.yml` asks for a
- * full clone of the pull request's tree for this read, and a shallow one would answer
- * "no such commit" about every genuine update.
+ * A prerelease is older than the same version without one, and two prereleases of one
+ * version are not ordered at all, which refuses rather than guesses.
  */
-function overwriteCommitOf(root: string, baseHead: string): { commit: string; tag: string } | { why: string } {
-  const read = gitOrFail(
-    root,
-    [
-      "log",
-      "--no-color",
-      `--format=%H%x1f%(trailers:key=${OVERWRITE_TRAILER},valueonly)`,
-      "HEAD",
-      // `--not` rather than `baseHead..HEAD` for what it says: everything reachable from
-      // the base is the base's, and everything else is the branch's own work.
-      "--not",
-      baseHead,
-    ],
-    "read the pull request's own history",
-  );
-  if ("why" in read) return read;
-  for (const line of read.stdout.split("\n")) {
-    const separator = line.indexOf("\x1f");
-    if (separator < 0) continue;
-    const commit = line.slice(0, separator).trim();
-    const tag = line.slice(separator + 1).trim();
-    if (commit !== "" && tag !== "") return { commit, tag };
+export function isNewerRelease(candidate: string, than: string): boolean | { why: string } {
+  const parse = (tag: string) => /^v?(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/.exec(tag.trim());
+  const a = parse(candidate);
+  const b = parse(than);
+  if (!a || !b) return { why: `"${candidate}" and "${than}" are not both release tags of the form vX.Y.Z, so which is newer cannot be told` };
+  for (let i = 1; i <= 3; i++) {
+    const diff = Number(a[i]) - Number(b[i]);
+    if (diff !== 0) return diff > 0;
   }
-  return {
-    why:
-      `the branch carries no commit of its own with an \`${OVERWRITE_TRAILER}: <tag>\` trailer, so it is not an ` +
-      "update this check can exempt: the machinery it deploys has not been shown to be any release's",
-  };
+  return a[4] === undefined && b[4] !== undefined;
+}
+
+/**
+ * The files a runtime reads from around the code it runs, by name.
+ *
+ * bun takes `bunfig.toml` from the working directory and `package.json`, `tsconfig` and
+ * `.env*` from the script's directory upward, so a copy at the repository root or in
+ * `.github/` changes what the machinery does without touching a byte under its roots.
+ */
+const AMBIENT_CONFIG = /^(\.?bunfig\.toml|package\.json|(ts|js)config(\..+)?\.json|\.npmrc|\.env(\..+)?|bun\.lockb?|node_modules)$/;
+const AMBIENT_DIRS = ["", ".github"] as const;
+
+/** The ambient config entries of a commit, as path → `mode type blob`. */
+function ambientConfig(root: string, rev: string): { entries: Map<string, string> } | { why: string } {
+  const entries = new Map<string, string>();
+  for (const dir of AMBIENT_DIRS) {
+    const listed = gitOrFail(root, ["ls-tree", "-z", rev, ...(dir === "" ? [] : [`${dir}/`])], `list ${dir || "the repository root"} in ${rev.slice(0, 12)}`);
+    if ("why" in listed) return listed;
+    for (const entry of listed.stdout.split("\0")) {
+      const tab = entry.indexOf("\t");
+      if (tab < 0) continue;
+      const path = entry.slice(tab + 1);
+      if (AMBIENT_CONFIG.test(path.split("/").pop() ?? "")) entries.set(path, entry.slice(0, tab));
+    }
+  }
+  return { entries };
+}
+
+/** Whether `path` is in a namespace the machinery owns, so a file there the release lacks is a difference. */
+function isMachineryOwned(path: string): boolean {
+  return path.startsWith(`${RUNTIME_ROOT}/`) || path.startsWith(".github/workflows/atomaton-");
 }
 
 /**
@@ -368,7 +362,7 @@ function machineryBlobs(root: string, commit: string): { blobs: Map<string, stri
 export interface VerifyOverwriteInput {
   /** The pull request's tree: a checkout of its head branch, history included. */
   readonly root: string;
-  /** The default branch's checkout: whose HEAD is the base, and its commits are not the branch's. */
+  /** The default branch's checkout: its HEAD is the base, and the ambient config the pull request is held to. */
   readonly baseRoot: string;
   /** The release the default branch's machinery is, from its own manifest. */
   readonly baseVersion: string;
@@ -411,21 +405,13 @@ export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
     log(`the release the branch was cut from was not read, so only the default branch's is compared: ${cutFrom.why}`);
   }
 
-  // What the base carries, read from the base's own checkout. A base that cannot be read
-  // refuses: without it, "the commit that overwrote this tree" cannot be told from a
-  // commit the branch inherited, and the whole exemption rests on that difference.
-  const baseHead = gitOrFail(input.baseRoot, ["rev-parse", "HEAD"], "read the base branch's head");
-  if ("why" in baseHead) return refused([baseHead.why]);
-
-  const overwrite = overwriteCommitOf(input.root, baseHead.stdout.trim());
-  if ("why" in overwrite) return refused([overwrite.why]);
-
   const tag = claimed.version;
-  if (overwrite.tag !== tag) {
-    return refused([
-      `the overwrite commit ${overwrite.commit.slice(0, 12)} says \`${OVERWRITE_TRAILER}: ${overwrite.tag}\`, ` +
-        `and the tree's ${RELEASE_MANIFEST} says ${tag}: the machinery was not shown to be ${tag}'s`,
-    ]);
+  // Older than the base is a downgrade, and equal was answered above: the machinery of an
+  // old release with a known hole must not pass for an update.
+  const newer = isNewerRelease(tag, input.baseVersion);
+  if (typeof newer === "object") return refused([newer.why]);
+  if (!newer) {
+    return refused([`${tag} is not newer than the base's ${input.baseVersion}, so this pull request would downgrade the machinery`]);
   }
 
   const assets = release(tag);
@@ -465,19 +451,23 @@ export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
     );
   }
 
-  const tree = machineryBlobs(input.root, overwrite.commit);
+  const head = gitOrFail(input.root, ["rev-parse", "HEAD"], "read the pull request's head");
+  if ("why" in head) return refused([head.why]);
+  const commit = head.stdout.trim();
+
+  const tree = machineryBlobs(input.root, commit);
   if ("why" in tree) return refused([tree.why]);
 
   const differing: string[] = [];
   for (const { path, content } of shipped) {
     const objectId = tree.blobs.get(path);
     if (objectId === undefined) {
-      differing.push(`${path} is not in the overwrite commit's tree, and ${tag}'s release ships it`);
+      differing.push(`${path} is not in the pull request's tree, and ${tag}'s release ships it`);
       continue;
     }
     const blob = git(input.root, ["cat-file", "blob", objectId]);
     if (blob.code !== 0) {
-      return refused([`could not read ${path} out of the overwrite commit: ${blob.stderr.trim() || `git exited ${blob.code}`}`]);
+      return refused([`could not read ${path} out of the pull request's tree: ${blob.stderr.trim() || `git exited ${blob.code}`}`]);
     }
     // Bytes, not decoded text: the release's copy is read as a string because that is
     // how the archive reader hands it over, and an archive published by this repository
@@ -487,9 +477,27 @@ export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
       differing.push(`${path} differs from ${tag}'s release`);
     }
   }
+  const shippedPaths = new Set(listed);
+  for (const path of [...tree.blobs.keys()].sort()) {
+    if (isMachineryOwned(path) && !shippedPaths.has(path)) {
+      differing.push(`${path} is in the pull request's tree, and ${tag}'s release does not ship it`);
+    }
+  }
+
+  const proposed = ambientConfig(input.root, commit);
+  if ("why" in proposed) return refused([proposed.why]);
+  const baseHead = gitOrFail(input.baseRoot, ["rev-parse", "HEAD"], "read the base branch's head");
+  if ("why" in baseHead) return refused([baseHead.why]);
+  const current = ambientConfig(input.baseRoot, baseHead.stdout.trim());
+  if ("why" in current) return refused([current.why]);
+  for (const path of [...new Set([...proposed.entries.keys(), ...current.entries.keys()])].sort()) {
+    if (proposed.entries.get(path) !== current.entries.get(path)) {
+      differing.push(`${path} differs from the base's: a runtime reads it from around the machinery, so it is part of what runs`);
+    }
+  }
   if (differing.length > 0) return refused(differing);
 
-  return { kind: "exempted", tag, commit: overwrite.commit, paths: listed.length };
+  return { kind: "exempted", tag, commit, paths: listed.length };
 }
 
 /** Write `lines` to `path`, one per line and empty when there are none. */
@@ -501,7 +509,7 @@ function writeReport(path: string | undefined, lines: readonly string[]): void {
 export function exemptionSentence(verdict: { tag: string; commit: string; paths: number }): string {
   return (
     `the machinery this pull request carries is ${verdict.tag}'s, byte for byte ` +
-    `(${verdict.paths} path(s), in the overwrite commit ${verdict.commit.slice(0, 12)})`
+    `(${verdict.paths} path(s), at ${verdict.commit.slice(0, 12)})`
   );
 }
 

@@ -14,15 +14,12 @@
  */
 
 /**
- * The three modes `update.on_new_release` accepts.
+ * The two modes `update.on_new_release` accepts.
  *
  * One list, so the interface, the runtime schema's check and the reader cannot
- * disagree about what a mode is called. Written in the child's own words
- * deliberately: `pr-agent` is a mode, and the agent's name is not part of it --
- * naming one is `agents.on_update_conflict`'s job, the same way
- * `agents.on_config_finding` names the agent for a config finding.
+ * disagree about what a mode is called.
  */
-export const NEW_RELEASE_MODES = ["issue", "pr", "pr-agent"] as const;
+export const NEW_RELEASE_MODES = ["issue", "pr"] as const;
 
 /** One of [`NEW_RELEASE_MODES`]. */
 export type NewReleaseMode = (typeof NEW_RELEASE_MODES)[number];
@@ -208,19 +205,12 @@ export interface AtomatonConfig {
    * release, with `!upgrade` or the Actions button. `pr` takes it as soon as it is
    * noticed -- the update overwrites the delivery tree with the release's own
    * files, opens its pull request, and merges it itself when the tree differed
-   * from its release nowhere. `pr-agent` is `pr` plus an agent on the pull
-   * request that writes back what the overwrite replaced.
-   *
-   * A mode is a policy for what an update does when it stops, not a property of how
-   * the update was started: `pr-agent` on a repository where a person typed
-   * `!upgrade` still starts the agent if that run has something to restore, and
-   * `issue` starts none however the run was started. What the tree differed on is
-   * reported and restored on the pull request -- the final form goes through the
-   * ordinary CI and reviewer, and a person merges it.
+   * from its release nowhere. What the tree differed on is reported in a follow-up
+   * issue, and a person merges the pull request.
    */
   update?: {
     /**
-     * `issue` (default), `pr` or `pr-agent`. An unset key means `issue`, and any
+     * `issue` (default) or `pr`. An unset key means `issue`, and any
      * other value is a configuration problem rather than a mode.
      */
     on_new_release?: NewReleaseMode;
@@ -284,17 +274,13 @@ export interface AtomatonConfig {
    * an agent files with `create_root_issue` carries no request, because the machinery
    * created it with the token whose own events GitHub does not deliver.
    *
-   * ## Required, or required when its mode is on
+   * ## Required
    *
    * The keys a workflow always starts have no default: a default would be this file
    * naming an agent, which is the hardcoding this section exists to remove -- and a
    * project that renamed its engineer would get a run for an agent that does not
    * exist. `configProblems` reports a missing key, so the pull request that would
    * ship it fails its check instead of the run failing later.
-   *
-   * `on_update_conflict` is required only when `update.on_new_release` is
-   * `pr-agent`: that setting is the repository asking for a run on a collision, and
-   * nothing else needs a name until it is set.
    */
   agents?: {
     /** The agent to start on an issue opened for an `ATOMA_CONFIG_FINDING`. */
@@ -310,19 +296,6 @@ export interface AtomatonConfig {
      * neither `off` nor a name with a definition behind it.
      */
     on_agent_issue?: string;
-    /**
-     * The agent started on an update pull request to write back the paths the
-     * overwrite replaced (a file this repository changed, deleted, or stands one of
-     * its own where the release ships one).
-     *
-     * Required only when `update.on_new_release` is `pr-agent` -- the mode is the
-     * repository saying a run should take the restoring, and this names which one.
-     * `configProblems` reports the pair when the mode is set and this is not.
-     *
-     * No default, for the reason above: a default would be this file naming an
-     * agent, and only the project knows what its engineer is called.
-     */
-    on_update_conflict?: string;
   };
 
   /**

@@ -34,11 +34,7 @@ describe("config.yaml", () => {
     // applied without waiting for a person, and stops at its pull request where
     // nothing collided. The notice-alone behavior is one edit away -- `issue`,
     // which is also what an unset key means.
-    expect(c.update?.on_new_release).toBe("pr-agent");
-    // The pair ships together. `pr-agent` is the repository asking for a run, so
-    // the name cannot be left absent: `pr-agent` with no name here fails the
-    // pull request's own check.
-    expect(c.agents?.on_update_conflict).toBe("engineer");
+    expect(c.update?.on_new_release).toBe("pr");
     // The shipped scope is the mark, not the machinery's own absent-key reading:
     // the template states `marked` outright so a new adoption notices only the
     // releases the notes flag. `marked` narrows what is noticed, so the line is

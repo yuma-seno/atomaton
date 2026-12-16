@@ -233,7 +233,7 @@ describe("the by-hand upgrade route", () => {
     expect(prose, "the definitions are merged, as the update merges them").toContain("merged three ways");
     expect(prose, "what it replaced is a decision per path").toContain("decision");
 
-    expect(notice).toContain("This is the update's own route");
+    expect(notice).toContain("This is the update's machinery route");
     // The update's merge is its own, not `git merge-file` run by the workflow, and the
     // notice must not say otherwise.
     expect(notice).not.toContain("the same `git merge-file` the update runs");

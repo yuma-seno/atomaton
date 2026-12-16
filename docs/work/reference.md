@@ -27,11 +27,7 @@ renamed its engineer would get a run for an agent that does not exist. A missing
 fails the pull request's own check.
 
 `on_config_finding` and [`agents.on_agent_issue`](#agentson_agent_issue) are the two
-names `config.yaml` requires outright. The third name,
-[`agents.on_update_conflict`](#agentson_update_conflict), is required by a setting
-rather than by the file: `update.on_new_release` at `pr-agent` makes a configuration
-without it invalid, because the mode is the repository asking for a run nobody is
-watching. `issue` and `pr` owe no name.
+names `config.yaml` requires outright.
 
 Nothing else belongs in this section. A name that a thread can answer is answered
 from the thread.
@@ -88,39 +84,6 @@ and it is the only bound.
 A second filing of a title an open issue already carries is not a second issue: the
 tool puts the new report on the existing issue as a comment and starts at most the one
 run that issue needs. That is what keeps one defect from becoming two runs.
-
-## `agents.on_update_conflict`
-
-```yaml
-update:
-  on_new_release: pr-agent
-agents:
-  on_update_conflict: engineer
-```
-
-The agent started on the update pull request whose overwrite replaced paths this
-repository had written — the setting that goes with `update.on_new_release: pr-agent`
-above. It is started on the pull request rather than on the follow-up issue, because
-the restoring commits land on that branch; the issue is what it reads for the paths and
-where their old content is.
-
-It is required only when `update.on_new_release` is `pr-agent`, and it is the only
-key in this section that is not required outright: until the mode asks for an agent,
-nothing reads a name. Set it and leave the mode alone and it is still checked against
-the definitions that exist, because a name that resolves to nothing is the same
-failure whenever the mode is turned on. The pair is checked as a pair — a `pr-agent`
-mode with no name fails the pull request's own check, and the sentence names both
-keys, because either one is the edit that fixes it.
-
-It is a different question from `on_config_finding`, and the difference is the shape
-of the condition: that one is `atoma` reporting a defect in a tools file, which
-happens on any repository at any time; this one is a path where your tree and the
-release it came from disagree, which happens only when you have asked for updates to
-be taken for you. A project that never sets `pr-agent` never needs this key.
-
-A path under `.github/workflows/` is a person's, never an agent's: GitHub refuses a
-workflow file written with a token that holds no `workflow` scope, and an agent's
-holds none. That rule outlives the hand-over this key names.
 
 ## `base_branch`
 
@@ -243,16 +206,13 @@ request is that shape is not recovered here.
 
 ```yaml
 update:
-  on_new_release: pr-agent
-agents:
-  on_update_conflict: engineer
+  on_new_release: pr
 ```
 
-This is what the template ships — the mode and, because the mode asks for one, the
-name. Omit both and an absent key means `issue`.
+This is what the template ships. Omit it and an absent key means `issue`.
 
 What the machinery does when its hourly comparison finds a newer release of the
-template. Three values, and the file itself carries the one-line difference between
+template. Two values, and the file itself carries the one-line difference between
 them.
 
 `issue` — what an absent key means — opens the notice and stops
@@ -269,12 +229,12 @@ issue naming each of them, with its old content and where it still is. The pull 
 does not merge itself while that work is outstanding, so the commits that restore the
 paths land on it before it lands.
 
-`pr-agent` is `pr` plus `agents.on_update_conflict` above, which names the agent started
-on that pull request to write the replaced paths back. `pr` and `issue` start nobody and
-leave the follow-up issue for a person — see
-[`agents.on_update_conflict`](#agentson_update_conflict).
+Neither mode starts an agent: the follow-up issue is left for a person, who writes the
+replaced paths back on the update pull request's branch. The pull request body carries
+the definitions' diff, so what the release changed in `.github/atomaton/` is read there;
+the update writes none of it.
 
-This is the mode this template ships, the name shipped beside it as one pair.
+This is the mode this template ships.
 
 Two things this setting does **not** do. It does not decide who may start an update:
 the mode is a policy for what an update does when it stops, not a property of the
@@ -282,7 +242,7 @@ command that started the run, so `!upgrade` and the Actions button follow the sa
 one. And it does not make a stop anybody's to apply: the paths are reported, and
 nothing of the repository's is replaced.
 
-`pr` and `pr-agent` need the `ATOMATON_UPDATE_TOKEN` secret — the same one the update
+`pr` needs the `ATOMATON_UPDATE_TOKEN` secret — the same one the update
 needs to push and merge at all. Without it nothing is started, and the machinery
 writes the notice after all, headed by a warning that says why. A dispatch GitHub
 refuses ends the same way, with the reason left in the run log rather than in the
