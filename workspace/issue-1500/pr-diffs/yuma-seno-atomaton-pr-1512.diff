@@ -1,0 +1,411 @@
+diff --git a/src/domain/delivery/runner-health.test.ts b/src/domain/delivery/runner-health.test.ts
+new file mode 100644
+index 000000000..96bd85621
+--- /dev/null
++++ b/src/domain/delivery/runner-health.test.ts
+@@ -0,0 +1,67 @@
++import { describe, expect, test } from "bun:test";
++import {
++  QUEUED_ALERT_MINUTES,
++  RUNNER_STALL_MARKER,
++  runnerVariableWarnings,
++  stalledQueuedRuns,
++  stalledRunsBody,
++} from "./runner-health.ts";
++
++const NOW = new Date("2026-01-01T12:00:00Z");
++const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString();
++const run = (id: number, status: string, minutes: number) => ({ id, status, created_at: minutesAgo(minutes), name: `w${id}` });
++
++describe("stalledQueuedRuns", () => {
++  test("a run queued exactly the threshold is not stalled; one minute more is", () => {
++    const found = stalledQueuedRuns([run(1, "queued", QUEUED_ALERT_MINUTES), run(2, "queued", QUEUED_ALERT_MINUTES + 1)], NOW);
++    expect(found.map((r) => r.id)).toEqual([2]);
++  });
++
++  test("only queued runs count, and the longest wait comes first", () => {
++    const found = stalledQueuedRuns([run(1, "in_progress", 120), run(2, "queued", 30), run(3, "queued", 90)], NOW);
++    expect(found.map((r) => [r.id, r.minutesQueued])).toEqual([[3, 90], [2, 30]]);
++  });
++
++  test("an unreadable timestamp is left out", () => {
++    expect(stalledQueuedRuns([{ id: 1, status: "queued", created_at: "nope" }, { id: 2, status: "queued" }], NOW)).toEqual([]);
++  });
++
++  test("the threshold is a parameter", () => {
++    expect(stalledQueuedRuns([run(1, "queued", 6)], NOW, 5)).toHaveLength(1);
++  });
++});
++
++describe("runnerVariableWarnings", () => {
++  test("nothing set says nothing, public or private", () => {
++    expect(runnerVariableWarnings({}, true)).toEqual([]);
++    expect(runnerVariableWarnings({ ATOMATON_RUNS_ON: " " }, false)).toEqual([]);
++  });
++
++  test("a valid array on a private repository is fine", () => {
++    expect(runnerVariableWarnings({ ATOMATON_RUNS_ON: '["self-hosted","linux"]' }, true)).toEqual([]);
++  });
++
++  test("a value that is not JSON, an empty array and a bad entry are each reported by name", () => {
++    const warnings = runnerVariableWarnings(
++      { ATOMATON_RUNS_ON: "self-hosted", ATOMATON_RUNS_ON_AGENT: "[]", ATOMATON_RUNS_ON_WATCH: '["a", 3]' },
++      true,
++    );
++    expect(warnings.some((w) => w.startsWith("ATOMATON_RUNS_ON is not valid JSON"))).toBe(true);
++    expect(warnings.some((w) => w.startsWith("ATOMATON_RUNS_ON_AGENT:"))).toBe(true);
++    expect(warnings.some((w) => w.startsWith("ATOMATON_RUNS_ON_WATCH:"))).toBe(true);
++  });
++
++  test("a variable on a public repository is reported as ignored", () => {
++    const warnings = runnerVariableWarnings({ ATOMATON_RUNS_ON: '["self-hosted"]' }, false);
++    expect(warnings).toHaveLength(1);
++    expect(warnings[0]).toContain("public");
++  });
++});
++
++describe("stalledRunsBody", () => {
++  test("carries the marker the next pass finds it by, and one line per run", () => {
++    const body = stalledRunsBody([{ id: 1, name: "ci", url: "https://x/1", minutesQueued: 40 }]);
++    expect(body.startsWith(RUNNER_STALL_MARKER)).toBe(true);
++    expect(body).toContain("[ci](https://x/1): 40 min");
++  });
++});
+diff --git a/src/domain/delivery/runner-health.ts b/src/domain/delivery/runner-health.ts
+new file mode 100644
+index 000000000..1cfb01327
+--- /dev/null
++++ b/src/domain/delivery/runner-health.ts
+@@ -0,0 +1,128 @@
++/**
++ * runner-health.ts — what the patrol says about the runners the repository variables name.
++ *
++ * Two questions, both answerable without a runner of the kind in question:
++ *
++ * - Is a workflow run still `queued` long after it should have started? With every job on
++ *   a self-hosted pool, zero registered runners leaves jobs queued for ever: GitHub has no
++ *   queue timeout, and `timeout-minutes` only counts from the start.
++ * - Do `ATOMATON_RUNS_ON`, `_AGENT` and `_WATCH` hold what `runs-on` can use?
++ *
++ * Pure: the caller reads the API and the environment.
++ */
++import { resolveRunsOn } from "./runner-label.ts";
++
++/**
++ * How long a run may stay queued before the patrol says so.
++ *
++ * Fifteen minutes, because a hosted runner picks a job up in seconds and a busy pool in a
++ * few minutes; a run queued past this is waiting on capacity that is not coming, or on a
++ * pool shared with a long job. The patrol runs every half hour, so the notice lands
++ * within 45 minutes of the first stalled run at worst.
++ */
++export const QUEUED_ALERT_MINUTES = 15;
++
++/** The fields of a workflow run this reads, as the REST API names them. */
++export interface WorkflowRunSummary {
++  id: number;
++  name?: string | null;
++  status?: string | null;
++  created_at?: string | null;
++  html_url?: string | null;
++}
++
++export interface StalledRun {
++  id: number;
++  name: string;
++  url: string;
++  minutesQueued: number;
++}
++
++/**
++ * The runs still `queued` for MORE than `thresholdMinutes`, longest-waiting first.
++ *
++ * Strictly more: a run queued for exactly the threshold is not yet over it. An entry with
++ * no readable `created_at` is left out rather than guessed at, since a false alarm costs a
++ * person's attention and a missed one is caught by the next pass.
++ */
++export function stalledQueuedRuns(
++  runs: readonly WorkflowRunSummary[],
++  now: Date,
++  thresholdMinutes: number = QUEUED_ALERT_MINUTES,
++): StalledRun[] {
++  const stalled: StalledRun[] = [];
++  for (const run of runs) {
++    if (run.status !== "queued") continue;
++    const created = Date.parse(run.created_at ?? "");
++    if (Number.isNaN(created)) continue;
++    const minutesQueued = (now.getTime() - created) / 60_000;
++    if (minutesQueued <= thresholdMinutes) continue;
++    stalled.push({
++      id: run.id,
++      name: run.name ?? `run ${run.id}`,
++      url: run.html_url ?? "",
++      minutesQueued: Math.floor(minutesQueued),
++    });
++  }
++  return stalled.sort((a, b) => b.minutesQueued - a.minutesQueued);
++}
++
++/** The three variables, in the order they are reported. */
++export const RUNS_ON_VARIABLES = ["ATOMATON_RUNS_ON", "ATOMATON_RUNS_ON_AGENT", "ATOMATON_RUNS_ON_WATCH"] as const;
++
++/**
++ * Warnings about the runner variables, one sentence each.
++ *
++ * An unset or blank variable is fine and says nothing: that is the hosted default. The
++ * value is a JSON array of labels; it is parsed here and the result handed to
++ * `resolveRunsOn`, so a string form that function learns to read later is caught by the
++ * same call and this parse can be dropped then.
++ *
++ * `isPrivate` is the repository's own answer from the API and not the event payload, which
++ * may not carry it on `schedule`. A public repository ignores the variables (the
++ * `runs-on` expression is gated on `private`), so a value there is a mistake worth saying.
++ */
++export function runnerVariableWarnings(
++  env: Readonly<Record<string, string | undefined>>,
++  isPrivate: boolean,
++): string[] {
++  const warnings: string[] = [];
++  for (const name of RUNS_ON_VARIABLES) {
++    const raw = env[name]?.trim();
++    if (!raw) continue;
++    let parsed: unknown;
++    try {
++      parsed = JSON.parse(raw);
++    } catch {
++      warnings.push(`${name} is not valid JSON (expected an array such as ["self-hosted","linux"]): ${raw}`);
++      continue;
++    }
++    for (const problem of resolveRunsOn(parsed).problems) warnings.push(`${name}: ${problem}`);
++    if (typeof parsed === "string") warnings.push(`${name} is a JSON string; write a JSON array of labels`);
++    if (!isPrivate) {
++      warnings.push(`${name} is set but this repository is public, so it is ignored and every job runs on ubuntu-latest`);
++    }
++  }
++  return warnings;
++}
++
++/** Marks the issue the patrol keeps for stalled runs, so it is found again and kept to one. */
++export const RUNNER_STALL_MARKER = "<!-- atomaton:runner-stall -->";
++
++export const RUNNER_STALL_TITLE = "Atomaton: workflow runs are stuck in the queue";
++
++/** The notice's body: the marker, what is wrong, and the runs, longest-waiting first. */
++export function stalledRunsBody(stalled: readonly StalledRun[], thresholdMinutes: number = QUEUED_ALERT_MINUTES): string {
++  const lines = stalled.map((run) => `- ${run.url ? `[${run.name}](${run.url})` : run.name}: ${run.minutesQueued} min`);
++  return [
++    RUNNER_STALL_MARKER,
++    "",
++    `${stalled.length} workflow run(s) have been queued for more than ${thresholdMinutes} minutes. ` +
++      "If the jobs run on a self-hosted pool, it may have no runner registered or none free; " +
++      "GitHub never times a queued job out, so they wait until a runner appears or they are cancelled.",
++    "",
++    ...lines,
++    "",
++    "The patrol updates this issue while runs stay queued and closes it once none are.",
++  ].join("\n");
++}
+diff --git a/src/entrypoints/machinery/lib/notice-issue.ts b/src/entrypoints/machinery/lib/notice-issue.ts
+index 9fd8714fb..190756adc 100644
+--- a/src/entrypoints/machinery/lib/notice-issue.ts
++++ b/src/entrypoints/machinery/lib/notice-issue.ts
+@@ -39,10 +39,13 @@ export const NOTICE_MARKER = "<!-- atomaton:new-release -->";
+  * So the request asks for `state` and the answer is filtered on it, which is correct
+  * whichever way the flag behaves.
+  */
+-export function findOpenNotice(repo: string): number | null {
++export function findOpenNotice(
++  repo: string,
++  notice: { marker: string; titleWords: string } = { marker: NOTICE_MARKER, titleWords: "Atomaton release" },
++): number | null {
+   const result = ghRead(
+     "issue", "list", "--repo", repo, "--state", "open",
+-    "--search", `"Atomaton release" in:title`,
++    "--search", `"${notice.titleWords}" in:title`,
+     "--json", "number,body,state",
+   );
+   if (result.code !== 0) {
+@@ -66,7 +69,7 @@ export function findOpenNotice(repo: string): number | null {
+     // not a notice this run may touch.
+     return (
+       typeof issue.body === "string" &&
+-      issue.body.includes(NOTICE_MARKER) &&
++      issue.body.includes(notice.marker) &&
+       (issue.state === undefined || issue.state === "OPEN")
+     );
+   }) as { number?: unknown } | undefined;
+diff --git a/src/entrypoints/machinery/patrol-runner-health.ts b/src/entrypoints/machinery/patrol-runner-health.ts
+new file mode 100644
+index 000000000..070be1098
+--- /dev/null
++++ b/src/entrypoints/machinery/patrol-runner-health.ts
+@@ -0,0 +1,110 @@
++/**
++ * patrol-runner-health.ts — the patrol's look at the runners, beside its look at the turns.
++ *
++ * Two things, in `domain/delivery/runner-health.ts`:
++ *
++ * - the `ATOMATON_RUNS_ON*` variables, which arrive in the environment, are checked and each
++ *   problem is printed as a `::warning::` annotation on the patrol run;
++ * - workflow runs queued for more than `QUEUED_ALERT_MINUTES` are put on ONE open issue
++ *   (found by its marker), which is edited while they stay queued and closed when none are.
++ *   Editing in place is the de-duplication: a pass never opens a second notice.
++ *
++ * Usage:
++ *
++ *   patrol-runner-health.ts --repo OWNER/REPO
++ *
++ * Exits 0 whenever it ran. A listing that cannot be read is logged and nothing is written:
++ * a pass that cannot see the queue must not read as "nothing is stuck".
++ */
++import { parseArgs } from "node:util";
++import { gh, ghJson } from "../../adapters/github/gh.ts";
++import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
++import {
++  QUEUED_ALERT_MINUTES,
++  RUNNER_STALL_MARKER,
++  RUNNER_STALL_TITLE,
++  runnerVariableWarnings,
++  stalledQueuedRuns,
++  stalledRunsBody,
++  type WorkflowRunSummary,
++} from "../../domain/delivery/runner-health.ts";
++import { defineScript } from "./lib/script-ref.ts";
++import { findOpenNotice } from "./lib/notice-issue.ts";
++
++/** CLI contract for this script, used by `atomaton-patrol.wac.ts` to build a typed argv. */
++export interface PatrolRunnerHealthArgs {
++  repo: string;
++}
++
++export const ref = defineScript<PatrolRunnerHealthArgs>(import.meta.url);
++
++function log(message: string): void {
++  console.log(`[patrol-runner-health] ${message}`);
++}
++
++/** Whether the repository is private, from the API rather than the event payload. */
++function repositoryIsPrivate(repo: string): boolean | undefined {
++  try {
++    return ghJson<{ private?: boolean }>("api", `repos/${repo}`)?.private;
++  } catch {
++    return undefined;
++  }
++}
++
++function checkVariables(repo: string): void {
++  const isPrivate = repositoryIsPrivate(repo);
++  // Unreadable means unknown, and unknown is not public: say nothing about visibility.
++  for (const warning of runnerVariableWarnings(process.env, isPrivate !== false)) {
++    console.log(`::warning title=Atomaton runner variables::${warning}`);
++  }
++}
++
++function checkQueue(repo: string): void {
++  let runs: WorkflowRunSummary[];
++  try {
++    // The newest 100 queued runs. A pool with none registered stalls the oldest ones
++    // first, and any one of a hundred past the threshold is enough to say so.
++    runs = ghJson<{ workflow_runs?: WorkflowRunSummary[] }>(
++      "api",
++      `repos/${repo}/actions/runs?status=queued&per_page=100`,
++    )?.workflow_runs ?? [];
++  } catch (error) {
++    log(`the queued runs could not be read, so nothing was said: ${(error as Error).message.split("\n")[0]}`);
++    return;
++  }
++  const stalled = stalledQueuedRuns(runs, new Date());
++  const notice = findOpenNotice(repo, { marker: RUNNER_STALL_MARKER, titleWords: RUNNER_STALL_TITLE });
++  if (notice === null) {
++    log("the open notice could not be looked up, so nothing was written");
++    return;
++  }
++  if (stalled.length === 0) {
++    if (notice > 0) {
++      const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment", `${LLM_CONTEXT_TAG.write("exclude")}\nNo run has been queued past the threshold in the latest pass.`);
++      log(`#${notice}: no stalled run left; ${closed.code === 0 ? "closed" : "could not close it"}`);
++    }
++    return;
++  }
++  const body = stalledRunsBody(stalled, QUEUED_ALERT_MINUTES);
++  const result =
++    notice === 0
++      ? gh("issue", "create", "--repo", repo, "--title", RUNNER_STALL_TITLE, "--body", body)
++      : gh("issue", "edit", String(notice), "--repo", repo, "--body", body);
++  console.log(`::warning title=Atomaton queued runs::${stalled.length} run(s) queued for over ${QUEUED_ALERT_MINUTES} minutes`);
++  if (result.code !== 0) {
++    console.error(`[patrol-runner-health] could not write the notice: ${(result.stderr || result.stdout).trim().split("\n")[0]}`);
++  }
++}
++
++function main(): void {
++  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { repo: { type: "string" } } });
++  const repo = (values.repo ?? process.env.REPO ?? "").trim();
++  if (!repo) {
++    console.error("usage: patrol-runner-health.ts --repo OWNER/REPO");
++    process.exit(2);
++  }
++  checkVariables(repo);
++  checkQueue(repo);
++}
++
++if (import.meta.main) main();
+diff --git a/src/workflows/atomaton-patrol.wac.ts b/src/workflows/atomaton-patrol.wac.ts
+index f6578944e..1f4b449ac 100644
+--- a/src/workflows/atomaton-patrol.wac.ts
++++ b/src/workflows/atomaton-patrol.wac.ts
+@@ -5,6 +5,7 @@ import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call
+ import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
+ import { SetupBunAction } from "./actions/third-party.ts";
+ import { ref as patrolTurnsRef } from "../entrypoints/machinery/patrol-turns.ts";
++import { ref as patrolRunnerHealthRef } from "../entrypoints/machinery/patrol-runner-health.ts";
+ 
+ // The half-hourly look for a turn nobody is taking up.
+ //
+@@ -89,6 +90,21 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
+         },
+         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, patrolTurnsRef, { repo: "\${REPO}" })}\n`,
+       }),
++      // Its own step so a failure here cannot cost the pass above, and the other way round.
++      // The variables arrive as `env` because the script reads the repository's own
++      // settings, and the warnings it prints are for the run log of whoever opens it.
++      new TypedOutputsStep({
++        name: "Warn about runner variables and runs stuck in the queue",
++        shell: "bash",
++        env: {
++          GH_TOKEN: "${{ github.token }}",
++          REPO: "${{ github.repository }}",
++          ATOMATON_RUNS_ON: "${{ vars.ATOMATON_RUNS_ON }}",
++          ATOMATON_RUNS_ON_AGENT: "${{ vars.ATOMATON_RUNS_ON_AGENT }}",
++          ATOMATON_RUNS_ON_WATCH: "${{ vars.ATOMATON_RUNS_ON_WATCH }}",
++        },
++        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, patrolRunnerHealthRef, { repo: "\${REPO}" })}\n`,
++      }),
+     ],
+   ).jobs(),
+ );
+diff --git a/tests/contract/patrol-runner-health.test.ts b/tests/contract/patrol-runner-health.test.ts
+new file mode 100644
+index 000000000..088608f68
+--- /dev/null
++++ b/tests/contract/patrol-runner-health.test.ts
+@@ -0,0 +1,19 @@
++import { describe, expect, test } from "bun:test";
++import { readFileSync } from "node:fs";
++import { join } from "node:path";
++
++const source = readFileSync(join(import.meta.dir, "../../src/workflows/atomaton-patrol.wac.ts"), "utf8");
++
++describe("atomaton-patrol runner health step", () => {
++  test("runs the runner-health script, after the turns pass, with the three variables as env", () => {
++    expect(source).toContain("patrol-runner-health.ts");
++    expect(source.indexOf("patrolTurnsRef, {")).toBeLessThan(source.indexOf("patrolRunnerHealthRef, {"));
++    for (const name of ["ATOMATON_RUNS_ON", "ATOMATON_RUNS_ON_AGENT", "ATOMATON_RUNS_ON_WATCH"]) {
++      expect(source).toContain(`${name}: "\${{ vars.${name} }}"`);
++    }
++  });
++
++  test("the patrol itself stays on the watch runner", () => {
++    expect(source).toContain('"runs-on": runsOn("watch")');
++  });
++});
