@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 380" role="img">
+<title>Atomaton architecture: an issue or comment naming /agent starts Atomaton Entry, then atomaton-runner runs the agent, which comments or calls the next agent</title>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#e8eaee"/></marker></defs>
+<rect width="1000" height="380" fill="#0d1117"/>
+<rect x="25" y="70" width="200" height="110" rx="12" fill="#161b22" stroke="#4a5262" stroke-width="2"/>
+<text x="125.0" y="117" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#e8eaee">Issue or comment</text>
+<text x="125.0" y="147" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="18" fill="#7db0ff">/engineer fix it</text>
+<rect x="275" y="70" width="200" height="110" rx="12" fill="#1b2a44" stroke="#7db0ff" stroke-width="2"/>
+<text x="375.0" y="102" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#e8eaee">Atomaton Entry</text>
+<text x="375.0" y="132" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#a3a9b5">members only</text>
+<text x="375.0" y="162" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="18" fill="#7db0ff">atomaton-entry</text>
+<rect x="525" y="70" width="200" height="110" rx="12" fill="#1b2a44" stroke="#7db0ff" stroke-width="2"/>
+<text x="625.0" y="102" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#e8eaee">Atomaton Runner</text>
+<text x="625.0" y="132" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#a3a9b5">starts the agent</text>
+<text x="625.0" y="162" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="18" fill="#7db0ff">atomaton-runner</text>
+<rect x="775" y="70" width="200" height="110" rx="12" fill="#161b22" stroke="#4a5262" stroke-width="2"/>
+<text x="875.0" y="102" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#e8eaee">Agent</text>
+<text x="875.0" y="132" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#a3a9b5">reads, edits, runs</text>
+<text x="875.0" y="162" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#a3a9b5">one turn</text>
+<path d="M227 125 H273" fill="none" stroke="#e8eaee" stroke-width="3" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M477 125 H523" fill="none" stroke="#e8eaee" stroke-width="3" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M727 125 H773" fill="none" stroke="#e8eaee" stroke-width="3" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="775" y="270" width="200" height="80" rx="12" fill="#161b22" stroke="#4a5262" stroke-width="2"/>
+<text x="875.0" y="302" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#e8eaee">Comment</text>
+<text x="875.0" y="332" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#a3a9b5">the result</text>
+<rect x="525" y="270" width="200" height="80" rx="12" fill="#161b22" stroke="#4a5262" stroke-width="2"/>
+<text x="625.0" y="302" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#e8eaee">Next agent</text>
+<text x="625.0" y="332" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#a3a9b5">/name in the reply</text>
+<path d="M875 182 V268" fill="none" stroke="#e8eaee" stroke-width="3" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M815 182 V226 H625 V268" fill="none" stroke="#e8eaee" stroke-width="3" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M523 310 H375 V182" fill="none" stroke="#e8eaee" stroke-width="3" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="449" y="296" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#a3a9b5">starts again</text>
+</svg>

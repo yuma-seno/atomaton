@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" role="img">
+<title>Choosing a provider: API key means OrcaRouter, Claude subscription means claude-code, Google subscription means antigravity, OpenAI API key means codex</title>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#e8eaee"/></marker></defs>
+<rect width="1000" height="560" fill="#0d1117"/>
+<text x="30" y="44" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#e8eaee">What do you have?</text>
+<text x="440" y="44" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#e8eaee">Provider and the secret to set</text>
+<rect x="30" y="70" width="330" height="90" rx="12" fill="#161b22" stroke="#4a5262" stroke-width="2"/>
+<text x="195.0" y="107" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#e8eaee">An API key</text>
+<text x="195.0" y="137" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#a3a9b5">OrcaRouter (default)</text>
+<path d="M362 115 H418" fill="none" stroke="#e8eaee" stroke-width="3" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="420" y="70" width="550" height="90" rx="12" fill="#1b2a44" stroke="#7db0ff" stroke-width="2"/>
+<text x="444" y="108" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="24" font-weight="700" fill="#e8eaee">orcarouter</text>
+<text x="444" y="140" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" fill="#7db0ff">ORCAROUTER_API_KEY</text>
+<rect x="30" y="180" width="330" height="90" rx="12" fill="#161b22" stroke="#4a5262" stroke-width="2"/>
+<text x="195.0" y="217" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#e8eaee">A Claude subscription</text>
+<text x="195.0" y="247" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#a3a9b5">Claude Code login</text>
+<path d="M362 225 H418" fill="none" stroke="#e8eaee" stroke-width="3" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="420" y="180" width="550" height="90" rx="12" fill="#161b22" stroke="#4a5262" stroke-width="2"/>
+<text x="444" y="218" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="24" font-weight="700" fill="#e8eaee">claude-code</text>
+<text x="444" y="250" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" fill="#7db0ff">CLAUDE_CODE_OAUTH_TOKEN</text>
+<rect x="30" y="290" width="330" height="90" rx="12" fill="#161b22" stroke="#4a5262" stroke-width="2"/>
+<text x="195.0" y="327" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#e8eaee">A Google subscription</text>
+<text x="195.0" y="357" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#a3a9b5">Antigravity login</text>
+<path d="M362 335 H418" fill="none" stroke="#e8eaee" stroke-width="3" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="420" y="290" width="550" height="90" rx="12" fill="#161b22" stroke="#4a5262" stroke-width="2"/>
+<text x="444" y="328" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="24" font-weight="700" fill="#e8eaee">antigravity</text>
+<text x="444" y="360" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" fill="#7db0ff">ANTIGRAVITY_OAUTH_TOKEN_FILE</text>
+<rect x="30" y="400" width="330" height="90" rx="12" fill="#161b22" stroke="#4a5262" stroke-width="2"/>
+<text x="195.0" y="437" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#e8eaee">An OpenAI API key</text>
+<text x="195.0" y="467" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#a3a9b5">Codex CLI with the key</text>
+<path d="M362 445 H418" fill="none" stroke="#e8eaee" stroke-width="3" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="420" y="400" width="550" height="90" rx="12" fill="#161b22" stroke="#4a5262" stroke-width="2"/>
+<text x="444" y="438" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="24" font-weight="700" fill="#e8eaee">codex</text>
+<text x="444" y="470" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" fill="#7db0ff">CODEX_API_KEY</text>
+<text x="30" y="530" text-anchor="start" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#a3a9b5">One secret is enough. Only claude-code and antigravity take a subscription login.</text>
+</svg>
