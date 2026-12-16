@@ -48443,6 +48443,37 @@
     ]
   },
   {
+    "path": "sessions/issue-1485/reviewer.json",
+    "agent": "reviewer",
+    "messages": 22,
+    "calls": 1,
+    "failed": 0,
+    "refused": 0,
+    "skills": [],
+    "reported": true,
+    "tools": {
+      "check_merge_readiness": 1
+    },
+    "acts": {},
+    "runs": [
+      {
+        "started": "2026-12-16T12:48:23Z",
+        "ended": "2026-12-16T12:48:36Z",
+        "seconds": 13,
+        "ended_because": "completed",
+        "messages": 22,
+        "compactions": 0,
+        "iterations": 2,
+        "server_calls": {
+          "github": {
+            "check_merge_readiness": 1
+          }
+        },
+        "loop_recoveries": 0
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-1486/architect.json",
     "agent": "architect",
     "messages": 43,
