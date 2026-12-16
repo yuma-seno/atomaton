@@ -1,0 +1,305 @@
+diff --git a/docs/concepts/issue-tree.md b/docs/concepts/issue-tree.md
+index 9cd44933f..9a230b69f 100644
+--- a/docs/concepts/issue-tree.md
++++ b/docs/concepts/issue-tree.md
+@@ -9,6 +9,7 @@ Work in Atomaton is a tree of issues. The `atomaton` agent files sub-issues unde
+ - A run creates its branch at its first commit, not at the start. A run that only reports or closes leaves no branch.
+ - An issue's branch is named `atomaton/issue-N`. After a merge deletes it, the next work on that issue takes the name again, cut fresh from the base branch. If a merged branch is still there, the next one is `atomaton/issue-N-2`, then `-3`.
+ - An unmerged branch is resumed by the issue's next run.
++- A restoring run is the exception: an update's follow-up issue (its body opens with `<!-- atomaton:follow-up:<branch>@<tag> -->`) hands back paths the update overwrote, and those commits belong on the update pull request's branch. While the issue is open and the marker names an `atomaton/update-…` branch that is on origin, the run starts checked out on it and `commit_and_push` pushes there (fast-forward only) instead of cutting `atomaton/issue-N`. `create_pr` refuses on that branch, since its pull request already exists. Any other branch name, or a branch origin lacks, is ignored and the run starts on the base.
+ - A sub-issue's branch is cut from its parent's branch and merges back into it, so siblings see each other's work as it lands.
+ - The parent's branch is created when the first child commits, from where the parent's own first commit would have been cut: its parent's branch if it is itself a sub-issue, the base branch if it is a root. If that place cannot be read, no parent branch is created and the child is cut from the base branch. It reaches the base branch as one pull request once every child is done. **The default branch gets nothing until the top delivers.**
+ - A merge into a parent's branch does not deploy and is not checked against `merge.policy`, `merge.governed_paths` or `merge.gates`; only the final pull request into the base branch is.
+diff --git a/src/adapters/github/branch-for-commit.test.ts b/src/adapters/github/branch-for-commit.test.ts
+new file mode 100644
+index 000000000..dabfc5279
+--- /dev/null
++++ b/src/adapters/github/branch-for-commit.test.ts
+@@ -0,0 +1,30 @@
++import { afterEach, describe, expect, test } from "bun:test";
++import { mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { spawnSync } from "node:child_process";
++import { hermeticEnv } from "../../entrypoints/machinery/testing/harness.ts";
++import { branchForCommit } from "./branch-placement.ts";
++
++/**
++ * A restoring run starts on the update branch, and its commits stay there: a new
++ * `atomaton/issue-N` would split the restore away from the pull request in review.
++ */
++describe("branchForCommit on an update branch", () => {
++  const original = process.cwd();
++  let dir = "";
++  afterEach(() => {
++    process.chdir(original);
++    if (dir) rmSync(dir, { recursive: true, force: true });
++  });
++
++  test("answers the checked-out update branch and creates no other", () => {
++    dir = mkdtempSync(join(tmpdir(), "atomaton-update-branch-"));
++    const git = (...args: string[]) => spawnSync("git", args, { cwd: dir, env: hermeticEnv() });
++    git("init", "--initial-branch=atomaton/update-v1");
++    git("-c", "commit.gpgsign=false", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-m", "seed");
++    process.chdir(dir);
++    expect(branchForCommit("owner/repo")).toBe("atomaton/update-v1");
++    expect(git("branch", "--format=%(refname:short)").stdout.toString().trim()).toBe("atomaton/update-v1");
++  });
++});
+diff --git a/src/adapters/github/branch-placement.ts b/src/adapters/github/branch-placement.ts
+index bdfc66577..935125c36 100644
+--- a/src/adapters/github/branch-placement.ts
++++ b/src/adapters/github/branch-placement.ts
+@@ -14,6 +14,7 @@ import { gh, gitRun, mustSucceed } from "./gh.ts";
+ import { MAX_PARENT_HOPS, parentIssueOf, type ParentIssue } from "./parent-issue.ts";
+ import { isIssueRun, nodeNumber } from "../runner/run-node.ts";
+ import { nextOrdinal, newestFirst } from "../../domain/work/issue-branch.ts";
++import { isUpdateBranch } from "../../domain/machinery/update-follow-up.ts";
+ import { collectIssueBranches, landingAt, listedIssueBranches, pullRequestsFrom } from "./issue-branches.ts";
+ import { baseBranch, checkedOutBranch, isLocalBranch, readOriginBranch } from "./branch-reads.ts";
+ 
+@@ -513,6 +514,10 @@ function unmergedPaths(): string[] {
+ export function branchForCommit(repo: string): string {
+   const onBranch = checkedOutBranch();
+   if (onBranch && isIssueBranch(onBranch)) return onBranch;
++  // A restoring run for an update's follow-up issue starts ON the update branch
++  // (`resolve-issue-branch.ts`) and its commits belong there: a branch of its own
++  // would split the restore away from the pull request that is already in review.
++  if (onBranch && isUpdateBranch(onBranch)) return onBranch;
+ 
+   // Only an issue run may name a branch. On a pull request run `NUMBER` holds the
+   // PR's number and the checkout is already the branch under review, so naming one
+diff --git a/src/domain/machinery/update-follow-up.test.ts b/src/domain/machinery/update-follow-up.test.ts
+index 97e70a1d6..3cdd84a1f 100644
+--- a/src/domain/machinery/update-follow-up.test.ts
++++ b/src/domain/machinery/update-follow-up.test.ts
+@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
+ import {
+   FOLLOW_UP_MARKER_PREFIX,
+   followUpBody,
++  followUpBranchOf,
++  isUpdateBranch,
+   followUpMarker,
+   followUpTitle,
+   followUpTitleQuery,
+@@ -123,3 +125,23 @@ describe("what the issue tells whoever restores it", () => {
+     expect(kept).toContain("| `old/skill.md` | dropped it | `1a2b3c4d5e6f:old/skill.md` | keep it — v0.43.0 no longer ships this path |");
+   });
+ });
++
++describe("the branch a follow-up issue names", () => {
++  test("the body written for a branch gives that branch back", () => {
++    expect(followUpBranchOf(followUpBody(request([EDITED])))).toBe("atomaton/update-v0.43.0");
++  });
++
++  test("a body without the marker, or naming a branch that is not an update's, names none", () => {
++    expect(followUpBranchOf("hello")).toBe("");
++    expect(followUpBranchOf(`text\n${followUpMarker("atomaton/update-v1", "v1")}`)).toBe("");
++    expect(followUpBranchOf(followUpMarker("main", "v1"))).toBe("");
++    expect(followUpBranchOf(followUpMarker("atomaton/issue-7", "v1"))).toBe("");
++    expect(followUpBranchOf(`${FOLLOW_UP_MARKER_PREFIX}atomaton/update-v1`)).toBe("");
++    expect(followUpBranchOf(followUpMarker("atomaton/update-v1 x", "v1"))).toBe("");
++  });
++
++  test("update branches are told by their prefix", () => {
++    expect(isUpdateBranch("atomaton/update-v0.43.0")).toBe(true);
++    expect(isUpdateBranch("atomaton/issue-1")).toBe(false);
++  });
++});
+diff --git a/src/domain/machinery/update-follow-up.ts b/src/domain/machinery/update-follow-up.ts
+index d1d94e0dc..d4cd41fd3 100644
+--- a/src/domain/machinery/update-follow-up.ts
++++ b/src/domain/machinery/update-follow-up.ts
+@@ -74,6 +74,34 @@ export function followUpMarker(branch: string, tag: string): string {
+   return `${FOLLOW_UP_MARKER_PREFIX}${branch}@${tag} -->`;
+ }
+ 
++/** What every update branch's name starts with: `atomaton/update-<tag>`. */
++export const UPDATE_BRANCH_PREFIX = "atomaton/update-";
++
++/** Whether a branch name is an update branch. */
++export function isUpdateBranch(name: string): boolean {
++  return name.startsWith(UPDATE_BRANCH_PREFIX);
++}
++
++/**
++ * The update branch a follow-up issue's body names, or "" when it names none.
++ *
++ * The inverse of `followUpMarker`, and the only reader of it that wants the branch back.
++ * An issue body can be written by anybody, and this answer becomes a branch a run
++ * checks out and pushes to, so a name that is not an update branch's is refused here
++ * rather than trusted: the marker proves the body claims to be a follow-up, not that
++ * the branch it names is one a follow-up may write to. The tag is not checked — only
++ * the branch is used.
++ */
++export function followUpBranchOf(body: string): string {
++  if (!body.startsWith(FOLLOW_UP_MARKER_PREFIX)) return "";
++  const end = body.indexOf(" -->");
++  if (end < 0) return "";
++  const named = body.slice(FOLLOW_UP_MARKER_PREFIX.length, end);
++  const at = named.lastIndexOf("@");
++  const branch = at < 0 ? "" : named.slice(0, at);
++  return isUpdateBranch(branch) && !/\s/.test(branch) ? branch : "";
++}
++
+ /**
+  * What the issue is called.
+  *
+diff --git a/src/entrypoints/machinery/lib/update-branch.ts b/src/entrypoints/machinery/lib/update-branch.ts
+index 82570aa03..2e99500b7 100644
+--- a/src/entrypoints/machinery/lib/update-branch.ts
++++ b/src/entrypoints/machinery/lib/update-branch.ts
+@@ -7,8 +7,9 @@
+  * drifts once, and the drift is silent -- the notice would find no pull request and
+  * start a run that then found one.
+  */
++import { UPDATE_BRANCH_PREFIX } from "../../../domain/machinery/update-follow-up.ts";
+ 
+ /** The branch the release's machinery is applied on. */
+ export function updateBranchFor(tag: string): string {
+-  return `atomaton/update-${tag}`;
++  return `${UPDATE_BRANCH_PREFIX}${tag}`;
+ }
+diff --git a/src/entrypoints/machinery/resolve-issue-branch.test.ts b/src/entrypoints/machinery/resolve-issue-branch.test.ts
+index e2cdca726..73bd22405 100644
+--- a/src/entrypoints/machinery/resolve-issue-branch.test.ts
++++ b/src/entrypoints/machinery/resolve-issue-branch.test.ts
+@@ -116,4 +116,38 @@ describe("resolve-issue-branch.ts", () => {
+     expect(r.status).toBe(0);
+     expect(r.branch).toBe("");
+   });
++
++  describe("an update's follow-up issue", () => {
++    const issueRule = (body: string, state = "open") => ({
++      match: ["repos/owner/repo/issues/7"],
++      stdout: JSON.stringify({ body, state }),
++    });
++    const refsRule = (branch: string) => ({
++      match: [`matching-refs/heads/${branch}`],
++      stdout: JSON.stringify([{ ref: `refs/heads/${branch}`, object: { sha: TIP } }]),
++    });
++    const marker = (branch: string) => `<!-- atomaton:follow-up:${branch}@v1 -->\n\nbody`;
++
++    test("starts on the update branch the marker names, when origin has it", () => {
++      const r = run([issueRule(marker("atomaton/update-v1")), refsRule("atomaton/update-v1")]);
++      expect(r.status).toBe(0);
++      expect(r.branch).toBe("atomaton/update-v1");
++    });
++
++    test("starts on the base when origin has no such branch", () => {
++      const r = run([
++        issueRule(marker("atomaton/update-v1")),
++        { match: ["matching-refs/heads/atomaton/update-v1"], stdout: "[]" },
++        { match: ["matching-refs/heads/atomaton/issue-7"], stdout: "[]" },
++      ]);
++      expect(r.branch).toBe("");
++    });
++
++    test("starts on the base without a marker, for a closed issue, and for a branch that is not an update's", () => {
++      const own = { match: ["matching-refs/heads/atomaton/issue-7"], stdout: "[]" };
++      expect(run([issueRule("plain body"), own]).branch).toBe("");
++      expect(run([issueRule(marker("atomaton/update-v1"), "closed"), refsRule("atomaton/update-v1"), own]).branch).toBe("");
++      expect(run([issueRule(marker("main")), refsRule("main"), own]).branch).toBe("");
++    });
++  });
+ });
+diff --git a/src/entrypoints/machinery/resolve-issue-branch.ts b/src/entrypoints/machinery/resolve-issue-branch.ts
+index da700f897..ed64443b9 100644
+--- a/src/entrypoints/machinery/resolve-issue-branch.ts
++++ b/src/entrypoints/machinery/resolve-issue-branch.ts
+@@ -23,7 +23,9 @@
+  */
+ import { parseArgs } from "node:util";
+ import { collectIssueBranches, resumableBranch } from "../../adapters/github/issue-branches.ts";
++import { ghRead } from "../../adapters/github/gh.ts";
+ import { getBaseBranch } from "../../adapters/runner/config.ts";
++import { followUpBranchOf } from "../../domain/machinery/update-follow-up.ts";
+ 
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+@@ -39,6 +41,42 @@ function log(message: string): void {
+   console.error(`[atomaton-issue-branch] ${message}`);
+ }
+ 
++/**
++ * The update branch an OPEN follow-up issue names, when origin has it; "" otherwise.
++ *
++ * The restoring commits belong on the update pull request's branch, so that is where the
++ * run starts. Every failure answers "" — the run starts on the base like any other and
++ * `commit_and_push` refuses nothing it did not refuse before. The branch name comes from
++ * an issue body anybody may write, which `followUpBranchOf` restricts to update branches.
++ */
++function followUpBranch(repo: string, issue: number): string {
++  const read = ghRead("api", `repos/${repo}/issues/${issue}`);
++  if (read.code !== 0) return "";
++  let parsed: { body?: unknown; state?: unknown };
++  try {
++    parsed = JSON.parse(read.stdout || "{}");
++  } catch {
++    return "";
++  }
++  if (typeof parsed.body !== "string" || (parsed.state !== undefined && parsed.state !== "open")) return "";
++  const branch = followUpBranchOf(parsed.body);
++  if (!branch) return "";
++
++  const refs = ghRead("api", `repos/${repo}/git/matching-refs/heads/${branch}`);
++  if (refs.code !== 0) {
++    log(`could not read ${branch} on origin; ignoring the follow-up marker`);
++    return "";
++  }
++  try {
++    const listed = JSON.parse(refs.stdout || "[]") as { ref?: unknown }[];
++    if (listed.some((entry) => entry.ref === `refs/heads/${branch}`)) return branch;
++  } catch {
++    // An unreadable answer is the same as no branch.
++  }
++  log(`${branch} is not on origin; ignoring the follow-up marker`);
++  return "";
++}
++
+ function main(): void {
+   const { values } = parseArgs({
+     args: Bun.argv.slice(2),
+@@ -57,9 +95,12 @@ function main(): void {
+     // resuming nothing costs a run its previous work tree, while creating a branch
+     // blind risks an existing one. `collectIssueBranches` says which answer it is
+     // giving so the two callers can differ.
+-    const listed = collectIssueBranches(repo, issue);
+-    if (listed.known) branch = resumableBranch(listed.branches);
+-    else log(`${listed.why}; staying on the base branch`);
++    branch = followUpBranch(repo, issue);
++    if (!branch) {
++      const listed = collectIssueBranches(repo, issue);
++      if (listed.known) branch = resumableBranch(listed.branches);
++      else log(`${listed.why}; staying on the base branch`);
++    }
+   } else {
+     log("missing --repo or --issue; staying on the base branch");
+   }
+diff --git a/src/entrypoints/tools/mcp/lib/github/pr-write.ts b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+index 66b9944f4..fc5816af8 100644
+--- a/src/entrypoints/tools/mcp/lib/github/pr-write.ts
++++ b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+@@ -19,6 +19,7 @@ import { postTurnComment, postTurnCommentDetailed, recordEndingComment } from ".
+ import { z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
+ import { isAttended, unattendedNotice } from "../../../../../domain/work/unattended-pull-request.ts";
+ import { resolveBranch, stackedPrBase } from "../../../../../adapters/github/branch-placement.ts";
++import { isUpdateBranch } from "../../../../../domain/machinery/update-follow-up.ts";
+ import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
+ import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
+ import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
+@@ -336,6 +337,14 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
+ 
+   const branch = resolveBranch();
+   log(`createPr: resolved branch=${JSON.stringify(branch)}`);
++  // An update branch already has its pull request, and a restoring run commits onto it.
++  // Opening another from here would aim at the issue's base, not at the update's.
++  if (isUpdateBranch(branch)) {
++    mcpFail(
++      `'${branch}' is an update branch and already has its pull request: commit_and_push publishes to it, ` +
++        "and nothing needs opening. Report on this issue instead.",
++    );
++  }
+ 
+   const worktree = gitRun("status", "--porcelain");
+   if (worktree.code) mcpFail(worktree.stderr || worktree.stdout);
