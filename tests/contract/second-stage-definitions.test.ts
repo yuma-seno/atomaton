@@ -186,6 +186,73 @@ describe("the second stage of an update pull request's validation", () => {
   });
 
   /**
+   * The default branch's checkout is what the runner is run from, in every job that runs a
+   * machinery script. A job whose only checkout is the pull request's, under `pr-head/`, has
+   * no script at all and fails with "module not found" before the verifier is ever asked.
+   */
+  test("every job that runs a machinery script has the default branch checked out for it", () => {
+    const jobs = Object.entries(load("atomaton-validate-pr.yml").jobs ?? {});
+    const running = jobs.filter(([, job]) =>
+      (job.steps ?? []).some((step) => (step.run ?? "").includes("./.github/atomaton-runtime/scripts/")),
+    );
+    expect(running.map(([name]) => name).length, "some job runs a machinery script").toBeGreaterThan(0);
+    for (const [name, job] of running) {
+      const root = (job.steps ?? []).find(
+        (step) => step.uses?.startsWith("actions/checkout@") && step.with?.path === undefined,
+      );
+      expect(root, `${name} runs a machinery script but checks out no tree to run it from`).toBeDefined();
+    }
+  });
+
+  /** A budget below the install step's worst case turns a network hiccup into a red update. */
+  test("its budget is sized for its own install step", () => {
+    expect(job("definitions")["timeout-minutes"]).toBeGreaterThanOrEqual(30);
+  });
+
+  /**
+   * The point of extracting the release (#1474): nothing in the first or second stage executes
+   * anything from the pull request's tree. `pr-head` is the tree under judgement, so it may be
+   * named only as the value of a data option such as `--root`; a command, an interpreter's
+   * script argument, a `cd` into it or an action under it would each run the pull request's
+   * own code, in the job that holds the release download or the one that judges the tree.
+   */
+  test("no step of the first or second stage executes anything from the pull request's tree", () => {
+    const HEAD = "pr-head";
+    const underHead = (token: string) => new RegExp(`(^|/)${HEAD}(/|$)`).test(token);
+    for (const name of ["machinery", "definitions"]) {
+      for (const step of job(name).steps ?? []) {
+        expect(step.uses ?? "", `${name}: "${step.name}" is an action taken from ${HEAD}`).not.toContain(HEAD);
+        const tokens = (step.run ?? "")
+          .split(/\s+/)
+          .map((token) => token.replace(/^["']|["']$/g, ""))
+          .filter(Boolean);
+        tokens.forEach((token, index) => {
+          if (!underHead(token)) return;
+          expect(
+            token === HEAD && /^--[a-z-]+$/.test(tokens[index - 1] ?? ""),
+            `${name}: "${step.name}" uses ${token} other than as an option's value`,
+          ).toBe(true);
+        });
+      }
+    }
+  });
+
+  /** The positive half: the program run against `pr-head` is the one received as an artifact. */
+  test("the stage runs the release's program from the artifact it received", () => {
+    const steps = job("definitions").steps ?? [];
+    const download = steps.findIndex((step) => step.uses?.startsWith("actions/download-artifact@"));
+    const run = steps.findIndex((step) => (step.run ?? "").includes(SECOND_STAGE));
+    expect(download, "the release's program is received").toBeGreaterThanOrEqual(0);
+    expect(download, "before the stage that runs it").toBeLessThan(run);
+    expect(steps[download]?.with?.name).toBe("atomaton-release-verifier");
+    expect(argument(steps[run], "--release-dir")).toBe("${RUNNER_TEMP}/atomaton-release-verifier");
+    expect(argument(steps[run], "--root"), "the tree under judgement is data").toBe("pr-head");
+
+    const upload = (job("machinery").steps ?? []).find((step) => step.uses?.startsWith("actions/upload-artifact@"));
+    expect(upload?.with?.name, "uploaded by the job that holds the download").toBe("atomaton-release-verifier");
+  });
+
+  /**
    * Criterion 4: a red second stage is a red pull request.
    *
    * The mirrored check run is written by `validate-pull-request.ts` in the `validate` job,
