@@ -107,3 +107,5 @@ do this after [the first run](first-run.md).
 `atomaton-dashboard` and **`/ (root)`**. The page is served at
 `https://<owner>.github.io/<repo>/`. Without this step the branch is written and nothing
 serves it. Skipping it costs nothing else.
+
+With Pages on, the machine-readable tree is served at `/data.json` (see [the issue tree](../concepts/issue-tree.md)).
