@@ -46,6 +46,7 @@ import { fileURLToPath } from "node:url";
 import {
   CONFIG_DECLARATION,
   DEFAULTS_FILE,
+  PROVIDERS_FILE,
   RELEASE_MANIFEST,
   SCRIPTS_DIR,
   sourceOf,
@@ -216,6 +217,8 @@ function copyStaticAtomatonContent(): void {
   // starts with no servers.
   mkdirSync(dirname(into(DEFAULTS_FILE)), { recursive: true });
   cpSync(from(DEFAULTS_FILE), into(DEFAULTS_FILE));
+  // The provider table is read the same way, and replaced on upgrade for the same reason.
+  cpSync(from(PROVIDERS_FILE), into(PROVIDERS_FILE));
   // The delegate's own files: the roster, and each definition's `agent.md` and
   // `tools.yaml`. Copied rather than bundled, because they are data the server reads
   // at run time.
