@@ -121,8 +121,7 @@ two small jobs, and it is the only way the notice can arrive while the pool is e
   `pull_request_target` even on a private repository. Check that the setting that
   disallows running fork pull request workflows is on.
 - **The runner must be x86_64.** The `atoma` binary is downloaded as
-  `atoma-linux-x86_64` (`src/workflows/actions/atoma-cli.ts`), so the agent job fails on
-  an arm64 runner.
+  `atoma-linux-x86_64`, so the agent job fails on an arm64 runner.
 - **Do not hand the runner a Docker socket or host directories.** Whoever controls a
   job can use a Docker socket to control the host. The agent's tool isolation relies on
   root or `sudo`, so how strong the container's root is decides how well the host is
