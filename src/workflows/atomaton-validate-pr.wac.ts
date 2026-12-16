@@ -1,3 +1,4 @@
+import { runsOn } from "./actions/runs-on.ts";
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
@@ -314,7 +315,7 @@ const uploadReleaseStep = new UploadArtifactAction({
 const machineryJob = new DefinedJob(
   "machinery",
   {
-    "runs-on": "ubuntu-latest",
+    "runs-on": runsOn("default"),
     // A full clone of the branch plus one release asset. Minutes, not a wait.
     "timeout-minutes": WAIT_MARGIN_MINUTES,
     permissions: { contents: "read", "pull-requests": "read" },
@@ -383,7 +384,7 @@ exit \$STATUS
 const definitionsJob = new DefinedJob(
   "definitions",
   {
-    "runs-on": "ubuntu-latest",
+    "runs-on": runsOn("default"),
     // Not the five minutes a script job gets: this one installs the atoma CLI as well, and
     // that step's own retry loop documents a worst case of about twelve minutes on a bad
     // day. Timing out here is safe — the verdict reads it as "did not complete" and goes red
@@ -571,7 +572,7 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
   ...startJob(
     "validate",
     {
-      "runs-on": "ubuntu-latest",
+      "runs-on": runsOn("default"),
       // The longest wait a check plan can be given, plus what this job does either side
       // of it. Both numbers are `domain/delivery/wave-plan.ts`'s: the script's own
       // deadline is derived from `checks.jobs` and clamped to `WAIT_CEILING_MINUTES`, so

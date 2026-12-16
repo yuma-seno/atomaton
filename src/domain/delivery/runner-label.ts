@@ -91,3 +91,22 @@ export function resolveRunsOn(configured: unknown): { labels: string[]; problems
 export function runsOnOutput(labels: readonly string[]): string {
   return JSON.stringify(labels);
 }
+
+/**
+ * The runner an entry with no `runs_on` of its own gets: the repository variable
+ * `ATOMATON_RUNS_ON` (a JSON array of labels, handed to the planning job as an
+ * environment variable), else the hosted default. An unusable value falls back
+ * rather than failing; validating it is not this function's job.
+ */
+export function runnerFromVariable(raw: string | undefined): string[] {
+  if (!raw) return [DEFAULT_RUNNER];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((l) => typeof l === "string" && l.trim())) {
+      return parsed as string[];
+    }
+  } catch {
+    // not JSON: handled below
+  }
+  return [DEFAULT_RUNNER];
+}

@@ -1,3 +1,4 @@
+import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
@@ -76,7 +77,7 @@ export const atomatonUpdate = new Workflow("atomaton-update", {
   startJob(
     "update",
     {
-      "runs-on": "ubuntu-latest",
+      "runs-on": runsOn("default"),
       // The update's own budget, not the shared five: a clean application waits
       // for the repository's checks before it merges, and the check's own path
       // (plan job, dispatched check, matrix) is minutes on its own. A job killed

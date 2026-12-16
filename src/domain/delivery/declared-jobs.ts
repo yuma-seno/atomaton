@@ -46,7 +46,7 @@
  * wrong with it.
  */
 import { resolveDeclaredSecrets } from "./declared-secrets.ts";
-import { DEFAULT_RUNNER, resolveRunsOn } from "./runner-label.ts";
+import { DEFAULT_RUNNER, resolveRunsOn, runnerFromVariable } from "./runner-label.ts";
 import {
   MAX_TIMEOUT_MINUTES,
   WAVE_LIMIT,
@@ -236,7 +236,8 @@ export function resolveDeclaredJobs<Extra extends object = Record<never, never>>
     );
     if (timeoutMinutes === null) return;
 
-    const runner = resolveRunsOn(entry.runs_on);
+    // Precedence: the entry's own `runs_on`, then the repository variable, then hosted.
+    const runner = resolveRunsOn(entry.runs_on ?? runnerFromVariable(process.env.ATOMATON_RUNS_ON));
     for (const problem of runner.problems) problems.push(`${where}: ${problem}`);
 
     seen.add(name);
