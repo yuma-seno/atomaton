@@ -23,7 +23,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RUN_CREDENTIALS } from "../../src/domain/delivery/declared-secrets.ts";
-import { AGENT_DEFINITIONS_DIR } from "../../src/domain/machinery/machinery-layout.ts";
+import { AGENT_DEFINITIONS_DIR, CONFIG_FILE, RUNTIME_ROOT } from "../../src/domain/machinery/machinery-layout.ts";
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
 import { withPosixPath } from "./run-atoma.ts";
 
@@ -82,7 +82,11 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
     // The step reads its definition from the machinery root, which on a runner is a
     // checkout of the default branch. Here that is the shipped source, so what is
     // checked is what an adopter receives.
-    const stage = `mkdir -p "${machinery}/${AGENT_DEFINITIONS_DIR}" && cp "${REPO_ROOT}/src/content/agent-definitions/"*.md "${machinery}/${AGENT_DEFINITIONS_DIR}/"`;
+    const stage = `mkdir -p "${machinery}/${AGENT_DEFINITIONS_DIR}" && cp "${REPO_ROOT}/src/content/agent-definitions/"*.md "${machinery}/${AGENT_DEFINITIONS_DIR}/"` +
+      // The step composes the definition first, with the built composer, the shipped
+      // table and the shipped config -- what an adopter receives.
+      ` && cp "${REPO_ROOT}/src/content/config.yaml" "${machinery}/${CONFIG_FILE}"` +
+      ` && mkdir -p "${machinery}/${RUNTIME_ROOT}" && cp -R "${REPO_ROOT}/dist/${RUNTIME_ROOT}/scripts" "${REPO_ROOT}/dist/${RUNTIME_ROOT}/providers.yaml" "${machinery}/${RUNTIME_ROOT}/"`;
     try {
       const result = Bun.spawnSync({
         // The flags GitHub's own `shell: bash` runs: `bash --noprofile --norc -eo pipefail {0}`.
@@ -95,6 +99,8 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
           AGENT: "engineer",
           ATOMATON_MACHINERY_ROOT: machinery,
           ATOMA_PROVIDER_IN: "",
+          RUNNER_TEMP: dir,
+          GITHUB_ENV: join(dir, "github-env"),
           // The same list the step asks about, from the one place that decides it.
           ...Object.fromEntries(
             RUN_CREDENTIALS.map((name) => [
@@ -172,6 +178,7 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
     // The core also prints its ordinary validation lines on this path; a healthy run
     // must not grow a log block for a check that found nothing.
     expect(result.stdout, "a satisfied check must say nothing").toBe("");
-    expect(result.stderr).toBe("");
+    // Beyond the one line saying which provider and model were composed.
+    expect(result.stderr.trim().split("\n")).toEqual([expect.stringMatching(/^compose-agent-def: engineer runs provider /)]);
   });
 });

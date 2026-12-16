@@ -11,7 +11,7 @@
  * Stops the job with exit 1 when no model can be chosen, before the environment is
  * built. The step that calls it writes the path into `$GITHUB_ENV` for the launches.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { AGENT_DEFINITIONS_DIR, CONFIG_FILE, PROVIDERS_FILE } from "../../domain/machinery/machinery-layout.ts";
@@ -59,10 +59,17 @@ function main(): void {
       },
     );
 
+    // atoma looks for the definitions named in `knows_about` beside the one it is given,
+    // so the composed file goes into a copy of the whole directory, not alone.
     mkdirSync(dirname(values.out!), { recursive: true });
+    cpSync(machineryPath(AGENT_DEFINITIONS_DIR), dirname(values.out!), { recursive: true });
     writeFileSync(values.out!, composed.text);
     console.error(`compose-agent-def: ${agent} runs provider ${composed.provider}, model ${composed.model} (${composed.origin})`);
   } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      console.error(`::error::${(error as Error).message}. The machinery tree is missing a file the composition reads.`);
+      process.exit(1);
+    }
     if (error instanceof ComposeError || error instanceof ProviderModelsError) {
       console.error(`::error::${error.message}. Stopped before the environment was built, so no runner was spent on it.`);
       process.exit(1);
