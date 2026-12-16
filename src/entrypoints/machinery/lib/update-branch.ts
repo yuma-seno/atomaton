@@ -7,8 +7,9 @@
  * drifts once, and the drift is silent -- the notice would find no pull request and
  * start a run that then found one.
  */
+import { UPDATE_BRANCH_PREFIX } from "../../../domain/machinery/update-follow-up.ts";
 
 /** The branch the release's machinery is applied on. */
 export function updateBranchFor(tag: string): string {
-  return `atomaton/update-${tag}`;
+  return `${UPDATE_BRANCH_PREFIX}${tag}`;
 }

@@ -14,6 +14,7 @@ import { gh, gitRun, mustSucceed } from "./gh.ts";
 import { MAX_PARENT_HOPS, parentIssueOf, type ParentIssue } from "./parent-issue.ts";
 import { isIssueRun, nodeNumber } from "../runner/run-node.ts";
 import { nextOrdinal, newestFirst } from "../../domain/work/issue-branch.ts";
+import { isUpdateBranch } from "../../domain/machinery/update-follow-up.ts";
 import { collectIssueBranches, landingAt, listedIssueBranches, pullRequestsFrom } from "./issue-branches.ts";
 import { baseBranch, checkedOutBranch, isLocalBranch, readOriginBranch } from "./branch-reads.ts";
 
@@ -513,6 +514,10 @@ function unmergedPaths(): string[] {
 export function branchForCommit(repo: string): string {
   const onBranch = checkedOutBranch();
   if (onBranch && isIssueBranch(onBranch)) return onBranch;
+  // A restoring run for an update's follow-up issue starts ON the update branch
+  // (`resolve-issue-branch.ts`) and its commits belong there: a branch of its own
+  // would split the restore away from the pull request that is already in review.
+  if (onBranch && isUpdateBranch(onBranch)) return onBranch;
 
   // Only an issue run may name a branch. On a pull request run `NUMBER` holds the
   // PR's number and the checkout is already the branch under review, so naming one
