@@ -34,7 +34,7 @@
  * not checked for the opposite reason: it is this repository's own and nothing in
  * it ships.
  *
- * `docs/template/architecture.md` is exempt. It is the single page whose declared
+ * `docs/contributing/architecture.md` is exempt. It is the single page whose declared
  * subject is the template's own source, and `docs/README.md` sends the reader
  * there saying so. Everything the sweep removed from other pages either already
  * lived there or was deleted.
@@ -49,8 +49,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 
 /** The one page whose subject is the template's own source. */
-// The page is on both paths while the old docs tree coexists with the new one.
-const EXEMPT = ["docs/template/architecture.md", "docs/contributing/architecture.md"];
+const EXEMPT = ["docs/contributing/architecture.md"];
 
 type Rule = {
   /** What a hit looks like. */

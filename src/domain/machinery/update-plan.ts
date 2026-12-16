@@ -169,7 +169,7 @@ export function planUpdate(
  *
  * An update used to act on every path a release ships, and acts on the machinery's
  * now: the definitions are merged on a branch stacked on the update's own, so the
- * update branch must neither write nor report them (`docs/runtime/update-boundary.md`,
+ * update branch must neither write nor report them (`docs/setup/update.md`,
  * #1431). Everything the plan derives is derived here again from the surviving
  * entries, so a restricted plan is a plan rather than a plan with holes in it: the
  * apply step reads `entries` for its deletions and `localDifferences` for what it

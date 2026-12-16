@@ -126,6 +126,24 @@ describe("the links between this repository's documents", () => {
 });
 
 /**
+ * Images. A `<picture>` names its files in `src` and `srcset`, which the Markdown link
+ * pattern above does not see, so a renamed figure would 404 for every reader at once.
+ */
+describe("every image the documents show is there", () => {
+  test.each(files)("%s names no image that is missing", (file) => {
+    const source = readFileSync(file, "utf8").replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");
+    const targets = [
+      ...[...source.matchAll(/<(?:img|source)\b[^>]*?\b(?:src|srcset)="([^"]+)"/g)].map((m) => m[1] ?? ""),
+      ...[...source.matchAll(/!\[[^\]]*\]\(([^)\s]+)/g)].map((m) => m[1] ?? ""),
+    ];
+    const missing = targets
+      .filter((t) => !/^(https?:|data:)/.test(t))
+      .filter((t) => !existsSync(resolve(dirname(file), t.split("#")[0] ?? "")));
+    expect(missing, `${file} shows images that are not there:\n  ${missing.join("\n  ")}`).toEqual([]);
+  });
+});
+
+/**
  * Reachability, which is a different question from whether a link resolves.
  *
  * The move that this file was written to guard did not break one link. It deleted
@@ -141,15 +159,14 @@ describe("every document under docs/ can be reached from another one", () => {
   const MAP = "docs/README.md";
 
   /**
-   * The pages the restructured tree replaces. The map no longer links to them, and
-   * the change that deletes them deletes this list; until then they would all
-   * read as orphans.
+   * Pointer pages kept at paths that released copies of Atomaton and release notices
+   * link to by absolute URL. Nothing inside the repository links to them, by design.
    */
-  const REPLACED = [
-    "agents", "config", "environment", "github", "method", "pipeline", "pull-requests",
-    "records", "runtime", "template", "tools", "work",
-  ].map((dir) => `docs/${dir}/`);
-  const REPLACED_FILES = ["docs/glossary.md", "docs/setup.md"];
+  const POINTERS = [
+    "docs/config/reference.md",
+    "docs/agents/overview.md",
+    "docs/runtime/tasks/move-to-a-newer-release.md",
+  ];
 
   test("nothing under docs/ is orphaned", () => {
     const linked = new Set<string>();
@@ -168,7 +185,7 @@ describe("every document under docs/ can be reached from another one", () => {
       .map((f) => f.split("\\").join("/"))
       .filter((f) => f.startsWith("docs/"))
       .filter((f) => f !== MAP)
-      .filter((f) => !REPLACED_FILES.includes(f) && !REPLACED.some((dir) => f.startsWith(dir)))
+      .filter((f) => !POINTERS.includes(f))
       .filter((f) => !linked.has(f));
 
     expect(

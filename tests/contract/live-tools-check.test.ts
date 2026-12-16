@@ -34,8 +34,8 @@ import { resolveDeployJobs } from "../../src/domain/delivery/deploy-jobs.ts";
 
 const CHECK = ".github/atomaton/scripts/check-live-tools.sh";
 const RELEASE = ".github/atomaton/scripts/publish-release.sh";
-// The page about this repository's own source, on both paths while the old docs tree coexists.
-const ARCHITECTURE_PAGES = ["docs/template/architecture.md", "docs/contributing/architecture.md"];
+// The page about this repository's own source.
+const ARCHITECTURE_PAGES = ["docs/contributing/architecture.md"];
 const DELIVERABLE_VALIDATOR = "src/entrypoints/machinery/validate-deliverable.ts";
 
 function body(path: string): string {

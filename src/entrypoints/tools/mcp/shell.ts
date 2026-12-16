@@ -10,7 +10,7 @@
  * process whatever else is arranged.
  *
  * It holds no credentials of its own (`env: {}` under `tools.servers`). What it can
- * and cannot reach is in that file's `shell` entry and in `docs/tools/boundaries.md`,
+ * and cannot reach is in that file's `shell` entry and in `docs/concepts/security.md`,
  * including the channels a second uid does not close.
  */
 import { buildMcpTools, defineMcpTool, serveMcpServer, z } from "../../../adapters/mcp/mcp-tool.ts";

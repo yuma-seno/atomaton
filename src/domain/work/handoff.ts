@@ -9,7 +9,7 @@
  * agent (destination: an agent), or the machinery, which closes it itself when nobody
  * is named. The `handed-off` ending and thread event are the other sense: one node's
  * turn naming the next agent, which runs on that same node (`domain/work/turn.ts`,
- * `domain/work/thread.ts`). `docs/glossary.md` holds the four against each other by
+ * `domain/work/thread.ts`). `docs/reference/glossary.md` holds the four against each other by
  * destination and reason.
  *
  * Two decisions live here, and deliberately not one function with a flag --
