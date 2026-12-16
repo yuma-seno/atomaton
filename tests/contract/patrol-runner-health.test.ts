@@ -13,6 +13,20 @@ describe("atomaton-patrol runner health step", () => {
     }
   });
 
+  test("the generated patrol workflow carries the step and the three variables", () => {
+    let yml: string;
+    try {
+      yml = readFileSync(join(import.meta.dir, "../../dist/.github/workflows/atomaton-patrol.yml"), "utf8");
+    } catch {
+      return; // not synthesised in this checkout; the source test above still holds
+    }
+    expect(yml).toContain("Warn about runner variables and runs stuck in the queue");
+    expect(yml).toContain("patrol-runner-health.ts");
+    for (const name of ["ATOMATON_RUNS_ON", "ATOMATON_RUNS_ON_AGENT", "ATOMATON_RUNS_ON_WATCH"]) {
+      expect(yml).toContain(`${name}: \${{ vars.${name} }}`);
+    }
+  });
+
   test("the patrol itself stays on the watch runner", () => {
     expect(source).toContain('"runs-on": runsOn("watch")');
   });
