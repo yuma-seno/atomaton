@@ -32,7 +32,7 @@ ${{ fromJSON(github.event.repository.private && (vars.ATOMATON_RUNS_ON_AGENT || 
 - `plan-checks` / `plan-deploy` は `ubuntu-latest` 固定のまま（`CONFIG_READER_RUNS_ON`）。config を読むジョブなので自分自身を config で置けない、という意図的な例外。
 - reusable workflow `atomaton-runner.yml` に入力は足さない。呼ばれた側でも `vars` は呼び出し元リポの値で、`github.event` は呼び出し元のイベントである（仕様の理解。実測は下記）。
 - `runner-label.ts` の「エージェントは Linux」の決定は維持。
-- 値の検証（JSON 文字列を `resolveRunsOn` で読む）と警告は後続 sub-issue。式の側で JSON が壊れていればワークフローは起動時にエラーになり、気づかないうちに別のランナーへ流れることはない。
+- 値の検証（JSON 文字列を `resolveRunsOn` で読む）と警告は実装済み（validate-pr と patrol）。式の側で JSON が壊れていればワークフローは起動時にエラーになり、気づかないうちに別のランナーへ流れることはない。
 
 ## 2. self-hosted イメージに必要な道具
 
@@ -41,30 +41,30 @@ ${{ fromJSON(github.event.repository.private && (vars.ATOMATON_RUNS_ON_AGENT || 
 - `sudo`（パスワード無し）、`visudo`、`useradd`、`setfacl`（acl）。ツール分離に使う。
 - `git`、`gh`、`jq`、`curl`。
 - `node` と `npm`（claude-code と ACP アダプタを `npm install -g`）。
-- `python` と `pip`（`.pip` が空でないときだけ）。
-- 書き込める `/usr/local/bin`（`actions/atoma-cli.ts` が sudo 無しで `curl -o /usr/local/bin/atoma`）。
+- `python` と `pip3`。事前点検（`REQUIRED_TOOLS`）は `.pip` が空かどうかに関係なく `pip3` を必須にしている。
+- `/usr/local/bin` への書き込みは sudo 経由（`actions/atoma-cli.ts` は一時ファイルに落として `sudo install -m 0755` で置く）。書き込める `/usr/local/bin` は要らない。
 
 ジョブ自身が入れるもの: `bun`（`oven-sh/setup-bun`）、`atoma`、claude-code と ACP、npm の MCP パッケージ。`docker` は使わない。`cargo` は `atoma_version: source` のときだけ。`environment.setup_commands` の中身は各プロジェクトの責任。
 
 役割分担:
 
 - runpool 側: 上の道具をイメージで用意する（ジョブのたびに apt で入れると毎回時間がかかり、root も要る）。
-- Atomaton 側: エージェント実行ジョブの先頭に事前点検ステップを足し、`command -v` で不足を一度に挙げて止める（後続 sub-issue）。`actions/setup-node` を足す案は、hosted でも毎回時間が増え、`gh` / `jq` / `setfacl` は結局イメージ頼みなので採らない。
+- Atomaton 側: エージェント実行ジョブの先頭に事前点検ステップを足し、`command -v` で不足を一度に挙げて止める（実装済み）。`actions/setup-node` を足す案は、hosted でも毎回時間が増え、`gh` / `jq` / `setfacl` は結局イメージ頼みなので採らない。
 
-利用者の実測（`myoung34/github-runner:ubuntu-noble`、runner ユーザー）: 在るのは `sudo`（パスワード無し）、`useradd`、`visudo`、`git`、`gh`、`jq`、`curl`、`node`、`pip3`、`python3`。無いのは `setfacl`（acl）と `npm`。`/usr/local/bin` は root 所有で runner から書けないため、`atoma-cli.ts` の sudo 無し `curl -o` は self-hosted で失敗する。runner は root 実行を拒否する（`RUNNER_ALLOW_RUNASROOT=1` で回避可）ので、非 root + sudo 前提の確認を優先する。`atoma-cli.ts` の修正は事前点検と同じ後続 sub-issue で行い、イメージ側は runpool で別途起票する。
+利用者の実測（`myoung34/github-runner:ubuntu-noble`、runner ユーザー）: 在るのは `sudo`（パスワード無し）、`useradd`、`visudo`、`git`、`gh`、`jq`、`curl`、`node`、`pip3`、`python3`。無いのは `setfacl`（acl）と `npm`。`/usr/local/bin` は root 所有で runner から書けないため、`atoma-cli.ts` の sudo 無し `curl -o` は self-hosted で失敗した（`sudo install` に直して解消済み）。runner は root 実行を拒否する（`RUNNER_ALLOW_RUNASROOT=1` で回避可）ので、非 root + sudo 前提の確認を優先する。イメージ側は runpool で別途起票する。
 
 ## 3. 安全面
 
 - **public リポの実行は式の中で止める。** private でなければ変数は読まれず `ubuntu-latest` に落ちる。`atomaton-check` は `pull_request_target` 経由で PR の宣言コマンドを走らせるので、public リポで self-hosted を使うと fork PR のコードがホストで動く。警告だけではジョブがホストに載った時点で手遅れなので、実行先を決める式に条件を入れた。後で public に変えた場合も自動で hosted に戻る。
-- **宣言ジョブの明示 `runs_on` は対象外。** public リポが `checks.jobs[].runs_on` に self-hosted ラベルを明示すれば同じ穴がある。macOS など hosted ラベルの正当な使い方があり、ラベルだけでは判別できないため、止めずに警告にとどめる（後続 sub-issue）。
+- **宣言ジョブの明示 `runs_on` は対象外。** public リポが `checks.jobs[].runs_on` に self-hosted ラベルを明示すれば同じ穴がある。macOS など hosted ラベルの正当な使い方があり、ラベルだけでは判別できないため、止めずに警告にとどめる（validate-pr の警告。patrol はこの警告を出さない）。
 - **Secrets を受け取るジョブ**（runner、credentialled checks、deploy）も同じホストで動く。ホストのネットワーク到達性とマウントは残るため、runpool 側の運用（public に登録しない、ホストのディレクトリや Docker ソケットを渡さない、可能なら rootless Podman かネットワーク分離）で閉じる。
 - **エージェントのツール分離**は root か sudo を前提にする。コンテナ内 root の分離強度がそのままホストの守りになる。
 
 ## 4. 移行と検証
 
 - 後方互換は動作の同一性で保証し、契約テストで固定する: 全ジョブの `runs-on` が `runsOn()` 由来でリテラルが残らないこと、private/public × 変数有無での式の評価結果、未設定時の評価が `["ubuntu-latest"]` であること。
-- 切り替え手順（docs に追記予定）: runpool のランナーを private リポに登録し、`ATOMATON_RUNS_ON` を設定し、Actions の実行記録で runner 名を確かめる。
-- **ランナーが 0 台だと待ち続ける。** GitHub には待ち行列のタイムアウトがなく、`timeout-minutes` は開始後からしか数えない。patrol が「queued のまま N 分を超えた run」を通知する（後続）。patrol も self-hosted だと 0 台のとき自分が動かないため `ATOMATON_RUNS_ON_WATCH` を設けた。
+- 切り替え手順は [run every job on a self-hosted runner](../environment/tasks/run-on-a-self-hosted-runner.md) にある。要点: runpool のランナーを private リポに登録し、`ATOMATON_RUNS_ON` を設定し、Actions の実行記録で runner 名を確かめる。
+- **ランナーが 0 台だと待ち続ける。** GitHub には待ち行列のタイムアウトがなく、`timeout-minutes` は開始後からしか数えない。patrol が「queued のまま N 分を超えた run」を通知する（実装済み。既定 15 分、設定キーはない）。patrol も self-hosted だと 0 台のとき自分が動かないため `ATOMATON_RUNS_ON_WATCH` を設けた。
 
 ## 棄てた選択肢
 
