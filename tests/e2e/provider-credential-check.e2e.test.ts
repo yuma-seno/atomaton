@@ -24,9 +24,12 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RUN_CREDENTIALS } from "../../src/domain/delivery/declared-secrets.ts";
 import { AGENT_DEFINITIONS_DIR, CONFIG_FILE, RUNTIME_ROOT } from "../../src/domain/machinery/machinery-layout.ts";
+import { composeAgentDefinition } from "../../src/domain/machinery/compose-agent-def.ts";
+import { parseProviderTable } from "../../src/domain/machinery/provider-models.ts";
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
 import { withPosixPath } from "./run-atoma.ts";
 
+const SHIPPED_PROVIDER = "orcarouter";
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CHECK_STEP = "Check the resolved provider has a credential";
 
@@ -98,7 +101,10 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
           ),
           AGENT: "engineer",
           ATOMATON_MACHINERY_ROOT: machinery,
-          ATOMA_PROVIDER_IN: "",
+          // The shipped definition names a tier, so with no credential and no named provider the
+          // composition stops before the core is asked; naming the provider is what lets the
+          // core report the credential it needs.
+          ATOMA_PROVIDER_IN: SHIPPED_PROVIDER,
           RUNNER_TEMP: dir,
           GITHUB_ENV: join(dir, "github-env"),
           // The same list the step asks about, from the one place that decides it.
@@ -132,8 +138,14 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
    */
   function credentialTheShippedProviderNeeds(): string {
     const definition = readFileSync(join(REPO_ROOT, AGENT_DEFINITIONS_DIR, "engineer.md"), "utf8");
-    const provider = /^provider:\s*(\S+)\s*$/m.exec(definition)?.[1];
-    expect(provider, "the shipped engineer definition names no provider").toBeDefined();
+    // The definition names a tier, so the provider is what it composes to on the
+    // provider the shipped table was built for.
+    const provider = composeAgentDefinition(
+      definition,
+      parseProviderTable(readFileSync(join(REPO_ROOT, "src/entrypoints/providers.yaml"), "utf8")),
+      { tiers: {}, agents: {} },
+      { agent: "engineer", atomaProvider: SHIPPED_PROVIDER, credentials: [] },
+    ).provider;
 
     const absent = runCheck([]);
     const named = /Error: (\S+) is not set, and the \S+ provider authenticates with it/.exec(
