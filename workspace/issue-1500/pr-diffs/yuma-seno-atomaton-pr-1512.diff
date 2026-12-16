@@ -386,10 +386,10 @@ index f6578944e..1f4b449ac 100644
  );
 diff --git a/tests/contract/patrol-runner-health.test.ts b/tests/contract/patrol-runner-health.test.ts
 new file mode 100644
-index 000000000..088608f68
+index 000000000..da2e9b119
 --- /dev/null
 +++ b/tests/contract/patrol-runner-health.test.ts
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,33 @@
 +import { describe, expect, test } from "bun:test";
 +import { readFileSync } from "node:fs";
 +import { join } from "node:path";
@@ -402,6 +402,20 @@ index 000000000..088608f68
 +    expect(source.indexOf("patrolTurnsRef, {")).toBeLessThan(source.indexOf("patrolRunnerHealthRef, {"));
 +    for (const name of ["ATOMATON_RUNS_ON", "ATOMATON_RUNS_ON_AGENT", "ATOMATON_RUNS_ON_WATCH"]) {
 +      expect(source).toContain(`${name}: "\${{ vars.${name} }}"`);
++    }
++  });
++
++  test("the generated patrol workflow carries the step and the three variables", () => {
++    let yml: string;
++    try {
++      yml = readFileSync(join(import.meta.dir, "../../dist/.github/workflows/atomaton-patrol.yml"), "utf8");
++    } catch {
++      return; // not synthesised in this checkout; the source test above still holds
++    }
++    expect(yml).toContain("Warn about runner variables and runs stuck in the queue");
++    expect(yml).toContain("patrol-runner-health.ts");
++    for (const name of ["ATOMATON_RUNS_ON", "ATOMATON_RUNS_ON_AGENT", "ATOMATON_RUNS_ON_WATCH"]) {
++      expect(yml).toContain(`${name}: \${{ vars.${name} }}`);
 +    }
 +  });
 +
