@@ -5,6 +5,9 @@ can move them all to a runner you operate — for example a pool from
 [runpool](https://github.com/yuma-seno/runpool) — with one repository variable. Nothing
 in `config.yaml` changes, and removing the variable puts everything back.
 
+Why the runner is a variable and not a `config.yaml` key, and the options that were
+rejected, are in the [design note](../../design/runner-selection.md).
+
 What this page says about behaviour is read from the generated workflows and the scripts
 behind them. It has not been run end to end on a self-hosted pool; what is not measured
 is listed at the end.
