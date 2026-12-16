@@ -671,9 +671,8 @@ describe("generated workflows", () => {
    * check it replaces (#1373).
    *
    * The three properties each are a way for the exemption to be given to the wrong
-   * pull request. The comparison is read out of the pull request's HISTORY — the commit
-   * carrying `Atomaton-Overwrite:` wrote that tree, and the follow-up commits on top
-   * must not turn it red — so that checkout is a full clone while every other data
+   * pull request. The comparison reads the merge base the branch was cut at out of the
+   * pull request's HISTORY, so that checkout is a full clone while every other data
    * checkout stays shallow. It is a step of its own, before the deliverable check,
    * because a refusal has to reach the verdict script as a red verdict rather than as a
    * dead job. And the two files it writes are the ones the verdict reads: the exemption
@@ -692,7 +691,7 @@ describe("generated workflows", () => {
     );
     expect(
       head?.with?.["fetch-depth"],
-      "the overwrite commit is found in the history, so this checkout is not shallow",
+      "the merge base is read from the history, so this checkout is not shallow",
     ).toBe(0);
     expect(argument(check, "--base"), "the commits the base carries are not the branch's").toBe(".");
     // The release the branch was cut from is a fact about the pull request, so the step is

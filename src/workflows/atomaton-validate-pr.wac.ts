@@ -4,7 +4,7 @@ import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { AGENT_DEFINITIONS_DIR } from "../domain/machinery/machinery-layout.ts";
 import { WORKTREE_MACHINERY, machineryPath, machineryRoot, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { dataCheckout, defaultBranchCheckout } from "./actions/machinery-checkout.ts";
-import { SetupBunAction } from "./actions/third-party.ts";
+import { DownloadArtifactAction, SetupBunAction, UploadArtifactAction } from "./actions/third-party.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
 import { RUN_DIR_EXPR } from "./runner/paths.ts";
 import { ref as expireChecksWaitRef } from "../entrypoints/machinery/expire-checks-wait.ts";
@@ -102,13 +102,14 @@ const CANNOT_CHECK_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.tx
 const UPDATE_REPORT = "${RUNNER_TEMP}/atomaton-update-overwrite-problems.txt";
 const UPDATE_EXEMPT = "${RUNNER_TEMP}/atomaton-update-exempt.txt";
 /**
- * The commit the exemption rests on, written by the first stage and published below.
+ * Where the release's program is extracted, by the job that downloaded the asset, and where
+ * the job that runs it receives it as an artifact.
  *
- * The second stage runs the release's verifier out of THAT commit's tree, not out of the
- * branch's head: the head carries follow-up commits, and one of them can rewrite the
- * verifier. Only the job that resolved the commit can name it.
+ * Outside the workspace, so it can never be the pull request's tree or sit inside it.
  */
-const OVERWRITE_COMMIT = "${RUNNER_TEMP}/atomaton-overwrite-commit.txt";
+const RELEASE_DIR = "${RUNNER_TEMP}/atomaton-release-verifier";
+const RELEASE_DIR_EXPRESSION = "${{ runner.temp }}/atomaton-release-verifier";
+const RELEASE_ARTIFACT = "atomaton-release-verifier";
 
 /**
  * Ask the one question the base's machinery CAN answer about a tree from another
@@ -118,10 +119,10 @@ const OVERWRITE_COMMIT = "${RUNNER_TEMP}/atomaton-overwrite-commit.txt";
  * validator on the default branch is the older one — it cannot know what the newer
  * release added, so it stops on every update and the alternative was a branch-name
  * exemption any pull request could claim. `scripts/verify-update-overwrite.ts` answers
- * from the pull request's own history instead: the commit carrying
- * `Atomaton-Overwrite: <tag>` wrote that tree, and its machinery paths are compared
- * byte for byte against `<tag>`'s release asset. Matching, and the deliverable check
- * does not apply; not matching, and the differences are named.
+ * from the pull request's own tree instead: the tree's `.github/atomaton-release.json` names a tag, and the head's machinery paths
+ * are compared byte for byte against that tag's release asset, which must be newer than
+ * the base's. Matching, and the deliverable check does not apply; not matching, and the
+ * differences are named.
  *
  * Ordinary pull requests are unaffected: a tree naming either the default branch's own
  * release or the one its branch was cut from writes nothing in either file, and the step
@@ -134,10 +135,10 @@ const OVERWRITE_COMMIT = "${RUNNER_TEMP}/atomaton-overwrite-commit.txt";
  * validated again. Without them the check compares the default branch alone, which is
  * what it did before the cut-from read existed.
  *
- * `--base` is this job's own checkout, and it is not decoration: the commits the default
- * branch already carries are not the branch's, and an overwrite commit left in the base
- * by a previous update is one every later branch inherits. Without that comparison a
- * pull request could claim the older tag and be exempted against a tree it never wrote.
+ * `--base` is this job's own checkout, and it is not decoration: the default branch's
+ * manifest is the baseline "newer" is measured from, and its ambient config files are the
+ * ones the head must not differ from. Without it a pull request could claim the older tag
+ * and be exempted against machinery that is not newer than what the base already runs.
  *
  * The exit code is handled the way `deliverableStep`'s is, and for its reason: 1 is a
  * verdict about the pull request and must reach the script that writes the check run,
@@ -161,7 +162,6 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyUpdateOverwriteRef, {
     number: "${{ inputs.number }}",
     report: UPDATE_REPORT,
     exempt: UPDATE_EXEMPT,
-    commit: OVERWRITE_COMMIT,
   })} || STATUS=\$?
 if [ "\$STATUS" -ne 0 ] && [ ! -s "${UPDATE_REPORT}" ]; then
   echo "::error::the update overwrite check did not run and gave no reason; see the log above"
@@ -254,7 +254,6 @@ const entryStep = new TypedOutputsStep(
     env: { GH_TOKEN: "${{ github.token }}" },
     run: `NOTE="$(tr '\\n' ' ' < "${UPDATE_EXEMPT}")"
 echo "exempt=\${NOTE}" >> "\$GITHUB_OUTPUT"
-echo "overwrite=\$(cat "${OVERWRITE_COMMIT}")" >> "\$GITHUB_OUTPUT"
 if [ -z "\${NOTE}" ]; then
   echo "entry=" >> "\$GITHUB_OUTPUT"
   exit 0
@@ -262,19 +261,39 @@ fi
 ${scriptCommandWithArgs(WORKTREE_MACHINERY, releaseVerifyEntryRef, {
   root: PR_HEAD_DIR,
   entry: VERIFY_ENTRY,
+  dir: RELEASE_DIR,
 })}
 echo "entry=\$(cat "${VERIFY_ENTRY}")" >> "\$GITHUB_OUTPUT"
 `,
   },
-  ["exempt", "entry", "overwrite"] as const,
+  ["exempt", "entry"] as const,
 );
+
+/**
+ * Hand the extracted release to the job that runs it.
+ *
+ * Only where the tree was exempted: a refusal publishes no entry, and the job below never
+ * starts, so there is no directory to upload.
+ */
+const uploadReleaseStep = new UploadArtifactAction({
+  name: "Hand the release's program to the job that runs it",
+  if: `steps.entry.outputs.exempt != ''`,
+  with: {
+    name: RELEASE_ARTIFACT,
+    path: RELEASE_DIR_EXPRESSION,
+    "if-no-files-found": "error",
+    "include-hidden-files": true,
+    overwrite: true,
+  },
+});
 
 /**
  * The job that decides whether a release's own program may be run against this tree.
  *
  * It holds the release download and nothing else — no check run, no comment, no write — and
- * it publishes two facts: that the machinery was proved, and which program the release
- * appoints. Everything after it reads those two and needs no credential.
+ * it publishes two facts: that the machinery matched the release, and which program the
+ * release appoints, whose files it also hands over as an artifact. Everything after it
+ * needs no credential.
  *
  * The first stage runs here as the same step the verdict job runs, against this job's own
  * checkout and its own `${RUNNER_TEMP}`: an update pull request pays for the comparison and
@@ -302,13 +321,12 @@ const machineryJob = new DefinedJob(
     outputs: {
       exempt: entryStep.outputs.exempt,
       entry: entryStep.outputs.entry,
-      overwrite: entryStep.outputs.overwrite,
     },
   },
   [
     defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
-    // Full history: the overwrite commit is found by its trailer and read out of the clone,
-    // and a depth-1 checkout has only the head to look at.
+    // Full history: the merge base with the pull request's base is read out of the clone,
+    // and a depth-1 checkout may not reach it.
     dataCheckout("Checkout the pull request's own tree, as data", {
       ref: "${{ inputs.branch }}",
       path: PR_HEAD_DIR,
@@ -317,6 +335,7 @@ const machineryJob = new DefinedJob(
     new SetupBunAction({ name: "Setup Bun" }),
     overwriteStep,
     entryStep,
+    uploadReleaseStep,
   ],
 );
 
@@ -341,14 +360,14 @@ const definitionsStep = new TypedOutputsStep(
     name: "Judge this tree's definitions with the release's own verifier",
     id: "definitions",
     shell: "bash",
-    // The entry and the commit that was proved, and nothing else. The runner extracts the
-    // entry out of that commit's tree and runs it from there against `pr-head`: what executes
+    // The entry and the directory the release's program arrived in, and nothing else. The
+    // runner executes the entry from that directory against `pr-head`: what executes
     // is what the first stage compared, and what it reads is the tree under judgement.
     run: `STATUS=0
 ${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyFollowedDefinitionsRef, {
   root: PR_HEAD_DIR,
   entry: machineryJob.outputs.entry,
-  overwrite: machineryJob.outputs.overwrite,
+  "release-dir": RELEASE_DIR,
   report: DEFINITIONS_REPORT,
 })} || STATUS=\$?
 if [ ! -s "${DEFINITIONS_REPORT}" ] && [ "\$STATUS" -ne 0 ]; then
@@ -371,8 +390,8 @@ const definitionsJob = new DefinedJob(
     // — but it makes a network hiccup a red update pull request, so the budget is the thirty
     // minutes every other job that installs the CLI gives itself.
     "timeout-minutes": 30,
-    // Only where the first stage proved the bytes. A job that ran the release's program
-    // against a tree nobody had proved is a job running the pull request's code.
+    // Only where the first stage found the machinery to be the release's. The release's
+    // program is not meant to judge a tree whose machinery nobody compared.
     if: JobCondition.isNot(machineryJob.rawOutputs.exempt, ""),
     needs: [machineryJob],
     // The whole of the requirement (#1375): read the repository and nothing else, and no
@@ -385,15 +404,16 @@ const definitionsJob = new DefinedJob(
   },
   [
     // The runner is machinery and runs from the default branch's checkout, like every other
-    // script here; `pr-head` beside it is the tree it judges, and the extraction reads the
-    // git objects under `pr-head`, so that clone carries its history.
+    // script here; `pr-head` beside it is the tree it judges, read as data and never run, and
+    // the release's program is the artifact the first job extracted from the asset.
     defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
     dataCheckout("Checkout the pull request's own tree, as data", {
       ref: "${{ inputs.branch }}",
       path: PR_HEAD_DIR,
-      // The overwrite commit is an ancestor of this branch, not its head: a shallow clone
-      // cannot hand it to the extraction.
-      "fetch-depth": 0,
+    }),
+    new DownloadArtifactAction({
+      name: "Receive the release's program, extracted from its asset",
+      with: { name: RELEASE_ARTIFACT, path: RELEASE_DIR_EXPRESSION },
     }),
     new SetupBunAction({ name: "Setup Bun" }),
     installAtomaCliStep(ATOMA_DEFAULT_VERSION),

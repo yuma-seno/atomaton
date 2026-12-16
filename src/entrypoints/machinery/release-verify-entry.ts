@@ -18,38 +18,35 @@
  * a harmless program as its verifier and go green having checked nothing. The asset is
  * bound to its tag (the version inside it, and `publish-release.sh` refuses a tag that
  * disagrees), and the pull request's say in it is which tag to read — a claim the first
- * stage has already held against the overwrite commit that wrote the tree. The path this
+ * stage has already held against the head's machinery, byte for byte. The path this
  * step writes is therefore the release's, not the tree's.
  *
  * ## Why the path still has to be checked
  *
  * Naming a program is not the same as being allowed to run it. The second stage runs the
- * bytes at that path IN THE PULL REQUEST'S TREE, and what makes that safe is the first
- * stage: it compared every path under [`RUNTIME_ROOT`] and `.github/workflows` that the
- * release's manifest lists against the asset, byte for byte, and refuses the pull request
- * unless they all match. A path outside those roots was never compared, so a release
- * naming one is refused here rather than being run — the exemption the first stage granted
- * does not reach it.
- *
- * The path must also be in the asset. A manifest naming a program its own archive does not
- * carry is a release whose verifier cannot be run at all, and "the program is missing" is
- * not a verdict about the tree: it is refused, never passed.
+ * bytes at that path out of the directory this step extracts the asset into, never out of the
+ * pull request's tree. The path must still be one of the release's CODE paths — under
+ * [`RUNTIME_ROOT`], which the first stage compared with the asset — so a manifest cannot
+ * name a data file or a workflow as its judge, and it must be in the asset: a manifest naming
+ * a program its own archive does not carry is a release whose verifier cannot be run at all,
+ * and "the program is missing" is not a verdict about the tree. Both are refused, never passed.
  *
  * ## What this step does not do
  *
- * It does not run anything. It runs in the job that holds the release download and no
- * further, and the program's own execution happens in the job below, which has
- * `contents: read` and no secret of any kind. See `verify-followed-definitions.ts`.
+ * It does not run anything. It writes the release's runtime root and manifest into `--dir`,
+ * in the job that holds the release download, and the program's own execution happens in the
+ * job below, which has `contents: read` and no secret of any kind and receives the directory
+ * as an artifact. See `verify-followed-definitions.ts`.
  *
  * Usage:
- *   release-verify-entry.ts --root pr-head --entry /tmp/atomaton-verify-entry.txt
+ *   release-verify-entry.ts --root pr-head --entry /tmp/atomaton-verify-entry.txt --dir /tmp/release
  *
  * Exit 0 writes the entry's path, one line. Exit 1 is a refusal, and every refusal is
  * printed: a stage that cannot say which program to run must not be able to look like a
  * stage that had nothing to run.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { RELEASE_MANIFEST, RUNTIME_ROOT } from "../../domain/machinery/machinery-layout.ts";
 import { releaseFiles, type ReleaseFiles } from "./lib/release-files.ts";
@@ -60,6 +57,8 @@ export interface ReleaseVerifyEntryArgs {
   root: string;
   /** File to write the entry's path into, one line. */
   entry: string;
+  /** Directory to write the release's runtime root and manifest into. */
+  dir: string;
 }
 
 export const ref = defineScript<ReleaseVerifyEntryArgs>(import.meta.url);
@@ -88,7 +87,7 @@ function claimedVersion(root: string): { version: string } | { why: string } {
 export function verificationEntry(
   root: string,
   release: (tag: string) => { files: ReleaseFiles } | { why: string } = releaseFiles,
-): { entry: string } | { why: string } {
+): { entry: string; files: ReleaseFiles } | { why: string } {
   const claimed = claimedVersion(root);
   if ("why" in claimed) return claimed;
 
@@ -121,19 +120,38 @@ export function verificationEntry(
     return { why: `${claimed.version}'s release names ${named} as its verification entry and its asset does not carry it` };
   }
 
-  return { entry: named };
+  return { entry: named, files: assets.files };
+}
+
+/**
+ * Write what the second stage runs — the release's runtime root and its manifest, which is how
+ * that code answers "which release am I" — into `dir`, from the asset's contents.
+ *
+ * Only those two, and only paths that stay inside `dir`: the manifest lists the asset's files,
+ * and a listed path is data until it has been checked.
+ */
+export function extractRelease(files: ReleaseFiles, dir: string): void {
+  const target = resolve(dir);
+  for (const [path, content] of files.files) {
+    if (path !== RELEASE_MANIFEST && !path.startsWith(`${RUNTIME_ROOT}/`)) continue;
+    const to = resolve(target, path);
+    if (relative(target, to).startsWith("..")) continue;
+    mkdirSync(dirname(to), { recursive: true });
+    writeFileSync(to, content);
+  }
 }
 
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
-    options: { root: { type: "string" }, entry: { type: "string" } },
+    options: { root: { type: "string" }, entry: { type: "string" }, dir: { type: "string" } },
   });
 
   const root = values.root?.trim() ?? "";
   const out = values.entry?.trim() ?? "";
-  if (!root || !out) {
-    console.error("usage: release-verify-entry.ts --root <tree> --entry <file>");
+  const dir = values.dir?.trim() ?? "";
+  if (!root || !out || !dir) {
+    console.error("usage: release-verify-entry.ts --root <tree> --entry <file> --dir <directory>");
     process.exit(1);
   }
 
@@ -143,6 +161,7 @@ function main(): void {
     process.exit(1);
   }
 
+  extractRelease(answered.files, dir);
   writeFileSync(out, `${answered.entry}\n`);
   console.log(`[atomaton-release-verify-entry] the release names ${answered.entry} as its verification entry`);
 }

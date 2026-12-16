@@ -10,7 +10,7 @@ Work in Atomaton is a tree of issues. The `atomaton` agent files sub-issues unde
 - An issue's branch is named `atomaton/issue-N`. After a merge deletes it, the next work on that issue takes the name again, cut fresh from the base branch. If a merged branch is still there, the next one is `atomaton/issue-N-2`, then `-3`.
 - An unmerged branch is resumed by the issue's next run.
 - A sub-issue's branch is cut from its parent's branch and merges back into it, so siblings see each other's work as it lands.
-- The parent's branch is created from the base branch when the first child commits. It reaches the base branch as one pull request once every child is done. **The default branch gets nothing until the top delivers.**
+- The parent's branch is created when the first child commits, from where the parent's own first commit would have been cut: its parent's branch if it is itself a sub-issue, the base branch if it is a root. If that place cannot be read, no parent branch is created and the child is cut from the base branch. It reaches the base branch as one pull request once every child is done. **The default branch gets nothing until the top delivers.**
 - A merge into a parent's branch does not deploy and is not checked against `merge.policy`, `merge.governed_paths` or `merge.gates`; only the final pull request into the base branch is.
 - If a parent's branch moves ahead, the child brings it in with a merge (never a rebase). On a conflict, the agent resolves it.
 
