@@ -84,6 +84,15 @@
 - `sync_branch` is the other question and does not answer this one: it
   fast-forwards a branch to its own remote branch, and brings no base in.
 
+A restoring run is the one exception to "the branch is the issue's own". An update's
+follow-up issue (its body opens with `<!-- atomaton:follow-up:<branch>@<tag> -->`) hands
+back paths the update overwrote, and those commits belong on the update pull request's
+branch, which is already in review. While the issue is open and the marker names an
+`atomaton/update-…` branch that is on origin, the run starts checked out on it, and
+`commit_and_push` pushes there (fast-forward only) instead of cutting `atomaton/issue-N`.
+`create_pr` refuses on that branch, since its pull request already exists. A marker that
+names any other branch, or a branch origin lacks, is ignored and the run starts on the base.
+
 Which branch the first of these is cut from is
 [`base_branch`](../reference.md#base_branch), and the tree these branches follow is
 [work is a tree of issues](work-is-a-tree-of-issues.md).

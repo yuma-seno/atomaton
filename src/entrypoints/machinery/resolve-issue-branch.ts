@@ -23,7 +23,9 @@
  */
 import { parseArgs } from "node:util";
 import { collectIssueBranches, resumableBranch } from "../../adapters/github/issue-branches.ts";
+import { ghRead } from "../../adapters/github/gh.ts";
 import { getBaseBranch } from "../../adapters/runner/config.ts";
+import { followUpBranchOf } from "../../domain/machinery/update-follow-up.ts";
 
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -37,6 +39,42 @@ export const ref = defineScript<ResolveIssueBranchArgs>(import.meta.url);
 
 function log(message: string): void {
   console.error(`[atomaton-issue-branch] ${message}`);
+}
+
+/**
+ * The update branch an OPEN follow-up issue names, when origin has it; "" otherwise.
+ *
+ * The restoring commits belong on the update pull request's branch, so that is where the
+ * run starts. Every failure answers "" — the run starts on the base like any other and
+ * `commit_and_push` refuses nothing it did not refuse before. The branch name comes from
+ * an issue body anybody may write, which `followUpBranchOf` restricts to update branches.
+ */
+function followUpBranch(repo: string, issue: number): string {
+  const read = ghRead("api", `repos/${repo}/issues/${issue}`);
+  if (read.code !== 0) return "";
+  let parsed: { body?: unknown; state?: unknown };
+  try {
+    parsed = JSON.parse(read.stdout || "{}");
+  } catch {
+    return "";
+  }
+  if (typeof parsed.body !== "string" || (parsed.state !== undefined && parsed.state !== "open")) return "";
+  const branch = followUpBranchOf(parsed.body);
+  if (!branch) return "";
+
+  const refs = ghRead("api", `repos/${repo}/git/matching-refs/heads/${branch}`);
+  if (refs.code !== 0) {
+    log(`could not read ${branch} on origin; ignoring the follow-up marker`);
+    return "";
+  }
+  try {
+    const listed = JSON.parse(refs.stdout || "[]") as { ref?: unknown }[];
+    if (listed.some((entry) => entry.ref === `refs/heads/${branch}`)) return branch;
+  } catch {
+    // An unreadable answer is the same as no branch.
+  }
+  log(`${branch} is not on origin; ignoring the follow-up marker`);
+  return "";
 }
 
 function main(): void {
@@ -57,9 +95,12 @@ function main(): void {
     // resuming nothing costs a run its previous work tree, while creating a branch
     // blind risks an existing one. `collectIssueBranches` says which answer it is
     // giving so the two callers can differ.
-    const listed = collectIssueBranches(repo, issue);
-    if (listed.known) branch = resumableBranch(listed.branches);
-    else log(`${listed.why}; staying on the base branch`);
+    branch = followUpBranch(repo, issue);
+    if (!branch) {
+      const listed = collectIssueBranches(repo, issue);
+      if (listed.known) branch = resumableBranch(listed.branches);
+      else log(`${listed.why}; staying on the base branch`);
+    }
   } else {
     log("missing --repo or --issue; staying on the base branch");
   }

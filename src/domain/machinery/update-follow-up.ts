@@ -74,6 +74,34 @@ export function followUpMarker(branch: string, tag: string): string {
   return `${FOLLOW_UP_MARKER_PREFIX}${branch}@${tag} -->`;
 }
 
+/** What every update branch's name starts with: `atomaton/update-<tag>`. */
+export const UPDATE_BRANCH_PREFIX = "atomaton/update-";
+
+/** Whether a branch name is an update branch. */
+export function isUpdateBranch(name: string): boolean {
+  return name.startsWith(UPDATE_BRANCH_PREFIX);
+}
+
+/**
+ * The update branch a follow-up issue's body names, or "" when it names none.
+ *
+ * The inverse of `followUpMarker`, and the only reader of it that wants the branch back.
+ * An issue body can be written by anybody, and this answer becomes a branch a run
+ * checks out and pushes to, so a name that is not an update branch's is refused here
+ * rather than trusted: the marker proves the body claims to be a follow-up, not that
+ * the branch it names is one a follow-up may write to. The tag is not checked — only
+ * the branch is used.
+ */
+export function followUpBranchOf(body: string): string {
+  if (!body.startsWith(FOLLOW_UP_MARKER_PREFIX)) return "";
+  const end = body.indexOf(" -->");
+  if (end < 0) return "";
+  const named = body.slice(FOLLOW_UP_MARKER_PREFIX.length, end);
+  const at = named.lastIndexOf("@");
+  const branch = at < 0 ? "" : named.slice(0, at);
+  return isUpdateBranch(branch) && !/\s/.test(branch) ? branch : "";
+}
+
 /**
  * What the issue is called.
  *
