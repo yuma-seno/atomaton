@@ -137,8 +137,8 @@
       <h1>Issue trees</h1>
     </div>
     <div class="bar-meta">
-      Updated 12:03 UTC · run <b>#2266</b><br>
-      10 trees · 480 issues · 444 pull requests
+      Updated 12:05 UTC · run <b>#339</b><br>
+      9 trees · 480 issues · 444 pull requests
     </div>
   </div>
 </header>
@@ -148,7 +148,7 @@
     <span class="count all">All <span class="n">480</span></span>
     <span class="count"><span class="pip" style="background:var(--need)"></span>Needs you <span class="n">1</span></span>
     <span class="count"><span class="pip" style="background:var(--run)"></span>Running <span class="n">5</span></span>
-    <span class="count"><span class="pip" style="background:var(--open)"></span>Open <span class="n">4</span></span>
+    <span class="count"><span class="pip" style="background:var(--open)"></span>Open <span class="n">3</span></span>
     <span class="count"><span class="pip" style="background:#A2AAB6"></span>Done <span class="n">305</span></span>
   </div>
   <p class="lede">One line is one issue and the pull request that delivers it; the bar counts that issue's own sub-issues. Fold a row by clicking it.</p>
@@ -164,22 +164,72 @@
       </div>
   </section>
   <section class="tree">
+      <details class="node" open>
+        <summary class="row root">
+          <span class="caret"></span>
+          <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+          <span class="issue"><span class="num">#1515</span><span class="ttl">アップデートの復元用 follow-up Issue の run が、アップデートのブランチに復元を積めない</span></span>
+          <span class="prog"><span class="meter"><i style="flex:1;background:var(--open-bar)"></i></span><span class="t">0/1</span></span>
+          <span class="prs"><span class="none">—</span></span>
+          <span class="age">1m</span>
+        </summary>
+        <div class="children">
+          <div class="row">
+            <span class="caret"></span>
+            <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+            <span class="issue"><span class="num">#1518</span><span class="ttl">復元用 follow-up Issue の run を、アップデートのブランチにチェックアウトし、そこへ commit を積めるようにする</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="none">—</span></span>
+            <span class="age">2m</span>
+          </div>
+        </div>
+      </details>
+  </section>
+  <section class="tree">
+      <details class="node" open>
+        <summary class="row root">
+          <span class="caret"></span>
+          <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+          <span class="issue"><span class="num">#1500</span><span class="ttl">生成ワークフロー全体の runs-on を config.yaml で設定可能にする（self-hosted / runpool 対応）</span></span>
+          <span class="prog"><span class="meter"><i style="flex:3;background:var(--done-bar)"></i></span><span class="t">3/3</span></span>
+          <span class="prs"><span class="none">—</span></span>
+          <span class="age">1m</span>
+        </summary>
+        <div class="children">
+          <div class="row done">
+            <span class="caret"></span>
+            <span class="state done"><span class="pip" style="background:#A2AAB6"></span>done</span>
+            <span class="issue"><span class="num">#1504</span><span class="ttl">patrol: ランナー変数の警告と、queued のまま滞留した run の通知</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1512</span>merged</span></span></span>
+            <span class="age">1m</span>
+          </div>
+          <div class="row done">
+            <span class="caret"></span>
+            <span class="state done"><span class="pip" style="background:#A2AAB6"></span>done</span>
+            <span class="issue"><span class="num">#1503</span><span class="ttl">値の検証と警告（validate-pr）、エージェント実行ジョブの事前点検、atoma の sudo 書込修正</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1507</span>merged</span></span></span>
+            <span class="age">28m</span>
+          </div>
+          <div class="row done">
+            <span class="caret"></span>
+            <span class="state done"><span class="pip" style="background:#A2AAB6"></span>done</span>
+            <span class="issue"><span class="num">#1501</span><span class="ttl">runsOn(kind) を追加し、生成ワークフロー全ジョブの runs-on をリポジトリ変数で切り替え可能にする（設計文書つき）</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1502</span>merged</span></span></span>
+            <span class="age">1h</span>
+          </div>
+        </div>
+      </details>
+  </section>
+  <section class="tree">
       <div class="row root">
         <span class="caret"></span>
         <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
         <span class="issue"><span class="num">#1513</span><span class="ttl">親 Issue が未 commit のとき、サブ Issue のブランチを祖父母のブランチから切る</span></span>
         <span class="prog"></span>
         <span class="prs"><span class="prs"><span class="pr"><span class="mark">◷</span><span class="n">#1517</span>review</span></span></span>
-        <span class="age">2m</span>
-      </div>
-  </section>
-  <section class="tree">
-      <div class="row root">
-        <span class="caret"></span>
-        <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
-        <span class="issue"><span class="num">#1515</span><span class="ttl">アップデートの復元用 follow-up Issue の run が、アップデートのブランチに復元を積めない</span></span>
-        <span class="prog"></span>
-        <span class="prs"><span class="none">—</span></span>
         <span class="age">3m</span>
       </div>
   </section>
@@ -191,7 +241,7 @@
           <span class="issue"><span class="num">#1485</span><span class="ttl">docs: ドキュメント体系をゼロから作り直す（全面刷新）</span></span>
           <span class="prog"><span class="meter"><i style="flex:1;background:var(--run-bar)"></i><i style="flex:8;background:var(--done-bar)"></i></span><span class="t">8/9</span></span>
           <span class="prs"><span class="none">—</span></span>
-          <span class="age">7m</span>
+          <span class="age">9m</span>
         </summary>
         <div class="children">
           <div class="row">
@@ -200,7 +250,7 @@
             <span class="issue"><span class="num">#1514</span><span class="ttl">docs 刷新 P2-8: 切り替え（旧 docs の削除、案内ページ 3 つ、参照の修正、リンク検査）</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="none">—</span></span>
-            <span class="age">7m</span>
+            <span class="age">8m</span>
           </div>
           <div class="row done">
             <span class="caret"></span>
@@ -208,7 +258,7 @@
             <span class="issue"><span class="num">#1506</span><span class="ttl">docs 刷新 P2-7: README を LP 型に書き直し、docs/README.md を 4 入口の索引にする</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1509</span>merged</span></span></span>
-            <span class="age">11m</span>
+            <span class="age">13m</span>
           </div>
           <div class="row done">
             <span class="caret"></span>
@@ -216,7 +266,7 @@
             <span class="issue"><span class="num">#1505</span><span class="ttl">docs 刷新 P2-6: docs/troubleshooting.md を書き、provider 優先順位の食い違いを直す</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1508</span>merged</span></span></span>
-            <span class="age">25m</span>
+            <span class="age">27m</span>
           </div>
           <div class="row done">
             <span class="caret"></span>
@@ -224,7 +274,7 @@
             <span class="issue"><span class="num">#1496</span><span class="ttl">docs 刷新 P2-5: docs/how-to/ の 17 ページを書く</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1498</span>merged</span></span></span>
-            <span class="age">59m</span>
+            <span class="age">1h</span>
           </div>
           <div class="row done">
             <span class="caret"></span>
@@ -274,44 +324,6 @@
         <summary class="row root">
           <span class="caret"></span>
           <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
-          <span class="issue"><span class="num">#1500</span><span class="ttl">生成ワークフロー全体の runs-on を config.yaml で設定可能にする（self-hosted / runpool 対応）</span></span>
-          <span class="prog"><span class="meter"><i style="flex:1;background:var(--run-bar)"></i><i style="flex:2;background:var(--done-bar)"></i></span><span class="t">2/3</span></span>
-          <span class="prs"><span class="none">—</span></span>
-          <span class="age">28m</span>
-        </summary>
-        <div class="children">
-          <div class="row">
-            <span class="caret"></span>
-            <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
-            <span class="issue"><span class="num">#1504</span><span class="ttl">patrol: ランナー変数の警告と、queued のまま滞留した run の通知</span></span>
-            <span class="prog"></span>
-            <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1512</span>merged</span></span></span>
-            <span class="age">1m</span>
-          </div>
-          <div class="row done">
-            <span class="caret"></span>
-            <span class="state done"><span class="pip" style="background:#A2AAB6"></span>done</span>
-            <span class="issue"><span class="num">#1503</span><span class="ttl">値の検証と警告（validate-pr）、エージェント実行ジョブの事前点検、atoma の sudo 書込修正</span></span>
-            <span class="prog"></span>
-            <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1507</span>merged</span></span></span>
-            <span class="age">26m</span>
-          </div>
-          <div class="row done">
-            <span class="caret"></span>
-            <span class="state done"><span class="pip" style="background:#A2AAB6"></span>done</span>
-            <span class="issue"><span class="num">#1501</span><span class="ttl">runsOn(kind) を追加し、生成ワークフロー全ジョブの runs-on をリポジトリ変数で切り替え可能にする（設計文書つき）</span></span>
-            <span class="prog"></span>
-            <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1502</span>merged</span></span></span>
-            <span class="age">1h</span>
-          </div>
-        </div>
-      </details>
-  </section>
-  <section class="tree">
-      <details class="node" open>
-        <summary class="row root">
-          <span class="caret"></span>
-          <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
           <span class="issue"><span class="num">#1401</span><span class="ttl">プロバイダを設定する際に定義ファイルを書き換えなくても動くようにしたい</span></span>
           <span class="prog"><span class="meter"><i style="flex:1;background:var(--run-bar)"></i><i style="flex:1;background:var(--open-bar)"></i><i style="flex:2;background:var(--done-bar)"></i></span><span class="t">2/4</span></span>
           <span class="prs"><span class="none">—</span></span>
@@ -334,7 +346,7 @@
             <span class="issue"><span class="num">#1499</span><span class="ttl">合成処理に API 方言指定を追加し、delegate を合成経由にし、free 階層を providers.yaml に載せる</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="prs"><span class="pr"><span class="mark">◷</span><span class="n">#1516</span>review</span></span></span>
-            <span class="age">3m</span>
+            <span class="age">5m</span>
           </div>
             </div>
           </details>
@@ -369,16 +381,6 @@
       <div class="row root">
         <span class="caret"></span>
         <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
-        <span class="issue"><span class="num">#1518</span><span class="ttl">復元用 follow-up Issue の run を、アップデートのブランチにチェックアウトし、そこへ commit を積めるようにする</span></span>
-        <span class="prog"></span>
-        <span class="prs"><span class="none">—</span></span>
-        <span class="age">1m</span>
-      </div>
-  </section>
-  <section class="tree">
-      <div class="row root">
-        <span class="caret"></span>
-        <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
         <span class="issue"><span class="num">#1444</span><span class="ttl">コメントしてからラベルがつく・dashboardが更新されるまでが遅い。</span></span>
         <span class="prog"></span>
         <span class="prs"><span class="none">—</span></span>
@@ -407,7 +409,7 @@
   </section>
   <div class="fold">
     <span class="tri">▸</span>
-    <span><b>453 done issues</b> folded away · the most recent, <span style="font-family:var(--mono)">#1510</span> dashboardの絞り込みを修正, 10m ago</span>
+    <span><b>453 done issues</b> folded away · the most recent, <span style="font-family:var(--mono)">#1510</span> dashboardの絞り込みを修正, 11m ago</span>
   </div>
 
   <footer>
@@ -417,7 +419,7 @@
       <span><i style="background:var(--open)"></i>open</span>
       <span><i style="background:#A2AAB6"></i>done</span>
     </div>
-    <span>Generated by Atomaton at the start and end of every run · issues and pull requests as of 12:03 UTC</span>
+    <span>Generated by Atomaton at the start and end of every run · issues and pull requests as of 12:05 UTC</span>
   </footer>
 </main>
 </body>
