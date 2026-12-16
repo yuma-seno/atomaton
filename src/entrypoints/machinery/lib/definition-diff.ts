@@ -1,7 +1,7 @@
 /**
  * definition-diff.ts — what a release changes in the definitions, as a diff.
  *
- * An update never writes the definitions (`docs/runtime/update-boundary.md`); the
+ * An update never writes the definitions (`docs/setup/update.md`); the
  * adopter decides what of the release's change to take. So the pull request shows the
  * change from the two release archives alone — never this tree, whose definitions are the
  * adopter's own and would turn the diff into a comparison of the adopter with a release.

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 430" role="img">
+<title>Setup: add files and commit, five GitHub settings, one credential, first issue</title>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#1b1b1f"/></marker></defs>
+<rect width="1040" height="430" fill="#f7f7f5"/>
+<rect x="30" y="40" width="200" height="350" rx="12" fill="#ffffff" stroke="#b9bdc7" stroke-width="2"/>
+<circle cx="70" cy="86" r="20" fill="#1f5fd6"/>
+<text x="70" y="94" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#f7f7f5">1</text>
+<text x="50" y="150" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="23" font-weight="700" fill="#1b1b1f">Add files</text>
+<rect x="260" y="40" width="310" height="350" rx="12" fill="#ffffff" stroke="#b9bdc7" stroke-width="2"/>
+<circle cx="300" cy="86" r="20" fill="#1f5fd6"/>
+<text x="300" y="94" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#f7f7f5">2</text>
+<text x="280" y="150" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="23" font-weight="700" fill="#1b1b1f">Five GitHub settings</text>
+<rect x="600" y="40" width="200" height="350" rx="12" fill="#ffffff" stroke="#b9bdc7" stroke-width="2"/>
+<circle cx="640" cy="86" r="20" fill="#1f5fd6"/>
+<text x="640" y="94" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#f7f7f5">3</text>
+<text x="620" y="150" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="23" font-weight="700" fill="#1b1b1f">One credential</text>
+<rect x="830" y="40" width="180" height="350" rx="12" fill="#ffffff" stroke="#b9bdc7" stroke-width="2"/>
+<circle cx="870" cy="86" r="20" fill="#1f5fd6"/>
+<text x="870" y="94" text-anchor="middle" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#f7f7f5">4</text>
+<text x="850" y="150" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="23" font-weight="700" fill="#1b1b1f">First issue</text>
+<text x="50" y="200" text-anchor="start" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#555a66">The release zip,</text>
+<text x="50" y="230" text-anchor="start" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#555a66">unpacked into</text>
+<text x="50" y="264" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="20" fill="#1f5fd6">.github/</text>
+<text x="50" y="308" text-anchor="start" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#555a66">then commit it.</text>
+<circle cx="290" cy="198" r="5" fill="#1f5fd6"/>
+<text x="308" y="204" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" fill="#1b1b1f">Allow Actions workflows</text>
+<circle cx="290" cy="234" r="5" fill="#1f5fd6"/>
+<text x="308" y="240" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" fill="#1b1b1f">Let Actions open PRs</text>
+<circle cx="290" cy="270" r="5" fill="#1f5fd6"/>
+<text x="308" y="276" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" fill="#1b1b1f">Import ruleset main.json</text>
+<circle cx="290" cy="306" r="5" fill="#1f5fd6"/>
+<text x="308" y="312" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" fill="#1b1b1f">Merge commits only</text>
+<circle cx="290" cy="342" r="5" fill="#1f5fd6"/>
+<text x="308" y="348" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" fill="#1b1b1f">Auto-delete branches</text>
+<text x="620" y="200" text-anchor="start" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#555a66">Add one secret</text>
+<text x="620" y="230" text-anchor="start" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#555a66">for your provider,</text>
+<text x="620" y="260" text-anchor="start" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#555a66">for example</text>
+<text x="620" y="298" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="17" fill="#1f5fd6">ORCAROUTER_</text>
+<text x="620" y="322" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="17" fill="#1f5fd6">API_KEY</text>
+<text x="850" y="200" text-anchor="start" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#555a66">Open an issue</text>
+<text x="850" y="230" text-anchor="start" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#555a66">that begins with</text>
+<text x="850" y="264" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="20" fill="#1f5fd6">/atomaton</text>
+<text x="850" y="308" text-anchor="start" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#555a66">and wait for</text>
+<text x="850" y="338" text-anchor="start" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#555a66">the reply.</text>
+<path d="M232 215 H258" fill="none" stroke="#1b1b1f" stroke-width="3" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M572 215 H598" fill="none" stroke="#1b1b1f" stroke-width="3" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M802 215 H828" fill="none" stroke="#1b1b1f" stroke-width="3" stroke-linejoin="round" marker-end="url(#ah)"/>
+</svg>

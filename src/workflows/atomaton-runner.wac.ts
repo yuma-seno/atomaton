@@ -638,7 +638,7 @@ done
 #
 # Both users: the shell writes the work, and every trusted server reads and
 # changes it at the same paths. The separation is of environment blocks, not of
-# the filesystem -- see docs/tools/boundaries.md.
+# the filesystem -- see docs/concepts/security.md.
 sudo setfacl -R -m "u:${TOOL_USER}:rwX" "$GITHUB_WORKSPACE"
 sudo setfacl -R -m "u:${UNTRUSTED_USER}:rwX" "$GITHUB_WORKSPACE"
 sudo setfacl -R -d -m "u:${TOOL_USER}:rwX" "$GITHUB_WORKSPACE"

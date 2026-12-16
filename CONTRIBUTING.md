@@ -54,7 +54,7 @@ pushes, no force-pushes, no branch deletion, and a pull request that cannot merg
 until the `atomaton-check` job passes.
 
 How an adopter applies that file, and the two settings they must get right, are in
-[make a branch ruleset work with agents](docs/github/tasks/make-a-branch-ruleset-work-with-agents.md) — it is their work, not
+[make a branch ruleset work with agents](docs/setup/github-settings.md) — it is their work, not
 a contributor's. What follows is this repository's own, and the reasoning behind
 what the shipped file contains.
 
@@ -452,7 +452,7 @@ an Actions `ghs_` token client-side, so no server can make that call work.
 
 Which leaves dogfooding as the acceptance test, and it is the one this repository
 already relies on. What it needs from a change is therefore not more CI: it is that
-a failure is **readable** when it arrives. See `docs/pipeline/` for how a run
+a failure is **readable** when it arrives. See `docs/concepts/pipeline.md` for how a run
 reports, and prefer a message a person can act on over a green that proves nothing.
 
 ### What `synth` reads

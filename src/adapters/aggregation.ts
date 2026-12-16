@@ -665,7 +665,7 @@ function peerAggregationMarker(body: string, createdAt: string): boolean {
  * The marker used to be read as "this child's completion was aggregated", full stop, and
  * that is true forever — while the child itself is not finished forever. Reopening a
  * sub-issue and closing it again is the documented way back into an issue a run has
- * already closed (`docs/work/tasks/close-an-issue-a-run-is-working-on.md`: reopen it,
+ * already closed (`docs/how-to/stop-resume-restart.md`: reopen it,
  * then `!resume`), and the second close is a completion the first marker says nothing
  * about. The gate found the marker, answered `already-aggregated`, and the parent was
  * never re-invoked — with `already-aggregated` outside `needsAttention`, so nothing

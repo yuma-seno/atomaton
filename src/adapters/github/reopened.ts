@@ -6,7 +6,7 @@
  * The aggregation gate claims a completion with an `atomaton:aggregated=<n>` marker, and
  * it reads that marker as "this completion was dealt with". That is true forever as long
  * as nothing reopens the child — but reopening a sub-issue is a documented, ordinary step
- * (`docs/work/tasks/close-an-issue-a-run-is-working-on.md`: reopen it, then `!resume`), and
+ * (`docs/how-to/stop-resume-restart.md`: reopen it, then `!resume`), and
  * a child that is reopened and closed again is a NEW completion the old marker says
  * nothing about. The gate stood down on the old marker, nobody was told, and the parent
  * was never re-invoked.

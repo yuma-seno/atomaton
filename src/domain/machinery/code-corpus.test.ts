@@ -9,7 +9,7 @@ describe("what the code search reads", () => {
       "app/models/user.rb",
       "cmd/serve/main.go",
       "lib/parser.py",
-      "docs/config/reference.md",
+      "docs/reference/config.md",
       "src/content/config.yaml",
     ]) {
       expect(shouldIndex(path), path).toBe(true);

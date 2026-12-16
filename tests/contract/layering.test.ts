@@ -1,7 +1,7 @@
 /**
  * layering.test.ts — the arrows point inward, and nothing says so but this.
  *
- * `docs/template/architecture.md` sorts `src/` into layers and states the rule. Nothing
+ * `docs/contributing/architecture.md` sorts `src/` into layers and states the rule. Nothing
  * enforced it: `package.json`'s lint is `tsc` and `synth`, and none of the other
  * contract tests reads an import. A layout with no ratchet is a layout that holds
  * until the first change made in a hurry.
@@ -32,7 +32,7 @@ const SRC = join(process.cwd(), "src");
  *
  * Every top-level directory under `src/` is declared here or pinned as data
  * (`content/` — a test below holds that label in place), so a new one is a layer
- * decision made here first, alongside `docs/template/architecture.md`. The two
+ * decision made here first, alongside `docs/contributing/architecture.md`. The two
  * files at `src/`'s root are the `synth` drivers, outside every layer, and are
  * pinned by name the same way.
  *
