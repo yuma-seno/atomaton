@@ -48,13 +48,15 @@ deliverable into the tree is the step before these, in [the README](../README.md
    for all three.
 
 5. **Put your install and build commands in `environment.setup_commands`,** in
-   `.github/atomaton/config.yaml`:
+   `.github/atomaton/config.yaml`, for example:
 
    ```yaml
    environment:
      setup_commands:
-       - "bun install --frozen-lockfile"
+       - "npm ci"
    ```
+
+   [The install page](setup/install.md) shows the same key for a Bun project.
 
    [What else the key does, and why your install belongs here rather than at the
    front of your
