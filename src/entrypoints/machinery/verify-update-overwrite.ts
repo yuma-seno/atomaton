@@ -66,10 +66,10 @@
  * The list of paths comes from THAT RELEASE and from this script, never from the tree being
  * judged: a tree that chose which of its files are compared would choose none.
  *
- * Not done here: keeping later jobs from running the tree's scripts at all. This script
- * only reads the tree through git; whether a downstream job extracts the release outside
- * the PR tree is that job's workflow, and conditions 2 and 3 are what make running the
- * tree's own copy safe meanwhile.
+ * This script only reads the tree through git. Keeping later jobs from running the tree's
+ * scripts is the workflow's: the second stage runs the release's program out of a directory
+ * extracted from the asset (`release-verify-entry.ts`), so conditions 2 and 3 are not what
+ * stands between the pull request and its own judge.
  *
  * ## Nothing here can end in green by not knowing
  *
@@ -132,15 +132,6 @@ export interface VerifyUpdateOverwriteArgs {
   report?: string;
   /** Where to write why the deliverable check does not apply. Written empty when it does. */
   exempt?: string;
-  /**
-   * Where to write the SHA of the head the exemption rests on. Written empty otherwise.
-   *
-   * The second stage (#1375) runs the release's verifier out of THAT commit's tree. It is
-   * the head, and since the head's machinery was just proven the release's, that tree and
-   * the head's copy are the same bytes; the stage keeps naming the commit so it never
-   * has to work out which commit was judged.
-   */
-  commit?: string;
 }
 
 export const ref = defineScript<VerifyUpdateOverwriteArgs>(import.meta.url);
@@ -167,7 +158,7 @@ function downloadRelease(tag: string): ReleaseFiles | { why: string } {
 export type OverwriteVerdict =
   /** An ordinary pull request: same release as the base, so the deliverable check runs. */
   | { readonly kind: "ordinary"; readonly version: string }
-  /** An update whose commit holds the release's machinery exactly: the check does not apply. */
+  /** An update whose head holds the release's machinery exactly: the check does not apply. */
   | { readonly kind: "exempted"; readonly tag: string; readonly commit: string; readonly paths: number }
   /** Refused, with the paths or the reason there is nothing to compare. */
   | { readonly kind: "refused"; readonly problems: readonly string[] };
@@ -536,7 +527,6 @@ function main(): void {
       number: { type: "string" },
       report: { type: "string" },
       exempt: { type: "string" },
-      commit: { type: "string" },
     },
   });
   const root = values.root?.trim() || ".";
@@ -561,7 +551,6 @@ function main(): void {
   const { problems, exempt } = reportsFor(verdict);
   writeReport(values.report, problems);
   writeReport(values.exempt, exempt);
-  writeReport(values.commit, verdict.kind === "exempted" ? [verdict.commit] : []);
 
   if (verdict.kind === "refused") {
     log(`refused (${verdict.problems.length} problem(s))`);
