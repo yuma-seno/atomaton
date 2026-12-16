@@ -4,7 +4,11 @@ import type { ModelOverrides, ProviderTable } from "./provider-models.ts";
 
 const table: ProviderTable = {
   orcarouter: {
-    models: { deep: "o/deep", standard: "o/std", fast: "o/fast" },
+    models: { deep: "o/deep", standard: "o/std", fast: "o/fast", free: "orcarouter/free" },
+    extra_headers: { "X-Session": "atomaton-{agent}" },
+  },
+  "orcarouter-responses": {
+    models: { deep: "o/deep", standard: "o/std", fast: "o/fast", free: "orcarouter/free" },
     extra_headers: { "X-Session": "atomaton-{agent}" },
   },
   openai: { models: { deep: "gpt-deep" } },
@@ -118,4 +122,55 @@ describe("composing an agent definition", () => {
 
 test("ComposeError is an Error with a name", () => {
   expect(new ComposeError("x").name).toBe("ComposeError");
+});
+
+describe("the API dialect", () => {
+  const facts = { agent: "engineer", credentials: ["ORCAROUTER_API_KEY"] };
+
+  test("`api: responses` with a tier resolves to the Responses provider and the tier's model", () => {
+    const out = composeAgentDefinition(def("api: responses\ntier: standard"), table, none, facts);
+    expect([out.provider, out.model]).toEqual(["orcarouter-responses", "o/std"]);
+    const fields = parsed(out.text);
+    expect(fields.provider).toBe("orcarouter-responses");
+    expect(fields.api).toBeUndefined();
+    expect(fields.tier).toBeUndefined();
+    expect(fields.extra_headers).toEqual({ "X-Session": "atomaton-engineer" });
+  });
+
+  test("the same result as pinning the provider and model by hand, which is how the bundled agents run today", () => {
+    const composed = composeAgentDefinition(def("api: responses\ntier: standard"), table, none, facts);
+    const pinned = composeAgentDefinition(def("provider: orcarouter-responses\nmodel: o/std"), table, none, facts);
+    expect([composed.provider, composed.model]).toEqual([pinned.provider, pinned.model]);
+  });
+
+  test("without `api`, or with chat-completions, the plain provider is used", () => {
+    for (const front of ["tier: standard", "api: chat-completions\ntier: standard"]) {
+      expect(composeAgentDefinition(def(front), table, none, facts).provider).toBe("orcarouter");
+    }
+  });
+
+  test("a provider with no Responses variant is used as it is", () => {
+    const out = composeAgentDefinition(def("api: responses\ntier: deep"), table, none, {
+      ...facts,
+      atomaProvider: "claude-code",
+    });
+    expect([out.provider, out.model]).toEqual(["claude-code", "opus"]);
+  });
+
+  test("an unknown api value is refused", () => {
+    expect(() => composeAgentDefinition(def("api: grpc\ntier: deep"), table, none, facts)).toThrow(/api 'grpc'/);
+  });
+
+  test("`api` with no tier is refused rather than left for atoma to reject", () => {
+    expect(() => composeAgentDefinition(def("api: responses\nprovider: orcarouter\nmodel: x"), table, none, facts)).toThrow(
+      /api:.*tier/,
+    );
+  });
+});
+
+describe("the free tier", () => {
+  test("`tier: free` resolves to the table's free model", () => {
+    const out = composeAgentDefinition(def("tier: free"), table, none, { agent: "delegate", credentials: ["ORCAROUTER_API_KEY"] });
+    expect([out.provider, out.model]).toEqual(["orcarouter", "orcarouter/free"]);
+  });
 });

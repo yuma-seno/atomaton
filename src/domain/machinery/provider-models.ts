@@ -26,7 +26,12 @@
  */
 import { z } from "zod";
 
-export const TIERS = ["deep", "standard", "fast"] as const;
+/**
+ * `free` is the shared no-charge model, below `fast`: a request cap shared by every agent,
+ * so only a definition that says `tier: free` gets it, and it is never a fallback for
+ * another tier.
+ */
+export const TIERS = ["deep", "standard", "fast", "free"] as const;
 export type Tier = (typeof TIERS)[number];
 
 /** The values `provider:` takes in the core (docs/agents/reference.md). */

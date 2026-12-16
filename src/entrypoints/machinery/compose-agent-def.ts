@@ -11,8 +11,8 @@
  * Stops the job with exit 1 when no model can be chosen, before the environment is
  * built. The step that calls it writes the path into `$GITHUB_ENV` for the launches.
  */
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { AGENT_DEFINITIONS_DIR, CONFIG_FILE, PROVIDERS_FILE } from "../../domain/machinery/machinery-layout.ts";
 import { ComposeError, composeAgentDefinition } from "../../domain/machinery/compose-agent-def.ts";
@@ -48,22 +48,38 @@ function main(): void {
     if (read.status === "broken") throw new ComposeError(`${read.path}: ${read.reason}`);
     const section = read.status === "read" ? (read.config as { models?: unknown } | null)?.models : undefined;
 
-    const composed = composeAgentDefinition(
-      readFileSync(machineryPath(`${AGENT_DEFINITIONS_DIR}/${agent}.md`), "utf8"),
-      parseProviderTable(readFileSync(machineryPath(PROVIDERS_FILE), "utf8"), PROVIDERS_FILE),
-      parseModelOverrides(section, `${CONFIG_FILE} models`),
-      {
-        agent,
+    const table = parseProviderTable(readFileSync(machineryPath(PROVIDERS_FILE), "utf8"), PROVIDERS_FILE);
+    const overrides = parseModelOverrides(section, `${CONFIG_FILE} models`);
+    const compose = (name: string, using: typeof overrides) =>
+      composeAgentDefinition(readFileSync(machineryPath(`${AGENT_DEFINITIONS_DIR}/${name}.md`), "utf8"), table, using, {
+        agent: name,
         atomaProvider: process.env.ATOMA_PROVIDER?.trim() || undefined,
-        credentials: values.present!.split(",").filter((name) => name !== ""),
-      },
-    );
+        credentials: values.present!.split(",").filter((entry) => entry !== ""),
+      });
+    const composed = compose(agent, overrides);
 
     // atoma looks for the definitions named in `knows_about` beside the one it is given,
     // so the composed file goes into a copy of the whole directory, not alone.
     mkdirSync(dirname(values.out!), { recursive: true });
     cpSync(machineryPath(AGENT_DEFINITIONS_DIR), dirname(values.out!), { recursive: true });
     writeFileSync(values.out!, composed.text);
+
+    // The definitions it names are parsed too, and a definition that names only a tier
+    // does not parse as it is, so each is composed beside it. One this provider has no
+    // model for is never run from here, only read, so it takes this agent's model rather
+    // than stopping a run that does not need it.
+    for (const file of readdirSync(machineryPath(AGENT_DEFINITIONS_DIR))) {
+      const name = file.replace(/\.md$/, "");
+      if (name === file || name === agent) continue;
+      let sibling;
+      try {
+        sibling = compose(name, overrides);
+      } catch (error) {
+        if (!(error instanceof ComposeError)) throw error;
+        sibling = compose(name, { ...overrides, agents: { ...overrides.agents, [name]: { model: composed.model } } });
+      }
+      writeFileSync(join(dirname(values.out!), file), sibling.text);
+    }
     console.error(`compose-agent-def: ${agent} runs provider ${composed.provider}, model ${composed.model} (${composed.origin})`);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
