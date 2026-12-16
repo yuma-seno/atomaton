@@ -6,7 +6,7 @@
  * ## What this is for
  *
  * An adopted tree is a copy, and nothing tells its owner a copy is stale. The
- * documented upgrade (`docs/runtime/tasks/move-to-a-newer-release.md`) starts with
+ * documented upgrade (`docs/setup/update.md`) starts with
  * `gh release download` — so the barrier is not the diff, it is not knowing there
  * is anything to download. This is the announcement.
  *
@@ -106,12 +106,12 @@ export interface NotifyNewReleaseArgs {
 export const ref = defineScript<NotifyNewReleaseArgs>(import.meta.url);
 
 /** Where the recipe the notice points at lives, as an adopter can reach it. */
-const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/runtime/tasks/move-to-a-newer-release.md`;
+const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/setup/update.md`;
 
 /**
  * The by-hand procedure, as the one place it is written.
  *
- * `docs/runtime/tasks/move-to-a-newer-release.md` prints this block and so does the
+ * `docs/setup/update.md` prints this block and so does the
  * notice below, and `tests/contract/manual-update-route.test.ts` fails when the two
  * drift apart. They had: the page's copy carried a `git checkout` line the notice's
  * did not, and their comments disagreed about which root to run at.

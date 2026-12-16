@@ -18,7 +18,7 @@
  * That was fixed for the guard and not for its neighbour. `DISPATCH_NEXT_GUARD`
  * stood thirty lines below the step that asked the domain, deciding *does the chain
  * continue* from four of the same six signals, as an expression — and
- * `docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md` forbids exactly
+ * `docs/concepts/how-it-works.md` forbids exactly
  * that, in a paragraph the expression sat beside.
  *
  * So the signals are read once, into a name, and every question is asked of the
@@ -33,7 +33,7 @@
  * Each sentence names two things — where the node's turn went (an agent, the machinery,
  * or a person) and why it moved — and that pair is what the first line of every variant
  * below is. The `atomaton:ended` verb and the thread's `TurnEvent` say the same pair
- * more coarsely; `docs/glossary.md` holds the three layers against each other in one
+ * more coarsely; `docs/reference/glossary.md` holds the three layers against each other in one
  * table, so that a situation nobody has seen yet arrives as a row there rather than as
  * another word for hand-over.
  *

@@ -239,7 +239,7 @@ export function issuesForPr(pr: PrNode): number[] {
   const found = new Set<number>();
   const branch = /(?:^|\/)issue-(\d+)(?:$|-)/.exec(pr.headRefName);
   if (branch) found.add(Number(branch[1]));
-  for (const m of pr.body.matchAll(/(?:close[sd]?|fix(?:e[sd]?)?|resolve[sd]?)\s+#(\d+)/gi)) {
+  for (const m of pr.body.matchAll(/(?:close[sd]?|fix(?:e[sd]?)?|resolve[sd]?|part\s+of)\s+#(\d+)/gi)) {
     found.add(Number(m[1]));
   }
   return [...found];

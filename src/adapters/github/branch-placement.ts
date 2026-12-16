@@ -14,6 +14,7 @@ import { gh, gitRun, mustSucceed } from "./gh.ts";
 import { MAX_PARENT_HOPS, parentIssueOf, type ParentIssue } from "./parent-issue.ts";
 import { isIssueRun, nodeNumber } from "../runner/run-node.ts";
 import { nextOrdinal, newestFirst } from "../../domain/work/issue-branch.ts";
+import { isUpdateBranch } from "../../domain/machinery/update-follow-up.ts";
 import { collectIssueBranches, landingAt, listedIssueBranches, pullRequestsFrom } from "./issue-branches.ts";
 import { baseBranch, checkedOutBranch, isLocalBranch, readOriginBranch } from "./branch-reads.ts";
 
@@ -103,7 +104,9 @@ export function resolveBranch(): string {
  * and the parent's branch reaches the base as one reviewed change. The parent's
  * branch is created here, empty, if the first child gets there first — an
  * atomaton plans and dispatches without committing, so its branch would
- * otherwise not exist yet.
+ * otherwise not exist yet. It is created where the parent's own first commit
+ * would have been cut from: its own stacked base, so a parent that is itself a
+ * sub-issue starts from its parent's branch and not from the base's tip.
  *
  * The cut point is `workBranchOf`'s answer, which is the parent's branch only
  * while that branch still carries undelivered work. A parent whose own branch was
@@ -115,41 +118,56 @@ export function resolveBranch(): string {
  * not worth failing a commit over.
  */
 export function stackedBaseFor(repo: string, issue: number): string {
+  const base = stackedBaseOf(repo, issue, 0);
+  return base.known ? base.branch : "";
+}
+
+type StackedBase = { readonly known: true; readonly branch: string } | { readonly known: false; readonly why: string };
+
+function unknownBase(why: string): StackedBase {
+  log(`WARN ${why}; cutting from the base branch instead`);
+  return { known: false, why };
+}
+
+/**
+ * `stackedBaseFor` with the two meanings of "" told apart: `known: true` is the
+ * answer (`""` meaning the base branch is right), `known: false` is a read or step
+ * that failed. The parent's branch is only created from an answer — creating it from
+ * a guess leaves the guess behind as a branch every later sibling stacks on.
+ *
+ * `hops` counts the issue levels climbed so far; the climb stops at `MAX_PARENT_HOPS`.
+ */
+function stackedBaseOf(repo: string, issue: number, hops: number): StackedBase {
   // An unreadable parent falls in with every other failure here: cut from the
   // base. `parentIssueOf` has already logged why.
   const found = parentIssueOf(repo, issue);
-  if (!found.known || !found.parent) return "";
+  if (!found.known) return { known: false, why: found.why };
+  if (!found.parent) return { known: true, branch: "" };
 
   const work = workBranchOf(repo, found.parent);
-  if (!work.known) {
-    // NOT "the parent has no branch yet". The creation below asks the same `origin` for
-    // the base's tip, so a failed read here would fall through to cutting the parent's
-    // branch at whatever this run has checked out; doing that on a failed read stacks
-    // every sibling on a base nobody chose, and the parent's own pull request then
-    // carries work it was never cut from. Cutting from the base is the pre-stacking
-    // behaviour and the cheaper wrong answer.
-    log(`WARN ${work.why}; cutting from the base branch instead`);
-    return "";
-  }
+  // NOT "the parent has no branch yet". The creation below asks the same `origin` for
+  // the base's tip, so a failed read here would fall through to cutting the parent's
+  // branch at whatever this run has checked out; doing that on a failed read stacks
+  // every sibling on a base nobody chose, and the parent's own pull request then
+  // carries work it was never cut from. Cutting from the base is the pre-stacking
+  // behaviour and the cheaper wrong answer.
+  if (!work.known) return unknownBase(work.why);
   const parentBranch = work.branch;
   if (!parentBranch) {
     // Every branch the parent's work passed through has been delivered, all the way
     // up: the base branch holds it, so there is nothing of the parent's left to stack
     // on and cutting from the base is cutting from the tree that has it.
-    return "";
+    return { known: true, branch: "" };
   }
   if (work.present) {
     const fetched = gitRun("fetch", "origin", `refs/heads/${parentBranch}:refs/remotes/origin/${parentBranch}`);
-    if (fetched.code) {
-      log(`WARN could not fetch ${parentBranch}; cutting from the base branch instead`);
-      return "";
-    }
-    return parentBranch;
+    if (fetched.code) return unknownBase(`could not fetch ${parentBranch}`);
+    return { known: true, branch: parentBranch };
   }
 
-  // Creating a branch is only ever the parent's OWN, at the base branch's tip on
-  // `origin` rather than this checkout's HEAD — the state where the parent has never
-  // committed: no branch of its own, and nothing landed from its name.
+  // Creating a branch is only ever the parent's OWN, where its first commit would
+  // have been cut from — the state where the parent has never committed: no branch
+  // of its own, and nothing landed from its name.
   //
   // A branch the walk reached by following a landing is a different thing: it belongs to
   // another issue, and it is absent because *that* branch was deleted at some merge that
@@ -158,12 +176,25 @@ export function stackedBaseFor(repo: string, issue: number): string {
   // child would be cut from the base wearing the parent's name. Cut from the base
   // outright instead.
   if (parentBranch !== branchOfIssue(found.parent)) {
-    log(
-      `WARN #${found.parent}'s work went into ${parentBranch} and no branch above that is there; ` +
-        "cutting from the base branch instead",
+    return unknownBase(
+      `#${found.parent}'s work went into ${parentBranch} and no branch above that is there`,
     );
-    return "";
   }
+
+  // Where the parent's own commit would be cut from, asked of the same function so a
+  // parent that is a sub-issue of an uncommitted grandparent lands on the grandparent's
+  // branch (made here, the same way) rather than the base's tip. Cutting the parent
+  // from the base while its pull request aims at the grandparent would hand the
+  // grandparent the base's newer commits, and leave the child without the tree the
+  // grandparent's other work built (#1513).
+  if (hops >= MAX_PARENT_HOPS) {
+    return unknownBase(`the issues above #${issue} are nested deeper than ${MAX_PARENT_HOPS} (or form a cycle)`);
+  }
+  const above = stackedBaseOf(repo, found.parent, hops + 1);
+  // Not creating the parent's branch on an unreadable answer: a branch made at the
+  // wrong place stays, and every later sibling stacks on it. One child cut from the
+  // base is the smaller error.
+  if (!above.known) return { known: false, why: above.why };
 
   // Why the base's tip rather than HEAD: HEAD is the commit the dispatching run was
   // checked out at, so it is the base as it stood when that run planned. Anything that
@@ -173,31 +204,35 @@ export function stackedBaseFor(repo: string, issue: number): string {
   // is read with `ls-remote`, so no objects have to be fetched: `gh api` accepts a sha it
   // has never seen locally.
   let sha = "";
-  const tip = baseTipOnOrigin();
-  if (tip.known) {
-    sha = tip.sha;
+  if (above.branch) {
+    // `above.branch` was fetched by the call that returned it.
+    const read = gitRun("rev-parse", `refs/remotes/origin/${above.branch}`);
+    if (read.code) return unknownBase(`could not read ${above.branch} to cut ${parentBranch} from it`);
+    sha = read.stdout.trim();
   } else {
-    // Best-effort, as everything here is. HEAD is the pre-#1247 answer — sometimes
-    // stale — but not creating the parent branch also costs every child its stacking.
-    // Reaching this needs origin to answer the absent-branch read above and fail this
-    // one, so it is the transient case rather than a state a run stays in.
-    log(`WARN ${tip.why}; creating ${parentBranch} at this checkout's HEAD instead`);
-    const head = gitRun("rev-parse", "HEAD");
-    if (head.code) return "";
-    sha = head.stdout.trim();
+    const tip = baseTipOnOrigin();
+    if (tip.known) {
+      sha = tip.sha;
+    } else {
+      // Best-effort, as everything here is. HEAD is the pre-#1247 answer — sometimes
+      // stale — but not creating the parent branch also costs every child its stacking.
+      // Reaching this needs origin to answer the absent-branch read above and fail this
+      // one, so it is the transient case rather than a state a run stays in.
+      log(`WARN ${tip.why}; creating ${parentBranch} at this checkout's HEAD instead`);
+      const head = gitRun("rev-parse", "HEAD");
+      if (head.code) return { known: false, why: tip.why };
+      sha = head.stdout.trim();
+    }
   }
   const { code, stderr, stdout } = gh(
     "api", `repos/${repo}/git/refs`, "-X", "POST",
     "-f", `ref=refs/heads/${parentBranch}`, "-f", `sha=${sha}`,
   );
-  if (code) {
-    log(`WARN could not create ${parentBranch}: ${stderr || stdout}; cutting from the base branch instead`);
-    return "";
-  }
+  if (code) return unknownBase(`could not create ${parentBranch}: ${stderr || stdout}`);
   const fetched = gitRun("fetch", "origin", `refs/heads/${parentBranch}:refs/remotes/origin/${parentBranch}`);
-  if (fetched.code) return "";
+  if (fetched.code) return unknownBase(`could not fetch the new ${parentBranch}`);
   log(`commitAndPush: created parent branch ${parentBranch} for #${found.parent}`);
-  return parentBranch;
+  return { known: true, branch: parentBranch };
 }
 
 /** Where an issue's own work lives now: `branch` is `""` when the base branch holds it. */
@@ -259,7 +294,7 @@ export type WorkBranchRead =
  *
  * A merge that did not delete its branch, or a merge made outside Atomaton, leaves the
  * branch present and delivered — and stacking on merged history is what the tree's
- * rule forbids (see `docs/work/how-it-works/the-branch-a-run-commits-to.md`). It is
+ * rule forbids (see `docs/concepts/issue-tree.md`). It is
  * also a dead end: nothing merges that branch upward again, so a child's pull request
  * aimed at it would deliver nowhere. The delivered test is `tipDelivered`'s, asked of
  * the same landing in the one read here: the commit the branch points at NOW is one a
@@ -479,6 +514,10 @@ function unmergedPaths(): string[] {
 export function branchForCommit(repo: string): string {
   const onBranch = checkedOutBranch();
   if (onBranch && isIssueBranch(onBranch)) return onBranch;
+  // A restoring run for an update's follow-up issue starts ON the update branch
+  // (`resolve-issue-branch.ts`) and its commits belong there: a branch of its own
+  // would split the restore away from the pull request that is already in review.
+  if (onBranch && isUpdateBranch(onBranch)) return onBranch;
 
   // Only an issue run may name a branch. On a pull request run `NUMBER` holds the
   // PR's number and the checkout is already the branch under review, so naming one

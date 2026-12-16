@@ -66,7 +66,7 @@ describe("merge.gates documentation", () => {
   const CONDITIONS = CONDITION_KEYS;
 
   test("every condition the code accepts appears in the configuration reference", () => {
-    const docs = readFileSync("docs/pull-requests/reference.md", "utf8");
+    const docs = readFileSync("docs/reference/config.md", "utf8");
     for (const condition of CONDITIONS) {
       expect(docs, `${condition} must be documented`).toContain(`\`${condition}\``);
     }
@@ -172,25 +172,17 @@ describe("config.yaml's recognised keys", () => {
   const PAGES_THAT_NAME_KEYS = pagesThatNameKeys();
 
   /**
-   * Where a key's entry is, as against where its name is written down.
-   *
-   * `docs/config/reference.md` is deliberately not in this list. It is the index --
-   * the surface of `config.yaml`, one row per key, each row a link. Pointing the
-   * test below at it would ask whether a key's name appears in a list of key names,
-   * which is true of a key whose entry was dropped on the way here. `doc-links`
-   * then checks that each row's fragment lands on a heading that exists, so the two
-   * together are "every key has an entry, and the index reaches it".
+   * The pages that carry every key's entry: `docs/reference/config.md` lists each one
+   * with its default, and the entry-key and server pages sit beside it.
    */
   const REFERENCE_PAGES = [
-    "docs/agents/reference.md",
-    "docs/environment/reference.md",
-    "docs/pipeline/reference.md",
-    "docs/pull-requests/reference.md",
-    "docs/tools/reference.md",
-    "docs/work/reference.md",
+    "docs/reference/agent-definition.md",
+    "docs/reference/config.md",
+    "docs/reference/pipeline-entries.md",
+    "docs/reference/tools.md",
   ];
 
-  const KEY_INDEX = "docs/config/reference.md";
+  const KEY_INDEX = "docs/reference/config.md";
 
   /**
    * Every settable key is written down somewhere a person can find it.

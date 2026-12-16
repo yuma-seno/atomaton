@@ -66,7 +66,7 @@
  *   `git` would be resolved out of it — the delivery path the narrowing exists to
  *   close. Where the entries were merely unreadable there is nothing to resolve either,
  *   so the refusal is also the honest answer to a server with no usable PATH. The fall
- *   is a refusal an agent can read, the same bargain as `docs/tools/boundaries.md`'s
+ *   is a refusal an agent can read, the same bargain as `docs/concepts/security.md`'s
  *   "an error an agent can read beats a success it cannot trust".
  *
  * ## What this does not close
@@ -81,7 +81,7 @@
  * A third-party server. It will not call this, and nothing can call it on its
  * behalf. It runs as the untrusted user, so the costs are bounded to that class:
  * the other third-party servers and the shell can reach its environment, and the
- * shipped credential holders cannot. See docs/tools/boundaries.md, "What a tool
+ * shipped credential holders cannot. See docs/concepts/security.md, "What a tool
  * can and cannot be protected from".
  */
 import { statSync } from "node:fs";

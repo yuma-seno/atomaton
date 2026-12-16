@@ -5,7 +5,7 @@
  *
  * ## The failure this exists for
  *
- * `docs/runtime/tasks/move-to-a-newer-release.md` said taking a release by hand was
+ * `docs/setup/update.md` said taking a release by hand was
  * "equivalent" to the workflow, and printed: download, `unzip -o`, `git diff`, and a
  * `git checkout -- .github/atomaton/config.yaml` for the rest. That was not the
  * workflow. `unzip -o` overwrites every path the archive holds, so an edit of the
@@ -74,7 +74,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { handProcedureCommands, noticeBody } from "../../src/entrypoints/machinery/notify-new-release.ts";
 
-const DOC = "docs/runtime/tasks/move-to-a-newer-release.md";
+const DOC = "docs/setup/update.md";
 const doc = readFileSync(DOC, "utf8");
 
 /** The page's by-hand appendix, from its heading to the end of the file. */

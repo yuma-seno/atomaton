@@ -288,7 +288,7 @@ const notifyRejectedJob = new DefinedJob(
     // an outside contribution fires the same event with the same body. Without
     // the head-repository test, two forged tags in that body would start an
     // agent on a number the contributor chose -- the boundary
-    // `docs/work/boundaries.md` states: an agent only starts when a repository
+    // `docs/concepts/security.md` states: an agent only starts when a repository
     // member triggered it.
     //
     // The test is the HEAD REPOSITORY, not `author_association`: an agent's

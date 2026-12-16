@@ -63,7 +63,7 @@ ${{ fromJSON(github.event.repository.private && (vars.ATOMATON_RUNS_ON_AGENT || 
 ## 4. 移行と検証
 
 - 後方互換は動作の同一性で保証し、契約テストで固定する: 全ジョブの `runs-on` が `runsOn()` 由来でリテラルが残らないこと、private/public × 変数有無での式の評価結果、未設定時の評価が `["ubuntu-latest"]` であること。
-- 切り替え手順は [run every job on a self-hosted runner](../environment/tasks/run-on-a-self-hosted-runner.md) にある。要点: runpool のランナーを private リポに登録し、`ATOMATON_RUNS_ON` を設定し、Actions の実行記録で runner 名を確かめる。
+- 切り替え手順は [run every job on a self-hosted runner](../how-to/run-on-a-self-hosted-runner.md) にある。要点: runpool のランナーを private リポに登録し、`ATOMATON_RUNS_ON` を設定し、Actions の実行記録で runner 名を確かめる。
 - **ランナーが 0 台だと待ち続ける。** GitHub には待ち行列のタイムアウトがなく、`timeout-minutes` は開始後からしか数えない。patrol が「queued のまま N 分を超えた run」を通知する（実装済み。既定 15 分、設定キーはない）。patrol も self-hosted だと 0 台のとき自分が動かないため `ATOMATON_RUNS_ON_WATCH` を設けた。
 
 ## 棄てた選択肢

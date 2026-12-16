@@ -135,7 +135,7 @@ export type ChainLabelName = (typeof CHAIN_LABELS)[number];
  * each, so two callers cannot disagree about what an absent setting means.
  *
  * The reasons are in `docs/` rather than here, one entry per key, indexed by
- * `docs/config/reference.md`. They used to be in both, and a reason written twice
+ * `docs/reference/config.md`. They used to be in both, and a reason written twice
  * is a reason that will disagree with itself.
  */
 export interface AtomatonConfig {
@@ -242,7 +242,7 @@ export interface AtomatonConfig {
   /**
    * The scheduled pass that finds a turn nobody is taking up, and starts it.
    *
-   * `on` (default) or `off`. See `docs/work/reference.md` for what the pass looks at
+   * `on` (default) or `off`. See `docs/reference/config.md` for what the pass looks at
    * and what it leaves alone; this is the switch, and the only thing a project decides
    * about it.
    */

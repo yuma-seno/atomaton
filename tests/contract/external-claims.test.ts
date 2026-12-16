@@ -16,7 +16,7 @@
  *
  * ## The second check is the same failure, already realised
  *
- * `docs/tools/reference.md` offered `delegate_free` and `delegate_readonly_free` as
+ * `docs/reference/tools.md` offered `delegate_free` and `delegate_readonly_free` as
  * tools long after the roster had renamed those folders to `delegate_large` and
  * `delegate_readonly_large`. Nothing read that page against the roster, so nothing
  * said so; the page described two tools no run has. The check below reads it
@@ -68,7 +68,7 @@ describe("a claim about a system outside this repository", () => {
  * ships into the adopter's tree, and the reference is what a reader reaches from
  * `config.yaml`'s own comments.
  */
-const DELEGATE_PAGES = ["docs/tools/reference.md", "src/content/README.md"];
+const DELEGATE_PAGES = ["docs/reference/tools.md", "src/content/README.md"];
 
 /** A backticked name that could be one of the delegate tools. */
 const DELEGATE_TOKEN = /`(delegate(?:_[a-z]+)*)`/g;

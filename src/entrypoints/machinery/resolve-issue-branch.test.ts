@@ -116,4 +116,38 @@ describe("resolve-issue-branch.ts", () => {
     expect(r.status).toBe(0);
     expect(r.branch).toBe("");
   });
+
+  describe("an update's follow-up issue", () => {
+    const issueRule = (body: string, state = "open") => ({
+      match: ["repos/owner/repo/issues/7"],
+      stdout: JSON.stringify({ body, state }),
+    });
+    const refsRule = (branch: string) => ({
+      match: [`matching-refs/heads/${branch}`],
+      stdout: JSON.stringify([{ ref: `refs/heads/${branch}`, object: { sha: TIP } }]),
+    });
+    const marker = (branch: string) => `<!-- atomaton:follow-up:${branch}@v1 -->\n\nbody`;
+
+    test("starts on the update branch the marker names, when origin has it", () => {
+      const r = run([issueRule(marker("atomaton/update-v1")), refsRule("atomaton/update-v1")]);
+      expect(r.status).toBe(0);
+      expect(r.branch).toBe("atomaton/update-v1");
+    });
+
+    test("starts on the base when origin has no such branch", () => {
+      const r = run([
+        issueRule(marker("atomaton/update-v1")),
+        { match: ["matching-refs/heads/atomaton/update-v1"], stdout: "[]" },
+        { match: ["matching-refs/heads/atomaton/issue-7"], stdout: "[]" },
+      ]);
+      expect(r.branch).toBe("");
+    });
+
+    test("starts on the base without a marker, for a closed issue, and for a branch that is not an update's", () => {
+      const own = { match: ["matching-refs/heads/atomaton/issue-7"], stdout: "[]" };
+      expect(run([issueRule("plain body"), own]).branch).toBe("");
+      expect(run([issueRule(marker("atomaton/update-v1"), "closed"), refsRule("atomaton/update-v1"), own]).branch).toBe("");
+      expect(run([issueRule(marker("main")), refsRule("main"), own]).branch).toBe("");
+    });
+  });
 });

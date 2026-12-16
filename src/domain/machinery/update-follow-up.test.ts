@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   FOLLOW_UP_MARKER_PREFIX,
   followUpBody,
+  followUpBranchOf,
+  isUpdateBranch,
   followUpMarker,
   followUpTitle,
   followUpTitleQuery,
@@ -121,5 +123,25 @@ describe("what the issue tells whoever restores it", () => {
   test("a path the release dropped is named as one to keep, not to restore over", () => {
     const kept = followUpBody(request([{ path: "old/skill.md", upstream: "deleted", inParentTree: true }]));
     expect(kept).toContain("| `old/skill.md` | dropped it | `1a2b3c4d5e6f:old/skill.md` | keep it — v0.43.0 no longer ships this path |");
+  });
+});
+
+describe("the branch a follow-up issue names", () => {
+  test("the body written for a branch gives that branch back", () => {
+    expect(followUpBranchOf(followUpBody(request([EDITED])))).toBe("atomaton/update-v0.43.0");
+  });
+
+  test("a body without the marker, or naming a branch that is not an update's, names none", () => {
+    expect(followUpBranchOf("hello")).toBe("");
+    expect(followUpBranchOf(`text\n${followUpMarker("atomaton/update-v1", "v1")}`)).toBe("");
+    expect(followUpBranchOf(followUpMarker("main", "v1"))).toBe("");
+    expect(followUpBranchOf(followUpMarker("atomaton/issue-7", "v1"))).toBe("");
+    expect(followUpBranchOf(`${FOLLOW_UP_MARKER_PREFIX}atomaton/update-v1`)).toBe("");
+    expect(followUpBranchOf(followUpMarker("atomaton/update-v1 x", "v1"))).toBe("");
+  });
+
+  test("update branches are told by their prefix", () => {
+    expect(isUpdateBranch("atomaton/update-v0.43.0")).toBe(true);
+    expect(isUpdateBranch("atomaton/issue-1")).toBe(false);
   });
 });

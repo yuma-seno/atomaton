@@ -105,7 +105,7 @@ export const loopControlStep = new TypedOutputsStep(
 // It was two decisions taken two ways. This step asked the domain;
 // `DISPATCH_NEXT_GUARD`, thirty lines down, computed "does the chain continue" from four
 // of the same six signals as a four-term expression, in the syntax
-// `docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md` forbids, beside the
+// `docs/concepts/how-it-works.md` forbids, beside the
 // paragraph forbidding it.
 //
 // `always()`, because the dispatch, the arm and the limit's notice all hang off it, and

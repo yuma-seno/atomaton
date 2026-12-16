@@ -1,5 +1,5 @@
 /**
- * hardened-servers.test.ts — the list in `docs/tools/boundaries.md` of the servers
+ * hardened-servers.test.ts — the list in `docs/reference/tools.md` of the servers
  * that harden themselves, held to the servers that actually do.
  *
  * ## Why this exists
@@ -36,7 +36,7 @@ import { dirname, join } from "node:path";
 import { toolDefaults } from "../../src/domain/machinery/shipped-servers.ts";
 import { TOOLS_DIR, sourceOf } from "../../src/domain/machinery/machinery-layout.ts";
 
-const PAGE = "docs/tools/boundaries.md";
+const PAGE = "docs/reference/tools.md";
 
 /** The subject of the paragraph the list is in, on the page. */
 const MARKER = "Credentials in the servers this project ships";
@@ -108,7 +108,7 @@ function shippedServers(): { script: string; names: string[]; hardens: boolean }
 /**
  * The server names the page's list holds, in the order it writes them.
  *
- * The paragraph and not the page: `docs/tools/boundaries.md` backticks a dozen other
+ * The paragraph and not the page: `docs/reference/tools.md` backticks a dozen other
  * names, and reading those would make the check mean nothing.
  */
 function listedServers(page: string): string[] {

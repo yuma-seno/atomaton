@@ -93,6 +93,10 @@ describe("issuesForPr", () => {
     }))).toEqual([9, 12, 13, 14]);
   });
 
+  test("`Part of #N`, which create_pr writes, links the issue", () => {
+    expect(issuesForPr(pr({ number: 1, headRefName: "feature", body: "Part of #21" }))).toEqual([21]);
+  });
+
   test("a bare #mention without a keyword links nothing", () => {
     expect(issuesForPr(pr({ number: 1, headRefName: "main", body: "see also #12" }))).toEqual([]);
   });
