@@ -39,10 +39,13 @@ export const NOTICE_MARKER = "<!-- atomaton:new-release -->";
  * So the request asks for `state` and the answer is filtered on it, which is correct
  * whichever way the flag behaves.
  */
-export function findOpenNotice(repo: string): number | null {
+export function findOpenNotice(
+  repo: string,
+  notice: { marker: string; titleWords: string } = { marker: NOTICE_MARKER, titleWords: "Atomaton release" },
+): number | null {
   const result = ghRead(
     "issue", "list", "--repo", repo, "--state", "open",
-    "--search", `"Atomaton release" in:title`,
+    "--search", `"${notice.titleWords}" in:title`,
     "--json", "number,body,state",
   );
   if (result.code !== 0) {
@@ -66,7 +69,7 @@ export function findOpenNotice(repo: string): number | null {
     // not a notice this run may touch.
     return (
       typeof issue.body === "string" &&
-      issue.body.includes(NOTICE_MARKER) &&
+      issue.body.includes(notice.marker) &&
       (issue.state === undefined || issue.state === "OPEN")
     );
   }) as { number?: unknown } | undefined;
