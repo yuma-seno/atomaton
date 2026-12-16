@@ -140,6 +140,17 @@ describe("every document under docs/ can be reached from another one", () => {
   /** `docs/README.md` is the map. It is reached from the repository's own README. */
   const MAP = "docs/README.md";
 
+  /**
+   * The pages the restructured tree replaces. The map no longer links to them, and
+   * the change that deletes them deletes this list; until then they would all
+   * read as orphans.
+   */
+  const REPLACED = [
+    "agents", "config", "environment", "github", "method", "pipeline", "pull-requests",
+    "records", "runtime", "template", "tools", "work",
+  ].map((dir) => `docs/${dir}/`);
+  const REPLACED_FILES = ["docs/glossary.md", "docs/setup.md"];
+
   test("nothing under docs/ is orphaned", () => {
     const linked = new Set<string>();
     for (const file of files) {
@@ -157,6 +168,7 @@ describe("every document under docs/ can be reached from another one", () => {
       .map((f) => f.split("\\").join("/"))
       .filter((f) => f.startsWith("docs/"))
       .filter((f) => f !== MAP)
+      .filter((f) => !REPLACED_FILES.includes(f) && !REPLACED.some((dir) => f.startsWith(dir)))
       .filter((f) => !linked.has(f));
 
     expect(
