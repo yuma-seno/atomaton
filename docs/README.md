@@ -80,7 +80,8 @@ If you know the key and not the artifact,
 
 **`environment/`** — the runner every job starts on.
 [The environment a run works in](environment/reference.md) ·
-[When the environment is missing something](environment/how-it-works.md)
+[When the environment is missing something](environment/how-it-works.md) ·
+[Run every job on a self-hosted runner](environment/tasks/run-on-a-self-hosted-runner.md)
 
 **`pipeline/`** — your checks and your deployments.
 [The pipeline as commands](pipeline/overview.md) ·
