@@ -283,7 +283,7 @@ export const MACHINERY_ROOT_VAR = "ATOMATON_MACHINERY_ROOT";
  * A different uid from `UNTRUSTED_USER` below, so a shell command cannot read the
  * environment block of a server that holds a key. And not in sudoers, except for
  * one downward rule: this user may run a command as the untrusted user, and as
- * nobody else. See `docs/tools/boundaries.md` for what the split closes and what
+ * nobody else. See `docs/concepts/security.md` for what the split closes and what
  * it deliberately leaves open.
  */
 export const TOOL_USER = "atomaton-tools";
@@ -304,7 +304,7 @@ export const UNTRUSTED_USER = "atomaton-untrusted";
  *
  * The deployed layout above is a published interface: an adopter's tree is replaced
  * by position, so a path there is one this repository may not move on a whim. The
- * source layout is not — it is ours, and `docs/template/architecture.md` sorts it by layer.
+ * source layout is not — it is ours, and `docs/contributing/architecture.md` sorts it by layer.
  * The two were the same name for as long as `src/atomaton/` deployed to
  * `.github/atomaton/`, and `build-dist.ts` derived one from the other by slicing the
  * string.

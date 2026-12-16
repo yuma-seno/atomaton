@@ -74,3 +74,90 @@ update is judged in two stages. The first proves the machinery files are byte fo
 release's own. The second runs the release's own verifier over the definitions on the
 branch, with no secret. A red result in either stage blocks the merge. A release that
 drops one of your `checks` entries is also left for a person to merge.
+
+## Appendix: by hand
+
+The workflow overwrites the machinery with the release's own files and leaves your
+definitions alone. The commands below do the machinery half the same way, and go further
+on the definitions than the workflow does, merging them three ways on one branch. They
+differ in what the machinery gives you around them: finding what the overwrite replaced
+— and resolving what the merge left conflicted — is yours.
+
+**Only the machinery is extracted.** Extracting the whole archive with `unzip -o` would
+replace your definitions with the release's copies, with nothing compared, so the
+extract below names the runtime, the workflows and the release ledger and nothing else.
+The definitions are merged three ways with `git merge-file`, against the release your tree came from.
+What makes the overwriting safe is the branch and the comparison, not the extract.
+
+```bash
+# A branch: the extract below replaces the machinery, and some of it may be yours.
+git switch -c take-release
+
+# The release this tree is on, read from the commit: the extract replaces the manifest.
+base=$(git show HEAD:.github/atomaton-release.json | jq -r .version)
+gh release download v0.1.115 -R yuma-seno/atomaton -p atomaton-delivery.zip
+gh release download "$base" -R yuma-seno/atomaton -p atomaton-delivery.zip -O atomaton-base.zip
+n=$(mktemp -d) && unzip -q atomaton-delivery.zip -d "$n"
+d=$(mktemp -d) && unzip -q atomaton-base.zip -d "$d"
+
+# The machinery is the release's: overwrite it. The definitions are not extracted.
+unzip -o atomaton-delivery.zip '.github/atomaton-runtime/*' '.github/workflows/*' .github/atomaton-release.json   # run at the repository root
+
+# Every path of the release, by what it is. A definition is merged three ways against the
+# release this tree came from; markers are left where the two sides disagree. A machinery
+# path this tree had written itself is named: the extract replaced it.
+jq -r '.files[]' .github/atomaton-release.json | while IFS= read -r p; do
+  case "$p" in
+    .github/atomaton/config.yaml|.github/atomaton/prompt-template.md|.github/atomaton/README.md|\
+    .github/atomaton/agent-definitions/*|.github/atomaton/delegates/*|.github/atomaton/skills/*|.github/atomaton/rulesets/*)
+      if [ ! -f "$d/$p" ]; then
+        if git show "HEAD:$p" > /dev/null 2>&1; then echo "added on both sides: $p"; else mkdir -p "$(dirname "$p")" && cp "$n/$p" "$p"; fi
+      elif ! git show "HEAD:$p" > /dev/null 2>&1; then
+        cmp -s "$d/$p" "$n/$p" || echo "deleted here, changed in the release: $p"
+      elif git show "HEAD:$p" | cmp -s - "$d/$p"; then cp "$n/$p" "$p"
+      else git merge-file -L ours -L base -L theirs "$p" "$d/$p" "$n/$p" || echo "conflict, markers in the file: $p"
+      fi ;;
+    *)
+      if [ ! -f "$d/$p" ]; then
+        if git show "HEAD:$p" > /dev/null 2>&1; then echo "yours where the release adds one: $p"; fi
+      elif ! git show "HEAD:$p" > /dev/null 2>&1; then echo "deleted here: $p"
+      elif ! git show "HEAD:$p" | cmp -s - "$d/$p"; then echo "changed here: $p"
+      fi ;;
+  esac
+done
+
+# Your copy of each is still in the commit: git show HEAD:<path>, or git checkout HEAD -- <path>
+rm -rf "$n" "$d" atomaton-base.zip atomaton-delivery.zip
+```
+
+Every path the loop prints is one decision, and the line says which kind it is.
+
+- `conflict, markers in the file` is a definition both sides edited on the same lines.
+  The file holds conflict markers — yours after `ours`, the release's after `theirs` —
+  and resolving it is yours: keep what you meant and take the release's change in
+  beside it. Search for `<<<<<<<` and commit
+  only once none are left.
+- `added on both sides` and `deleted here, changed in the release` are the same kind of
+  conflict without markers: compare `git show HEAD:<path>` with the release's copy and
+  write the file you want.
+- `changed here` is a machinery path you edited, `deleted here` one you deleted that the
+  release still ships, and `yours where the release adds one` a file of yours standing
+  where the release now brings its own. `git checkout HEAD -- <path>` puts yours back over
+  the release's copy; leaving it alone keeps the release's.
+
+A definition that merged cleanly is already in your tree and is not printed. The
+comparison is against the release this tree came from and not against the one being taken,
+which is the half that is easy to get wrong: a path the release changed and you never
+touched differs from the new release and is not a local difference at all. Nothing on the
+list is deleted either way, so the paths upstream stopped shipping are still the separate
+list [above](#what-an-update-does-to-each-path).
+
+The archive is downloaded into the repository root and removed at the end, so it is
+untracked while the procedure runs and nothing stages it.
+
+Name the version rather than taking `latest`, and read the upstream changes between
+yours and the next one (`gh release view`, or compare the two tags) rather than
+rediscovering them in a diff. Your own skills live under `skills/project/`, which no
+release ships, so neither the extract nor the merge touches them. What by hand does not
+give you is the pull requests, the checks run on them, the follow-up issue naming what was
+replaced, and the record of what was decided — for those, see [How an update starts](#how-an-update-starts).

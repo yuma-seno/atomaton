@@ -43,9 +43,8 @@ const read = (path: string): string => readFileSync(path, "utf8").replace(/\s+/g
  */
 
 const atomaton = read(join(AGENT_DIR, "atomaton.md"));
-const auditTaskPage = read("docs/agents/tasks/audit-a-repository-for-security-weaknesses.md");
+const auditTaskPage = read("docs/how-to/run-a-security-audit.md");
 const docMap = read("docs/README.md");
-const startingARun = read("docs/work/how-it-works/what-starts-a-run.md");
 const conceptsHowItWorks = read("docs/concepts/how-it-works.md");
 const auditorRaw = readFileSync(join(AGENT_DIR, "auditor.md"), "utf8");
 const auditor = auditorRaw.replace(/\s+/g, " ");
@@ -124,22 +123,16 @@ describe("a round always has a return path", () => {
   });
 
   /**
-   * The instruction is only as good as the page that sends people to it. The task
-   * page says to ask with `/atomaton`, and two pages route a reader to that page —
-   * the docs map, and the page on how a run starts. Both said `/auditor`, which is
-   * the shortcut the task page itself calls the wrong way to run a round you want
-   * recorded. A reader arrives at the advice through those two, not through the task
-   * page, so leaving them is leaving the defect in place behind a fixed page.
+   * The instruction is only as good as the page that sends people to it. The how-to
+   * page says to ask with `/atomaton`, and the page on how Atomaton works is where a
+   * reader first meets the choice between that and naming `auditor`. It must give the
+   * same advice, and say what naming `auditor` costs, or the reader arrives at the
+   * shortcut the how-to calls the wrong way to run a round that should be recorded.
    */
   test("the pages that route to the audit also say `/atomaton`", () => {
-    expect(docMap, "the map row is the front door to the task page").toContain(
-      "one `/atomaton` on an issue",
-    );
-    expect(docMap, "and it must not offer the shortcut").not.toContain("one `/auditor` on an issue");
-    expect(startingARun, "naming `auditor` directly costs the filing step, and says so").toContain(
-      "it skips that step",
-    );
-    expect(conceptsHowItWorks, "the new page says the same about naming `auditor` directly").toContain(
+    expect(docMap, "the map is the front door to the how-to page").toContain("how-to/run-a-security-audit.md");
+    expect(auditTaskPage, "the how-to page says to ask with `/atomaton`").toContain("Ask with `/atomaton`");
+    expect(conceptsHowItWorks, "naming `auditor` directly costs the filing step, and says so").toContain(
       "it skips that step",
     );
     expect(conceptsHowItWorks, "and sends the reader to `/atomaton`").toContain("ask `/atomaton`");

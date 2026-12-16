@@ -3,7 +3,7 @@
 # Every setting is explained in docs/, one entry per key. The comments here name
 # what a key is; the entry says why, and where the key goes is indexed here:
 #
-#   https://github.com/yuma-seno/atomaton/blob/main/docs/config/reference.md
+#   https://github.com/yuma-seno/atomaton/blob/main/docs/reference/config.md
 #
 # Grouped by who consumes the value. Nothing here says where a file lives --
 # .github/atomaton/README.md has that, and why.
@@ -81,8 +81,7 @@ checks:
 #
 # That is a change from declared order, which is what these lists used to run in.
 # When this release arrives, a list whose order was load-bearing has to say so with
-# `wave` in the same change — see docs/pipeline/reference.md, "Migrating a
-# repository to waves".
+# `wave` in the same change — see docs/reference/pipeline-entries.md.
 deploy:
   # Ships when a change lands on a branch. `branches` is how you say which; leave it
   # out and it means the default branch.
@@ -243,7 +242,7 @@ tools:
   #
   # A name Atomaton does not ship is added. A name it does ship is overridden field by
   # field, so raising one timeout does not mean copying an argv. The shipped set is
-  # listed in .github/atomaton/README.md and in docs/tools/reference.md; it is not here
+  # listed in .github/atomaton/README.md and in docs/reference/tools.md; it is not here
   # because deleting one breaks a run, and an agent only starts the servers its own
   # `mcp_servers` names.
   servers: {}

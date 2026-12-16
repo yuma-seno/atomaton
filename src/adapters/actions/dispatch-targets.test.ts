@@ -124,7 +124,7 @@ describe("dispatch-ci.ts", () => {
 
   /**
    * A project's own workflow, and the two shapes
-   * `docs/pipeline/tasks/make-a-workflow-of-your-own-work-when-atomaton-starts-it.md`
+   * `docs/how-to/keep-your-own-workflows.md`
    * documents for it: one that declares `pr_head` is started from the default branch with
    * the head commit as its input, exactly as the shipped one is. Dropping that form is not
    * this issue's to do, and it would leave a workflow that marks `pr_head` required

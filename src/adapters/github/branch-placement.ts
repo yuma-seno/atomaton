@@ -259,7 +259,7 @@ export type WorkBranchRead =
  *
  * A merge that did not delete its branch, or a merge made outside Atomaton, leaves the
  * branch present and delivered — and stacking on merged history is what the tree's
- * rule forbids (see `docs/work/how-it-works/the-branch-a-run-commits-to.md`). It is
+ * rule forbids (see `docs/concepts/issue-tree.md`). It is
  * also a dead end: nothing merges that branch upward again, so a child's pull request
  * aimed at it would deliver nowhere. The delivered test is `tipDelivered`'s, asked of
  * the same landing in the one read here: the commit the branch points at NOW is one a

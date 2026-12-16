@@ -8,7 +8,7 @@
  * the workflow the person's action triggered: the command arrived, and a stop has
  * been asked for — which is all it can say, because the run has not stopped yet. The
  * second is the **record**, from the run itself: it stopped, how far it got, and the
- * turn is back with the person. `docs/work/how-it-works/the-two-comments-a-stop-leaves.md`
+ * turn is back with the person. `docs/how-to/stop-resume-restart.md`
  * is the same split, written for a person rather than for this code.
  *
  * ## Why one of them is sometimes one too many

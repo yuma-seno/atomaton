@@ -320,7 +320,7 @@ export type CiDispatchForm =
  * Two different workflows reach it, for two different reasons:
  *
  * - **The project's own** (`checks.your_workflow`). Their workflow is the declaration, and
- *   `docs/pipeline/tasks/make-a-workflow-of-your-own-work-when-atomaton-starts-it.md` gives
+ *   `docs/how-to/keep-your-own-workflows.md` gives
  *   them two documented shapes, chosen by the same read this function makes of the default
  *   branch's copy: declaring `pr_head` gets their workflow started there with the head as
  *   data, and not declaring it gets it started at the pull request's branch, which is the

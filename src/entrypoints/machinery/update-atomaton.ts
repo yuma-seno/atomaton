@@ -20,7 +20,7 @@
  * runtime and the workflows — is the release's, and an upgrade replaces it (a
  * reverted fix is the intent); the definitions — the config, the agent definitions,
  * the delegates, the skills, the prompt template — are the project's own, and
- * replacing them loses words no release ever wrote (`docs/runtime/update-boundary.md`).
+ * replacing them loses words no release ever wrote (`docs/setup/update.md`).
  * So this run writes the machinery onto the update branch and touches no definition.
  * What the release changed in the definitions is shown in the pull request's body, as
  * a diff computed from the two release archives alone (`lib/definition-diff.ts`), and
