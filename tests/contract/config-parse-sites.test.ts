@@ -40,6 +40,7 @@ const PARSES_YAML: Readonly<Record<string, string>> = {
   "domain/machinery/shipped-servers.ts": "the shipped defaults.yaml",
   "domain/machinery/declared-repositories.ts": "the `repositories:` section of the shipped defaults.yaml",
   "domain/machinery/provider-models.ts": "the shipped providers.yaml",
+  "domain/machinery/compose-agent-def.ts": "an agent definition's front matter",
   "domain/machinery/delegates.ts": "the delegates roster, and the tools file it resolves against",
   "entrypoints/machinery/check-live-tools.ts": "the generated tools file",
   "entrypoints/tools/mcp/delegate.ts": "the generated tools file",
