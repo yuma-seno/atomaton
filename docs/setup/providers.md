@@ -90,7 +90,7 @@ A run whose chosen provider has no credential is refused before it builds its
 environment, and the message names the missing secret.
 
 To change an agent's model or provider, see
-[Change the model or provider](../how-to/change-model-or-provider.md).
+`docs/how-to/change-model-or-provider.md`.
 
 ## All provider values
 

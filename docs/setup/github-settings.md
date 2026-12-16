@@ -3,7 +3,7 @@
 Everything you change on GitHub's side, why each setting is needed, and how to check it.
 None of this can be done by a workflow, so none of it is checked for you: a missing
 setting shows up as a run that never starts or a pull request that cannot be opened or
-merged (see [Troubleshooting](../troubleshooting.md)).
+merged (see `docs/troubleshooting.md`).
 
 | # | Setting | Needed for | Required? |
 | --- | --- | --- | --- |

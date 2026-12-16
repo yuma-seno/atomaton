@@ -33,15 +33,15 @@ Within moments of the issue being created:
 3. When it is your turn, the issue carries **`atomaton/waiting-for-person`** instead.
 
 Those two labels are never both on one issue. If neither appears and nobody replies, see
-[Troubleshooting](../troubleshooting.md).
+`docs/troubleshooting.md`.
 
 ## 3. Turn on the issue-tree page (optional)
 
 By now the `atomaton-dashboard` branch exists, so you can do the Pages step in
-[GitHub settings](github-settings.md#7-github-pages-for-the-issue-tree-optional).
+[GitHub settings](github-settings.md#7-github-pages-for-the-issue-tree-page-optional).
 
 ## Where to go next
 
-- [Change the model or provider](../how-to/change-model-or-provider.md)
-- [Stop, resume and restart a run](../how-to/stop-resume-restart.md)
+- Change the model or provider: `docs/how-to/change-model-or-provider.md`
+- Stop, resume and restart a run: `docs/how-to/stop-resume-restart.md`
 - [Update](update.md) when a new release comes out
