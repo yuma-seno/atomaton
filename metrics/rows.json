@@ -51824,14 +51824,14 @@
   {
     "path": "sessions/issue-1515/reviewer.json",
     "agent": "reviewer",
-    "messages": 21,
-    "calls": 4,
+    "messages": 25,
+    "calls": 5,
     "failed": 0,
     "refused": 0,
     "skills": [],
     "reported": true,
     "tools": {
-      "check_merge_readiness": 3,
+      "check_merge_readiness": 4,
       "get_pr_diff": 1
     },
     "acts": {},
@@ -51875,6 +51875,21 @@
         "messages": 21,
         "compactions": 0,
         "iterations": 4,
+        "server_calls": {
+          "github": {
+            "check_merge_readiness": 1
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-16T13:34:47Z",
+        "ended": "2026-12-16T13:35:00Z",
+        "seconds": 13,
+        "ended_because": "completed",
+        "messages": 25,
+        "compactions": 0,
+        "iterations": 5,
         "server_calls": {
           "github": {
             "check_merge_readiness": 1
