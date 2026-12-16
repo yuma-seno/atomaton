@@ -1,3 +1,4 @@
+import { runsOn } from "./actions/runs-on.ts";
 import { Workflow, NormalJob } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
@@ -137,7 +138,7 @@ import { runAgentStep, startStopWatcherStep } from "./runner/run-agent.ts";
 // just a name-list requiring you to hunt down each step's own declaration.
 
 const runJob = new NormalJob("run", {
-  "runs-on": "ubuntu-latest",
+  "runs-on": runsOn("agent"),
   "timeout-minutes": JOB_TIMEOUT_MINUTES,
   concurrency: {
     group: "atomaton-${{ inputs.type }}-${{ inputs.number }}",

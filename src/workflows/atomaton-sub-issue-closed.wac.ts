@@ -1,3 +1,4 @@
+import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { IssuesClosedEvent } from "@octokit/webhooks-types";
 import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
@@ -164,7 +165,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
   startJob(
     "check",
     {
-      "runs-on": "ubuntu-latest",
+      "runs-on": runsOn("default"),
       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
       // No trust guard here, and none is needed. This workflow fires on
       // `issues: closed`, and GitHub starts no run for an event its own token
@@ -190,7 +191,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
         new DefinedJob(
           "aggregate",
           {
-            "runs-on": "ubuntu-latest",
+            "runs-on": runsOn("default"),
             "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
             if: JobCondition.is(checkJob.rawOutputs.is_sub_issue, "true"),
             needs: [checkJob],
@@ -219,7 +220,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
       new DefinedJob(
         "stop-run",
         {
-          "runs-on": "ubuntu-latest",
+          "runs-on": runsOn("default"),
           "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
           if: JobCondition.isNot(githubEventRaw<IssuesClosedEvent>((e) => e.sender.type), "Bot"),
         },
@@ -228,17 +229,17 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
       new DefinedJob(
         "strip-turn-labels",
         {
-          "runs-on": "ubuntu-latest",
+          "runs-on": runsOn("default"),
           "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
         },
         [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), stripTurnLabelsStep],
       ),
-      new DefinedJob("prune", { "runs-on": "ubuntu-latest", "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
+      new DefinedJob("prune", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
         new SetupBunAction({ name: "Setup Bun" }),
         pruneStep,
       ]),
-      new DefinedJob("dashboard", { "runs-on": "ubuntu-latest", "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
+      new DefinedJob("dashboard", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
         new SetupBunAction({ name: "Setup Bun" }),
         writeDashboardStep,

@@ -498,8 +498,8 @@ export function getMergeGates(): MergeGatesResolution {
  * Empty means this project runs nothing through `atomaton-check.yml`, which is the
  * normal state for a repository pointing `checks.your_workflow` at its own workflow.
  */
-export function getChecks(): DeclaredJobsResolution {
-  return resolveChecks(loadConfig().checks);
+export function getChecks(defaultRunner?: readonly string[]): DeclaredJobsResolution {
+  return resolveChecks(loadConfig().checks, undefined, defaultRunner);
 }
 
 /**

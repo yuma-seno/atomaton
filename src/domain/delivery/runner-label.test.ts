@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_RUNNER, resolveRunsOn, runsOnOutput } from "./runner-label.ts";
+import { DEFAULT_RUNNER, resolveRunsOn, runsOnOutput, runnerFromVariable } from "./runner-label.ts";
 
 describe("which machine a project's commands run on", () => {
   test("unset takes the shipped default", () => {
@@ -63,5 +63,15 @@ describe("handing the value to the next job", () => {
     for (const labels of [["ubuntu-latest"], ["self-hosted", "linux", "gpu"]]) {
       expect(JSON.parse(runsOnOutput(labels))).toEqual(labels);
     }
+  });
+});
+
+describe("the runner an entry without runs_on gets from the repository variable", () => {
+  test("unset, empty or unusable is the hosted default; a JSON array is taken", () => {
+    expect(runnerFromVariable(undefined)).toEqual([DEFAULT_RUNNER]);
+    expect(runnerFromVariable("")).toEqual([DEFAULT_RUNNER]);
+    expect(runnerFromVariable("self-hosted")).toEqual([DEFAULT_RUNNER]);
+    expect(runnerFromVariable("[]")).toEqual([DEFAULT_RUNNER]);
+    expect(runnerFromVariable('["self-hosted","linux"]')).toEqual(["self-hosted", "linux"]);
   });
 });

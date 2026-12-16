@@ -1,3 +1,4 @@
+import { CONFIG_READER_RUNS_ON, PLAN_RUNS_ON_ENV, runsOn } from "./actions/runs-on.ts";
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
@@ -223,7 +224,7 @@ const planStep = new TypedOutputsStep(
     name: "Read `checks`",
     id: PLAN_STEP_ID,
     shell: "bash",
-    env: { [PR_HEAD_VAR]: PR_HEAD_REF },
+    env: { [PR_HEAD_VAR]: PR_HEAD_REF, ATOMATON_RUNS_ON: PLAN_RUNS_ON_ENV },
     run:
       scriptArrivalRun(WORKTREE_MACHINERY, planChecksRef, {
         prHeadVar: PR_HEAD_VAR,
@@ -253,7 +254,7 @@ const planStep = new TypedOutputsStep(
 const planChecksJob = new DefinedJob<Record<CheckWaveOutput | "degraded", string>>(
   PLAN_JOB,
   {
-    "runs-on": "ubuntu-latest",
+    "runs-on": CONFIG_READER_RUNS_ON,
     "timeout-minutes": 5,
     permissions: { contents: "read" },
     outputs: {
@@ -431,7 +432,7 @@ function waveJobAt(slot: number, kind: CheckKind): DefinedJob {
 const toolsJob = new DefinedJob<{ degraded: string }>(
   TOOLS_JOB_NAME,
   {
-    "runs-on": "ubuntu-latest",
+    "runs-on": runsOn("default"),
     "timeout-minutes": 30,
     permissions: { contents: "read" },
     outputs: { degraded: `\${{ steps.${TOOLS_CHECK_STEP_ID}.outputs.degraded }}` },
@@ -557,7 +558,7 @@ export const checkResultJob = new DefinedJob(
     // would call a malformed `checks` a pass.
     needs: [planChecksJob, ...waveJobs, toolsJob],
     if: JobCondition.always(),
-    "runs-on": "ubuntu-latest",
+    "runs-on": runsOn("default"),
     "timeout-minutes": 5,
     permissions: { contents: "read" },
   },

@@ -58,9 +58,13 @@ export const CHECK_SPLITS = [
  * `keys` overrides the entry key set for a validator judging another release's tree --
  * see `DeclaredJobsRules.keys`.
  */
-export function resolveChecks(section: unknown, keys?: readonly string[]): DeclaredJobsResolution {
+export function resolveChecks(
+  section: unknown,
+  keys?: readonly string[],
+  defaultRunner?: readonly string[],
+): DeclaredJobsResolution {
   const container = typeof section === "object" && section !== null ? (section as Record<string, unknown>) : {};
-  return resolveDeclaredJobs(container.jobs, { ...CHECKS, keys });
+  return resolveDeclaredJobs(container.jobs, { ...CHECKS, keys, defaultRunner });
 }
 
 /**

@@ -1,3 +1,4 @@
+import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { WorkflowRunCompletedEvent } from "@octokit/webhooks-types";
 import { DefinedJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
@@ -145,7 +146,7 @@ export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
   permissions: ATOMATON_WORKFLOW_PERMISSIONS,
 }).addJob(
   new DefinedJob("watch", {
-    "runs-on": "ubuntu-latest",
+    "runs-on": runsOn("watch"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
   }, [
     // The DEFAULT branch head, which is what `github.sha` is on a `workflow_run`

@@ -1,3 +1,4 @@
+import { runsOn } from "./actions/runs-on.ts";
 import { Workflow, Step } from "@github-actions-workflow-ts/lib";
 import type { IssuesOpenedEvent } from "@octokit/webhooks-types";
 import { JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
@@ -53,7 +54,7 @@ export const atomatonEntry = new Workflow("atomaton-entry", {
   startJob(
     "route",
     {
-      "runs-on": "ubuntu-latest",
+      "runs-on": runsOn("default"),
       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
       // Only a repository member's issue starts an agent. An outside contributor
       // may open issues freely; none of them spend model budget or hand an agent

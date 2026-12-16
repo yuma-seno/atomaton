@@ -1731,8 +1731,10 @@ describe("generated workflows", () => {
    *
    * `runs-on` accepts no expression that can read a file, so the value has to be a
    * job output before the real job starts — which is why a job goes first, and why it
-   * is pinned to `ubuntu-latest`: it is the job that finds out what the configured
-   * runner is, so it cannot itself be on it.
+   * is pinned to `ubuntu-latest` (`CONFIG_READER_RUNS_ON`; this is the one intended
+   * exception to `runsOn()`, and it exists only because the job reads the config): it is
+   * the job that finds out what the configured runner is, so it cannot itself be on it.
+   * Entries that declare no `runs_on` take the `ATOMATON_RUNS_ON` variable instead.
    */
   test("every job that runs a project's commands takes its runner from configuration", () => {
     for (const [file, workJobs, planJob] of [

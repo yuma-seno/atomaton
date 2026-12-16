@@ -1,3 +1,4 @@
+import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
@@ -69,7 +70,7 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
   startJob(
     "patrol",
     {
-      "runs-on": "ubuntu-latest",
+      "runs-on": runsOn("watch"),
       // The shared script budget. A pass is one listing plus one thread read per open
       // node, and a dispatch for the few that need one — minutes, not the shape of a
       // job that waits for anything. A killed pass is safe by construction: every node
