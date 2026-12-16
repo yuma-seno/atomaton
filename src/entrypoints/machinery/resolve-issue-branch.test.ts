@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { hermeticEnv, makeConfigDir, parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /**
  * The branch a run checks out, and the one question it answers.
@@ -37,6 +38,7 @@ describe("resolve-issue-branch.ts", () => {
   /** Run the script the way the workflow step does, and report its outputs. */
   function run(
     rules: FakeGhRule[],
+    cwd?: string,
   ): { status: number | null; stderr: string; branch: string; stack: string; base: string; ghCalls: string[][] } {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-issue-branch-out-"));
     const output = join(dir, "out");
@@ -45,7 +47,7 @@ describe("resolve-issue-branch.ts", () => {
       const r = runWithFakeGh(
         scriptPath("resolve-issue-branch.ts"),
         ["--repo", "owner/repo", "--issue", "7"],
-        { rules, env: { GITHUB_OUTPUT: output } },
+        { rules, cwd, env: { GITHUB_OUTPUT: output } },
       );
       const out = parseGithubOutput(readFileSync(output, "utf8"));
       return { ...r, branch: out.branch ?? "", stack: out.stack ?? "", base: out.base ?? "" };
@@ -158,6 +160,9 @@ describe("resolve-issue-branch.ts", () => {
    * A sub-issue with no branch of its own starts on its parent's work branch, detached, so
    * its tree is the one its first commit is cut from (#1528). Nothing is created here: most
    * runs never commit.
+   *
+   * Runs in a clone of a real remote: whether a branch is present is read from `origin`
+   * with git, and the base branch from a `config.yaml` in the working directory.
    */
   describe("a sub-issue with no branch of its own", () => {
     const own = { match: ["matching-refs/heads/atomaton/issue-7"], stdout: "[]" };
@@ -175,43 +180,92 @@ describe("resolve-issue-branch.ts", () => {
     const noCreate: FakeGhRule = { match: ["git/refs"], notMatch: ["matching-refs"], stdout: "" };
     const posted = (calls: string[][]) => calls.some((a) => a.includes("POST"));
 
+    /** A clone of a remote holding `branches`, with `base_branch: main` configured. */
+    function withClone<T>(branches: string[], body: (work: string) => T): T {
+      const root = mkdtempSync(join(tmpdir(), "atomaton-issue-branch-git-"));
+      const git = (cwd: string, ...args: string[]) =>
+        execFileSync("git", args, { cwd, encoding: "utf8", env: hermeticEnv() });
+      try {
+        const remote = join(root, "remote.git");
+        const seed = join(root, "seed");
+        git(root, "init", "--bare", "--initial-branch=main", remote);
+        git(root, "init", "--initial-branch=main", seed);
+        git(seed, "config", "user.name", "Atomaton Test");
+        git(seed, "config", "user.email", "atomaton@example.com");
+        writeFileSync(join(seed, "value.txt"), "one\n");
+        git(seed, "add", "value.txt");
+        git(seed, "commit", "-m", "initial");
+        git(seed, "remote", "add", "origin", remote);
+        git(seed, "push", "-u", "origin", "main");
+        for (const branch of branches) {
+          git(seed, "branch", branch);
+          git(seed, "push", "origin", branch);
+        }
+        const work = join(root, "work");
+        git(root, "clone", remote, work);
+        const configured = makeConfigDir({ base_branch: "main" });
+        try {
+          cpSync(join(configured, ".github"), join(work, ".github"), { recursive: true });
+        } finally {
+          rmSync(configured, { recursive: true, force: true });
+        }
+        return body(work);
+      } finally {
+        rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+      }
+    }
+
     test("starts detached on the parent's branch, resuming nothing", () => {
-      const r = run([own, parentOf(7, 12), owns(12, ["atomaton/issue-12"]), noPulls("atomaton/issue-12"), noCreate]);
-      expect(r.status).toBe(0);
-      expect(r.stack).toBe("atomaton/issue-12");
-      expect(r.branch).toBe("");
-      expect(r.base).toBe("");
-      expect(posted(r.ghCalls)).toBe(false);
+      withClone(["atomaton/issue-12"], (work) => {
+        const r = run(
+          [own, parentOf(7, 12), owns(12, ["atomaton/issue-12"]), noPulls("atomaton/issue-12"), noCreate],
+          work,
+        );
+        expect(r.status).toBe(0);
+        expect(r.stack).toBe("atomaton/issue-12");
+        expect(r.branch).toBe("");
+        expect(r.base).toBe("");
+        expect(posted(r.ghCalls)).toBe(false);
+      });
     });
 
     test("with a parent that never committed, starts on the grandparent's branch and creates nothing", () => {
-      const r = run([
-        own,
-        parentOf(7, 12, ["num=12", "num=13"]),
-        parentOf(12, 13),
-        parentOf(13, null),
-        owns(12, []),
-        noPulls("atomaton/issue-12"),
-        owns(13, ["atomaton/issue-13"]),
-        noPulls("atomaton/issue-13"),
-        noCreate,
-      ]);
-      expect(r.stack).toBe("atomaton/issue-13");
-      expect(r.branch).toBe("");
-      expect(posted(r.ghCalls)).toBe(false);
+      withClone(["atomaton/issue-13"], (work) => {
+        const r = run(
+          [
+            own,
+            parentOf(7, 12, ["num=12", "num=13"]),
+            parentOf(12, 13, ["num=13"]),
+            parentOf(13, null),
+            owns(12, []),
+            noPulls("atomaton/issue-12"),
+            owns(13, ["atomaton/issue-13"]),
+            noPulls("atomaton/issue-13"),
+            noCreate,
+          ],
+          work,
+        );
+        expect(r.stack).toBe("atomaton/issue-13");
+        expect(r.branch).toBe("");
+        expect(posted(r.ghCalls)).toBe(false);
+      });
     });
 
     test("a root issue starts on the base", () => {
-      const r = run([own, parentOf(7, null)]);
-      expect(r.stack).toBe("");
-      expect(r.base).toBe("main");
+      withClone([], (work) => {
+        const r = run([own, parentOf(7, null)], work);
+        expect(r.stack).toBe("");
+        expect(r.base).toBe("main");
+      });
     });
 
     test("an unreadable parent starts on the base and says so", () => {
-      const r = run([own, { match: ["graphql"], code: 1, stdout: "" }]);
-      expect(r.stack).toBe("");
-      expect(r.base).toBe("main");
-      expect(r.stderr).toContain("starting from the base branch");
+      withClone([], (work) => {
+        const r = run([own, { match: ["graphql"], code: 1, stdout: "" }], work);
+        expect(r.stack).toBe("");
+        expect(r.base).toBe("main");
+        expect(r.stderr).toContain("starting from the base branch");
+      });
     });
   });
 });
