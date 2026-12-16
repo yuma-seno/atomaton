@@ -1,0 +1,977 @@
+bun test v1.4.2 (744846f84)
+
+tests/contract/pre-claim-failure.test.ts:
+(pass) a run that stopped before it claimed the turn > the comment step exists, and catches exactly the run that never claimed [0.09ms]
+(pass) a run that stopped before it claimed the turn > it posts the ending through the script that owns its words [0.08ms]
+(pass) a run that stopped before it claimed the turn > the labels go back to the person under the same gate [0.04ms]
+(pass) a run that stopped before it claimed the turn > a run that claimed is not reported as one that failed to [0.04ms]
+
+tests/contract/attachments-publish.test.ts:
+[atomaton-attachments] this process is now unreadable to its peers
+[atomaton-attachments] also removed 2 PATH entries this process cannot inspect
+(pass) the tool the agents are handed > tools/list offers publish_draft and fetch_attachment, and nothing else [83.56ms]
+(pass) the tool the agents are handed > publish_draft advertises files and message — and no branch argument [76.14ms]
+(pass) the tool the agents are handed > publish_draft describes what a video gets, rather than saying it gets nothing [77.22ms]
+(pass) what a caller names has to be publishable > a draft that is not on disk is refused by name [0.37ms]
+(pass) what a caller names has to be publishable > a target git will not accept is refused before anything is pushed [0.46ms]
+(pass) what a caller names has to be publishable > two drafts for one target are refused, because one would win silently [0.12ms]
+(pass) what a caller names has to be publishable > a path outside the checkout and /tmp is refused [0.03ms]
+(pass) the strings whose exact shape decides what lands on the branch > the index listing is NUL-separated, tab-before-path, mode first [0.06ms]
+(pass) the strings whose exact shape decides what lands on the branch > an image is published so a comment renders it > the raw URL is the same path on the host a comment renders from [0.06ms]
+(pass) the strings whose exact shape decides what lands on the branch > an image is published so a comment renders it > a target with a space or a # is encoded here too, and its separators are not [0.03ms]
+(pass) the strings whose exact shape decides what lands on the branch > an image is published so a comment renders it > a parenthesis in a name is encoded, so CommonMark does not end the image there [0.10ms]
+(pass) the strings whose exact shape decides what lands on the branch > an image is published so a comment renders it > an image gets raw_url and markdown, and the markdown is one whole image [0.05ms]
+(pass) the strings whose exact shape decides what lands on the branch > an image is published so a comment renders it > every documented image extension is offered a raw URL, and nothing else is [0.15ms]
+(pass) the strings whose exact shape decides what lands on the branch > an image is published so a comment renders it > an alt text that would close the image early is escaped instead [0.03ms]
+(pass) the strings whose exact shape decides what lands on the branch > an image is published so a comment renders it > the extension is read from the last segment, and a dotfile has none [0.03ms]
+(pass) the strings whose exact shape decides what lands on the branch > a video is published with a thumbnail a comment shows > the thumbnail lands beside the video, and nothing that is not a video gets one [0.06ms]
+(pass) the strings whose exact shape decides what lands on the branch > a video is published with a thumbnail a comment shows > the markdown shows the thumbnail and links the video's blob view, not its raw URL [0.06ms]
+(pass) the strings whose exact shape decides what lands on the branch > a video is published with a thumbnail a comment shows > an alt that would close the image early is escaped, and a parenthesis is encoded [0.06ms]
+(pass) the strings whose exact shape decides what lands on the branch > a video is published with a thumbnail a comment shows > the play button is a PNG of the size asked for, with a white glyph on a dark disc [3.40ms]
+(pass) the strings whose exact shape decides what lands on the branch > a video is published with a thumbnail a comment shows > a frame that is not a PNG is reported rather than measured [0.05ms]
+(pass) the strings whose exact shape decides what lands on the branch > a video is published with a thumbnail a comment shows > every documented video extension is one this tool acts on, and the description says so [0.05ms]
+(pass) the strings whose exact shape decides what lands on the branch > the URL a person pastes is the blob view, which renders the document [0.04ms]
+(pass) the strings whose exact shape decides what lands on the branch > a target with a space or a # is encoded, and its separators are not [0.04ms]
+(pass) the strings whose exact shape decides what lands on the branch > the remote's default branch is read out of ls-remote --symref [0.08ms]
+(pass) publishing onto a real remote > the first publish creates an orphan branch and leaves the checkout alone [145.41ms]
+(pass) publishing onto a real remote > a second publish appends to the same branch, so the history is there to diff [250.25ms]
+(pass) publishing onto a real remote > re-publishing a target replaces its content and keeps the branch's other files [246.04ms]
+(pass) publishing onto a real remote > a document's bytes reach the branch unchanged [134.06ms]
+(pass) publishing onto a real remote > an image is published with the raw URL and markdown a comment renders [135.29ms]
+(pass) publishing onto a real remote > a video is published with its thumbnail in the same commit, and markdown that links it [308.45ms]
+(pass) publishing onto a real remote > two videos in one call get a thumbnail each, taken from its own video [464.00ms]
+(pass) publishing onto a real remote > a video and an image in one call each get their own fields, and a document gets none [307.54ms]
+(pass) publishing onto a real remote > a video with no ffmpeg to take its frame is published alone, and says why [132.95ms]
+(pass) publishing onto a real remote > an ffmpeg that never finishes is cut off, and the video is published alone with a notice [637.94ms]
+(pass) publishing onto a real remote > a caller's own file at the thumbnail's path lands, and the video says what happened [136.10ms]
+(pass) publishing onto a real remote > publishing onto the remote's default branch is refused, and nothing is pushed [114.30ms]
+(pass) publishing onto a real remote > the configured branch is the one used, and its name is checked by git [218.52ms]
+(pass) publishing onto a real remote > publishing onto the branch this run is checked out on is refused too [113.82ms]
+(pass) publishing onto a real remote > a branch configured with its full ref is published to the branch, not refs/heads/refs/heads [133.69ms]
+(pass) publishing onto a real remote > a target with a space, and one with a trailing space, both land where they say [136.40ms]
+(pass) publishing onto a real remote > a relative path is resolved against the work tree the server was started in [133.42ms]
+(pass) publishing onto a real remote > a remote that cannot be read is reported rather than pushed to blind [111.43ms]
+(pass) the server file itself > defines publish_draft with the pinned argument names [0.08ms]
+
+tests/contract/deployment-contract.test.ts:
+(pass) deployment contract > the deliverable's content directories hold no test files [0.48ms]
+(pass) deployment contract > src/content/ and the shipped dist tree hold the same static files [0.78ms]
+(pass) deployment contract > build-dist.ts copies every static file in src/content/ [0.26ms]
+(pass) deployment contract > build-dist.ts does not claim to copy files that are missing [0.07ms]
+(pass) deployment contract > the shipped package list covers every server started by a bare command [0.37ms]
+(pass) the machinery layout is declared once > no source outside the layout module builds a machinery path from a literal [1.35ms]
+(pass) the machinery layout is declared once > the validator keeps its own paths [0.13ms]
+(pass) the machinery layout is declared once > the declaration path the validator reads is the one the build writes [0.05ms]
+(pass) the machinery layout is declared once > the release carries its own config declaration, named by its own version [0.14ms]
+(pass) the machinery layout is declared once > the README ships [0.04ms]
+(pass) the machinery layout is declared once > run_as_untrusted.sh exists and ships beside the servers [0.08ms]
+(pass) the defaults file in a deployed tree > it ships at the path the runner names, and nowhere else [0.09ms]
+(pass) the defaults file in a deployed tree > the bundled writer resolves it from an unrelated directory [8.59ms]
+
+tests/contract/agent-prompts.test.ts:
+(pass) the scratch workspace path > the scratch workspace is named identically wherever an agent reads about it [0.11ms]
+(pass) the scratch workspace path > the workspace is never named through a variable [0.10ms]
+
+tests/contract/job-timeouts.test.ts:
+(pass) generated jobs > each one is bounded, by itself or by the workflow it calls [2.65ms]
+(pass) generated jobs > a job that calls a reusable workflow finds the bound there [4.21ms]
+
+tests/contract/atoma-launch-ceiling.test.ts:
+(pass) the wait on atoma > is a ceiling derived from the budget, not a number beside it [0.02ms]
+(pass) the wait on atoma > sits above the budget, and above the time a server may take before the loop
+(pass) the wait on atoma > leaves the job's own reserve for the steps after the agent [0.01ms]
+(pass) the wait on atoma > is not a spawnSync, which waits for as long as the child lives [0.01ms]
+(pass) the wait on atoma > stops the child through the grant the run already holds [0.01ms]
+
+tests/contract/server-reports.test.ts:
+(pass) what a shipped tool server says about itself > no log line carries a severity word the fallback would read [2.30ms]
+(pass) what a shipped tool server says about itself > the servers do report, through the one channel [0.48ms]
+(pass) what a shipped tool server says about itself > the server declares the capability that makes a report possible [0.05ms]
+
+tests/contract/security-audit.test.ts:
+(pass) the auditor > withholds `files` and `delegate`, and holds the read-only versions [0.14ms]
+(pass) the auditor > can close the area it reported on [0.02ms]
+(pass) the auditor > is told not to file findings itself
+(pass) a round always has a return path > every area is a sub-issue, including the only one [0.03ms]
+(pass) a round always has a return path > the pages that route to the audit also say `/atomaton` [0.02ms]
+(pass) a round always has a return path > the agent that reports can close, which is what wakes the dispatcher
+(pass) the audit procedure > is a skill an agent can load, with the two surface playbooks beside it [0.32ms]
+(pass) the audit procedure > requires a refutation pass before anything is reported [0.02ms]
+(pass) the audit procedure > carries the fields a finding is decided from [0.05ms]
+(pass) the audit procedure > says where a claim about the outside world comes from [0.01ms]
+(pass) the audit procedure > names the title prefix a later round compares against [0.01ms]
+(pass) the audit procedure > keeps a reproduction off a public thread, and names where it goes [0.02ms]
+(pass) the reviewer's own guard > has the security checklist, and leaves the audit to the audit [0.02ms]
+
+tests/contract/verify-release-archive.test.ts:
+(pass) a release that is what its manifest says > has nothing to report [2.00ms]
+(pass) an archive that disagrees with the manifest > names a path the archive does not carry [1.91ms]
+(pass) an archive that disagrees with the manifest > names a path the manifest does not list [1.76ms]
+(pass) an archive that disagrees with the manifest > names a manifest inside the archive that is not the one checked [1.00ms]
+(pass) an archive that disagrees with the manifest > names a manifest for another version [0.93ms]
+(pass) an archive that is not all UTF-8 text > names an entry that is not UTF-8 [1.18ms]
+(pass) an archive that is not all UTF-8 text > names an entry that carries a NUL [1.04ms]
+(pass) an archive that holds something other than the build > names an entry whose bytes are not the build's [4.58ms]
+(pass) an archive that holds something other than the build > names an entry the build does not have [2.10ms]
+(pass) the script publish-release.sh runs > exits 0 silently, and 1 with an annotation naming the path [26.34ms]
+(pass) the script publish-release.sh runs > exits 1 with an annotation naming an entry that is not the build's bytes [14.16ms]
+(pass) the script publish-release.sh runs > exits 1 with an annotation naming a workflow GitHub cannot parse [13.37ms]
+(pass) the script publish-release.sh runs > publish-release.sh verifies the archive between taking it and publishing it [0.11ms]
+
+tests/contract/adoption-preflight.test.ts:
+(pass) the preflight checklist > the provider table was found and is not empty [0.12ms]
+(pass) the preflight checklist > every shipped agent's provider appears in the configuration reference [0.33ms]
+(pass) the preflight checklist > the setup guide names the credential the shipped configuration needs [0.36ms]
+(pass) the preflight checklist > the setup guide requires no credential the shipped configuration does not use [0.39ms]
+(pass) the preflight checklist > the checklist copies nothing from the tree [2.48ms]
+
+tests/contract/config-parse-sites.test.ts:
+(pass) parsing a config.yaml > there are sources to walk, so an empty tree cannot pass as a clean one [0.01ms]
+(pass) parsing a config.yaml > no file outside the list parses YAML at all [5.40ms]
+(pass) parsing a config.yaml > the boundary parses config.yaml in exactly one place [0.10ms]
+(pass) parsing a config.yaml > every script that reads a config.yaml reads it through the boundary [0.14ms]
+
+tests/contract/test-builds-first.test.ts:
+(pass) a script that runs tests reading the build output > builds it first, whatever the caller set up [25.06ms]
+(pass) a script that runs tests reading the build output > the scan is looking at files that name a dist/ path in code [21.84ms]
+(pass) a script that runs tests reading the build output > bun runs `pre<name>` before `run <name>`, which is what the keys above rely on [11.07ms]
+(pass) the commands those hooks name > `pretest` builds dist/ from nothing, so `bun run test` can read it [531.59ms]
+(pass) the commands those hooks name > `pretest:e2e` builds dist/ from nothing, so `bun run test:e2e` can read it [538.04ms]
+
+tests/contract/new-release-notice.test.ts:
+(pass) the new-release notice > it runs on a schedule, and a person can press it [0.03ms]
+(pass) the new-release notice > nothing else triggers it [0.02ms]
+(pass) the new-release notice > it holds `contents: read`, `issues: write` and `actions: write` and nothing else [0.01ms]
+(pass) the new-release notice > one job, bounded [0.03ms]
+(pass) the new-release notice > it writes nothing but an issue [0.10ms]
+(pass) the new-release notice > its shell opens no pull request and starts no run [0.06ms]
+(pass) the new-release notice > the repository it writes to comes from the workflow context [0.03ms]
+(pass) the new-release notice > the one secret it reads is the update's own token, and only the notice step sees it [0.07ms]
+(pass) the new-release notice > it compares against the template, through the one module that names it
+
+tests/contract/script-refs.test.ts:
+(pass) script refs > no script imports a sibling script's ref [1.70ms]
+(pass) script refs > workflow generators do import them [0.30ms]
+
+tests/contract/agent-definitions.test.ts:
+(pass) agent definitions > the fixture set is non-empty [0.31ms]
+(pass) agent definitions > reviewer.md declares only servers that tools.yaml defines [0.22ms]
+(pass) agent definitions > designer.md declares only servers that tools.yaml defines [0.09ms]
+(pass) agent definitions > architect.md declares only servers that tools.yaml defines [0.07ms]
+(pass) agent definitions > auditor.md declares only servers that tools.yaml defines [0.07ms]
+(pass) agent definitions > atomaton.md declares only servers that tools.yaml defines [0.09ms]
+(pass) agent definitions > engineer.md declares only servers that tools.yaml defines [0.09ms]
+(pass) a server that exists for a call an agent must make > `attachments` is named by a definition, or its tools are uncallable [0.23ms]
+(pass) the delegate's definitions are not in the agent namespace > no delegate folder is under agent-definitions/ [0.03ms]
+(pass) the delegate's definitions are not in the agent namespace > the roster names folders that exist, each holding agent.md and tools.yaml [0.15ms]
+(pass) the delegate's definitions are not in the agent namespace > each delegate's mcp_servers are the servers its tools file declares [0.23ms]
+(pass) the delegate's definitions are not in the agent namespace > a writing folder and its read-only sibling declare the same servers [0.14ms]
+(pass) every agent's delegate stays inside what the agent itself holds > each delegate server an agent names offers only servers that agent holds [0.45ms]
+(pass) the reviewer's handoff rule > names no fixed agent in its routing instructions [0.02ms]
+(pass) the reviewer's handoff rule > routes on the `Opened by` line the pull request body carries [0.01ms]
+
+tests/contract/version-procedure.test.ts:
+(pass) the version procedure is stated the same way in both documents > the skill forbids the edit outright, and names who declares the release [0.02ms]
+(pass) the version procedure is stated the same way in both documents > CONTRIBUTING names the release as a separate declaration, not a bump [0.02ms]
+
+tests/contract/synth-determinism.test.ts:
+(pass) two builds of this tree > write the same bytes, so a release is a function of the source [1052.96ms]
+(pass) two builds of this tree > are told apart when the build varies between runs [0.50ms]
+
+tests/contract/second-stage-definitions.test.ts:
+(pass) the second stage of an update pull request's validation > it runs after the first stage, and only on a tree it proved [0.70ms]
+(pass) the second stage of an update pull request's validation > the job that runs the release's program holds nothing but a read of the repository [0.22ms]
+(pass) the second stage of an update pull request's validation > no step of that job is handed a credential [0.31ms]
+(pass) the second stage of an update pull request's validation > the program to run is a value from the release's manifest, never a path in the workflow [0.38ms]
+(pass) the second stage of an update pull request's validation > the entry is read from the release, in the job that holds the release download [0.27ms]
+(pass) the second stage of an update pull request's validation > every job that runs a machinery script has the default branch checked out for it [0.31ms]
+(pass) the second stage of an update pull request's validation > the proved commit is published by the job that resolved it, and reaches the stage [0.39ms]
+(pass) the second stage of an update pull request's validation > the pull request's clone carries the history the extraction reads [0.21ms]
+(pass) the second stage of an update pull request's validation > its budget is sized for its own install step [0.56ms]
+(pass) the second stage of an update pull request's validation > the first stage's checkout carries the history its trailer search needs [0.23ms]
+(pass) the second stage of an update pull request's validation > the verdict waits for the stage, reads its answer, and runs whatever it concluded [0.24ms]
+
+tests/contract/generated-workflow-line-length.test.ts:
+(pass) the line length of the workflows this tree generates > no line is longer than 300 characters [0.77ms]
+(pass) the line length of the workflows this tree generates > and it catches the line that did break one [0.08ms]
+
+tests/contract/doc-template-rows.test.ts:
+(pass) the default Word template's tables > every row names a row style that keeps the row whole [0.19ms]
+(pass) the default Word template's tables > a table with a header row repeats it on the next page [0.10ms]
+
+tests/contract/dispatch-sites.test.ts:
+(pass) the interface: who may write a dispatch > only the stand-ins call `dispatchWorkflow` [0.09ms]
+(pass) the interface: who may write a dispatch > no workflow name is written into a dispatch, or declared outside the places a name is chosen [0.02ms]
+(pass) the interface: who may write a dispatch > no `gh` call anywhere builds a workflow dispatch [0.01ms]
+(pass) the workflows themselves > no generated workflow starts a run from its own bash [6.96ms]
+(pass) the workflows themselves > every bridge, and every module that may dispatch, is named in the header that explains them [0.35ms]
+(pass) the scan itself > refuses the REST form of the same dispatch [0.42ms]
+(pass) the scan itself > refuses a verb held in a constant [0.10ms]
+(pass) the scan itself > refuses an argv spread out of an array [0.05ms]
+(pass) the scan itself > refuses an argv spread out of an array it has to follow [0.06ms]
+(pass) the scan itself > refuses a verb nothing can read, in the position `workflow` would be [0.08ms]
+(pass) the scan itself > refuses a dispatch called through a namespace import [0.28ms]
+(pass) the scan itself > refuses a dispatch spelled as an element access [0.12ms]
+(pass) the scan itself > refuses a dispatch called through a local alias [0.07ms]
+(pass) the scan itself > refuses a dispatch with a flag in front of the subcommand [0.04ms]
+(pass) the scan itself > refuses a dispatch called from a module that is not a stand-in [0.04ms]
+(pass) the scan itself > refuses a dispatch whose attempt an outsider reads the answer of [0.06ms]
+(pass) the scan itself > refuses a dispatch that names its workflow inline [0.03ms]
+(pass) the scan itself > refuses a name declared dispatchable outside the places one is chosen [0.08ms]
+(pass) the scan itself > refuses the interface passed on by a re-export [0.13ms]
+(pass) the scan itself > refuses the attempt-reading half of the interface passed on by a re-export [0.05ms]
+(pass) the scan itself > refuses the attempt-reading half passed on under another name [0.03ms]
+(pass) the scan itself > refuses the type asserted rather than obtained [0.10ms]
+(pass) the scan itself > reads the shapes that are not dispatches, so the rules do not refuse their own fixes [0.21ms]
+(pass) the scan itself > the allowlists name files that exist, so a rename cannot quietly stop a module being checked [0.31ms]
+
+tests/contract/update-pr-final-verdict.test.ts:
+(pass) the checks a pull request runs are planned from the default branch > the plan job checks out the default branch, and reads the list from there [0.05ms]
+(pass) the checks a pull request runs are planned from the default branch > nothing in the plan job checks out the pull request's own tree [0.04ms]
+(pass) an overwrite that empties `checks` is not judged by its own green > this repository's own checks list, emptied, is a stop [0.17ms]
+(pass) an overwrite that empties `checks` is not judged by its own green > a release that keeps the same list is merged on its green [0.08ms]
+(pass) the run reads the verdict from the releases, and merges only through it > both `checks` declarations come out of the release assets, not out of this checkout [0.04ms]
+(pass) the run reads the verdict from the releases, and merges only through it > the merge decision is made before the wait for the check, so nothing merges around it [0.02ms]
+(pass) the verdict says which CI it rests on, where a reader looks > the pull request's body names the default branch as the list that ran [0.28ms]
+(pass) the verdict says which CI it rests on, where a reader looks > a body that will not be merged says so, and why, instead of promising a merge [0.05ms]
+(pass) the verdict says which CI it rests on, where a reader looks > the comment that ends the run names it too, whichever state the run ends in [0.11ms]
+
+tests/contract/layering.test.ts:
+(pass) the dependency rule > there are sources to check, so a broken walk cannot pass as a clean tree [0.01ms]
+(pass) the dependency rule > domain imports only inward [4.42ms]
+(pass) the dependency rule > shared imports only inward [0.46ms]
+(pass) the dependency rule > adapters imports only inward [1.93ms]
+(pass) the dependency rule > entrypoints imports only inward [4.45ms]
+(pass) the dependency rule > workflows imports only inward [1.24ms]
+(pass) the dependency rule > domain/work imports only inward [1.18ms]
+(pass) the dependency rule > domain/machinery imports only inward [0.63ms]
+(pass) the dependency rule > domain/delivery imports only inward [0.52ms]
+(pass) the dependency rule > domain/record imports only inward [0.43ms]
+(pass) the dependency rule > every top-level directory under src/ is declared as a layer, or is content [0.11ms]
+(pass) the dependency rule > only the synth drivers and the release verification sit at src/'s root [0.05ms]
+(pass) the dependency rule > content holds no TypeScript, so nothing there can join the graph [0.23ms]
+(pass) domain and shared are pure > domain reaches for nothing outside its arguments [6.35ms]
+(pass) domain and shared are pure > shared reaches for nothing outside its arguments [0.73ms]
+(pass) domain and shared are pure > the file-reading exception is one module, and it is the one named [0.28ms]
+(pass) nothing imports its way back to itself > there is no import cycle anywhere under src/ [9.28ms]
+
+tests/contract/generated-workflow-syntax.test.ts:
+(pass) the workflows this tree generates > every one of them parses as YAML [12.65ms]
+(pass) the workflows this tree generates > a line hard-wrapped at 500 characters is refused [0.87ms]
+
+tests/contract/own-pipeline.test.ts:
+(pass) this repository's own deployments > every script a command executes directly is executable in git [4.83ms]
+(pass) the release scripts and where they think they are > there are scripts to check [0.03ms]
+(pass) the release scripts and where they think they are > .github/atomaton/scripts/check-live-tools.sh does not count its way to the repository root [0.18ms]
+(pass) the release scripts and where they think they are > .github/atomaton/scripts/publish-release.sh does not count its way to the repository root [0.05ms]
+(pass) the release scripts and where they think they are > .github/atomaton/scripts/tag-release.sh does not count its way to the repository root [0.02ms]
+(pass) the tag a publish builds for > it is the tag the tree is at, not the ref the run was started at [18.14ms]
+(pass) the tag a publish builds for > a tree that is at no tag has nothing to publish, whatever the run's ref says [8.85ms]
+
+tests/contract/deployed-config.test.ts:
+(pass) .github/atomaton/config.yaml > is internally consistent, so CI runs on the pull requests that follow [0.98ms]
+(pass) the shipped template and this repository's own config > both set every agent a workflow starts with no thread to read [0.20ms]
+(pass) the shipped template and this repository's own config > a key the deployed validator knows is set here [0.27ms]
+(pass) the shipped template and this repository's own config > the inputs this reads are really there [0.05ms]
+(pass) the deployed agent definitions are all shippable > every deployed definition has one under src/content/ [0.05ms]
+
+tests/contract/delegate-yaml.test.ts:
+(pass) the delegate tools files > delegate > parses, and carries only the two keys a tools file has [0.04ms]
+(pass) the delegate tools files > delegate > declares no file-wide hooks [0.01ms]
+(pass) the delegate tools files > delegate > every server says only what atoma reads [0.05ms]
+(pass) the delegate tools files > delegate > every declared before_tool names a hook script that exists [0.10ms]
+(pass) the delegate tools files > delegate > a shell is guarded [0.01ms]
+(pass) the delegate tools files > delegate > every server starts a bundled program that exists [0.13ms]
+(pass) the delegate tools files > delegate > every server publishes its tools under bare names [0.03ms]
+(pass) the delegate tools files > delegate_large > parses, and carries only the two keys a tools file has
+(pass) the delegate tools files > delegate_large > declares no file-wide hooks
+(pass) the delegate tools files > delegate_large > every server says only what atoma reads
+(pass) the delegate tools files > delegate_large > every declared before_tool names a hook script that exists
+(pass) the delegate tools files > delegate_large > a shell is guarded
+(pass) the delegate tools files > delegate_large > every server starts a bundled program that exists [0.01ms]
+(pass) the delegate tools files > delegate_large > every server publishes its tools under bare names
+(pass) the delegate tools files > delegate_readonly > parses, and carries only the two keys a tools file has
+(pass) the delegate tools files > delegate_readonly > declares no file-wide hooks
+(pass) the delegate tools files > delegate_readonly > every server says only what atoma reads
+(pass) the delegate tools files > delegate_readonly > every declared before_tool names a hook script that exists
+(pass) the delegate tools files > delegate_readonly > a shell is guarded
+(pass) the delegate tools files > delegate_readonly > every server starts a bundled program that exists
+(pass) the delegate tools files > delegate_readonly > every server publishes its tools under bare names
+(pass) the delegate tools files > delegate_readonly_large > parses, and carries only the two keys a tools file has
+(pass) the delegate tools files > delegate_readonly_large > declares no file-wide hooks
+(pass) the delegate tools files > delegate_readonly_large > every server says only what atoma reads
+(pass) the delegate tools files > delegate_readonly_large > every declared before_tool names a hook script that exists
+(pass) the delegate tools files > delegate_readonly_large > a shell is guarded
+(pass) the delegate tools files > delegate_readonly_large > every server starts a bundled program that exists
+(pass) the delegate tools files > delegate_readonly_large > every server publishes its tools under bare names
+(pass) the delegate tools files > the roster offers at least one delegate, so this file checks something
+
+tests/contract/cancelled-run.test.ts:
+(pass) the cancelled run's inside report > the runner carries the step, gated on a cancellation that claimed the turn [0.05ms]
+(pass) the cancelled run's inside report > and no other step reports an ending for the same cancelled run [0.03ms]
+(pass) the cancelled run's inside report > a cancellation of the step that reads the ending is reported too [0.03ms]
+(pass) the cancelled run's inside report > the report carries the turn's identity, so it closes the claim it answers [0.03ms]
+(pass) the cancelled run's inside report > the release step runs for a cancelled run, and reads the thread it wrote to [0.04ms]
+
+tests/contract/tools-yaml.test.ts:
+(pass) tools.yaml is valid YAML with the shape atoma expects > /tmp/atomaton-tools-uJ3ED9/tools.yaml parses [0.15ms]
+(pass) tools.yaml is valid YAML with the shape atoma expects > /tmp/atomaton-tools-uJ3ED9/tools.yaml: the file-wide after_tool hook is declared and present [0.12ms]
+(pass) tools.yaml is valid YAML with the shape atoma expects > /tmp/atomaton-tools-uJ3ED9/tools.yaml: every entry has a command and a string[] args [0.16ms]
+(pass) tools.yaml is valid YAML with the shape atoma expects > /tmp/atomaton-tools-uJ3ED9/tools.yaml: the shell server is wrapped, with no container [0.19ms]
+(pass) tools.yaml is valid YAML with the shape atoma expects > the shell server declares no credentials [0.08ms]
+(pass) tools.yaml is valid YAML with the shape atoma expects > the delegate servers carry the run's provider credentials, name by name [0.21ms]
+(pass) tools.yaml is valid YAML with the shape atoma expects > a tool that advertises a long timeout has a server entry that allows it [0.14ms]
+(pass) tools.yaml is valid YAML with the shape atoma expects > the search server allows for loading its model [0.08ms]
+(pass) tools.yaml is valid YAML with the shape atoma expects > only the servers that need a longer timeout have one [0.12ms]
+(pass) tools.yaml is valid YAML with the shape atoma expects > no agent is given two servers that advertise a tool of the same name [1.60ms]
+(pass) the generated tools file says nothing the core has not declared > every key it emits is one atoma reads [0.20ms]
+(pass) the generated tools file says nothing the core has not declared > settings is not in it [0.02ms]
+(pass) the cap the core applies to Atomaton's own servers > every server Atomaton ships declares one [0.10ms]
+(pass) the cap the core applies to Atomaton's own servers > the value is the one shared/tool-output.ts owns [0.11ms]
+(pass) the cap the core applies to Atomaton's own servers > and it sits above the budget those servers spend, not at it
+
+tests/contract/reserved-names.test.ts:
+(pass) reserved names match the workflows they describe > the agent's step [0.93ms]
+(pass) reserved names match the workflows they describe > the step that asks again [0.78ms]
+(pass) reserved names match the workflows they describe > the step for a check with no credentials carries none at all [0.57ms]
+(pass) reserved names match the workflows they describe > the credentialed check step [0.51ms]
+(pass) reserved names match the workflows they describe > the deploy step [0.25ms]
+(pass) reserved names match the workflows they describe > every credential the run supplies is reserved against tools.secrets [0.03ms]
+(pass) the credentials step and RUN_CREDENTIALS > every credential the run declares is supplied to the step [0.78ms]
+(pass) the credentials step and RUN_CREDENTIALS > the step supplies nothing that is not a declared credential or a secret slot [0.75ms]
+
+tests/contract/pr-read-sites.test.ts:
+(pass) the places that read a pull request by number > only pull-request.ts reads one [5.72ms]
+(pass) the places that read a pull request by number > pull-request.ts spells `pr view` once [0.09ms]
+(pass) the places that read a pull request by number > every exemption still spells the endpoint [0.11ms]
+
+tests/contract/hardened-servers.test.ts:
+(pass) the hardened servers the page lists > there is something on each side of the comparison [0.04ms]
+(pass) the hardened servers the page lists > nothing is listed that does not harden [0.04ms]
+(pass) the hardened servers the page lists > every program that hardens is named [0.04ms]
+
+tests/contract/provider-credential-check.test.ts:
+(pass) the provider credential check > runs before the environment is built, and after the CLI it asks [0.88ms]
+(pass) the provider credential check > asks about presence, never about value [0.93ms]
+(pass) the provider credential check > carries no `if:`, because the gate it would use is not computed yet [2.19ms]
+(pass) the provider credential check > names the credentials that exist, and asks about nothing else [26.17ms]
+(pass) the provider credential check > passes ATOMA_PROVIDER through, promoted only when it is set [14.00ms]
+(pass) the provider credential check > says nothing when the provider's credential is there [7.02ms]
+(pass) the provider credential check > stops, names the missing secret, and says nothing was built [17.94ms]
+(pass) the provider credential check > stops on an undecidable auto-detection without inventing a missing secret [17.48ms]
+(pass) the provider credential check > warns and continues when the binary does not know the flag [8.34ms]
+(pass) the provider credential check > warns and continues when there is no binary to ask [8.93ms]
+(pass) the provider credential check > does not report a broken definition as a missing secret [11.26ms]
+
+tests/contract/delegate-live-tools.test.ts:
+(pass) the programs behind the delegate tools files > src/entrypoints/tools/mcp/files.ts (--mode readwrite) offers what the promise table says [79.68ms]
+(pass) the programs behind the delegate tools files > src/entrypoints/tools/mcp/shell.ts offers what the promise table says [72.70ms]
+(pass) the programs behind the delegate tools files > src/entrypoints/tools/mcp/files.ts (--mode readonly) offers what the promise table says [78.72ms]
+
+tests/contract/generated-workflow-expressions.test.ts:
+(pass) the expressions in the generated workflows > are all ones GitHub Actions can parse [2.59ms]
+(pass) the expressions in the generated workflows > reject the arithmetic expression the release stopped on [0.34ms]
+
+tests/contract/delegate-tool-sets.test.ts:
+(pass) the tool sets the delegates hand their sub-runs > delegate > a server promised a writing tool is started readwrite [0.07ms]
+(pass) the tool sets the delegates hand their sub-runs > delegate_large > a server promised a writing tool is started readwrite
+(pass) the tool sets the delegates hand their sub-runs > delegate_readonly > a server promised a writing tool is started readwrite
+(pass) the tool sets the delegates hand their sub-runs > delegate_readonly_large > a server promised a writing tool is started readwrite
+(pass) the tool sets the delegates hand their sub-runs > a delegate handed files_readonly cannot write [0.16ms]
+(pass) the tool sets the delegates hand their sub-runs > delegate_readonly's files_readonly is the same program as delegate's files, in the other mode [0.07ms]
+(pass) the tool sets the delegates hand their sub-runs > every delegate the roster offers is in the table [0.03ms]
+
+tests/contract/environment-setup.test.ts:
+(pass) environment setup reaches every job that runs project commands > atomaton-runner sets the environment up before "Run agent" [0.96ms]
+(pass) environment setup reaches every job that runs project commands > atomaton-check sets the environment up before "Run this check's commands" [0.53ms]
+(pass) environment setup reaches every job that runs project commands > atomaton-check sets the environment up before "Run this check's commands" [0.48ms]
+(pass) environment setup reaches every job that runs project commands > atomaton-check sets the environment up before "Run this check's commands" [0.47ms]
+(pass) environment setup reaches every job that runs project commands > atomaton-check sets the environment up before "Run this check's commands" [0.46ms]
+(pass) environment setup reaches every job that runs project commands > atomaton-check sets the environment up before "Run this check's commands" [0.47ms]
+(pass) environment setup reaches every job that runs project commands > atomaton-check sets the environment up before "Run this check's commands" [0.45ms]
+(pass) environment setup reaches every job that runs project commands > atomaton-check sets the environment up before "Run this check's commands" [0.43ms]
+(pass) environment setup reaches every job that runs project commands > atomaton-check sets the environment up before "Run this check's commands" [0.41ms]
+(pass) environment setup reaches every job that runs project commands > atomaton-check sets the environment up before "Run this check's commands" [0.45ms]
+(pass) environment setup reaches every job that runs project commands > atomaton-check sets the environment up before "Run this check's commands" [0.44ms]
+(pass) environment setup reaches every job that runs project commands > atomaton-deploy sets the environment up before "Run this deployment's commands" [0.27ms]
+(pass) environment setup reaches every job that runs project commands > atomaton-deploy sets the environment up before "Run this deployment's commands" [0.23ms]
+(pass) environment setup reaches every job that runs project commands > atomaton-deploy sets the environment up before "Run this deployment's commands" [0.23ms]
+(pass) environment setup reaches every job that runs project commands > atomaton-deploy sets the environment up before "Run this deployment's commands" [0.23ms]
+(pass) environment setup reaches every job that runs project commands > atomaton-deploy sets the environment up before "Run this deployment's commands" [0.24ms]
+(pass) environment setup reaches every job that runs project commands > setup runs before any secret enters the environment [6.20ms]
+(pass) environment setup reaches every job that runs project commands > no step before the setup carries a secret's value [6.02ms]
+
+tests/contract/machinery-root.test.ts:
+(pass) which tree the machinery is in > only one module names the variable in code [13.46ms]
+(pass) which tree the machinery is in > only one module reads it from the environment [8.33ms]
+(pass) the tree a generated step runs from > nothing falls back to the working tree when the machinery root is unset [2.55ms]
+(pass) the tree a generated step runs from > a tree that might be unset is not expressible [0.03ms]
+(pass) the tree a generated step runs from > every checkout of the default branch goes through the one module [4.08ms]
+
+tests/contract/chain-continues.test.ts:
+(pass) the dispatch read's wiring (#1105, #1122) > no step reads it for somebody else any more [0.13ms]
+(pass) the dispatch read's wiring (#1105, #1122) > both writers of the ending are given the run's own identity [0.08ms]
+(pass) the dispatch read's wiring (#1105, #1122) > the decision comes after the comment whose ending it reads [0.05ms]
+(pass) the dispatch read's wiring (#1105, #1122) > nothing else publishes a chain_continues [0.05ms]
+
+tests/contract/limit-notice.test.ts:
+(pass) the run's own ceiling reaches a person (#1124) > the notice's gate is the published ceiling answer, not a list of its own [0.07ms]
+(pass) the run's own ceiling reaches a person (#1124) > the notice is written by the verified writer, and still hands over the judgment's ids [0.01ms]
+(pass) the run's own ceiling reaches a person (#1124) > the step that publishes those facts also runs for a run that died [0.03ms]
+
+tests/contract/workflow-sources.test.ts:
+(pass) workflow sources > a .wac.ts outside the workflow tree is not input, wherever it sits [0.36ms]
+(pass) workflow sources > the bound is the tree, not its top level [0.03ms]
+(pass) workflow sources > every workflow source of this repository is one of them [0.14ms]
+(pass) workflow sources > `synth` generates through the bounded discovery and not the CLI's glob [0.05ms]
+(pass) workflow sources > every generated workflow names the source in this repository it came from [0.46ms]
+
+tests/contract/exact-tool-sets.test.ts:
+(pass) the read-only server > files_readonly is the same program as files [0.05ms]
+(pass) the read-only server > its mode is the one that withholds the tools that write [0.03ms]
+(pass) the environment server > atomaton_env cannot dispatch an agent [0.03ms]
+(pass) the live check's expectation > comes from effective-tools.ts and never from the allowlist it is checking [0.19ms]
+(pass) the delegate entries' paths > delegate passes --delegates-dir layout-relative, not root-prefixed [0.03ms]
+(pass) the delegate entries' paths > delegate's script path carries the root, because nothing else resolves it [0.01ms]
+(pass) the delegate entries' paths > delegate_readonly passes --delegates-dir layout-relative, not root-prefixed
+(pass) the delegate entries' paths > delegate_readonly's script path carries the root, because nothing else resolves it
+
+tests/contract/update-workflow.test.ts:
+(pass) the update workflow > it holds exactly the permissions its one dispatch needs [0.02ms]
+
+tests/contract/generated-workflows.test.ts:
+(pass) generated workflows > the reranker cache lies inside the cache root the tool servers are given [0.93ms]
+(pass) generated workflows > one watched run's completion wakes one watch, grouped by its node [0.29ms]
+(pass) generated workflows > the manual comment routes a recover command and reports one it cannot read [1.69ms]
+(pass) generated workflows > the manual comment promises nothing validation will decide [0.27ms]
+(pass) generated workflows > every script that posts a comment says whether the agent should read it [7.69ms]
+(pass) generated workflows > every step that posts a comment inline tags it for the next run [2.98ms]
+(pass) generated workflows > one step posts a run's ending, whatever the agent's step did [0.94ms]
+(pass) generated workflows > who a run may call is read in the one step that holds the token [0.94ms]
+(pass) generated workflows > the step that asks again carries the first turn's environment [0.80ms]
+(pass) generated workflows > the turn, the re-ask and the ending are one ordered chain [0.91ms]
+(pass) generated workflows > an agent failure the run reported does not have to turn the run red [0.75ms]
+(pass) generated workflows > the stop watcher looks before the agent starts, at the same file [0.77ms]
+(pass) generated workflows > a pr run is put on the pull request's head branch [0.99ms]
+(pass) generated workflows > the runner resumes a branch and never creates one [2.87ms]
+(pass) generated workflows > tool hooks are executable before the agent runs [0.82ms]
+(pass) generated workflows > every validation run checks the deliverable the pull request would merge [0.39ms]
+(pass) generated workflows > an update pull request is judged against the release before the deliverable check [0.48ms]
+(pass) generated workflows > the machinery job may read the pull request whose base branch it compares [0.21ms]
+(pass) generated workflows > the reason a deliverable could not be checked reaches the verdict script [0.28ms]
+(pass) generated workflows > the no-conclusion hand-back is not run for a check that was never performed [0.24ms]
+(pass) generated workflows > a stood-down ending neither arms the wait nor expires it [1.19ms]
+(pass) generated workflows > the validation run carries the pull request number in its title [0.19ms]
+(pass) generated workflows > validation takes the agent's name from the thread, not the body [0.29ms]
+(pass) generated workflows > no step tells a person that validation finished without starting an agent [0.29ms]
+(pass) generated workflows > a green verdict with nobody dispatched moves the turn labels to a person [0.37ms]
+(pass) generated workflows > the verdict's dispatch names the request it answers (#1230) [0.25ms]
+(pass) generated workflows > every environment variable a tool server reads is passed to the agent [7.28ms]
+(pass) generated workflows > the untrusted drop carries the environment by name and the preflight checks the carry [0.88ms]
+(pass) generated workflows > PATH directories are closed after every installer and before the agent [1.48ms]
+(pass) generated workflows > the run's own files are written outside the work tree, in a directory made first [7.16ms]
+(pass) generated workflows > no script opens the run's own files by a bare name [7.32ms]
+(pass) generated workflows > the machinery is read from the default branch, outside the work tree [1.18ms]
+(pass) generated workflows > every op the runner treats as progress is one something actually writes [0.61ms]
+(pass) generated workflows > the repository is checked out before a workflow runs its scripts [2.57ms]
+(pass) generated workflows > declared credentials reach a step by a computed key [1.77ms]
+(pass) generated workflows > the credential declaration comes from the default branch, not the checkout [0.82ms]
+(pass) generated workflows > the jobs that plan a matrix read the default branch [0.71ms]
+(pass) generated workflows > the tool job ships nothing that belongs only to this repository [0.55ms]
+(pass) generated workflows > the shipped workflows cover the paths a project's pipeline needs [1.59ms]
+(pass) generated workflows > a deploy entry whose script is not on the default branch yet is green [1.82ms]
+(pass) generated workflows > the agent step carries no credentials, and the step that posts the ending carries one [0.94ms]
+(pass) generated workflows > a tool server shipped in the machinery is read from the machinery root [0.11ms]
+(pass) generated workflows > the shipped ruleset is the build's output, written from the required check's name [0.04ms]
+(pass) generated workflows > the shipped ruleset requires exactly the check the shipped workflow produces [0.59ms]
+(pass) generated workflows > every job that runs a project's commands takes its runner from configuration [0.74ms]
+(pass) generated workflows > only the job that runs nothing a project wrote may start a workflow, and it outlasts what it waits for [0.46ms]
+(pass) generated workflows > the deploy waves keep the order, and a failure stops the run between them [0.33ms]
+(pass) generated workflows > no env: value expects a shell to expand it [3.32ms]
+(pass) generated workflows > every script a workflow runs is under the deployed scripts directory [4.93ms]
+(pass) generated workflows > a person closing an issue stops the run on it, and an agent closing one does not [0.15ms]
+(pass) generated workflows > a close regenerates the dashboard, with no run number to borrow [1.20ms]
+(pass) generated workflows > a command on a closed issue is refused, except the one that stops a run [0.18ms]
+(pass) generated workflows > the stop step carries the comment's own text [0.12ms]
+(pass) generated workflows > the entry parses and resolves from the thread, by the payload's pointer [0.18ms]
+(pass) generated workflows > a matrix check names itself by its entry, not by everything in it [0.52ms]
+(pass) generated workflows > no job-level if: references steps., which a job cannot see [2.11ms]
+(pass) generated workflows > the merge the shipped tool asks for is the merge the shipped ruleset allows [0.70ms]
+(pass) atomaton-check reads the machinery, never the pull request > every job that works in the pull request has the machinery beside it [1.72ms]
+(pass) atomaton-check reads the machinery, never the pull request > the job that plans the matrix checks out the default branch only [0.41ms]
+(pass) atomaton-check reads the machinery, never the pull request > a credentialed check's commands resolve against the default branch, not the pull request [0.81ms]
+(pass) atomaton-check reads the machinery, never the pull request > a check's credentials are the ones its own entry named [0.82ms]
+(pass) atomaton-check reads the machinery, never the pull request > the verdict reads the job that planned the matrix, and the plan publishes one matrix per wave [0.84ms]
+(pass) a script the machinery is missing is measured against the pull request > the measurement is one commit's tree, read and never checked out [1.69ms]
+(pass) a script the machinery is missing is measured against the pull request > a machinery root that has the script runs it, and measures nothing [11.94ms]
+(pass) a script the machinery is missing is measured against the pull request > a pull request that does not carry the script fails with what did not run [7.47ms]
+(pass) a script the machinery is missing is measured against the pull request > a pull request that carries the script skips, and says so where the verdict can count it [7.48ms]
+(pass) a script the machinery is missing is measured against the pull request > a run that cannot be measured fails closed [8.69ms]
+(pass) a script the machinery is missing is measured against the pull request > a permitted degrade reaches the verdict as a number, and an ordinary run counts zero [0.88ms]
+(pass) a script the machinery is missing is measured against the pull request > a wave that was planned and did not run fails the verdict, and an empty wave does not [2.28ms]
+(pass) a person's pull request reaches the checks without its own files being run > it triggers on the base branch's copy of itself [0.02ms]
+(pass) a person's pull request reaches the checks without its own files being run > nothing it runs comes from the pull request [0.17ms]
+(pass) a person's pull request reaches the checks without its own files being run > it tells validation that a person is the one waiting [0.12ms]
+(pass) the deploy upgrade path publishes a slot per wave > with no plan-deploy.ts, every wave is published empty and the run stays green [1.57ms]
+(pass) a planner older than the wave outputs is repacked by the plan step > an update run deploys the entries the previous release deployed, in one wave [12.18ms]
+(pass) a planner older than the wave outputs is repacked by the plan step > an update run splits the entries by whether they named a secret [13.77ms]
+(pass) a planner older than the wave outputs is repacked by the plan step > a planner that writes the wave outputs is left exactly as it answered [5.31ms]
+(pass) a planner older than the wave outputs is repacked by the plan step > a plan step that can repack nothing publishes empty slots and counts the degrade [9.27ms]
+
+tests/contract/config-contract.test.ts:
+(pass) config.yaml > is valid and matches expected shape [0.07ms]
+(pass) config.yaml > the shipped template declares no merge gates [0.06ms]
+(pass) merge.gates documentation > every condition the code accepts appears in the configuration reference [0.04ms]
+(pass) merge.gates documentation > the code accepts every condition the guide documents [0.13ms]
+(pass) merge.gates documentation > the reviewer knows what to do with the blockers a gate produces [0.06ms]
+(pass) config.yaml's recognised keys > some reference page documents every settable key [0.56ms]
+(pass) config.yaml's recognised keys > the index names every settable key [0.22ms]
+(pass) config.yaml's recognised keys > every config path any page names is one the schema recognises [4.52ms]
+(pass) config.yaml's recognised keys > the schema names keys at all [0.07ms]
+(pass) config.yaml's recognised keys > the shipped config.yaml declares only recognised keys [0.29ms]
+(pass) the default checks a project inherits > there is at least one, so an adoption does not start verifying nothing [0.01ms]
+(pass) the default checks a project inherits > each one runs a script the deliverable actually ships [0.11ms]
+(pass) the default checks a project inherits > no default assumes what the project is written in [0.05ms]
+
+tests/contract/merge-sites.test.ts:
+(pass) the places that make a merge > only the shared merge module builds a `gh pr merge` command [5.44ms]
+(pass) the places that make a merge > nothing merges through the GraphQL API [6.60ms]
+(pass) the places that make a merge > every entrance to a merge goes through that module [0.12ms]
+(pass) the places that make a merge > no workflow merges from its own bash [5.91ms]
+(pass) the places that make a merge > a declared bypass is still one, and leaves the list when it stops being one [6.81ms]
+
+tests/contract/merge-gate-targets.test.ts:
+(pass) .github/atomaton/config.yaml > names at least one file, or the gate section is empty on purpose [0.07ms]
+(pass) .github/atomaton/config.yaml > a gate names src/domain/delivery/merge-readiness.ts, and it is there [0.03ms]
+(pass) .github/atomaton/config.yaml > a gate names src/domain/delivery/merge-gates.ts, and it is there
+(pass) .github/atomaton/config.yaml > a gate names src/domain/delivery/path-patterns.ts, and it is there
+(pass) .github/atomaton/config.yaml > a gate names src/adapters/github/merge-signals.ts, and it is there
+(pass) .github/atomaton/config.yaml governed_paths > names something that exists: .github/** [1.97ms]
+(pass) .github/atomaton/config.yaml governed_paths > names something that exists: package.json
+(pass) .github/atomaton/config.yaml governed_paths > names something that exists: !.github/atomaton/prompt-template.md
+(pass) .github/atomaton/config.yaml governed_paths > names something that exists: !.github/atomaton/skills/** [1.25ms]
+(pass) .github/atomaton/config.yaml governed_paths > the prompt template and the skills are not governed; the rest of .github is [1.59ms]
+
+tests/contract/comment-read-sites.test.ts:
+(pass) the places that read a node's comments > only thread.ts lists them [5.07ms]
+(pass) the places that read a node's comments > thread.ts spells the endpoint once [0.16ms]
+(pass) the places that read a node's comments > every exemption still spells the endpoint [0.15ms]
+
+tests/contract/runner-layout.test.ts:
+(pass) where the runner installs the machinery > machinery_out_of_the_work_tree: src/workflows/actions/machinery-checkout.ts still says it [0.03ms]
+(pass) where the runner installs the machinery > libraries_beside_the_machinery: src/workflows/atomaton-runner.wac.ts still says it [0.02ms]
+
+tests/contract/doc-links.test.ts:
+(pass) the links between this repository's documents > there are documents to check
+(pass) the links between this repository's documents > docs/pull-requests/reference.md names nothing that is not there [0.50ms]
+(pass) the links between this repository's documents > docs/pull-requests/boundaries.md names nothing that is not there [0.18ms]
+(pass) the links between this repository's documents > docs/pull-requests/tasks/let-agents-merge-their-own-pull-requests.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/pull-requests/tasks/keep-some-paths-for-human-review.md names nothing that is not there [0.03ms]
+(pass) the links between this repository's documents > docs/pull-requests/how-it-works.md names nothing that is not there [0.05ms]
+(pass) the links between this repository's documents > docs/pull-requests/when-it-breaks.md names nothing that is not there [0.15ms]
+(pass) the links between this repository's documents > docs/config/reference.md names nothing that is not there [0.81ms]
+(pass) the links between this repository's documents > docs/config/tasks/check-your-config-before-pushing-it.md names nothing that is not there [0.04ms]
+(pass) the links between this repository's documents > docs/config/when-it-breaks.md names nothing that is not there [0.05ms]
+(pass) the links between this repository's documents > docs/setup.md names nothing that is not there [0.11ms]
+(pass) the links between this repository's documents > docs/github/boundaries.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/github/tasks/merge-with-a-merge-commit.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > docs/github/tasks/make-a-branch-ruleset-work-with-agents.md names nothing that is not there [0.04ms]
+(pass) the links between this repository's documents > docs/github/when-it-breaks.md names nothing that is not there [0.03ms]
+(pass) the links between this repository's documents > docs/how-to/change-delegates.md names nothing that is not there [0.06ms]
+(pass) the links between this repository's documents > docs/how-to/keep-your-own-workflows.md names nothing that is not there [0.06ms]
+(pass) the links between this repository's documents > docs/how-to/release-on-tag.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > docs/how-to/add-an-agent.md names nothing that is not there [0.04ms]
+(pass) the links between this repository's documents > docs/how-to/change-model-or-provider.md names nothing that is not there [0.06ms]
+(pass) the links between this repository's documents > docs/how-to/set-up-ci-and-deploy.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/how-to/control-who-merges.md names nothing that is not there [0.08ms]
+(pass) the links between this repository's documents > docs/how-to/check-against-a-real-service.md names nothing that is not there
+(pass) the links between this repository's documents > docs/how-to/schedule-recurring-work.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/how-to/stop-resume-restart.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > docs/how-to/write-a-skill.md names nothing that is not there [0.05ms]
+(pass) the links between this repository's documents > docs/how-to/run-a-security-audit.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/how-to/add-a-tool-server.md names nothing that is not there [0.12ms]
+(pass) the links between this repository's documents > docs/how-to/let-agents-see-images.md names nothing that is not there [0.06ms]
+(pass) the links between this repository's documents > docs/how-to/migrate-existing-ci.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/how-to/install-dependencies.md names nothing that is not there [0.06ms]
+(pass) the links between this repository's documents > docs/records/boundaries.md names nothing that is not there [0.06ms]
+(pass) the links between this repository's documents > docs/records/how-it-works.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/work/reference.md names nothing that is not there [0.09ms]
+(pass) the links between this repository's documents > docs/work/boundaries.md names nothing that is not there [0.04ms]
+(pass) the links between this repository's documents > docs/work/tasks/use-your-own-label-names.md names nothing that is not there [0.03ms]
+(pass) the links between this repository's documents > docs/work/tasks/have-something-happen-every-week.md names nothing that is not there [0.03ms]
+(pass) the links between this repository's documents > docs/work/tasks/stop-an-agent-loop-that-is-going-nowhere.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/work/tasks/stop-a-run-and-pick-it-up-again.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/work/tasks/close-an-issue-a-run-is-working-on.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/work/tasks/start-an-agent-again-from-a-clean-session.md names nothing that is not there
+(pass) the links between this repository's documents > docs/work/when-it-breaks.md names nothing that is not there [0.10ms]
+(pass) the links between this repository's documents > docs/work/how-it-works/the-branch-a-run-commits-to.md names nothing that is not there [0.04ms]
+(pass) the links between this repository's documents > docs/work/how-it-works/work-is-a-tree-of-issues.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/work/how-it-works/the-issue-tree-dashboard.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > docs/work/how-it-works/how-a-run-ends.md names nothing that is not there [0.07ms]
+(pass) the links between this repository's documents > docs/work/how-it-works/the-two-comments-a-stop-leaves.md names nothing that is not there
+(pass) the links between this repository's documents > docs/work/how-it-works/what-starts-a-run.md names nothing that is not there [0.07ms]
+(pass) the links between this repository's documents > docs/work/how-it-works/the-labels-atomaton-applies.md names nothing that is not there [0.08ms]
+(pass) the links between this repository's documents > docs/work/how-it-works/github-raises-no-event-for-its-own-token.md names nothing that is not there
+(pass) the links between this repository's documents > docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md names nothing that is not there [0.05ms]
+(pass) the links between this repository's documents > docs/work/overview.md names nothing that is not there [0.17ms]
+(pass) the links between this repository's documents > docs/template/architecture.md names nothing that is not there [0.12ms]
+(pass) the links between this repository's documents > docs/tools/reference.md names nothing that is not there [0.14ms]
+(pass) the links between this repository's documents > docs/tools/boundaries.md names nothing that is not there [0.10ms]
+(pass) the links between this repository's documents > docs/tools/tasks/write-a-tool.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > docs/tools/tasks/change-what-a-delegate-may-reach.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > docs/tools/tasks/let-a-tool-server-reach-something-outside-github.md names nothing that is not there [0.13ms]
+(pass) the links between this repository's documents > docs/tools/tasks/change-or-remove-web-fetching-and-search.md names nothing that is not there
+(pass) the links between this repository's documents > docs/tools/tasks/let-a-tool-run-longer-than-a-minute.md names nothing that is not there
+(pass) the links between this repository's documents > docs/tools/when-it-breaks.md names nothing that is not there [0.05ms]
+(pass) the links between this repository's documents > docs/tools/how-it-works/where-a-server-is-read-from.md names nothing that is not there
+(pass) the links between this repository's documents > docs/tools/how-it-works/reading-the-web.md names nothing that is not there [0.03ms]
+(pass) the links between this repository's documents > docs/tools/how-it-works/delegating-a-piece-of-work.md names nothing that is not there [0.03ms]
+(pass) the links between this repository's documents > docs/tools/how-it-works/how-the-issue-search-ranks.md names nothing that is not there [0.04ms]
+(pass) the links between this repository's documents > docs/tools/how-it-works/how-long-a-tool-has.md names nothing that is not there [0.09ms]
+(pass) the links between this repository's documents > docs/tools/how-it-works/routing-a-credential.md names nothing that is not there [0.06ms]
+(pass) the links between this repository's documents > docs/tools/how-it-works/the-tools-file.md names nothing that is not there [0.03ms]
+(pass) the links between this repository's documents > docs/tools/how-it-works/searching-the-issues.md names nothing that is not there
+(pass) the links between this repository's documents > docs/tools/overview.md names nothing that is not there [0.07ms]
+(pass) the links between this repository's documents > docs/method/edd.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > docs/environment/reference.md names nothing that is not there [0.05ms]
+(pass) the links between this repository's documents > docs/environment/how-it-works.md names nothing that is not there [0.06ms]
+(pass) the links between this repository's documents > docs/pipeline/reference.md names nothing that is not there [0.10ms]
+(pass) the links between this repository's documents > docs/pipeline/boundaries.md names nothing that is not there [0.09ms]
+(pass) the links between this repository's documents > docs/pipeline/tasks/check-a-pull-request-against-a-real-service.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/pipeline/tasks/build-and-publish-when-a-tag-appears.md names nothing that is not there [0.08ms]
+(pass) the links between this repository's documents > docs/pipeline/tasks/give-a-repository-a-pipeline-an-agent-can-write-and-maintain.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/pipeline/tasks/take-over-an-existing-ci-cd.md names nothing that is not there [0.12ms]
+(pass) the links between this repository's documents > docs/pipeline/tasks/make-a-workflow-of-your-own-work-when-atomaton-starts-it.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/pipeline/tasks/have-agents-start-your-own-ci-and-deployment.md names nothing that is not there [0.04ms]
+(pass) the links between this repository's documents > docs/pipeline/how-it-works.md names nothing that is not there [0.08ms]
+(pass) the links between this repository's documents > docs/pipeline/overview.md names nothing that is not there [0.06ms]
+(pass) the links between this repository's documents > docs/agents/reference.md names nothing that is not there [0.08ms]
+(pass) the links between this repository's documents > docs/agents/boundaries.md names nothing that is not there
+(pass) the links between this repository's documents > docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md names nothing that is not there [0.05ms]
+(pass) the links between this repository's documents > docs/agents/tasks/run-an-agent-on-a-different-model.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/agents/tasks/audit-a-repository-for-security-weaknesses.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > docs/agents/tasks/prefer-particular-upstream-providers.md names nothing that is not there
+(pass) the links between this repository's documents > docs/agents/tasks/have-a-screenshot-reach-an-agent-as-a-picture.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/agents/tasks/add-an-agent-of-your-own.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > docs/agents/tasks/write-a-skill.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/agents/tasks/get-a-credential-for-a-cli-provider.md names nothing that is not there [0.06ms]
+(pass) the links between this repository's documents > docs/agents/tasks/move-to-a-different-provider.md names nothing that is not there [0.09ms]
+(pass) the links between this repository's documents > docs/agents/tasks/reach-a-provider-the-table-does-not-list.md names nothing that is not there
+(pass) the links between this repository's documents > docs/agents/when-it-breaks.md names nothing that is not there [0.03ms]
+(pass) the links between this repository's documents > docs/agents/overview.md names nothing that is not there [0.03ms]
+(pass) the links between this repository's documents > docs/setup/install.md names nothing that is not there [0.04ms]
+(pass) the links between this repository's documents > docs/setup/providers.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/setup/github-settings.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > docs/setup/update.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > docs/setup/first-run.md names nothing that is not there [0.03ms]
+(pass) the links between this repository's documents > docs/README.md names nothing that is not there [0.24ms]
+(pass) the links between this repository's documents > docs/reference/pipeline-entries.md names nothing that is not there [0.11ms]
+(pass) the links between this repository's documents > docs/reference/config.md names nothing that is not there [0.08ms]
+(pass) the links between this repository's documents > docs/reference/tools.md names nothing that is not there [0.13ms]
+(pass) the links between this repository's documents > docs/reference/commands-and-labels.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/reference/agent-definition.md names nothing that is not there [0.07ms]
+(pass) the links between this repository's documents > docs/reference/agents.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/reference/glossary.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > docs/runtime/update-boundary.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > docs/runtime/boundaries.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > docs/runtime/tasks/move-to-a-newer-release.md names nothing that is not there [0.12ms]
+(pass) the links between this repository's documents > docs/glossary.md names nothing that is not there [0.04ms]
+(pass) the links between this repository's documents > src/content/prompt-template.md names nothing that is not there [0.04ms]
+(pass) the links between this repository's documents > src/content/delegates/delegate_readonly_large/agent.md names nothing that is not there
+(pass) the links between this repository's documents > src/content/delegates/delegate/agent.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > src/content/delegates/delegate_large/agent.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > src/content/delegates/delegate_readonly/agent.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > src/content/agent-definitions/reviewer.md names nothing that is not there [0.04ms]
+(pass) the links between this repository's documents > src/content/agent-definitions/designer.md names nothing that is not there [0.03ms]
+(pass) the links between this repository's documents > src/content/agent-definitions/architect.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > src/content/agent-definitions/auditor.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > src/content/agent-definitions/atomaton.md names nothing that is not there [0.04ms]
+(pass) the links between this repository's documents > src/content/agent-definitions/engineer.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > src/content/skills/docs/customer-doc/SKILL.md names nothing that is not there [0.05ms]
+(pass) the links between this repository's documents > src/content/skills/design/explainer-video/SKILL.md names nothing that is not there [0.03ms]
+(pass) the links between this repository's documents > src/content/skills/design/explainer-video/NOTICE.md names nothing that is not there
+(pass) the links between this repository's documents > src/content/skills/design/visual-design/SKILL.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > src/content/skills/design/diagram/SKILL.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > src/content/skills/design/diagram/scripts/spec.schema.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > src/content/skills/design/vector-design/SKILL.md names nothing that is not there [0.03ms]
+(pass) the links between this repository's documents > src/content/skills/design/screenshot/SKILL.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > src/content/skills/writing/japanese/SKILL.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > src/content/skills/delivery/pipeline-setup/SKILL.md names nothing that is not there [0.03ms]
+(pass) the links between this repository's documents > src/content/skills/engineering/environment/SKILL.md names nothing that is not there
+(pass) the links between this repository's documents > src/content/skills/engineering/secrets-in-a-check/SKILL.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > src/content/skills/engineering/invariant-shape/SKILL.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > src/content/skills/research/web-search/SKILL.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > src/content/skills/research/reference-repos/SKILL.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > src/content/skills/security/on-demand-audit/SKILL.md names nothing that is not there [0.06ms]
+(pass) the links between this repository's documents > src/content/skills/security/agent-prompt-surface/SKILL.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > src/content/skills/security/gh-actions-surface/SKILL.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > src/content/README.md names nothing that is not there [0.17ms]
+(pass) the links between this repository's documents > .github/atomaton/prompt-template.md names nothing that is not there [0.08ms]
+(pass) the links between this repository's documents > .github/atomaton/delegates/delegate_readonly_large/agent.md names nothing that is not there
+(pass) the links between this repository's documents > .github/atomaton/delegates/delegate/agent.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > .github/atomaton/delegates/delegate_large/agent.md names nothing that is not there
+(pass) the links between this repository's documents > .github/atomaton/delegates/delegate_readonly/agent.md names nothing that is not there
+(pass) the links between this repository's documents > .github/atomaton/agent-definitions/reviewer.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > .github/atomaton/agent-definitions/designer.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > .github/atomaton/agent-definitions/architect.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > .github/atomaton/agent-definitions/auditor.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > .github/atomaton/agent-definitions/atomaton.md names nothing that is not there [0.03ms]
+(pass) the links between this repository's documents > .github/atomaton/agent-definitions/engineer.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > .github/atomaton/records/thread-read-inventory.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > .github/atomaton/skills/docs/customer-doc/SKILL.md names nothing that is not there [0.05ms]
+(pass) the links between this repository's documents > .github/atomaton/skills/design/visual-design/SKILL.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > .github/atomaton/skills/design/vector-design/SKILL.md names nothing that is not there [0.03ms]
+(pass) the links between this repository's documents > .github/atomaton/skills/writing/japanese/SKILL.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > .github/atomaton/skills/delivery/pipeline-setup/SKILL.md names nothing that is not there [0.03ms]
+(pass) the links between this repository's documents > .github/atomaton/skills/engineering/environment/SKILL.md names nothing that is not there
+(pass) the links between this repository's documents > .github/atomaton/skills/engineering/secrets-in-a-check/SKILL.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > .github/atomaton/skills/engineering/invariant-shape/SKILL.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > .github/atomaton/skills/project/conventions/SKILL.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > .github/atomaton/skills/research/web-search/SKILL.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > .github/atomaton/skills/research/reference-repos/SKILL.md names nothing that is not there [0.02ms]
+(pass) the links between this repository's documents > .github/atomaton/skills/security/on-demand-audit/SKILL.md names nothing that is not there [0.05ms]
+(pass) the links between this repository's documents > .github/atomaton/skills/security/agent-prompt-surface/SKILL.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > .github/atomaton/skills/security/gh-actions-surface/SKILL.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > .github/atomaton/skills/security/atomaton-surface/SKILL.md names nothing that is not there [0.01ms]
+(pass) the links between this repository's documents > .github/atomaton/README.md names nothing that is not there [0.05ms]
+(pass) the links between this repository's documents > README.md names nothing that is not there [0.05ms]
+(pass) the links between this repository's documents > CONTRIBUTING.md names nothing that is not there [0.07ms]
+(pass) every document under docs/ can be reached from another one > nothing under docs/ is orphaned [5.66ms]
+(pass) every document under docs/ can be reached from another one > the map itself is reached from the repository's README [0.07ms]
+
+tests/contract/live-tools-check.test.ts:
+(pass) the live tool check > exists, and is a shell script this repository owns [0.09ms]
+(pass) the live tool check > it asks atoma the question that needs live servers [0.05ms]
+(pass) the live tool check > the version is read from the pin, not written a second time [0.04ms]
+(pass) the live tool check > it checks the artifact about to be published [0.03ms]
+(pass) the live tool check > it validates every definition the artifact ships [0.02ms]
+(pass) where it is wired > publish-release.sh runs it after building the artifact and before publishing it [0.04ms]
+(pass) where it is wired > what ships does not promise the reader a check only Atomaton's release runs [0.04ms]
+(pass) where it is wired > the page about this repository's source says whose release starts the servers [0.03ms]
+(pass) where it is wired > no page an adopter reads promises a check only Atomaton's release runs [1.42ms]
+(pass) where it is wired > the shipped config wires no deployment [0.17ms]
+(pass) where it is wired > the deliverable check never starts a server [0.11ms]
+(pass) the time a server is given to initialise > check-live-tools.ts raises atoma's default and hands it to both phases [0.21ms]
+(pass) the time a server is given to initialise > check-live-tools.sh raises it to the same budget [0.08ms]
+
+tests/contract/post-merge-reinvoke.test.ts:
+(pass) post-merge re-invocation > does not wait on the resolved parent, but still only runs for a merge [0.25ms]
+(pass) post-merge re-invocation > the jobs that use the parent still wait for it [0.16ms]
+(pass) post-merge re-invocation > the merge-side jobs still test the merge themselves [0.13ms]
+(pass) post-merge re-invocation > the close that merged nothing goes to notify-rejected, and only that close [0.12ms]
+(pass) post-merge re-invocation > notify-rejected fires only for a pull request whose head branch is this repository's [0.12ms]
+(pass) post-merge re-invocation > a closed pull request asks its run to stop, whichever way it closed [0.15ms]
+
+tests/contract/pr-checkout.test.ts:
+(pass) the pull-request checkout is the script its behaviour is tested in (#301) > the step runs checkout-pr-branch.ts from the machinery [0.02ms]
+(pass) the pull-request checkout is the script its behaviour is tested in (#301) > and no longer carries a git invocation of its own [0.03ms]
+(pass) the pull-request checkout is the script its behaviour is tested in (#301) > the branch it is given is the one the resolution step read
+
+tests/contract/agent-environment.test.ts:
+(pass) the agent's environment > is exactly the list the reserved names are built from [0.13ms]
+(pass) the agent's environment > every one of them is refused to a project's own declaration [0.03ms]
+(pass) the agent's environment > the provider settings are promoted only when set, under their own names [0.28ms]
+(pass) the agent's environment > the names that were missing stay reserved [0.02ms]
+
+tests/contract/test-script.test.ts:
+(pass) the test script > `test` names only paths that exist [0.10ms]
+(pass) the test script > `test:e2e` names only paths that exist
+(pass) the test script > the suites that only CI can run are among them [0.05ms]
+
+tests/contract/manual-update-route.test.ts:
+(pass) the by-hand upgrade route > the page still has its appendix, and the block names the release it takes [0.03ms]
+(pass) the by-hand upgrade route > the page's block is the notice's block, line for line [0.03ms]
+(pass) the by-hand upgrade route > the block overwrites the machinery and merges the definitions three ways [0.04ms]
+(pass) the by-hand upgrade route > it reads the release the tree came from, and compares against it [0.10ms]
+(pass) the by-hand upgrade route > the base release decides what a path was, before HEAD decides what happened to it [0.06ms]
+(pass) the by-hand upgrade route > the block stages nothing, so the archive is never committed [0.03ms]
+(pass) the by-hand upgrade route > it walks the release's file list, not the diff [0.03ms]
+(pass) the by-hand upgrade route > it says where the replaced path's own copy still is [0.02ms]
+(pass) the by-hand upgrade route > both places say the route is the overwrite the update runs [0.03ms]
+(pass) the by-hand upgrade route > neither place calls the hand route equivalent to the workflow [0.02ms]
+
+tests/contract/external-claims.test.ts:
+(pass) a claim about a system outside this repository > src/entrypoints/tools/mcp/web.ts names the signal the reader will see [0.14ms]
+(pass) a claim about a system outside this repository > src/content/skills/research/web-search/SKILL.md names the signal the reader will see [0.04ms]
+(pass) a claim about a system outside this repository > src/content/skills/engineering/secrets-in-a-check/SKILL.md names the signal the reader will see [0.04ms]
+(pass) the delegate tools a page names > docs/tools/reference.md names only names the roster has [0.10ms]
+(pass) the delegate tools a page names > docs/reference/tools.md names only names the roster has [0.02ms]
+(pass) the delegate tools a page names > src/content/README.md names only names the roster has [0.03ms]
+
+tests/contract/reload-runner.test.ts:
+(pass) the reload's continued turn > every step that opens a turn also opens for a run arrived by reload [0.10ms]
+(pass) the reload's continued turn > no step opens on the event count alone any more [0.05ms]
+(pass) the reload's continued turn > every gate that opens a turn also opens for a run dispatched with an ask (#1037) [0.06ms]
+(pass) the reload's continued turn > the gates are bare expressions — no ${{ }} mixed with literal text [0.06ms]
+
+tests/contract/awaiting-checks.test.ts:
+(pass) the ending itself (#937) > a readiness answer of not-yet, and no judgement delivered, is the ending [0.02ms]
+(pass) the ending itself (#937) > a verdict delivered — a merge, a directive — is not this ending [0.14ms]
+(pass) the wire word the comment carries (#937) > the ending is written as `waiting`, and never as a hand-off [0.08ms]
+(pass) the wire word the comment carries (#937) > the comment is a result comment, and the thread it leaves is held by the machinery [0.26ms]
+(pass) the recovery, from the thread the ending left (#937) > a green verdict dispatches the reviewer again, and the standing-verdict refusal stays shut [0.38ms]
+(pass) the recovery, from the thread the ending left (#937) > green over a served fix cycle names nobody, and the turn is a person's [0.52ms]
+(pass) the recovery, from the thread the ending left (#937) > a verdict of the same agent on that ask is refused [0.11ms]
+(pass) the recovery, from the thread the ending left (#937) > red still hands the fix to the agent the thread names, and a missing conclusion still stops [0.05ms]
+(pass) the recovery, from the thread the ending left (#937) > the run watch sees the ending the run left, and settles nothing [0.08ms]
+(pass) the recovery, from the thread the ending left (#937) > the ask is a live machinery comment, not a person's command [0.14ms]
+(pass) the wiring in the generated workflows (#937) > exactly one step arms the wait, gated on the ending's own output [0.08ms]
+(pass) the wiring in the generated workflows (#937) > the arm is not suppressed by the tool's own mid-turn dispatch, and always carries an ask [0.29ms]
+(pass) the wiring in the generated workflows (#937) > both writers of the ending read the head's checks for themselves [0.12ms]
+(pass) the wiring in the generated workflows (#937) > the ending is decided after the comment that writes it [0.04ms]
+(pass) the wiring in the generated workflows (#937) > `waiting-for-person` is written only when the thread says the turn is a person's [0.03ms]
+(pass) the wiring in the generated workflows (#937) > the runner hands the node back when the arm itself failed [0.05ms]
+(pass) the wiring in the generated workflows (#937) > the validation hands the node back only when nobody was dispatched [0.11ms]
+(pass) the wiring in the generated workflows (#937) > the label move carries the turn's identity so the handover judgment runs [0.02ms]
+(pass) the wiring in the generated workflows (#937) > the label move anchors on the record a green verdict wrote over the park [0.03ms]
+(pass) the wiring in the generated workflows (#937) > the validation workflow's dispatch writes to a run directory, and creates it [0.02ms]
+(pass) a head nobody could read (#947) > a refused read is its own fact, and decides the held ending and its one arm [60.47ms]
+(pass) a head nobody could read (#947) > the comment it writes says `waiting`, and mentions nobody [0.19ms]
+
+tests/contract/glossary-vocabulary.test.ts:
+(pass) the correspondence table in docs/reference/glossary.md > an Ending is on it [0.12ms]
+(pass) the correspondence table in docs/reference/glossary.md > an atomaton:ended verb is on it [0.04ms]
+(pass) the correspondence table in docs/reference/glossary.md > a TurnEvent is on it [0.06ms]
+(pass) the correspondence table in docs/reference/glossary.md > the counts it states are the layers' own [0.06ms]
+(pass) the four hand- words > handoff is defined by a destination [0.07ms]
+(pass) the four hand- words > handed-off is defined by a destination [0.04ms]
+(pass) the four hand- words > handover is defined by a destination
+(pass) the four hand- words > handback is defined by a destination [0.01ms]
+
+tests/contract/examples.test.ts:
+(pass) examples are examples > there is something to check
+(pass) examples are examples > none of them is generated into the deliverable [0.04ms]
+(pass) examples are examples > none of them is a workflow source file [0.02ms]
+(pass) examples are examples > the scheduled example dispatches the runner explicitly [0.03ms]
+(pass) examples are examples > the examples carry no heredoc, which CRLF would break [0.02ms]
+
+tests/contract/attachments-fetch.test.ts:
+(pass) fetch_attachment reads a chat attachment and nothing else > the two addresses that carry an attachment are the whole allowlist [1.73ms]
+(pass) fetch_attachment reads a chat attachment and nothing else > a refused URL says what it would have read, rather than that it failed [0.21ms]
+(pass) fetch_attachment reads a chat attachment and nothing else > the saved name is the caller's, and the URL's last segment when none is given [0.14ms]
+(pass) fetch_attachment reads a chat attachment and nothing else > a directory outside /tmp, or a name that is a path, is refused [0.06ms]
+(pass) fetch_attachment reads a chat attachment and nothing else > the advertised schema takes a url and an optional name [0.48ms]
+[atomaton-attachments] fetch_attachment http://127.0.0.1:33105/user-attachments/files/1/a.docx -> /tmp/atomaton-fetch-5HiLDS/ペダル.docx
+[atomaton-attachments] fetch_attachment 36B application/octet-stream in 0ms
+(pass) fetch_attachment's redirect and ceiling > the redirect is followed inside the call, and the target's bytes are what is saved [1.12ms]
+[atomaton-attachments] fetch_attachment http://127.0.0.1:33105/signed/asset -> /tmp/atomaton-fetch-3I4boV/a.docx
+[atomaton-attachments] fetch_attachment 36B application/octet-stream in 0ms
+(pass) fetch_attachment's redirect and ceiling > no Authorization header reaches the host, whatever the URL [0.38ms]
+[atomaton-attachments] fetch_attachment http://127.0.0.1:33105/big -> /tmp/atomaton-fetch-XCdwz0/big.bin
+(pass) fetch_attachment's redirect and ceiling > a body past the 25MB ceiling stops the read and writes nothing [23.44ms]
+[atomaton-attachments] fetch_attachment http://127.0.0.1:33105/nothing -> /tmp/atomaton-fetch-0aI5nz/missing.docx
+(pass) fetch_attachment's redirect and ceiling > a refusal is reported as one, and nothing is written [0.40ms]
+[atomaton-attachments] fetch_attachment http://127.0.0.1:33105/login -> /tmp/atomaton-fetch-dFUF9z/login.docx
+(pass) fetch_attachment's redirect and ceiling > a 200 that carries a page is refused, and nothing is written [0.27ms]
+(pass) the network call gets to time out before atoma gives up on it > the shipped entry allows longer than the server's own abort [0.21ms]
+
+tests/contract/config-paths.test.ts:
+(pass) paths the machinery names in its own messages > each one is a key the validator accepts [0.36ms]
+(pass) paths the machinery names in its own messages > the list is not empty
+(pass) paths the machinery names in its own messages > the empty-checks warning names only keys the validator accepts [0.21ms]
+
+tests/contract/test-hermetic-env.test.ts:
+(pass) a test that spawns a script > does not hand it the run's own environment [8.01ms]
+(pass) a test that spawns a script > does not hand a spawned git the run's own GIT_DIR or GIT_WORK_TREE [8.19ms]
+(pass) a test that spawns a script > the suite that was red stays green with a decoy machinery root [42.20ms]
+(pass) a test that spawns a server > does not hand it the run's own AGENT or GITHUB_RUN_ID [0.18ms]
+(pass) a test that spawns a server > the tests that post comment bodies stay green with the run's AGENT faked [9106.53ms]
+
+tests/contract/refused-ending.test.ts:
+(pass) the loop-limit notice ends the turn (#194) > the notice step exists and posts the refused ending [0.04ms]
+(pass) the loop-limit notice ends the turn (#194) > the validation dispatch carries the chain identity too [0.38ms]
+
+tests/contract/base-edit.test.ts:
+(pass) open_base_edit_pr > builds one commit on the base branch, opens a pull request against it, and leaves this run's checkout alone [197.73ms]
+(pass) open_base_edit_pr > the reply's staged list is the paths the commit holds, and nothing else [177.39ms]
+(pass) open_base_edit_pr > an executable file stays executable [181.16ms]
+(pass) open_base_edit_pr > `old` that the base branch no longer holds is refused, and nothing is pushed [137.40ms]
+(pass) open_base_edit_pr > `config.yaml` is refused before anything is read or pushed [122.45ms]
+(pass) open_base_edit_pr > no reviewer named writes no line, and a notice saying nobody is coming [203.38ms]
+(pass) open_base_edit_pr > a notice that cannot be posted fails the call, and the pull request is still on the record [197.99ms]
+(pass) open_base_edit_pr > a command the caller wrote in `body` is refused; the reviewer line is not [133.80ms]
+(pass) open_base_edit_pr > a file the base branch does not have is created from `content`, and one without it is refused [276.92ms]
+(pass) the rules the tool runs on > only `.github/atomaton/` may be amended, and never the config [0.22ms]
+(pass) the rules the tool runs on > a replacement lands at one place, or nowhere [0.23ms]
+(pass) the rules the tool runs on > the branch name is outside the issue namespace and sorts by when it was made [0.05ms]
+(pass) the rules the tool runs on > the body names the reviewer, the observing thread, and no parent-issue tag [0.10ms]
+
+tests/contract/turn-labels.test.ts:
+(pass) the turn labels move together (#223) > a claimed run moves the labels to `running` [0.07ms]
+(pass) the turn labels move together (#223) > a hand-back asks the thread what the labels should be [0.04ms]
+
+tests/contract/adopter-terms.test.ts:
+(pass) what an adopter reads is about their repository > there are pages to check, and the exempt one is among them [0.26ms]
+(pass) what an adopter reads is about their repository > no page under docs/ names \bdist\/ [2.20ms]
+(pass) what an adopter reads is about their repository > no page under docs/ names bun run synth|build-dist\.ts [1.81ms]
+(pass) what an adopter reads is about their repository > no page under docs/ names \bwac\.config\.ts\b|\.wac\.ts\b [1.87ms]
+(pass) what an adopter reads is about their repository > no page under docs/ names \bsrc\/(domain|shared|adapters|entrypoints|content|workflows)\/ [1.85ms]
+(pass) what an adopter reads is about their repository > no page under docs/ names \btests\/contract\/ [1.54ms]
+(pass) what an adopter reads is about their repository > no page under docs/ names \bself\/ [1.67ms]
+(pass) what an adopter reads is about their repository > no page under docs/ names self-deploy|SELF_DEPLOY_TOKEN|RELEASE_TOKEN [1.52ms]
+(pass) what an adopter reads is about their repository > no page under docs/ names (publish|tag)-release\.sh|check-live-tools\.sh [1.90ms]
+(pass) what an adopter reads is about their repository > no page under docs/ names (^|[\s(])#\d{1,4}\b [1.39ms]
+(pass) what an adopter reads is about their repository > no page under docs/ names github\.com\/yuma-seno\/[^\s)]*\/(issues|pull|actions|commit) [1.42ms]
+(pass) what an adopter reads is about their repository > no page under docs/ names hws-yuma-seno [1.25ms]
+(pass) what an adopter reads is about their repository > no page under docs/ names \bthis repositor(y|y's)\b|\bthis repo\b [2.08ms]
+(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names \bdist\/ [1.70ms]
+(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names bun run synth|build-dist\.ts [1.50ms]
+(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names \bwac\.config\.ts\b|\.wac\.ts\b [1.48ms]
+(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names \bsrc\/(domain|shared|adapters|entrypoints|content|workflows)\/ [3.27ms]
+(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names \btests\/contract\/ [1.35ms]
+(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names \bself\/ [1.28ms]
+(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names self-deploy|SELF_DEPLOY_TOKEN|RELEASE_TOKEN [1.22ms]
+(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names (publish|tag)-release\.sh|check-live-tools\.sh [1.53ms]
+(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names (^|[\s(])#\d{1,4}\b [1.15ms]
+(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names github\.com\/yuma-seno\/[^\s)]*\/(issues|pull|actions|commit) [1.13ms]
+(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names hws-yuma-seno [1.12ms]
+
+tests/contract/ops-log-dispatch.test.ts:
+(pass) ops-log dispatch entries > a dispatch on this node's chain writes `dispatch`, and work under it does not [10.80ms]
+(pass) ops-log dispatch entries > the target and agent ride along with either name [4.95ms]
+(pass) ops-log dispatch entries > a refused attempt is its own op name [5.02ms]
+(pass) ops-log dispatch entries > no runner step greps the run's own log for a dispatch [1.05ms]
+
+tests/contract/release.test.ts:
+(pass) Release > it is dispatched by a person, and only by a person [0.05ms]
+(pass) Release > the stages are chained, and the application reads only what it needs [0.06ms]
+(pass) Release > the merge waits for the required check to exist, then watches, and never bypasses the ruleset [0.05ms]
+(pass) Release > the adopt mark is read from its one source, and no step spells it [0.07ms]
+(pass) Release > a job reads outputs only from a job it needs [0.22ms]
+(pass) Release > the secret it reads is the machinery's own, and the bridges cover the rest [0.38ms]
+(pass) Release > the application runs the update script from this checkout, and waits like the update job does [0.04ms]
+
+tests/contract/parked-turn.test.ts:
+(pass) the park's wiring (#208, #1118, #1122) > no step reads the tree for somebody else any more [0.11ms]
+(pass) the park's wiring (#208, #1118, #1122) > both writers of the ending read the node themselves [0.10ms]
+(pass) the park's wiring (#208, #1118, #1122) > and neither is handed a park by the step before it [0.05ms]
+(pass) the park's wiring (#208, #1118, #1122) > and nothing derives the park from the run's own ops log any more [0.04ms]
+(pass) the park's wiring (#208, #1118, #1122) > the chain limit's notice is told whether the node is held by open work [0.03ms]
+(pass) the park's wiring (#208, #1118, #1122) > the label move is the thread's own read, not the park the decision published [0.03ms]
+
+tests/contract/hand-written-workflows.test.ts:
+(pass) the hand-written half of .github/workflows > every workflow file in .github/workflows is valid YAML with a trigger [2.80ms]
+(pass) the hand-written half of .github/workflows > the self-hosting workflows are the ones the machinery replaced [0.07ms]
+(pass) the hand-written half of .github/workflows > nothing in the deliverable's sources names this repository's own secret [7.71ms]
+
+tests/contract/skill-catalog.test.ts:
+(pass) skill catalog > has valid, unique metadata and non-empty instructions [0.61ms]
+(pass) skill catalog > every skill is named after its own directory, in the form the loader accepts [0.51ms]
+(pass) skill catalog > a description fits in the catalog's own limit [0.38ms]
+(pass) skill catalog > a skill does not write a shipped server's tool as `server__tool` [1.19ms]
+(pass) skill catalog > the shipped README names every skill in the catalog [0.43ms]
+(pass) this repository's own skill tree > no skill sits in a loose file the loader ignores [0.19ms]
+(pass) this repository's own skill tree > every skill in this repository's own tree is named after its own directory [0.35ms]
+
+tests/contract/design-scripts.test.ts:
+(pass) diagram render.mjs > a decision spec with two nodes of one id is refused [6.80ms]
+(pass) diagram render.mjs > a sequence message to the sender itself is drawn with an arrow that has length [6.46ms]
+(pass) explainer-video preview-plan.mjs > the last frame keeps its own entry when a segment's preview lands on the same frame [0.43ms]
+(pass) explainer-video preview-plan.mjs > every preview frame is inside the video [0.11ms]
+(pass) screenshot shot.mjs > an input path becomes a file URL that keeps #, ? and % as part of the name [1.28ms]
+(pass) screenshot shot.mjs > --help exits 0 and prints the usage [7.88ms]
+
+ 814 pass
+ 0 fail
+ 5355 expect() calls
+Ran 814 tests across 74 files. [19.02s]
