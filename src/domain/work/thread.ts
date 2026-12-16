@@ -43,7 +43,7 @@ import type { Addressee } from "./addressee.ts";
  *
  * The coarsest of the three layers that say this — the others are `Ending` in
  * `turn.ts` and the `atomaton:ended` verb on the comment — because the walk below only
- * needs to know whose turn it is now. `docs/glossary.md` holds the three against each
+ * needs to know whose turn it is now. `docs/reference/glossary.md` holds the three against each
  * other in one table.
  */
 export type TurnEvent =

@@ -96,7 +96,7 @@ describe("post-merge re-invocation", () => {
    * The membership gate the reviewer required on #269, and the one test that
    * catches its absence: this is the only event-driven job in the
    * repository that fires on an outcome an outside contributor can produce, so
-   * without this test the boundary in `docs/work/boundaries.md` -- an agent
+   * without this test the boundary in `docs/concepts/security.md` -- an agent
    * only works where a repository member asked for one -- is a paragraph, not a
    * property. A fork's pull request closed unmerged must write nothing,
    * however its body is written.

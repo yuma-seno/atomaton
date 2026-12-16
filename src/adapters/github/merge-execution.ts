@@ -143,7 +143,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
 
   // A merge commit, so the commit that is released is the commit that was reviewed.
   // Squashing and rebasing both write a NEW commit, and a tag on one of them would not
-  // deploy (docs/pipeline/how-it-works.md). The ruleset pins the method as well
+  // deploy (docs/concepts/pipeline.md). The ruleset pins the method as well
   // (`allowed_merge_methods`), so this flag and that file say the same thing; passing it
   // is what keeps them saying it from both ends.
   const argv = ["pr", "merge", String(number), "--repo", repo, "--merge"];

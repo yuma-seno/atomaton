@@ -318,7 +318,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * ## Why they are under `.github/atomaton/` rather than the runtime root
  *
  * They were under the runtime root, beside this script, and that was wrong too —
- * for the reason `docs/runtime/boundaries.md` gives. `.github/atomaton-runtime/` is
+ * for the reason `docs/setup/update.md` gives. `.github/atomaton-runtime/` is
  * a build output: an upgrade replaces it wholesale. A `model:` line is the single
  * thing a project most wants to change about a delegate, and it was in a file that
  * the next release overwrote.
@@ -433,7 +433,7 @@ const DEFAULTS: ResolvedDelegate[] = MINE.map((def) => {
  *
  * Ten minutes, and the number is a budget rather than a preference. The outer run
  * is blocked for the whole of it and its own time limit is checked only at
- * iteration boundaries — see `docs/tools/reference.md` and the note in
+ * iteration boundaries — see `docs/reference/tools.md` and the note in
  * `atomaton-runner.wac.ts` — so a sub-run that runs long is time the outer run
  * cannot get back. Ten minutes is enough for reading and one command, and small
  * enough that an outer run with a normal budget survives it.
