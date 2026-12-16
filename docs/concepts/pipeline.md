@@ -5,7 +5,7 @@ Your checks and deployments run from the configuration on your **default branch*
 ## Which branch's configuration applies
 
 - **Checks.** `atomaton-check.yml` has one trigger, `workflow_dispatch`, and is started from the default branch with the commit under test as an input (`pr_head`). A person's pull request reaches it through `atomaton-pr-entry.yml`, which fires on `pull_request_target` (the base branch's files) and checks out nothing from the pull request.
-- **Deployments.** `atomaton-deploy.yml` also has only `workflow_dispatch`, started at the default branch with the ref to deploy (`ref`) and, for a push, the two commits it delivered (`push_before`, `push_after`). The file a push actually reaches, `atomaton-deploy-entry.yml`, decides whether any `deploy` entry wants the push and hands it over. It holds `contents: read` and `actions: write`, and no secrets.
+- **Deployments.** `atomaton-deploy.yml` also has only `workflow_dispatch`, started at the default branch with the ref to deploy (`ref`), the trigger and target, and, for a push, the two commits it delivered (`push_before`, `push_after`). The file a push actually reaches, `atomaton-deploy-entry.yml`, decides whether any `deploy` entry wants the push and hands it over. It holds `contents: read` and `actions: write`, and no secrets.
 - **Your commands** still run against the tree being checked or deployed. Only the declaration comes from the default branch.
 - **The pull request's own `config.yaml`** is read by nothing that runs. The only reader is the deliverable check, which reads it as data (see [pull requests](pull-requests.md)).
 - **An extra planning job** reads `config.yaml` first, because `runs-on` cannot read a file. It always runs on `ubuntu-latest`.

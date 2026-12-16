@@ -24,7 +24,7 @@ Credentials are never inherited. A tool server receives only the secrets named i
 
 ## Separate OS users
 
-The `files` and `shell` servers, and any server you add yourself, run as the `atomaton-untrusted` user. The runner may start commands as that user and as nobody else. The shipped servers that hold credentials run as a different user, and the credentials directory is mode `0700`. A command in `shell` therefore cannot read the keys the run holds.
+The `shell` server, and any server you add yourself, run as the `atomaton-untrusted` user. The runner may start commands as that user and as nobody else. The shipped servers that hold credentials run as a different user, and the credentials directory is mode `0700`. A command in `shell` therefore cannot read the keys the run holds.
 
 This protects a key from a tool that was not given it. It does not protect a key you route to a third-party server: assume that server and the other untrusted servers can read it.
 
