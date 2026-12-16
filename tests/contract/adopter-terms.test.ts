@@ -49,7 +49,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 
 /** The one page whose subject is the template's own source. */
-const EXEMPT = "docs/template/architecture.md";
+// The page is on both paths while the old docs tree coexists with the new one.
+const EXEMPT = ["docs/template/architecture.md", "docs/contributing/architecture.md"];
 
 type Rule = {
   /** What a hit looks like. */
@@ -162,7 +163,7 @@ function hits(file: string, rule: Rule): string[] {
 }
 
 describe("what an adopter reads is about their repository", () => {
-  const docs = filesUnder("docs").filter((file) => file !== EXEMPT);
+  const docs = filesUnder("docs").filter((file) => !EXEMPT.includes(file));
   const shipped = filesUnder("src/content");
 
   test("there are pages to check, and the exempt one is among them", () => {
@@ -170,7 +171,8 @@ describe("what an adopter reads is about their repository", () => {
     expect(shipped.length, "the shipped tree is empty, so this file is checking nothing").toBeGreaterThan(5);
     // Named rather than assumed: a rename of the exempt page would otherwise turn
     // this whole file into a check of a tree that no longer has the page in it.
-    expect(filesUnder("docs"), `${EXEMPT} is the one exempt page and it is not there any more`).toContain(EXEMPT);
+    const NEW_PAGE = "docs/contributing/architecture.md";
+    expect(filesUnder("docs"), `${NEW_PAGE} is the exempt page and it is not there any more`).toContain(NEW_PAGE);
   });
 
   test.each(RULES.map((rule) => [rule.pattern.source, rule] as const))(

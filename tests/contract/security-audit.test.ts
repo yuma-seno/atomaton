@@ -46,6 +46,7 @@ const atomaton = read(join(AGENT_DIR, "atomaton.md"));
 const auditTaskPage = read("docs/agents/tasks/audit-a-repository-for-security-weaknesses.md");
 const docMap = read("docs/README.md");
 const startingARun = read("docs/work/how-it-works/what-starts-a-run.md");
+const conceptsHowItWorks = read("docs/concepts/how-it-works.md");
 const auditorRaw = readFileSync(join(AGENT_DIR, "auditor.md"), "utf8");
 const auditor = auditorRaw.replace(/\s+/g, " ");
 const procedure = read(join(SKILL_DIR, "security/on-demand-audit/SKILL.md"));
@@ -138,6 +139,10 @@ describe("a round always has a return path", () => {
     expect(startingARun, "naming `auditor` directly costs the filing step, and says so").toContain(
       "it skips that step",
     );
+    expect(conceptsHowItWorks, "the new page says the same about naming `auditor` directly").toContain(
+      "it skips that step",
+    );
+    expect(conceptsHowItWorks, "and sends the reader to `/atomaton`").toContain("ask `/atomaton`");
   });
 
   test("the agent that reports can close, which is what wakes the dispatcher", () => {
