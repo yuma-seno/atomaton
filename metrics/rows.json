@@ -52847,7 +52847,7 @@
   {
     "path": "sessions/issue-1528/engineer.json",
     "agent": "engineer",
-    "messages": 53,
+    "messages": 59,
     "calls": 18,
     "failed": 0,
     "refused": 0,
@@ -52914,6 +52914,28 @@
         "messages": 53,
         "compactions": 0,
         "iterations": 6,
+        "server_calls": {},
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-16T18:20:03Z",
+        "ended": "2026-12-16T18:38:56Z",
+        "seconds": 1133,
+        "ended_because": "completed",
+        "messages": 57,
+        "compactions": 0,
+        "iterations": 17,
+        "server_calls": {},
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-16T18:38:57Z",
+        "ended": "2026-12-16T18:39:08Z",
+        "seconds": 11,
+        "ended_because": "completed",
+        "messages": 59,
+        "compactions": 0,
+        "iterations": 7,
         "server_calls": {},
         "loop_recoveries": 0
       }
