@@ -113,6 +113,16 @@ two small jobs, and it is the only way the notice can arrive while the pool is e
   reachability and anything mounted into it are still within reach of the job. Jobs that
   receive secrets — the agent's `run`, checks that name `secrets`, deployments — run on
   the same host.
+- **Persistent runners are not recommended; make at least the agent job ephemeral.** On
+  a runner that survives between jobs, the users the job created with `useradd`, their
+  ACLs, `/usr/local/bin/atoma` and the workspace are all still there for the next job.
+- **A private repository can still be reached from a fork.** If the organisation allows
+  workflows to run for pull requests from forks, those runs arrive through
+  `pull_request_target` even on a private repository. Check that the setting that
+  disallows running fork pull request workflows is on.
+- **The runner must be x86_64.** The `atoma` binary is downloaded as
+  `atoma-linux-x86_64` (`src/workflows/actions/atoma-cli.ts`), so the agent job fails on
+  an arm64 runner.
 - **Do not hand the runner a Docker socket or host directories.** Whoever controls a
   job can use a Docker socket to control the host. The agent's tool isolation relies on
   root or `sudo`, so how strong the container's root is decides how well the host is
@@ -142,6 +152,10 @@ repository, and the `runs_on` entries from the pull request's own `config.yaml`.
   GitHub's rule is that a called workflow sees the caller's variables; nothing here has
   confirmed that for `runs-on`.
 - A run on a real self-hosted pool of the whole path above.
+
+These were not measured when this page was written: the run that wrote it can neither
+push a throwaway branch nor trigger workflows. Settle them on the first real install
+(the runpool runner) with the procedure below, and record the result here.
 
 To settle the first two, push a throwaway branch with a workflow triggered by
 `schedule`, `workflow_dispatch` and `workflow_call` whose `runs-on` is
