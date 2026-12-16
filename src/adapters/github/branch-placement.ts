@@ -465,9 +465,12 @@ function baseTipOnOrigin(): BaseTipRead {
  * Cut `name` from the parent's branch `from`, carrying this run's uncommitted work
  * onto it.
  *
- * A sub-issue's run is checked out on the base branch, so by the time this runs the
- * worktree holds edits written against the base — and the parent's branch may have
- * moved in the same files. `git checkout -b` cannot answer that: it refuses with
+ * A sub-issue's run starts detached on the tip of the branch this cuts from
+ * (`resolve-issue-branch.ts`), so normally the worktree already holds the parent's tree.
+ * Where it started on the base instead (the start could not be read, or the parent's
+ * branch was made after the run began), the worktree holds edits written against the base
+ * — and the parent's branch may have moved in the same files. `git checkout -b` cannot
+ * answer that: it refuses with
  * "Your local changes to the following files would be overwritten by checkout" when a
  * file it would switch is one the run edited, and there is nothing else to ask, so a
  * stacked run whose parent had touched any of its files simply could not commit.

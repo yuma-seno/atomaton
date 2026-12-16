@@ -34,8 +34,10 @@ describe("resolve-issue-branch.ts", () => {
       { merged_at: "2026-01-01T00:00:00Z", head: { sha }, ...(mergeCommit ? { merge_commit_sha: mergeCommit } : {}) },
     ]);
 
-  /** Run the script the way the workflow step does, and report its `branch` output. */
-  function run(rules: FakeGhRule[]): { status: number | null; stderr: string; branch: string } {
+  /** Run the script the way the workflow step does, and report its outputs. */
+  function run(
+    rules: FakeGhRule[],
+  ): { status: number | null; stderr: string; branch: string; stack: string; base: string; ghCalls: string[][] } {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-issue-branch-out-"));
     const output = join(dir, "out");
     writeFileSync(output, "");
@@ -45,7 +47,8 @@ describe("resolve-issue-branch.ts", () => {
         ["--repo", "owner/repo", "--issue", "7"],
         { rules, env: { GITHUB_OUTPUT: output } },
       );
-      return { ...r, branch: parseGithubOutput(readFileSync(output, "utf8")).branch ?? "" };
+      const out = parseGithubOutput(readFileSync(output, "utf8"));
+      return { ...r, branch: out.branch ?? "", stack: out.stack ?? "", base: out.base ?? "" };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -148,6 +151,67 @@ describe("resolve-issue-branch.ts", () => {
       expect(run([issueRule("plain body"), own]).branch).toBe("");
       expect(run([issueRule(marker("atomaton/update-v1"), "closed"), refsRule("atomaton/update-v1"), own]).branch).toBe("");
       expect(run([issueRule(marker("main")), refsRule("main"), own]).branch).toBe("");
+    });
+  });
+
+  /**
+   * A sub-issue with no branch of its own starts on its parent's work branch, detached, so
+   * its tree is the one its first commit is cut from (#1528). Nothing is created here: most
+   * runs never commit.
+   */
+  describe("a sub-issue with no branch of its own", () => {
+    const own = { match: ["matching-refs/heads/atomaton/issue-7"], stdout: "[]" };
+    const parentOf = (issue: number, parent: number | null, notMatch: string[] = []): FakeGhRule => ({
+      match: ["graphql", `num=${issue}`],
+      notMatch,
+      stdout: JSON.stringify({ data: { repository: { issue: { parent: parent === null ? null : { number: parent } } } } }),
+    });
+    const owns = (issue: number, branches: string[]): FakeGhRule => ({
+      match: ["matching-refs", `heads/atomaton/issue-${issue}`],
+      notMatch: [`heads/atomaton/issue-${issue}0`],
+      stdout: JSON.stringify(branches.map((name) => ({ ref: `refs/heads/${name}`, object: { sha: TIP } }))),
+    });
+    const noPulls = (branch: string): FakeGhRule => ({ match: ["pulls", `head=owner:${branch}`], stdout: "[]" });
+    const noCreate: FakeGhRule = { match: ["git/refs"], notMatch: ["matching-refs"], stdout: "" };
+    const posted = (calls: string[][]) => calls.some((a) => a.includes("POST"));
+
+    test("starts detached on the parent's branch, resuming nothing", () => {
+      const r = run([own, parentOf(7, 12), owns(12, ["atomaton/issue-12"]), noPulls("atomaton/issue-12"), noCreate]);
+      expect(r.status).toBe(0);
+      expect(r.stack).toBe("atomaton/issue-12");
+      expect(r.branch).toBe("");
+      expect(r.base).toBe("");
+      expect(posted(r.ghCalls)).toBe(false);
+    });
+
+    test("with a parent that never committed, starts on the grandparent's branch and creates nothing", () => {
+      const r = run([
+        own,
+        parentOf(7, 12, ["num=12", "num=13"]),
+        parentOf(12, 13),
+        parentOf(13, null),
+        owns(12, []),
+        noPulls("atomaton/issue-12"),
+        owns(13, ["atomaton/issue-13"]),
+        noPulls("atomaton/issue-13"),
+        noCreate,
+      ]);
+      expect(r.stack).toBe("atomaton/issue-13");
+      expect(r.branch).toBe("");
+      expect(posted(r.ghCalls)).toBe(false);
+    });
+
+    test("a root issue starts on the base", () => {
+      const r = run([own, parentOf(7, null)]);
+      expect(r.stack).toBe("");
+      expect(r.base).toBe("main");
+    });
+
+    test("an unreadable parent starts on the base and says so", () => {
+      const r = run([own, { match: ["graphql"], code: 1, stdout: "" }]);
+      expect(r.stack).toBe("");
+      expect(r.base).toBe("main");
+      expect(r.stderr).toContain("starting from the base branch");
     });
   });
 });

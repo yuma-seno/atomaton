@@ -214,6 +214,7 @@ echo "this run's files: ${RUN_DIR}"
     // whether there was one to resume.
     env: {
       BRANCH_NAME: resolveIssueBranchStep.outputs.branch,
+      STACK_BRANCH: resolveIssueBranchStep.outputs.stack,
       BASE_BRANCH: resolveIssueBranchStep.outputs.base,
     },
     // Resuming sets BRANCH; starting from the base deliberately does not. BRANCH

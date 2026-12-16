@@ -16,12 +16,17 @@
  * Usage:
  *   resolve-issue-branch.ts --repo owner/name --issue 12
  *
- * Writes `branch=<name-or-empty>` and `base=<base-branch-or-empty>` to
- * $GITHUB_OUTPUT. An empty `branch` means there is nothing to resume, and `base` is
- * what the run checks out instead — read here, through `getBaseBranch`, so the step
- * that does the checkout holds no config path of its own.
+ * Writes `branch=<name-or-empty>`, `stack=<name-or-empty>` and `base=<base-branch-or-empty>`
+ * to $GITHUB_OUTPUT. An empty `branch` means there is nothing to resume. Then `stack` is
+ * the ancestor branch a sub-issue's run starts on, detached — the branch its own first
+ * commit will be cut from — and with that empty too, `base` is what the run checks out,
+ * read here through `getBaseBranch` so the checkout step holds no config path of its own.
+ *
+ * `stack` is read-only (`startOf(cutPlanOf(..))`): a missing parent branch is not created
+ * here, because most runs never commit and would leave it behind.
  */
 import { parseArgs } from "node:util";
+import { cutPlanOf, startOf } from "../../adapters/github/branch-placement.ts";
 import { collectIssueBranches, resumableBranch } from "../../adapters/github/issue-branches.ts";
 import { ghRead } from "../../adapters/github/gh.ts";
 import { getBaseBranch } from "../../adapters/runner/config.ts";
@@ -77,6 +82,17 @@ function followUpBranch(repo: string, issue: number): string {
   return "";
 }
 
+/**
+ * The existing branch a sub-issue's first commit would be cut from; "" for a root issue,
+ * for work already delivered to the base, and when it could not be read (the run then
+ * starts on the base, as before).
+ */
+function stackBranch(repo: string, issue: number): string {
+  const start = startOf(cutPlanOf(repo, issue));
+  if (start.kind === "unknown") log(`${start.why}; starting from the base branch`);
+  return start.kind === "branch" ? start.name : "";
+}
+
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -90,6 +106,7 @@ function main(): void {
   // base and let `commit_and_push` sort it out, not stop before the agent has
   // said anything.
   let branch = "";
+  let stack = "";
   if (repo && Number.isInteger(issue) && issue > 0) {
     // An unread list is safely "start from the base branch" HERE, and only here:
     // resuming nothing costs a run its previous work tree, while creating a branch
@@ -100,13 +117,20 @@ function main(): void {
       const listed = collectIssueBranches(repo, issue);
       if (listed.known) branch = resumableBranch(listed.branches);
       else log(`${listed.why}; staying on the base branch`);
+      if (listed.known && !branch) stack = stackBranch(repo, issue);
     }
   } else {
     log("missing --repo or --issue; staying on the base branch");
   }
 
-  log(branch ? `resuming ${branch}` : "no branch to resume; starting from the base branch");
-  writeStepOutput({ branch, base: branch === "" ? getBaseBranch() : "" });
+  log(
+    branch
+      ? `resuming ${branch}`
+      : stack
+        ? `no branch to resume; starting detached on ${stack}`
+        : "no branch to resume; starting from the base branch",
+  );
+  writeStepOutput({ branch, stack, base: branch === "" && stack === "" ? getBaseBranch() : "" });
 }
 
 if (import.meta.main) main();
