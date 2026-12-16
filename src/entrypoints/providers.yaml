@@ -3,9 +3,13 @@
 # Not yours to edit: this file is replaced wholesale on upgrade. Override a tier, or one
 # agent, in the `models:` section of .github/atomaton/config.yaml instead.
 #
+# `free` is a tier of its own, below `fast`: the shared no-charge model, whose request
+# limit is shared with every other agent using it. Only a definition that says
+# `tier: free` runs on it.
+#
 # A provider is the value `provider:` takes (docs/agents/reference.md). Under it:
 #
-#   models         tier (deep | standard | fast) -> model name, in that provider's own
+#   models         tier (deep | standard | fast | free) -> model name, in that provider's own
 #                  spelling. A tier left out is not guessed at: it is a tier this table
 #                  could not confirm, and a run that needs it stops before it starts.
 #   extra_headers  sent with every request. `{agent}` is replaced by the agent's name.
@@ -19,6 +23,7 @@ orcarouter: &orcarouter
     deep: anthropic/claude-sonnet-5.5
     standard: deepseek/deepseek-v4.1-flash
     fast: z-ai/glm-5.3-flash
+    free: orcarouter/free
   # Keeps consecutive requests of one agent on one deployment, so the provider's prompt
   # cache still holds the conversation. Only OrcaRouter knows this header.
   extra_headers:

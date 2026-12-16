@@ -15,6 +15,14 @@
  *     converted. A per-agent override (`models.agents.<name>`) still applies to it, as
  *     it is the project's explicit word.
  *
+ * ## Which API dialect
+ *
+ * `api: responses` asks for the provider's Responses variant (`orcarouter` becomes
+ * `orcarouter-responses`), the only dialect whose tool results can carry an image, so an
+ * agent with `vision: true` needs it. Absent, or `chat-completions`, the provider is the
+ * plain one. It is a separate axis from `tier`: the tier says how strong the model is,
+ * this says how it is spoken to. `api:` is dropped from the composed text like `tier:`.
+ *
  * ## Which provider
  *
  * `ATOMA_PROVIDER`, then the definition's own `provider:`, then the one provider whose
@@ -96,7 +104,15 @@ export function composeAgentDefinition(
   const tier = (agentOverride.tier ?? fields.tier) as Tier | undefined;
   const ownModel = agentOverride.model;
 
+  const api = fields.api;
+  if (api !== undefined && api !== "responses" && api !== "chat-completions") {
+    throw new ComposeError(`agent '${facts.agent}': api '${String(api)}' is not one of responses, chat-completions`);
+  }
+
   if (tier === undefined && ownModel === undefined) {
+    if (api !== undefined) {
+      throw new ComposeError(`agent '${facts.agent}': \`api:\` is composed with \`tier:\`, and this definition has none`);
+    }
     // Not moved to tiers yet: nothing here to compose, atoma resolves it as it always did.
     return {
       text: definition,
@@ -109,7 +125,7 @@ export function composeAgentDefinition(
     throw new ComposeError(`agent '${facts.agent}': tier '${tier}' is not one of ${TIERS.join(", ")}`);
   }
 
-  const provider = chooseProvider(fields, facts);
+  const provider = withDialect(chooseProvider(fields, facts), api, facts.agent);
   const entry = table[provider];
   if (entry === undefined) {
     throw new ComposeError(
@@ -135,7 +151,7 @@ export function composeAgentDefinition(
     );
   }
 
-  const { tier: _tier, ...rest } = fields;
+  const { tier: _tier, api: _api, ...rest } = fields;
   const headers = {
     ...Object.fromEntries(
       Object.entries(entry.extra_headers ?? {}).map(([k, v]) => [k, v.replaceAll("{agent}", facts.agent)]),
@@ -152,6 +168,16 @@ export function composeAgentDefinition(
 
 function stringOr(value: unknown, fallback: string): string {
   return typeof value === "string" && value !== "" ? value : fallback;
+}
+
+/** The provider spoken to in the dialect asked for; the Responses names are `<provider>-responses`. */
+function withDialect(provider: ProviderName, api: unknown, agent: string): ProviderName {
+  if (api !== "responses" || provider.endsWith("-responses")) return provider;
+  const responses = `${provider}-responses`;
+  if (!(PROVIDERS as readonly string[]).includes(responses)) {
+    throw new ComposeError(`agent '${agent}': provider '${provider}' has no Responses API, so \`api: responses\` cannot be met`);
+  }
+  return responses as ProviderName;
 }
 
 function chooseProvider(fields: Record<string, unknown>, facts: ComposeFacts): ProviderName {
