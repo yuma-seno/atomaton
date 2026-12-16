@@ -61,6 +61,7 @@ export function resolveRunsOn(configured: unknown): { labels: string[]; problems
 
   if (typeof configured === "string") {
     const label = configured.trim();
+    if (label.startsWith("[")) return resolveJsonRunsOn(label);
     if (!label) return { labels: [DEFAULT_RUNNER], problems: ["runs_on is empty; using " + DEFAULT_RUNNER] };
     return { labels: [label], problems: [] };
   }
@@ -78,6 +79,30 @@ export function resolveRunsOn(configured: unknown): { labels: string[]; problems
   }
 
   return { labels: [DEFAULT_RUNNER], problems: [`runs_on must be a string or a list of strings; using ${DEFAULT_RUNNER}`] };
+}
+
+/**
+ * A repository variable's value, which is a JSON array of labels as a string.
+ *
+ * Stricter than the list form above, and on purpose: `fromJSON` in the generated
+ * `runs-on` takes the variable whole, so a value with one bad entry is a value the
+ * workflow itself cannot start on. Dropping the bad entry here would report a runner
+ * that is not the one the workflow asks for.
+ */
+function resolveJsonRunsOn(text: string): { labels: string[]; problems: string[] } {
+  const fallback = (problem: string) => ({ labels: [DEFAULT_RUNNER], problems: [`${problem}; using ${DEFAULT_RUNNER}`] });
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return fallback("runs_on is not valid JSON");
+  }
+  if (!Array.isArray(parsed)) return fallback("runs_on must be a JSON array of strings");
+  if (parsed.length === 0) return fallback("runs_on is an empty list");
+  if (!parsed.every((entry) => typeof entry === "string" && entry.trim())) {
+    return fallback("runs_on has entries that are not non-empty strings");
+  }
+  return { labels: parsed.map((entry: string) => entry.trim()), problems: [] };
 }
 
 /**
