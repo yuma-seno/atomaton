@@ -36,7 +36,7 @@ Every key the shipped definitions use. There are no others in them.
 | --- | --- | --- | --- | --- |
 | `name` | string | set in every shipped definition | — | The agent's name. Matches the file name; `/<name>` dispatches it ([commands-and-labels.md](commands-and-labels.md)). |
 | `description` | string | set in every shipped definition | — | One-paragraph statement of what the agent is for. For a delegate it is part of what a model reads when choosing between delegates ([tools.md](tools.md)). |
-| `provider` | string | no | Resolved from `ATOMA_PROVIDER`, then from the single credential set | Which client the agent uses. See [Provider](#provider). |
+| `provider` | string | no | Resolved from `ATOMA_PROVIDER`, then from the single credential set | Which client the agent uses. When set, it takes precedence over `ATOMA_PROVIDER`. See [Provider](#provider). |
 | `model` | string | set in every shipped definition | — | Model identifier in the provider's own naming, e.g. `deepseek/deepseek-v4.1-flash`. Changing it is a one-line edit. |
 | `context_limit` | integer (tokens) | no | Not established here (the core owns the default) | The model's context window. A run whose prompt crosses it compacts in place instead of failing on the provider's 400. A session that cannot be compacted ends as `context_limit`. |
 | `vision` | boolean | no | Off | Whether a tool that returns a picture delivers it. When off, the tool returns text saying the image was withheld and naming this setting. |
@@ -67,8 +67,8 @@ There is no `skills` frontmatter field, and no shipped definition sets one. Skil
 | `antigravity` | Antigravity over ACP | `ANTIGRAVITY_OAUTH_TOKEN_FILE` (optionally `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`) |
 | `codex` | Codex over ACP | `CODEX_API_KEY` |
 
-- **Resolution order.** `provider` in the definition; else the `ATOMA_PROVIDER` repository variable; else the one credential that is set. Two credentials set is an error naming both.
-- **Override.** `ATOMA_PROVIDER` is a repository variable (not a secret) and is passed to the run only when non-empty.
+- **Resolution order.** `provider` in the definition; else the `ATOMA_PROVIDER` repository variable; else the one credential that is set. Two credentials set is an error naming both. The same order is in [providers.md](../setup/providers.md#how-a-provider-is-chosen).
+- **`ATOMA_PROVIDER` is a default, not an override.** It names the provider for a definition that sets no `provider:`; a definition that sets one keeps it. It is a repository variable (not a secret) and is passed to the run only when non-empty.
 - **Missing credential.** A run whose resolved provider has no credential is refused before the environment is built; the check asks the core, which owns the provider-to-credential table.
 - **Base URLs.** Each provider has its own `*_BASE_URL` variable (for example `OPENAI_BASE_URL`). The runner forwards only `OPENAI_BASE_URL` from the repository variables to the run; the others are reserved names.
 - **ACP providers** (`claude-code`, `antigravity`, `codex`) run a local CLI. Their definitions must set neither `extra_body` nor `extra_headers`, so the shipped `X-OrcaRouter-Session-Id` header has to be removed when switching to one. The binaries can be moved with `ATOMA_CLAUDE_BIN`, `ATOMA_CLAUDE_ACP_BIN`, `ATOMA_ANTIGRAVITY_BIN`, `ATOMA_ANTIGRAVITY_EFFORT`, `ATOMA_CODEX_BIN` and `ATOMA_CODEX_ACP_BIN`.
