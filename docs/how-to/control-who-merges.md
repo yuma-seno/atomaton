@@ -14,7 +14,7 @@ merge:
         files_added: ["db/migrations/**"]
 ```
 
-Defaults and allowed values are in [config.md](../reference/config.md#merge).
+Defaults and allowed values are in [config.md](../reference/config.md#merge). How a pull request is reviewed and merged is in [pull-requests.md](../concepts/pull-requests.md).
 
 ## Let agents merge (the default)
 
