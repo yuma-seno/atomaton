@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T11:46:05.459Z",
-  "runNumber": "2441",
+  "generatedAt": "2026-12-17T11:47:12.903Z",
+  "runNumber": "2437",
   "issues": [
     {
       "number": 1571,
@@ -109,7 +109,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-16T13:57:38Z",
+          "updatedAt": "2026-12-17T11:47:07Z",
           "prs": []
         },
         {
@@ -249,7 +249,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T11:45:44Z",
+          "updatedAt": "2026-12-17T11:47:10Z",
           "prs": [
             {
               "number": 1594,
@@ -305,8 +305,18 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-17T11:46:04Z",
-      "prs": []
+      "updatedAt": "2026-12-17T11:47:08Z",
+      "prs": [
+        {
+          "number": 1596,
+          "title": "フォルダ整理：CONTRIBUTING.md の地図を補い、.gitleaksignore を削除",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1596",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T11:47:05Z"
+        }
+      ]
     },
     {
       "number": 1569,
@@ -426,7 +436,7 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-17T11:45:58Z",
+      "updatedAt": "2026-12-17T11:46:47Z",
       "prs": [
         {
           "number": 1595,
@@ -459,7 +469,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T11:45:43Z"
+          "updatedAt": "2026-12-17T11:46:44Z"
         }
       ]
     },
