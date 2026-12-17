@@ -694,7 +694,7 @@ describe("mcp/github.ts", () => {
     } finally {
       removeTemp(root);
     }
-  });
+  }, 60_000);
 
   /**
    * #1065: a branch that was never published has no remote tip to be compared against,
@@ -722,7 +722,7 @@ describe("mcp/github.ts", () => {
     } finally {
       removeTemp(root);
     }
-  });
+  }, 60_000);
 
   test("create_pr rejects an unsynchronized HEAD without pushing", async () => {
     const { root, seed, work } = makeRemoteBranchFixture();
@@ -747,7 +747,7 @@ describe("mcp/github.ts", () => {
     } finally {
       removeTemp(root);
     }
-  });
+  }, 60_000);
 
   /**
    * The base is the tree's, not the caller's. A sub-issue's pull request targets its
@@ -9995,11 +9995,15 @@ describe("mcp/search.ts", () => {
     args: Record<string, unknown>,
     timeoutMs = 15000,
   ): Promise<{ stdout: string; stderr: string }> {
-    return new Promise((resolve, reject) => {
+    // Reranking is off unless a test says otherwise. These tests are about the index and
+    // its errors, and a server that loads the 544MB model on start answers when the
+    // network and the cache allow it: the same test passed or hit its limit by machine.
+    const configDir = makeConfigDir({ tools: { servers: { search: { settings: { reranker_model: "none" } } } } });
+    return new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
       const child = spawn(
         "bun",
         ["run", `${SCRIPTS_DIR}/search.ts`],
-        { env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env }, cwd },
+        { env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ATOMATON_MACHINERY_ROOT: configDir, ...env }, cwd },
       );
       let stdout = "";
       let stderr = "";
@@ -10037,7 +10041,7 @@ describe("mcp/search.ts", () => {
           params: { name: tool, arguments: args },
         }) + "\n",
       );
-    });
+    }).finally(() => removeTemp(configDir));
   }
 
   /** The `tools/call` answer as the caller receives it: the flag, and the text. */
@@ -10098,6 +10102,7 @@ describe("mcp/search.ts", () => {
         removeTemp(root);
       }
     },
+    60_000,
   );
 
   test.skipIf(RUNS_AS_ROOT)(
@@ -10121,6 +10126,7 @@ describe("mcp/search.ts", () => {
         removeTemp(root);
       }
     },
+    60_000,
   );
 
   /**
@@ -10229,6 +10235,29 @@ describe("mcp/search.ts", () => {
       expect(answer.isError, answer.text).toBeFalsy();
       expect(answer.text, "a search that ran says what it found").toContain("branch.ts");
       expect(answer.text).not.toContain("nothing was searched");
+    } finally {
+      removeTemp(root);
+    }
+  }, 60_000);
+
+  /**
+   * `reranker_model: none` is how a repository says it wants no 544MB download. The
+   * server then never starts a load -- the load's first log line is the cache directory
+   * -- and a search is a result, not a "reranking failed" warning.
+   */
+  test("a repository with no reranker configured never loads one", async () => {
+    const { root, work } = searchIndexFixture();
+    const query = "how does a run decide the base branch for a stacked pull request";
+    try {
+      writeFileSync(join(work, "branch.ts"), `/** ${query} */\nexport const stackedPrBase = "atomaton";\n`);
+      git(work, "add", "branch.ts");
+      git(work, "-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "-m", "fixture");
+
+      const { stdout, stderr } = await searchCall(work, {}, "search_code", { query });
+
+      expect(callResult(stdout).text, "the search still answers").toContain("branch.ts");
+      expect(stderr, "a load that started would have logged where it caches").not.toContain("model cache:");
+      expect(stdout, "nothing failed to rerank, because nothing tried").not.toContain("reranking failed");
     } finally {
       removeTemp(root);
     }

@@ -9,11 +9,23 @@
  */
 import { describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TOOL_USER } from "../../../domain/machinery/machinery-layout.ts";
 import { LAUNCH_HEADROOM_SECS, TIMED_OUT, launchCeilingSecs, runBounded, stopProcess } from "./atoma-launch.ts";
+
+/**
+ * Wait for a condition the child's own output makes true, instead of sleeping a guess
+ * at how long that takes: a fixed sleep passes on a quiet machine and fails on a busy one.
+ */
+async function until(condition: () => boolean, what: string): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error(`gave up waiting for ${what}`);
+    await Bun.sleep(10);
+  }
+}
 
 /** Two files in a directory of their own, as the caller would have supplied them. */
 function files(): { outFile: string; logsFile: string } {
@@ -36,12 +48,18 @@ function bounds(over: Partial<Parameters<typeof runBounded>[1]> & { outFile: str
 describe("atoma's output while the run lasts", () => {
   test("stdout is written as it arrives, not once the child ends", async () => {
     const { outFile, logsFile } = files();
-    const started = runBounded(["bash", "-c", "printf first; sleep 0.5; printf second"], bounds({ outFile, logsFile }));
+    // The child holds its second chunk until the gate file exists, so "mid-flight" is
+    // a state the test controls rather than a race against a timer.
+    const gate = `${outFile}.gate`;
+    const started = runBounded(
+      ["bash", "-c", `printf first; while [ ! -e '${gate}' ]; do sleep 0.02; done; printf second`],
+      bounds({ outFile, logsFile }),
+    );
 
-    // Mid-flight: the child is still in its sleep, and the first chunk is already on
+    // Mid-flight: the child is still waiting, and the first chunk is already on
     // disk. This is the fact a hung run needs — evidence before the wait is over.
-    await Bun.sleep(250);
-    expect(readFileSync(outFile, "utf8")).toBe("first");
+    await until(() => existsSync(outFile) && readFileSync(outFile, "utf8") === "first", "the first chunk");
+    writeFileSync(gate, "");
 
     expect(await started).toBe(0);
     expect(readFileSync(outFile, "utf8")).toBe("firstsecond");
@@ -51,12 +69,12 @@ describe("atoma's output while the run lasts", () => {
     const { outFile, logsFile } = files();
     const mirrored: string[] = [];
     const started = runBounded(
-      ["bash", "-c", "printf note >&2; sleep 0.5; printf end >&2"],
+      ["bash", "-c", `printf note >&2; while [ ! -e '${outFile}.gate' ]; do sleep 0.02; done; printf end >&2`],
       bounds({ outFile, logsFile, mirror: (chunk: Buffer) => { mirrored.push(chunk.toString()); } }),
     );
 
-    await Bun.sleep(250);
-    expect(readFileSync(logsFile, "utf8")).toBe("note");
+    await until(() => existsSync(logsFile) && readFileSync(logsFile, "utf8") === "note", "the first chunk");
+    writeFileSync(`${outFile}.gate`, "");
 
     expect(await started).toBe(0);
     expect(readFileSync(logsFile, "utf8")).toBe("noteend");
