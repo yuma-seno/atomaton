@@ -55009,9 +55009,9 @@
   {
     "path": "sessions/issue-1562/engineer.json",
     "agent": "engineer",
-    "messages": 20,
-    "calls": 8,
-    "failed": 1,
+    "messages": 25,
+    "calls": 9,
+    "failed": 3,
     "refused": 0,
     "skills": [],
     "reported": true,
@@ -55019,7 +55019,7 @@
       "grep": 1,
       "bash": 4,
       "read": 2,
-      "fetch": 1
+      "fetch": 2
     },
     "acts": {
       "other": 2,
@@ -55042,6 +55042,21 @@
           "shell": {
             "bash": 4
           },
+          "web": {
+            "fetch": 1
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-17T06:55:34Z",
+        "ended": "2026-12-17T06:55:41Z",
+        "seconds": 7,
+        "ended_because": "completed",
+        "messages": 25,
+        "compactions": 0,
+        "iterations": 3,
+        "server_calls": {
           "web": {
             "fetch": 1
           }
