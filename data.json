@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T11:48:41.983Z",
-  "runNumber": "2438",
+  "generatedAt": "2026-12-17T12:10:12.353Z",
+  "runNumber": "1258",
   "issues": [
     {
       "number": 1571,
@@ -15,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T09:33:42Z",
+      "updatedAt": "2026-12-17T12:08:32Z",
       "prs": []
     },
     {
@@ -221,14 +221,14 @@
       "number": 1395,
       "title": "開発の流れについて具体的な内容を用意したい",
       "url": "https://github.com/yuma-seno/atomaton/issues/1395",
-      "state": "needs",
+      "state": "running",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-16T02:26:26Z",
+      "updatedAt": "2026-12-17T12:10:11Z",
       "prs": []
     },
     {
@@ -251,7 +251,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T11:47:44Z"
+          "updatedAt": "2026-12-17T12:02:29Z"
         }
       ]
     },
@@ -306,7 +306,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T11:43:12Z"
+              "updatedAt": "2026-12-17T12:02:34Z"
             }
           ]
         },
@@ -330,7 +330,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T11:39:44Z"
+              "updatedAt": "2026-12-17T12:08:43Z"
             }
           ]
         },
@@ -362,7 +362,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T11:39:44Z"
+          "updatedAt": "2026-12-17T12:08:43Z"
         }
       ]
     },
@@ -440,7 +440,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-17T11:47:45Z",
+      "updatedAt": "2026-12-17T12:05:40Z",
       "prs": [
         {
           "number": 1596,
