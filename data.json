@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T10:54:54.006Z",
+  "generatedAt": "2026-12-17T10:57:41.983Z",
   "runNumber": "2413",
   "issues": [
     {
@@ -367,12 +367,55 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1586",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1592,
+          "title": "src/ の import されていないモジュールを洗い出して削除する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1592",
+          "state": "open",
+          "parent": 1586,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T10:56:12Z",
+          "prs": []
+        },
+        {
+          "number": 1591,
+          "title": ".gitleaksignore を、参照先コミットが残っていなければ削除する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1591",
+          "state": "open",
+          "parent": 1586,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T10:56:06Z",
+          "prs": []
+        },
+        {
+          "number": 1590,
+          "title": "CONTRIBUTING.md の「Source-of-truth map」に assets/・examples/・types/・wac.config.ts を足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1590",
+          "state": "open",
+          "parent": 1586,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T10:56:01Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 3
       },
-      "updatedAt": "2026-12-17T10:54:53Z",
+      "updatedAt": "2026-12-17T10:57:40Z",
       "prs": []
     },
     {
@@ -473,8 +516,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1584",
               "state": "OPEN",
               "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-17T10:40:41Z"
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-17T10:55:53Z"
             }
           ]
         },
@@ -505,8 +548,8 @@
           "url": "https://github.com/yuma-seno/atomaton/pull/1584",
           "state": "OPEN",
           "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T10:40:41Z"
+          "checks": "FAILURE",
+          "updatedAt": "2026-12-17T10:55:53Z"
         }
       ]
     },
@@ -11232,86 +11275,6 @@
         "total": 0
       },
       "updatedAt": "2026-11-13T15:19:22Z",
-      "prs": []
-    },
-    {
-      "number": 542,
-      "title": "メカニズムは呼び出しが待っている場所でだけエージェントを起動する(no-call auto-start の撤廃)",
-      "url": "https://github.com/yuma-seno/atomaton/issues/542",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-13T15:05:30Z",
-      "prs": [
-        {
-          "number": 543,
-          "title": "Machinery starts agents only where a call is waiting (no-call auto-start abolition)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/543",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-11-13T15:05:31Z"
-        }
-      ]
-    },
-    {
-      "number": 489,
-      "title": "エージェントが画像や動画を添付できるようにする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/489",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-13T13:09:02Z",
-      "prs": [
-        {
-          "number": 538,
-          "title": "publish_draft: return a raw URL and inline markdown for an image, so a comment renders it",
-          "url": "https://github.com/yuma-seno/atomaton/pull/538",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-13T12:26:45Z"
-        },
-        {
-          "number": 536,
-          "title": "config: route a dedicated PAT to `attach_file`, since the upload endpoint refuses the run token",
-          "url": "https://github.com/yuma-seno/atomaton/pull/536",
-          "state": "CLOSED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-13T10:01:04Z"
-        },
-        {
-          "number": 533,
-          "title": "attachments: add `attach_file`, so an agent can attach an image or a video to the thread",
-          "url": "https://github.com/yuma-seno/atomaton/pull/533",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-13T04:48:26Z"
-        }
-      ]
-    },
-    {
-      "number": 537,
-      "title": "PR #536's branch and title no longer match its content; the publish_draft change needs its own pull request",
-      "url": "https://github.com/yuma-seno/atomaton/issues/537",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-13T09:56:43Z",
       "prs": []
     }
   ]
