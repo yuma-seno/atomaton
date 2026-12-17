@@ -35,6 +35,16 @@ export function writeBaseSyncHold(hold: BaseSyncHold): string {
   return `<!-- atomaton:base-sync-hold on=#${hold.on} agent=${hold.agent} by=${hold.by} -->`;
 }
 
+/**
+ * The body without its hold lines: what the waker leaves in place of the comment, which
+ * keeps the thread's "waiting" word the gate wrote and drops only what asks for a wake.
+ * A hold quoted in fenced code is dropped too; the comments this is applied to are the
+ * gate's own, and a reader never counted that copy.
+ */
+export function withoutBaseSyncHolds(body: string): string {
+  return body.replace(HOLD, "").replace(/^[ \t]*\n/, "");
+}
+
 /** Every hold a body carries, outside fenced code, oldest first. */
 export function readBaseSyncHolds(body: string): BaseSyncHold[] {
   return [...proseOnly(body).matchAll(HOLD)].map((match) => ({

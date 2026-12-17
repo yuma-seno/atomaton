@@ -6,6 +6,7 @@ import { TypedOutputsStep } from "../actions/base.ts";
 import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-call.ts";
 import { ref as resolveIssueBranchRef } from "../../entrypoints/machinery/resolve-issue-branch.ts";
 import { ref as syncAncestorBranchesRef } from "../../entrypoints/machinery/sync-ancestor-branches.ts";
+import { ref as wakeHeldChildrenRef } from "../../entrypoints/machinery/wake-held-children.ts";
 import { ref as resolvePrBranchRef } from "../../entrypoints/machinery/resolve-pr-branch.ts";
 import { ref as restoreWorkspaceRef } from "../../entrypoints/machinery/restore-workspace.ts";
 import { WORKSPACE_DIR } from "./paths.ts";
@@ -68,6 +69,30 @@ export const syncAncestorBranchesStep = new TypedOutputsStep(
   },
   ["held"] as const,
 );
+
+/**
+ * Start again the children held on this node's branch, once it holds what it follows.
+ *
+ * Last in the job and `always()`: a node whose run failed or was held can still have a
+ * branch a person or an earlier run brought up to date, and the wake judges that by the
+ * branch, not by how this run went. It starts no agent on its own authority — the
+ * woken child goes through the gate again (`lib/wake-held-children.ts`).
+ */
+export const wakeHeldChildrenStep = new TypedOutputsStep({
+  name: "Wake the children held on this branch",
+  if: "always() && inputs.type == 'issue'",
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    ATOMATON_OPS_LOG: "${{ runner.temp }}/atomaton-run/atomaton_ops.log",
+    NUMBER: "${{ inputs.number }}",
+    TYPE: "${{ inputs.type }}",
+  },
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, wakeHeldChildrenRef, {
+    repo: "${{ github.repository }}",
+    issue: "${{ inputs.number }}",
+  })}\n`,
+});
 
 /**
  * The branch the pull request a `pr` run is on is already from.
