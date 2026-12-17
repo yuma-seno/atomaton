@@ -58206,6 +58206,47 @@
     ]
   },
   {
+    "path": "sessions/issue-1602/reviewer.json",
+    "agent": "reviewer",
+    "messages": 25,
+    "calls": 9,
+    "failed": 2,
+    "refused": 0,
+    "skills": [],
+    "reported": true,
+    "tools": {
+      "get_workflow_run": 1,
+      "get_job_log": 1,
+      "grep": 5,
+      "read": 1,
+      "get_pr_diff": 1
+    },
+    "acts": {},
+    "runs": [
+      {
+        "started": "2026-12-17T13:33:58Z",
+        "ended": "2026-12-17T13:34:15Z",
+        "seconds": 17,
+        "ended_because": "completed",
+        "messages": 25,
+        "compactions": 0,
+        "iterations": 10,
+        "server_calls": {
+          "files_readonly": {
+            "grep": 5,
+            "read": 1
+          },
+          "github": {
+            "get_job_log": 1,
+            "get_pr_diff": 1,
+            "get_workflow_run": 1
+          }
+        },
+        "loop_recoveries": 0
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-1603/architect.json",
     "agent": "architect",
     "messages": 49,
