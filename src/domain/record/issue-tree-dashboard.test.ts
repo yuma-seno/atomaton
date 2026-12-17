@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import {
   ageOf,
@@ -14,7 +15,7 @@ import {
 } from "./issue-tree-dashboard.ts";
 
 const NOW = Date.parse("2026-12-13T12:00:00Z");
-const META = { repo: "owner/repo", generatedAtUtc: "12:00", runNumber: "42" };
+const META = { logoSvg: readFileSync("assets/logo.svg", "utf8"), repo: "owner/repo", generatedAtUtc: "12:00", runNumber: "42" };
 
 function person(login: string, avatarUrl?: string): Person {
   return avatarUrl === undefined ? { login } : { login, avatarUrl };
@@ -369,7 +370,7 @@ describe("renderDashboard", () => {
   // says when it was generated and nothing about a run: a workflow's own run number put
   // there is the number a reader takes for the run of the issue.
   test("no run is named on the page when no run wrote it", () => {
-    const html = renderDashboard([], { repo: META.repo, generatedAtUtc: META.generatedAtUtc }, NOW);
+    const html = renderDashboard([], { logoSvg: META.logoSvg, repo: META.repo, generatedAtUtc: META.generatedAtUtc }, NOW);
     expect(html).toContain("Updated 12:00 UTC");
     expect(html).not.toContain("run #");
     expect(html).not.toContain("/actions/runs/");

@@ -60,6 +60,7 @@ import type {
 } from "../../domain/record/issue-tree-dashboard.ts";
 import { renderDashboard } from "../../domain/record/issue-tree-dashboard.ts";
 import { renderDashboardData } from "../../domain/record/issue-tree-dashboard-data.ts";
+import LOGO_SVG from "../../../assets/logo.svg" with { type: "text" };
 
 export interface WriteDashboardArgs {
   /**
@@ -425,6 +426,7 @@ async function main(): Promise<void> {
   const issues = collectIssues(coords);
   const meta: DashboardMeta = {
     repo,
+    logoSvg: LOGO_SVG,
     generatedAtUtc: utcClock(now),
     runNumber,
   };
