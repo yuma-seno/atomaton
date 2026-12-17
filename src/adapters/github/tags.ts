@@ -394,6 +394,17 @@ export const SUPERSEDE_TAG = makeCompoundTag<{ supersede: number; by?: number; r
  * where a number is written down.
  */
 export const PARENT_ISSUE_TAG = numericTag("parent-issue");
+/**
+ * On an environment issue filed by `create_root_issue`: the issue that is waiting for it.
+ * Read when the environment issue closes, to resume the waiting one.
+ */
+export const WAITING_ISSUE_TAG = numericTag("waiting-issue");
+/**
+ * On the comment that resumes a waiting issue: the environment issue whose close wrote it.
+ * Its presence on the thread is what keeps a second close of the same issue from
+ * resuming the waiter twice.
+ */
+export const RESUMED_BY_TAG = numericTag("resumed-by");
 /** Who to `@mention` on completion/escalation. */
 export const NOTIFY_TAG = stringTag("notify", LOGIN_PATTERN);
 /** Which agent originally created a PR (for post-merge/rejection re-invocation). */
@@ -638,6 +649,20 @@ export const HOLD_TAG = makeCompoundTag<MachineryHold>(
  * rather than the prose, so rewording the notice does not post a second copy.
  */
 export const WORKFLOW_NOTICE_TAG = stringTag("workflow-notice", "posted");
+
+/**
+ * The record that GitHub refused to start CI for a pull request's head commit; the value is
+ * the head's sha.
+ *
+ * Written by `dispatchPrValidation` once, after its retries are spent, so the reason (a rate
+ * limit, a permission) is on the thread where a person or the patrol can read it — the ops
+ * log is a runner-local file that is gone when the job ends.
+ *
+ * Like `PATROL_TAG`, it must not be a turn event: the comment carries no `/agent` line and no
+ * dispatch marker, so the thread fold reads it as no event at all. The patrol uses it only as
+ * an escalation anchor.
+ */
+export const VALIDATION_REFUSED_TAG = stringTag("validation-refused", "[0-9a-f]{7,64}");
 
 /**
  * The record that a declined release was reported on a thread (#1227).

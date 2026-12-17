@@ -18,6 +18,7 @@ import {
   pinnedAtoma,
   declarationFor,
   declarationFromRelease,
+  definitionsToValidate,
   treeVersion,
   validateAgentDefinition,
   validatorProblems,
@@ -294,5 +295,34 @@ describe("downloadAtoma retry policy", () => {
     writeFileSync(dest, "x");
     expect(downloadAtoma("v1", dest, answering({ exit: 0, status: "200" }), () => {})).toEqual({ ok: true });
     expect(statSync(dest).mode & 0o111).toBeTruthy();
+  });
+});
+
+describe("definitionsToValidate", () => {
+  const tree = (withModels: boolean): string => {
+    const dir = mkdtempSync(join(tmpdir(), "defs-to-validate-"));
+    mkdirSync(join(dir, "agent-definitions"), { recursive: true });
+    writeFileSync(join(dir, "agent-definitions", "a.md"), "---\nname: a\ndescription: d\nprovider: openai\nmodel: m\n---\nbody\n");
+    if (withModels) writeFileSync(join(dir, "models.yaml"), "agents:\n  a:\n    models: [{ provider: openai, model: m }]\n");
+    return dir;
+  };
+
+  test("a tree with no models.yaml is validated raw, with nothing reported", () => {
+    const dir = tree(false);
+    const problems: string[] = [];
+    expect(definitionsToValidate(dir, ["a"], problems)).toEqual({ dir: join(dir, "agent-definitions"), names: ["a"] });
+    expect(problems).toEqual([]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("a tree with models.yaml is validated composed, from another directory", () => {
+    const dir = tree(true);
+    const problems: string[] = [];
+    const found = definitionsToValidate(dir, ["a"], problems);
+    expect(found.names).toEqual(["a"]);
+    expect(found.dir).not.toBe(join(dir, "agent-definitions"));
+    expect(readFileSync(join(found.dir, "a.md"), "utf8")).toContain("model: m");
+    expect(problems.join()).toContain("still sets");
+    rmSync(dir, { recursive: true, force: true });
   });
 });

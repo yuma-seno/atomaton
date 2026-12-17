@@ -43,6 +43,7 @@ Every key the shipped definitions use. There are no others in them.
 | `extra_headers` | map of string to string | no | None | Headers sent with every request this agent makes. A header the core sets itself (e.g. `Authorization`, `Content-Type`) is refused. Not allowed with the ACP providers. |
 | `extra_body` | map | no | None | Keys merged straight into the request body; the provider's own contract. Not allowed with the ACP providers. Not used by any shipped definition. |
 | `knows_about` | list of agent names | no | Empty colleague list | Agents this one can name in a handoff; rendered as the colleague list in the prompt. Each must have a definition beside this one. Not a permission. |
+| `extras` | list of `environment.extras` names | no | None | The extras installed before this agent starts, after `setup_commands`. An undeclared name fails the run's setup. Read by Atomaton's own code, not by the `atoma` core. See [config.md](config.md#environmentextras). |
 | `mcp_servers` | list of server names | no | No tool servers | The tool servers this agent gets, and only these. Each must resolve to a server in the tools file ([tools.md](tools.md)). |
 
 ### `skills`
@@ -90,6 +91,7 @@ Usage line: `validate-deliverable.ts [--root .] [--atoma atoma] [--report FILE] 
 | --- | --- |
 | `atoma` core | all of them |
 | Delegate tool server | `model` (a model ending `/free` is described as free tier), the calling agent's `mcp_servers`; reads the frontmatter as flat `key: value` lines, not full YAML |
+| Runner setup | `extras` |
 | Deliverable check | `mcp_servers`, `knows_about` (via `atoma validate`) |
 
 See also [config.md](config.md), [tools.md](tools.md), [pipeline-entries.md](pipeline-entries.md), [glossary.md](glossary.md).

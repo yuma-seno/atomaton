@@ -475,6 +475,7 @@ describe("classifyDispatchRejection", () => {
   const cases: [string, string, "transient" | "permanent"][] = [
     ["the rate limit", "HTTP 429: Too Many Requests (https://api.github.com/…)", "transient"],
     ["a secondary rate limit, which arrives as a 403", "HTTP 403: You have exceeded a secondary rate limit. Please wait a few minutes before you try again.", "transient"],
+    ["an installation's rate limit as a 403, as #1591 read it", "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)", "transient"],
     ["a 5xx", "HTTP 503: Service Unavailable", "transient"],
     ["a gateway timeout", "HTTP 504: Gateway Timeout", "transient"],
     ["a dropped connection", "Post \"https://api.github.com/…\": connection reset by peer", "transient"],

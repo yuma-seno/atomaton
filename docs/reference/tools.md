@@ -47,7 +47,7 @@ The `search` server's `search_issues` answers a question from issues and their d
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `reranker_model`, in the `settings` block of the `search` entry under `tools.servers` | `onnx-community/bge-reranker-v2-m3-ONNX` | The reranking model. `settings` is read by Atomaton and is not passed to the core. |
+| `reranker_model`, in the `settings` block of the `search` entry under `tools.servers` | `onnx-community/bge-reranker-v2-m3-ONNX` | The reranking model. `none` turns reranking off: nothing is downloaded and results keep their first-stage order. `settings` is read by Atomaton and is not passed to the core. |
 
 ## Delegates
 

@@ -22,6 +22,7 @@
  * | `dispatchPostMergeAgent` | `pull_request.closed`, when an agent did the merging |
  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |
  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |
+ * | `dispatchAgentOnResumedIssue` | `issues.closed`, which GitHub does not deliver to the issue that was waiting on the one just closed |
  * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report-config-findings.ts` used to post |
  * | `dispatchRunner` (`dispatch.ts`) | every hand-off from one agent to the next |
  * | CI, in `validate-pull-request.ts` | `pull_request.opened` again — the one stand-in that cannot live here, because it has to recognise the run it started |
@@ -49,12 +50,20 @@
  * `scripts/dispatch-new-tags.ts` fails its job, because a deployment nobody starts
  * is one nobody notices.
  */
-import { dispatchWorkflow, ghRead } from "../../adapters/github/gh.ts";
+import { dispatchWorkflow, dispatchWorkflowRetrying, ghRead } from "../../adapters/github/gh.ts";
+import { logOp } from "../../adapters/runner/ops-log.ts";
 import { askingRunId, liveValidationRun } from "../../adapters/github/run-status.ts";
 import { listComments, type Comment } from "../../adapters/github/thread.ts";
 import { runWaitOptions, waitForDispatchRunNamed, type WorkflowRun } from "../../adapters/github/workflow-runs.ts";
-import { DISPATCH_TAG, DISPATCHES_TAG, HOLD_TAG, withLLMContext } from "../../adapters/github/tags.ts";
-import { commentOnWithId } from "../../adapters/github/comments.ts";
+import {
+  DISPATCH_TAG,
+  DISPATCHES_TAG,
+  HOLD_TAG,
+  RESUMED_BY_TAG,
+  VALIDATION_REFUSED_TAG,
+  withLLMContext,
+} from "../../adapters/github/tags.ts";
+import { commentOn, commentOnWithId } from "../../adapters/github/comments.ts";
 import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
 import { dispatchRunner, type DispatchOutcome } from "./dispatch.ts";
 import { notifyWorkflowChanges } from "./workflow-change-notice.ts";
@@ -132,6 +141,8 @@ export function dispatchPrValidation(
      * else's ask would move which run concludes that wait.
      */
     head?: string;
+    /** Told GitHub's last refusal when the dispatch did not go through, for a caller that quotes it in its own record. */
+    onRefused?: (cause: string) => void;
   } = {},
 ): boolean {
   // Before the dispatch, and inside a function whose verdict it cannot move: a pull
@@ -153,8 +164,9 @@ export function dispatchPrValidation(
     );
     return true;
   }
-  return dispatchWorkflow(
-    `dispatchPrValidation: validating PR #${prNumber}`,
+  const context = `dispatchPrValidation: validating PR #${prNumber}`;
+  const result = dispatchWorkflowRetrying(
+    context,
     PR_VALIDATION_WORKFLOW,
     [
       "--repo", repo,
@@ -171,8 +183,35 @@ export function dispatchPrValidation(
       // body's `/<agent>` line until the first dispatch that serves it spends it (#1402).
       "-f", `ask=${options.ask ?? ""}`,
     ],
-    log,
+    {
+      log,
+      onRefused: ({ attempt, rejection, error }) =>
+        logOp("dispatch-validation-attempt", { number: prNumber, head: options.head, attempt, rejection, error }),
+    },
   );
+  if (result.started) return true;
+  options.onRefused?.(result.cause);
+  // The refusal goes on the pull request: stderr and the ops log die with the job, and a
+  // pull request with no CI run looks like one nobody has got to yet. Once per call, after
+  // the retries — callers must not retry around this (`create_pr` used to, and would write
+  // one comment per attempt).
+  const body = withLLMContext(
+    "exclude",
+    [
+      ...(options.head === undefined ? [] : [VALIDATION_REFUSED_TAG.write(options.head)]),
+      "",
+      `Atomaton: GitHub refused to start CI for this pull request (${result.rejection}, ${result.attempts} attempt(s)). ` +
+        `Started by: ${context}.`,
+      "",
+      "```text",
+      result.cause.replaceAll("```", "'''"),
+      "```",
+    ].join("\n"),
+  );
+  if (!commentOn(repo, prNumber, body)) {
+    log(`${context}: WARN the refusal could not be recorded on the pull request`);
+  }
+  return false;
 }
 
 /**
@@ -762,6 +801,7 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
     case "superseded":
     case "unidentified":
     case "failed":
+    case "deferred":
       return `GitHub did not accept the start: a person can start it by commenting \`/${agent}\` on the issue.`;
   }
 }
@@ -783,6 +823,24 @@ export function dispatchConfigFindingAgent(repo: string, issue: number, agent: s
       `\`${agent}\` starting on this issue.\n\n` +
       "Repair the configuration defect described above, and say in your report which guard or " +
       "tool name the tools file had wrong.",
+  });
+}
+
+/**
+ * Start `agent` again on an issue that was waiting for `waitedFor` to close.
+ *
+ * The directive carries `RESUMED_BY_TAG`, which is what the caller looks for before
+ * calling this, so one environment issue resumes its waiter once however many times it
+ * is closed.
+ */
+export function dispatchAgentOnResumedIssue(repo: string, issue: number, agent: string, waitedFor: number): DispatchOutcome {
+  return dispatchDirective(repo, issue, agent, {
+    context: `#${waitedFor} was completed, so ${agent} was asked to resume waiting issue #${issue}`,
+    directive:
+      `${RESUMED_BY_TAG.write(waitedFor)}\n` +
+      `\`${agent}\` is asked to take up this issue again.\n\n` +
+      `This issue was waiting for #${waitedFor}, which has been closed as completed. ` +
+      "Check that the change it made is in place, then continue the work that was held.",
   });
 }
 

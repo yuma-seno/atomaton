@@ -35,7 +35,8 @@ export function rerankerCacheKey(model: string): string {
 }
 
 function main(): void {
-  const model = getRerankerModel();
+  // No model downloads nothing, so the key names that rather than a weights file.
+  const model = getRerankerModel() ?? "none";
   console.error(`[atomaton-reranker] ${model}`);
   writeStepOutput({ cache_key: rerankerCacheKey(model) });
 }

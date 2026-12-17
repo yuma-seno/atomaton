@@ -301,6 +301,25 @@ export const ISSUE_ARGS_SCHEMA = z.object({
   labels: stringArray("Existing repository label names to apply. Defaults to no extra labels.").optional(),
 });
 
+/**
+ * `create_root_issue`'s arguments: the shared ones, plus the one only it takes.
+ *
+ * Separate from `ISSUE_ARGS_SCHEMA` because a child is linked under its parent and has no
+ * use for a second edge to an issue that waits for it.
+ */
+export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
+  waiting_issue: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe(
+      "Number of an issue that is waiting for this one. When this issue is closed as completed, the " +
+        "machinery comments on that issue and starts an agent on it again; closed as not planned, " +
+        "nothing is started. Omit it when nothing waits.",
+    ),
+});
+
 export const LIST_ISSUES_SCHEMA = z.object({
   state: z.enum(["open", "closed", "all"]).optional().describe("Issue state filter. Defaults to 'open'."),
   labels: stringArray("Return only issues matching these repository labels.").optional(),

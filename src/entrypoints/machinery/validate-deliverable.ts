@@ -106,6 +106,8 @@ import { readConfigDeclaration, type ConfigDeclaration } from "../../domain/deli
 import { ATOMA_DEFAULT_VERSION } from "../../domain/machinery/atoma-pin.ts";
 import { releaseFiles } from "./lib/release-files.ts";
 import { withEditableSource } from "../../domain/machinery/generated-file-hint.ts";
+import { definitionProblems, ModelsConfigError } from "../../domain/machinery/models-config.ts";
+import { firstRow, readDefinitions, readModelsConfig, writeComposedDefinitions } from "../../adapters/runner/models.ts";
 import { reservedServerNames, toolsFileFrom, type ToolsSection } from "../../domain/machinery/tools-file.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -411,6 +413,42 @@ function atomaVersion(atoma: string): string | null {
 }
 
 /**
+ * The problems between `models.yaml` and the definitions, pushed onto `problems`, and the
+ * agent definitions written composed into `composedDir` (their names, sorted).
+ * A definition with no entry is not composed: it is already reported.
+ */
+function composeForValidation(modelsFile: string, atomaDir: string, composedDir: string, problems: string[]): string[] {
+  try {
+    const config = readModelsConfig(modelsFile);
+    const definitions = readDefinitions(atomaDir);
+    problems.push(...definitionProblems(config, definitions));
+    const agents = definitions.filter((d) => d.kind === "agent" && config.agents[d.name] !== undefined);
+    writeComposedDefinitions(agents, config, composedDir, (name) => firstRow(config, name));
+    return agents.map((d) => d.name);
+  } catch (error) {
+    if (!(error instanceof ModelsConfigError)) throw error;
+    problems.push(...error.problems.map((problem) => `${error.source}: ${problem}`));
+    return [];
+  }
+}
+
+/**
+ * Which definitions are validated, and from where. A tree with no `models.yaml` is the one
+ * before the migration: its definitions still name their model, so they are validated as
+ * they are and nothing is reported missing. With one, they are validated composed.
+ */
+export function definitionsToValidate(
+  atomaDir: string,
+  rawNames: string[],
+  problems: string[],
+): { dir: string; names: string[] } {
+  const modelsFile = join(atomaDir, "models.yaml");
+  if (!existsSync(modelsFile)) return { dir: join(atomaDir, "agent-definitions"), names: rawNames };
+  const dir = join(mkdtempSync(join(tmpdir(), "validate-deliverable-composed-")), "agent-definitions");
+  return { dir, names: composeForValidation(modelsFile, atomaDir, dir, problems) };
+}
+
+/**
  * The atoma to validate with: `atoma` itself when it is the pinned version, otherwise the
  * pinned release downloaded to a temp directory (no sudo, nothing installed).
  *
@@ -505,6 +543,14 @@ export function collect(
   //
   // Into a temp directory, because `--root` on a pull request is the content under
   // review and nothing here may write to it.
+  //
+  // `models.yaml` first: a definition names no model, and atoma refuses to parse one that
+  // does not, so each is validated as composed with its first row. Which provider has a
+  // secret is a question for a run, not for a pull request.
+  //
+  // A tree with no `models.yaml` is the one before the migration: its definitions still
+  // name their model, so they are validated as they are.
+  const { dir: definitionDir, names: definitionNames } = definitionsToValidate(atomaDir, names, problems);
   if (names.length > 0) {
     let toolsFile: string;
     try {
@@ -519,14 +565,14 @@ export function collect(
     const skillsDir = join(atomaDir, "skills");
     if (existsSync(skillsDir)) {
       problems.push(
-        ...validateAgentDefinition(atoma, join(agentDir, `${names[0]}.md`), toolsFile, "skills", [
+        ...validateAgentDefinition(atoma, join(definitionDir, `${definitionNames[0] ?? names[0]}.md`), toolsFile, "skills", [
           "--skills-dir",
           skillsDir,
         ]),
       );
     }
-    for (const name of names) {
-      problems.push(...validateAgentDefinition(atoma, join(agentDir, `${name}.md`), toolsFile, `${name}.md`));
+    for (const name of definitionNames) {
+      problems.push(...validateAgentDefinition(atoma, join(definitionDir, `${name}.md`), toolsFile, `${name}.md`));
     }
   }
 
