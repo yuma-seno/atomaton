@@ -3,6 +3,7 @@ import { renderDashboardData, type DashboardDataIssue } from "./issue-tree-dashb
 import { buildForest, renderDashboard, type IssueData, type TreeNode } from "./issue-tree-dashboard.ts";
 
 const NOW = Date.parse("2026-12-13T12:00:00Z");
+const GENERATED_AT = "2026-12-13T12:00:00.000Z";
 const META = { repo: "owner/repo", generatedAtUtc: "12:00", runNumber: "42" };
 
 function issue(overrides: Partial<IssueData> & { number: number }): IssueData {
@@ -34,7 +35,7 @@ const ISSUES: IssueData[] = [
 
 describe("renderDashboardData", () => {
   test("fixes the keys and the schema version", () => {
-    const data = renderDashboardData(ISSUES, META, NOW);
+    const data = renderDashboardData(ISSUES, META, GENERATED_AT);
     expect(Object.keys(data)).toEqual(["schemaVersion", "repo", "generatedAt", "runNumber", "issues"]);
     expect(data.schemaVersion).toBe(1);
     expect(data.generatedAt).toBe("2026-12-13T12:00:00.000Z");
@@ -48,7 +49,7 @@ describe("renderDashboardData", () => {
   });
 
   test("leaves runNumber out when no run wrote it", () => {
-    const data = renderDashboardData(ISSUES, { repo: "owner/repo" }, NOW);
+    const data = renderDashboardData(ISSUES, { repo: "owner/repo" }, GENERATED_AT);
     expect("runNumber" in data).toBe(false);
   });
 
@@ -65,7 +66,7 @@ describe("renderDashboardData", () => {
       expect(json.children).toHaveLength(node.children.length);
       json.children.forEach((c, i) => check(c, node.children[i]!));
     };
-    const data = renderDashboardData(ISSUES, META, NOW);
+    const data = renderDashboardData(ISSUES, META, GENERATED_AT);
     expect(data.issues).toHaveLength(forest.length);
     data.issues.forEach((j, i) => check(j, forest[i]!));
     // Every issue number in the JSON is a row in the HTML.
@@ -74,7 +75,7 @@ describe("renderDashboardData", () => {
   });
 
   test("an orphan stands as a root and keeps its parent number", () => {
-    const data = renderDashboardData(ISSUES, META, NOW);
+    const data = renderDashboardData(ISSUES, META, GENERATED_AT);
     const orphan = data.issues.find((i) => i.number === 4)!;
     expect(orphan.parent).toBe(999);
     const root = data.issues.find((i) => i.number === 1)!;

@@ -429,7 +429,7 @@ async function main(): Promise<void> {
     runNumber,
   };
   const html = renderDashboard(issues, meta, now);
-  const data = `${JSON.stringify(renderDashboardData(issues, meta, now), null, 2)}\n`;
+  const data = `${JSON.stringify(renderDashboardData(issues, meta, new Date(now).toISOString()), null, 2)}\n`;
   if (values.stdout) {
     console.log(values.json ? data : html);
     return;

@@ -78,16 +78,16 @@ function issueOf(node: TreeNode, repo: string): DashboardDataIssue {
   };
 }
 
-/** The value `data.json` holds, before `JSON.stringify`. `now` is epoch milliseconds. */
+/** The value `data.json` holds, before `JSON.stringify`. `generatedAt` is ISO 8601 UTC, read by the caller (domain takes no clock). */
 export function renderDashboardData(
   issues: readonly IssueData[],
   meta: Pick<DashboardMeta, "repo" | "runNumber">,
-  now: number,
+  generatedAt: string,
 ): DashboardData {
   return {
     schemaVersion: DASHBOARD_DATA_SCHEMA_VERSION,
     repo: meta.repo,
-    generatedAt: new Date(now).toISOString(),
+    generatedAt,
     ...(meta.runNumber === undefined ? {} : { runNumber: meta.runNumber }),
     issues: buildForest(issues).map((node) => issueOf(node, meta.repo)),
   };
