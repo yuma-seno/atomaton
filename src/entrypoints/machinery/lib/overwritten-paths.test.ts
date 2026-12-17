@@ -49,6 +49,20 @@ describe("the overwrite commit, read from the history", () => {
    * read. Guessing the release it came from would compare the tree against a release it
    * may never have been on, and the issue would name paths that were never replaced.
    */
+  test("the paths the push refused are read back from the trailers, one per line", () => {
+    const refused = [".github/workflows/a.yml", ".github/workflows/b c.yml"];
+    const message = `Overwrite\n\nAtomaton-Overwrite: v0.2.0\nAtomaton-From: v0.1.0\n${refused.map((path) => `Atomaton-Refused: ${path}`).join("\n")}\n`;
+    const read = overwriteTrail(history({ message }));
+    if ("why" in read) throw new Error(read.why);
+    expect(read.trail.refused).toEqual(refused);
+  });
+
+  test("a commit with no refusal reads none", () => {
+    const read = overwriteTrail(history());
+    if ("why" in read) throw new Error(read.why);
+    expect(read.trail.refused).toEqual([]);
+  });
+
   test("a commit with no trailers is refused, naming the one that is missing", () => {
     const read = overwriteTrail(history({ message: "Overwrite the delivery tree" }));
     if (!("why" in read)) throw new Error("an untrailered overwrite was read as one");

@@ -23,6 +23,7 @@
  */
 import { followUpBody, followUpMarker, followUpTitle, followUpTitleQuery } from "../../../domain/machinery/update-follow-up.ts";
 import { closeStandingFollowUp, ensureFollowUpIssue, type FollowUpOutcome } from "./follow-up-issue.ts";
+import { git } from "./git-read.ts";
 import { modifiedLeftovers, overwrittenByTheUpdate } from "./overwritten-paths.ts";
 import type { ReleaseHistoryEntry } from "../../../domain/machinery/abandoned-files.ts";
 import type { ReleaseLookup } from "./release-files.ts";
@@ -78,7 +79,11 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
     log(`WARN the files the update left for a person could not be established: ${left.why} — the issue names none`);
   }
   const modified = "why" in left ? [] : left.modified;
-  if (read.differences.length === 0 && modified.length === 0) {
+  // Only the refused paths still on the head: one a person already deleted is settled.
+  const refused = read.trail.refused.filter(
+    (path) => git(filing.headTree, ["cat-file", "-e", `HEAD:${path}`]).code === 0,
+  );
+  if (read.differences.length === 0 && modified.length === 0 && refused.length === 0) {
     log(`#${filing.pullRequest} replaced nothing this repository had written and left nothing for a person; there is nothing to follow up`);
     // An issue an earlier validation opened from the detection that listed definitions
     // (which the update never writes) is a false positive once the list is empty.
@@ -102,6 +107,7 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
     parentCommit: read.trail.parent,
     differences: read.differences,
     modified,
+    refused,
   };
   return ensureFollowUpIssue({
     repo: filing.repo,

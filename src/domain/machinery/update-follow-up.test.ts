@@ -14,7 +14,11 @@ import {
 const OVERWRITE = "9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a69780001";
 const PARENT = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d";
 
-function request(differences: readonly OverwrittenPath[], modified: readonly string[] = []): FollowUpRequest {
+function request(
+  differences: readonly OverwrittenPath[],
+  modified: readonly string[] = [],
+  refused: readonly string[] = [],
+): FollowUpRequest {
   return {
     pullRequest: 1401,
     branch: "atomaton/update-v0.43.0",
@@ -24,6 +28,7 @@ function request(differences: readonly OverwrittenPath[], modified: readonly str
     parentCommit: PARENT,
     differences,
     modified,
+    refused,
   };
 }
 
@@ -165,5 +170,39 @@ describe("the paths left for a person to delete", () => {
     const body = followUpBody(request([], [".github/atomaton/old-a.md"]));
     expect(body).toContain("ここを消してください");
     expect(body).not.toContain("## What was overwritten");
+  });
+});
+
+/** A deletion the push refused for want of the `workflow` scope, handed back with the reason. */
+describe("the paths the update could not delete for want of permission", () => {
+  const GONE = ".github/workflows/atomaton-gone.yml";
+  const EDITED_LEFTOVER = ".github/atomaton/old.md";
+  const DELETE_SECTION = "## Delete these (ここを消してください)";
+
+  test("a refused path alone opens the section, with the reason", () => {
+    const body = followUpBody(request([], [], [GONE]));
+    expect(body).toContain(DELETE_SECTION);
+    expect(body).toContain(`- \`${GONE}\` — 権限`);
+    expect(body).toContain("`workflow` scope");
+    expect(body).toContain("carries the restored paths and the deletions above");
+  });
+
+  test("refused and modified paths share one section", () => {
+    const body = followUpBody(request([], [EDITED_LEFTOVER], [GONE]));
+    expect(body.split(DELETE_SECTION)).toHaveLength(2);
+    expect(body).toContain(`- \`${EDITED_LEFTOVER}\`\n`);
+    expect(body).toContain(`- \`${GONE}\` — 権限`);
+  });
+
+  test("a path both refused and modified is listed once, without the reason", () => {
+    const body = followUpBody(request([], [GONE], [GONE]));
+    expect(body.split(`\`${GONE}\``)).toHaveLength(2);
+    expect(body).not.toContain("権限");
+  });
+
+  test("no refusal leaves the body as it was", () => {
+    const body = followUpBody(request([EDITED], [EDITED_LEFTOVER]));
+    expect(body).not.toContain("権限");
+    expect(followUpBody(request([EDITED]))).not.toContain(DELETE_SECTION);
   });
 });

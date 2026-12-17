@@ -29,7 +29,7 @@ import { classifyLeftovers, type ReleaseHistoryEntry } from "../../../domain/mac
 import { isOverwrittenByUpdate } from "../../../domain/machinery/machinery-code.ts";
 import { leftoversOf, planUpdate, restrictPlan } from "../../../domain/machinery/update-plan.ts";
 import type { OverwrittenPath } from "../../../domain/machinery/update-follow-up.ts";
-import { FROM_TRAILER, OVERWRITE_TRAILER, git, gitOrFail, trailerOf } from "./git-read.ts";
+import { FROM_TRAILER, OVERWRITE_TRAILER, REFUSED_TRAILER, git, gitOrFail, trailerOf, trailersOf } from "./git-read.ts";
 import { releaseFiles, releaseHistory, type ReleaseFiles, type ReleaseLookup } from "./release-files.ts";
 
 function log(message: string): void {
@@ -45,6 +45,8 @@ export interface OverwriteTrail {
   readonly tag: string;
   /** The release the tree came from: what the parent tree is compared with. */
   readonly from: string;
+  /** Abandoned paths whose deletion the push refused, so the commit keeps them. */
+  readonly refused: readonly string[];
 }
 
 /**
@@ -100,7 +102,7 @@ export function overwriteTrail(root: string): { trail: OverwriteTrail } | { why:
   const parentCommit = parent.stdout.trim();
   if (parentCommit === "") return { why: `${commit.slice(0, 12)} has no parent, so there is no tree it replaced` };
 
-  return { trail: { commit, parent: parentCommit, tag, from } };
+  return { trail: { commit, parent: parentCommit, tag, from, refused: trailersOf(root, commit, REFUSED_TRAILER) } };
 }
 
 /**

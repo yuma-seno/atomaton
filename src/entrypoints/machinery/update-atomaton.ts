@@ -115,6 +115,8 @@ import { commentBodies } from "../../adapters/github/thread.ts";
 import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { readConfigText } from "../../adapters/runner/config.ts";
+import { refusedAbandonedPaths } from "../../domain/machinery/refused-paths.ts";
+import { REFUSED_TRAILER } from "./lib/git-read.ts";
 import { classifyLeftovers } from "../../domain/machinery/abandoned-files.ts";
 import { leftoversOf, planUpdate, restrictPlan, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
 import {
@@ -842,24 +844,28 @@ function main(): void {
     console.error(`::error::${staged.fail}. The tree holds the applied plan but nothing has been committed.`);
     process.exit(1);
   }
-  const committed = gitOrFail(
-    ["-c", `user.name=${COMMIT_NAME}`, "-c", `user.email=${COMMIT_EMAIL}`, "commit",
-      "-m", updateTitle(targetTag), "-m",
-      [
-        `The delivery tree, overwritten by the update machinery from ${plan.base}: ` +
-          `${overwritten.length} path(s) written, ${removed.length} removed. The definitions are not touched.`,
-        "",
-        // The two trailers the first-stage check reads back: which release this tree
-        // became, and which one it came from. They are one paragraph of their own, so
-        // git reads them as trailers, and the pair is what picks an overwrite commit
-        // out of a branch's history — with `Atomaton-From` naming the release whose
-        // asset the local differences are recomputed against.
-        `Atomaton-Overwrite: ${targetTag}`,
-        `Atomaton-From: ${plan.base}`,
-      ].join("\n"),
-    ],
-    "commit the applied plan",
-  );
+  // Built once for the commit and again for the amend that drops refused deletions, so
+  // the two cannot disagree about what the message carries.
+  const commitArgs = (refused: readonly string[], amend: boolean): string[] => [
+    "-c", `user.name=${COMMIT_NAME}`, "-c", `user.email=${COMMIT_EMAIL}`, "commit",
+    ...(amend ? ["--amend"] : []),
+    "-m", updateTitle(targetTag), "-m",
+    [
+      `The delivery tree, overwritten by the update machinery from ${plan.base}: ` +
+        `${overwritten.length} path(s) written, ${removed.length - refused.length} removed. The definitions are not touched.`,
+      "",
+      // The trailers the first-stage check reads back: which release this tree
+      // became, and which one it came from. They are one paragraph of their own, so
+      // git reads them as trailers, and the pair is what picks an overwrite commit
+      // out of a branch's history — with `Atomaton-From` naming the release whose
+      // asset the local differences are recomputed against. `Atomaton-Refused` is how
+      // the follow-up issue, filed by another process, learns what the push refused.
+      `Atomaton-Overwrite: ${targetTag}`,
+      `Atomaton-From: ${plan.base}`,
+      ...refused.map((path) => `${REFUSED_TRAILER}: ${path}`),
+    ].join("\n"),
+  ];
+  const committed = gitOrFail(commitArgs([], false), "commit the applied plan");
   if ("fail" in committed) {
     console.error(`::error::${committed.fail}. The tree holds the applied plan but nothing has been committed.`);
     process.exit(1);
@@ -876,8 +882,22 @@ function main(): void {
     console.error(`::error::${remote.fail}. Nothing was pushed; the commit exists locally as ${branch}.`);
     process.exit(1);
   }
+  // Abandoned deletions the token's scope refused; they stay on the branch.
+  let refused: string[] = [];
   if (remote.tree === null) {
-    const pushed = pushBranch(branch, token);
+    let pushed = pushBranch(branch, token);
+    if ("fail" in pushed) {
+      // The push is all-or-nothing, so one refused deletion keeps the whole branch from
+      // validation. Only a refusal naming an abandoned path is retried, without those
+      // paths; any other failure is red as before.
+      refused = refusedAbandonedPaths(pushed.fail, abandoned);
+      if (refused.length > 0) {
+        log(`the push refused the deletion of ${refused.join(", ")}; keeping them and pushing again`);
+        const restored = gitOrFail(["checkout", "HEAD^", "--", ...refused], "restore the refused paths");
+        const amended = "fail" in restored ? restored : gitOrFail(commitArgs(refused, true), "amend the overwrite commit");
+        pushed = "fail" in amended ? amended : pushBranch(branch, token);
+      }
+    }
     if ("fail" in pushed) {
       console.error(`::error::${pushed.fail}. The commit exists locally as ${branch}; nothing has been opened upstream.`);
       process.exit(1);
@@ -921,7 +941,16 @@ function main(): void {
     process.exit(1);
   }
 
-  const report: UpdateReport = { plan, overwritten, removed, abandoned, modified, checks, definitionsDiff, configProblems: configProblemList };
+  const report: UpdateReport = {
+    plan,
+    overwritten,
+    removed: removed.filter((path) => !refused.includes(path)),
+    abandoned: abandoned.filter((path) => !refused.includes(path)),
+    modified,
+    checks,
+    definitionsDiff,
+    configProblems: configProblemList,
+  };
   // Asked AGAIN here, and not carried down from the top: that answer was from before the
   // tree was applied, committed and pushed, and two runs for one release is this script's
   // ordinary case (see the push above) -- the other one can have opened this branch's
