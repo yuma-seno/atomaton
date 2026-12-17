@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T08:34:09.224Z",
-  "runNumber": "2391",
+  "generatedAt": "2026-12-17T08:36:01.625Z",
+  "runNumber": "352",
   "issues": [
     {
       "number": 1553,
@@ -348,6 +348,20 @@
       "prs": []
     },
     {
+      "number": 1571,
+      "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1571",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T08:36:00Z",
+      "prs": []
+    },
+    {
       "number": 1569,
       "title": "子 Issue の run が、親ブランチに main を取り込めずに止まる（#1483 が 1 日以上 waiting-for-person）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1569",
@@ -374,20 +388,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-17T08:26:55Z",
-      "prs": []
-    },
-    {
-      "number": 1571,
-      "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1571",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T08:33:40Z",
       "prs": []
     },
     {
