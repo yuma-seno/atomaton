@@ -81,7 +81,7 @@ The workflow overwrites the machinery with the release's own files and leaves yo
 definitions alone. The commands below do the machinery half the same way, and go further
 on the definitions than the workflow does, merging them three ways on one branch. They
 differ in what the machinery gives you around them: finding what the overwrite replaced
-— and resolving what the merge left conflicted — is yours.
+— and resolving what the merge could not do — is yours.
 
 **Only the machinery is extracted.** Extracting the whole archive with `unzip -o` would
 replace your definitions with the release's copies, with nothing compared, so the
@@ -104,7 +104,7 @@ d=$(mktemp -d) && unzip -q atomaton-base.zip -d "$d"
 unzip -o atomaton-delivery.zip '.github/atomaton-runtime/*' '.github/workflows/*' .github/atomaton-release.json   # run at the repository root
 
 # Every path of the release, by what it is. A definition is merged three ways against the
-# release this tree came from; markers are left where the two sides disagree. A machinery
+# release this tree came from; a definition both sides changed on the same lines is not written, and is named. A machinery
 # path this tree had written itself is named: the extract replaced it.
 jq -r '.files[]' .github/atomaton-release.json | while IFS= read -r p; do
   case "$p" in
@@ -115,7 +115,7 @@ jq -r '.files[]' .github/atomaton-release.json | while IFS= read -r p; do
       elif ! git show "HEAD:$p" > /dev/null 2>&1; then
         cmp -s "$d/$p" "$n/$p" || echo "deleted here, changed in the release: $p"
       elif git show "HEAD:$p" | cmp -s - "$d/$p"; then cp "$n/$p" "$p"
-      else git merge-file -L ours -L base -L theirs "$p" "$d/$p" "$n/$p" || echo "conflict, markers in the file: $p"
+      else t=$(mktemp); if git merge-file -p -L ours -L base -L theirs "$p" "$d/$p" "$n/$p" > "$t"; then cp "$t" "$p"; else echo "conflict, left as yours: $p"; fi; rm -f "$t"
       fi ;;
     *)
       if [ ! -f "$d/$p" ]; then
@@ -132,13 +132,13 @@ rm -rf "$n" "$d" atomaton-base.zip atomaton-delivery.zip
 
 Every path the loop prints is one decision, and the line says which kind it is.
 
-- `conflict, markers in the file` is a definition both sides edited on the same lines.
-  The file holds conflict markers — yours after `ours`, the release's after `theirs` —
-  and resolving it is yours: keep what you meant and take the release's change in
-  beside it. Search for `<<<<<<<` and commit
-  only once none are left.
+- `conflict, left as yours` is a definition both sides edited on the same lines. The merge
+  is made into a temporary file and written over yours only when it is clean, so the
+  file in your tree is still your copy and holds no conflict markers. Resolving it is
+  yours: compare `git show HEAD:<path>` with the release's copy, keep what you meant and
+  take the release's change in beside it.
 - `added on both sides` and `deleted here, changed in the release` are the same kind of
-  conflict without markers: compare `git show HEAD:<path>` with the release's copy and
+  conflict: compare `git show HEAD:<path>` with the release's copy and
   write the file you want.
 - `changed here` is a machinery path you edited, `deleted here` one you deleted that the
   release still ships, and `yours where the release adds one` a file of yours standing

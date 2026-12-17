@@ -121,7 +121,7 @@ const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/se
  * reported, with its copy of each path still in the commit. The definitions go further
  * than the update does: the update leaves them alone and shows the release's change in
  * the pull request, while by hand they are merged three ways, `git merge-file` against
- * the release the tree came from, with markers where the two sides disagree.
+ * the release the tree came from, written only when clean: a file both sides changed on the same lines stays yours and is named.
  *
  * The comparison is against the release the tree CAME FROM, not against the new one,
  * and that is the half a reader would get wrong: a path the release changed and this
@@ -160,7 +160,7 @@ export function handProcedureCommands(tag: string): string[] {
     `unzip -o ${ASSET_NAME} '.github/atomaton-runtime/*' '.github/workflows/*' .github/atomaton-release.json   # run at the repository root`,
     "",
     "# Every path of the release, by what it is. A definition is merged three ways against the",
-    "# release this tree came from; markers are left where the two sides disagree. A machinery",
+    "# release this tree came from; a definition both sides changed on the same lines is not written, and is named. A machinery",
     "# path this tree had written itself is named: the extract replaced it.",
     "jq -r '.files[]' .github/atomaton-release.json | while IFS= read -r p; do",
     '  case "$p" in',
@@ -171,7 +171,7 @@ export function handProcedureCommands(tag: string): string[] {
     '      elif ! git show "HEAD:$p" > /dev/null 2>&1; then',
     '        cmp -s "$d/$p" "$n/$p" || echo "deleted here, changed in the release: $p"',
     '      elif git show "HEAD:$p" | cmp -s - "$d/$p"; then cp "$n/$p" "$p"',
-    '      else git merge-file -L ours -L base -L theirs "$p" "$d/$p" "$n/$p" || echo "conflict, markers in the file: $p"',
+    '      else t=$(mktemp); if git merge-file -p -L ours -L base -L theirs "$p" "$d/$p" "$n/$p" > "$t"; then cp "$t" "$p"; else echo "conflict, left as yours: $p"; fi; rm -f "$t"',
     "      fi ;;",
     "    *)",
     '      if [ ! -f "$d/$p" ]; then',
@@ -467,7 +467,7 @@ export function noticeBody(input: NoticeInput): string {
     "**Or by hand.** This is the update's machinery route, run yourself, with your definitions",
     "merged three ways against the release your tree came from. The machinery paths this tree had written itself are the ones the overwrite",
     "replaced, and your copy of each is still in the commit, so nothing is lost — what is missing",
-    "is the decision, per path, and the resolution of any definition the merge left markers in.",
+    "is the decision, per path, and the resolution of any definition the merge could not do.",
     "What by hand does not give you is the pull request, the checks run on it, the record",
     "of what was decided, and the follow-up issue that names the replaced paths for you — the",
     "section below is the paths upstream stopped shipping, which this route does not delete either:",
