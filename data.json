@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T08:26:56.560Z",
-  "runNumber": "2389",
+  "generatedAt": "2026-12-17T08:27:44.137Z",
+  "runNumber": "2390",
   "issues": [
     {
       "number": 1553,
@@ -358,14 +358,14 @@
           "number": 1570,
           "title": "子 Issue の dispatch 前に、親ブランチへ base（main）を機械が取り込む",
           "url": "https://github.com/yuma-seno/atomaton/issues/1570",
-          "state": "open",
+          "state": "running",
           "parent": 1569,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T08:25:06Z",
+          "updatedAt": "2026-12-17T08:27:43Z",
           "prs": []
         }
       ],
