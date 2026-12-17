@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T21:25:46.191Z",
+  "generatedAt": "2026-12-17T21:26:03.051Z",
   "issues": [
     {
       "number": 1612,
@@ -543,6 +543,55 @@
       ]
     },
     {
+      "number": 1604,
+      "title": "atomaton 自身の更新 PR(#1567)が atoma の版の食い違いで検証に落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1604",
+      "state": "done",
+      "parent": null,
+      "children": [
+        {
+          "number": 1608,
+          "title": "validate-deliverable: 固定版の atoma を自分で用意して検証する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1608",
+          "state": "done",
+          "parent": 1604,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T15:30:44Z",
+          "prs": [
+            {
+              "number": 1609,
+              "title": "validate-deliverable: 固定版の atoma を自分で用意して検証する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1609",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T15:27:13Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 1
+      },
+      "updatedAt": "2026-12-17T21:25:49Z",
+      "prs": [
+        {
+          "number": 1617,
+          "title": "validate-deliverable: 固定版の atoma を自分で用意して検証する (#1604)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1617",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T20:00:26Z"
+        }
+      ]
+    },
+    {
       "number": 1586,
       "title": "フォルダ整理：一時ファイルの削除と、構成の見直し",
       "url": "https://github.com/yuma-seno/atomaton/issues/1586",
@@ -626,55 +675,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-17T21:22:40Z"
-        }
-      ]
-    },
-    {
-      "number": 1604,
-      "title": "atomaton 自身の更新 PR(#1567)が atoma の版の食い違いで検証に落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1604",
-      "state": "done",
-      "parent": null,
-      "children": [
-        {
-          "number": 1608,
-          "title": "validate-deliverable: 固定版の atoma を自分で用意して検証する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1608",
-          "state": "done",
-          "parent": 1604,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T15:30:44Z",
-          "prs": [
-            {
-              "number": 1609,
-              "title": "validate-deliverable: 固定版の atoma を自分で用意して検証する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1609",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-17T15:27:13Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-17T21:25:36Z",
-      "prs": [
-        {
-          "number": 1617,
-          "title": "validate-deliverable: 固定版の atoma を自分で用意して検証する (#1604)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1617",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T20:00:26Z"
         }
       ]
     },
