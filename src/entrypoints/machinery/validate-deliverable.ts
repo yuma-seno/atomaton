@@ -350,12 +350,7 @@ export function declarationFor(
  * agent definitions written composed into `composedDir` (their names, sorted).
  * A definition with no entry is not composed: it is already reported.
  */
-function composeForValidation(atomaDir: string, composedDir: string, problems: string[]): string[] {
-  const modelsFile = join(atomaDir, "models.yaml");
-  if (!existsSync(modelsFile)) {
-    problems.push(`${modelsFile} is missing. It says which provider and model each agent runs.`);
-    return [];
-  }
+function composeForValidation(modelsFile: string, atomaDir: string, composedDir: string, problems: string[]): string[] {
   try {
     const config = readModelsConfig(modelsFile);
     const definitions = readDefinitions(atomaDir);
@@ -368,6 +363,22 @@ function composeForValidation(atomaDir: string, composedDir: string, problems: s
     problems.push(...error.problems.map((problem) => `${error.source}: ${problem}`));
     return [];
   }
+}
+
+/**
+ * Which definitions are validated, and from where. A tree with no `models.yaml` is the one
+ * before the migration: its definitions still name their model, so they are validated as
+ * they are and nothing is reported missing. With one, they are validated composed.
+ */
+export function definitionsToValidate(
+  atomaDir: string,
+  rawNames: string[],
+  problems: string[],
+): { dir: string; names: string[] } {
+  const modelsFile = join(atomaDir, "models.yaml");
+  if (!existsSync(modelsFile)) return { dir: join(atomaDir, "agent-definitions"), names: rawNames };
+  const dir = join(mkdtempSync(join(tmpdir(), "validate-deliverable-composed-")), "agent-definitions");
+  return { dir, names: composeForValidation(modelsFile, atomaDir, dir, problems) };
 }
 
 function collect(root: string, atoma: string): string[] {
@@ -441,8 +452,10 @@ function collect(root: string, atoma: string): string[] {
   // `models.yaml` first: a definition names no model, and atoma refuses to parse one that
   // does not, so each is validated as composed with its first row. Which provider has a
   // secret is a question for a run, not for a pull request.
-  const composedDir = join(mkdtempSync(join(tmpdir(), "validate-deliverable-composed-")), "agent-definitions");
-  const composed = composeForValidation(atomaDir, composedDir, problems);
+  //
+  // A tree with no `models.yaml` is the one before the migration: its definitions still
+  // name their model, so they are validated as they are.
+  const { dir: definitionDir, names: definitionNames } = definitionsToValidate(atomaDir, names, problems);
   if (names.length > 0) {
     let toolsFile: string;
     try {
@@ -457,14 +470,14 @@ function collect(root: string, atoma: string): string[] {
     const skillsDir = join(atomaDir, "skills");
     if (existsSync(skillsDir)) {
       problems.push(
-        ...validateAgentDefinition(atoma, join(composedDir, `${composed[0] ?? names[0]}.md`), toolsFile, "skills", [
+        ...validateAgentDefinition(atoma, join(definitionDir, `${definitionNames[0] ?? names[0]}.md`), toolsFile, "skills", [
           "--skills-dir",
           skillsDir,
         ]),
       );
     }
-    for (const name of composed) {
-      problems.push(...validateAgentDefinition(atoma, join(composedDir, `${name}.md`), toolsFile, `${name}.md`));
+    for (const name of definitionNames) {
+      problems.push(...validateAgentDefinition(atoma, join(definitionDir, `${name}.md`), toolsFile, `${name}.md`));
     }
   }
 
