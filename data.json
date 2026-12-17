@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:04:51.335Z",
-  "runNumber": "2487",
+  "generatedAt": "2026-12-17T15:07:12.162Z",
+  "runNumber": "2484",
   "issues": [
     {
       "number": 1611,
@@ -232,20 +232,6 @@
       "prs": []
     },
     {
-      "number": 1612,
-      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T14:54:13Z",
-      "prs": []
-    },
-    {
       "number": 1578,
       "title": "Atomaton が環境の不備に気づいたとき、自分で環境（設定・プロンプト・エージェント・スキル）を改善する動きに入らない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1578",
@@ -329,16 +315,16 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-17T14:47:59Z",
+      "updatedAt": "2026-12-17T15:05:24Z",
       "prs": [
         {
           "number": 1613,
           "title": "環境の不備を見つけたら環境 Issue を立てて待つ：environment.extras、waiting_issue、指示文（#1578）",
           "url": "https://github.com/yuma-seno/atomaton/pull/1613",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:04:03Z"
+          "updatedAt": "2026-12-17T15:07:20Z"
         },
         {
           "number": 1584,
@@ -350,6 +336,20 @@
           "updatedAt": "2026-12-17T12:15:21Z"
         }
       ]
+    },
+    {
+      "number": 1612,
+      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T14:54:13Z",
+      "prs": []
     },
     {
       "number": 1604,
@@ -378,7 +378,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T15:04:41Z"
+              "updatedAt": "2026-12-17T15:05:59Z"
             }
           ]
         }
@@ -410,7 +410,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:04:48Z"
+          "updatedAt": "2026-12-17T15:06:30Z"
         }
       ]
     },
@@ -486,8 +486,8 @@
           "url": "https://github.com/yuma-seno/atomaton/pull/1588",
           "state": "OPEN",
           "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-17T15:04:15Z"
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T15:07:06Z"
         }
       ]
     },
