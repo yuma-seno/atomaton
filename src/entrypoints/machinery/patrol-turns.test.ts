@@ -575,7 +575,8 @@ describe("patrol-turns.ts", () => {
     const r = run(
       PASS,
       rules([markerVisible(), marker(900, "reviewer", 3)], [
-        { match: ["workflow", "run"], code: 1, stdout: RATE_LIMITED },
+        // `--field` is only on the start call: `run list --workflow …` also contains both words.
+        { match: ["workflow", "run", "--field"], code: 1, stdout: RATE_LIMITED },
       ]),
     );
     expect(r.status).toBe(0);
