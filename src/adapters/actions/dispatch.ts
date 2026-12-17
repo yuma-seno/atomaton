@@ -26,7 +26,7 @@
  * the number it was dispatching onto, and a guard that each of them has to remember is
  * one the fifth will not have. See #827.
  */
-import { dispatchWorkflowAttempt, gh } from "../../adapters/github/gh.ts";
+import { dispatchWorkflowRetrying, gh } from "../../adapters/github/gh.ts";
 import { dispatchableWorkflow, RUNNER_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { logDispatch, logOp } from "../../adapters/runner/ops-log.ts";
 import { nodeNumber } from "../runner/run-node.ts";
@@ -46,7 +46,7 @@ import {
 import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
 import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
-import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, mayStartWorkOn, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
+import { dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, mayStartWorkOn, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
 import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
@@ -1179,19 +1179,6 @@ function refuseUnidentified(d: RunnerDispatch, why: string): "unidentified" {
   return "unidentified";
 }
 
-/**
- * How long the dispatch waits before each further attempt, and so how many there are.
- *
- * Two waits, three attempts. Widening, like the marker check's, because the point is to
- * outlast a blip rather than to sit out an outage: a run holds a runner while this sleeps,
- * and the person waiting for the ball to move is on the same clock.
- *
- * #914 is the failure this is for: the dispatch after a green validation was refused, and
- * nothing tried again — #848's run watch picks up a dispatched run that died before it
- * claimed, but a call that was never accepted starts no run for any watch to see (#938).
- */
-const DISPATCH_RETRY_DELAY_MS: readonly number[] = [1_000, 2_000];
-
 /** What `startRun` has to say: whether a run was started, and when not, why and how often. */
 type StartRun =
   | { readonly started: true }
@@ -1224,32 +1211,23 @@ type StartRun =
  */
 function startRun(d: RunnerDispatch, args: string[]): StartRun {
   const log = d.log ?? ((message: string) => console.error(message));
-  const attempts = DISPATCH_RETRY_DELAY_MS.length + 1;
-  for (let attempt = 1; ; attempt++) {
-    const call = dispatchWorkflowAttempt(d.context, runnerWorkflow(), args, d.log);
-    if (call.ok) return { started: true };
-    const rejection = classifyDispatchRejection(call.error);
-    logOp("dispatch-attempt", {
-      target: d.type,
-      agent: d.agent,
-      number: Number(d.number),
-      attempt,
-      rejection,
-    });
-    const delay = DISPATCH_RETRY_DELAY_MS[attempt - 1];
-    if (rejection === "permanent" || delay === undefined) {
-      log(
-        `${d.context}: GitHub rejected the dispatch of ${d.agent} on #${d.number} ` +
-          `(${rejection === "permanent" ? "permanently" : `still, after ${attempts} attempts`}), so nothing was started`,
-      );
-      return { started: false, cause: call.error, attempts: attempt };
-    }
-    log(
-      `${d.context}: the dispatch of ${d.agent} on #${d.number} was refused transiently ` +
-        `(attempt ${attempt} of ${attempts}), waiting ${delay}ms and trying again`,
-    );
-    Bun.sleepSync(delay);
-  }
+  const result = dispatchWorkflowRetrying(d.context, runnerWorkflow(), args, {
+    ...(d.log !== undefined ? { log: d.log } : {}),
+    onRefused: ({ attempt, rejection }) =>
+      logOp("dispatch-attempt", {
+        target: d.type,
+        agent: d.agent,
+        number: Number(d.number),
+        attempt,
+        rejection,
+      }),
+  });
+  if (result.started) return result;
+  log(
+    `${d.context}: GitHub rejected the dispatch of ${d.agent} on #${d.number} ` +
+      `(${result.rejection === "permanent" ? "permanently" : `still, after ${result.attempts} attempts`}), so nothing was started`,
+  );
+  return { started: false, cause: result.cause, attempts: result.attempts };
 }
 
 /**
