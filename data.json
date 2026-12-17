@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T13:18:25.361Z",
-  "runNumber": "359",
+  "generatedAt": "2026-12-17T13:19:20.089Z",
+  "runNumber": "2455",
   "issues": [
     {
       "number": 1395,
@@ -218,6 +218,20 @@
       "prs": []
     },
     {
+      "number": 1600,
+      "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1600",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:19:19Z",
+      "prs": []
+    },
+    {
       "number": 1602,
       "title": "models.yaml 一本化の準備（検証・読み込み・同梱ファイル）を main に先に入れる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1602",
@@ -291,20 +305,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T13:17:01Z",
-      "prs": []
-    },
-    {
-      "number": 1600,
-      "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1600",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T13:16:24Z",
       "prs": []
     },
     {
