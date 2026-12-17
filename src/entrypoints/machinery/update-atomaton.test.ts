@@ -679,6 +679,8 @@ describe("a clean update continued", () => {
     const body = create[create.indexOf("--body") + 1] ?? "";
     expect(body).toContain(`\`${OLD_EDITED}\``);
     expect(body).not.toContain(THEIRS);
+    expect(body.match(/このリリースから配られなくなったファイル/g), "one section, whatever it lists").toHaveLength(1);
+    expect(body).toContain(`| \`${OLD_SAME}\` |`);
   });
 
   test("a release whose archive cannot be read never makes a path removable", () => {
@@ -693,6 +695,15 @@ describe("a clean update continued", () => {
     ]);
     expect(r.status).toBe(0);
     expect(existsSync(join(dir, OLD_SAME))).toBe(true);
+  });
+
+  test("a tree with nothing the release dropped has no such section", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
+    expect(r.status).toBe(0);
+    const create = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
+    const body = create[create.indexOf("--body") + 1] ?? "";
+    expect(body).not.toContain("このリリースから配られなくなったファイル");
   });
 });
 

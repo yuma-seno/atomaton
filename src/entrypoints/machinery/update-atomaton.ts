@@ -115,7 +115,7 @@ import { commentBodies } from "../../adapters/github/thread.ts";
 import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { readConfigText } from "../../adapters/runner/config.ts";
-import { classifyLeftovers, type ReleaseHistoryEntry } from "../../domain/machinery/abandoned-files.ts";
+import { classifyLeftovers } from "../../domain/machinery/abandoned-files.ts";
 import { leftoversOf, planUpdate, restrictPlan, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
 import {
   checksVerdict,
@@ -142,7 +142,7 @@ import {
   readLocalManifest,
   readTreeFiles,
   releaseFiles,
-  releaseTags,
+  releaseHistory,
   treePaths,
 } from "./lib/release-files.ts";
 
@@ -242,17 +242,29 @@ export function updateBody(report: UpdateReport): string {
     "",
   ];
 
-  if (report.modified.length > 0) {
-    lines.push(
-      "## Files upstream no longer ships",
+  if (report.abandoned.length > 0 || report.modified.length > 0) {
+    const listed = (paths: readonly string[], reason: string): string[] => [
+      "| path | why |",
+      "| --- | --- |",
+      ...paths.slice(0, MAX_LISTED).map((path) => `| \`${path}\` | ${reason} |`),
+      ...(paths.length > MAX_LISTED ? [`| …and ${paths.length - MAX_LISTED} more | |`] : []),
       "",
-      "An earlier release shipped these, but the content here differs from every release's,",
-      "so nothing deletes them:",
-      "",
-      ...report.modified.slice(0, MAX_LISTED).map((path) => `- \`${path}\``),
-      ...(report.modified.length > MAX_LISTED ? [`- …and ${report.modified.length - MAX_LISTED} more`] : []),
-      "",
-    );
+    ];
+    lines.push("## このリリースから配られなくなったファイル", "");
+    if (report.abandoned.length > 0) {
+      lines.push(
+        "Removed by this pull request (counted in the plan above): an earlier release shipped each with exactly this content.",
+        "",
+        ...listed(report.abandoned, "unedited copy of a past release's file"),
+      );
+    }
+    if (report.modified.length > 0) {
+      lines.push(
+        "Not removed — for a person to decide (the follow-up issue lists them under 「ここを消してください」): an earlier release shipped each, but the content here differs from every release's.",
+        "",
+        ...listed(report.modified, "content matches no release that shipped it; possibly edited"),
+      );
+    }
   }
 
   if (differences > 0) {
@@ -1020,22 +1032,6 @@ function main(): void {
  * broken — `checksVerdict` needs the two apart, because the overwrite deletes what only
  * the older release shipped.
  */
-/**
- * Every published release except the one being taken, as the files each shipped.
- * A release that cannot be read is carried as unreadable, so the classifier never
- * deletes on a history it could not see; a list that cannot be read is no history.
- */
-function releaseHistory(target: string): ReleaseHistoryEntry[] {
-  const tags = releaseTags() ?? [];
-  return tags
-    .filter((tag) => tag !== target)
-    .map((tag) => {
-      const release = releaseFiles(tag);
-      if ("why" in release) log(`WARN release ${tag} is unreadable, so it cannot vouch for any path: ${release.why}`);
-      return { tag, files: "why" in release ? null : release.files.files };
-    });
-}
-
 function configOf(files: ReadonlyMap<string, string>, release: string): ReleaseConfig {
   const text = files.get(CONFIG_FILE);
   if (text === undefined) return { state: "absent" };

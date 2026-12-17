@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FAKE_GH_IMPL } from "../testing/fake-gh-env.ts";
+import { hermeticEnv } from "../testing/harness.ts";
 import { BASE, TARGET, overwriteHistory } from "../testing/overwrite-history.ts";
 import type { FollowUpOutcome } from "./follow-up-issue.ts";
 
@@ -37,6 +38,8 @@ const LOOKUP = `(tag) => {
 
 interface Filing {
   readonly headTree: string;
+  /** Past releases' files, when the head tree holds a leftover to classify. */
+  readonly history?: { tag: string; files: Record<string, string> }[];
 }
 
 /** Call `fileUpdateFollowUp` in a child process whose `gh` is the fake. */
@@ -55,7 +58,9 @@ function run(filing: Filing, rules: Rule[]): { answer: FollowUpOutcome; calls: s
     `const m = await import(${JSON.stringify(SRC)});` +
     `const data = ${data};` +
     `const release = ${LOOKUP};` +
-    `process.stdout.write(JSON.stringify(m.fileUpdateFollowUp({...${JSON.stringify(request)}, release})));`;
+    `const past = ${JSON.stringify(filing.history ?? [])};` +
+    `const history = () => past.map((entry) => ({ tag: entry.tag, files: new Map(Object.entries(entry.files)) }));` +
+    `process.stdout.write(JSON.stringify(m.fileUpdateFollowUp({...${JSON.stringify(request)}, release, history})));`;
   const proc = Bun.spawnSync({
     cmd: [process.execPath, "-e", script],
     stdout: "pipe",
@@ -156,5 +161,53 @@ describe("filing the follow-up", () => {
     expect(answer.opened).toBe(false);
     expect(answer.why).toContain("Atomaton-Overwrite");
     expect(calls.filter((call) => call[0] === "issue")).toEqual([]);
+  });
+
+  /** A leftover on the branch the update did not delete: its content matches no release that shipped it. */
+  function withLeftover(adopter: boolean, content: string): string {
+    const root = history({ adopter });
+    const git = (...args: string[]): void => {
+      const done = Bun.spawnSync({
+        cmd: ["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@e.test", ...args],
+        env: hermeticEnv(),
+      });
+      if (done.exitCode !== 0) throw new Error(done.stderr.toString());
+    };
+    mkdirSync(join(root, ".github/atomaton"), { recursive: true });
+    writeFileSync(join(root, ".github/atomaton/old.md"), content);
+    git("add", "-A");
+    git("commit", "-q", "-m", "a file an earlier release shipped");
+    return root;
+  }
+  const PAST = [{ tag: "v0.0.9", files: { ".github/atomaton/old.md": "shipped once\n" } }];
+
+  test("a leftover a person edited is named in the issue even when nothing was overwritten", () => {
+    const root = withLeftover(false, "edited by hand\n");
+    const { answer, calls } = run({ headTree: root, history: PAST }, [openIssueList, created]);
+    expect(answer.opened).toBe(true);
+    const argv = calls.find((call) => call[0] === "issue" && call[1] === "create") ?? [];
+    const body = argv[argv.indexOf("--body") + 1] ?? "";
+    expect(body).toContain("ここを消してください");
+    expect(body).toContain("- `.github/atomaton/old.md`");
+  });
+
+  test("a leftover that equals a past release's copy is not the issue's business", () => {
+    const root = withLeftover(false, "shipped once\n");
+    const { answer, calls } = run({ headTree: root, history: PAST }, [openIssueList, created]);
+    expect(answer).toEqual({ number: 0, opened: false, why: "" });
+    expect(calls.filter((call) => call[0] === "issue")).toEqual([]);
+  });
+
+  test("re-validating finds the standing issue and writes nothing more", () => {
+    const root = withLeftover(false, "edited by hand\n");
+    const standing: Rule = {
+      match: ["issue", "list"],
+      stdout: JSON.stringify([
+        { number: 1400, state: "OPEN", body: "<!-- atomaton:follow-up:atomaton/update-v0.2.0@v0.2.0 -->\nthe body\n" },
+      ]),
+    };
+    const { answer, calls } = run({ headTree: root, history: PAST }, [standing, created]);
+    expect(answer).toEqual({ number: 1400, opened: false, why: "" });
+    expect(calls.filter((call) => call[0] === "issue" && call[1] !== "list")).toEqual([]);
   });
 });

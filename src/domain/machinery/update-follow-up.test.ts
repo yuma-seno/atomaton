@@ -14,7 +14,7 @@ import {
 const OVERWRITE = "9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a69780001";
 const PARENT = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d";
 
-function request(differences: readonly OverwrittenPath[]): FollowUpRequest {
+function request(differences: readonly OverwrittenPath[], modified: readonly string[] = []): FollowUpRequest {
   return {
     pullRequest: 1401,
     branch: "atomaton/update-v0.43.0",
@@ -23,6 +23,7 @@ function request(differences: readonly OverwrittenPath[]): FollowUpRequest {
     overwriteCommit: OVERWRITE,
     parentCommit: PARENT,
     differences,
+    modified,
   };
 }
 
@@ -143,5 +144,26 @@ describe("the branch a follow-up issue names", () => {
   test("update branches are told by their prefix", () => {
     expect(isUpdateBranch("atomaton/update-v0.43.0")).toBe(true);
     expect(isUpdateBranch("atomaton/issue-1")).toBe(false);
+  });
+});
+
+describe("the paths left for a person to delete", () => {
+  test("they are named once, under one heading, with the reason they were not deleted", () => {
+    const body = followUpBody(request([EDITED], [".github/atomaton/old-a.md", ".github/atomaton/old-b.md"]));
+    expect(body.match(/ここを消してください/g)).toHaveLength(1);
+    expect(body).toContain("- `.github/atomaton/old-a.md`");
+    expect(body).toContain("- `.github/atomaton/old-b.md`");
+    expect(body).toContain("matches no release that ever shipped them");
+    expect(body).toContain("git rm <path>");
+  });
+
+  test("with none left, the section is absent", () => {
+    expect(followUpBody(request([EDITED]))).not.toContain("ここを消してください");
+  });
+
+  test("an update that replaced nothing still renders the deletions, without an empty overwrite table", () => {
+    const body = followUpBody(request([], [".github/atomaton/old-a.md"]));
+    expect(body).toContain("ここを消してください");
+    expect(body).not.toContain("## What was overwritten");
   });
 });
