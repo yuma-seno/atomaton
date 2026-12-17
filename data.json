@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T05:27:40.240Z",
-  "runNumber": "2358",
+  "generatedAt": "2026-12-17T05:27:53.425Z",
+  "runNumber": "2359",
   "issues": [
     {
       "number": 1500,
@@ -275,30 +275,6 @@
       "prs": []
     },
     {
-      "number": 1552,
-      "title": "更新で config の書式が変わると、取り込み PR に古い設定が残り、定義の取り込みで衝突する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1552",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T05:27:33Z",
-      "prs": [
-        {
-          "number": 1559,
-          "title": "Warn about stale config.yaml in the update PR; no conflict markers in the by-hand merge",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1559",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T05:25:20Z"
-        }
-      ]
-    },
-    {
       "number": 1553,
       "title": "更新元が配らなくなったファイルが、各リポジトリに残る（workflows は人が消すしかない）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1553",
@@ -348,8 +324,32 @@
         "done": 1,
         "total": 2
       },
-      "updatedAt": "2026-12-17T05:26:34Z",
+      "updatedAt": "2026-12-17T05:27:52Z",
       "prs": []
+    },
+    {
+      "number": 1552,
+      "title": "更新で config の書式が変わると、取り込み PR に古い設定が残り、定義の取り込みで衝突する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1552",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T05:27:33Z",
+      "prs": [
+        {
+          "number": 1559,
+          "title": "Warn about stale config.yaml in the update PR; no conflict markers in the by-hand merge",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1559",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T05:25:20Z"
+        }
+      ]
     },
     {
       "number": 1551,
