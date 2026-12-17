@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T13:07:19.342Z",
-  "runNumber": "2446",
+  "generatedAt": "2026-12-17T13:07:48.830Z",
+  "runNumber": "2452",
   "issues": [
     {
       "number": 1395,
@@ -92,6 +92,30 @@
       ]
     },
     {
+      "number": 1582,
+      "title": "形を説明する場面で、図・画像のスキルを自分から使う動線が無い",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1582",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:07:47Z",
+      "prs": [
+        {
+          "number": 1589,
+          "title": "形を説明するときに図・画像を出す動線を追加 (#1582)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1589",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T13:07:01Z"
+        }
+      ]
+    },
+    {
       "number": 1599,
       "title": "API 制限で CI の起動に失敗すると、PR が hold=validation のまま止まる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1599",
@@ -104,30 +128,6 @@
       },
       "updatedAt": "2026-12-17T13:07:18Z",
       "prs": []
-    },
-    {
-      "number": 1582,
-      "title": "形を説明する場面で、図・画像のスキルを自分から使う動線が無い",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1582",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T13:05:22Z",
-      "prs": [
-        {
-          "number": 1589,
-          "title": "形を説明するときに図・画像を出す動線を追加 (#1582)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1589",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T13:07:01Z"
-        }
-      ]
     },
     {
       "number": 1600,
