@@ -90,7 +90,7 @@ export interface HistoryOptions {
    * (one the new release still ships, one it dropped), and a file of its own where the
    * new release adds one. `false` leaves the tree exactly as the old release had it.
    */
-  readonly adopter?: boolean;
+  readonly adopter?: boolean | "definitions-only";
   /** The overwrite commit's message. The default carries both trailers. */
   readonly message?: string;
 }
@@ -101,7 +101,8 @@ export function overwriteHistory(options: HistoryOptions = {}): string {
   gitIn(root, ["init", "-q", "-b", "main"]);
   for (const [path, content] of Object.entries(BASE)) put(root, path, content);
   if (options.adopter !== false) {
-    put(root, ".github/workflows/atomaton-check.yml", "check: customised here\n");
+    // "definitions-only": the edits every customised repository has, none of them in the machinery.
+    if (options.adopter !== "definitions-only") put(root, ".github/workflows/atomaton-check.yml", "check: customised here\n");
     rmSync(join(root, ".github/atomaton/gone.md"));
     rmSync(join(root, ".github/atomaton/kept.md"));
     put(root, ".github/atomaton/added.md", "this repository's own file\n");
