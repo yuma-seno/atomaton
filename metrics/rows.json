@@ -56823,6 +56823,37 @@
     ]
   },
   {
+    "path": "sessions/issue-1592/engineer.json",
+    "agent": "engineer",
+    "messages": 7,
+    "calls": 1,
+    "failed": 0,
+    "refused": 0,
+    "skills": [],
+    "reported": true,
+    "tools": {
+      "delegate_large": 1
+    },
+    "acts": {},
+    "runs": [
+      {
+        "started": "2026-12-17T11:05:13Z",
+        "ended": "2026-12-17T11:05:49Z",
+        "seconds": 36,
+        "ended_because": "completed",
+        "messages": 7,
+        "compactions": 0,
+        "iterations": 2,
+        "server_calls": {
+          "delegate": {
+            "delegate_large": 1
+          }
+        },
+        "loop_recoveries": 0
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-16/atomaton.json",
     "agent": "atomaton",
     "messages": 388,
