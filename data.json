@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T04:44:45.235Z",
-  "runNumber": "348",
+  "generatedAt": "2026-12-17T04:47:34.815Z",
+  "runNumber": "349",
   "issues": [
     {
       "number": 1500,
@@ -275,20 +275,6 @@
       "prs": []
     },
     {
-      "number": 1552,
-      "title": "更新で config の書式が変わると、取り込み PR に古い設定が残り、定義の取り込みで衝突する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1552",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T04:44:44Z",
-      "prs": []
-    },
-    {
       "number": 1553,
       "title": "更新元が配らなくなったファイルが、各リポジトリに残る（workflows は人が消すしかない）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1553",
@@ -299,7 +285,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T04:44:41Z",
+      "updatedAt": "2026-12-17T04:47:33Z",
+      "prs": []
+    },
+    {
+      "number": 1552,
+      "title": "更新で config の書式が変わると、取り込み PR に古い設定が残り、定義の取り込みで衝突する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1552",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T04:47:15Z",
       "prs": []
     },
     {
@@ -313,7 +313,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T04:44:40Z",
+      "updatedAt": "2026-12-17T04:47:01Z",
       "prs": []
     },
     {
