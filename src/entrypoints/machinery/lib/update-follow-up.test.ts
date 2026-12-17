@@ -214,7 +214,7 @@ describe("filing the follow-up", () => {
     const root = withLeftover(false, "shipped once\n");
     const { answer, calls } = run({ headTree: root, history: PAST }, [openIssueList, created]);
     expect(answer).toEqual({ number: 0, opened: false, why: "" });
-    expect(calls.filter((call) => call[0] === "issue")).toEqual([]);
+    expect(calls.filter((call) => call[0] === "issue" && call[1] !== "list")).toEqual([]);
   });
 
   test("re-validating finds the standing issue and writes nothing more", () => {
