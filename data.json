@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:29:29.093Z",
-  "runNumber": "2497",
+  "generatedAt": "2026-12-17T15:30:45.828Z",
+  "runNumber": "2500",
   "issues": [
     {
       "number": 1602,
@@ -284,6 +284,20 @@
       "prs": []
     },
     {
+      "number": 1444,
+      "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1444",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T15:30:00Z",
+      "prs": []
+    },
+    {
       "number": 1585,
       "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1585",
@@ -294,7 +308,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T15:29:14Z",
+      "updatedAt": "2026-12-17T15:29:57Z",
       "prs": [
         {
           "number": 1588,
@@ -325,7 +339,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T15:29:13Z",
+          "updatedAt": "2026-12-17T15:30:44Z",
           "prs": [
             {
               "number": 1609,
@@ -344,20 +358,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-17T15:29:07Z",
-      "prs": []
-    },
-    {
-      "number": 1444,
-      "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1444",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T15:29:02Z",
       "prs": []
     },
     {
@@ -380,7 +380,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:28:04Z"
+          "updatedAt": "2026-12-17T15:30:43Z"
         }
       ]
     },
@@ -411,7 +411,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-17T13:11:32Z"
+              "updatedAt": "2026-12-17T15:30:37Z"
             }
           ]
         },
