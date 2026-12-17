@@ -244,9 +244,13 @@ export function getWorkflowRun(a: z.infer<typeof GET_WORKFLOW_RUN_SCHEMA>): stri
  * Not `ghJsonOrThrow`: the body is text.
  */
 export function getJobLog(a: z.infer<typeof GET_JOB_LOG_SCHEMA>): string {
-  const { code, stdout, stderr } = gh("api", `repos/${REPO}/actions/jobs/${a.job_id}/logs`);
+  // gh refuses output holding terminal escapes (bun/tsc colour) unless told to pass it; they are stripped below.
+  const { code, stdout, stderr } = gh("api", "--allow-escape-sequences", `repos/${REPO}/actions/jobs/${a.job_id}/logs`);
   if (code) mcpFail(stderr || stdout);
-  const lines = stdout.split("\n").map((line) => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, ""));
+  const lines = stdout
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
+    .split("\n")
+    .map((line) => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, ""));
   const total = lines.length;
   const end = Math.min(a.end_line ?? total, total);
   let used = 0;
