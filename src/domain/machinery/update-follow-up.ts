@@ -142,6 +142,12 @@ export interface FollowUpRequest {
   /** That commit's parent: the tree as it stood before the overwrite. */
   readonly parentCommit: string;
   readonly differences: readonly OverwrittenPath[];
+  /**
+   * Paths the release no longer ships that an earlier release did, whose content matches
+   * none of them: left in the tree because deleting a file somebody may have edited is
+   * not the update's call. Empty when there are none.
+   */
+  readonly modified: readonly string[];
 }
 
 /**
@@ -193,37 +199,58 @@ function upstreamWords(upstream: UpstreamChange): string {
  * paths nobody would notice were missing.
  */
 export function followUpBody(request: FollowUpRequest): string {
-  const { tag, from, branch, pullRequest, parentCommit, overwriteCommit, differences } = request;
+  const { tag, from, branch, pullRequest, parentCommit, overwriteCommit, differences, modified } = request;
   const short = overwriteCommit.slice(0, 12);
   const rows = differences.map((difference) => {
     const had = difference.inParentTree ? `\`${parentCommit.slice(0, 12)}:${difference.path}\`` : "nothing — removed here";
     return `| \`${difference.path}\` | ${upstreamWords(difference.upstream)} | ${had} | ${restoreHint(difference, tag)} |`;
   });
+  const overwritten: string[] =
+    differences.length === 0
+      ? []
+      : [
+          `\`${tag}\` was taken onto this repository by overwriting the delivery tree with that release's ` +
+            `own files, and ${differences.length} path(s) differed from \`${from}\`, the release the tree came ` +
+            `from. Those are paths this repository had written itself, and #${pullRequest} carries \`${tag}\`'s ` +
+            "copy of each rather than theirs.",
+          "",
+          "## What was overwritten",
+          "",
+          "| path | what the release did | what this repository had | what to do |",
+          "| --- | --- | --- | --- |",
+          ...rows,
+          "",
+          "`what this repository had` is a path inside this repository's history, at the commit the " +
+            `overwrite was made on top of — \`git show ${parentCommit.slice(0, 12)}:<path>\` from any clone ` +
+            "carrying the update branch. Those bytes were in the tree until the overwrite replaced them, and " +
+            "they are the copy to restore.",
+          "",
+          `The other side of every difference is \`${from}\`'s own release asset, at the same path: ` +
+            `\`gh release download ${from} --pattern atomaton-delivery.zip\`, then the member the path names. ` +
+            `That is what this repository had edited, deleted or shadowed, and \`${tag}\`'s version of the same ` +
+            "path is what stands on the branch now. Nothing here is unrecoverable; what is missing is the " +
+            "decision, per path, which of the two this repository wants.",
+          "",
+        ];
+  const toDelete: string[] =
+    modified.length === 0
+      ? []
+      : [
+          "## Delete these (ここを消してください)",
+          "",
+          `\`${tag}\` no longer ships the paths below, and an earlier release did. The update did not delete ` +
+            "them because their content matches no release that ever shipped them — somebody may have edited " +
+            "them, and a deletion on that guess could lose work. If nothing here is needed any more, delete each " +
+            `one in a commit on \`${branch}\` (\`git rm <path>\`); if one is, keep it and say so here.`,
+          "",
+          ...modified.map((path) => `- \`${path}\``),
+          "",
+        ];
   const lines: string[] = [
     followUpMarker(branch, tag),
     "",
-    `\`${tag}\` was taken onto this repository by overwriting the delivery tree with that release's ` +
-      `own files, and ${differences.length} path(s) differed from \`${from}\`, the release the tree came ` +
-      `from. Those are paths this repository had written itself, and #${pullRequest} carries \`${tag}\`'s ` +
-      "copy of each rather than theirs.",
-    "",
-    "## What was overwritten",
-    "",
-    "| path | what the release did | what this repository had | what to do |",
-    "| --- | --- | --- | --- |",
-    ...rows,
-    "",
-    "`what this repository had` is a path inside this repository's history, at the commit the " +
-      `overwrite was made on top of — \`git show ${parentCommit.slice(0, 12)}:<path>\` from any clone ` +
-      "carrying the update branch. Those bytes were in the tree until the overwrite replaced them, and " +
-      "they are the copy to restore.",
-    "",
-    `The other side of every difference is \`${from}\`'s own release asset, at the same path: ` +
-      `\`gh release download ${from} --pattern atomaton-delivery.zip\`, then the member the path names. ` +
-      `That is what this repository had edited, deleted or shadowed, and \`${tag}\`'s version of the same ` +
-      "path is what stands on the branch now. Nothing here is unrecoverable; what is missing is the " +
-      "decision, per path, which of the two this repository wants.",
-    "",
+    ...overwritten,
+    ...toDelete,
     "## Where the work goes",
     "",
     `Commit straight onto \`${branch}\`, the branch #${pullRequest} is on: \`git switch ${branch}\`, ` +
@@ -238,7 +265,7 @@ export function followUpBody(request: FollowUpRequest): string {
     "",
     "## Done when",
     "",
-    `#${pullRequest} carries the restored paths and passes the ordinary CI and the reviewer like any other ` +
+    `#${pullRequest} carries the restored paths${modified.length > 0 ? " and the deletions above" : ""} and passes the ordinary CI and the reviewer like any other ` +
       "pull request. Nothing else judges this work: the follow-up commits are the last thing between an " +
       "update that replaced these paths and an update that did not lose them.",
   ];

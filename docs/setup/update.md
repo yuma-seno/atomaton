@@ -18,8 +18,12 @@ An update compares three things: the release your tree came from (recorded in
 The release's copy of the machinery stands after the update even where you had changed it.
 Nothing is lost: the update opens one follow-up issue naming each path of yours it
 replaced and where your old copy still is, and the update's pull request does not merge
-itself until the commits that restore them are on it. Paths you have under `.github/`
-that the new release no longer ships are listed but never deleted.
+itself until the commits that restore them are on it. A path under `.github/`
+that the new release no longer ships is deleted by the update when an earlier release
+shipped exactly that content, since nobody had edited it. One whose content matches no
+release is kept: the pull request body lists it under `## このリリースから配られなくなったファイル`,
+and the follow-up issue lists it under "Delete these (ここを消してください)" for you to delete or keep.
+Paths no release ever shipped are not looked at.
 
 Skills you wrote under the old flat layout, `skills/<category>/<name>.md`, are no longer
 loaded: the runtime loads a directory holding a `SKILL.md`. They stay in your tree until
