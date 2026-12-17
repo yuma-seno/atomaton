@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T10:44:13.628Z",
-  "runNumber": "2407",
+  "generatedAt": "2026-12-17T10:44:48.909Z",
+  "runNumber": "355",
   "issues": [
     {
       "number": 1571,
@@ -362,6 +362,20 @@
       "prs": []
     },
     {
+      "number": 1585,
+      "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1585",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T10:44:47Z",
+      "prs": []
+    },
+    {
       "number": 1586,
       "title": "フォルダ整理：一時ファイルの削除と、構成の見直し",
       "url": "https://github.com/yuma-seno/atomaton/issues/1586",
@@ -595,20 +609,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-17T08:26:55Z",
-      "prs": []
-    },
-    {
-      "number": 1585,
-      "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1585",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T10:41:29Z",
       "prs": []
     },
     {
