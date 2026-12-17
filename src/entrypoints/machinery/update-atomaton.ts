@@ -115,6 +115,7 @@ import { commentBodies } from "../../adapters/github/thread.ts";
 import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { readConfigText } from "../../adapters/runner/config.ts";
+import { classifyLeftovers } from "../../domain/machinery/abandoned-files.ts";
 import { leftoversOf, planUpdate, restrictPlan, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
 import {
   checksVerdict,
@@ -145,6 +146,7 @@ import {
   readTreeFiles,
   type ReleaseFiles,
   releaseFiles,
+  releaseHistory,
   treePaths,
 } from "./lib/release-files.ts";
 
@@ -193,8 +195,10 @@ export interface UpdateReport {
   readonly overwritten: readonly string[];
   /** Paths it removed: what only the release the tree came from shipped. */
   readonly removed: readonly string[];
-  /** Paths the target no longer ships — reported, never acted on. */
-  readonly leftovers: readonly string[];
+  /** Paths the target no longer ships that an earlier release shipped with this very content: removed (and in `removed`). */
+  readonly abandoned: readonly string[];
+  /** Paths an earlier release shipped, now with other content: left in place, for a person. */
+  readonly modified: readonly string[];
   /** Which CI the final judgement rests on. See `domain/machinery/final-verdict.ts`. */
   readonly checks: ChecksVerdict;
   /** The definitions' change from the old release to the new one, as a diff; "" when there is none. */
@@ -244,17 +248,29 @@ export function updateBody(report: UpdateReport): string {
     "",
   ];
 
-  if (report.leftovers.length > 0) {
-    lines.push(
-      "## Files upstream no longer ships",
+  if (report.abandoned.length > 0 || report.modified.length > 0) {
+    const listed = (paths: readonly string[], reason: string): string[] => [
+      "| path | why |",
+      "| --- | --- |",
+      ...paths.slice(0, MAX_LISTED).map((path) => `| \`${path}\` | ${reason} |`),
+      ...(paths.length > MAX_LISTED ? [`| …and ${paths.length - MAX_LISTED} more | |`] : []),
       "",
-      "Reported only — the manifest cannot tell these from files the adopter wrote,",
-      "so nothing here deletes them on a guess:",
-      "",
-      ...report.leftovers.slice(0, MAX_LISTED).map((path) => `- \`${path}\``),
-      ...(report.leftovers.length > MAX_LISTED ? [`- …and ${report.leftovers.length - MAX_LISTED} more`] : []),
-      "",
-    );
+    ];
+    lines.push("## このリリースから配られなくなったファイル", "");
+    if (report.abandoned.length > 0) {
+      lines.push(
+        "Removed by this pull request (counted in the plan above): an earlier release shipped each with exactly this content.",
+        "",
+        ...listed(report.abandoned, "unedited copy of a past release's file"),
+      );
+    }
+    if (report.modified.length > 0) {
+      lines.push(
+        "Not removed — for a person to decide (the follow-up issue lists them under 「ここを消してください」): an earlier release shipped each, but the content here differs from every release's.",
+        "",
+        ...listed(report.modified, "content matches no release that shipped it; possibly edited"),
+      );
+    }
   }
 
   if (differences > 0) {
@@ -783,7 +799,14 @@ function main(): void {
     return;
   }
 
+  // Leftovers are sorted by the past: what a release once shipped and the tree still holds
+  // unedited is removed with the rest; the paths are `.github/` ones, workflows included.
   const leftovers = leftoversOf(targetRelease.files.manifest, treePaths());
+  const { abandoned, modified } = classifyLeftovers(
+    leftovers,
+    leftovers.length === 0 ? [] : releaseHistory(targetTag),
+    readTreeFiles(leftovers),
+  );
   const notice = findOpenNotice(repo);
   // The machinery, and only the machinery. Handing `applyPlan` the whole release would
   // write the definitions over this tree's own, so both sides of the apply are the overwrite class: the plan that
@@ -792,6 +815,7 @@ function main(): void {
     machineryPath("."),
     plan,
     new Map([...targetRelease.files.files].filter(([path]) => isOverwrittenByUpdate(path))),
+    abandoned,
   );
   if ("why" in applied) {
     console.error(`::error::the plan could not be applied: ${applied.why}. The tree is left as it was before this run.`);
@@ -897,7 +921,7 @@ function main(): void {
     process.exit(1);
   }
 
-  const report: UpdateReport = { plan, overwritten, removed, leftovers, checks, definitionsDiff, configProblems: configProblemList };
+  const report: UpdateReport = { plan, overwritten, removed, abandoned, modified, checks, definitionsDiff, configProblems: configProblemList };
   // Asked AGAIN here, and not carried down from the top: that answer was from before the
   // tree was applied, committed and pushed, and two runs for one release is this script's
   // ordinary case (see the push above) -- the other one can have opened this branch's

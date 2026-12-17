@@ -25,11 +25,12 @@
  * Nothing here writes to the tree, and nothing under it is executed.
  */
 import { RELEASE_MANIFEST } from "../../../domain/machinery/machinery-layout.ts";
+import { classifyLeftovers, type ReleaseHistoryEntry } from "../../../domain/machinery/abandoned-files.ts";
 import { isOverwrittenByUpdate } from "../../../domain/machinery/machinery-code.ts";
-import { planUpdate, restrictPlan } from "../../../domain/machinery/update-plan.ts";
+import { leftoversOf, planUpdate, restrictPlan } from "../../../domain/machinery/update-plan.ts";
 import type { OverwrittenPath } from "../../../domain/machinery/update-follow-up.ts";
 import { FROM_TRAILER, OVERWRITE_TRAILER, git, gitOrFail, trailerOf } from "./git-read.ts";
-import { releaseFiles, type ReleaseFiles, type ReleaseLookup } from "./release-files.ts";
+import { releaseFiles, releaseHistory, type ReleaseFiles, type ReleaseLookup } from "./release-files.ts";
 
 function log(message: string): void {
   console.error(`[overwritten-paths] ${message}`);
@@ -217,4 +218,33 @@ export function overwrittenByTheUpdate(
   const differences = overwrittenPaths({ root: input.root, trail: read.trail, ...(input.release ? { release: input.release } : {}) });
   if ("why" in differences) return differences;
   return { trail: read.trail, differences: differences.differences };
+}
+
+/**
+ * The paths the update left in place because the release no longer ships them and their
+ * content matches no release that ever did: the ones a person has to delete.
+ *
+ * Read from the branch's head, not from the overwrite's parent. What the update removed
+ * is gone from the head, so what is left of the leftovers there is exactly what it did
+ * not remove, and a restoring commit that deletes one on the branch settles it. Any
+ * release that cannot be read leaves a path `modified` rather than `abandoned`
+ * (`classifyLeftovers`), which is the safe direction here: a path listed for a person
+ * and never deleted.
+ */
+export function modifiedLeftovers(input: {
+  readonly root: string;
+  readonly trail: OverwriteTrail;
+  readonly release?: ReleaseLookup;
+  readonly history?: (target: string) => ReleaseHistoryEntry[];
+}): { modified: readonly string[] } | { why: string } {
+  const target = releaseAt(input.release ?? downloadRelease, input.trail.tag);
+  if ("why" in target) return target;
+  const listed = gitOrFail(input.root, ["ls-tree", "-r", "--name-only", "HEAD", ".github"], "list the head tree's .github files");
+  if ("why" in listed) return listed;
+  const leftovers = leftoversOf(target.manifest, listed.stdout.split("\n").filter((line) => line !== ""));
+  if (leftovers.length === 0) return { modified: [] };
+  const contents = treeContents(input.root, "HEAD", leftovers);
+  if ("why" in contents) return contents;
+  const history = (input.history ?? releaseHistory)(input.trail.tag);
+  return { modified: classifyLeftovers(leftovers, history, contents).modified };
 }

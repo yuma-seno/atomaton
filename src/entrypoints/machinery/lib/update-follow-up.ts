@@ -23,7 +23,8 @@
  */
 import { followUpBody, followUpMarker, followUpTitle, followUpTitleQuery } from "../../../domain/machinery/update-follow-up.ts";
 import { closeStandingFollowUp, ensureFollowUpIssue, type FollowUpOutcome } from "./follow-up-issue.ts";
-import { overwrittenByTheUpdate } from "./overwritten-paths.ts";
+import { modifiedLeftovers, overwrittenByTheUpdate } from "./overwritten-paths.ts";
+import type { ReleaseHistoryEntry } from "../../../domain/machinery/abandoned-files.ts";
 import type { ReleaseLookup } from "./release-files.ts";
 
 function log(message: string): void {
@@ -40,6 +41,8 @@ export interface FollowUpFiling {
   readonly headTree: string;
   /** Where a release's files come from. Injected so the comparison is testable without a network. */
   readonly release?: ReleaseLookup;
+  /** Every other release's files, for telling an edited leftover from an abandoned one. Injected for the same reason. */
+  readonly history?: (target: string) => ReleaseHistoryEntry[];
 }
 
 /**
@@ -65,8 +68,18 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
     );
     return { number: 0, opened: false, why: read.why };
   }
-  if (read.differences.length === 0) {
-    log(`#${filing.pullRequest} replaced nothing this repository had written; there is nothing to follow up`);
+  const left = modifiedLeftovers({
+    root: filing.headTree,
+    trail: read.trail,
+    ...(filing.release ? { release: filing.release } : {}),
+    ...(filing.history ? { history: filing.history } : {}),
+  });
+  if ("why" in left) {
+    log(`WARN the files the update left for a person could not be established: ${left.why} — the issue names none`);
+  }
+  const modified = "why" in left ? [] : left.modified;
+  if (read.differences.length === 0 && modified.length === 0) {
+    log(`#${filing.pullRequest} replaced nothing this repository had written and left nothing for a person; there is nothing to follow up`);
     // An issue an earlier validation opened from the detection that listed definitions
     // (which the update never writes) is a false positive once the list is empty.
     closeStandingFollowUp(
@@ -88,6 +101,7 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
     overwriteCommit: read.trail.commit,
     parentCommit: read.trail.parent,
     differences: read.differences,
+    modified,
   };
   return ensureFollowUpIssue({
     repo: filing.repo,

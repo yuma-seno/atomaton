@@ -27,6 +27,7 @@ import { join } from "node:path";
 import { ghRead } from "../../../adapters/github/gh.ts";
 import { machineryPath } from "../../../adapters/runner/machinery.ts";
 import { RELEASE_MANIFEST } from "../../../domain/machinery/machinery-layout.ts";
+import type { ReleaseHistoryEntry } from "../../../domain/machinery/abandoned-files.ts";
 import type { ReleaseManifest } from "../../../domain/machinery/release-manifest.ts";
 import { zipEntries } from "./zip-read.ts";
 
@@ -215,4 +216,35 @@ export function latestReleaseTag(): string | null {
   }
   const tag = result.stdout.trim();
   return tag === "" ? null : tag;
+}
+
+/**
+ * Every published release's tag, or null when the list could not be read.
+ *
+ * Null rather than empty: no history makes nothing abandoned, and the caller should
+ * be able to say that it was a failed read and not a release-less upstream.
+ */
+export function releaseTags(): string[] | null {
+  const result = ghRead("api", `repos/${UPSTREAM_REPOSITORY}/releases`, "--paginate", "--jq", ".[].tag_name");
+  if (result.code !== 0) {
+    log(`WARN could not list ${UPSTREAM_REPOSITORY}'s releases: ${result.stderr.trim() || `gh exited ${result.code}`}`);
+    return null;
+  }
+  return result.stdout.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+}
+
+/**
+ * Every published release except the one being taken, as the files each shipped.
+ * A release that cannot be read is carried as unreadable, so the classifier never
+ * deletes on a history it could not see; a list that cannot be read is no history.
+ */
+export function releaseHistory(target: string): ReleaseHistoryEntry[] {
+  const tags = releaseTags() ?? [];
+  return tags
+    .filter((tag) => tag !== target)
+    .map((tag) => {
+      const release = releaseFiles(tag);
+      if ("why" in release) log(`WARN release ${tag} is unreadable, so it cannot vouch for any path: ${release.why}`);
+      return { tag, files: "why" in release ? null : release.files.files };
+    });
 }

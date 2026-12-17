@@ -657,17 +657,54 @@ describe("a clean update continued", () => {
     expect(comment).toContain("#9");
   });
 
-  test("the pull request body reports the plan, and the leftovers it did not touch", () => {
+  test("a path only an older release shipped is removed when unedited, listed when edited, and ignored when never shipped", () => {
+    const OLD_SAME = ".github/workflows/old-same.yml";
+    const OLD_EDITED = ".github/workflows/old-edited.yml";
+    const THEIRS = ".github/workflows/theirs.yml";
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    for (const [path, content] of [[OLD_SAME, "old: one\n"], [OLD_EDITED, "old: edited\n"], [THEIRS, "mine\n"]] as const) {
+      writeFileSync(join(dir, path), content);
+    }
+    gitIn(dir, ["add", "-A"]);
+    gitIn(dir, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "adopter files"]);
+    const oldRelease: Tree = { [OLD_SAME]: "old: one\n", [OLD_EDITED]: "old: one\n" };
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
+      { match: [`repos/${UPSTREAM_REPO}/releases`, "--paginate"], stdout: "v0.0.9\nv0.1.0\nv0.2.0\n" },
+      { match: ["v0.0.9", "release", "download", "-D"], writes: [{ name: ASSET_NAME, from: zipOf("v0.0.9.zip", "v0.0.9", oldRelease) }] },
+    ]);
+    expect(r.status).toBe(0);
+    expect(existsSync(join(dir, OLD_SAME)), "unedited since an older release shipped it").toBe(false);
+    expect(existsSync(join(dir, OLD_EDITED))).toBe(true);
+    expect(existsSync(join(dir, THEIRS))).toBe(true);
+    const create = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
+    const body = create[create.indexOf("--body") + 1] ?? "";
+    expect(body).toContain(`\`${OLD_EDITED}\``);
+    expect(body).not.toContain(THEIRS);
+    expect(body.match(/このリリースから配られなくなったファイル/g), "one section, whatever it lists").toHaveLength(1);
+    expect(body).toContain(`| \`${OLD_SAME}\` |`);
+  });
+
+  test("a release whose archive cannot be read never makes a path removable", () => {
+    const OLD_SAME = ".github/workflows/old-same.yml";
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    writeFileSync(join(dir, OLD_SAME), "old: one\n");
+    gitIn(dir, ["add", "-A"]);
+    gitIn(dir, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "adopter files"]);
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
+      { match: [`repos/${UPSTREAM_REPO}/releases`, "--paginate"], stdout: "v0.0.9\nv0.1.0\nv0.2.0\n" },
+      { match: ["v0.0.9", "release", "download", "-D"], code: 1, stdout: "no such asset" },
+    ]);
+    expect(r.status).toBe(0);
+    expect(existsSync(join(dir, OLD_SAME))).toBe(true);
+  });
+
+  test("a tree with nothing the release dropped has no such section", () => {
     const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
     expect(r.status).toBe(0);
-    const body = (r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [])[
-      (r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? []).indexOf("--body") + 1
-    ] ?? "";
-    expect(body, "a tree with no local difference loses nothing").toContain(
-      "Nothing of this repository's stood in the way",
-    );
-    expect(body).toContain(`\`${GONE}\``);
+    const create = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
+    const body = create[create.indexOf("--body") + 1] ?? "";
+    expect(body).not.toContain("このリリースから配られなくなったファイル");
   });
 });
 
