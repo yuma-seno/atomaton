@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { crc32 } from "node:zlib";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
@@ -857,6 +857,54 @@ describe("the overwrite commit", () => {
     ).stdout;
     expect(trailers).toContain("Atomaton-Overwrite: v0.2.0");
     expect(trailers).toContain("Atomaton-From: v0.1.0");
+  });
+});
+
+/**
+ * A push that refuses the deletion of an abandoned workflow, as GitHub does for a token
+ * without the `workflow` scope. The wording is an assumption (see `refused-paths.ts`);
+ * the stub remote is a `pre-receive` hook that says it for a tree lacking the path.
+ */
+describe("a push that refuses an abandoned deletion", () => {
+  const BRANCH = updateBranchFor("v0.2.0");
+
+  function refuseDeletionOf(bare: string, path: string): void {
+    const hook = join(bare, "hooks", "pre-receive");
+    mkdirSync(dirname(hook), { recursive: true });
+    writeFileSync(
+      hook,
+      `#!/bin/sh\nwhile read old new ref; do\n  if ! git cat-file -e "$new:${path}" 2>/dev/null; then\n` +
+        `    echo "refusing to allow a Personal Access Token to create or update workflow \\\`${path}\\\` without \\\`workflow\\\` scope" >&2\n    exit 1\n  fi\ndone\n`,
+    );
+    chmodSync(hook, 0o755);
+  }
+
+  test("the file stays, the commit names it, and the branch is pushed", () => {
+    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
+    refuseDeletionOf(bare, GONE);
+    // v0.1.0 shipped `GONE` unedited, which is what makes it abandoned rather than modified.
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
+      { match: [`repos/${UPSTREAM_REPO}/releases`, "--paginate"], stdout: "v0.1.0\nv0.2.0\n" },
+    ]);
+    expect(r.status, r.stderr).toBe(0);
+
+    const tip = pushedTip(bare, BRANCH);
+    expect(tip).not.toBeNull();
+    const show = (args: string[]) => spawnSync("git", ["--git-dir", bare, ...args], { encoding: "utf8", env: hermeticEnv() });
+    expect(show(["cat-file", "-e", `${BRANCH}:${GONE}`]).status, "the refused file is kept").toBe(0);
+    expect(show(["log", "-1", "--format=%(trailers)", BRANCH]).stdout).toContain(`Atomaton-Refused: ${GONE}`);
+    expect(show(["rev-list", "--count", `${BRANCH}`, "^main"]).stdout.trim(), "one commit, amended").toBe("1");
+  });
+
+  test("a failure that names no abandoned path is still red", () => {
+    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
+    mkdirSync(join(bare, "hooks"), { recursive: true });
+    const hook = join(bare, "hooks", "pre-receive");
+    writeFileSync(hook, "#!/bin/sh\necho 'rejected for another reason' >&2\nexit 1\n");
+    chmodSync(hook, 0o755);
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
+    expect(r.status).not.toBe(0);
+    expect(pushedTip(bare, BRANCH)).toBeNull();
   });
 });
 

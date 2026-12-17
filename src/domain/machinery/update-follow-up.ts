@@ -148,6 +148,11 @@ export interface FollowUpRequest {
    * not the update's call. Empty when there are none.
    */
   readonly modified: readonly string[];
+  /**
+   * Abandoned paths the update tried to delete and the push refused because the token
+   * lacked the `workflow` scope, so they stand on the branch. Empty when none were.
+   */
+  readonly refused: readonly string[];
 }
 
 /**
@@ -199,7 +204,8 @@ function upstreamWords(upstream: UpstreamChange): string {
  * paths nobody would notice were missing.
  */
 export function followUpBody(request: FollowUpRequest): string {
-  const { tag, from, branch, pullRequest, parentCommit, overwriteCommit, differences, modified } = request;
+  const { tag, from, branch, pullRequest, parentCommit, overwriteCommit, differences, modified, refused } = request;
+  const refusedOnly = refused.filter((path) => !modified.includes(path));
   const short = overwriteCommit.slice(0, 12);
   const rows = differences.map((difference) => {
     const had = difference.inParentTree ? `\`${parentCommit.slice(0, 12)}:${difference.path}\`` : "nothing — removed here";
@@ -233,17 +239,31 @@ export function followUpBody(request: FollowUpRequest): string {
           "",
         ];
   const toDelete: string[] =
-    modified.length === 0
+    modified.length === 0 && refusedOnly.length === 0
       ? []
       : [
           "## Delete these (ここを消してください)",
           "",
-          `\`${tag}\` no longer ships the paths below, and an earlier release did. The update did not delete ` +
-            "them because their content matches no release that ever shipped them — somebody may have edited " +
-            "them, and a deletion on that guess could lose work. If nothing here is needed any more, delete each " +
-            `one in a commit on \`${branch}\` (\`git rm <path>\`); if one is, keep it and say so here.`,
-          "",
+          ...(modified.length === 0
+            ? []
+            : [
+                `\`${tag}\` no longer ships the paths below, and an earlier release did. The update did not delete ` +
+                  "them because their content matches no release that ever shipped them — somebody may have edited " +
+                  "them, and a deletion on that guess could lose work. If nothing here is needed any more, delete each " +
+                  `one in a commit on \`${branch}\` (\`git rm <path>\`); if one is, keep it and say so here.`,
+                "",
+              ]),
+          ...(refusedOnly.length === 0
+            ? []
+            : [
+                `\`${tag}\` no longer ships the paths marked 権限 below, and the update meant to delete them: their ` +
+                  "content is an unedited copy of a past release's file. The push was refused because the update " +
+                  "token's `workflow` scope was missing, so they stand on the branch. Delete each one in a commit on " +
+                  `\`${branch}\` (\`git rm <path>\`) with a token that has the scope.`,
+                "",
+              ]),
           ...modified.map((path) => `- \`${path}\``),
+          ...refusedOnly.map((path) => `- \`${path}\` — 権限 (the token's \`workflow\` scope was missing)`),
           "",
         ];
   const lines: string[] = [
@@ -265,7 +285,7 @@ export function followUpBody(request: FollowUpRequest): string {
     "",
     "## Done when",
     "",
-    `#${pullRequest} carries the restored paths${modified.length > 0 ? " and the deletions above" : ""} and passes the ordinary CI and the reviewer like any other ` +
+    `#${pullRequest} carries the restored paths${modified.length > 0 || refusedOnly.length > 0 ? " and the deletions above" : ""} and passes the ordinary CI and the reviewer like any other ` +
       "pull request. Nothing else judges this work: the follow-up commits are the last thing between an " +
       "update that replaced these paths and an update that did not lose them.",
   ];

@@ -183,8 +183,8 @@ describe("filing the follow-up", () => {
   });
 
   /** A leftover on the branch the update did not delete: its content matches no release that shipped it. */
-  function withLeftover(adopter: boolean, content: string): string {
-    const root = history({ adopter });
+  function withLeftover(adopter: boolean, content: string, message?: string): string {
+    const root = history({ adopter, ...(message ? { message } : {}) });
     const git = (...args: string[]): void => {
       const done = Bun.spawnSync({
         cmd: ["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@e.test", ...args],
@@ -208,6 +208,33 @@ describe("filing the follow-up", () => {
     const body = argv[argv.indexOf("--body") + 1] ?? "";
     expect(body).toContain("ここを消してください");
     expect(body).toContain("- `.github/atomaton/old.md`");
+  });
+
+  const refusedMessage = "Overwrite\n\nAtomaton-Overwrite: v0.2.0\nAtomaton-From: v0.1.0\nAtomaton-Refused: .github/atomaton/old.md\n";
+
+  test("a deletion the push refused is named once, with the reason, and a re-run adds nothing", () => {
+    const root = withLeftover(false, "shipped once\n", refusedMessage);
+    const { answer, calls } = run({ headTree: root, history: PAST }, [openIssueList, created]);
+    expect(answer.opened).toBe(true);
+    const argv = calls.find((call) => call[0] === "issue" && call[1] === "create") ?? [];
+    const body = argv[argv.indexOf("--body") + 1] ?? "";
+    expect(body.split("`.github/atomaton/old.md`")).toHaveLength(2);
+    expect(body).toContain("権限");
+
+    // The marker already stands on the issue, so validating again writes nothing.
+    const again = run({ headTree: root, history: PAST }, [
+      { match: ["issue", "list"], stdout: JSON.stringify([{ number: 1502, state: "OPEN", body }]) },
+      created,
+    ]);
+    expect(again.calls.filter((call) => call[0] === "issue" && call[1] === "create")).toEqual([]);
+  });
+
+  test("a refused path a person has since deleted is no longer listed", () => {
+    const root = withLeftover(false, "shipped once\n", refusedMessage);
+    Bun.spawnSync({ cmd: ["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@e.test", "rm", "-q", ".github/atomaton/old.md"], env: hermeticEnv() });
+    Bun.spawnSync({ cmd: ["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@e.test", "commit", "-q", "-m", "delete"], env: hermeticEnv() });
+    const { answer } = run({ headTree: root, history: PAST }, [openIssueList, created]);
+    expect(answer.opened).toBe(false);
   });
 
   test("a leftover that equals a past release's copy is not the issue's business", () => {
