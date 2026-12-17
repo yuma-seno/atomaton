@@ -187,6 +187,28 @@ export const AWAITING_CHECKS_GRACE_MINUTES = 60;
  */
 export const ASK_RUN_GRACE_MINUTES = AWAITING_CHECKS_GRACE_MINUTES;
 
+/**
+ * How long a validation hold on a pull request still counts as a validation in flight.
+ *
+ * The hold is the only trace a validation leaves between the dispatch and its first
+ * effect: it runs at the default branch, so it appears neither in `actions/runs?head_sha=`
+ * — the CI run it starts has not been started yet — nor among the head's check runs, which
+ * it writes when it concludes. That window is the workflow's own start-up, checkout and
+ * install included, plus whatever queue it waited in.
+ *
+ * Twenty minutes is past both and short of a shift. A hold older than this with nothing at
+ * all on the head stands for a dispatch that went nowhere, and there a re-dispatch is the
+ * recovery rather than a duplicate. It is the one number for "this hold is stale":
+ * `check_merge_readiness` reads it to decide whether a validation is in flight, and the
+ * patrol reads it to decide whether to start one again, so the two cannot disagree.
+ */
+export const VALIDATION_HOLD_STALE_MINUTES = 20;
+
+/** Whether a validation hold written at `heldAtMs` is older than a validation's start-up window. */
+export function validationHoldStale(heldAtMs: number, nowMs: number): boolean {
+  return nowMs - heldAtMs >= VALIDATION_HOLD_STALE_MINUTES * 60_000;
+}
+
 /** The claim a node's thread leaves open: which ask, which run, and when it was taken. */
 export interface ClaimLock {
   /** The ask comment id the run claimed. */
