@@ -394,19 +394,25 @@ export function getBaseBranch(fallback = ""): string {
 // server then loads -- so the cache would never hit and nothing would say why.
 export const DEFAULT_RERANKER = "onnx-community/bge-reranker-v2-m3-ONNX";
 
+/** The value of `reranker_model` that turns reranking off. */
+export const NO_RERANKER = "none";
+
 /**
  * The cross encoder issue search ranks with.
  *
  * Configurable because the default was picked by measuring one repository, and
  * a repository in another language — or one that would rather not download 600MB
- * on the first search — should be able to say so.
+ * on the first search — should be able to say so. The word `none` is that answer:
+ * no model, so nothing is downloaded and a search is ordered by the first stage alone.
+ * A missing config.yaml throws here, as it does for any other reader of `loadConfig`.
  */
-export function getRerankerModel(): string {
+export function getRerankerModel(): string | undefined {
   // Narrowed here rather than in `AtomatonConfig`, which passes a server entry through
   // untyped so the schema and the interface agree about what a known key is. This is
   // the one reader of the one reserved key, so the cast lives with it.
   const settings = loadConfig().tools?.servers?.search?.settings as { reranker_model?: string } | undefined;
-  return settings?.reranker_model?.trim() || DEFAULT_RERANKER;
+  const model = settings?.reranker_model?.trim() || DEFAULT_RERANKER;
+  return model.toLowerCase() === NO_RERANKER ? undefined : model;
 }
 
 /** The orphan branch documents are published onto, and its default. */
