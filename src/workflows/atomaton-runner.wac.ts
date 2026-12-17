@@ -31,7 +31,7 @@ import { ref as checkoutPrBranchRef } from "../entrypoints/machinery/checkout-pr
 import { ref as cloneDeclaredRepositoriesRef } from "../entrypoints/machinery/clone-declared-repositories.ts";
 import { NODE_TYPES } from "../domain/work/node-type.ts";
 import { SESSION_MODES } from "../domain/work/comment-command.ts";
-import { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep, syncAncestorBranchesStep } from "./runner/branch.ts";
+import { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep, syncAncestorBranchesStep, wakeHeldChildrenStep } from "./runner/branch.ts";
 import {
   buildContextStep,
   injectCalleesStep,
@@ -956,6 +956,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     })}\n`,
   }),
   dispatchNextAgentStep,
+  wakeHeldChildrenStep,
   armChecksWaitStep,
   expireChecksWaitStep,
   loopLimitCommentStep,
