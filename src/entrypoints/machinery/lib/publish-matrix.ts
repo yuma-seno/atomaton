@@ -88,6 +88,9 @@ export function publishWaves(entries: readonly PublishableJob[], options: WaveMa
           name: job.name,
           runs_on: runsOnOutput(job.runsOn),
           commands: job.commands,
+          // Always an array, like `ref`: only a check entry can name extras, and a
+          // deployment's matrix carries none.
+          extras: "extras" in job ? job.extras : [],
           secrets: job.secrets,
           wave: job.wave,
           timeout_minutes: job.timeoutMinutes,

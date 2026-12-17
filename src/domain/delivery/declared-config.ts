@@ -145,6 +145,12 @@ export interface AtomatonConfig {
   /** What has to be installed before checks, deployments and agent runs. */
   environment?: {
     setup_commands?: string[];
+    /**
+     * Named additions to the environment: `commands` run after `setup_commands` on a
+     * job that names the extra, and `cache` paths are restored and saved around them.
+     * Validated by `resolveExtras`.
+     */
+    extras?: unknown;
     /** Bounds environment rebuilds. The refusal goes to the agent, which carries on. */
     max_reloads?: unknown;
   };
