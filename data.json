@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T10:30:55.538Z",
-  "runNumber": "2406",
+  "generatedAt": "2026-12-17T10:31:35.064Z",
+  "runNumber": "2407",
   "issues": [
     {
       "number": 1571,
@@ -372,7 +372,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T10:26:57Z",
+      "updatedAt": "2026-12-17T10:31:32Z",
       "prs": []
     },
     {
@@ -382,6 +382,20 @@
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 1579,
+          "title": "environment.extras を足す：重いセットアップを名前付きの追加分に分け、使うジョブだけが入れる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1579",
+          "state": "running",
+          "parent": 1578,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T10:31:34Z",
+          "prs": []
+        },
         {
           "number": 1580,
           "title": "create_root_issue に waiting_issue を足す：環境 Issue が閉じたら待っている Issue を再開する",
@@ -394,20 +408,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-17T10:29:52Z",
-          "prs": []
-        },
-        {
-          "number": 1579,
-          "title": "environment.extras を足す：重いセットアップを名前付きの追加分に分け、使うジョブだけが入れる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1579",
-          "state": "running",
-          "parent": 1578,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T10:29:26Z",
           "prs": []
         },
         {
