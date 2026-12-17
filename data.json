@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T11:37:20.543Z",
-  "runNumber": "2431",
+  "generatedAt": "2026-12-17T11:39:25.168Z",
+  "runNumber": "2432",
   "issues": [
     {
       "number": 1571,
@@ -249,16 +249,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T11:04:29Z",
+          "updatedAt": "2026-12-17T11:38:15Z",
           "prs": [
             {
               "number": 1593,
               "title": "CONTRIBUTING.md: add assets/, examples/, types/, wac.config.ts to the map",
               "url": "https://github.com/yuma-seno/atomaton/pull/1593",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T11:37:18Z"
+              "updatedAt": "2026-12-17T11:38:33Z"
             }
           ]
         },
@@ -459,7 +459,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T11:34:48Z"
+          "updatedAt": "2026-12-17T11:39:21Z"
         }
       ]
     },
