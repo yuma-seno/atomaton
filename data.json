@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T12:38:23.298Z",
+  "generatedAt": "2026-12-17T12:44:36.555Z",
   "runNumber": "357",
   "issues": [
     {
@@ -228,7 +228,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T12:38:22Z",
+      "updatedAt": "2026-12-17T12:44:35Z",
       "prs": []
     },
     {
@@ -408,6 +408,20 @@
           "updatedAt": "2026-12-17T11:48:40Z"
         }
       ]
+    },
+    {
+      "number": 1600,
+      "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1600",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T12:44:12Z",
+      "prs": []
     },
     {
       "number": 1546,
@@ -11246,35 +11260,11 @@
               "updatedAt": "2026-11-15T10:58:57Z"
             }
           ]
-        },
-        {
-          "number": 561,
-          "title": "governed_paths に「!」否定パターンを実装する(#551 修正を含む)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/561",
-          "state": "done",
-          "parent": 218,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-11-15T05:17:35Z",
-          "prs": [
-            {
-              "number": 563,
-              "title": "governed_paths: accept `!` exclusions, read as gitignore",
-              "url": "https://github.com/yuma-seno/atomaton/pull/563",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-15T05:12:33Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 2,
-        "total": 2
+        "done": 1,
+        "total": 1
       },
       "updatedAt": "2026-11-15T23:53:35Z",
       "prs": [
