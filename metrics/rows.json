@@ -55812,7 +55812,7 @@
   {
     "path": "sessions/issue-1571/architect.json",
     "agent": "architect",
-    "messages": 38,
+    "messages": 43,
     "calls": 13,
     "failed": 0,
     "refused": 0,
@@ -55877,6 +55877,28 @@
         "seconds": 28,
         "ended_because": "completed",
         "messages": 38,
+        "compactions": 0,
+        "iterations": 4,
+        "server_calls": {},
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-17T12:11:43Z",
+        "ended": "2026-12-17T12:12:13Z",
+        "seconds": 30,
+        "ended_because": "completed",
+        "messages": 41,
+        "compactions": 0,
+        "iterations": 4,
+        "server_calls": {},
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-17T12:12:14Z",
+        "ended": "2026-12-17T12:12:45Z",
+        "seconds": 31,
+        "ended_because": "completed",
+        "messages": 43,
         "compactions": 0,
         "iterations": 4,
         "server_calls": {},
