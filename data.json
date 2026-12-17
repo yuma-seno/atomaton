@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T10:51:52.731Z",
-  "runNumber": "356",
+  "generatedAt": "2026-12-17T10:54:26.867Z",
+  "runNumber": "2412",
   "issues": [
     {
       "number": 1571,
@@ -372,7 +372,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T10:51:51Z",
+      "updatedAt": "2026-12-17T10:52:23Z",
       "prs": []
     },
     {
@@ -601,16 +601,16 @@
             "done": 3,
             "total": 3
           },
-          "updatedAt": "2026-12-17T10:34:16Z",
+          "updatedAt": "2026-12-17T10:52:46Z",
           "prs": [
             {
               "number": 1583,
               "title": "子 run の前に祖先ブランチへ base を取り込み、衝突時は保留して解消後に再開する",
               "url": "https://github.com/yuma-seno/atomaton/pull/1583",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T10:51:45Z"
+              "updatedAt": "2026-12-17T10:54:23Z"
             },
             {
               "number": 1575,
