@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T04:51:05.879Z",
-  "runNumber": "1235",
+  "generatedAt": "2026-12-17T04:51:31.075Z",
+  "runNumber": "1240",
   "issues": [
     {
       "number": 1551,
@@ -289,6 +289,20 @@
       "prs": []
     },
     {
+      "number": 1552,
+      "title": "更新で config の書式が変わると、取り込み PR に古い設定が残り、定義の取り込みで衝突する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1552",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T04:51:30Z",
+      "prs": []
+    },
+    {
       "number": 1550,
       "title": "更新のたびに「Restore the local changes」の Issue が全リポジトリに出る（誤検知の疑い）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1550",
@@ -318,26 +332,41 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1553",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1556,
+          "title": "更新 PR 本文: 「このリリースから配られなくなったファイル」を 1 節にまとめ、消せなかったものは 1 回だけ Issue で伝える",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1556",
+          "state": "open",
+          "parent": 1553,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T04:51:29Z",
+          "prs": []
+        },
+        {
+          "number": 1555,
+          "title": "更新: 配られなくなったファイルを過去リリースの中身と照合して (a)(b)(c) に分ける",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1555",
+          "state": "open",
+          "parent": 1553,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T04:51:21Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 2
       },
       "updatedAt": "2026-12-17T04:50:07Z",
-      "prs": []
-    },
-    {
-      "number": 1552,
-      "title": "更新で config の書式が変わると、取り込み PR に古い設定が残り、定義の取り込みで衝突する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1552",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T04:49:34Z",
       "prs": []
     },
     {
@@ -11240,53 +11269,6 @@
       },
       "updatedAt": "2026-11-07T17:29:41Z",
       "prs": []
-    },
-    {
-      "number": 423,
-      "title": "edit ツール: new_string 内の $& / $' / $` が JS 置換パターンとして展開され、ファイルがサイレントに破壊される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/423",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-07T17:29:00Z",
-      "prs": []
-    },
-    {
-      "number": 476,
-      "title": "ルート issue の集約 re-entry で node 集約ブランチを delivery PR にできない(create_pr が head=checkout 解決)",
-      "url": "https://github.com/yuma-seno/atomaton/issues/476",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-07T17:14:24Z",
-      "prs": [
-        {
-          "number": 479,
-          "title": "A landing produces two commits, and a parent branch's tip is the merge commit (#476)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/479",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-07T08:28:05Z"
-        },
-        {
-          "number": 478,
-          "title": "A branch is merged only when its current tip landed (#476)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/478",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-07T07:22:10Z"
-        }
-      ]
     }
   ]
 }
