@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T04:52:19.930Z",
-  "runNumber": "1242",
+  "generatedAt": "2026-12-17T04:53:02.829Z",
+  "runNumber": "1239",
   "issues": [
     {
       "number": 1500,
@@ -275,20 +275,6 @@
       "prs": []
     },
     {
-      "number": 1551,
-      "title": "子 Issue から親への引き継ぎが「子が閉じている」で断られる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1551",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T04:52:19Z",
-      "prs": []
-    },
-    {
       "number": 1553,
       "title": "更新元が配らなくなったファイルが、各リポジトリに残る（workflows は人が消すしかない）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1553",
@@ -328,7 +314,21 @@
         "done": 0,
         "total": 2
       },
-      "updatedAt": "2026-12-17T04:51:40Z",
+      "updatedAt": "2026-12-17T04:53:01Z",
+      "prs": []
+    },
+    {
+      "number": 1551,
+      "title": "子 Issue から親への引き継ぎが「子が閉じている」で断られる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1551",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T04:52:19Z",
       "prs": []
     },
     {
