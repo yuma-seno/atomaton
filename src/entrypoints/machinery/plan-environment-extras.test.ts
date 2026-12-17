@@ -16,7 +16,8 @@ function plan(dir: string, env: Record<string, string>) {
   return spawnSync("bun", ["run", scriptPath("plan-environment-extras.ts")], {
     encoding: "utf8",
     cwd: dir,
-    env: { ...hermeticEnv(), ...env },
+    // GITHUB_OUTPUT is set on CI, where the script would write there instead of stdout.
+    env: { ...hermeticEnv(), GITHUB_OUTPUT: "", ...env },
   });
 }
 
