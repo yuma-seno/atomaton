@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T09:09:19.224Z",
+  "generatedAt": "2026-12-17T09:11:37.012Z",
   "runNumber": "2395",
   "issues": [
     {
@@ -379,14 +379,14 @@
               "number": 1572,
               "title": "祖先ブランチを base に追従させる adapter `syncAncestorBranches` を作る",
               "url": "https://github.com/yuma-seno/atomaton/issues/1572",
-              "state": "running",
+              "state": "done",
               "parent": 1570,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-17T09:09:18Z",
+              "updatedAt": "2026-12-17T09:11:35Z",
               "prs": [
                 {
                   "number": 1573,
@@ -401,10 +401,10 @@
             }
           ],
           "progress": {
-            "done": 0,
+            "done": 1,
             "total": 1
           },
-          "updatedAt": "2026-12-17T08:46:10Z",
+          "updatedAt": "2026-12-17T09:10:11Z",
           "prs": []
         }
       ],
