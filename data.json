@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T10:59:35.659Z",
-  "runNumber": "2415",
+  "generatedAt": "2026-12-17T10:59:44.302Z",
+  "runNumber": "2416",
   "issues": [
     {
       "number": 1571,
@@ -490,6 +490,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1590,
+          "title": "CONTRIBUTING.md の「Source-of-truth map」に assets/・examples/・types/・wac.config.ts を足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1590",
+          "state": "running",
+          "parent": 1586,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T10:59:43Z",
+          "prs": []
+        },
+        {
           "number": 1592,
           "title": "src/ の import されていないモジュールを洗い出して削除する",
           "url": "https://github.com/yuma-seno/atomaton/issues/1592",
@@ -515,20 +529,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-17T10:56:06Z",
-          "prs": []
-        },
-        {
-          "number": 1590,
-          "title": "CONTRIBUTING.md の「Source-of-truth map」に assets/・examples/・types/・wac.config.ts を足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1590",
-          "state": "open",
-          "parent": 1586,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T10:56:01Z",
           "prs": []
         }
       ],
