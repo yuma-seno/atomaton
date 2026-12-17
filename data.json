@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T09:14:50.358Z",
-  "runNumber": "2396",
+  "generatedAt": "2026-12-17T09:15:35.442Z",
+  "runNumber": "2397",
   "issues": [
     {
       "number": 1571,
@@ -379,14 +379,14 @@
               "number": 1574,
               "title": "runner に祖先追従の gate step を置き、衝突時は子を保留して祖先へ engineer を dispatch する",
               "url": "https://github.com/yuma-seno/atomaton/issues/1574",
-              "state": "open",
+              "state": "running",
               "parent": 1570,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-17T09:13:27Z",
+              "updatedAt": "2026-12-17T09:15:34Z",
               "prs": []
             },
             {
