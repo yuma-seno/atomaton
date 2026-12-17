@@ -25,7 +25,8 @@
  * Nothing here writes to the tree, and nothing under it is executed.
  */
 import { RELEASE_MANIFEST } from "../../../domain/machinery/machinery-layout.ts";
-import { planUpdate } from "../../../domain/machinery/update-plan.ts";
+import { isOverwrittenByUpdate } from "../../../domain/machinery/machinery-code.ts";
+import { planUpdate, restrictPlan } from "../../../domain/machinery/update-plan.ts";
 import type { OverwrittenPath } from "../../../domain/machinery/update-follow-up.ts";
 import { FROM_TRAILER, OVERWRITE_TRAILER, git, gitOrFail, trailerOf } from "./git-read.ts";
 import { releaseFiles, type ReleaseFiles, type ReleaseLookup } from "./release-files.ts";
@@ -171,8 +172,8 @@ export interface OverwrittenPathsInput {
  * The paths this update replaced, each with what the release did to it and whether the
  * tree held a copy of its own.
  *
- * The list is `planUpdate`'s `localDifferences` — the same answer the update run applied —
- * with `inParentTree` added from the parent commit. Both halves are needed by the issue
+ * The list is `planUpdate`'s `localDifferences`, restricted to the paths the update
+ * writes (`isOverwrittenByUpdate`) — the same answer the update run applied — with `inParentTree` added from the parent commit. Both halves are needed by the issue
  * this feeds: a path this repository edited is written back, and a path it deleted is
  * removed again, and telling those apart from the release's own change is not possible.
  */
@@ -187,11 +188,17 @@ export function overwrittenPaths(
   const target = releaseAt(lookup, trail.tag);
   if ("why" in target) return target;
 
-  const paths = [...new Set([...base.files.keys(), ...target.files.keys()])].sort();
+  const paths = [...new Set([...base.files.keys(), ...target.files.keys()])].filter(isOverwrittenByUpdate).sort();
   const ours = treeContents(input.root, trail.parent, paths);
   if ("why" in ours) return ours;
 
-  const plan = planUpdate(trail.from, trail.tag, base.files, target.files, ours);
+  // Restricted the way the update run restricts its own plan: definitions are never
+  // written by the update branch, so a definition that differs from the stock release
+  // (every customised repository's does) was not overwritten and must not be listed.
+  const plan = restrictPlan(
+    planUpdate(trail.from, trail.tag, base.files, target.files, ours),
+    isOverwrittenByUpdate,
+  );
   return {
     differences: plan.localDifferences.map((entry) => ({
       path: entry.path,

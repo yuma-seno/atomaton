@@ -11,8 +11,10 @@
  *     ours    = the adopter's tree, as it stands
  *     target  = the release being taken (its asset's files)
  *
- * The update itself is an OVERWRITE (`lib/update-apply.ts`): the distribution tree
- * becomes the target release's files, byte for byte. That makes this module the one
+ * The update itself is an OVERWRITE (`lib/update-apply.ts`) of the machinery: those paths
+ * become the target release's files, byte for byte. Definitions are not written, so a
+ * caller reporting what was overwritten restricts the plan (`restrictPlan`) to the
+ * machinery's paths. That makes this module the one
  * place the price of an overwrite can be named — `oursModified`, the paths where the
  * tree differs from the release it came from — because an overwrite cannot tell the
  * adopter's words from the release's, and those paths are exactly what it would

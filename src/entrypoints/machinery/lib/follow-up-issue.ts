@@ -89,32 +89,11 @@ function isThisFollowUp(entry: unknown, marker: string): boolean {
  * it again would be a second run on one piece of work.
  */
 export function ensureFollowUpIssue(request: FollowUpIssueRequest): FollowUpOutcome {
-  const listed = ghRead(
-    "issue", "list", "--repo", request.repo, "--state", "all",
-    "--search", request.query,
-    "--json", "number,body,state",
-  );
-  if (listed.code !== 0) {
-    const why = listed.stderr.trim() || `gh exited ${listed.code}`;
-    log(`WARN could not look for an existing follow-up in ${request.repo}: ${why}`);
-    return { number: 0, opened: false, why };
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(listed.stdout || "[]");
-  } catch {
-    log(`WARN the follow-up search in ${request.repo} did not answer with JSON`);
-    return { number: 0, opened: false, why: "the issue search did not answer with JSON" };
-  }
-  if (!Array.isArray(parsed)) {
-    log(`WARN the follow-up search in ${request.repo} did not answer with a list`);
-    return { number: 0, opened: false, why: "the issue search did not answer with a list" };
-  }
-  const standing = parsed.find((entry) => isThisFollowUp(entry, request.marker)) as { number?: unknown } | undefined;
-  const standingNumber = Number(standing?.number ?? 0);
-  if (Number.isInteger(standingNumber) && standingNumber > 0) {
-    log(`#${standingNumber} already carries this update's follow-up; nothing was opened`);
-    return { number: standingNumber, opened: false, why: "" };
+  const found = findStanding(request);
+  if ("why" in found) return { number: 0, opened: false, why: found.why };
+  if (found.number > 0) {
+    log(`#${found.number} already carries this update's follow-up; nothing was opened`);
+    return { number: found.number, opened: false, why: "" };
   }
 
   const created = gh(
@@ -132,4 +111,54 @@ export function ensureFollowUpIssue(request: FollowUpIssueRequest): FollowUpOutc
   // no way to know.
   log(`opened${number > 0 ? ` #${number}` : ""}: ${created.stdout.trim()}`);
   return { number, opened: true, why: "" };
+}
+
+/**
+ * Close the open follow-up this branch's marker names, because the paths it lists were
+ * never overwritten.
+ *
+ * Only an issue that is still open and carries the marker is touched, so a person's own
+ * closed issue stays as they left it. Returns the closed number, or 0 when nothing was
+ * closed; a failure is logged, since the issue staying open is the state it was in.
+ */
+export function closeStandingFollowUp(request: Pick<FollowUpIssueRequest, "repo" | "query" | "marker">, comment: string): number {
+  const found = findStanding(request);
+  if ("why" in found || found.number === 0) return 0;
+  const closed = gh(
+    "issue", "close", String(found.number), "--repo", request.repo, "--comment", comment,
+  );
+  if (closed.code !== 0) {
+    log(`WARN could not close #${found.number} in ${request.repo}: ${closed.stderr.trim() || `gh exited ${closed.code}`}`);
+    return 0;
+  }
+  log(`closed #${found.number}: ${comment}`);
+  return found.number;
+}
+
+/** The open issue carrying `marker` (0 when none), or why the search could not be made. */
+function findStanding(request: Pick<FollowUpIssueRequest, "repo" | "query" | "marker">): { number: number } | { why: string } {
+  const listed = ghRead(
+    "issue", "list", "--repo", request.repo, "--state", "all",
+    "--search", request.query,
+    "--json", "number,body,state",
+  );
+  if (listed.code !== 0) {
+    const why = listed.stderr.trim() || `gh exited ${listed.code}`;
+    log(`WARN could not look for an existing follow-up in ${request.repo}: ${why}`);
+    return { why };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(listed.stdout || "[]");
+  } catch {
+    log(`WARN the follow-up search in ${request.repo} did not answer with JSON`);
+    return { why: "the issue search did not answer with JSON" };
+  }
+  if (!Array.isArray(parsed)) {
+    log(`WARN the follow-up search in ${request.repo} did not answer with a list`);
+    return { why: "the issue search did not answer with a list" };
+  }
+  const standing = parsed.find((entry) => isThisFollowUp(entry, request.marker)) as { number?: unknown } | undefined;
+  const standingNumber = Number(standing?.number ?? 0);
+  return { number: Number.isInteger(standingNumber) && standingNumber > 0 ? standingNumber : 0 };
 }
