@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:18:29.024Z",
-  "runNumber": "364",
+  "generatedAt": "2026-12-17T15:18:38.479Z",
+  "runNumber": "365",
   "issues": [
     {
       "number": 1615,
@@ -246,6 +246,20 @@
       "prs": []
     },
     {
+      "number": 1616,
+      "title": "途中で止まった run のコメントに、過去の報告が全部連結されて出る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1616",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T15:18:37Z",
+      "prs": []
+    },
+    {
       "number": 1612,
       "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1612",
@@ -421,20 +435,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T15:17:26Z",
-      "prs": []
-    },
-    {
-      "number": 1616,
-      "title": "途中で止まった run のコメントに、過去の報告が全部連結されて出る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1616",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T15:15:43Z",
       "prs": []
     },
     {
