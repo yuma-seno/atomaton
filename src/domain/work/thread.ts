@@ -840,7 +840,16 @@ export function askStanding(
  * `latestRequest` — but it does not move the turn, which is why a person's
  * later comment wins over it.
  */
-export function shapedThread<T extends ThreadEntry>(comments: readonly T[], readers: TurnReaders): ShapedThread<T> {
+export function shapedThread<T extends ThreadEntry>(
+  comments: readonly T[],
+  readers: TurnReaders,
+  /**
+   * The lock the thread leaves standing is dead (`holdHealed`), so no person's comment raced
+   * a turn and none is dropped. The guard already keeps such a comment; a reader that shaped
+   * without this saw the thread as it was before the lock was judged and lost the command.
+   */
+  lockReleased = false,
+): ShapedThread<T> {
   const kept: T[] = [];
   const events: TurnEvent[] = [];
   // The ask id of the newest claim not yet answered — the claimed-and-unanswered
@@ -852,7 +861,7 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read
     // The comment's own arrival decides it (#206): the claim the walk has open, or the
     // events BEFORE it leaving a run working or coming. Its own event is not pushed yet,
     // which is what keeps a person's own command — the request that starts the turn.
-    if (entry.isHuman && (openClaim !== undefined || whoseTurn(events) === "agent")) continue;
+    if (entry.isHuman && !lockReleased && (openClaim !== undefined || whoseTurn(events) === "agent")) continue;
     kept.push(entry);
     if (!entry.quoted) {
       // Claims and their answers move the state in the same walk that shapes the
@@ -963,8 +972,9 @@ export function latestRequest(
   body: string,
   comments: readonly IdentifiedComment[],
   readers: TurnReaders,
+  lockReleased = false,
 ): LatestRequest | undefined {
-  const { comments: kept } = shapedThread(comments, readers);
+  const { comments: kept } = shapedThread(comments, readers, lockReleased);
   // What the thread has already spent, from the shaped comments: the asks an ending
   // answered, and the requests a dispatch marker recorded dispatching. Machinery writes
   // both records, and the shaping keeps machinery comments, so the record of a request

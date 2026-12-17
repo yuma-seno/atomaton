@@ -1640,6 +1640,30 @@ describe("notifyCiWaiting, through the whole script", () => {
   }, WAIT);
 
   /**
+   * #1537: an earlier run ended `waiting` (it left CI to run), which keeps its claim open, and
+   * that run is long finished. The guard keeps a person's `/engineer` written under that dead
+   * lock, and the hold reads as free — but the request was read from the thread shaped as if
+   * the lock were live, which had dropped the command, so a red verdict dispatched nobody and
+   * took the command down as one that would never be run.
+   */
+  test("a red verdict dispatches a command written under a dead lock", () => {
+    const v = runValidation({
+      ...redVerdict,
+      ask: 20,
+      thread: [
+        { id: 10, body: "/engineer", user: { type: "User" } },
+        { id: 11, body: "<!-- atomaton:took=10 run=4 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } },
+        { id: 12, body: "<!-- atomaton:ended=waiting answers=10 run=4 -->\nAtomaton: engineer finished.", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
+        { id: 20, body: "/engineer", user: { type: "User" } },
+      ],
+      agents: ["engineer"],
+      extraRules: [{ match: ["api", "repos/o/r/actions/runs/4"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) }],
+    });
+    expect(v.out.next_agent).toBe("engineer");
+    expect(v.out.next_claim_id).toBe("20");
+  }, WAIT);
+
+  /**
    * #1041, through the whole script: the verdict reads the thread after CI and decides
    * "nobody was dispatched"; the brief is written seconds later, and a parallel
    * validation can have dispatched a run in between — the run's claim is on the thread,
