@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T13:08:18.283Z",
-  "runNumber": "359",
+  "generatedAt": "2026-12-17T13:09:17.789Z",
+  "runNumber": "2454",
   "issues": [
     {
       "number": 1395,
@@ -232,30 +232,6 @@
       "prs": []
     },
     {
-      "number": 1582,
-      "title": "形を説明する場面で、図・画像のスキルを自分から使う動線が無い",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1582",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T13:07:47Z",
-      "prs": [
-        {
-          "number": 1589,
-          "title": "形を説明するときに図・画像を出す動線を追加 (#1582)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1589",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T13:07:01Z"
-        }
-      ]
-    },
-    {
       "number": 1599,
       "title": "API 制限で CI の起動に失敗すると、PR が hold=validation のまま止まる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1599",
@@ -310,7 +286,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-17T13:06:11Z"
+              "updatedAt": "2026-12-17T13:09:16Z"
             }
           ]
         },
@@ -706,6 +682,30 @@
       },
       "updatedAt": "2026-12-15T04:15:25Z",
       "prs": []
+    },
+    {
+      "number": 1582,
+      "title": "形を説明する場面で、図・画像のスキルを自分から使う動線が無い",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1582",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:09:07Z",
+      "prs": [
+        {
+          "number": 1589,
+          "title": "形を説明するときに図・画像を出す動線を追加 (#1582)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1589",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T13:07:01Z"
+        }
+      ]
     },
     {
       "number": 333,
