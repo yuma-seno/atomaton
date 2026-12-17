@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T05:18:58.107Z",
-  "runNumber": "2355",
+  "generatedAt": "2026-12-17T05:20:56.503Z",
+  "runNumber": "2354",
   "issues": [
     {
       "number": 1500,
@@ -318,7 +318,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T05:18:27Z"
+          "updatedAt": "2026-12-17T05:20:54Z"
         }
       ]
     },
@@ -340,16 +340,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T05:04:23Z",
+          "updatedAt": "2026-12-17T05:20:00Z",
           "prs": [
             {
               "number": 1558,
               "title": "更新: 配られなくなったファイルを過去リリースの中身と照合して削除・一覧に分ける",
               "url": "https://github.com/yuma-seno/atomaton/pull/1558",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T05:18:56Z"
+              "updatedAt": "2026-12-17T05:20:22Z"
             }
           ]
         },
