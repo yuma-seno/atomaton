@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 1,256 | 1.5% | 89 | 4,391 | 10 | 9.6 |
-| Last 30 days | 2,757 | 4.6% | 155 | 5,108 | 12 | 11.3 |
-| Last year | 3,538 | 5.2% | 190 | 10,246 | 13 | 12.8 |
-| All time | 3,538 | 5.2% | 190 | 10,246 | 13 | 12.8 |
+| Last 7 days | 1,257 | 1.5% | 89 | 4,391 | 10 | 9.6 |
+| Last 30 days | 2,758 | 4.6% | 155 | 5,108 | 12 | 11.3 |
+| Last year | 3,539 | 5.2% | 190 | 10,246 | 13 | 12.8 |
+| All time | 3,539 | 5.2% | 190 | 10,246 | 13 | 12.8 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,7 +21,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 3,354 |
+| `completed` | 3,355 |
 | `failed` | 141 |
 | `stopped` | 37 |
 | `context_limit` | 6 |
@@ -39,7 +39,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 671,070 | 3,366,622 | 11,979,849 | 30,306,423 | 904,934,222 |
-| messages per session | 93 | 235 | 331 | 523 | 59,935 |
+| messages per session | 93 | 235 | 331 | 523 | 59,941 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -59,7 +59,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | `edit` | 1,791 | 39 | 1 | 2.2% |
 | `fetch` | 508 | 52 | 1 | 10.2% |
 | `load_skill` | 431 | 1 | 2 | 0.2% |
-| `get_check_runs` | 410 | 15 | 0 | 3.7% |
+| `get_check_runs` | 411 | 15 | 0 | 3.6% |
 | `get_pr` | 409 | 5 | 1 | 1.2% |
 | `check_merge_readiness` | 406 | 6 | 0 | 1.5% |
 | `get_issue_comments` | 392 | 0 | 1 | 0% |
@@ -95,7 +95,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | `get_workflow_run` | 11 | 0 | 0 | 0% |
 | `list_issues` | 9 | 0 | 0 | 0% |
 | `reload_environment` | 7 | 0 | 0 | 0% |
-| `list_workflow_runs` | 5 | 0 | 0 | 0% |
+| `list_workflow_runs` | 6 | 0 | 0 | 0% |
 | `read_public_thread` | 3 | 0 | 0 | 0% |
 | `open_base_edit_pr` | 2 | 1 | 0 | 50% |
 
@@ -134,7 +134,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 1,008,579 | 4,080,144 | 11,772,980 | 35,882,108 | 2,301,634,706 |
-| messages per session | 105 | 241 | 346 | 598 | 150,602 |
+| messages per session | 105 | 241 | 346 | 598 | 150,608 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -154,7 +154,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `edit` | 5,240 | 128 | 1 | 2.4% |
 | `fetch` | 1,347 | 97 | 1 | 7.2% |
 | `load_skill` | 1,295 | 1 | 2 | 0.1% |
-| `get_check_runs` | 1,048 | 39 | 0 | 3.7% |
+| `get_check_runs` | 1,049 | 39 | 0 | 3.7% |
 | `get_issue_comments` | 1,031 | 1 | 2 | 0.1% |
 | `get_pr` | 1,024 | 6 | 3 | 0.6% |
 | `check_merge_readiness` | 901 | 10 | 0 | 1.1% |
@@ -191,7 +191,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `get_job_log` | 11 | 2 | 0 | 18.2% |
 | `get_workflow_run` | 11 | 0 | 0 | 0% |
 | `reload_environment` | 7 | 0 | 0 | 0% |
-| `list_workflow_runs` | 5 | 0 | 0 | 0% |
+| `list_workflow_runs` | 6 | 0 | 0 | 0% |
 | `attach_file` | 3 | 3 | 0 | 100% |
 | `generate` | 3 | 3 | 0 | 100% |
 | `read_public_thread` | 3 | 0 | 0 | 0% |
@@ -236,7 +236,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 1,087,797 | 4,687,532 | 17,628,752 | 73,718,100 | 3,412,569,723 |
-| messages per session | 109 | 262 | 445 | 731 | 202,103 |
+| messages per session | 109 | 262 | 445 | 731 | 202,109 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -256,7 +256,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `edit` | 7,400 | 163 | 1 | 2.2% |
 | `fetch` | 2,389 | 195 | 1 | 8.2% |
 | `shell__shell_execute` | 1,548 | 19 | 20 | 1.2% |
-| `get_check_runs` | 1,387 | 52 | 0 | 3.7% |
+| `get_check_runs` | 1,388 | 52 | 0 | 3.7% |
 | `get_issue_comments` | 1,385 | 1 | 12 | 0.1% |
 | `load_skill` | 1,378 | 10 | 2 | 0.7% |
 | `get_pr` | 1,374 | 15 | 3 | 1.1% |
@@ -314,10 +314,10 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `probe` | 8 | 0 | 0 | 0% |
 | `reload_environment` | 8 | 0 | 0 | 0% |
 | `atomaton__request_close_issue` | 6 | 1 | 0 | 16.7% |
+| `list_workflow_runs` | 6 | 0 | 0 | 0% |
 | `atomaton__launch_sub_agent` | 5 | 0 | 0 | 0% |
 | `attach_file` | 5 | 5 | 0 | 100% |
 | `close_issue` | 5 | 0 | 0 | 0% |
-| `list_workflow_runs` | 5 | 0 | 0 | 0% |
 | `delegate_readonly__run` | 4 | 0 | 0 | 0% |
 | `generate` | 3 | 3 | 0 | 100% |
 | `read_public_thread` | 3 | 0 | 0 | 0% |
@@ -381,7 +381,7 @@ Neither figure covers 115 sessions with no run record at all — without one, ne
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 1,087,797 | 4,687,532 | 17,628,752 | 73,718,100 | 3,412,569,723 |
-| messages per session | 102 | 256 | 439 | 731 | 202,585 |
+| messages per session | 102 | 256 | 439 | 731 | 202,591 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -402,7 +402,7 @@ Neither figure covers 115 sessions with no run record at all — without one, ne
 | `edit` | 7,400 | 163 | 1 | 2.2% |
 | `fetch` | 2,389 | 195 | 1 | 8.2% |
 | `shell__shell_execute` | 1,548 | 19 | 20 | 1.2% |
-| `get_check_runs` | 1,387 | 52 | 0 | 3.7% |
+| `get_check_runs` | 1,388 | 52 | 0 | 3.7% |
 | `get_issue_comments` | 1,385 | 1 | 12 | 0.1% |
 | `load_skill` | 1,378 | 10 | 2 | 0.7% |
 | `get_pr` | 1,374 | 15 | 3 | 1.1% |
@@ -460,10 +460,10 @@ Neither figure covers 115 sessions with no run record at all — without one, ne
 | `probe` | 8 | 0 | 0 | 0% |
 | `reload_environment` | 8 | 0 | 0 | 0% |
 | `atomaton__request_close_issue` | 6 | 1 | 0 | 16.7% |
+| `list_workflow_runs` | 6 | 0 | 0 | 0% |
 | `atomaton__launch_sub_agent` | 5 | 0 | 0 | 0% |
 | `attach_file` | 5 | 5 | 0 | 100% |
 | `close_issue` | 5 | 0 | 0 | 0% |
-| `list_workflow_runs` | 5 | 0 | 0 | 0% |
 | `delegate_readonly__run` | 4 | 0 | 0 | 0% |
 | `generate` | 3 | 3 | 0 | 100% |
 | `read_public_thread` | 3 | 0 | 0 | 0% |
