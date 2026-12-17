@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T04:47:34.815Z",
-  "runNumber": "349",
+  "generatedAt": "2026-12-17T04:48:18.539Z",
+  "runNumber": "347",
   "issues": [
+    {
+      "number": 1551,
+      "title": "子 Issue から親への引き継ぎが「子が閉じている」で断られる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1551",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T04:48:17Z",
+      "prs": []
+    },
     {
       "number": 1500,
       "title": "生成ワークフロー全体の runs-on を config.yaml で設定可能にする（self-hosted / runpool 対応）",
@@ -300,20 +314,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T04:47:15Z",
-      "prs": []
-    },
-    {
-      "number": 1551,
-      "title": "子 Issue から親への引き継ぎが「子が閉じている」で断られる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1551",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T04:47:01Z",
       "prs": []
     },
     {
