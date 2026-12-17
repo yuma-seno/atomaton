@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T04:57:52.696Z",
+  "generatedAt": "2026-12-17T05:02:54.568Z",
   "runNumber": "1243",
   "issues": [
     {
@@ -285,8 +285,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T04:57:52Z",
-      "prs": []
+      "updatedAt": "2026-12-17T05:02:53Z",
+      "prs": [
+        {
+          "number": 1557,
+          "title": "Start a sub-issue's hand-off on its parent (#1551)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1557",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T05:01:41Z"
+        }
+      ]
     },
     {
       "number": 1552,
@@ -321,7 +331,17 @@
             "total": 0
           },
           "updatedAt": "2026-12-17T04:53:35Z",
-          "prs": []
+          "prs": [
+            {
+              "number": 1558,
+              "title": "更新: 配られなくなったファイルを過去リリースの中身と照合して削除・一覧に分ける",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1558",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T05:03:03Z"
+            }
+          ]
         },
         {
           "number": 1556,
@@ -380,7 +400,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T04:31:42Z",
+      "updatedAt": "2026-12-17T05:02:24Z",
       "prs": []
     },
     {
