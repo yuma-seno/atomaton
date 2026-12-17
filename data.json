@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T08:23:57.244Z",
+  "generatedAt": "2026-12-17T08:26:56.560Z",
   "runNumber": "2389",
   "issues": [
     {
@@ -353,12 +353,27 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1569",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1570,
+          "title": "子 Issue の dispatch 前に、親ブランチへ base（main）を機械が取り込む",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1570",
+          "state": "open",
+          "parent": 1569,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T08:25:06Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 1
       },
-      "updatedAt": "2026-12-17T08:23:56Z",
+      "updatedAt": "2026-12-17T08:26:55Z",
       "prs": []
     },
     {
@@ -11315,20 +11330,6 @@
           "updatedAt": "2026-11-08T09:24:07Z"
         }
       ]
-    },
-    {
-      "number": 495,
-      "title": "setup-bun が latest 由来で CDN 504 を受けるたび、machinery workflow が一斉失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/495",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-08T15:19:38Z",
-      "prs": []
     }
   ]
 }
