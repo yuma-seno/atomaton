@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T11:42:33.031Z",
-  "runNumber": "2436",
+  "generatedAt": "2026-12-17T11:43:14.724Z",
+  "runNumber": "2434",
   "issues": [
     {
       "number": 1571,
@@ -232,83 +232,6 @@
       "prs": []
     },
     {
-      "number": 1586,
-      "title": "フォルダ整理：一時ファイルの削除と、構成の見直し",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1586",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1590,
-          "title": "CONTRIBUTING.md の「Source-of-truth map」に assets/・examples/・types/・wac.config.ts を足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1590",
-          "state": "running",
-          "parent": 1586,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T11:42:32Z",
-          "prs": [
-            {
-              "number": 1593,
-              "title": "CONTRIBUTING.md: add assets/, examples/, types/, wac.config.ts to the map",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1593",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-17T11:39:55Z"
-            }
-          ]
-        },
-        {
-          "number": 1591,
-          "title": ".gitleaksignore を、参照先コミットが残っていなければ削除する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1591",
-          "state": "running",
-          "parent": 1586,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T11:40:45Z",
-          "prs": [
-            {
-              "number": 1594,
-              "title": ".gitleaksignore を削除（参照先コミットが存在しない）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1594",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-17T11:42:25Z"
-            }
-          ]
-        },
-        {
-          "number": 1592,
-          "title": "src/ の import されていないモジュールを洗い出して削除する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1592",
-          "state": "done",
-          "parent": 1586,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T11:12:58Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 3
-      },
-      "updatedAt": "2026-12-17T11:11:20Z",
-      "prs": []
-    },
-    {
       "number": 1569,
       "title": "子 Issue の run が、親ブランチに main を取り込めずに止まる（#1483 が 1 日以上 waiting-for-person）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1569",
@@ -426,18 +349,95 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-17T11:07:25Z",
+      "updatedAt": "2026-12-17T11:43:12Z",
       "prs": [
         {
           "number": 1595,
           "title": "子 run の前に祖先ブランチへ base を取り込み、衝突時は保留して解消後に再開する (#1569)",
           "url": "https://github.com/yuma-seno/atomaton/pull/1595",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T11:42:12Z"
+          "updatedAt": "2026-12-17T11:43:09Z"
         }
       ]
+    },
+    {
+      "number": 1586,
+      "title": "フォルダ整理：一時ファイルの削除と、構成の見直し",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1586",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1590,
+          "title": "CONTRIBUTING.md の「Source-of-truth map」に assets/・examples/・types/・wac.config.ts を足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1590",
+          "state": "running",
+          "parent": 1586,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T11:43:14Z",
+          "prs": [
+            {
+              "number": 1593,
+              "title": "CONTRIBUTING.md: add assets/, examples/, types/, wac.config.ts to the map",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1593",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T11:39:55Z"
+            }
+          ]
+        },
+        {
+          "number": 1591,
+          "title": ".gitleaksignore を、参照先コミットが残っていなければ削除する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1591",
+          "state": "running",
+          "parent": 1586,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T11:40:45Z",
+          "prs": [
+            {
+              "number": 1594,
+              "title": ".gitleaksignore を削除（参照先コミットが存在しない）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1594",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T11:42:25Z"
+            }
+          ]
+        },
+        {
+          "number": 1592,
+          "title": "src/ の import されていないモジュールを洗い出して削除する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1592",
+          "state": "done",
+          "parent": 1586,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T11:12:58Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 3
+      },
+      "updatedAt": "2026-12-17T11:11:20Z",
+      "prs": []
     },
     {
       "number": 1582,
@@ -514,7 +514,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T11:41:52Z"
+              "updatedAt": "2026-12-17T11:43:12Z"
             }
           ]
         },
