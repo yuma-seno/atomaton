@@ -31,11 +31,6 @@ function fakeGhSeam(): Record<string, string> {
     ATOMATON_FAKE_GH: FAKE_GH_IMPL,
     GH_TOKEN: "fake-gh-must-be-used",
     GITHUB_TOKEN: "fake-gh-must-be-used",
-    // `create_pr` retries a refused validation dispatch (see `pr-write.ts`). The seam
-    // removes the wait so a fixture that refuses every attempt answers in milliseconds
-    // rather than holding the suite for the backoff; the number of attempts is unchanged,
-    // and `create_pr`'s own retry test counts them.
-    ATOMATON_PR_DISPATCH_RETRY_MS: "0",
   };
 }
 
@@ -1028,7 +1023,7 @@ describe("mcp/github.ts", () => {
    * CI and no agent behind it. So it asks again, and here the second ask is the one that
    * lands.
    */
-  test("create_pr retries a refused validation dispatch before it gives up", async () => {
+  test("create_pr's validation dispatch is retried by dispatchPrValidation before it gives up", async () => {
     const { root, seed, work } = makeRemoteBranchFixture();
     const dir = mkdtempSync(join(tmpdir(), "atomaton-pr-dispatch-retry-"));
     const log = join(dir, "gh.log");

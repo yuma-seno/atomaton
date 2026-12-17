@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { eventOf, requestOutstanding, shapedThread, type IdentifiedComment } from "../../domain/work/thread.ts";
 import { commandLinesIn } from "../../domain/work/comment-command.ts";
 import { readers } from "../../adapters/github/thread.ts";
+import { withLLMContext } from "../../adapters/github/tags.ts";
 import {
   escalationBody,
   patrolRecords,
@@ -321,6 +322,14 @@ describe("the patrol's record is not a turn event", () => {
     ["redispatched", redispatchRecordBody("reviewer", 1)],
     ["validation redispatched", validationRecordBody(1)],
     ["escalated", escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice" })],
+    // What `dispatchPrValidation` leaves on a pull request when GitHub refuses CI.
+    [
+      "validation refusal",
+      withLLMContext(
+        "exclude",
+        `<!-- atomaton:validation-refused=abc1234 -->\n\nAtomaton: GitHub refused to start CI.\n\n\`\`\`text\nHTTP 403\n\`\`\``,
+      ),
+    ],
     // The escalation a pass writes when it could not record its attempt (#1185): a second
     // sentence, and the same rule about what a record may contain.
     [
@@ -798,10 +807,20 @@ describe("patrol-turns.ts", () => {
     /** A pull request whose head has `checkRuns` on it, and whose run listings are `liveRuns`. */
     function pullRequestRules(
       comments: unknown[],
-      options: { checkRuns?: unknown[]; liveValidation?: boolean } = {},
+      options: {
+        checkRuns?: unknown[];
+        liveValidation?: boolean;
+        /** The listing's view of the pull request: who opened it and when. */
+        listed?: { body?: string; created_at?: string };
+        /** When the head commit was made. */
+        headCommittedAt?: string;
+        /** Replaces the answer to the validation dispatch. */
+        dispatchAnswer?: Partial<FakeGhRule>;
+      } = {},
     ): FakeGhRule[] {
       return rules(comments, [
-        { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number: 5, pull_request: {} }]) },
+        { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number: 5, pull_request: {}, ...options.listed }]) },
+        ...(options.dispatchAnswer === undefined ? [] : [{ match: ["workflow", "run"], notMatch: ["list", "api"], ...options.dispatchAnswer } as FakeGhRule]),
         {
           match: ["pr", "view"],
           stdout: JSON.stringify({
@@ -825,6 +844,11 @@ describe("patrol-turns.ts", () => {
               : [],
           ),
         },
+        // Last: the check-runs read's URL contains `commits/<head>` too, and the first rule
+        // that matches answers.
+        ...(options.headCommittedAt === undefined
+          ? []
+          : [{ match: ["api", `repos/${REPO}/commits/${HEAD}`], stdout: options.headCommittedAt } as FakeGhRule]),
       ]);
     }
 
@@ -837,6 +861,62 @@ describe("patrol-turns.ts", () => {
       expect(dispatch).toContain("branch=atomaton/issue-1");
       const record = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
       expect(record, "the next pass counts attempts from this").toContain(`attempt 1 of ${PATROL_ATTEMPT_LIMIT}`);
+    });
+
+    const AGENT_BODY = "Delivers #1.\n<!-- atomaton:origin-agent=engineer -->";
+
+    test("an agent's pull request with no hold and no CI is validated again, and the attempt is recorded", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([], {
+          listed: { body: AGENT_BODY, created_at: hoursAgo(1) },
+          headCommittedAt: hoursAgo(1),
+        }),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toContain("number=5");
+      const record = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
+      expect(record).toContain(`attempt 1 of ${PATROL_ATTEMPT_LIMIT}`);
+    });
+
+    test("a person's pull request with no hold is not this patrol's to start", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([], { listed: { body: "Mine.", created_at: hoursAgo(1) }, headCommittedAt: hoursAgo(1) }),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+    });
+
+    test("an agent's pull request whose head was just pushed is left its start-up window", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([], {
+          listed: { body: AGENT_BODY, created_at: hoursAgo(1) },
+          headCommittedAt: hoursAgo(0.05),
+        }),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+    });
+
+    test("a refused restart puts GitHub's words on the pull request and in the attempt's record", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([], {
+          listed: { body: AGENT_BODY, created_at: hoursAgo(1) },
+          headCommittedAt: hoursAgo(1),
+          dispatchAnswer: { code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
+        }),
+      );
+      expect(r.status).toBe(0);
+      const bodies = posted(r.ghCalls);
+      expect(bodies.find((body) => body.includes("atomaton:validation-refused=" + HEAD))).toContain(
+        "Resource not accessible by integration",
+      );
+      expect(bodies.find((body) => body.includes("atomaton:patrol=redispatched"))).toContain(
+        "Resource not accessible by integration",
+      );
     });
 
     test("whose hold is fresh is left alone", () => {
