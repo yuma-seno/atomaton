@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1597: モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1571\n\n## 目的\nプロバイダ/モデルの選択を、利用者ファイル `.github/atomaton/models.yaml` の 1 か所にまとめる。エージェント定義（md）には選択に関わる欄を一切残さない。#1571 の architect 決定に従う。`tier` 方式（#1480〜#1483・#1499・#1525）は main に届けず、この形に置き換える。\n\n## 決定した形\n```yaml\n# .github/atomaton/models.yaml\nagents:\n  architect:\n    models:\n      - { provider: claude-code, model: opus }\n      - { provider: antigravity, model: \"Neon 4\" }\n  designer:\n    vision: true\n    models:\n      - { provider: claude-code, model: sonnet, context_limit: 200000 }\n  delegate:\n    models:\n      - { provider: orcarouter, model: orcarouter/free, api: responses, extra_headers: { X-OrcaRouter-Session-Id: \"...\" } }\n      - { provider: claude-code, model: haiku }\n  # 10 エージェントすべてを書く（既定リストは置かない）\n```\n- エージェント項目の欄は `vision`（真偽値、省略時 false。どの行が選ばれても同じ値）と `models`（優先度順リスト）だけ。\n- 行は `provider`・`model` 必須、任意で `context_limit`・`api`・`extra_headers`・`extra_body`。\n- FREE/PAID は今の `tierText` の規則（モデル名が `/free` で終わる）をそのまま使う。新しい欄は作らない。モデル名の別名変換もしない。\n- 選び方: リストを上から見て、シークレットのあるプロバイダの最初の 1 行。その行の値とエージェントの `vision` を合成した定義に書く。1 行も残らなければ run の前に止め、エージェント名・リストのプロバイダ・設定済みシークレットをメッセージに出す。\n- `ATOMA_PROVIDER` は廃止。`config.yaml` の `models:` 節と同梱 `providers.yaml` は作らない（あれば削除）。\n\n## 範囲\n1. `models.yaml` のスキーマと、読み込み・検証の純粋関数（ユニットテスト付き）。検証は次の 5 項目。違反は止める。\n   1. スキーマ: 未知の欄・未知のプロバイダ・空のモデル名・空のリストを拒否。\n   2. 同じリスト内で provider が重複したらエラー。\n   3. すべての定義（`agent-definitions/*.md`、`delegates/*/agent.md`）に項目があり、逆にすべての項目が実在する定義を指す。\n   4. 定義の frontmatter に `provider`・`model`・`vision`・`context_limit`・`extra_headers`・`extra_body`・`tier`・`api` が残っていたらエラー。`models.yaml` に貼れる yaml（その定義の値を変換したもの）をエラーに出す。\n   5. ACP 系プロバイダ（`claude-code`・`codex`・`antigravity`）の行に `extra_headers`・`extra_body` があればエラー。\n   `providers.yaml`、`config.yaml` の `models:` 節は、読み込みとテストごと削除する。\n2. 合成処理（#1481/#1499 の仕組みを流用）の選択部分を上の規則に差し替える。`delegate.ts` の `tierText` は選ばれた行から作る。`ATOMA_PROVIDER` の参照を削除。合成後の定義への `provider-credential-check.ts` は維持。\n3. 同梱の定義（`src/content/agent-definitions/*.md`、`src/content/delegates/*/agent.md`）から選択に関わる欄を削除し、スキーマを更新。同梱の `models.yaml` に 10 エージェントすべてを書く。値は main の現行の定義と、#1401 のブランチの `providers.yaml` の行から移す。確かめられないモデル名（antigravity・codex）は PR 本文に挙げる。インストール時、ファイルが無ければ同梱のものを置く。既にあれば上書きしない。\n4. この repo 自身の `.github/atomaton/` の定義を移行し、`.github/atomaton/models.yaml` を作る。\n5. `validate-deliverable.ts` に同じ検証を通す。run 開始時はデフォルトブランチ側の値で判定する（#672）。\n\n## 制約\n- 能力（画像を読めるか）の正しさは機械では確かめない。能力表の同梱はしない。\n- 利用者ファイルを書き換える自動変換は作らない。移行はエラーの貼り付け用 yaml で行う。\n- 定義 md に選択の欄を足さない。\n- #1401 のブランチのコードが前提。この issue のブランチに無い場合は、#1401 の PR/ブランチを確認して取り込むこと。\n\n## 検証\nプロジェクトの CI（型・テスト・`validate-deliverable`）が通ること。実プロバイダでの起動確認は鍵が要るため、マージ後に人が行う項目として PR 本文に書く。\n\n## 閉じる条件\nPR が親（#1571 のブランチ）にマージされ、そのヘッドで CI が通っていること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1597",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-17T12:18:55Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "747dbd3761b509a5e7ab1c5b1b7a7934f3d6d5a641e9c69173e733c5586e2cd5",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
