@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T07:32:06.093Z",
-  "runNumber": "2383",
+  "generatedAt": "2026-12-17T07:33:12.162Z",
+  "runNumber": "2382",
   "issues": [
     {
       "number": 1500,
@@ -367,9 +367,23 @@
           "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T07:31:50Z"
+          "updatedAt": "2026-12-17T07:33:08Z"
         }
       ]
+    },
+    {
+      "number": 1564,
+      "title": "更新: トークンの権限で削除が拒否されたパスを検出して、フォローアップ Issue で案内する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1564",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T07:32:56Z",
+      "prs": []
     },
     {
       "number": 1546,
@@ -11305,30 +11319,6 @@
       },
       "updatedAt": "2026-11-08T02:37:15Z",
       "prs": []
-    },
-    {
-      "number": 459,
-      "title": "free tier の delegate が 402 free_quota_exhausted で継続的に失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/459",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-08T01:27:18Z",
-      "prs": [
-        {
-          "number": 486,
-          "title": "delegate: name the paid delegates as the free tier's fallback (#459)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/486",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-08T01:25:07Z"
-        }
-      ]
     }
   ]
 }
