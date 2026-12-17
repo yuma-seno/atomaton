@@ -1,0 +1,69 @@
+import { describe, expect, test } from "bun:test";
+import { makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+
+const issue = (body: string, reason: string | null): FakeGhRule => ({
+  match: ["api", "issues/40"],
+  notMatch: ["comments"],
+  stdout: JSON.stringify({ state: "closed", state_reason: reason, body }),
+});
+const WAITING = "Environment defect.\n\n<!-- atomaton:waiting-issue=9 -->";
+
+function run(rules: FakeGhRule[]) {
+  const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
+  try {
+    const r = runWithFakeGh(scriptPath("resume-waiting-issue.ts"), ["--number", "40"], { cwd: configDir, rules });
+    const posts = r.ghCalls.filter((c) => c.includes("--method") && c.some((a) => a.includes("issues/9/comments")));
+    const dispatched = r.ghCalls.some((c) => c[0] === "workflow" && c[1] === "run");
+    return { status: r.status, posts, dispatched };
+  } finally {
+    removeTemp(configDir);
+  }
+}
+
+const waiter = (comments: unknown[] = []): FakeGhRule[] => [
+  { match: ["api", "issues/9/comments", "--method", "POST"], stdout: "900" },
+  { match: ["api", "issues/9/comments"], stdout: JSON.stringify([...comments, { id: 900, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
+  { match: ["api", "issues/9"], stdout: JSON.stringify({ state: "open" }) },
+  { match: ["workflow", "run"] },
+];
+
+describe("resume-waiting-issue.ts", () => {
+  test("completed: one resume comment on the waiting issue, and an agent is started", () => {
+    const r = run([issue(WAITING, "completed"), ...waiter()]);
+    expect(r.status).toBe(0);
+    expect(r.posts).toHaveLength(1);
+    expect(r.posts[0]!.join(" ")).toContain("atomaton:resumed-by=40");
+    expect(r.dispatched).toBe(true);
+  });
+
+  test("a waiter already resumed for this issue is not resumed again", () => {
+    const r = run([issue(WAITING, "completed"), ...waiter([{ id: 5, body: "<!-- atomaton:resumed-by=40 -->" }])]);
+    expect(r.status).toBe(0);
+    expect(r.posts).toHaveLength(0);
+    expect(r.dispatched).toBe(false);
+  });
+
+  test("not planned starts nothing", () => {
+    const r = run([issue(WAITING, "not_planned"), ...waiter()]);
+    expect(r.status).toBe(0);
+    expect(r.posts).toHaveLength(0);
+    expect(r.dispatched).toBe(false);
+  });
+
+  test("no tag starts nothing", () => {
+    const r = run([issue("Environment defect.", "completed"), ...waiter()]);
+    expect(r.status).toBe(0);
+    expect(r.posts).toHaveLength(0);
+    expect(r.dispatched).toBe(false);
+  });
+
+  test("a closed waiting issue starts nothing", () => {
+    const r = run([
+      issue(WAITING, "completed"),
+      { match: ["api", "issues/9"], stdout: JSON.stringify({ state: "closed", state_reason: "completed" }) },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.posts).toHaveLength(0);
+    expect(r.dispatched).toBe(false);
+  });
+});
