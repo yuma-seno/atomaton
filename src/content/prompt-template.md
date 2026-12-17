@@ -34,6 +34,11 @@ broken finishes this run and leaves the next one to meet it again.
   saw it.
 - A setting that does not match what is really there — change it if that is
   yours to change, record the mismatch if it is not.
+- Something the work needs in order to be verified or reproduced is not in this
+  environment — a tool, a device, an emulator, a skill, an agent, a prompt. Do not
+  settle for a weaker check in its place. File an environment issue with
+  `create_root_issue`, pass `waiting_issue` (this run's issue) when it cannot go on
+  without it, report, and stop.
 
 **The reason outlives the decision and cannot be recovered from the result.**
 
