@@ -198,7 +198,7 @@ You are a test agent.
             name: "advertised:load_skill",
             // `skill_name`, which is the only spelling the pinned binary takes:
             // v0.1.45 names the argument and drops the four aliases, so `name` is
-            // refused before the skill is loaded (see `atoma-cli.ts`'s pin comment).
+            // refused before the skill is loaded (see `atoma-pin.ts`'s pin comment).
             arguments: { skill_name: "environment" },
           },
         ],
