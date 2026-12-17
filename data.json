@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:31:39.048Z",
-  "runNumber": "2501",
+  "generatedAt": "2026-12-17T15:34:29.973Z",
+  "runNumber": "2500",
   "issues": [
     {
       "number": 1585,
@@ -357,8 +357,18 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-17T15:31:38Z",
-      "prs": []
+      "updatedAt": "2026-12-17T15:34:25Z",
+      "prs": [
+        {
+          "number": 1617,
+          "title": "validate-deliverable: 固定版の atoma を自分で用意して検証する (#1604)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1617",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T15:32:46Z"
+        }
+      ]
     },
     {
       "number": 1612,
@@ -380,7 +390,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:30:43Z"
+          "updatedAt": "2026-12-17T15:34:26Z"
         }
       ]
     },
@@ -435,6 +445,20 @@
         "total": 2
       },
       "updatedAt": "2026-12-17T12:20:34Z",
+      "prs": []
+    },
+    {
+      "number": 1618,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1618",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T15:32:50Z",
       "prs": []
     },
     {
@@ -11281,30 +11305,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-22T15:26:10Z"
-        }
-      ]
-    },
-    {
-      "number": 587,
-      "title": "The shipped atomaton-tools job runs the template's bun e2e suite, so every non-bun adopter reports atomaton-check failure",
-      "url": "https://github.com/yuma-seno/atomaton/issues/587",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-23T02:46:23Z",
-      "prs": [
-        {
-          "number": 588,
-          "title": "Guard the shipped e2e step and drop the release-only tool check from atomaton-tools",
-          "url": "https://github.com/yuma-seno/atomaton/pull/588",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-23T02:08:31Z"
         }
       ]
     }
