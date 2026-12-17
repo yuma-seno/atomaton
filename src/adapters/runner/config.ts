@@ -8,7 +8,8 @@
  */
 import { readFileSync } from "node:fs";
 import { DEFAULT_GOVERNED_PATHS } from "../../domain/delivery/merge-readiness.ts";
-import { resolveChecks } from "../../domain/delivery/check-jobs.ts";
+import { type CheckExtras, resolveChecks } from "../../domain/delivery/check-jobs.ts";
+import { resolveExtras } from "../../domain/delivery/environment-extras.ts";
 import { DEFAULT_CHECK_WAIT_MINUTES, WAIT_MARGIN_MINUTES, waitFor } from "../../domain/delivery/wave-plan.ts";
 import { type DeclaredJobsResolution, resolveDeclaredJobs } from "../../domain/delivery/declared-jobs.ts";
 import { configProblems, isRecord } from "../../domain/delivery/deliverable-integrity.ts";
@@ -498,8 +499,13 @@ export function getMergeGates(): MergeGatesResolution {
  * Empty means this project runs nothing through `atomaton-check.yml`, which is the
  * normal state for a repository pointing `checks.your_workflow` at its own workflow.
  */
-export function getChecks(defaultRunner?: readonly string[]): DeclaredJobsResolution {
+export function getChecks(defaultRunner?: readonly string[]): DeclaredJobsResolution<CheckExtras> {
   return resolveChecks(loadConfig().checks, undefined, defaultRunner);
+}
+
+/** `environment.extras`, or the problems that made it unreadable. */
+export function getExtras(): ReturnType<typeof resolveExtras> {
+  return resolveExtras(loadConfig().environment?.extras);
 }
 
 /**
