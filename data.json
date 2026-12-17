@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:07:12.162Z",
-  "runNumber": "2484",
+  "generatedAt": "2026-12-17T15:07:24.799Z",
+  "runNumber": "2485",
   "issues": [
     {
       "number": 1611,
@@ -349,7 +349,17 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T14:54:13Z",
-      "prs": []
+      "prs": [
+        {
+          "number": 1614,
+          "title": "Patrol restarts CI for agent PRs whose head never had CI; CI dispatch refusals are recorded on the PR",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1614",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T15:07:31Z"
+        }
+      ]
     },
     {
       "number": 1604,
