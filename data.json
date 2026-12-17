@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T06:56:21.877Z",
-  "runNumber": "2375",
+  "generatedAt": "2026-12-17T06:57:11.168Z",
+  "runNumber": "1247",
   "issues": [
+    {
+      "number": 1562,
+      "title": "配布物の検証で、同梱した skill が全部読めるかを atoma validate --skills-dir で確かめる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1562",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T06:57:09Z",
+      "prs": []
+    },
     {
       "number": 1500,
       "title": "生成ワークフロー全体の runs-on を config.yaml で設定可能にする（self-hosted / runpool 対応）",
@@ -272,20 +286,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-16T02:26:26Z",
-      "prs": []
-    },
-    {
-      "number": 1562,
-      "title": "配布物の検証で、同梱した skill が全部読めるかを atoma validate --skills-dir で確かめる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1562",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T06:55:48Z",
       "prs": []
     },
     {
