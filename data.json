@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:19:54.095Z",
-  "runNumber": "2491",
+  "generatedAt": "2026-12-17T15:20:31.372Z",
+  "runNumber": "2492",
   "issues": [
     {
       "number": 1615,
@@ -246,6 +246,20 @@
       "prs": []
     },
     {
+      "number": 1444,
+      "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1444",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T15:20:27Z",
+      "prs": []
+    },
+    {
       "number": 1616,
       "title": "途中で止まった run のコメントに、過去の報告が全部連結されて出る",
       "url": "https://github.com/yuma-seno/atomaton/issues/1616",
@@ -310,7 +324,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T15:19:51Z"
+              "updatedAt": "2026-12-17T15:20:38Z"
             }
           ]
         }
@@ -342,7 +356,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:19:29Z"
+          "updatedAt": "2026-12-17T15:20:28Z"
         }
       ]
     },
@@ -422,20 +436,6 @@
           "updatedAt": "2026-12-17T15:19:49Z"
         }
       ]
-    },
-    {
-      "number": 1444,
-      "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1444",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T15:17:26Z",
-      "prs": []
     },
     {
       "number": 1395,
