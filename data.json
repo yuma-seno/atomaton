@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T14:35:10.340Z",
-  "runNumber": "2477",
+  "generatedAt": "2026-12-17T14:38:53.875Z",
+  "runNumber": "2478",
   "issues": [
     {
       "number": 1603,
@@ -228,7 +228,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T14:32:42Z",
+      "updatedAt": "2026-12-17T14:37:58Z",
       "prs": []
     },
     {
@@ -258,7 +258,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T14:21:22Z"
+              "updatedAt": "2026-12-17T14:38:51Z"
             }
           ]
         },
@@ -355,7 +355,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T13:59:09Z"
+              "updatedAt": "2026-12-17T14:38:35Z"
             }
           ]
         }
@@ -464,9 +464,23 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T11:48:40Z"
+          "updatedAt": "2026-12-17T14:38:43Z"
         }
       ]
+    },
+    {
+      "number": 1612,
+      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T14:38:44Z",
+      "prs": []
     },
     {
       "number": 1546,
@@ -579,7 +593,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T11:47:05Z"
+          "updatedAt": "2026-12-17T14:39:02Z"
         }
       ]
     },
@@ -11292,30 +11306,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-22T10:46:24Z"
-        }
-      ]
-    },
-    {
-      "number": 574,
-      "title": "The release's own check dispatch uses the wrong bridge: the required check never registers",
-      "url": "https://github.com/yuma-seno/atomaton/issues/574",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-23T02:46:14Z",
-      "prs": [
-        {
-          "number": 576,
-          "title": "release: hand the release pull request to validation, not to CI",
-          "url": "https://github.com/yuma-seno/atomaton/pull/576",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-11-21T17:08:47Z"
         }
       ]
     }
