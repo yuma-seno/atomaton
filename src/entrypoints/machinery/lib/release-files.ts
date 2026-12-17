@@ -216,3 +216,18 @@ export function latestReleaseTag(): string | null {
   const tag = result.stdout.trim();
   return tag === "" ? null : tag;
 }
+
+/**
+ * Every published release's tag, or null when the list could not be read.
+ *
+ * Null rather than empty: no history makes nothing abandoned, and the caller should
+ * be able to say that it was a failed read and not a release-less upstream.
+ */
+export function releaseTags(): string[] | null {
+  const result = ghRead("api", `repos/${UPSTREAM_REPOSITORY}/releases`, "--paginate", "--jq", ".[].tag_name");
+  if (result.code !== 0) {
+    log(`WARN could not list ${UPSTREAM_REPOSITORY}'s releases: ${result.stderr.trim() || `gh exited ${result.code}`}`);
+    return null;
+  }
+  return result.stdout.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+}
