@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T13:07:04.637Z",
-  "runNumber": "2450",
+  "generatedAt": "2026-12-17T13:07:19.342Z",
+  "runNumber": "2446",
   "issues": [
     {
       "number": 1395,
@@ -102,7 +102,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T13:05:51Z",
+      "updatedAt": "2026-12-17T13:07:18Z",
       "prs": []
     },
     {
@@ -431,6 +431,20 @@
         "total": 4
       },
       "updatedAt": "2026-12-16T14:48:25Z",
+      "prs": []
+    },
+    {
+      "number": 1603,
+      "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1603",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:07:14Z",
       "prs": []
     },
     {
@@ -11253,39 +11267,6 @@
       },
       "updatedAt": "2026-11-16T17:49:13Z",
       "prs": []
-    },
-    {
-      "number": 218,
-      "title": "記憶の機構を用意したい",
-      "url": "https://github.com/yuma-seno/atomaton/issues/218",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-15T23:53:35Z",
-      "prs": [
-        {
-          "number": 566,
-          "title": "project/conventions に machinery prose の修正手順を書く(#218 後追い)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/566",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-15T23:50:53Z"
-        },
-        {
-          "number": 565,
-          "title": "記憶の機構(#218): governed_paths の「!」除外記法と open_base_edit_pr ツール",
-          "url": "https://github.com/yuma-seno/atomaton/pull/565",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-15T13:20:47Z"
-        }
-      ]
     }
   ]
 }
