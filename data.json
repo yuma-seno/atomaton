@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T09:54:26.634Z",
+  "generatedAt": "2026-12-17T09:56:36.920Z",
   "runNumber": "2400",
   "issues": [
     {
@@ -376,6 +376,20 @@
           "parent": 1569,
           "children": [
             {
+              "number": 1576,
+              "title": "保留中の子を、祖先の追従後に再 dispatch する起こし step を runner の終わりに置く",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1576",
+              "state": "open",
+              "parent": 1570,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-17T09:55:21Z",
+              "prs": []
+            },
+            {
               "number": 1574,
               "title": "runner に祖先追従の gate step を置き、衝突時は子を保留して祖先へ engineer を dispatch する",
               "url": "https://github.com/yuma-seno/atomaton/issues/1574",
@@ -426,9 +440,9 @@
           ],
           "progress": {
             "done": 2,
-            "total": 2
+            "total": 3
           },
-          "updatedAt": "2026-12-17T09:54:26Z",
+          "updatedAt": "2026-12-17T09:56:36Z",
           "prs": [
             {
               "number": 1575,
@@ -11296,39 +11310,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-11-09T11:40:52Z"
-        }
-      ]
-    },
-    {
-      "number": 492,
-      "title": "save_workspace が .git pack の .promisor（読み取り専用）の copyfile で EACCES になり、報告後の run が失敗終了する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/492",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-09T11:36:06Z",
-      "prs": [
-        {
-          "number": 501,
-          "title": "Replace a gitlink at the workspace prefix instead of silently dropping what is under it",
-          "url": "https://github.com/yuma-seno/atomaton/pull/501",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-08T23:56:52Z"
-        },
-        {
-          "number": 500,
-          "title": "Save the workspace snapshot without failing on a file it cannot read",
-          "url": "https://github.com/yuma-seno/atomaton/pull/500",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-08T17:54:25Z"
         }
       ]
     }
