@@ -920,6 +920,59 @@ describe("post-result-comment.ts main", () => {
     }
   });
 
+  describe("a run cut short shows only what this run said", () => {
+    const run = (stdout: string, session: unknown, extra: string[] = []) => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
+      try {
+        writeFileSync(join(dir, "atomaton_output.txt"), stdout);
+        if (session !== undefined) writeFileSync(join(dir, "session.json"), JSON.stringify(session));
+        const r = runWithFakeGh(
+          scriptPath("post-result-comment.ts"),
+          [
+            "--number", "610", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
+            "--ended-because", "failed", "--run-url", "http://example.com/run/1",
+            "--output", join(dir, "atomaton_output.txt"),
+            ...(session === undefined ? [] : ["--session", join(dir, "session.json"), "--messages-before", "2"]),
+            ...extra,
+          ],
+          { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
+        );
+        expect(r.status).toBe(0);
+        return r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+    const earlier = [
+      { role: "user", content: "earlier" },
+      { role: "assistant", content: "EARLIER-RUN-REPORT" },
+      { role: "user", content: "this run" },
+    ];
+
+    test("stdout holding earlier runs' reports is not shown", () => {
+      const body = run("EARLIER-RUN-REPORT and more", {
+        messages: [...earlier, { role: "assistant", content: "THIS-RUN-FRAGMENT" }],
+      });
+      expect(body).toContain("THIS-RUN-FRAGMENT");
+      expect(body).not.toContain("EARLIER-RUN-REPORT");
+    });
+
+    test("a fragment past the limit keeps its end and says it was cut", () => {
+      const body = run("", {
+        messages: [...earlier, { role: "assistant", content: `HEAD${"x".repeat(5000)}TAIL` }],
+      });
+      expect(body).toContain("TAIL");
+      expect(body).not.toContain("HEAD");
+      expect(body).toContain("beginning is omitted");
+    });
+
+    test("no session means the run said nothing", () => {
+      const body = run("EARLIER-RUN-REPORT", undefined);
+      expect(body).not.toContain("EARLIER-RUN-REPORT");
+      expect(body).toContain("ended before it said anything at all");
+    });
+  });
+
   test("posts for a stopped run that said nothing, rather than skipping with it", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     try {
@@ -1726,12 +1779,14 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
   test("labels whatever text it left as a fragment rather than a report", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     try {
-      writeFileSync(join(dir, "atomaton_output.txt"), "I checked the config and found 13 keys.");
+      writeFileSync(join(dir, "atomaton_output.txt"), "");
+      writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [{ role: "user", content: "go" }, { role: "assistant", content: "I checked the config and found 13 keys." }] }));
       const r = runWithFakeGh(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "12", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
           "--ended-because", "failed", "--reported", "true",
+          "--session", join(dir, "session.json"), "--messages-before", "1",
           "--run-url", "http://example.com/run/1",
           "--output", join(dir, "atomaton_output.txt"),
         ],
@@ -2404,8 +2459,9 @@ describe("post-result-comment.ts on a hard crash", () => {
   test("labels whatever text the crashed run left as a fragment", () => {
     const dir = crashDir();
     try {
-      writeFileSync(join(dir, "atomaton_output.txt"), "I read the config and found 13 keys.");
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+      writeFileSync(join(dir, "atomaton_output.txt"), "");
+      writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [{ role: "user", content: "go" }, { role: "assistant", content: "I checked the config and found 13 keys." }] }));
+      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir, ["--messages-before", "1"]), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: crashRules(),

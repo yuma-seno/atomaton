@@ -90,7 +90,7 @@ import { postCommentVerified } from "./lib/posted-comment.ts";
 import { cutShort, howItWasCutShort, reachedLimit } from "./lib/post-result/ending.ts";
 import { buildCommentBody, makesCompletionMention, endingHere } from "./lib/post-result/comment-body.ts";
 import { appendFooter } from "./lib/post-result/footer.ts";
-import { lastAgentText, nodeFacts, readSession, tokenUsageLine } from "./lib/post-result/run-facts.ts";
+import { SALVAGE_LIMIT, lastAgentText, nodeFacts, readSession, tailOf, tokenUsageLine } from "./lib/post-result/run-facts.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { endingFromStanding } from "../../domain/work/turn-standing.ts";
 import { ownHold } from "../../domain/work/thread-standing.ts";
@@ -312,10 +312,15 @@ async function main(): Promise<void> {
   const endedEarly = cutShort(endedBecause);
   const failed = endedBecause === "failed";
 
-  if (!output.trim() && endedEarly) {
+  // A run cut short has no report of its own. atoma's stdout is not read for it: on a
+  // failure it can hold more than this run said (a whole accumulated session's prose
+  // was published as "the last thing it said"), and nothing here can tell which part
+  // is this run's. Only the session, from this run's boundary on, can.
+  if (endedEarly) {
+    output = "";
     const last = lastAgentText(values.session, Number(values["messages-before"]));
     if (last !== undefined) {
-      output = redact(last);
+      output = tailOf(redact(last), SALVAGE_LIMIT);
       salvaged = true;
       console.error("salvaged the agent's last message from the session (cut short)");
     }
@@ -354,6 +359,7 @@ async function main(): Promise<void> {
       // (#441), so `output` stays empty rather than gaining a placeholder under it.
       // The same arm answers a hard crash now — the step failed, no ending was recorded,
       // and this is the only writer left to say so.
+      wroteNothing = true;
       console.error("the run failed with nothing to report -- posting the failure notice rather than nothing.");
     } else if (endedEarly) {
       // It is wrong for a run that was cut short, and this is the common shape
@@ -384,12 +390,6 @@ async function main(): Promise<void> {
       );
     }
   }
-
-  // A failed run reached no closing judgement of its own, so whatever text it left is
-  // a fragment of the work rather than a conclusion -- the warning a salvage gets.
-  // Without it the comment would present the last thing said before the failure as a
-  // result, which is the false claim `salvaged` exists to prevent.
-  if (failed && !salvaged && output.trim() !== "") salvaged = true;
 
   // Checked on the way out for the same reason it is redacted on the way out:
   // this text is whatever the agent decided to write, and a comment is the one
