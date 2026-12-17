@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T14:48:00.282Z",
-  "runNumber": "2480",
+  "generatedAt": "2026-12-17T14:49:08.210Z",
+  "runNumber": "2481",
   "issues": [
     {
       "number": 1611,
@@ -232,6 +232,20 @@
       "prs": []
     },
     {
+      "number": 1612,
+      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T14:49:07Z",
+      "prs": []
+    },
+    {
       "number": 1578,
       "title": "Atomaton が環境の不備に気づいたとき、自分で環境（設定・プロンプト・エージェント・スキル）を改善する動きに入らない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1578",
@@ -336,20 +350,6 @@
           "updatedAt": "2026-12-17T12:15:21Z"
         }
       ]
-    },
-    {
-      "number": 1612,
-      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T14:46:34Z",
-      "prs": []
     },
     {
       "number": 1604,
