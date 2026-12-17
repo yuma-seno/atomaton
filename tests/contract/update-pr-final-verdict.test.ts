@@ -56,6 +56,7 @@ function reportFor(checks: ReturnType<typeof checksVerdict>): UpdateReport {
     leftovers: [],
     checks,
     definitionsDiff: "",
+    configProblems: [],
   };
 }
 

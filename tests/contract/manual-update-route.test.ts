@@ -137,9 +137,14 @@ describe("the by-hand upgrade route", () => {
     expect(extract, "the definitions are not extracted over").not.toContain(".github/atomaton/");
     expect(joined, "the definitions are merged, not overwritten").toContain("git merge-file");
     expect(joined, "against the release the tree came from, with the update's marker labels").toContain(
-      '-L ours -L base -L theirs "$p" "$d/$p" "$n/$p"',
+      'git merge-file -p -L ours -L base -L theirs "$p" "$d/$p" "$n/$p" > "$t"',
     );
-    expect(appendix, "the page says what the markers are and who resolves them").toContain("conflict markers");
+    expect(joined, "a conflicted file is never written: the merge goes to a temp file and is copied in only on success").toContain(
+      'then cp "$t" "$p"; else echo "conflict, left as yours: $p"',
+    );
+    expect(joined, "no merge writes into the tree's own file").not.toMatch(/git merge-file -L/);
+    expect(appendix, "the page says what a conflict leaves and who resolves it").toContain("conflict, left as yours");
+    expect(appendix, "and no longer tells the reader to search for markers").not.toContain("<<<<<<<");
   });
 
   /**
