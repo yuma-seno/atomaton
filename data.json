@@ -1,23 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:28:36.509Z",
-  "runNumber": "2496",
+  "generatedAt": "2026-12-17T15:29:03.131Z",
+  "runNumber": "1290",
   "issues": [
-    {
-      "number": 1444,
-      "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1444",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T15:26:22Z",
-      "prs": []
-    },
     {
       "number": 1616,
       "title": "途中で止まった run のコメントに、過去の報告が全部連結されて出る",
@@ -274,6 +260,20 @@
       "prs": []
     },
     {
+      "number": 1444,
+      "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1444",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T15:29:02Z",
+      "prs": []
+    },
+    {
       "number": 1602,
       "title": "models.yaml 一本化の準備（検証・読み込み・同梱ファイル）を main に先に入れる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1602",
@@ -356,14 +356,14 @@
           "number": 1608,
           "title": "validate-deliverable: 固定版の atoma を自分で用意して検証する",
           "url": "https://github.com/yuma-seno/atomaton/issues/1608",
-          "state": "running",
+          "state": "done",
           "parent": 1604,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T15:28:08Z",
+          "updatedAt": "2026-12-17T15:29:01Z",
           "prs": [
             {
               "number": 1609,
@@ -378,7 +378,7 @@
         }
       ],
       "progress": {
-        "done": 0,
+        "done": 1,
         "total": 1
       },
       "updatedAt": "2026-12-17T13:27:27Z",
