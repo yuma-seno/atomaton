@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T13:11:34.698Z",
-  "runNumber": "2454",
+  "generatedAt": "2026-12-17T13:14:25.631Z",
+  "runNumber": "360",
   "issues": [
+    {
+      "number": 1603,
+      "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1603",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:14:24Z",
+      "prs": []
+    },
     {
       "number": 1395,
       "title": "開発の流れについて具体的な内容を用意したい",
@@ -229,20 +243,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T13:10:06Z",
-      "prs": []
-    },
-    {
-      "number": 1603,
-      "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1603",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T13:09:55Z",
       "prs": []
     },
     {
