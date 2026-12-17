@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T10:09:48.776Z",
-  "runNumber": "2401",
+  "generatedAt": "2026-12-17T10:14:39.088Z",
+  "runNumber": "353",
   "issues": [
     {
       "number": 1571,
@@ -359,6 +359,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-16T02:26:26Z",
+      "prs": []
+    },
+    {
+      "number": 1578,
+      "title": "Atomaton が環境の不備に気づいたとき、自分で環境（設定・プロンプト・エージェント・スキル）を改善する動きに入らない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1578",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T10:14:38Z",
       "prs": []
     },
     {
@@ -11298,30 +11312,6 @@
       },
       "updatedAt": "2026-11-11T18:03:53Z",
       "prs": []
-    },
-    {
-      "number": 436,
-      "title": "コンパクション時の要約でキャッシュが効かない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/436",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-09T11:49:39Z",
-      "prs": [
-        {
-          "number": 504,
-          "title": "Pin atoma v0.4.8",
-          "url": "https://github.com/yuma-seno/atomaton/pull/504",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-11-09T11:40:52Z"
-        }
-      ]
     }
   ]
 }
