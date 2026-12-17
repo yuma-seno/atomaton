@@ -1,0 +1,90 @@
+diff --git a/src/build-dist.ts b/src/build-dist.ts
+index d13a52606..6a7fe7f1b 100644
+--- a/src/build-dist.ts
++++ b/src/build-dist.ts
+@@ -151,7 +151,7 @@ function copyStaticAtomatonContent(): void {
+   // `deployment-contract.test.ts` keeps this list in step with `src/content/`.
+   // README.md is here for the same reason the rest is: an adopter who opens this
+   // directory should find out what each path means without leaving it.
+-  const filesCopiedVerbatim = ["README.md", "config.yaml", "prompt-template.md"];
++  const filesCopiedVerbatim = ["README.md", "config.yaml", "models.yaml", "prompt-template.md"];
+ 
+   // A file dropped from that list, or renamed, is still sitting in `dist/` from
+   // the last build -- `cpSync` adds and never removes. It then ships: the release
+diff --git a/src/domain/delivery/declared-secrets.ts b/src/domain/delivery/declared-secrets.ts
+index 502862489..cf70fc30c 100644
+--- a/src/domain/delivery/declared-secrets.ts
++++ b/src/domain/delivery/declared-secrets.ts
+@@ -238,7 +238,6 @@ export const AGENT_ENV_NAMES: readonly string[] = [
+   // base URL to atoma, and an empty path names nothing, so passing `NAME=` would
+   // defeat the check above it.
+   "OPENAI_BASE_URL",
+-  "ATOMA_PROVIDER",
+   // Which program or effort a CLI provider uses, and therefore which binary a
+   // provider credential reaches. A declared secret moving one would aim a key
+   // this run holds at a binary of the project's choosing.
+@@ -266,11 +265,14 @@ const RUN_STEP_NAMES: readonly string[] = [
+   "ORCAROUTER_BASE_URL",
+   "ANTHROPIC_BASE_URL",
+   "COPILOT_BASE_URL",
++  // No longer given to any run: `models.yaml` chooses the provider. Still reserved, because
++  // the core lets it override the definition's provider, so a declared secret of this name
++  // would move a run off the row that was chosen.
++  "ATOMA_PROVIDER",
+   // The repository-variable forms the step is actually given. The run script
+   // promotes each to the unsuffixed name above once it has checked it is not
+   // empty, so shadowing any of them would decide the provider, its host or the
+   // binary it starts before that check ever runs.
+-  "ATOMA_PROVIDER_IN",
+   "OPENAI_BASE_URL_IN",
+   "ATOMA_CLAUDE_BIN_IN",
+   "ATOMA_CLAUDE_ACP_BIN_IN",
+diff --git a/src/domain/machinery/machinery-code.ts b/src/domain/machinery/machinery-code.ts
+index e7cdc5a37..2703d6435 100644
+--- a/src/domain/machinery/machinery-code.ts
++++ b/src/domain/machinery/machinery-code.ts
+@@ -36,7 +36,7 @@
+  * An update asks a second question of every path a release ships: is this a file the
+  * release's copy replaces, or one a project's copy is merged into? The machinery above
+  * is replaced — an upgrade reverting it is the intent. [`DEFINITION_PATHS`] is merged:
+- * the config, the agent definitions, the delegates, the skills, the prompt template,
++ * the config, the models file, the agent definitions, the delegates, the skills, the prompt template,
+  * the ruleset and the README, which are what a project tunes.
+  *
+  * [`RELEASE_MANIFEST`] is machine-side and is not machinery code, and that is why it
+@@ -49,6 +49,7 @@ import {
+   AGENT_DEFINITIONS_DIR,
+   CONFIG_FILE,
+   DELEGATES_DIR,
++  MODELS_FILE,
+   PROMPT_TEMPLATE,
+   RELEASE_MANIFEST,
+   RULESETS_DIR,
+@@ -123,6 +124,7 @@ export function isOverwrittenByUpdate(path: string): boolean {
+  */
+ export const DEFINITION_PATHS = [
+   CONFIG_FILE,
++  MODELS_FILE,
+   AGENT_DEFINITIONS_DIR,
+   DELEGATES_DIR,
+   SKILLS_DIR,
+diff --git a/src/domain/machinery/machinery-layout.ts b/src/domain/machinery/machinery-layout.ts
+index 2f7027457..2eb668f09 100644
+--- a/src/domain/machinery/machinery-layout.ts
++++ b/src/domain/machinery/machinery-layout.ts
+@@ -85,6 +85,15 @@ export const RUNTIME_ROOT = ".github/atomaton-runtime";
+  */
+ export const CONFIG_FILE = `${USER_ROOT}/config.yaml`;
+ 
++/**
++ * Which provider and model each agent runs, for the agent definitions and the delegates.
++ *
++ * Under [`USER_ROOT`]: it is the project's, installed once from the shipped copy and never
++ * overwritten by an upgrade. Read by `models-config.ts`, from the machinery tree like every
++ * file that decides what a run may do.
++ */
++export const MODELS_FILE = `${USER_ROOT}/models.yaml`;
++
+ /** Agent definitions: one file per agent, frontmatter plus the role prompt. */
+ export const AGENT_DEFINITIONS_DIR = `${USER_ROOT}/agent-definitions`;
+ 
