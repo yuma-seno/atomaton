@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T08:14:42.694Z",
-  "runNumber": "2388",
+  "generatedAt": "2026-12-17T08:17:34.886Z",
+  "runNumber": "351",
   "issues": [
     {
       "number": 1553,
@@ -345,6 +345,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-16T02:26:26Z",
+      "prs": []
+    },
+    {
+      "number": 1569,
+      "title": "子 Issue の run が、親ブランチに main を取り込めずに止まる（#1483 が 1 日以上 waiting-for-person）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1569",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T08:17:34Z",
       "prs": []
     },
     {
@@ -11314,20 +11328,6 @@
         "total": 0
       },
       "updatedAt": "2026-11-08T15:19:38Z",
-      "prs": []
-    },
-    {
-      "number": 494,
-      "title": "issue 本文の /agent コマンドが最初の prose 行でないと黙って無視される（#488・#489 が 4 時間不発）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/494",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-08T15:19:35Z",
       "prs": []
     }
   ]
