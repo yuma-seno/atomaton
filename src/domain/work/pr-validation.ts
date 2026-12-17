@@ -384,6 +384,19 @@ export function noConclusionLead(runStatus: string): string {
 }
 
 /**
+ * Every state that hands the turn elsewhere, named: the condition that stopped a dispatch,
+ * for the summary and the failure brief to say in one line.
+ */
+const notDispatchedBecause: Record<ThreadHold["kind"], string> = {
+  free: "the thread names no agent to start",
+  parked: "the thread names no agent to start",
+  "in-flight": "a run already holds this pull request, and its own report is the thread's next word",
+  chain: "the thread's newest word handed the work to another agent, and that call is the chain's to carry",
+  "with-person": "the thread's newest word handed the turn back to a person",
+  unreadable: "the thread could not be read to rule out a run in flight",
+};
+
+/**
  * Translate a completed CI run into a verdict, who works next, and one sentence.
  *
  * The same gate on every verdict that has work behind it: where the thread's ball is
@@ -497,19 +510,9 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
     if (handedOn) {
       return { verdict: "passed", ...next, summary: `CI concluded ${normalised}.${exemptClause}` };
     }
-    // Every state that hands the turn elsewhere, named: the summary is a step output
-    // and, for these verdicts, the whole of what this run says about itself.
-    const because: Record<ThreadHold["kind"], string> = {
-      free: "the thread names no agent to start",
-      parked: "the thread names no agent to start",
-      "in-flight": "a run already holds this pull request, and its own report is the thread's next word",
-      chain: "the thread's newest word handed the work to another agent, and that call is the chain's to carry",
-      "with-person": "the thread's newest word handed the turn back to a person",
-      unreadable: "the thread could not be read to rule out a run in flight",
-    };
     return {
       verdict: "passed",
-      summary: `CI concluded ${normalised}, and nothing was dispatched: ${because[hold.kind]}.${exemptClause}`,
+      summary: `CI concluded ${normalised}, and nothing was dispatched: ${notDispatchedBecause[hold.kind]}.${exemptClause}`,
     };
   }
 
@@ -531,7 +534,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
     return { verdict: "failed", ...next, summary: `CI concluded ${normalised}.` };
   }
   const lead = `CI concluded ${normalised}.`;
-  const clause = `Nobody was dispatched to fix it.${askFor(engineerAgent)}`;
+  const clause = `Nobody was dispatched to fix it. Why: ${notDispatchedBecause[hold.kind]}.${askFor(engineerAgent)}`;
   return {
     verdict: "failed",
     handOver: { lead, clause },
