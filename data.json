@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T11:02:33.835Z",
-  "runNumber": "2415",
+  "generatedAt": "2026-12-17T11:04:20.859Z",
+  "runNumber": "2417",
   "issues": [
     {
       "number": 1571,
@@ -500,8 +500,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T11:02:03Z",
-          "prs": []
+          "updatedAt": "2026-12-17T11:04:19Z",
+          "prs": [
+            {
+              "number": 1594,
+              "title": ".gitleaksignore を削除（参照先コミットが存在しない）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1594",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T11:03:04Z"
+            }
+          ]
         },
         {
           "number": 1590,
@@ -514,8 +524,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T10:59:43Z",
-          "prs": []
+          "updatedAt": "2026-12-17T11:03:02Z",
+          "prs": [
+            {
+              "number": 1593,
+              "title": "CONTRIBUTING.md: add assets/, examples/, types/, wac.config.ts to the map",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1593",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T11:02:54Z"
+            }
+          ]
         },
         {
           "number": 1592,
@@ -638,7 +658,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-17T11:02:30Z"
+              "updatedAt": "2026-12-17T11:03:16Z"
             }
           ]
         },
@@ -670,7 +690,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-17T11:02:30Z"
+          "updatedAt": "2026-12-17T11:03:16Z"
         }
       ]
     },
@@ -685,7 +705,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T10:32:16Z",
+      "updatedAt": "2026-12-17T11:04:07Z",
       "prs": []
     },
     {
