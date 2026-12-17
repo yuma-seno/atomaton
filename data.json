@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T07:12:28.224Z",
+  "generatedAt": "2026-12-17T07:15:14.493Z",
   "runNumber": "2378",
   "issues": [
     {
@@ -285,8 +285,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T07:07:33Z",
-      "prs": []
+      "updatedAt": "2026-12-17T07:14:28Z",
+      "prs": [
+        {
+          "number": 1563,
+          "title": "配布物の検証で atoma validate --skills-dir を呼び、同梱 skill を確かめる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1563",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T07:14:20Z"
+        }
+      ]
     },
     {
       "number": 1553,
@@ -356,8 +366,8 @@
           "url": "https://github.com/yuma-seno/atomaton/pull/1561",
           "state": "OPEN",
           "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-17T07:12:23Z"
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T07:15:08Z"
         }
       ]
     },
