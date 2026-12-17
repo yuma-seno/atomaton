@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T13:07:53.780Z",
-  "runNumber": "2451",
+  "generatedAt": "2026-12-17T13:08:18.283Z",
+  "runNumber": "359",
   "issues": [
     {
       "number": 1395,
@@ -215,6 +215,20 @@
         "total": 4
       },
       "updatedAt": "2026-12-16T14:48:25Z",
+      "prs": []
+    },
+    {
+      "number": 1602,
+      "title": "models.yaml 一本化の準備（検証・読み込み・同梱ファイル）を main に先に入れる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1602",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:08:17Z",
       "prs": []
     },
     {
@@ -445,20 +459,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T13:07:14Z",
-      "prs": []
-    },
-    {
-      "number": 1602,
-      "title": "models.yaml 一本化の準備（検証・読み込み・同梱ファイル）を main に先に入れる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1602",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T13:05:32Z",
       "prs": []
     },
     {
