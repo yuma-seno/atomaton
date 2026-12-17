@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FAKE_GH_IMPL } from "../testing/fake-gh-env.ts";
+import { hermeticEnv } from "../testing/harness.ts";
 import { BASE, TARGET, overwriteHistory } from "../testing/overwrite-history.ts";
 import type { FollowUpOutcome } from "./follow-up-issue.ts";
 
@@ -166,7 +167,10 @@ describe("filing the follow-up", () => {
   function withLeftover(adopter: boolean, content: string): string {
     const root = history({ adopter });
     const git = (...args: string[]): void => {
-      const done = Bun.spawnSync({ cmd: ["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@e.test", ...args] });
+      const done = Bun.spawnSync({
+        cmd: ["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@e.test", ...args],
+        env: hermeticEnv(),
+      });
       if (done.exitCode !== 0) throw new Error(done.stderr.toString());
     };
     mkdirSync(join(root, ".github/atomaton"), { recursive: true });
