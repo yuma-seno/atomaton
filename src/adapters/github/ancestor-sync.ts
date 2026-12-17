@@ -21,13 +21,15 @@ import { workBranchOf } from "./branch-placement.ts";
 import { baseBranch } from "./branch-reads.ts";
 
 /**
- * - `synced`: every ancestor branch holds its parent's (or the base's) tip.
+ * - `synced`: every ancestor branch holds its parent's (or the base's) tip. `advanced`
+ *   names the branches this call moved (201), which are the ones whose open pull request
+ *   needs a validation: a push made with GITHUB_TOKEN raises no event.
  * - `held`: the merge into #`at`'s branch conflicted (409); that ancestor needs a person
  *   or an engineer before anything below it can follow.
  * - `unknown`: something could not be read or answered, so nothing is claimed.
  */
 export type AncestorSync =
-  | { readonly kind: "synced" }
+  | { readonly kind: "synced"; readonly advanced: readonly string[] }
   | { readonly kind: "held"; readonly at: number }
   | { readonly kind: "unknown"; readonly why: string };
 
@@ -46,7 +48,7 @@ export function syncAncestorBranches(repo: string, issue: number): AncestorSync 
   const last = hops[hops.length - 1]!;
   if (!last.parent.known) return unknown(last.parent.why);
   const ancestors = hops.slice(1).map((hop) => hop.number).reverse();
-  if (ancestors.length === 0) return { kind: "synced" };
+  if (ancestors.length === 0) return { kind: "synced", advanced: [] };
 
   const base = baseBranch();
   if (!base.known) return unknown(base.why);
@@ -54,6 +56,7 @@ export function syncAncestorBranches(repo: string, issue: number): AncestorSync 
   // What the next present ancestor takes in: the base for the root, then each
   // branch that was merged into.
   let head = base.branch;
+  const advanced: string[] = [];
   for (const ancestor of ancestors) {
     const work = workBranchOf(repo, ancestor);
     if (!work.known) return unknown(work.why);
@@ -66,8 +69,10 @@ export function syncAncestorBranches(repo: string, issue: number): AncestorSync 
       if (/HTTP 409(?![0-9])/.test(text)) return { kind: "held", at: ancestor };
       return unknown(`could not merge ${head} into ${work.branch}: ${text.trim()}`);
     }
-    // 201 merged, 204 already up to date: both leave the branch holding `head`.
+    // 201 merged, 204 already up to date: both leave the branch holding `head`, and
+    // only the 201 carries a body.
+    if (merged.stdout.trim()) advanced.push(work.branch);
     head = work.branch;
   }
-  return { kind: "synced" };
+  return { kind: "synced", advanced };
 }

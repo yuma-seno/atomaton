@@ -12,7 +12,7 @@ import { hermeticEnv, importable, runWithFakeGh, type FakeGhRule } from "../../e
  */
 const HERE = import.meta.dir;
 
-type Sync = { kind: "synced" } | { kind: "held"; at: number } | { kind: "unknown"; why: string };
+type Sync = { kind: "synced"; advanced: string[] } | { kind: "held"; at: number } | { kind: "unknown"; why: string };
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8", env: hermeticEnv() }).trim();
@@ -99,7 +99,7 @@ describe("syncAncestorBranches", () => {
         ...owns(22, "atomaton/issue-22"),
         { match: ["merges"], stdout: "" },
       ]);
-      expect(value).toEqual({ kind: "synced" });
+      expect(value).toEqual({ kind: "synced", advanced: [] });
       expect(merges.map(mergeOf)).toEqual([
         { base: "atomaton/issue-21", head: "main" },
         { base: "atomaton/issue-22", head: "atomaton/issue-21" },
@@ -109,7 +109,7 @@ describe("syncAncestorBranches", () => {
     }
   });
 
-  test("a 201 answer is synced too", () => {
+  test("a 201 answer is synced, and names the branches it moved", () => {
     const { root, work } = makeRemote(["atomaton/issue-21", "atomaton/issue-22"]);
     try {
       const { value } = sync(work, [
@@ -118,7 +118,7 @@ describe("syncAncestorBranches", () => {
         ...owns(22, "atomaton/issue-22"),
         { match: ["merges"], stdout: JSON.stringify({ sha: "abc" }) },
       ]);
-      expect(value).toEqual({ kind: "synced" });
+      expect(value).toEqual({ kind: "synced", advanced: ["atomaton/issue-21", "atomaton/issue-22"] });
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 5 });
     }
@@ -150,7 +150,7 @@ describe("syncAncestorBranches", () => {
         ...owns(22, null),
         { match: ["merges"], stdout: "" },
       ]);
-      expect(value).toEqual({ kind: "synced" });
+      expect(value).toEqual({ kind: "synced", advanced: [] });
       expect(merges.map(mergeOf)).toEqual([{ base: "atomaton/issue-21", head: "main" }]);
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 5 });

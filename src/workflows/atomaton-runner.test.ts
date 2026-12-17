@@ -304,3 +304,31 @@ describe("the repositories a run clones before the agent starts", () => {
     expect(at, "and before the agent starts").toBeLessThan(names.indexOf("Run agent"));
   });
 });
+
+/**
+ * The ancestor-branch gate's place in the run: the merges happen before any checkout of
+ * the issue's branch, and a hold takes the turn's claim and the agent away with it.
+ */
+describe("the ancestor-branch gate", () => {
+  type Step = { name?: string; id?: string; if?: string };
+  const steps = (): Step[] => runnerSteps() as Step[];
+  const indexOf = (name: string): number => {
+    const index = steps().findIndex((step) => step.name === name);
+    expect(index, `no step named "${name}"`).toBeGreaterThanOrEqual(0);
+    return index;
+  };
+
+  test("runs after the branch is resolved and before the branch is checked out", () => {
+    const gate = indexOf("Bring the ancestor branches up to the base");
+    expect(gate).toBeGreaterThan(indexOf("Resolve the issue's branch"));
+    expect(gate).toBeLessThan(indexOf("Check out the branch this run starts from"));
+  });
+
+  test("a held run claims no turn and starts no agent", () => {
+    const claim = steps()[indexOf("Claim the turn")]!;
+    expect(claim.if).toContain("steps.ancestor-sync.outputs.held != 'true'");
+    // "Run agent" is gated on the claim, so skipping the claim skips it too.
+    const agent = steps()[indexOf("Run agent")]!;
+    expect(agent.if).toContain("steps.claim.outputs.claimed == 'true'");
+  });
+});
