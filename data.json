@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T11:04:20.859Z",
-  "runNumber": "2417",
+  "generatedAt": "2026-12-17T11:04:30.394Z",
+  "runNumber": "2416",
   "issues": [
     {
       "number": 1571,
@@ -490,6 +490,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1590,
+          "title": "CONTRIBUTING.md の「Source-of-truth map」に assets/・examples/・types/・wac.config.ts を足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1590",
+          "state": "running",
+          "parent": 1586,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T11:04:29Z",
+          "prs": [
+            {
+              "number": 1593,
+              "title": "CONTRIBUTING.md: add assets/, examples/, types/, wac.config.ts to the map",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1593",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T11:02:54Z"
+            }
+          ]
+        },
+        {
           "number": 1591,
           "title": ".gitleaksignore を、参照先コミットが残っていなければ削除する",
           "url": "https://github.com/yuma-seno/atomaton/issues/1591",
@@ -510,30 +534,6 @@
               "draft": false,
               "checks": "PENDING",
               "updatedAt": "2026-12-17T11:03:04Z"
-            }
-          ]
-        },
-        {
-          "number": 1590,
-          "title": "CONTRIBUTING.md の「Source-of-truth map」に assets/・examples/・types/・wac.config.ts を足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1590",
-          "state": "running",
-          "parent": 1586,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T11:03:02Z",
-          "prs": [
-            {
-              "number": 1593,
-              "title": "CONTRIBUTING.md: add assets/, examples/, types/, wac.config.ts to the map",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1593",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-17T11:02:54Z"
             }
           ]
         },
