@@ -809,8 +809,53 @@ index 000000000..60fdd928d
 +}
 +
 +if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/validate-deliverable.test.ts b/src/entrypoints/machinery/validate-deliverable.test.ts
+index 6e0724d39..472a29600 100644
+--- a/src/entrypoints/machinery/validate-deliverable.test.ts
++++ b/src/entrypoints/machinery/validate-deliverable.test.ts
+@@ -14,6 +14,7 @@ import {
+   DECLARATION_IN_RELEASE,
+   declarationFor,
+   declarationFromRelease,
++  definitionsToValidate,
+   treeVersion,
+   validateAgentDefinition,
+   validatorProblems,
+@@ -219,3 +220,32 @@ describe("validateAgentDefinition with a skills tree", () => {
+     expect(found[0]).toContain("Skill name bad");
+   });
+ });
++
++describe("definitionsToValidate", () => {
++  const tree = (withModels: boolean): string => {
++    const dir = mkdtempSync(join(tmpdir(), "defs-to-validate-"));
++    mkdirSync(join(dir, "agent-definitions"), { recursive: true });
++    writeFileSync(join(dir, "agent-definitions", "a.md"), "---\nname: a\ndescription: d\nprovider: openai\nmodel: m\n---\nbody\n");
++    if (withModels) writeFileSync(join(dir, "models.yaml"), "agents:\n  a:\n    models: [{ provider: openai, model: m }]\n");
++    return dir;
++  };
++
++  test("a tree with no models.yaml is validated raw, with nothing reported", () => {
++    const dir = tree(false);
++    const problems: string[] = [];
++    expect(definitionsToValidate(dir, ["a"], problems)).toEqual({ dir: join(dir, "agent-definitions"), names: ["a"] });
++    expect(problems).toEqual([]);
++    rmSync(dir, { recursive: true, force: true });
++  });
++
++  test("a tree with models.yaml is validated composed, from another directory", () => {
++    const dir = tree(true);
++    const problems: string[] = [];
++    const found = definitionsToValidate(dir, ["a"], problems);
++    expect(found.names).toEqual(["a"]);
++    expect(found.dir).not.toBe(join(dir, "agent-definitions"));
++    expect(readFileSync(join(found.dir, "a.md"), "utf8")).toContain("model: m");
++    expect(problems.join()).toContain("still sets");
++    rmSync(dir, { recursive: true, force: true });
++  });
++});
 diff --git a/src/entrypoints/machinery/validate-deliverable.ts b/src/entrypoints/machinery/validate-deliverable.ts
-index b5f10b422..c23fdef40 100644
+index b5f10b422..b7c0671c8 100644
 --- a/src/entrypoints/machinery/validate-deliverable.ts
 +++ b/src/entrypoints/machinery/validate-deliverable.ts
 @@ -97,6 +97,8 @@ import { DEPLOYED_CONFIG_DECLARATION, configProblems } from "../../domain/delive
@@ -822,7 +867,7 @@ index b5f10b422..c23fdef40 100644
  import { reservedServerNames, toolsFileFrom, type ToolsSection } from "../../domain/machinery/tools-file.ts";
  import { defineScript } from "./lib/script-ref.ts";
  
-@@ -343,6 +345,31 @@ export function declarationFor(
+@@ -343,6 +345,42 @@ export function declarationFor(
    return fetch(claimed.version);
  }
  
@@ -831,12 +876,7 @@ index b5f10b422..c23fdef40 100644
 + * agent definitions written composed into `composedDir` (their names, sorted).
 + * A definition with no entry is not composed: it is already reported.
 + */
-+function composeForValidation(atomaDir: string, composedDir: string, problems: string[]): string[] {
-+  const modelsFile = join(atomaDir, "models.yaml");
-+  if (!existsSync(modelsFile)) {
-+    problems.push(`${modelsFile} is missing. It says which provider and model each agent runs.`);
-+    return [];
-+  }
++function composeForValidation(modelsFile: string, atomaDir: string, composedDir: string, problems: string[]): string[] {
 +  try {
 +    const config = readModelsConfig(modelsFile);
 +    const definitions = readDefinitions(atomaDir);
@@ -851,10 +891,26 @@ index b5f10b422..c23fdef40 100644
 +  }
 +}
 +
++/**
++ * Which definitions are validated, and from where. A tree with no `models.yaml` is the one
++ * before the migration: its definitions still name their model, so they are validated as
++ * they are and nothing is reported missing. With one, they are validated composed.
++ */
++export function definitionsToValidate(
++  atomaDir: string,
++  rawNames: string[],
++  problems: string[],
++): { dir: string; names: string[] } {
++  const modelsFile = join(atomaDir, "models.yaml");
++  if (!existsSync(modelsFile)) return { dir: join(atomaDir, "agent-definitions"), names: rawNames };
++  const dir = join(mkdtempSync(join(tmpdir(), "validate-deliverable-composed-")), "agent-definitions");
++  return { dir, names: composeForValidation(modelsFile, atomaDir, dir, problems) };
++}
++
  function collect(root: string, atoma: string): string[] {
    if (!existsSync(root)) throw new CannotCheck(`--root ${root} does not exist`);
  
-@@ -410,6 +437,12 @@ function collect(root: string, atoma: string): string[] {
+@@ -410,6 +448,14 @@ function collect(root: string, atoma: string): string[] {
    //
    // Into a temp directory, because `--root` on a pull request is the content under
    // review and nothing here may write to it.
@@ -862,17 +918,19 @@ index b5f10b422..c23fdef40 100644
 +  // `models.yaml` first: a definition names no model, and atoma refuses to parse one that
 +  // does not, so each is validated as composed with its first row. Which provider has a
 +  // secret is a question for a run, not for a pull request.
-+  const composedDir = join(mkdtempSync(join(tmpdir(), "validate-deliverable-composed-")), "agent-definitions");
-+  const composed = composeForValidation(atomaDir, composedDir, problems);
++  //
++  // A tree with no `models.yaml` is the one before the migration: its definitions still
++  // name their model, so they are validated as they are.
++  const { dir: definitionDir, names: definitionNames } = definitionsToValidate(atomaDir, names, problems);
    if (names.length > 0) {
      let toolsFile: string;
      try {
-@@ -424,14 +457,14 @@ function collect(root: string, atoma: string): string[] {
+@@ -424,14 +470,14 @@ function collect(root: string, atoma: string): string[] {
      const skillsDir = join(atomaDir, "skills");
      if (existsSync(skillsDir)) {
        problems.push(
 -        ...validateAgentDefinition(atoma, join(agentDir, `${names[0]}.md`), toolsFile, "skills", [
-+        ...validateAgentDefinition(atoma, join(composedDir, `${composed[0] ?? names[0]}.md`), toolsFile, "skills", [
++        ...validateAgentDefinition(atoma, join(definitionDir, `${definitionNames[0] ?? names[0]}.md`), toolsFile, "skills", [
            "--skills-dir",
            skillsDir,
          ]),
@@ -880,7 +938,22 @@ index b5f10b422..c23fdef40 100644
      }
 -    for (const name of names) {
 -      problems.push(...validateAgentDefinition(atoma, join(agentDir, `${name}.md`), toolsFile, `${name}.md`));
-+    for (const name of composed) {
-+      problems.push(...validateAgentDefinition(atoma, join(composedDir, `${name}.md`), toolsFile, `${name}.md`));
++    for (const name of definitionNames) {
++      problems.push(...validateAgentDefinition(atoma, join(definitionDir, `${name}.md`), toolsFile, `${name}.md`));
      }
    }
+ 
+diff --git a/tests/contract/config-parse-sites.test.ts b/tests/contract/config-parse-sites.test.ts
+index d3bd3987d..920d47aa4 100644
+--- a/tests/contract/config-parse-sites.test.ts
++++ b/tests/contract/config-parse-sites.test.ts
+@@ -39,7 +39,8 @@ const PARSES_YAML: Readonly<Record<string, string>> = {
+   "adapters/runner/config.ts": "config.yaml, through the boundary every other reader goes through",
+   "domain/machinery/shipped-servers.ts": "the shipped defaults.yaml",
+   "domain/machinery/declared-repositories.ts": "the `repositories:` section of the shipped defaults.yaml",
+-  "domain/machinery/delegates.ts": "the delegates roster, and the tools file it resolves against",
++  "domain/machinery/models-config.ts": "models.yaml and the front matter of the agent definitions, formats this module owns",
++  "domain/machinery/delegates.ts":"the delegates roster, and the tools file it resolves against",
+   "entrypoints/machinery/check-live-tools.ts": "the generated tools file",
+   "entrypoints/tools/mcp/delegate.ts": "the generated tools file",
+ };
