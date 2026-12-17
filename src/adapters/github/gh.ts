@@ -16,6 +16,7 @@
  * test matches on — so the refusal is here, on the argv, where every shape arrives.
  */
 import type { DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+import { classifyDispatchRejection, type DispatchRejection } from "../../domain/work/closed-target.ts";
 import type { UpdateToken } from "./update-token.ts";
 
 export interface RunResult {
@@ -549,4 +550,66 @@ export function dispatchWorkflowAttempt(
   }
   log(`${context}: dispatched ${workflow}`);
   return { ok: true, error: "" };
+}
+
+/**
+ * How long a retried dispatch waits before each further attempt, and so how many there are.
+ *
+ * Two waits, three attempts. Widening, because the point is to outlast a blip rather than to
+ * sit out an outage: a run holds a runner while this sleeps. A rate limit that lasts until
+ * the installation's hourly reset outlasts it, and that is not this function's to cover —
+ * the caller that must not lose the dispatch has a recovery of its own (the patrol, for a
+ * validation).
+ */
+export const DISPATCH_RETRY_DELAY_MS: readonly number[] = [1_000, 2_000];
+
+/** What `dispatchWorkflowRetrying` has to say: whether a run was started, and when not, why and how often. */
+export type DispatchRetry =
+  | { readonly started: true }
+  | {
+      readonly started: false;
+      /** What `gh` printed on the last refusal, exactly as GitHub returned it. */
+      readonly cause: string;
+      readonly attempts: number;
+      readonly rejection: DispatchRejection;
+    };
+
+/**
+ * Start a workflow, retrying the refusals a second call can clear.
+ *
+ * The refusal is classified from the text `gh` printed (`classifyDispatchRejection`): a rate
+ * limit, a 5xx or a transport failure is tried again within `DISPATCH_RETRY_DELAY_MS`, and a
+ * `403`, a `404`, a `422`, a bad token or anything unrecognised is not, because those are the
+ * same on the next call. Every refusal is logged with GitHub's own words by the attempt
+ * itself, so the text a person reads in the log is the text GitHub sent.
+ *
+ * A rejected call started nothing, and the one shape that could — GitHub refusing the
+ * RESPONSE after accepting the dispatch — is the caller's to catch downstream.
+ *
+ * `onRefused` is called once per refused attempt, so a caller that keeps a record of
+ * attempts (`dispatchRunner`'s ops log) writes it without owning the loop.
+ */
+export function dispatchWorkflowRetrying(
+  context: string,
+  workflow: DispatchableWorkflow,
+  args: string[],
+  options: {
+    log?: (message: string) => void;
+    onRefused?: (refusal: { attempt: number; rejection: DispatchRejection; error: string }) => void;
+  } = {},
+): DispatchRetry {
+  const log = options.log ?? ((message: string) => console.error(message));
+  const attempts = DISPATCH_RETRY_DELAY_MS.length + 1;
+  for (let attempt = 1; ; attempt++) {
+    const call = dispatchWorkflowAttempt(context, workflow, args, options.log);
+    if (call.ok) return { started: true };
+    const rejection = classifyDispatchRejection(call.error);
+    options.onRefused?.({ attempt, rejection, error: call.error });
+    const delay = DISPATCH_RETRY_DELAY_MS[attempt - 1];
+    if (rejection === "permanent" || delay === undefined) {
+      return { started: false, cause: call.error, attempts: attempt, rejection };
+    }
+    log(`${context}: the dispatch was refused transiently (attempt ${attempt} of ${attempts}), waiting ${delay}ms and trying again`);
+    Bun.sleepSync(delay);
+  }
 }
