@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T14:31:43.895Z",
-  "runNumber": "2476",
+  "generatedAt": "2026-12-17T14:32:43.681Z",
+  "runNumber": "362",
   "issues": [
     {
       "number": 1603,
@@ -215,6 +215,20 @@
         "total": 4
       },
       "updatedAt": "2026-12-16T14:48:25Z",
+      "prs": []
+    },
+    {
+      "number": 1611,
+      "title": "PR #1609 が engineer の handoff 後に動かず、CI も起動しない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1611",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T14:32:42Z",
       "prs": []
     },
     {
@@ -477,20 +491,6 @@
           "updatedAt": "2026-12-17T11:48:40Z"
         }
       ]
-    },
-    {
-      "number": 1611,
-      "title": "PR #1609 が engineer の handoff 後に動かず、CI も起動しない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1611",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T14:30:09Z",
-      "prs": []
     },
     {
       "number": 1395,
