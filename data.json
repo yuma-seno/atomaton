@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T14:19:11.546Z",
-  "runNumber": "2473",
+  "generatedAt": "2026-12-17T14:22:20.966Z",
+  "runNumber": "2475",
   "issues": [
     {
       "number": 1603,
@@ -235,8 +235,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T14:18:36Z",
-          "prs": []
+          "updatedAt": "2026-12-17T14:21:25Z",
+          "prs": [
+            {
+              "number": 1610,
+              "title": "Rewrite environment-improvement instructions (prompt, environment skill, atomaton definition)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1610",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T14:21:22Z"
+            }
+          ]
         },
         {
           "number": 1579,
@@ -363,7 +373,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T14:19:05Z"
+          "updatedAt": "2026-12-17T14:22:16Z"
         }
       ]
     },
