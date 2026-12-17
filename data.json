@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T11:45:58.996Z",
-  "runNumber": "2440",
+  "generatedAt": "2026-12-17T11:46:05.459Z",
+  "runNumber": "2441",
   "issues": [
     {
       "number": 1571,
@@ -232,6 +232,83 @@
       "prs": []
     },
     {
+      "number": 1586,
+      "title": "フォルダ整理：一時ファイルの削除と、構成の見直し",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1586",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1591,
+          "title": ".gitleaksignore を、参照先コミットが残っていなければ削除する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1591",
+          "state": "done",
+          "parent": 1586,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T11:45:44Z",
+          "prs": [
+            {
+              "number": 1594,
+              "title": ".gitleaksignore を削除（参照先コミットが存在しない）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1594",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T11:42:25Z"
+            }
+          ]
+        },
+        {
+          "number": 1590,
+          "title": "CONTRIBUTING.md の「Source-of-truth map」に assets/・examples/・types/・wac.config.ts を足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1590",
+          "state": "done",
+          "parent": 1586,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T11:44:44Z",
+          "prs": [
+            {
+              "number": 1593,
+              "title": "CONTRIBUTING.md: add assets/, examples/, types/, wac.config.ts to the map",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1593",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T11:39:55Z"
+            }
+          ]
+        },
+        {
+          "number": 1592,
+          "title": "src/ の import されていないモジュールを洗い出して削除する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1592",
+          "state": "done",
+          "parent": 1586,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T11:12:58Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 3,
+        "total": 3
+      },
+      "updatedAt": "2026-12-17T11:46:04Z",
+      "prs": []
+    },
+    {
       "number": 1569,
       "title": "子 Issue の run が、親ブランチに main を取り込めずに止まる（#1483 が 1 日以上 waiting-for-person）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1569",
@@ -361,83 +438,6 @@
           "updatedAt": "2026-12-17T11:44:49Z"
         }
       ]
-    },
-    {
-      "number": 1586,
-      "title": "フォルダ整理：一時ファイルの削除と、構成の見直し",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1586",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1591,
-          "title": ".gitleaksignore を、参照先コミットが残っていなければ削除する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1591",
-          "state": "done",
-          "parent": 1586,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T11:45:44Z",
-          "prs": [
-            {
-              "number": 1594,
-              "title": ".gitleaksignore を削除（参照先コミットが存在しない）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1594",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-17T11:42:25Z"
-            }
-          ]
-        },
-        {
-          "number": 1590,
-          "title": "CONTRIBUTING.md の「Source-of-truth map」に assets/・examples/・types/・wac.config.ts を足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1590",
-          "state": "done",
-          "parent": 1586,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T11:44:44Z",
-          "prs": [
-            {
-              "number": 1593,
-              "title": "CONTRIBUTING.md: add assets/, examples/, types/, wac.config.ts to the map",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1593",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-17T11:39:55Z"
-            }
-          ]
-        },
-        {
-          "number": 1592,
-          "title": "src/ の import されていないモジュールを洗い出して削除する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1592",
-          "state": "done",
-          "parent": 1586,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T11:12:58Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 3,
-        "total": 3
-      },
-      "updatedAt": "2026-12-17T11:45:32Z",
-      "prs": []
     },
     {
       "number": 1582,
