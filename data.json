@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T04:53:02.829Z",
-  "runNumber": "1239",
+  "generatedAt": "2026-12-17T04:53:36.547Z",
+  "runNumber": "2350",
   "issues": [
     {
       "number": 1500,
@@ -285,14 +285,14 @@
           "number": 1555,
           "title": "更新: 配られなくなったファイルを過去リリースの中身と照合して (a)(b)(c) に分ける",
           "url": "https://github.com/yuma-seno/atomaton/issues/1555",
-          "state": "open",
+          "state": "running",
           "parent": 1553,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T04:51:37Z",
+          "updatedAt": "2026-12-17T04:53:35Z",
           "prs": []
         },
         {
