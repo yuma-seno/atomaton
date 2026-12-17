@@ -1,5 +1,5 @@
 diff --git a/docs/setup/update.md b/docs/setup/update.md
-index 859e67d83..9a903875c 100644
+index 76d1ff223..961b1d271 100644
 --- a/docs/setup/update.md
 +++ b/docs/setup/update.md
 @@ -18,8 +18,12 @@ An update compares three things: the release your tree came from (recorded in
@@ -290,16 +290,17 @@ index d4cd41fd3..c5882295a 100644
        "update that replaced these paths and an update that did not lose them.",
    ];
 diff --git a/src/entrypoints/machinery/lib/overwritten-paths.ts b/src/entrypoints/machinery/lib/overwritten-paths.ts
-index 119f2b38f..dfdc68811 100644
+index ab9b3dfd8..32f07a62f 100644
 --- a/src/entrypoints/machinery/lib/overwritten-paths.ts
 +++ b/src/entrypoints/machinery/lib/overwritten-paths.ts
-@@ -25,10 +25,11 @@
+@@ -25,11 +25,12 @@
   * Nothing here writes to the tree, and nothing under it is executed.
   */
  import { RELEASE_MANIFEST } from "../../../domain/machinery/machinery-layout.ts";
--import { planUpdate } from "../../../domain/machinery/update-plan.ts";
 +import { classifyLeftovers, type ReleaseHistoryEntry } from "../../../domain/machinery/abandoned-files.ts";
-+import { leftoversOf, planUpdate } from "../../../domain/machinery/update-plan.ts";
+ import { isOverwrittenByUpdate } from "../../../domain/machinery/machinery-code.ts";
+-import { planUpdate, restrictPlan } from "../../../domain/machinery/update-plan.ts";
++import { leftoversOf, planUpdate, restrictPlan } from "../../../domain/machinery/update-plan.ts";
  import type { OverwrittenPath } from "../../../domain/machinery/update-follow-up.ts";
  import { FROM_TRAILER, OVERWRITE_TRAILER, git, gitOrFail, trailerOf } from "./git-read.ts";
 -import { releaseFiles, type ReleaseFiles, type ReleaseLookup } from "./release-files.ts";
@@ -307,7 +308,7 @@ index 119f2b38f..dfdc68811 100644
  
  function log(message: string): void {
    console.error(`[overwritten-paths] ${message}`);
-@@ -211,3 +212,32 @@ export function overwrittenByTheUpdate(
+@@ -218,3 +219,32 @@ export function overwrittenByTheUpdate(
    if ("why" in differences) return differences;
    return { trail: read.trail, differences: differences.differences };
  }
@@ -458,7 +459,7 @@ index 4007e09c5..cd261fe9b 100644
  
    // Every path is validated before anything runs: an escaping path is a refusal that
 diff --git a/src/entrypoints/machinery/lib/update-follow-up.test.ts b/src/entrypoints/machinery/lib/update-follow-up.test.ts
-index 33425d2a0..e0508e5dc 100644
+index eb86fdb25..2cbece1e4 100644
 --- a/src/entrypoints/machinery/lib/update-follow-up.test.ts
 +++ b/src/entrypoints/machinery/lib/update-follow-up.test.ts
 @@ -1,8 +1,9 @@
@@ -492,7 +493,7 @@ index 33425d2a0..e0508e5dc 100644
    const proc = Bun.spawnSync({
      cmd: [process.execPath, "-e", script],
      stdout: "pipe",
-@@ -157,4 +162,52 @@ describe("filing the follow-up", () => {
+@@ -176,4 +181,52 @@ describe("filing the follow-up", () => {
      expect(answer.why).toContain("Atomaton-Overwrite");
      expect(calls.filter((call) => call[0] === "issue")).toEqual([]);
    });
@@ -546,13 +547,13 @@ index 33425d2a0..e0508e5dc 100644
 +  });
  });
 diff --git a/src/entrypoints/machinery/lib/update-follow-up.ts b/src/entrypoints/machinery/lib/update-follow-up.ts
-index 2c1b2fa16..f51331594 100644
+index 5b8c0c642..f6b8b90e3 100644
 --- a/src/entrypoints/machinery/lib/update-follow-up.ts
 +++ b/src/entrypoints/machinery/lib/update-follow-up.ts
 @@ -23,7 +23,8 @@
   */
  import { followUpBody, followUpMarker, followUpTitle, followUpTitleQuery } from "../../../domain/machinery/update-follow-up.ts";
- import { ensureFollowUpIssue, type FollowUpOutcome } from "./follow-up-issue.ts";
+ import { closeStandingFollowUp, ensureFollowUpIssue, type FollowUpOutcome } from "./follow-up-issue.ts";
 -import { overwrittenByTheUpdate } from "./overwritten-paths.ts";
 +import { modifiedLeftovers, overwrittenByTheUpdate } from "./overwritten-paths.ts";
 +import type { ReleaseHistoryEntry } from "../../../domain/machinery/abandoned-files.ts";
@@ -586,10 +587,10 @@ index 2c1b2fa16..f51331594 100644
 +  const modified = "why" in left ? [] : left.modified;
 +  if (read.differences.length === 0 && modified.length === 0) {
 +    log(`#${filing.pullRequest} replaced nothing this repository had written and left nothing for a person; there is nothing to follow up`);
-     return nothing;
-   }
- 
-@@ -78,6 +91,7 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
+     // An issue an earlier validation opened from the detection that listed definitions
+     // (which the update never writes) is a false positive once the list is empty.
+     closeStandingFollowUp(
+@@ -88,6 +101,7 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
      overwriteCommit: read.trail.commit,
      parentCommit: read.trail.parent,
      differences: read.differences,
@@ -598,10 +599,10 @@ index 2c1b2fa16..f51331594 100644
    return ensureFollowUpIssue({
      repo: filing.repo,
 diff --git a/src/entrypoints/machinery/update-atomaton.test.ts b/src/entrypoints/machinery/update-atomaton.test.ts
-index 4bdda42f8..01c61d7a8 100644
+index 50c6afcc7..d8102031d 100644
 --- a/src/entrypoints/machinery/update-atomaton.test.ts
 +++ b/src/entrypoints/machinery/update-atomaton.test.ts
-@@ -656,17 +656,54 @@ describe("a clean update continued", () => {
+@@ -657,17 +657,54 @@ describe("a clean update continued", () => {
      expect(comment).toContain("#9");
    });
  
@@ -665,7 +666,7 @@ index 4bdda42f8..01c61d7a8 100644
  });
  
 diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
-index e11130f8e..2d8cd07d4 100644
+index 4e4ede08e..d0f7dc0d3 100644
 --- a/src/entrypoints/machinery/update-atomaton.ts
 +++ b/src/entrypoints/machinery/update-atomaton.ts
 @@ -115,6 +115,7 @@ import { commentBodies } from "../../adapters/github/thread.ts";
@@ -676,15 +677,15 @@ index e11130f8e..2d8cd07d4 100644
  import { leftoversOf, planUpdate, restrictPlan, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
  import {
    checksVerdict,
-@@ -141,6 +142,7 @@ import {
-   readLocalManifest,
+@@ -145,6 +146,7 @@ import {
    readTreeFiles,
+   type ReleaseFiles,
    releaseFiles,
 +  releaseHistory,
    treePaths,
  } from "./lib/release-files.ts";
  
-@@ -189,8 +191,10 @@ export interface UpdateReport {
+@@ -193,8 +195,10 @@ export interface UpdateReport {
    readonly overwritten: readonly string[];
    /** Paths it removed: what only the release the tree came from shipped. */
    readonly removed: readonly string[];
@@ -697,7 +698,7 @@ index e11130f8e..2d8cd07d4 100644
    /** Which CI the final judgement rests on. See `domain/machinery/final-verdict.ts`. */
    readonly checks: ChecksVerdict;
    /** The definitions' change from the old release to the new one, as a diff; "" when there is none. */
-@@ -238,17 +242,29 @@ export function updateBody(report: UpdateReport): string {
+@@ -244,17 +248,29 @@ export function updateBody(report: UpdateReport): string {
      "",
    ];
  
@@ -737,7 +738,7 @@ index e11130f8e..2d8cd07d4 100644
    }
  
    if (differences > 0) {
-@@ -722,7 +738,14 @@ function main(): void {
+@@ -783,7 +799,14 @@ function main(): void {
      return;
    }
  
@@ -752,7 +753,7 @@ index e11130f8e..2d8cd07d4 100644
    const notice = findOpenNotice(repo);
    // The machinery, and only the machinery. Handing `applyPlan` the whole release would
    // write the definitions over this tree's own, so both sides of the apply are the overwrite class: the plan that
-@@ -731,6 +754,7 @@ function main(): void {
+@@ -792,6 +815,7 @@ function main(): void {
      machineryPath("."),
      plan,
      new Map([...targetRelease.files.files].filter(([path]) => isOverwrittenByUpdate(path))),
@@ -760,17 +761,17 @@ index e11130f8e..2d8cd07d4 100644
    );
    if ("why" in applied) {
      console.error(`::error::the plan could not be applied: ${applied.why}. The tree is left as it was before this run.`);
-@@ -836,7 +860,7 @@ function main(): void {
+@@ -897,7 +921,7 @@ function main(): void {
      process.exit(1);
    }
  
--  const report: UpdateReport = { plan, overwritten, removed, leftovers, checks, definitionsDiff };
-+  const report: UpdateReport = { plan, overwritten, removed, abandoned, modified, checks, definitionsDiff };
+-  const report: UpdateReport = { plan, overwritten, removed, leftovers, checks, definitionsDiff, configProblems: configProblemList };
++  const report: UpdateReport = { plan, overwritten, removed, abandoned, modified, checks, definitionsDiff, configProblems: configProblemList };
    // Asked AGAIN here, and not carried down from the top: that answer was from before the
    // tree was applied, committed and pushed, and two runs for one release is this script's
    // ordinary case (see the push above) -- the other one can have opened this branch's
 diff --git a/tests/contract/update-pr-final-verdict.test.ts b/tests/contract/update-pr-final-verdict.test.ts
-index 791c2f178..f97589162 100644
+index c6afd7d16..702d135db 100644
 --- a/tests/contract/update-pr-final-verdict.test.ts
 +++ b/tests/contract/update-pr-final-verdict.test.ts
 @@ -53,7 +53,8 @@ function reportFor(checks: ReturnType<typeof checksVerdict>): UpdateReport {
@@ -782,4 +783,4 @@ index 791c2f178..f97589162 100644
 +    modified: [],
      checks,
      definitionsDiff: "",
-   };
+     configProblems: [],
