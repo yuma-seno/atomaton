@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T10:42:11.040Z",
-  "runNumber": "2409",
+  "generatedAt": "2026-12-17T10:43:46.731Z",
+  "runNumber": "356",
   "issues": [
     {
       "number": 1571,
@@ -362,6 +362,20 @@
       "prs": []
     },
     {
+      "number": 1586,
+      "title": "フォルダ整理：一時ファイルの削除と、構成の見直し",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1586",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T10:43:46Z",
+      "prs": []
+    },
+    {
       "number": 1582,
       "title": "形を説明する場面で、図・画像のスキルを自分から使う動線が無い",
       "url": "https://github.com/yuma-seno/atomaton/issues/1582",
@@ -382,6 +396,30 @@
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 1579,
+          "title": "environment.extras を足す：重いセットアップを名前付きの追加分に分け、使うジョブだけが入れる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1579",
+          "state": "running",
+          "parent": 1578,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T10:42:54Z",
+          "prs": [
+            {
+              "number": 1587,
+              "title": "Add environment.extras: named setup that only the jobs and agents naming it install",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1587",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T10:42:51Z"
+            }
+          ]
+        },
         {
           "number": 1580,
           "title": "create_root_issue に waiting_issue を足す：環境 Issue が閉じたら待っている Issue を再開する",
@@ -405,20 +443,6 @@
               "updatedAt": "2026-12-17T10:40:41Z"
             }
           ]
-        },
-        {
-          "number": 1579,
-          "title": "environment.extras を足す：重いセットアップを名前付きの追加分に分け、使うジョブだけが入れる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1579",
-          "state": "running",
-          "parent": 1578,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T10:31:34Z",
-          "prs": []
         },
         {
           "number": 1581,
@@ -571,20 +595,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-17T08:26:55Z",
-      "prs": []
-    },
-    {
-      "number": 1586,
-      "title": "フォルダ整理：一時ファイルの削除と、構成の見直し",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1586",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T10:41:30Z",
       "prs": []
     },
     {
