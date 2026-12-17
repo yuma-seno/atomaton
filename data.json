@@ -1,9 +1,47 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:30:46.936Z",
-  "runNumber": "2498",
+  "generatedAt": "2026-12-17T15:31:26.531Z",
+  "runNumber": "1290",
   "issues": [
+    {
+      "number": 1585,
+      "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1585",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T15:31:26Z",
+      "prs": [
+        {
+          "number": 1588,
+          "title": "Add assets/logo.svg and build the dashboard favicon from it",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1588",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T15:28:32Z"
+        }
+      ]
+    },
+    {
+      "number": 1444,
+      "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1444",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T15:31:25Z",
+      "prs": []
+    },
     {
       "number": 1602,
       "title": "models.yaml 一本化の準備（検証・読み込み・同梱ファイル）を main に先に入れる",
@@ -282,44 +320,6 @@
       },
       "updatedAt": "2026-12-16T14:48:25Z",
       "prs": []
-    },
-    {
-      "number": 1444,
-      "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1444",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T15:30:00Z",
-      "prs": []
-    },
-    {
-      "number": 1585,
-      "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1585",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T15:29:57Z",
-      "prs": [
-        {
-          "number": 1588,
-          "title": "Add assets/logo.svg and build the dashboard favicon from it",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1588",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:28:32Z"
-        }
-      ]
     },
     {
       "number": 1604,
