@@ -705,10 +705,9 @@ export function decideMergeReadiness(
   // left is every pull request aimed at a base the ruleset does not cover: a stacked
   // pull request's base is a work branch, `~DEFAULT_BRANCH` names the other one, so that
   // pull request carries no required contexts at all. Without this, a verdict made of
-  // those contexts alone reports a head nothing has ever validated as ready — and the
-  // pair of pull requests an update makes reaches the default branch in exactly that
-  // shape (#1431): the definitions' half merges into the update branch first, and the
-  // check on its head is what stands where the ruleset cannot.
+  // those contexts alone reports a head nothing has ever validated as ready. The check
+  // on the head is what stands where the ruleset cannot. (An update no longer makes such
+  // a pull request: it writes no definitions, so there is nothing to stack.)
   if (actor === "machinery" && !signals.requiredChecks.includes(CHECK_JOB_NAME)) {
     blockers.push(...machineryCheckBlockers(signals));
   }

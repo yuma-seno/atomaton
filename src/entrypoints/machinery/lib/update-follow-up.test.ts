@@ -24,7 +24,7 @@ afterAll(() => {
   for (const dir of MADE) rmSync(dir, { recursive: true, force: true });
 });
 
-function history(options: { adopter?: boolean; message?: string } = {}): string {
+function history(options: { adopter?: boolean | "definitions-only"; message?: string } = {}): string {
   const root = overwriteHistory(options);
   MADE.push(root);
   return root;
@@ -145,7 +145,26 @@ describe("filing the follow-up", () => {
   test("a tree whose paths were not replaced opens nothing", () => {
     const { answer, calls } = run({ headTree: history({ adopter: false }) }, [openIssueList, created, dispatched]);
     expect(answer).toEqual({ number: 0, opened: false, why: "" });
-    expect(calls.filter((call) => call[0] === "issue")).toEqual([]);
+    expect(calls.filter((call) => call[0] === "issue" && call[1] === "create")).toEqual([]);
+  });
+
+  /** An issue the earlier, over-broad detection opened is closed once nothing was overwritten. */
+  test("an open issue for a branch that overwrote nothing is closed", () => {
+    const { answer, calls } = run({ headTree: history({ adopter: "definitions-only" }) }, [
+      {
+        match: ["issue", "list"],
+        stdout: JSON.stringify([
+          { number: 1400, state: "OPEN", body: "<!-- atomaton:follow-up:atomaton/update-v0.2.0@v0.2.0 -->\nthe body\n" },
+        ]),
+      },
+      { match: ["issue", "close"], stdout: "" },
+      created,
+    ]);
+    expect(answer).toEqual({ number: 0, opened: false, why: "" });
+    const close = calls.filter((call) => call[0] === "issue" && call[1] === "close");
+    expect(close).toHaveLength(1);
+    expect(close[0]).toContain("1400");
+    expect(calls.filter((call) => call[0] === "issue" && call[1] === "create")).toEqual([]);
   });
 
   /**

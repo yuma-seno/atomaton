@@ -123,7 +123,10 @@ import {
   type ChecksVerdict,
   type ReleaseConfig,
 } from "../../domain/machinery/final-verdict.ts";
-import { CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
+import { AGENT_DEFINITIONS_DIR, CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
+import { configProblems } from "../../domain/delivery/deliverable-integrity.ts";
+import { agentNamesIn } from "../../adapters/runner/deliverable-facts.ts";
+import { declarationFromRelease } from "./validate-deliverable.ts";
 import { isOverwrittenByUpdate } from "../../domain/machinery/machinery-code.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { prOnHead } from "./lib/open-pull-request.ts";
@@ -141,6 +144,7 @@ import {
   latestReleaseTag,
   readLocalManifest,
   readTreeFiles,
+  type ReleaseFiles,
   releaseFiles,
   releaseHistory,
   treePaths,
@@ -199,6 +203,8 @@ export interface UpdateReport {
   readonly checks: ChecksVerdict;
   /** The definitions' change from the old release to the new one, as a diff; "" when there is none. */
   readonly definitionsDiff: string;
+  /** What the target release's rules find wrong in this tree's `config.yaml`; empty when nothing. */
+  readonly configProblems: readonly string[];
 }
 
 /** How many of a list a report renders before it counts the rest. */
@@ -283,6 +289,7 @@ export function updateBody(report: UpdateReport): string {
   }
 
   lines.push(...definitionsSection(plan, report.definitionsDiff));
+  lines.push(...configProblemsSection(plan, report.configProblems));
 
   lines.push(
     "## What happens next",
@@ -324,6 +331,59 @@ function definitionsSection(plan: UpdatePlan, diff: string): string[] {
   const longest = Math.max(2, ...[...diff.matchAll(/`+/g)].map((run) => run[0].length));
   const fence = "`".repeat(longest + 1);
   return [DEFINITIONS_HEADING, "", intro, "", `${fence}diff`, diff.trimEnd(), fence, ""];
+}
+
+export const CONFIG_PROBLEMS_HEADING = "## config.yaml の警告";
+
+/**
+ * What the target release's rules find wrong in this tree's `config.yaml`: a key the release
+ * no longer reads, a value outside a closed set.
+ *
+ * Absent when there is none — unlike the definitions' diff, a warning with nothing to say
+ * is noise. `config.yaml` is the project's own and is never rewritten here, so this section
+ * is the only place the update tells its owner a setting went stale; the pull request's
+ * check says the same later, but only once someone has already adopted the release.
+ */
+function configProblemsSection(plan: UpdatePlan, problems: readonly string[]): string[] {
+  if (problems.length === 0) return [];
+  return [
+    CONFIG_PROBLEMS_HEADING,
+    "",
+    `\`${CONFIG_FILE}\` is not changed by this pull request. Read by ${plan.target}'s rules it has ` +
+      `${problems.length} problem(s); fix them in the same change that adopts ${plan.target}'s definitions:`,
+    "",
+    ...problems.map((problem) => `- ${problem}`),
+    "",
+  ];
+}
+
+/**
+ * Judge the tree's `config.yaml` by the target release's own declaration.
+ *
+ * Only the config's own rules: workflow names are left out (the tree's workflows are the
+ * ones this update is replacing). A release whose declaration cannot be read, or a config
+ * that cannot be parsed, yields no warning and a log line — the pull request's check
+ * reports those.
+ */
+function configProblemsOf(targetTag: string, target: ReleaseFiles): string[] {
+  const judged = declarationFromRelease(targetTag, target);
+  if ("why" in judged) {
+    log(`WARN config.yaml not checked against ${targetTag}: ${judged.why}`);
+    return [];
+  }
+  const text = readTreeFiles([CONFIG_FILE]).get(CONFIG_FILE);
+  if (text === undefined) return [];
+  const read = readConfigText(text, CONFIG_FILE);
+  if (read.status !== "read" || read.config === undefined) {
+    log(`WARN config.yaml not checked against ${targetTag}: it could not be read as YAML`);
+    return [];
+  }
+  return configProblems({
+    config: read.config,
+    agentNames: agentNamesIn(machineryPath(AGENT_DEFINITIONS_DIR)),
+    workflowFiles: [],
+    declaration: judged.declaration,
+  });
 }
 
 /**
@@ -702,6 +762,7 @@ function main(): void {
     isOverwrittenByUpdate,
   );
   const definitionsDiff = definitionDiff(baseRelease.files.files, targetRelease.files.files);
+  const configProblemList = configProblemsOf(targetTag, targetRelease.files);
   // No proposal AND no local difference: with a difference the overwrite has something
   // to say even where it would write the same bytes.
   if (
@@ -860,7 +921,7 @@ function main(): void {
     process.exit(1);
   }
 
-  const report: UpdateReport = { plan, overwritten, removed, abandoned, modified, checks, definitionsDiff };
+  const report: UpdateReport = { plan, overwritten, removed, abandoned, modified, checks, definitionsDiff, configProblems: configProblemList };
   // Asked AGAIN here, and not carried down from the top: that answer was from before the
   // tree was applied, committed and pushed, and two runs for one release is this script's
   // ordinary case (see the push above) -- the other one can have opened this branch's

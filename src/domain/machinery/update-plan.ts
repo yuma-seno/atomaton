@@ -11,8 +11,10 @@
  *     ours    = the adopter's tree, as it stands
  *     target  = the release being taken (its asset's files)
  *
- * The update itself is an OVERWRITE (`lib/update-apply.ts`): the distribution tree
- * becomes the target release's files, byte for byte. That makes this module the one
+ * The update itself is an OVERWRITE (`lib/update-apply.ts`) of the machinery: those paths
+ * become the target release's files, byte for byte. Definitions are not written, so a
+ * caller reporting what was overwritten restricts the plan (`restrictPlan`) to the
+ * machinery's paths. That makes this module the one
  * place the price of an overwrite can be named — `oursModified`, the paths where the
  * tree differs from the release it came from — because an overwrite cannot tell the
  * adopter's words from the release's, and those paths are exactly what it would
@@ -168,9 +170,9 @@ export function planUpdate(
  * The same plan, over the paths `keeps` accepts.
  *
  * An update used to act on every path a release ships, and acts on the machinery's
- * now: the definitions are merged on a branch stacked on the update's own, so the
- * update branch must neither write nor report them (`docs/setup/update.md`,
- * #1431). Everything the plan derives is derived here again from the surviving
+ * now: the definitions are the project's own, so the update branch neither writes nor
+ * reports them; the pull request body shows their diff instead (`docs/setup/update.md`).
+ * Everything the plan derives is derived here again from the surviving
  * entries, so a restricted plan is a plan rather than a plan with holes in it: the
  * apply step reads `entries` for its deletions and `localDifferences` for what it
  * replaced, and both have to answer for the same paths.

@@ -57,6 +57,7 @@ function reportFor(checks: ReturnType<typeof checksVerdict>): UpdateReport {
     modified: [],
     checks,
     definitionsDiff: "",
+    configProblems: [],
   };
 }
 

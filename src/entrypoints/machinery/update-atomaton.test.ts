@@ -12,6 +12,7 @@ import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { ASSET_NAME } from "./notify-new-release.ts";
 import { removeTemp, runWithFakeGh, scriptPath, hermeticEnv, commentWrites, type FakeGhRule } from "./testing/harness.ts";
 import { declinedUpdateMarker } from "./lib/declined-update.ts";
+import { configDeclaration } from "../../domain/delivery/deliverable-integrity.ts";
 
 /**
  * The update, end to end against a real git repository and a fake `gh`.
@@ -1243,5 +1244,41 @@ describe("the definitions a release brings", () => {
     expect(body).toContain("## 定義の差分");
     expect(body).toContain("does not change the definitions");
     expect(body).not.toContain("```diff");
+  });
+});
+
+describe("the config.yaml warnings in the pull request body", () => {
+  const DECLARATION = ".github/atomaton-runtime/config-declaration.json";
+  const WITH_DECLARATION: Tree = { ...TARGET_FILES, [DECLARATION]: JSON.stringify(configDeclaration("v0.2.0")) };
+  const CLEAN = "agents:\n  on_config_finding: engineer\n  on_agent_issue: engineer\n";
+  const STALE = `${CLEAN}  on_update_conflict: engineer\nupdate:\n  on_new_release: pr-agent\n`;
+
+  /** An update of a tree whose config.yaml is `config`, and the body of the pull request it opens. */
+  function bodyFor(config: string): { body: string; before: string; dir: string } {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0", config);
+    const agent = join(dir, ".github/atomaton/agent-definitions/engineer.md");
+    mkdirSync(dirname(agent), { recursive: true });
+    writeFileSync(agent, "---\n---\n");
+    gitIn(dir, ["add", "-A"]);
+    gitIn(dir, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "agent"]);
+    const before = readFileSync(join(dir, ".github/atomaton/config.yaml"), "utf8");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { target: WITH_DECLARATION });
+    expect(r.status, r.stderr).toBe(0);
+    return { body: createdBody(r.ghCalls), before, dir };
+  }
+
+  test("name a retired key and a value outside the closed set, and leave config.yaml alone", () => {
+    const { body, before, dir } = bodyFor(STALE);
+    const section = body.slice(body.indexOf("## config.yaml の警告"));
+    expect(section).toContain("agents.on_update_conflict");
+    expect(section).toContain("update.on_new_release");
+    expect(section).toContain("pr-agent");
+    expect(readFileSync(join(dir, ".github/atomaton/config.yaml"), "utf8")).toBe(before);
+  });
+
+  test("are absent when the config has nothing the release rejects", () => {
+    const { body } = bodyFor(CLEAN);
+    expect(body).not.toContain("config.yaml の警告");
+    expect(body).toContain("## 定義の差分");
   });
 });

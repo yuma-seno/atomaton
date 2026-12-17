@@ -22,7 +22,7 @@
  * paths it replaced, so the follow-up has the merge still ahead of it.
  */
 import { followUpBody, followUpMarker, followUpTitle, followUpTitleQuery } from "../../../domain/machinery/update-follow-up.ts";
-import { ensureFollowUpIssue, type FollowUpOutcome } from "./follow-up-issue.ts";
+import { closeStandingFollowUp, ensureFollowUpIssue, type FollowUpOutcome } from "./follow-up-issue.ts";
 import { modifiedLeftovers, overwrittenByTheUpdate } from "./overwritten-paths.ts";
 import type { ReleaseHistoryEntry } from "../../../domain/machinery/abandoned-files.ts";
 import type { ReleaseLookup } from "./release-files.ts";
@@ -80,6 +80,16 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
   const modified = "why" in left ? [] : left.modified;
   if (read.differences.length === 0 && modified.length === 0) {
     log(`#${filing.pullRequest} replaced nothing this repository had written and left nothing for a person; there is nothing to follow up`);
+    // An issue an earlier validation opened from the detection that listed definitions
+    // (which the update never writes) is a false positive once the list is empty.
+    closeStandingFollowUp(
+      {
+        repo: filing.repo,
+        query: followUpTitleQuery(read.trail.tag),
+        marker: followUpMarker(filing.branch, read.trail.tag),
+      },
+      `No machinery path was overwritten by ${read.trail.tag}; this issue was a false positive of the earlier detection, which listed definition paths the update never writes.`,
+    );
     return nothing;
   }
 
