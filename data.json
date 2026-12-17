@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:25:47.410Z",
-  "runNumber": "2496",
+  "generatedAt": "2026-12-17T15:27:02.009Z",
+  "runNumber": "2494",
   "issues": [
     {
       "number": 1444,
@@ -15,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T15:23:59Z",
+      "updatedAt": "2026-12-17T15:26:22Z",
       "prs": []
     },
     {
@@ -274,6 +274,30 @@
       "prs": []
     },
     {
+      "number": 1585,
+      "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1585",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T15:26:45Z",
+      "prs": [
+        {
+          "number": 1588,
+          "title": "Add assets/logo.svg and build the dashboard favicon from it",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1588",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T15:27:01Z"
+        }
+      ]
+    },
+    {
       "number": 1602,
       "title": "models.yaml 一本化の準備（検証・読み込み・同梱ファイル）を main に先に入れる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1602",
@@ -293,7 +317,7 @@
           "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:25:18Z"
+          "updatedAt": "2026-12-17T15:26:56Z"
         }
       ]
     },
@@ -317,7 +341,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:24:40Z"
+          "updatedAt": "2026-12-17T15:25:58Z"
         }
       ]
     },
@@ -348,7 +372,7 @@
               "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T15:25:37Z"
+              "updatedAt": "2026-12-17T15:27:13Z"
             }
           ]
         }
@@ -412,30 +436,6 @@
       },
       "updatedAt": "2026-12-17T12:20:34Z",
       "prs": []
-    },
-    {
-      "number": 1585,
-      "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1585",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T10:47:35Z",
-      "prs": [
-        {
-          "number": 1588,
-          "title": "Add assets/logo.svg and build the dashboard favicon from it",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1588",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:25:45Z"
-        }
-      ]
     },
     {
       "number": 1395,
