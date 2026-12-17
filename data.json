@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T14:29:05.594Z",
+  "generatedAt": "2026-12-17T14:31:43.895Z",
   "runNumber": "2476",
   "issues": [
     {
@@ -218,6 +218,30 @@
       "prs": []
     },
     {
+      "number": 1600,
+      "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1600",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T14:29:59Z",
+      "prs": [
+        {
+          "number": 1607,
+          "title": "Leave transiently refused hand-offs for the patrol instead of ending the turn (#1600)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1607",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T14:31:40Z"
+        }
+      ]
+    },
+    {
       "number": 1578,
       "title": "Atomaton が環境の不備に気づいたとき、自分で環境（設定・プロンプト・エージェント・スキル）を改善する動きに入らない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1578",
@@ -354,30 +378,6 @@
       "prs": []
     },
     {
-      "number": 1600,
-      "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1600",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T13:24:17Z",
-      "prs": [
-        {
-          "number": 1607,
-          "title": "Leave transiently refused hand-offs for the patrol instead of ending the turn (#1600)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1607",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T14:29:03Z"
-        }
-      ]
-    },
-    {
       "number": 1602,
       "title": "models.yaml 一本化の準備（検証・読み込み・同梱ファイル）を main に先に入れる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1602",
@@ -477,6 +477,20 @@
           "updatedAt": "2026-12-17T11:48:40Z"
         }
       ]
+    },
+    {
+      "number": 1611,
+      "title": "PR #1609 が engineer の handoff 後に動かず、CI も起動しない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1611",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T14:30:09Z",
+      "prs": []
     },
     {
       "number": 1395,
@@ -11304,20 +11318,6 @@
           "updatedAt": "2026-11-21T17:08:47Z"
         }
       ]
-    },
-    {
-      "number": 577,
-      "title": "Template release v0.24.0 is available; .github/ is on v0.23.0",
-      "url": "https://github.com/yuma-seno/atomaton/issues/577",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-22T14:24:54Z",
-      "prs": []
     }
   ]
 }
