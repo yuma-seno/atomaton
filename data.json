@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T21:19:50.031Z",
+  "generatedAt": "2026-12-17T21:22:43.923Z",
   "runNumber": "2520",
   "issues": [
     {
@@ -420,48 +420,6 @@
       "prs": []
     },
     {
-      "number": 1618,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1618",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T21:02:46Z",
-      "prs": []
-    },
-    {
-      "number": 1624,
-      "title": "Restore the local changes v0.45.3 overwrote",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1624",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T20:37:10Z",
-      "prs": []
-    },
-    {
-      "number": 1395,
-      "title": "開発の流れについて具体的な内容を用意したい",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T14:00:27Z",
-      "prs": []
-    },
-    {
       "number": 1586,
       "title": "フォルダ整理：一時ファイルの削除と、構成の見直し",
       "url": "https://github.com/yuma-seno/atomaton/issues/1586",
@@ -535,18 +493,60 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-17T12:05:40Z",
+      "updatedAt": "2026-12-17T21:20:57Z",
       "prs": [
         {
           "number": 1596,
           "title": "フォルダ整理：CONTRIBUTING.md の地図を補い、.gitleaksignore を削除",
           "url": "https://github.com/yuma-seno/atomaton/pull/1596",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T21:19:47Z"
+          "updatedAt": "2026-12-17T21:22:40Z"
         }
       ]
+    },
+    {
+      "number": 1618,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1618",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T21:02:46Z",
+      "prs": []
+    },
+    {
+      "number": 1624,
+      "title": "Restore the local changes v0.45.3 overwrote",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1624",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T20:37:10Z",
+      "prs": []
+    },
+    {
+      "number": 1395,
+      "title": "開発の流れについて具体的な内容を用意したい",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T14:00:27Z",
+      "prs": []
     },
     {
       "number": 1569,
