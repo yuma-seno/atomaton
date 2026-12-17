@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 1,295 | 1.5% | 84 | 4,391 | 10 | 9.4 |
-| Last 30 days | 2,810 | 4.5% | 150 | 5,108 | 12 | 11.2 |
-| Last year | 3,591 | 5.1% | 186 | 10,246 | 13 | 12.6 |
-| All time | 3,591 | 5.1% | 186 | 10,246 | 13 | 12.6 |
+| Last 7 days | 1,296 | 1.5% | 84 | 4,391 | 10 | 9.4 |
+| Last 30 days | 2,811 | 4.5% | 150 | 5,108 | 12 | 11.2 |
+| Last year | 3,592 | 5.1% | 186 | 10,246 | 13 | 12.6 |
+| All time | 3,592 | 5.1% | 186 | 10,246 | 13 | 12.6 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,7 +21,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 3,407 |
+| `completed` | 3,408 |
 | `failed` | 141 |
 | `stopped` | 37 |
 | `context_limit` | 6 |
@@ -34,7 +34,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| messages per session | 88 | 234 | 331 | 523 | 59,997 |
+| messages per session | 88 | 234 | 331 | 523 | 60,000 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -124,7 +124,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| messages per session | 104 | 241 | 346 | 598 | 151,801 |
+| messages per session | 104 | 241 | 346 | 598 | 151,804 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -221,7 +221,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| messages per session | 108 | 260 | 445 | 731 | 203,302 |
+| messages per session | 108 | 260 | 445 | 731 | 203,305 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -361,7 +361,7 @@ Neither figure covers 116 sessions with no run record at all — without one, ne
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| messages per session | 101 | 256 | 439 | 731 | 203,787 |
+| messages per session | 101 | 256 | 439 | 731 | 203,790 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
