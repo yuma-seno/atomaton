@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:52:48.498Z",
-  "runNumber": "2507",
+  "generatedAt": "2026-12-17T15:52:45.129Z",
+  "runNumber": "2506",
   "issues": [
     {
       "number": 1585,
@@ -322,6 +322,30 @@
       "prs": []
     },
     {
+      "number": 1612,
+      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T15:50:06Z",
+      "prs": [
+        {
+          "number": 1614,
+          "title": "Patrol restarts CI for agent PRs whose head never had CI; CI dispatch refusals are recorded on the PR",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1614",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T15:52:00Z"
+        }
+      ]
+    },
+    {
       "number": 1604,
       "title": "atomaton 自身の更新 PR(#1567)が atoma の版の食い違いで検証に落ちる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1604",
@@ -422,30 +446,6 @@
       },
       "updatedAt": "2026-12-17T12:20:34Z",
       "prs": []
-    },
-    {
-      "number": 1612,
-      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T15:52:47Z",
-      "prs": [
-        {
-          "number": 1614,
-          "title": "Patrol restarts CI for agent PRs whose head never had CI; CI dispatch refusals are recorded on the PR",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1614",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:52:00Z"
-        }
-      ]
     },
     {
       "number": 1618,
