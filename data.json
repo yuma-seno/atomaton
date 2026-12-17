@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T06:21:43.560Z",
+  "generatedAt": "2026-12-17T06:24:04.396Z",
   "runNumber": "2371",
   "issues": [
     {
@@ -285,14 +285,14 @@
           "number": 1556,
           "title": "更新 PR 本文: 「このリリースから配られなくなったファイル」を 1 節にまとめ、消せなかったものは 1 回だけ Issue で伝える",
           "url": "https://github.com/yuma-seno/atomaton/issues/1556",
-          "state": "running",
+          "state": "done",
           "parent": 1553,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T06:21:42Z",
+          "updatedAt": "2026-12-17T06:24:02Z",
           "prs": [
             {
               "number": 1560,
@@ -331,10 +331,10 @@
         }
       ],
       "progress": {
-        "done": 1,
+        "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-17T05:27:52Z",
+      "updatedAt": "2026-12-17T06:22:38Z",
       "prs": []
     },
     {
