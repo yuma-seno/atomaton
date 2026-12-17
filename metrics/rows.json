@@ -54064,7 +54064,7 @@
   {
     "path": "sessions/issue-1551/atomaton.json",
     "agent": "atomaton",
-    "messages": 50,
+    "messages": 55,
     "calls": 23,
     "failed": 1,
     "refused": 0,
@@ -54103,21 +54103,47 @@
           }
         },
         "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-17T04:53:00Z",
+        "ended": "2026-12-17T04:53:17Z",
+        "seconds": 17,
+        "ended_because": "completed",
+        "messages": 53,
+        "compactions": 0,
+        "iterations": 4,
+        "server_calls": {},
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-17T04:53:18Z",
+        "ended": "2026-12-17T04:53:32Z",
+        "seconds": 14,
+        "ended_because": "completed",
+        "messages": 55,
+        "compactions": 0,
+        "iterations": 4,
+        "server_calls": {},
+        "loop_recoveries": 0
       }
     ]
   },
   {
     "path": "sessions/issue-1552/atomaton.json",
     "agent": "atomaton",
-    "messages": 10,
-    "calls": 3,
+    "messages": 25,
+    "calls": 9,
     "failed": 0,
     "refused": 0,
     "skills": [],
     "reported": true,
     "tools": {
       "search_code": 2,
-      "delegate_large": 1
+      "delegate_large": 1,
+      "fetch": 2,
+      "get_issue": 1,
+      "get_pr": 1,
+      "search_issues": 2
     },
     "acts": {},
     "runs": [
@@ -54135,6 +54161,28 @@
           },
           "search": {
             "search_code": 2
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-17T04:52:04Z",
+        "ended": "2026-12-17T04:53:36Z",
+        "seconds": 92,
+        "ended_because": "completed",
+        "messages": 25,
+        "compactions": 0,
+        "iterations": 12,
+        "server_calls": {
+          "github": {
+            "get_issue": 1,
+            "get_pr": 1
+          },
+          "search": {
+            "search_issues": 2
+          },
+          "web": {
+            "fetch": 2
           }
         },
         "loop_recoveries": 0
