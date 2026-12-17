@@ -103,7 +103,7 @@ import { readConfigFile } from "../../adapters/runner/config.ts";
 import { agentNamesIn, workflowFilesIn } from "../../adapters/runner/deliverable-facts.ts";
 import { DEPLOYED_CONFIG_DECLARATION, configProblems } from "../../domain/delivery/deliverable-integrity.ts";
 import { readConfigDeclaration, type ConfigDeclaration } from "../../domain/delivery/declared-config.ts";
-import { ATOMA_DEFAULT_VERSION } from "../../workflows/actions/atoma-cli.ts";
+import { ATOMA_DEFAULT_VERSION } from "../../domain/machinery/atoma-pin.ts";
 import { releaseFiles } from "./lib/release-files.ts";
 import { withEditableSource } from "../../domain/machinery/generated-file-hint.ts";
 import { reservedServerNames, toolsFileFrom, type ToolsSection } from "../../domain/machinery/tools-file.ts";
