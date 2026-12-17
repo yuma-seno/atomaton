@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T13:21:37.801Z",
-  "runNumber": "361",
+  "generatedAt": "2026-12-17T13:24:18.775Z",
+  "runNumber": "2455",
   "issues": [
     {
       "number": 1603,
@@ -232,6 +232,30 @@
       "prs": []
     },
     {
+      "number": 1600,
+      "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1600",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:24:17Z",
+      "prs": [
+        {
+          "number": 1607,
+          "title": "Leave transiently refused hand-offs for the patrol instead of ending the turn (#1600)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1607",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T13:22:49Z"
+        }
+      ]
+    },
+    {
       "number": 1604,
       "title": "atomaton 自身の更新 PR(#1567)が atoma の版の食い違いで検証に落ちる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1604",
@@ -243,20 +267,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T13:21:36Z",
-      "prs": []
-    },
-    {
-      "number": 1600,
-      "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1600",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T13:19:19Z",
       "prs": []
     },
     {
