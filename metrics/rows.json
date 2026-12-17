@@ -40383,8 +40383,8 @@
   {
     "path": "sessions/issue-1395/architect.json",
     "agent": "architect",
-    "messages": 19,
-    "calls": 4,
+    "messages": 46,
+    "calls": 16,
     "failed": 0,
     "refused": 0,
     "skills": [
@@ -40394,7 +40394,10 @@
     "tools": {
       "load_skill": 1,
       "search_issues": 1,
-      "search_code": 2
+      "search_code": 2,
+      "read": 7,
+      "grep": 4,
+      "delegate_readonly_large": 1
     },
     "acts": {},
     "runs": [
@@ -40436,6 +40439,25 @@
         "server_calls": {
           "search": {
             "search_code": 1
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-17T12:27:46Z",
+        "ended": "2026-12-17T12:29:57Z",
+        "seconds": 131,
+        "ended_because": "completed",
+        "messages": 46,
+        "compactions": 0,
+        "iterations": 14,
+        "server_calls": {
+          "delegate_readonly": {
+            "delegate_readonly_large": 1
+          },
+          "files_readonly": {
+            "grep": 4,
+            "read": 7
           }
         },
         "loop_recoveries": 0
