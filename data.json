@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T08:50:31.462Z",
-  "runNumber": "2393",
+  "generatedAt": "2026-12-17T09:00:55.001Z",
   "issues": [
     {
       "number": 1571,
@@ -430,20 +429,6 @@
       "prs": []
     },
     {
-      "number": 1568,
-      "title": "Restore the local changes v0.45.2 overwrote",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1568",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T07:54:51Z",
-      "prs": []
-    },
-    {
       "number": 1444,
       "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
       "url": "https://github.com/yuma-seno/atomaton/issues/1444",
@@ -469,6 +454,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-09T15:22:28Z",
+      "prs": []
+    },
+    {
+      "number": 1568,
+      "title": "Restore the local changes v0.45.2 overwrote",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1568",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T09:00:37Z",
       "prs": []
     },
     {
