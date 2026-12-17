@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T07:34:38.655Z",
-  "runNumber": "2383",
+  "generatedAt": "2026-12-17T07:34:59.462Z",
   "issues": [
     {
       "number": 1553,
@@ -348,9 +347,9 @@
       "prs": []
     },
     {
-      "number": 1562,
-      "title": "配布物の検証で、同梱した skill が全部読めるかを atoma validate --skills-dir で確かめる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1562",
+      "number": 1564,
+      "title": "更新: トークンの権限で削除が拒否されたパスを検出して、フォローアップ Issue で案内する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1564",
       "state": "running",
       "parent": null,
       "children": [],
@@ -358,31 +357,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T07:34:25Z",
-      "prs": [
-        {
-          "number": 1563,
-          "title": "配布物の検証で atoma validate --skills-dir を呼び、同梱 skill を確かめる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1563",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T07:33:08Z"
-        }
-      ]
-    },
-    {
-      "number": 1564,
-      "title": "更新: トークンの権限で削除が拒否されたパスを検出して、フォローアップ Issue で案内する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1564",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T07:32:56Z",
+      "updatedAt": "2026-12-17T07:34:59Z",
       "prs": []
     },
     {
@@ -426,6 +401,30 @@
       },
       "updatedAt": "2026-12-09T15:22:28Z",
       "prs": []
+    },
+    {
+      "number": 1562,
+      "title": "配布物の検証で、同梱した skill が全部読めるかを atoma validate --skills-dir で確かめる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1562",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T07:34:59Z",
+      "prs": [
+        {
+          "number": 1563,
+          "title": "配布物の検証で atoma validate --skills-dir を呼び、同梱 skill を確かめる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1563",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T07:33:08Z"
+        }
+      ]
     },
     {
       "number": 1551,
