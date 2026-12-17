@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T08:12:38.231Z",
+  "generatedAt": "2026-12-17T08:14:42.694Z",
   "runNumber": "2388",
   "issues": [
     {
@@ -348,30 +348,6 @@
       "prs": []
     },
     {
-      "number": 1564,
-      "title": "更新: トークンの権限で削除が拒否されたパスを検出して、フォローアップ Issue で案内する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1564",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T08:12:37Z",
-      "prs": [
-        {
-          "number": 1566,
-          "title": "更新: 権限で拒否された放棄パスの削除を検出し、フォローアップ Issue で案内する (#1564)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1566",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T08:10:16Z"
-        }
-      ]
-    },
-    {
       "number": 1546,
       "title": "Atomaton: workflow runs are stuck in the queue",
       "url": "https://github.com/yuma-seno/atomaton/issues/1546",
@@ -426,6 +402,30 @@
       },
       "updatedAt": "2026-12-09T15:22:28Z",
       "prs": []
+    },
+    {
+      "number": 1564,
+      "title": "更新: トークンの権限で削除が拒否されたパスを検出して、フォローアップ Issue で案内する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1564",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T08:14:41Z",
+      "prs": [
+        {
+          "number": 1566,
+          "title": "更新: 権限で拒否された放棄パスの削除を検出し、フォローアップ Issue で案内する (#1564)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1566",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T08:10:16Z"
+        }
+      ]
     },
     {
       "number": 1562,
