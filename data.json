@@ -1,9 +1,82 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T07:33:32.713Z",
-  "runNumber": "2384",
+  "generatedAt": "2026-12-17T07:34:38.655Z",
+  "runNumber": "2383",
   "issues": [
+    {
+      "number": 1553,
+      "title": "更新元が配らなくなったファイルが、各リポジトリに残る（workflows は人が消すしかない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1553",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1556,
+          "title": "更新 PR 本文: 「このリリースから配られなくなったファイル」を 1 節にまとめ、消せなかったものは 1 回だけ Issue で伝える",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1556",
+          "state": "done",
+          "parent": 1553,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T06:24:02Z",
+          "prs": [
+            {
+              "number": 1560,
+              "title": "更新 PR 本文: 配られなくなったファイルを 1 節に、消せなかったものはフォローアップ Issue へ",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1560",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T06:20:56Z"
+            }
+          ]
+        },
+        {
+          "number": 1555,
+          "title": "更新: 配られなくなったファイルを過去リリースの中身と照合して (a)(b)(c) に分ける",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1555",
+          "state": "done",
+          "parent": 1553,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T05:25:13Z",
+          "prs": [
+            {
+              "number": 1558,
+              "title": "更新: 配られなくなったファイルを過去リリースの中身と照合して削除・一覧に分ける",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1558",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T05:21:44Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 2
+      },
+      "updatedAt": "2026-12-17T07:34:37Z",
+      "prs": [
+        {
+          "number": 1561,
+          "title": "更新: 配られなくなったファイルを過去リリースと照合して削除・一覧化する",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1561",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T07:31:47Z"
+        }
+      ]
+    },
     {
       "number": 1500,
       "title": "生成ワークフロー全体の runs-on を config.yaml で設定可能にする（self-hosted / runpool 対応）",
@@ -285,7 +358,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T07:33:32Z",
+      "updatedAt": "2026-12-17T07:34:25Z",
       "prs": [
         {
           "number": 1563,
@@ -295,79 +368,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-17T07:33:08Z"
-        }
-      ]
-    },
-    {
-      "number": 1553,
-      "title": "更新元が配らなくなったファイルが、各リポジトリに残る（workflows は人が消すしかない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1553",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1556,
-          "title": "更新 PR 本文: 「このリリースから配られなくなったファイル」を 1 節にまとめ、消せなかったものは 1 回だけ Issue で伝える",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1556",
-          "state": "done",
-          "parent": 1553,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T06:24:02Z",
-          "prs": [
-            {
-              "number": 1560,
-              "title": "更新 PR 本文: 配られなくなったファイルを 1 節に、消せなかったものはフォローアップ Issue へ",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1560",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-17T06:20:56Z"
-            }
-          ]
-        },
-        {
-          "number": 1555,
-          "title": "更新: 配られなくなったファイルを過去リリースの中身と照合して (a)(b)(c) に分ける",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1555",
-          "state": "done",
-          "parent": 1553,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T05:25:13Z",
-          "prs": [
-            {
-              "number": 1558,
-              "title": "更新: 配られなくなったファイルを過去リリースの中身と照合して削除・一覧に分ける",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1558",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-17T05:21:44Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 2
-      },
-      "updatedAt": "2026-12-17T07:33:17Z",
-      "prs": [
-        {
-          "number": 1561,
-          "title": "更新: 配られなくなったファイルを過去リリースと照合して削除・一覧化する",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1561",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T07:31:47Z"
         }
       ]
     },
