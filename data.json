@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T13:17:53.152Z",
-  "runNumber": "2453",
+  "generatedAt": "2026-12-17T13:18:25.361Z",
+  "runNumber": "359",
   "issues": [
     {
       "number": 1395,
@@ -218,6 +218,44 @@
       "prs": []
     },
     {
+      "number": 1602,
+      "title": "models.yaml 一本化の準備（検証・読み込み・同梱ファイル）を main に先に入れる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1602",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:18:24Z",
+      "prs": [
+        {
+          "number": 1606,
+          "title": "models.yaml 一本化の準備: 検証・読み込み・同梱ファイル（PR-A, #1571）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1606",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T13:16:49Z"
+        }
+      ]
+    },
+    {
+      "number": 1603,
+      "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1603",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:18:07Z",
+      "prs": []
+    },
+    {
       "number": 1599,
       "title": "API 制限で CI の起動に失敗すると、PR が hold=validation のまま止まる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1599",
@@ -242,20 +280,6 @@
       ]
     },
     {
-      "number": 1603,
-      "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1603",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T13:17:15Z",
-      "prs": []
-    },
-    {
       "number": 1604,
       "title": "atomaton 自身の更新 PR(#1567)が atoma の版の食い違いで検証に落ちる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1604",
@@ -268,30 +292,6 @@
       },
       "updatedAt": "2026-12-17T13:17:01Z",
       "prs": []
-    },
-    {
-      "number": 1602,
-      "title": "models.yaml 一本化の準備（検証・読み込み・同梱ファイル）を main に先に入れる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1602",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T13:16:56Z",
-      "prs": [
-        {
-          "number": 1606,
-          "title": "models.yaml 一本化の準備: 検証・読み込み・同梱ファイル（PR-A, #1571）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1606",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T13:16:49Z"
-        }
-      ]
     },
     {
       "number": 1600,
