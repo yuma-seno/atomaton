@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T11:47:12.903Z",
-  "runNumber": "2437",
+  "generatedAt": "2026-12-17T11:47:42.393Z",
+  "runNumber": "2440",
   "issues": [
     {
       "number": 1571,
@@ -319,10 +319,145 @@
       ]
     },
     {
+      "number": 1582,
+      "title": "形を説明する場面で、図・画像のスキルを自分から使う動線が無い",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1582",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T10:48:00Z",
+      "prs": [
+        {
+          "number": 1589,
+          "title": "形を説明するときに図・画像を出す動線を追加 (#1582)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1589",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T11:47:44Z"
+        }
+      ]
+    },
+    {
+      "number": 1585,
+      "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1585",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T10:47:35Z",
+      "prs": [
+        {
+          "number": 1588,
+          "title": "Add assets/logo.svg and build the dashboard favicon from it",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1588",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "FAILURE",
+          "updatedAt": "2026-12-17T11:43:47Z"
+        }
+      ]
+    },
+    {
+      "number": 1578,
+      "title": "Atomaton が環境の不備に気づいたとき、自分で環境（設定・プロンプト・エージェント・スキル）を改善する動きに入らない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1578",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1579,
+          "title": "environment.extras を足す：重いセットアップを名前付きの追加分に分け、使うジョブだけが入れる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1579",
+          "state": "running",
+          "parent": 1578,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T10:44:12Z",
+          "prs": [
+            {
+              "number": 1587,
+              "title": "Add environment.extras: named setup that only the jobs and agents naming it install",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1587",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T11:43:12Z"
+            }
+          ]
+        },
+        {
+          "number": 1580,
+          "title": "create_root_issue に waiting_issue を足す：環境 Issue が閉じたら待っている Issue を再開する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1580",
+          "state": "running",
+          "parent": 1578,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T10:42:09Z",
+          "prs": [
+            {
+              "number": 1584,
+              "title": "create_root_issue: add waiting_issue to resume a waiting issue when the environment issue is completed",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1584",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T11:39:44Z"
+            }
+          ]
+        },
+        {
+          "number": 1581,
+          "title": "環境改善の指示文を書き換える：プロンプト・environment スキル・atomaton 定義",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1581",
+          "state": "open",
+          "parent": 1578,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T10:23:52Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 3
+      },
+      "updatedAt": "2026-12-17T10:25:38Z",
+      "prs": [
+        {
+          "number": 1584,
+          "title": "create_root_issue: add waiting_issue to resume a waiting issue when the environment issue is completed",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1584",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T11:39:44Z"
+        }
+      ]
+    },
+    {
       "number": 1569,
       "title": "子 Issue の run が、親ブランチに main を取り込めずに止まる（#1483 が 1 日以上 waiting-for-person）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1569",
-      "state": "running",
+      "state": "open",
       "parent": null,
       "children": [
         {
@@ -436,7 +571,7 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-17T11:46:47Z",
+      "updatedAt": "2026-12-17T11:47:41Z",
       "prs": [
         {
           "number": 1595,
@@ -446,141 +581,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-17T11:44:49Z"
-        }
-      ]
-    },
-    {
-      "number": 1582,
-      "title": "形を説明する場面で、図・画像のスキルを自分から使う動線が無い",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1582",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T10:48:00Z",
-      "prs": [
-        {
-          "number": 1589,
-          "title": "形を説明するときに図・画像を出す動線を追加 (#1582)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1589",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T11:46:44Z"
-        }
-      ]
-    },
-    {
-      "number": 1585,
-      "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1585",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T10:47:35Z",
-      "prs": [
-        {
-          "number": 1588,
-          "title": "Add assets/logo.svg and build the dashboard favicon from it",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1588",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-17T11:43:47Z"
-        }
-      ]
-    },
-    {
-      "number": 1578,
-      "title": "Atomaton が環境の不備に気づいたとき、自分で環境（設定・プロンプト・エージェント・スキル）を改善する動きに入らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1578",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1579,
-          "title": "environment.extras を足す：重いセットアップを名前付きの追加分に分け、使うジョブだけが入れる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1579",
-          "state": "running",
-          "parent": 1578,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T10:44:12Z",
-          "prs": [
-            {
-              "number": 1587,
-              "title": "Add environment.extras: named setup that only the jobs and agents naming it install",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1587",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-17T11:43:12Z"
-            }
-          ]
-        },
-        {
-          "number": 1580,
-          "title": "create_root_issue に waiting_issue を足す：環境 Issue が閉じたら待っている Issue を再開する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1580",
-          "state": "running",
-          "parent": 1578,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T10:42:09Z",
-          "prs": [
-            {
-              "number": 1584,
-              "title": "create_root_issue: add waiting_issue to resume a waiting issue when the environment issue is completed",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1584",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-17T11:39:44Z"
-            }
-          ]
-        },
-        {
-          "number": 1581,
-          "title": "環境改善の指示文を書き換える：プロンプト・environment スキル・atomaton 定義",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1581",
-          "state": "open",
-          "parent": 1578,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T10:23:52Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 3
-      },
-      "updatedAt": "2026-12-17T10:25:38Z",
-      "prs": [
-        {
-          "number": 1584,
-          "title": "create_root_issue: add waiting_issue to resume a waiting issue when the environment issue is completed",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1584",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T11:39:44Z"
         }
       ]
     },
