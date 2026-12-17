@@ -139,10 +139,22 @@ export function validatorProblems(output: string): string[] {
     .map((line) => line.replace(/^✗\s*/, ""));
 }
 
-/** Run `atoma validate` against one agent definition and report what it found. */
-function validateAgentDefinition(atoma: string, agentDef: string, toolsFile: string, label: string): string[] {
+/**
+ * Run `atoma validate` against one agent definition and report what it found.
+ *
+ * `extraArgs` carries what is checked alongside the definition: `--skills-dir` rides on
+ * one call because `validate` needs a definition to run at all, and the skills tree is
+ * the same whichever one it is.
+ */
+export function validateAgentDefinition(
+  atoma: string,
+  agentDef: string,
+  toolsFile: string,
+  label: string,
+  extraArgs: readonly string[] = [],
+): string[] {
   const proc = Bun.spawnSync({
-    cmd: [atoma, "validate", "--agent-def", agentDef, "--tools-file", toolsFile],
+    cmd: [atoma, "validate", "--agent-def", agentDef, "--tools-file", toolsFile, ...extraArgs],
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -405,6 +417,18 @@ function collect(root: string, atoma: string): string[] {
     } catch (error) {
       problems.push(`could not write the tools file from config.yaml: ${(error as Error).message}`);
       return problems;
+    }
+    // The shipped skills are loaded by atoma's own loader, so a skill a run could not
+    // read is caught here with no list of names to keep in step. Checked once, on the
+    // first definition; the label names the skills tree, not that definition.
+    const skillsDir = join(atomaDir, "skills");
+    if (existsSync(skillsDir)) {
+      problems.push(
+        ...validateAgentDefinition(atoma, join(agentDir, `${names[0]}.md`), toolsFile, "skills", [
+          "--skills-dir",
+          skillsDir,
+        ]),
+      );
     }
     for (const name of names) {
       problems.push(...validateAgentDefinition(atoma, join(agentDir, `${name}.md`), toolsFile, `${name}.md`));
