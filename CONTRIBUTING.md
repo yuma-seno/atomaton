@@ -40,6 +40,13 @@ This repository's own:
 - `tests/`: tests of the build-and-deploy machinery. Tests of *shipped behaviour*
   live beside the shipped code instead.
 - `docs/`: adopter-facing documentation.
+- `assets/`: the images `README.md` and the `docs/` pages show.
+- `examples/`: samples the `docs/` pages point adopters at, never shipped;
+  `tests/contract/examples.test.ts` checks them.
+- `types/`: ambient `.d.ts` declarations for untyped dependencies, picked up
+  through `include` in `tsconfig.json`.
+- `wac.config.ts`: configuration for the workflow generator — chiefly the
+  header written onto every generated workflow.
 
 Nothing this repository needs for itself belongs under `src/`. That includes
 tests of the pipeline, operational scripts, and any rule phrased in terms of
