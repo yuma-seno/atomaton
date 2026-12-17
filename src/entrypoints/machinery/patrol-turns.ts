@@ -86,6 +86,10 @@
  * nobody's turn, so it gets no notice and no label move — rather than a thread saying "a
  * person has this" on a node `applyTurnLabels` has just stripped both labels off.
  *
+ * A re-dispatch GitHub refused is one of those attempts, whatever the reason: a rate limit
+ * `dispatchRunner` answers `deferred` is counted like a permanent refusal, and the record
+ * quotes what GitHub printed so the escalation can quote the last of it.
+ *
  * ## When the record cannot be written
  *
  * The limit is only reachable if the attempts can be counted, and the count is the comments —
@@ -189,7 +193,18 @@ export interface PatrolRecords {
   readonly attempts: number;
   /** Whose turn it is not: a person has already been told about this chain. */
   readonly escalated: boolean;
+  /** What GitHub printed the last time it refused an attempt, when the record kept it. */
+  readonly lastRefusal?: string;
 }
+
+/**
+ * The refusal text an attempt's record quotes, in a fence of its own.
+ *
+ * A fence rather than prose so the text survives whatever it contains and reads back
+ * exactly: the escalation quotes it, and a paraphrase would be the one thing a person
+ * could not check against GitHub's own answer.
+ */
+const REFUSAL_FENCE = /```text\n([\s\S]*?)\n```/;
 
 /**
  * The patrol's own record of its attempts, reset by anything that made progress.
@@ -203,11 +218,14 @@ export interface PatrolRecords {
 export function patrolRecords(comments: readonly IdentifiedComment[]): PatrolRecords {
   let attempts = 0;
   let escalated = false;
+  let lastRefusal: string | undefined;
   for (const entry of comments) {
     const record = entry.quoted === true ? undefined : PATROL_TAG.readProse(entry.body);
     if (record === PATROL_REDISPATCHED) {
       attempts += 1;
       escalated = false;
+      // An attempt that was not refused clears it: the last refusal is the last attempt's.
+      lastRefusal = REFUSAL_FENCE.exec(entry.body)?.[1];
       continue;
     }
     if (record === PATROL_ESCALATED) {
@@ -219,9 +237,10 @@ export function patrolRecords(comments: readonly IdentifiedComment[]): PatrolRec
     if (progressed) {
       attempts = 0;
       escalated = false;
+      lastRefusal = undefined;
     }
   }
-  return { attempts, escalated };
+  return { attempts, escalated, lastRefusal };
 }
 
 function log(message: string): void {
@@ -245,7 +264,7 @@ function openNodes(repo: string): OpenNode[] {
  * does not need the bookkeeping of the pass that started it, and a run that keeps
  * appending notices to its own context fails faster each time.
  */
-export function redispatchRecordBody(agent: string, attempt: number): string {
+export function redispatchRecordBody(agent: string, attempt: number, refusal?: string): string {
   return withLLMContext(
     "exclude",
     [
@@ -253,6 +272,9 @@ export function redispatchRecordBody(agent: string, attempt: number): string {
       "",
       `Atomaton: nothing was going to start \`${agent}\` from the request above, so the patrol started it ` +
         `(attempt ${attempt} of ${PATROL_ATTEMPT_LIMIT}).`,
+      ...(refusal === undefined
+        ? []
+        : ["", "GitHub refused this attempt:", "", "```text", refusal.replaceAll("```", "'''"), "```"]),
     ].join("\n"),
   );
 }
@@ -297,6 +319,8 @@ export function escalationBody(args: {
    * immediately.
    */
   recordFailed?: boolean;
+  /** What GitHub printed when it last refused an attempt, quoted as it arrived. */
+  lastRefusal?: string;
 }): string {
   const what = args.type === "pr" ? "pull request" : "issue";
   const tried =
@@ -311,6 +335,9 @@ export function escalationBody(args: {
       PATROL_TAG.write(PATROL_ESCALATED),
       "",
       tried,
+      ...(args.lastRefusal === undefined
+        ? []
+        : ["", "GitHub's last answer:", "", "```text", args.lastRefusal.replaceAll("```", "'''"), "```"]),
       "",
       `@${args.notify} — nothing is running here, and the patrol has stopped trying. Start it by hand, ` +
         `or close this ${what} if the work is no longer wanted.`,
@@ -353,6 +380,7 @@ function escalate(args: {
   ask: number;
   /** This escalation is the pass's last resort after an attempt it could not record. */
   recordFailed?: boolean;
+  lastRefusal?: string;
 }): boolean {
   const { repo, number, type, agent, attempts, ask } = args;
   // The node's closure is read here, at the handover, and not at the top of the pass: a node
@@ -380,6 +408,7 @@ function escalate(args: {
       attempts,
       notify: resolveNotify(repo, number),
       recordFailed: args.recordFailed === true,
+      lastRefusal: args.lastRefusal,
     }),
   );
   // Nothing is written as a fallback when the notice does not land, and the label is not moved
@@ -551,7 +580,15 @@ function patrolNode(repo: string, node: OpenNode): Verdict {
   const records = patrolRecords(standing.comments);
   if (records.escalated) return "skipped";
   if (records.attempts >= PATROL_ATTEMPT_LIMIT) {
-    const told = escalate({ repo, number, type, agent, attempts: records.attempts, ask });
+    const told = escalate({
+      repo,
+      number,
+      type,
+      agent,
+      attempts: records.attempts,
+      ask,
+      lastRefusal: records.lastRefusal,
+    });
     log(
       `#${number}: ${records.attempts} re-dispatches and nothing started, so ` +
         `${told ? "a person was told" : "nothing was written"}`,
@@ -559,7 +596,16 @@ function patrolNode(repo: string, node: OpenNode): Verdict {
     return told ? "escalated" : "skipped";
   }
 
+  // What GitHub printed if it refused this attempt, kept for the record and the escalation.
+  // A transient refusal is `deferred` and a permanent one `failed`; both are attempts.
+  let refusal: string | undefined;
   const outcome: DispatchOutcome = dispatchRunner({
+    onDeferred: (cause) => {
+      refusal = cause;
+    },
+    onRejected: (failed) => {
+      refusal = failed.cause;
+    },
     context: `patrol #${number}`,
     agent,
     type,
@@ -593,7 +639,8 @@ function patrolNode(repo: string, node: OpenNode): Verdict {
     ask,
     attempt: records.attempts + 1,
     started: outcome === "dispatched",
-    body: redispatchRecordBody(agent, records.attempts + 1),
+    body: redispatchRecordBody(agent, records.attempts + 1, refusal),
+    lastRefusal: refusal,
     done: `${agent} ${outcome === "dispatched" ? "re-dispatched" : `attempted and ${outcome}`}`,
   });
 }
@@ -615,6 +662,8 @@ function recordAttempt(args: {
   /** The dispatch was accepted: a run is on its way. */
   started: boolean;
   body: string;
+  /** What GitHub printed when it refused this attempt, for the escalation when the record is lost. */
+  lastRefusal?: string;
   /** The log line for an attempt whose record landed. */
   done: string;
 }): Verdict {
@@ -641,7 +690,16 @@ function recordAttempt(args: {
       );
       return "redispatched";
     }
-    const told = escalate({ repo, number, type, agent, attempts: attempt, ask, recordFailed: true });
+    const told = escalate({
+      repo,
+      number,
+      type,
+      agent,
+      attempts: attempt,
+      ask,
+      recordFailed: true,
+      lastRefusal: args.lastRefusal,
+    });
     if (told) {
       log(`#${number}: ${agent} was attempted and the attempt could not be recorded, so a person was told instead`);
       return "escalated";
