@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T14:45:59.340Z",
-  "runNumber": "363",
+  "generatedAt": "2026-12-17T14:48:00.282Z",
+  "runNumber": "2480",
   "issues": [
     {
       "number": 1611,
@@ -232,20 +232,6 @@
       "prs": []
     },
     {
-      "number": 1612,
-      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T14:45:57Z",
-      "prs": []
-    },
-    {
       "number": 1578,
       "title": "Atomaton が環境の不備に気づいたとき、自分で環境（設定・プロンプト・エージェント・スキル）を改善する動きに入らない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1578",
@@ -329,8 +315,17 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-17T14:45:31Z",
+      "updatedAt": "2026-12-17T14:47:59Z",
       "prs": [
+        {
+          "number": 1613,
+          "title": "環境の不備を見つけたら環境 Issue を立てて待つ：environment.extras、waiting_issue、指示文（#1578）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1613",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T14:46:31Z"
+        },
         {
           "number": 1584,
           "title": "create_root_issue: add waiting_issue to resume a waiting issue when the environment issue is completed",
@@ -341,6 +336,20 @@
           "updatedAt": "2026-12-17T12:15:21Z"
         }
       ]
+    },
+    {
+      "number": 1612,
+      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T14:46:34Z",
+      "prs": []
     },
     {
       "number": 1604,
