@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T05:08:47.955Z",
-  "runNumber": "2353",
+  "generatedAt": "2026-12-17T05:10:14.668Z",
   "issues": [
     {
       "number": 1500,
@@ -275,30 +274,6 @@
       "prs": []
     },
     {
-      "number": 1550,
-      "title": "更新のたびに「Restore the local changes」の Issue が全リポジトリに出る（誤検知の疑い）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1550",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T05:08:47Z",
-      "prs": [
-        {
-          "number": 1554,
-          "title": "Follow-up issue: list only machinery paths the update overwrote (#1550)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1554",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T05:08:12Z"
-        }
-      ]
-    },
-    {
       "number": 1552,
       "title": "更新で config の書式が変わると、取り込み PR に古い設定が残り、定義の取り込みで衝突する",
       "url": "https://github.com/yuma-seno/atomaton/issues/1552",
@@ -440,6 +415,30 @@
       },
       "updatedAt": "2026-12-09T15:22:28Z",
       "prs": []
+    },
+    {
+      "number": 1550,
+      "title": "更新のたびに「Restore the local changes」の Issue が全リポジトリに出る（誤検知の疑い）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1550",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T05:10:05Z",
+      "prs": [
+        {
+          "number": 1554,
+          "title": "Follow-up issue: list only machinery paths the update overwrote (#1550)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1554",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T05:08:12Z"
+        }
+      ]
     },
     {
       "number": 1543,
