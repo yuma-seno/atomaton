@@ -58,6 +58,7 @@ import type { RequestClaim } from "../../domain/work/thread.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { parentIssueOf } from "../../adapters/github/parent-issue.ts";
+import { readTargetState } from "../../adapters/github/target-state.ts";
 
 export interface DispatchAgentArgs {
   /** The agent to start. Validated here, because it usually comes from another agent's output. */
@@ -65,13 +66,10 @@ export interface DispatchAgentArgs {
   /** The issue or pull request number to start it on. */
   number: string | number;
   /**
-   * `true` when this dispatch is a run's own conclusion and the node is a sub-issue: the
-   * agent is started on the sub-issue's PARENT instead of on the sub-issue.
-   *
-   * The machinery closes a sub-issue when its work is delivered, and a hand-off aimed at
-   * the closed child is refused (#827), so the parent never heard the work was done
-   * (#1551). The parent is where a child's work continues. Only the runner's hand-off
-   * sets it; every other caller names the node it means.
+   * `true` when this dispatch is a run's own conclusion: if the node is a sub-issue that
+   * is already closed, the agent is started on its PARENT instead (see `handoffNode`).
+   * An open node is never redirected. Only the runner's hand-off sets it; every other
+   * caller names the node it means.
    */
   "to-parent"?: string;
   /** `issue` or `pr`. */
@@ -230,15 +228,24 @@ function refusalHandover(repo: string, number: number, refusal: { answers: numbe
 }
 
 /**
- * The node a hand-off starts its agent on: a sub-issue's parent, otherwise the node itself.
+ * The node a hand-off starts its agent on: a CLOSED sub-issue's parent, otherwise the node
+ * itself.
  *
- * The parent is read the way every other caller reads it (`parentIssueOf`, GitHub's own
- * sub-issue link). A read that failed leaves the hand-off where it was before this
- * existed -- on the node -- rather than guessing a parent; the refusal notice then
+ * An open sub-issue's hand-off is that child's own work continuing (a decomposition
+ * handing it to `engineer`, a decision handed back), so it stays on the child. Only a node
+ * that is no longer open -- the machinery closes a child when its work is delivered, and
+ * `dispatchRunner` refuses a closed target (#827) -- has nothing left to start, and its
+ * parent is where the work goes on (#1551). A state that could not be read is not
+ * "closed", so it stays too.
+ *
+ * The parent is read the way every other caller reads it (`parentIssueOf`). A failed read
+ * leaves the hand-off on the node rather than guessing a parent; the refusal notice then
  * still says what happened.
  */
 export function handoffNode(repo: string, type: string, number: number): number {
   if (type !== "issue") return number;
+  const state = readTargetState(number, repo);
+  if (!state.known || state.state === "open") return number;
   const parent = parentIssueOf(repo, number);
   return parent.known && parent.parent > 0 ? parent.parent : number;
 }
@@ -290,7 +297,7 @@ function main(): void {
     ? handoffNode((values.repo ?? "").trim() || process.env.GITHUB_REPOSITORY || "", type, ownNumber)
     : ownNumber;
   const redirected = number !== ownNumber;
-  if (redirected) context += ` (started on its parent #${number}, because #${ownNumber} may already be closed)`;
+  if (redirected) context += ` (started on its parent #${number}, because #${ownNumber} is closed)`;
   if (!context) {
     console.error("::error::dispatch-agent: --context is required; it is what a person reads if this is refused.");
     process.exit(1);

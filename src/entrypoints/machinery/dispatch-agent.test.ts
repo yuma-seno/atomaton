@@ -584,7 +584,8 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
 /**
  * #1551: the machinery closes a sub-issue when its work is delivered, and the hand-off
  * that follows was aimed at that closed node and refused, so the parent never heard.
- * A sub-issue's hand-off starts its agent on the parent; a root issue's stays where it was.
+ * A closed sub-issue's hand-off starts its agent on the parent; an open sub-issue's and a
+ * root issue's stay where they were.
  */
 describe("dispatch-agent.ts --to-parent (#1551)", () => {
   const parentOf = (parent: number | null): FakeGhRule => ({
@@ -640,6 +641,19 @@ describe("dispatch-agent.ts --to-parent (#1551)", () => {
     const notice = r.ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
     expect(notice.join(" ")).toContain("223");
     expect(notice.join(" ")).toContain("<!-- atomaton:ended=refused answers=900 run=42 -->");
+  });
+
+  test("an open sub-issue's hand-off stays on the sub-issue", () => {
+    const r = runHandoff(228, [parentOf(223), ...node(223, "open"), ...node(228, "open"), { match: ["workflow", "run"] }]);
+    expect(r.status).toBe(0);
+    expect(fields(r.ghCalls)).toContain("number=228");
+    expect(fields(r.ghCalls)).not.toContain("number=223");
+  });
+
+  test("a closed root issue's hand-off stays on the issue and is refused there", () => {
+    const r = runHandoff(228, [parentOf(null), ...node(228, "closed"), { match: ["issue", "comment"] }, { match: ["api", "labels"] }, { match: ["label"] }, { match: ["workflow", "run"] }]);
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
   });
 
   test("a root issue's hand-off stays on the issue", () => {

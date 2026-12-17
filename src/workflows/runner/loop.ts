@@ -229,8 +229,8 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
   run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, dispatchAgentRef, {
     agent: "\${DIRECTIVE}",
     number: "\${NUMBER}",
-    // A sub-issue's work continues on its parent: the machinery closes the child when it
-    // is delivered, and a hand-off aimed at a closed node is refused (#1551).
+    // A sub-issue the machinery already closed continues on its parent, since a hand-off
+    // aimed at a closed node is refused (#1551); an open node keeps its own hand-off.
     "to-parent": "true",
     type: "\${TYPE}",
     notify: "\${NOTIFY}",
