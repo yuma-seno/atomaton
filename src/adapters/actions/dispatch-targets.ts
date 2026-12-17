@@ -762,6 +762,7 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
     case "superseded":
     case "unidentified":
     case "failed":
+    case "deferred":
       return `GitHub did not accept the start: a person can start it by commenting \`/${agent}\` on the issue.`;
   }
 }

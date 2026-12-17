@@ -565,6 +565,56 @@ describe("patrol-turns.ts", () => {
   });
 
   /**
+   * #1600: a rate limit is the same answer for the patrol's own re-dispatch. The attempt
+   * counts, and what GitHub printed goes into the record, because the person told at the
+   * limit has nothing else to read it from.
+   */
+  const RATE_LIMITED = "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)";
+
+  test("a re-dispatch refused by a rate limit is counted, with GitHub's text on the record", () => {
+    const r = run(
+      PASS,
+      rules([markerVisible(), marker(900, "reviewer", 3)], [
+        { match: ["workflow", "run"], code: 1, stdout: RATE_LIMITED },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    const recordBody = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
+    expect(recordBody, "the refused attempt is on the thread").toBeDefined();
+    expect(recordBody).toContain(RATE_LIMITED);
+    expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=escalated"))).toBe(false);
+    expect(r.stdout).toContain("1 re-dispatched");
+  });
+
+  test("the limit escalates with the last refusal quoted as it arrived", () => {
+    const comments = afterAttempts(3).map((entry) =>
+      (entry.body as string).includes("patrol=redispatched") && entry.id === 909
+        ? { ...entry, body: redispatchRecordBody("reviewer", 3, RATE_LIMITED) }
+        : entry,
+    );
+    const r = run(PASS, rules(comments));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+    expect(notice).toBeDefined();
+    expect(notice).toContain(RATE_LIMITED);
+    expect(notice).toContain("@alice");
+  });
+
+  test("a refusal the record quotes is read back, and progress clears it", () => {
+    const refused: IdentifiedComment = {
+      id: 2,
+      body: redispatchRecordBody("reviewer", 1, RATE_LIMITED),
+      isHuman: false,
+    };
+    expect(patrolRecords([refused]).lastRefusal).toBe(RATE_LIMITED);
+    expect(patrolRecords([refused, { id: 3, body: "/engineer", isHuman: true }]).lastRefusal).toBeUndefined();
+    // A later attempt that was not refused is the last attempt, and says nothing.
+    const clean: IdentifiedComment = { id: 4, body: redispatchRecordBody("reviewer", 2), isHuman: false };
+    expect(patrolRecords([refused, clean]).lastRefusal).toBeUndefined();
+  });
+
+  /**
    * The count is the comments, so an attempt that cannot be recorded is an attempt nothing
    * can count: the next pass would read zero and dispatch again, for as long as the posting
    * keeps failing, and the limit above would never be reached (#1185).

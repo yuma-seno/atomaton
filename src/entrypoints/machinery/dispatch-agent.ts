@@ -443,6 +443,15 @@ function main(): void {
       log: (message) => console.error(message),
     });
   }
+  // The patrol re-dispatches the ask that is still on the thread, so this is not a failure
+  // of the run: a red step here would report as broken what the machinery is about to retry.
+  if (outcome === "deferred") {
+    console.error(
+      `::warning::Could not dispatch ${agent} on ${type} #${number} just now (GitHub refused for a reason that can pass); ` +
+        "the patrol will start it from the request on the thread.",
+    );
+    return;
+  }
   if (outcome === "failed") {
     console.error(`::error::Could not dispatch ${agent} on ${type} #${number}.`);
     process.exit(1);
