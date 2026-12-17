@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T11:21:24.699Z",
-  "runNumber": "2428",
+  "generatedAt": "2026-12-17T11:23:00.466Z",
+  "runNumber": "2427",
   "issues": [
     {
       "number": 1571,
@@ -88,136 +88,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-17T07:31:47Z"
-        }
-      ]
-    },
-    {
-      "number": 1500,
-      "title": "生成ワークフロー全体の runs-on を config.yaml で設定可能にする（self-hosted / runpool 対応）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1500",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1519,
-          "title": "docs: self-hosted への切り替え手順・ランナー 0 台問題・安全面を追記する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1519",
-          "state": "done",
-          "parent": 1500,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-16T12:35:54Z",
-          "prs": [
-            {
-              "number": 1521,
-              "title": "docs: self-hosted への切り替え手順・ランナー 0 台問題・安全面",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1521",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-16T12:33:13Z"
-            }
-          ]
-        },
-        {
-          "number": 1504,
-          "title": "patrol: ランナー変数の警告と、queued のまま滞留した run の通知",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1504",
-          "state": "done",
-          "parent": 1500,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-16T12:05:23Z",
-          "prs": [
-            {
-              "number": 1512,
-              "title": "patrol: warn about runner variables and runs stuck in the queue",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1512",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-16T12:10:11Z"
-            }
-          ]
-        },
-        {
-          "number": 1503,
-          "title": "値の検証と警告（validate-pr）、エージェント実行ジョブの事前点検、atoma の sudo 書込修正",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1503",
-          "state": "done",
-          "parent": 1500,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-16T11:37:09Z",
-          "prs": [
-            {
-              "number": 1507,
-              "title": "Runner variable validation, agent image preflight, atoma install through sudo",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1507",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-16T11:32:22Z"
-            }
-          ]
-        },
-        {
-          "number": 1501,
-          "title": "runsOn(kind) を追加し、生成ワークフロー全ジョブの runs-on をリポジトリ変数で切り替え可能にする（設計文書つき）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1501",
-          "state": "done",
-          "parent": 1500,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-16T10:54:43Z",
-          "prs": [
-            {
-              "number": 1502,
-              "title": "runsOn(kind): 全生成ワークフローの runs-on をリポジトリ変数で切り替え可能にする",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1502",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-16T10:58:08Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 4,
-        "total": 4
-      },
-      "updatedAt": "2026-12-16T15:22:18Z",
-      "prs": [
-        {
-          "number": 1524,
-          "title": "生成ワークフロー全体の runs-on をリポジトリ変数で切り替え可能にする（self-hosted / runpool 対応）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1524",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-16T15:17:31Z"
-        },
-        {
-          "number": 1512,
-          "title": "patrol: warn about runner variables and runs stuck in the queue",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1512",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-16T12:10:11Z"
         }
       ]
     },
@@ -589,7 +459,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T11:21:21Z"
+          "updatedAt": "2026-12-17T11:22:17Z"
         }
       ]
     },
@@ -613,7 +483,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-17T11:14:57Z"
+          "updatedAt": "2026-12-17T11:22:55Z"
         }
       ]
     },
@@ -745,6 +615,136 @@
       },
       "updatedAt": "2026-12-09T15:22:28Z",
       "prs": []
+    },
+    {
+      "number": 1500,
+      "title": "生成ワークフロー全体の runs-on を config.yaml で設定可能にする（self-hosted / runpool 対応）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1500",
+      "state": "done",
+      "parent": null,
+      "children": [
+        {
+          "number": 1519,
+          "title": "docs: self-hosted への切り替え手順・ランナー 0 台問題・安全面を追記する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1519",
+          "state": "done",
+          "parent": 1500,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-16T12:35:54Z",
+          "prs": [
+            {
+              "number": 1521,
+              "title": "docs: self-hosted への切り替え手順・ランナー 0 台問題・安全面",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1521",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-16T12:33:13Z"
+            }
+          ]
+        },
+        {
+          "number": 1504,
+          "title": "patrol: ランナー変数の警告と、queued のまま滞留した run の通知",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1504",
+          "state": "done",
+          "parent": 1500,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-16T12:05:23Z",
+          "prs": [
+            {
+              "number": 1512,
+              "title": "patrol: warn about runner variables and runs stuck in the queue",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1512",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-16T12:10:11Z"
+            }
+          ]
+        },
+        {
+          "number": 1503,
+          "title": "値の検証と警告（validate-pr）、エージェント実行ジョブの事前点検、atoma の sudo 書込修正",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1503",
+          "state": "done",
+          "parent": 1500,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-16T11:37:09Z",
+          "prs": [
+            {
+              "number": 1507,
+              "title": "Runner variable validation, agent image preflight, atoma install through sudo",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1507",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-16T11:32:22Z"
+            }
+          ]
+        },
+        {
+          "number": 1501,
+          "title": "runsOn(kind) を追加し、生成ワークフロー全ジョブの runs-on をリポジトリ変数で切り替え可能にする（設計文書つき）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1501",
+          "state": "done",
+          "parent": 1500,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-16T10:54:43Z",
+          "prs": [
+            {
+              "number": 1502,
+              "title": "runsOn(kind): 全生成ワークフローの runs-on をリポジトリ変数で切り替え可能にする",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1502",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-16T10:58:08Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 4,
+        "total": 4
+      },
+      "updatedAt": "2026-12-17T11:21:30Z",
+      "prs": [
+        {
+          "number": 1524,
+          "title": "生成ワークフロー全体の runs-on をリポジトリ変数で切り替え可能にする（self-hosted / runpool 対応）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1524",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-16T15:17:31Z"
+        },
+        {
+          "number": 1512,
+          "title": "patrol: warn about runner variables and runs stuck in the queue",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1512",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-16T12:10:11Z"
+        }
+      ]
     },
     {
       "number": 1568,
