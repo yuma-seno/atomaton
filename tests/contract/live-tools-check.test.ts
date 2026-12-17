@@ -68,13 +68,13 @@ describe("the live tool check", () => {
    * `--with-live-tools` only exists from atoma v0.1.37, and the checks are the
    * BINARY's rather than this repository's — so a check run against an older or
    * other binary answers a different question while looking identical. The pin is
-   * read from `actions/atoma-cli.ts` rather than repeated, so raising it cannot
+   * read from `domain/machinery/atoma-pin.ts` rather than repeated, so raising it cannot
    * leave this quietly checking something else.
    */
   test("the version is read from the pin, not written a second time", () => {
     const source = body(CHECK);
     expect(source, "the pin is the single declaration of which binary runs").toContain("ATOMA_DEFAULT_VERSION");
-    expect(source).toContain("src/workflows/actions/atoma-cli.ts");
+    expect(source).toContain("src/domain/machinery/atoma-pin.ts");
     // The download URL is built from what was read, so there is no tag literal to
     // drift away from the pin.
     expect(source).toContain("releases/download/${VERSION}/atoma-linux-x86_64");
