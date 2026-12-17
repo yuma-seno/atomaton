@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T05:05:46.570Z",
-  "runNumber": "2352",
+  "generatedAt": "2026-12-17T05:07:00.615Z",
+  "runNumber": "2351",
   "issues": [
     {
       "number": 1500,
@@ -285,7 +285,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T05:05:44Z",
+      "updatedAt": "2026-12-17T05:06:59Z",
       "prs": [
         {
           "number": 1559,
@@ -295,6 +295,30 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-17T05:05:47Z"
+        }
+      ]
+    },
+    {
+      "number": 1550,
+      "title": "更新のたびに「Restore the local changes」の Issue が全リポジトリに出る（誤検知の疑い）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1550",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T05:06:44Z",
+      "prs": [
+        {
+          "number": 1554,
+          "title": "Follow-up issue: list only machinery paths the update overwrote (#1550)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1554",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T05:06:59Z"
         }
       ]
     },
@@ -374,30 +398,6 @@
       },
       "updatedAt": "2026-12-17T04:53:01Z",
       "prs": []
-    },
-    {
-      "number": 1550,
-      "title": "更新のたびに「Restore the local changes」の Issue が全リポジトリに出る（誤検知の疑い）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1550",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T04:51:04Z",
-      "prs": [
-        {
-          "number": 1554,
-          "title": "Follow-up issue: list only machinery paths the update overwrote (#1550)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1554",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T05:05:44Z"
-        }
-      ]
     },
     {
       "number": 1546,
