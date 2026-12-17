@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T12:19:46.231Z",
-  "runNumber": "1263",
+  "generatedAt": "2026-12-17T12:20:35.885Z",
+  "runNumber": "1262",
   "issues": [
     {
       "number": 1553,
@@ -204,20 +204,6 @@
       "prs": []
     },
     {
-      "number": 1395,
-      "title": "開発の流れについて具体的な内容を用意したい",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T12:19:45Z",
-      "prs": []
-    },
-    {
       "number": 1571,
       "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1571",
@@ -257,7 +243,21 @@
         "done": 0,
         "total": 2
       },
-      "updatedAt": "2026-12-17T12:19:12Z",
+      "updatedAt": "2026-12-17T12:20:34Z",
+      "prs": []
+    },
+    {
+      "number": 1395,
+      "title": "開発の流れについて具体的な内容を用意したい",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T12:19:45Z",
       "prs": []
     },
     {
