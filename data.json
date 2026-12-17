@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T11:39:58.335Z",
-  "runNumber": "2431",
+  "generatedAt": "2026-12-17T11:41:04.209Z",
+  "runNumber": "2434",
   "issues": [
     {
       "number": 1571,
@@ -239,6 +239,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1591,
+          "title": ".gitleaksignore を、参照先コミットが残っていなければ削除する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1591",
+          "state": "running",
+          "parent": 1586,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T11:40:45Z",
+          "prs": [
+            {
+              "number": 1594,
+              "title": ".gitleaksignore を削除（参照先コミットが存在しない）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1594",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T11:41:03Z"
+            }
+          ]
+        },
+        {
           "number": 1590,
           "title": "CONTRIBUTING.md の「Source-of-truth map」に assets/・examples/・types/・wac.config.ts を足す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1590",
@@ -259,30 +283,6 @@
               "draft": false,
               "checks": "PENDING",
               "updatedAt": "2026-12-17T11:39:55Z"
-            }
-          ]
-        },
-        {
-          "number": 1591,
-          "title": ".gitleaksignore を、参照先コミットが残っていなければ削除する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1591",
-          "state": "running",
-          "parent": 1586,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T11:04:19Z",
-          "prs": [
-            {
-              "number": 1594,
-              "title": ".gitleaksignore を削除（参照先コミットが存在しない）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1594",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-17T11:39:46Z"
             }
           ]
         },
@@ -459,7 +459,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T11:39:21Z"
+          "updatedAt": "2026-12-17T11:40:17Z"
         }
       ]
     },
@@ -483,7 +483,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-17T11:22:55Z"
+          "updatedAt": "2026-12-17T11:40:52Z"
         }
       ]
     },
@@ -514,7 +514,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T11:36:32Z"
+              "updatedAt": "2026-12-17T11:41:02Z"
             }
           ]
         },
