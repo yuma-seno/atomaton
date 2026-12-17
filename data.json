@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T08:07:37.188Z",
+  "generatedAt": "2026-12-17T08:10:21.088Z",
   "runNumber": "2387",
   "issues": [
     {
@@ -358,16 +358,16 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T07:53:36Z",
+      "updatedAt": "2026-12-17T08:08:35Z",
       "prs": [
         {
           "number": 1566,
           "title": "更新: 権限で拒否された放棄パスの削除を検出し、フォローアップ Issue で案内する (#1564)",
           "url": "https://github.com/yuma-seno/atomaton/pull/1566",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T08:07:34Z"
+          "updatedAt": "2026-12-17T08:10:16Z"
         }
       ]
     },
