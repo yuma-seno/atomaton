@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T14:07:45.163Z",
-  "runNumber": "2470",
+  "generatedAt": "2026-12-17T14:10:23.457Z",
+  "runNumber": "2469",
   "issues": [
     {
       "number": 1603,
@@ -375,16 +375,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T10:44:12Z",
+          "updatedAt": "2026-12-17T14:08:34Z",
           "prs": [
             {
               "number": 1587,
               "title": "Add environment.extras: named setup that only the jobs and agents naming it install",
               "url": "https://github.com/yuma-seno/atomaton/pull/1587",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T14:07:25Z"
+              "updatedAt": "2026-12-17T14:10:19Z"
             }
           ]
         },
