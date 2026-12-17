@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:18:01.055Z",
-  "runNumber": "2492",
+  "generatedAt": "2026-12-17T15:18:29.024Z",
+  "runNumber": "364",
   "issues": [
+    {
+      "number": 1615,
+      "title": "mcp/search.ts のテストが一度だけ失敗した（原因不明の不安定さ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1615",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T15:18:27Z",
+      "prs": []
+    },
     {
       "number": 1611,
       "title": "PR #1609 が engineer の handoff 後に動かず、CI も起動しない",
@@ -232,20 +246,6 @@
       "prs": []
     },
     {
-      "number": 1615,
-      "title": "mcp/search.ts のテストが一度だけ失敗した（原因不明の不安定さ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1615",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T15:17:01Z",
-      "prs": []
-    },
-    {
       "number": 1612,
       "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1612",
@@ -296,7 +296,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T15:17:27Z"
+              "updatedAt": "2026-12-17T15:18:23Z"
             }
           ]
         }
