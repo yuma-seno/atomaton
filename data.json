@@ -1,8 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T12:13:35.446Z",
+  "generatedAt": "2026-12-17T12:13:40.781Z",
+  "runNumber": "1258",
   "issues": [
+    {
+      "number": 1395,
+      "title": "開発の流れについて具体的な内容を用意したい",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T12:13:39Z",
+      "prs": []
+    },
     {
       "number": 1553,
       "title": "更新元が配らなくなったファイルが、各リポジトリに残る（workflows は人が消すしかない）",
@@ -213,21 +228,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T12:12:52Z",
-      "prs": []
-    },
-    {
-      "number": 1395,
-      "title": "開発の流れについて具体的な内容を用意したい",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T12:12:12Z",
+      "updatedAt": "2026-12-17T12:13:40Z",
       "prs": []
     },
     {
