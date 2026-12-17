@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T11:11:21.306Z",
-  "runNumber": "2422",
+  "generatedAt": "2026-12-17T11:12:15.367Z",
+  "runNumber": "2425",
   "issues": [
     {
       "number": 1571,
@@ -427,7 +427,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T11:11:19Z",
+          "updatedAt": "2026-12-17T11:11:41Z",
           "prs": []
         }
       ],
@@ -613,7 +613,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-17T11:11:16Z"
+          "updatedAt": "2026-12-17T11:11:58Z"
         }
       ]
     },
@@ -644,7 +644,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-17T11:09:06Z"
+              "updatedAt": "2026-12-17T11:12:13Z"
             }
           ]
         },
