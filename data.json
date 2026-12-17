@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T13:16:25.186Z",
-  "runNumber": "2449",
+  "generatedAt": "2026-12-17T13:17:02.085Z",
+  "runNumber": "361",
   "issues": [
     {
       "number": 1603,
@@ -232,9 +232,9 @@
       "prs": []
     },
     {
-      "number": 1600,
-      "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1600",
+      "number": 1604,
+      "title": "atomaton 自身の更新 PR(#1567)が atoma の版の食い違いで検証に落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1604",
       "state": "running",
       "parent": null,
       "children": [],
@@ -242,8 +242,32 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T13:16:24Z",
+      "updatedAt": "2026-12-17T13:17:01Z",
       "prs": []
+    },
+    {
+      "number": 1602,
+      "title": "models.yaml 一本化の準備（検証・読み込み・同梱ファイル）を main に先に入れる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1602",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:16:56Z",
+      "prs": [
+        {
+          "number": 1606,
+          "title": "models.yaml 一本化の準備: 検証・読み込み・同梱ファイル（PR-A, #1571）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1606",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T13:16:49Z"
+        }
+      ]
     },
     {
       "number": 1599,
@@ -256,7 +280,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T13:16:24Z",
+      "updatedAt": "2026-12-17T13:16:32Z",
       "prs": [
         {
           "number": 1605,
@@ -270,9 +294,9 @@
       ]
     },
     {
-      "number": 1602,
-      "title": "models.yaml 一本化の準備（検証・読み込み・同梱ファイル）を main に先に入れる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1602",
+      "number": 1600,
+      "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1600",
       "state": "running",
       "parent": null,
       "children": [],
@@ -280,7 +304,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T13:08:17Z",
+      "updatedAt": "2026-12-17T13:16:24Z",
       "prs": []
     },
     {
@@ -446,20 +470,6 @@
           "updatedAt": "2026-12-17T11:48:40Z"
         }
       ]
-    },
-    {
-      "number": 1604,
-      "title": "atomaton 自身の更新 PR(#1567)が atoma の版の食い違いで検証に落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1604",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T13:14:38Z",
-      "prs": []
     },
     {
       "number": 1546,
