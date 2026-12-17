@@ -59,7 +59,7 @@
  *   patrol and the dispatch hold cannot disagree about it. The one exception is a hold
  *   older than `VALIDATION_HOLD_STALE_MINUTES` on a pull request with no run for the node and
  *   nothing started for its head: that is a validation whose request for CI was refused, and
- *   the patrol starts it again (`patrolStaleValidation`).
+ *   the patrol starts it again (`patrolUnvalidatedHead`).
  * - **Anything with a run.** `liveRunForNode` lists every workflow that can be running
  *   for the node — the runner, the two entry workflows, and a validation (#1318); a
  *   queued or running run for the node is `fresh`, and the pass stops. A failed listing
@@ -137,7 +137,7 @@
  * pass that cannot see the nodes must not read as "nothing is stranded".
  */
 import { parseArgs } from "node:util";
-import { ghPaginated } from "../../adapters/github/gh.ts";
+import { ghPaginated, ghRead } from "../../adapters/github/gh.ts";
 import { openUnderOf } from "../../adapters/github/issue-links.ts";
 import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
@@ -147,7 +147,9 @@ import {
   PATROL_ESCALATED,
   PATROL_REDISPATCHED,
   HOLD_TAG,
+  ORIGIN_AGENT_TAG,
   PATROL_TAG,
+  VALIDATION_REFUSED_TAG,
   withLLMContext,
 } from "../../adapters/github/tags.ts";
 import { listComments, readers } from "../../adapters/github/thread.ts";
@@ -185,6 +187,8 @@ export const PATROL_ATTEMPT_LIMIT = 3;
 interface OpenNode {
   number: number;
   pull_request?: unknown;
+  body?: string | null;
+  created_at?: string;
 }
 
 /** What the thread's patrol records say about this chain, oldest first. */
@@ -285,14 +289,15 @@ export function redispatchRecordBody(agent: string, attempt: number, refusal?: s
  * The same shape and the same rule as `redispatchRecordBody`, so the one count in
  * `patrolRecords` covers both kinds of attempt.
  */
-export function validationRecordBody(attempt: number): string {
+export function validationRecordBody(attempt: number, refusal?: string): string {
   return withLLMContext(
     "exclude",
     [
       PATROL_TAG.write(PATROL_REDISPATCHED),
       "",
-      "Atomaton: validation was holding this pull request but no CI run followed, so the patrol started " +
-        `it again (attempt ${attempt} of ${PATROL_ATTEMPT_LIMIT}).`,
+      "Atomaton: no CI run was ever started for this pull request's head commit, so the patrol started " +
+        `validation again (attempt ${attempt} of ${PATROL_ATTEMPT_LIMIT}).`,
+      ...(refusal === undefined ? [] : ["", "GitHub refused this attempt:", "", "```text", refusal.replaceAll("```", "'''"), "```"]),
     ].join("\n"),
   );
 }
@@ -429,37 +434,49 @@ function escalate(args: {
 type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children" | "refused";
 
 /**
- * A pull request held for a validation that never produced a CI run, and the validation
- * started again for it.
+ * A pull request whose head commit never had CI started, and the validation started again
+ * for it.
  *
- * The hold is posted once the validation's dispatch was accepted, and the validation then
- * makes its own request for CI. A refusal there — a rate limit — ends the validation with
- * nothing on the pull request changed: the hold stands, and every reader takes it for a
- * validation in flight (`standingAskOn` leaves no ask at all under a hold). Nothing else was
- * going to look, so this is where it is looked for. All three must hold, and each is a read
- * rather than a guess:
+ * Two ways in reach the same state. The hold is posted once the validation's dispatch was
+ * accepted, and the validation then makes its own request for CI; a refusal there — a rate
+ * limit — leaves the hold standing, and every reader takes it for a validation in flight
+ * (`standingAskOn` leaves no ask at all under a hold). Or the first dispatch — `create_pr`'s
+ * or `commit_and_push`'s — was refused outright and no hold was ever written. Either way
+ * the pull request has no check, no run and nobody scheduled, and nothing else was going to
+ * look. The pull requests in scope are the ones with a hold, and the ones an agent opened
+ * (`atomaton:origin-agent`): a person's pull request gets its CI from GitHub's own
+ * `pull_request` event, and it is only an agent's push, made with `GITHUB_TOKEN`, that
+ * raises none. All of these must hold, and each is a read rather than a guess:
  *
- *   - the newest hold is older than a validation's start-up window
- *     (`VALIDATION_HOLD_STALE_MINUTES`, the number `check_merge_readiness` judges by);
+ *   - the clock has run past a validation's start-up window (`VALIDATION_HOLD_STALE_MINUTES`,
+ *     the number `check_merge_readiness` judges by): from the newest hold when there is one,
+ *     else from the later of the pull request's creation and its head commit;
  *   - no run for the node is queued or running, a validation included (`liveRunForNode`);
  *   - nothing was ever started for the head commit (`headStarted`).
  *
- * `undefined` is "not this": the pass goes on to the ordinary judgement, which leaves a held
- * node alone. A read that did not answer is `skipped` — not an empty one — so a failed
- * listing never starts a second validation beside a live one.
+ * Whose turn it is does not enter, except for a hold: starting CI takes nobody's turn, and a
+ * head with no required check cannot be merged whoever holds it.
+ *
+ * `undefined` is "not this": the pass goes on to the ordinary judgement. A read that did not
+ * answer is `skipped` — not an empty one — so a failed listing never starts a second
+ * validation beside a live one.
  *
  * The validation is dispatched by `dispatchPrValidation`, the function `create_pr` uses, and
  * named for the head so a validation already live for it is reused rather than cancelled. Its
  * attempts are counted and escalated by the same records as an agent's.
  */
-function patrolStaleValidation(repo: string, number: number, standing: ReadableStanding): Verdict | undefined {
-  if (standing.holder !== "machine") return undefined;
+function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableStanding): Verdict | undefined {
+  const number = node.number;
   const heldAt = newestValidationHoldAt(listComments(repo, number));
-  if (heldAt === undefined || !validationHoldStale(heldAt, Date.now())) return undefined;
+  if (heldAt !== undefined && standing.holder !== "machine") return undefined;
+  const agentOpened = ORIGIN_AGENT_TAG.readProse(node.body ?? "") !== undefined;
+  if (heldAt === undefined && !agentOpened) return undefined;
+  const startedAt = heldAt ?? Date.parse(node.created_at ?? "");
+  if (!Number.isFinite(startedAt) || !validationHoldStale(startedAt, Date.now())) return undefined;
 
   const live = liveRunForNode(repo, number, undefined);
   if (!live.read) {
-    log(`#${number}: the run listing did not answer (${live.why}), so a stale validation hold is not restarted`);
+    log(`#${number}: the run listing did not answer (${live.why}), so an unvalidated head is not restarted`);
     return "skipped";
   }
   if (live.live) return "skipped";
@@ -468,15 +485,37 @@ function patrolStaleValidation(repo: string, number: number, standing: ReadableS
     throw new Error(why);
   });
   if (!pullRequest.isOpen || pullRequest.headStarted) return "skipped";
+  // A push that just moved the head has not had its window yet. Without a hold nothing dates
+  // the wait but the pull request's creation, which a later push does not move.
+  if (heldAt === undefined) {
+    const pushedAt = headCommitTime(repo, refs.headRefOid);
+    if (pushedAt === undefined) {
+      log(`#${number}: the head commit's time could not be read, so an unvalidated head is not restarted`);
+      return "skipped";
+    }
+    if (!validationHoldStale(pushedAt, Date.now())) return "skipped";
+  }
 
   const records = patrolRecords(standing.comments);
   if (records.escalated) return "skipped";
-  // The hold is the request this chain stands on, so it is what the escalation anchors to.
+  // The request this chain stands on: the hold, else the refusal the last dispatch left,
+  // else the newest thing on the thread. A pull request with no comment at all is anchored
+  // to its own number, which no claim names — the escalation's guard then finds nothing to
+  // stand it down, which is the truth.
   const hold = standing.comments.findLast((entry) => !entry.isHuman && HOLD_TAG.hasProse(entry.body));
-  if (hold === undefined) return "skipped";
+  const refused = standing.comments.findLast((entry) => !entry.isHuman && VALIDATION_REFUSED_TAG.hasProse(entry.body));
+  const anchor = hold?.id ?? refused?.id ?? standing.comments.at(-1)?.id ?? number;
   const agent = "validation";
   if (records.attempts >= PATROL_ATTEMPT_LIMIT) {
-    const told = escalate({ repo, number, type: "pr", agent, attempts: records.attempts, ask: hold.id });
+    const told = escalate({
+      repo,
+      number,
+      type: "pr",
+      agent,
+      attempts: records.attempts,
+      ask: anchor,
+      lastRefusal: records.lastRefusal ?? (refused === undefined ? undefined : REFUSAL_FENCE.exec(refused.body)?.[1]),
+    });
     log(
       `#${number}: ${records.attempts} validation restarts and no CI run, so ` +
         `${told ? "a person was told" : "nothing was written"}`,
@@ -484,19 +523,35 @@ function patrolStaleValidation(repo: string, number: number, standing: ReadableS
     return told ? "escalated" : "skipped";
   }
 
-  const started = dispatchPrValidation(repo, number, refs.headRefName, { head: refs.headRefOid });
+  let refusal: string | undefined;
+  const started = dispatchPrValidation(repo, number, refs.headRefName, {
+    head: refs.headRefOid,
+    onRefused: (cause) => {
+      refusal = cause;
+    },
+  });
   const attempt = records.attempts + 1;
   return recordAttempt({
     repo,
     number,
     type: "pr",
     agent,
-    ask: hold.id,
+    ask: anchor,
     attempt,
     started,
-    body: validationRecordBody(attempt),
+    body: validationRecordBody(attempt, refusal),
+    lastRefusal: refusal,
     done: started ? "validation started again for the head commit" : "validation attempted and the dispatch was refused",
   });
+}
+
+/** When the head commit was made, in epoch milliseconds; `undefined` when GitHub did not say. */
+function headCommitTime(repo: string, sha: string): number | undefined {
+  if (sha === "") return undefined;
+  const read = ghRead("api", `repos/${repo}/commits/${sha}`, "--jq", ".commit.committer.date");
+  if (read.code !== 0) return undefined;
+  const at = Date.parse(read.stdout.trim());
+  return Number.isFinite(at) ? at : undefined;
 }
 
 function patrolNode(repo: string, node: OpenNode): Verdict {
@@ -524,14 +579,16 @@ function patrolNode(repo: string, node: OpenNode): Verdict {
   // which is `fresh`, so an ask the hold released under a receipt is always one a receipt
   // settled some OTHER ask beneath.
   const settledPast = standing.newestTurnEvent?.event === "wrapped-up";
-  if (standing.holder === "person" && !settledPast) return "skipped";
 
-  // A validation's hold nothing is behind is not a turn the verdict flow is about to act on;
-  // it is the machinery's, and it is judged before the ask below, which a hold hides.
+  // CI that was never started is nobody's turn to wait on, so it is judged before a person's
+  // turn ends the pass; and a hold nothing is behind is not a turn the verdict flow is about
+  // to act on either — it is the machinery's, and it is judged before the ask below, which a
+  // hold hides.
   if (type === "pr") {
-    const restarted = patrolStaleValidation(repo, number, standing);
+    const restarted = patrolUnvalidatedHead(repo, node, standing);
     if (restarted !== undefined) return restarted;
   }
+  if (standing.holder === "person" && !settledPast) return "skipped";
 
   // The dispatch hold's own judgement, from its own read: `release` means nothing can
   // still take this ask up. It owns the rest of the rules on its own — an unclaimed,

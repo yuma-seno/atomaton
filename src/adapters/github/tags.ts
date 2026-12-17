@@ -651,6 +651,20 @@ export const HOLD_TAG = makeCompoundTag<MachineryHold>(
 export const WORKFLOW_NOTICE_TAG = stringTag("workflow-notice", "posted");
 
 /**
+ * The record that GitHub refused to start CI for a pull request's head commit; the value is
+ * the head's sha.
+ *
+ * Written by `dispatchPrValidation` once, after its retries are spent, so the reason (a rate
+ * limit, a permission) is on the thread where a person or the patrol can read it — the ops
+ * log is a runner-local file that is gone when the job ends.
+ *
+ * Like `PATROL_TAG`, it must not be a turn event: the comment carries no `/agent` line and no
+ * dispatch marker, so the thread fold reads it as no event at all. The patrol uses it only as
+ * an escalation anchor.
+ */
+export const VALIDATION_REFUSED_TAG = stringTag("validation-refused", "[0-9a-f]{7,64}");
+
+/**
  * The record that a declined release was reported on a thread (#1227).
  *
  * Written by `lib/declined-update.ts` on the notice it posts when a person closes an
