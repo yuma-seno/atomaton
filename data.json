@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T05:23:37.657Z",
-  "runNumber": "2358",
+  "generatedAt": "2026-12-17T05:25:15.277Z",
+  "runNumber": "2356",
   "issues": [
     {
       "number": 1500,
@@ -306,7 +306,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T05:23:29Z",
+          "updatedAt": "2026-12-17T05:25:13Z",
           "prs": [
             {
               "number": 1558,
@@ -344,10 +344,10 @@
           "number": 1559,
           "title": "Warn about stale config.yaml in the update PR; no conflict markers in the by-hand merge",
           "url": "https://github.com/yuma-seno/atomaton/pull/1559",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T05:23:21Z"
+          "updatedAt": "2026-12-17T05:25:20Z"
         }
       ]
     },
