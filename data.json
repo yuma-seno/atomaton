@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T14:32:48.700Z",
-  "runNumber": "2477",
+  "generatedAt": "2026-12-17T14:34:16.775Z",
   "issues": [
     {
       "number": 1603,
@@ -216,30 +215,6 @@
       },
       "updatedAt": "2026-12-16T14:48:25Z",
       "prs": []
-    },
-    {
-      "number": 1600,
-      "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1600",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T14:32:47Z",
-      "prs": [
-        {
-          "number": 1607,
-          "title": "Leave transiently refused hand-offs for the patrol instead of ending the turn (#1600)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1607",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T14:31:40Z"
-        }
-      ]
     },
     {
       "number": 1611,
@@ -493,6 +468,20 @@
       ]
     },
     {
+      "number": 1546,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1546",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T14:32:51Z",
+      "prs": []
+    },
+    {
       "number": 1395,
       "title": "開発の流れについて具体的な内容を用意したい",
       "url": "https://github.com/yuma-seno/atomaton/issues/1395",
@@ -504,20 +493,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T14:00:27Z",
-      "prs": []
-    },
-    {
-      "number": 1546,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1546",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T13:32:44Z",
       "prs": []
     },
     {
@@ -751,6 +726,30 @@
       },
       "updatedAt": "2026-12-15T04:15:25Z",
       "prs": []
+    },
+    {
+      "number": 1600,
+      "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1600",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T14:34:05Z",
+      "prs": [
+        {
+          "number": 1607,
+          "title": "Leave transiently refused hand-offs for the patrol instead of ending the turn (#1600)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1607",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T14:31:40Z"
+        }
+      ]
     },
     {
       "number": 1599,
