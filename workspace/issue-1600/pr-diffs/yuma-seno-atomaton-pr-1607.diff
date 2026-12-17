@@ -1,0 +1,589 @@
+diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
+index 74effbc4d..bcc569005 100644
+--- a/src/adapters/actions/dispatch-targets.ts
++++ b/src/adapters/actions/dispatch-targets.ts
+@@ -762,6 +762,7 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
+     case "superseded":
+     case "unidentified":
+     case "failed":
++    case "deferred":
+       return `GitHub did not accept the start: a person can start it by commenting \`/${agent}\` on the issue.`;
+   }
+ }
+diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
+index 2cae926a3..986af7185 100644
+--- a/src/adapters/actions/dispatch.test.ts
++++ b/src/adapters/actions/dispatch.test.ts
+@@ -743,6 +743,8 @@ describe("the refused hand-off (#194)", () => {
+     state: "open" | "closed";
+     /** The dispatch call itself fails after the marker is up. */
+     workflowFails?: boolean;
++    /** The read of the target's state fails with this text, before anything is posted. */
++    stateFails?: string;
+     /** The listing never shows the marker, so the ordering check stands down. */
+     markerNeverVisible?: boolean;
+     withIdentity?: boolean;
+@@ -794,7 +796,12 @@ console.log(outcome);
+           ? []
+           : [...(opts.thread ?? []), { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }],
+       ),
+-      { match: ["api", `repos/owner/repo/issues/${opts.target}`], stdout: JSON.stringify({ state: opts.state }) },
++      {
++        match: ["api", `repos/owner/repo/issues/${opts.target}`],
++        ...(opts.stateFails === undefined
++          ? { stdout: JSON.stringify({ state: opts.state }) }
++          : { code: 1, stdout: opts.stateFails }),
++      } as FakeGhRule,
+       ...(opts.beforeDispatch ?? []),
+       {
+         match: ["workflow", "run", "atomaton-runner.yml"],
+@@ -859,14 +866,62 @@ console.log(outcome);
+       workflowFails: true,
+       beforeDispatch: [lostAnswer],
+     });
+-    expect(outcome).toBe("failed");
++    // A refusal that may have started a run is a transient one, so it is left for the patrol:
++    // nothing tells a person to start the work by hand over a run that may be on its way.
++    expect(outcome).toBe("deferred");
++    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
++  });
++
++  /**
++   * #1591: GitHub answered a rate limit, in this wording, as an HTTP 403 — the status that is
++   * otherwise a permission. The ask is still on the thread, so nothing is written, the turn is
++   * not ended, and the patrol re-dispatches it.
++   */
++  const RATE_LIMITED = "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)";
++
++  test("a state read refused by a rate limit leaves the ask and writes nothing", () => {
++    const { outcome, ghCalls, ops } = runHandoff({
++      target: 400,
++      state: "open",
++      withIdentity: true,
++      stateFails: RATE_LIMITED,
++    });
++    expect(outcome).toBe("deferred");
++    // No refusal notice, no `ended=refused`, no request taken down, no marker, no dispatch.
++    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
++    expect(ghCalls.some((call) => call.includes("POST") || call.includes("DELETE"))).toBe(false);
++    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
++    expect(ops).toEqual([expect.objectContaining({ op: "dispatch-deferred", number: 400, cause: expect.stringContaining("rate limit") })]);
++  });
++
++  test("a start refused by the same rate limit keeps the marker and settles nothing", () => {
++    const { outcome, ghCalls, ops } = runHandoff({
++      target: 400,
++      state: "open",
++      withIdentity: true,
++      beforeDispatch: [{ match: ["workflow", "run"], code: 1, stdout: RATE_LIMITED }],
++    });
++    expect(outcome).toBe("deferred");
++    expect(ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
++    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
++    expect(ops.filter((entry) => entry.op === "dispatch-deferred")).toHaveLength(1);
++  });
++
++  test("a rate limit is not deferred by a dispatch that holds no ask for the patrol to collect", () => {
++    const { outcome } = runHandoff({ target: 400, state: "open", stateFails: RATE_LIMITED });
++    expect(outcome).toBe("refused-closed");
++  });
++
++  test("a 404 on the state read still ends the turn as refused", () => {
++    const { outcome, ghCalls } = runHandoff({
++      target: 400,
++      state: "open",
++      withIdentity: true,
++      stateFails: "gh: Not Found (HTTP 404)",
++    });
++    expect(outcome).toBe("refused-closed");
+     const notice = (ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? []).join(" ");
+-    expect(notice).toContain("may have been started");
+-    expect(notice).not.toContain("was not started");
+-    expect(notice).not.toContain("Nothing will retry");
+-    // The thread was read at the notice, and its answer is what the advice is made of.
+-    expect(notice).toContain("shows a claim yet");
+-    expect(ghCalls.some((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toBe(true);
++    expect(notice).toContain("atomaton:ended=refused answers=900 run=42");
+   });
+ 
+   test("a rejected dispatch takes its phantom marker back and settles the handover", () => {
+@@ -945,6 +1000,19 @@ console.log(outcome);
+    * A permission is not a throttle: the same call would be refused again, so it is not
+    * made again, and the person is told sooner with the cause (#938).
+    */
++  test("a 404 from the start call is settled, with GitHub's own text quoted", () => {
++    const { outcome, ghCalls } = runHandoff({
++      target: 400,
++      state: "open",
++      withIdentity: true,
++      beforeDispatch: [{ match: ["workflow", "run"], code: 1, stdout: "HTTP 404: workflow not found" }],
++    });
++    expect(outcome).toBe("failed");
++    const notice = (ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? []).join(" ");
++    expect(notice).toContain("atomaton:handover=wrapped-up ask=900 run=42");
++    expect(notice).toContain("> HTTP 404: workflow not found");
++  });
++
+   test("a permanent refusal is not retried", () => {
+     const { outcome, ghCalls, ops } = runHandoff({
+       target: 400,
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index b174aef6f..06805f81c 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -46,7 +46,7 @@ import {
+ import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
+ import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
+ import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+-import { dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, mayStartWorkOn, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
++import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, mayStartWorkOn, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
+ import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
+ import { readThreadStanding } from "../../domain/work/thread-standing.ts";
+ import { mentionPrefix } from "../../domain/work/mention.ts";
+@@ -331,6 +331,16 @@ export interface RunnerDispatch {
+    * false — see the call in `refuseRejectedDispatch`.
+    */
+   onRejected?: (failed: { readonly cause: string; readonly attempts: number }) => void;
++  /**
++   * Opts the dispatch into `deferred`, and is told what GitHub printed when it happens.
++   *
++   * A dispatch that has a `refusalEnding` is always opted in: its ask stays on the thread,
++   * and the patrol collects an ask nobody took up. A caller without one — the patrol itself
++   * — names this to get the same answer and to record the cause. Every other caller keeps
++   * the old behaviour, because `deferred` writes nothing, and a caller that holds no standing
++   * ask would read that silence as a dispatch that happened.
++   */
++  onDeferred?: (cause: string) => void;
+   log?: (message: string) => void;
+ }
+ 
+@@ -441,7 +451,17 @@ export type DispatchOutcome =
+    */
+   | "unidentified"
+   /** GitHub rejected the dispatch. Nothing is running and nothing will retry. */
+-  | "failed";
++  | "failed"
++  /**
++   * GitHub refused for a reason a later call can clear (a rate limit, a 5xx), and the ask
++   * is still on the thread, so the patrol re-dispatches it. Nothing was posted, no turn was
++   * ended and no person was told; the ops log has the entry.
++   *
++   * Only a dispatch that is opted in answers this (`RunnerDispatch.onDeferred`,
++   * `refusalEnding`). Everything else — a closed target, a permanent refusal, a refusal
++   * nobody recognised — keeps its own outcome and its notice.
++   */
++  | "deferred";
+ 
+ /**
+  * Refuse to start an agent on a target that is not open, and say what will not happen.
+@@ -490,6 +510,35 @@ function refuseClosedTarget(d: RunnerDispatch, state: TargetState): "refused-clo
+   return "refused-closed";
+ }
+ 
++/**
++ * Whether a refusal GitHub printed is to be left for the patrol rather than reported.
++ *
++ * One classification, `classifyDispatchRejection`, for the state read and for the call that
++ * starts the run alike. What is not recognised is permanent, so it is reported at once.
++ */
++function defers(d: RunnerDispatch, cause: string): boolean {
++  return (
++    (d.refusalEnding !== undefined || d.onDeferred !== undefined) &&
++    classifyDispatchRejection(cause) === "transient"
++  );
++}
++
++/**
++ * Leave the dispatch for the patrol: write nothing, end no turn, tell nobody.
++ *
++ * A thread that reads "an agent was asked for" with no run coming is what the patrol
++ * exists to collect, and it counts attempts and tells a person when they run out. The
++ * ops log is the only record here, so a transient refusal that clears on its own leaves
++ * no notice behind.
++ */
++function deferDispatch(d: RunnerDispatch, cause: string): "deferred" {
++  const log = d.log ?? ((message: string) => console.error(message));
++  logOp("dispatch-deferred", { target: d.type, agent: d.agent, number: Number(d.number), cause });
++  log(`${d.context}: GitHub refused for a reason that can pass (${cause}), so ${d.agent} on #${d.number} is left for the patrol`);
++  d.onDeferred?.(cause);
++  return "deferred";
++}
++
+ /**
+  * The comment id a dispatch's turn identity names, whichever spelling carried it.
+  *
+@@ -1396,6 +1445,9 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
+   }
+ 
+   const state = readTargetState(d.number, d.repo);
++  // A state that could not be read is not a closed target: a rate limit here is the same
++  // answer the start call would get, and `refuseClosedTarget` would end the turn over it.
++  if (!state.known && defers(d, state.why)) return deferDispatch(d, state.why);
+   if (!mayStartWorkOn(state)) return refuseClosedTarget(d, state);
+ 
+   // The marker goes out before the check, so the check has something to be ordered
+@@ -1439,7 +1491,10 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
+     "--field", `dispatched_by=${d.dispatchedBy ?? ""}`,
+   ];
+   const start = startRun(d, args);
+-  if (!start.started) return refuseRejectedDispatch(d, markerId, start);
++  // The marker stays: it is the ask the patrol re-dispatches, and nothing is settled.
++  if (!start.started) {
++    return defers(d, start.cause) ? deferDispatch(d, start.cause) : refuseRejectedDispatch(d, markerId, start);
++  }
+   // The default classification compares the target with this run's own node
+   // (`run-node.ts`): onto it moves the turn on, under it starts work and leaves this
+   // node waiting. `continuesChain` overrides it for the dispatch that is the run's
+diff --git a/src/domain/work/closed-target.test.ts b/src/domain/work/closed-target.test.ts
+index 0717d692a..35179ffe6 100644
+--- a/src/domain/work/closed-target.test.ts
++++ b/src/domain/work/closed-target.test.ts
+@@ -475,6 +475,7 @@ describe("classifyDispatchRejection", () => {
+   const cases: [string, string, "transient" | "permanent"][] = [
+     ["the rate limit", "HTTP 429: Too Many Requests (https://api.github.com/…)", "transient"],
+     ["a secondary rate limit, which arrives as a 403", "HTTP 403: You have exceeded a secondary rate limit. Please wait a few minutes before you try again.", "transient"],
++    ["an installation's rate limit as a 403, as #1591 read it", "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)", "transient"],
+     ["a 5xx", "HTTP 503: Service Unavailable", "transient"],
+     ["a gateway timeout", "HTTP 504: Gateway Timeout", "transient"],
+     ["a dropped connection", "Post \"https://api.github.com/…\": connection reset by peer", "transient"],
+diff --git a/src/entrypoints/machinery/dispatch-agent.test.ts b/src/entrypoints/machinery/dispatch-agent.test.ts
+index 6c85e16e9..88c97f5f9 100644
+--- a/src/entrypoints/machinery/dispatch-agent.test.ts
++++ b/src/entrypoints/machinery/dispatch-agent.test.ts
+@@ -1,7 +1,5 @@
+ import { describe, expect, test } from "bun:test";
+ import { rmSync } from "node:fs";
+-import { endingWalkReaders } from "../../adapters/github/thread.ts";
+-import { handoverOf } from "../../domain/work/handover.ts";
+ import { makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
+ import { addedLabels, isLabelAdd, removedLabels } from "./testing/label-writes.ts";
+ 
+@@ -244,48 +242,23 @@ describe("dispatch-agent.ts", () => {
+     expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+   });
+ 
+-  test("a refusal that outlasts the bound settles the handover and says how many tries", () => {
++  // #1600: a refusal that clears is not the end of the turn. Past the bound the ask is still
++  // on the thread, so the patrol collects it: the step warns and succeeds, and nothing is
++  // written. The permanent counterpart, which does settle and quote, is the 403 test above.
++  test("a transient refusal that outlasts the bound is left for the patrol, and nothing is posted", () => {
+     const r = run([...HANDOFF, "--ask", "900", "--run-id", "42"], [
+-      marker,
+-      // The listing reads, as above: the ordering check and the settlement before the
+-      // record exists, then the judgment's read with the record newest.
+-      { match: ["api", "issues/12/comments", "--paginate"], attempt: 1, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
+-      { match: ["api", "issues/12/comments", "--paginate"], attempt: 2, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
+-      {
+-        match: ["api", "issues/12/comments", "--paginate"],
+-        attempt: 3,
+-        stdout: JSON.stringify([
+-          { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } },
+-          { id: 777, body: "<!-- atomaton:handover=wrapped-up ask=900 run=42 -->\nAtomaton: the handover never completed.", user: { type: "Bot" } },
+-        ]),
+-      },
+-      // And every read after it, which is what a 5xx costs: the notice reads the thread
+-      // itself (#1052 — a lost answer cannot say "nothing is running" without it), and the
+-      // label move judges the handover on its own read. The three above are the reads with
+-      // a pinned answer; this is the one every read after them needs.
+-      {
+-        match: ["api", "issues/12/comments", "--paginate"],
+-        stdout: JSON.stringify([
+-          { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } },
+-          { id: 777, body: "<!-- atomaton:handover=wrapped-up ask=900 run=42 -->\nAtomaton: the handover never completed.", user: { type: "Bot" } },
+-        ]),
+-      },
+-      open,
++      ...openTarget,
+       { match: ["label"] },
+       { match: ["workflow", "run"], code: 1, stdout: "HTTP 503: Service Unavailable" },
+     ]);
+ 
+-    // The step still fails, and for the same reason as before: nothing was handed over.
+-    expect(r.status).toBe(1);
++    expect(r.status).toBe(0);
++    expect(r.stderr).toContain("::warning::");
+     expect(r.ghCalls.filter((call) => call[0] === "workflow")).toHaveLength(3);
+-    const notice = r.ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+-    expect(notice.join(" ")).toContain("<!-- atomaton:handover=wrapped-up ask=900 run=42 -->");
+-    expect(notice.join(" ")).toContain("tried 3 times");
+-    expect(notice.join(" ")).toContain("> HTTP 503: Service Unavailable");
+-    // And the thread's own reader agrees about whose the ball is: a handover that did not
+-    // complete, so a person's — not a turn a run finished (#847, #938).
+-    const body = notice[notice.indexOf("--body") + 1] ?? "";
+-    expect(handoverOf([body], endingWalkReaders, 900)).toEqual({ state: "wrapped-up", ask: 900, run: 42 });
++    expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
++    expect(r.ghCalls.some((call) => call.join(" ").includes("wrapped-up"))).toBe(false);
++    // The marker stays: it is the request the patrol re-dispatches.
++    expect(r.ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
+   });
+ 
+   /**
+diff --git a/src/entrypoints/machinery/dispatch-agent.ts b/src/entrypoints/machinery/dispatch-agent.ts
+index c6012acbf..4da1c941b 100644
+--- a/src/entrypoints/machinery/dispatch-agent.ts
++++ b/src/entrypoints/machinery/dispatch-agent.ts
+@@ -443,6 +443,15 @@ function main(): void {
+       log: (message) => console.error(message),
+     });
+   }
++  // The patrol re-dispatches the ask that is still on the thread, so this is not a failure
++  // of the run: a red step here would report as broken what the machinery is about to retry.
++  if (outcome === "deferred") {
++    console.error(
++      `::warning::Could not dispatch ${agent} on ${type} #${number} just now (GitHub refused for a reason that can pass); ` +
++        "the patrol will start it from the request on the thread.",
++    );
++    return;
++  }
+   if (outcome === "failed") {
+     console.error(`::error::Could not dispatch ${agent} on ${type} #${number}.`);
+     process.exit(1);
+diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
+index a7ffda3b6..c0a9116df 100644
+--- a/src/entrypoints/machinery/patrol-turns.test.ts
++++ b/src/entrypoints/machinery/patrol-turns.test.ts
+@@ -576,6 +576,57 @@ describe("patrol-turns.ts", () => {
+     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+   });
+ 
++  /**
++   * #1600: a rate limit is the same answer for the patrol's own re-dispatch. The attempt
++   * counts, and what GitHub printed goes into the record, because the person told at the
++   * limit has nothing else to read it from.
++   */
++  const RATE_LIMITED = "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)";
++
++  test("a re-dispatch refused by a rate limit is counted, with GitHub's text on the record", () => {
++    const r = run(
++      PASS,
++      rules([markerVisible(), marker(900, "reviewer", 3)], [
++        // `--field` is only on the start call: `run list --workflow …` also contains both words.
++        { match: ["workflow", "run", "--field"], code: 1, stdout: RATE_LIMITED },
++      ]),
++    );
++    expect(r.status).toBe(0);
++    const recordBody = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
++    expect(recordBody, "the refused attempt is on the thread").toBeDefined();
++    expect(recordBody).toContain(RATE_LIMITED);
++    expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=escalated"))).toBe(false);
++    expect(r.stdout).toContain("1 re-dispatched");
++  });
++
++  test("the limit escalates with the last refusal quoted as it arrived", () => {
++    const comments = afterAttempts(3).map((entry) =>
++      (entry.body as string).includes("patrol=redispatched") && entry.id === 909
++        ? { ...entry, body: redispatchRecordBody("reviewer", 3, RATE_LIMITED) }
++        : entry,
++    );
++    const r = run(PASS, rules(comments));
++    expect(r.status).toBe(0);
++    expect(dispatched(r.ghCalls)).toBeUndefined();
++    const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
++    expect(notice).toBeDefined();
++    expect(notice).toContain(RATE_LIMITED);
++    expect(notice).toContain("@alice");
++  });
++
++  test("a refusal the record quotes is read back, and progress clears it", () => {
++    const refused: IdentifiedComment = {
++      id: 2,
++      body: redispatchRecordBody("reviewer", 1, RATE_LIMITED),
++      isHuman: false,
++    };
++    expect(patrolRecords([refused]).lastRefusal).toBe(RATE_LIMITED);
++    expect(patrolRecords([refused, { id: 3, body: "/engineer", isHuman: true }]).lastRefusal).toBeUndefined();
++    // A later attempt that was not refused is the last attempt, and says nothing.
++    const clean: IdentifiedComment = { id: 4, body: redispatchRecordBody("reviewer", 2), isHuman: false };
++    expect(patrolRecords([refused, clean]).lastRefusal).toBeUndefined();
++  });
++
+   /**
+    * The count is the comments, so an attempt that cannot be recorded is an attempt nothing
+    * can count: the next pass would read zero and dispatch again, for as long as the posting
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index 2e130662d..290f02bd7 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -86,6 +86,10 @@
+  * nobody's turn, so it gets no notice and no label move — rather than a thread saying "a
+  * person has this" on a node `applyTurnLabels` has just stripped both labels off.
+  *
++ * A re-dispatch GitHub refused is one of those attempts, whatever the reason: a rate limit
++ * `dispatchRunner` answers `deferred` is counted like a permanent refusal, and the record
++ * quotes what GitHub printed so the escalation can quote the last of it.
++ *
+  * ## When the record cannot be written
+  *
+  * The limit is only reachable if the attempts can be counted, and the count is the comments —
+@@ -189,8 +193,19 @@ export interface PatrolRecords {
+   readonly attempts: number;
+   /** Whose turn it is not: a person has already been told about this chain. */
+   readonly escalated: boolean;
++  /** What GitHub printed the last time it refused an attempt, when the record kept it. */
++  readonly lastRefusal?: string;
+ }
+ 
++/**
++ * The refusal text an attempt's record quotes, in a fence of its own.
++ *
++ * A fence rather than prose so the text survives whatever it contains and reads back
++ * exactly: the escalation quotes it, and a paraphrase would be the one thing a person
++ * could not check against GitHub's own answer.
++ */
++const REFUSAL_FENCE = /```text\n([\s\S]*?)\n```/;
++
+ /**
+  * The patrol's own record of its attempts, reset by anything that made progress.
+  *
+@@ -203,11 +218,14 @@ export interface PatrolRecords {
+ export function patrolRecords(comments: readonly IdentifiedComment[]): PatrolRecords {
+   let attempts = 0;
+   let escalated = false;
++  let lastRefusal: string | undefined;
+   for (const entry of comments) {
+     const record = entry.quoted === true ? undefined : PATROL_TAG.readProse(entry.body);
+     if (record === PATROL_REDISPATCHED) {
+       attempts += 1;
+       escalated = false;
++      // An attempt that was not refused clears it: the last refusal is the last attempt's.
++      lastRefusal = REFUSAL_FENCE.exec(entry.body)?.[1];
+       continue;
+     }
+     if (record === PATROL_ESCALATED) {
+@@ -219,9 +237,10 @@ export function patrolRecords(comments: readonly IdentifiedComment[]): PatrolRec
+     if (progressed) {
+       attempts = 0;
+       escalated = false;
++      lastRefusal = undefined;
+     }
+   }
+-  return { attempts, escalated };
++  return { attempts, escalated, lastRefusal };
+ }
+ 
+ function log(message: string): void {
+@@ -245,7 +264,7 @@ function openNodes(repo: string): OpenNode[] {
+  * does not need the bookkeeping of the pass that started it, and a run that keeps
+  * appending notices to its own context fails faster each time.
+  */
+-export function redispatchRecordBody(agent: string, attempt: number): string {
++export function redispatchRecordBody(agent: string, attempt: number, refusal?: string): string {
+   return withLLMContext(
+     "exclude",
+     [
+@@ -253,6 +272,9 @@ export function redispatchRecordBody(agent: string, attempt: number): string {
+       "",
+       `Atomaton: nothing was going to start \`${agent}\` from the request above, so the patrol started it ` +
+         `(attempt ${attempt} of ${PATROL_ATTEMPT_LIMIT}).`,
++      ...(refusal === undefined
++        ? []
++        : ["", "GitHub refused this attempt:", "", "```text", refusal.replaceAll("```", "'''"), "```"]),
+     ].join("\n"),
+   );
+ }
+@@ -297,6 +319,8 @@ export function escalationBody(args: {
+    * immediately.
+    */
+   recordFailed?: boolean;
++  /** What GitHub printed when it last refused an attempt, quoted as it arrived. */
++  lastRefusal?: string;
+ }): string {
+   const what = args.type === "pr" ? "pull request" : "issue";
+   const tried =
+@@ -311,6 +335,9 @@ export function escalationBody(args: {
+       PATROL_TAG.write(PATROL_ESCALATED),
+       "",
+       tried,
++      ...(args.lastRefusal === undefined
++        ? []
++        : ["", "GitHub's last answer:", "", "```text", args.lastRefusal.replaceAll("```", "'''"), "```"]),
+       "",
+       `@${args.notify} — nothing is running here, and the patrol has stopped trying. Start it by hand, ` +
+         `or close this ${what} if the work is no longer wanted.`,
+@@ -353,6 +380,7 @@ function escalate(args: {
+   ask: number;
+   /** This escalation is the pass's last resort after an attempt it could not record. */
+   recordFailed?: boolean;
++  lastRefusal?: string;
+ }): boolean {
+   const { repo, number, type, agent, attempts, ask } = args;
+   // The node's closure is read here, at the handover, and not at the top of the pass: a node
+@@ -380,6 +408,7 @@ function escalate(args: {
+       attempts,
+       notify: resolveNotify(repo, number),
+       recordFailed: args.recordFailed === true,
++      lastRefusal: args.lastRefusal,
+     }),
+   );
+   // Nothing is written as a fallback when the notice does not land, and the label is not moved
+@@ -551,7 +580,15 @@ function patrolNode(repo: string, node: OpenNode): Verdict {
+   const records = patrolRecords(standing.comments);
+   if (records.escalated) return "skipped";
+   if (records.attempts >= PATROL_ATTEMPT_LIMIT) {
+-    const told = escalate({ repo, number, type, agent, attempts: records.attempts, ask });
++    const told = escalate({
++      repo,
++      number,
++      type,
++      agent,
++      attempts: records.attempts,
++      ask,
++      lastRefusal: records.lastRefusal,
++    });
+     log(
+       `#${number}: ${records.attempts} re-dispatches and nothing started, so ` +
+         `${told ? "a person was told" : "nothing was written"}`,
+@@ -559,7 +596,16 @@ function patrolNode(repo: string, node: OpenNode): Verdict {
+     return told ? "escalated" : "skipped";
+   }
+ 
++  // What GitHub printed if it refused this attempt, kept for the record and the escalation.
++  // A transient refusal is `deferred` and a permanent one `failed`; both are attempts.
++  let refusal: string | undefined;
+   const outcome: DispatchOutcome = dispatchRunner({
++    onDeferred: (cause) => {
++      refusal = cause;
++    },
++    onRejected: (failed) => {
++      refusal = failed.cause;
++    },
+     context: `patrol #${number}`,
+     agent,
+     type,
+@@ -593,7 +639,8 @@ function patrolNode(repo: string, node: OpenNode): Verdict {
+     ask,
+     attempt: records.attempts + 1,
+     started: outcome === "dispatched",
+-    body: redispatchRecordBody(agent, records.attempts + 1),
++    body: redispatchRecordBody(agent, records.attempts + 1, refusal),
++    lastRefusal: refusal,
+     done: `${agent} ${outcome === "dispatched" ? "re-dispatched" : `attempted and ${outcome}`}`,
+   });
+ }
+@@ -615,6 +662,8 @@ function recordAttempt(args: {
+   /** The dispatch was accepted: a run is on its way. */
+   started: boolean;
+   body: string;
++  /** What GitHub printed when it refused this attempt, for the escalation when the record is lost. */
++  lastRefusal?: string;
+   /** The log line for an attempt whose record landed. */
+   done: string;
+ }): Verdict {
+@@ -641,7 +690,16 @@ function recordAttempt(args: {
+       );
+       return "redispatched";
+     }
+-    const told = escalate({ repo, number, type, agent, attempts: attempt, ask, recordFailed: true });
++    const told = escalate({
++      repo,
++      number,
++      type,
++      agent,
++      attempts: attempt,
++      ask,
++      recordFailed: true,
++      lastRefusal: args.lastRefusal,
++    });
+     if (told) {
+       log(`#${number}: ${agent} was attempted and the attempt could not be recorded, so a person was told instead`);
+       return "escalated";
