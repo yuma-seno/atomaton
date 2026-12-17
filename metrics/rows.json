@@ -40383,7 +40383,7 @@
   {
     "path": "sessions/issue-1395/architect.json",
     "agent": "architect",
-    "messages": 46,
+    "messages": 49,
     "calls": 16,
     "failed": 0,
     "refused": 0,
@@ -40460,6 +40460,17 @@
             "read": 7
           }
         },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-17T13:47:34Z",
+        "ended": "2026-12-17T13:47:59Z",
+        "seconds": 25,
+        "ended_because": "completed",
+        "messages": 49,
+        "compactions": 0,
+        "iterations": 5,
+        "server_calls": {},
         "loop_recoveries": 0
       }
     ]
