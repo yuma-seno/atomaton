@@ -1,33 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T17:03:32.729Z",
-  "runNumber": "2512",
+  "generatedAt": "2026-12-17T17:04:48.166Z",
+  "runNumber": "2513",
   "issues": [
-    {
-      "number": 1612,
-      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T17:02:17Z",
-      "prs": [
-        {
-          "number": 1614,
-          "title": "Patrol restarts CI for agent PRs whose head never had CI; CI dispatch refusals are recorded on the PR",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1614",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:52:00Z"
-        }
-      ]
-    },
     {
       "number": 1585,
       "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
@@ -318,6 +294,54 @@
       "prs": []
     },
     {
+      "number": 1612,
+      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T17:04:47Z",
+      "prs": [
+        {
+          "number": 1614,
+          "title": "Patrol restarts CI for agent PRs whose head never had CI; CI dispatch refusals are recorded on the PR",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1614",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T15:52:00Z"
+        }
+      ]
+    },
+    {
+      "number": 1615,
+      "title": "mcp/search.ts のテストが一度だけ失敗した（原因不明の不安定さ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1615",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T17:04:37Z",
+      "prs": [
+        {
+          "number": 1620,
+          "title": "Fix the flaky search tests: reranker can be turned off, fixed waits removed (#1615)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1620",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T17:04:54Z"
+        }
+      ]
+    },
+    {
       "number": 1616,
       "title": "途中で止まった run のコメントに、過去の報告が全部連結されて出る",
       "url": "https://github.com/yuma-seno/atomaton/issues/1616",
@@ -338,30 +362,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-17T16:49:35Z"
-        }
-      ]
-    },
-    {
-      "number": 1615,
-      "title": "mcp/search.ts のテストが一度だけ失敗した（原因不明の不安定さ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1615",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T16:47:04Z",
-      "prs": [
-        {
-          "number": 1620,
-          "title": "Fix the flaky search tests: reranker can be turned off, fixed waits removed (#1615)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1620",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T17:03:30Z"
         }
       ]
     },
