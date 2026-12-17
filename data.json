@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T04:41:59.507Z",
-  "runNumber": "1235",
+  "generatedAt": "2026-12-17T04:44:41.576Z",
+  "runNumber": "347",
   "issues": [
     {
       "number": 1500,
@@ -275,6 +275,34 @@
       "prs": []
     },
     {
+      "number": 1553,
+      "title": "更新元が配らなくなったファイルが、各リポジトリに残る（workflows は人が消すしかない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1553",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T04:44:41Z",
+      "prs": []
+    },
+    {
+      "number": 1551,
+      "title": "子 Issue から親への引き継ぎが「子が閉じている」で断られる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1551",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T04:44:40Z",
+      "prs": []
+    },
+    {
       "number": 1550,
       "title": "更新のたびに「Restore the local changes」の Issue が全リポジトリに出る（誤検知の疑い）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1550",
@@ -286,6 +314,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T04:41:58Z",
+      "prs": []
+    },
+    {
+      "number": 1552,
+      "title": "更新で config の書式が変わると、取り込み PR に古い設定が残り、定義の取り込みで衝突する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1552",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T04:44:39Z",
       "prs": []
     },
     {
@@ -11233,87 +11275,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-07T07:22:10Z"
-        }
-      ]
-    },
-    {
-      "number": 471,
-      "title": "validation が PR の緑のチェックを無視して同じ head の CI を二重に起動し、待機通知だけが残る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/471",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-07T08:29:09Z",
-      "prs": [
-        {
-          "number": 475,
-          "title": "Reuse a green pull_request run instead of running the same head twice",
-          "url": "https://github.com/yuma-seno/atomaton/pull/475",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-07T05:16:30Z"
-        }
-      ]
-    },
-    {
-      "number": 458,
-      "title": "マージ済み PR 上の in-flight run が merge を検出せず、stopped 報告が /resume 案内になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/458",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-07T08:28:53Z",
-      "prs": [
-        {
-          "number": 474,
-          "title": "マージ済み PR 上の in-flight run が merge を検出せず、stopped 報告が /resume 案内になる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/474",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-11-07T05:59:28Z"
-        }
-      ]
-    },
-    {
-      "number": 441,
-      "title": "run 失敗時に ending が投稿されない経路がある（#12 のセッション上限死で観測）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/441",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-07T08:28:52Z",
-      "prs": [
-        {
-          "number": 477,
-          "title": "Deliver #441's aggregated work to main",
-          "url": "https://github.com/yuma-seno/atomaton/pull/477",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-11-07T07:22:40Z"
-        },
-        {
-          "number": 455,
-          "title": "post_result_comment: an empty failed run posts the failure notice (#441)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/455",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-11-06T14:38:06Z"
         }
       ]
     }
