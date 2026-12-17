@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:09:26.975Z",
-  "runNumber": "2482",
+  "generatedAt": "2026-12-17T15:09:43.151Z",
   "issues": [
     {
       "number": 1611,
@@ -256,112 +255,6 @@
       ]
     },
     {
-      "number": 1578,
-      "title": "Atomaton が環境の不備に気づいたとき、自分で環境（設定・プロンプト・エージェント・スキル）を改善する動きに入らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1578",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1581,
-          "title": "環境改善の指示文を書き換える：プロンプト・environment スキル・atomaton 定義",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1581",
-          "state": "done",
-          "parent": 1578,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T14:44:24Z",
-          "prs": [
-            {
-              "number": 1610,
-              "title": "Rewrite environment-improvement instructions (prompt, environment skill, atomaton definition)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1610",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-17T14:41:38Z"
-            }
-          ]
-        },
-        {
-          "number": 1579,
-          "title": "environment.extras を足す：重いセットアップを名前付きの追加分に分け、使うジョブだけが入れる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1579",
-          "state": "done",
-          "parent": 1578,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T14:13:32Z",
-          "prs": [
-            {
-              "number": 1587,
-              "title": "Add environment.extras: named setup that only the jobs and agents naming it install",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1587",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-17T14:10:19Z"
-            }
-          ]
-        },
-        {
-          "number": 1580,
-          "title": "create_root_issue に waiting_issue を足す：環境 Issue が閉じたら待っている Issue を再開する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1580",
-          "state": "done",
-          "parent": 1578,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T12:18:49Z",
-          "prs": [
-            {
-              "number": 1584,
-              "title": "create_root_issue: add waiting_issue to resume a waiting issue when the environment issue is completed",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1584",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-17T12:15:21Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 3,
-        "total": 3
-      },
-      "updatedAt": "2026-12-17T15:08:57Z",
-      "prs": [
-        {
-          "number": 1613,
-          "title": "環境の不備を見つけたら環境 Issue を立てて待つ：environment.extras、waiting_issue、指示文（#1578）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1613",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:07:20Z"
-        },
-        {
-          "number": 1584,
-          "title": "create_root_issue: add waiting_issue to resume a waiting issue when the environment issue is completed",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1584",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T12:15:21Z"
-        }
-      ]
-    },
-    {
       "number": 1604,
       "title": "atomaton 自身の更新 PR(#1567)が atoma の版の食い違いで検証に落ちる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1604",
@@ -500,6 +393,20 @@
           "updatedAt": "2026-12-17T15:07:06Z"
         }
       ]
+    },
+    {
+      "number": 1615,
+      "title": "mcp/search.ts のテストが一度だけ失敗した（原因不明の不安定さ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1615",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T15:09:31Z",
+      "prs": []
     },
     {
       "number": 1546,
@@ -760,6 +667,112 @@
       },
       "updatedAt": "2026-12-15T04:15:25Z",
       "prs": []
+    },
+    {
+      "number": 1578,
+      "title": "Atomaton が環境の不備に気づいたとき、自分で環境（設定・プロンプト・エージェント・スキル）を改善する動きに入らない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1578",
+      "state": "done",
+      "parent": null,
+      "children": [
+        {
+          "number": 1581,
+          "title": "環境改善の指示文を書き換える：プロンプト・environment スキル・atomaton 定義",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1581",
+          "state": "done",
+          "parent": 1578,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T14:44:24Z",
+          "prs": [
+            {
+              "number": 1610,
+              "title": "Rewrite environment-improvement instructions (prompt, environment skill, atomaton definition)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1610",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T14:41:38Z"
+            }
+          ]
+        },
+        {
+          "number": 1579,
+          "title": "environment.extras を足す：重いセットアップを名前付きの追加分に分け、使うジョブだけが入れる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1579",
+          "state": "done",
+          "parent": 1578,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T14:13:32Z",
+          "prs": [
+            {
+              "number": 1587,
+              "title": "Add environment.extras: named setup that only the jobs and agents naming it install",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1587",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T14:10:19Z"
+            }
+          ]
+        },
+        {
+          "number": 1580,
+          "title": "create_root_issue に waiting_issue を足す：環境 Issue が閉じたら待っている Issue を再開する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1580",
+          "state": "done",
+          "parent": 1578,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T12:18:49Z",
+          "prs": [
+            {
+              "number": 1584,
+              "title": "create_root_issue: add waiting_issue to resume a waiting issue when the environment issue is completed",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1584",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T12:15:21Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 3,
+        "total": 3
+      },
+      "updatedAt": "2026-12-17T15:09:42Z",
+      "prs": [
+        {
+          "number": 1613,
+          "title": "環境の不備を見つけたら環境 Issue を立てて待つ：environment.extras、waiting_issue、指示文（#1578）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1613",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T15:07:20Z"
+        },
+        {
+          "number": 1584,
+          "title": "create_root_issue: add waiting_issue to resume a waiting issue when the environment issue is completed",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1584",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T12:15:21Z"
+        }
+      ]
     },
     {
       "number": 1600,
@@ -11301,30 +11314,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-22T10:56:48Z"
-        }
-      ]
-    },
-    {
-      "number": 578,
-      "title": "update: the push is authenticated as the checkout's token, so apply-to-self 403s",
-      "url": "https://github.com/yuma-seno/atomaton/issues/578",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-23T02:46:18Z",
-      "prs": [
-        {
-          "number": 579,
-          "title": "Authenticate the update push as the update token, not the checkout's",
-          "url": "https://github.com/yuma-seno/atomaton/pull/579",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-22T10:46:24Z"
         }
       ]
     }
