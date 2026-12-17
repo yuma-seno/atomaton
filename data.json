@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T13:36:00.763Z",
-  "runNumber": "2457",
+  "generatedAt": "2026-12-17T13:36:32.699Z",
+  "runNumber": "2458",
   "issues": [
     {
       "number": 1603,
@@ -232,6 +232,30 @@
       "prs": []
     },
     {
+      "number": 1599,
+      "title": "API 制限で CI の起動に失敗すると、PR が hold=validation のまま止まる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1599",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:36:11Z",
+      "prs": [
+        {
+          "number": 1605,
+          "title": "Restart a validation whose CI request was refused (patrol), share the stale-hold limit and the dispatch retry",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1605",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T13:36:15Z"
+        }
+      ]
+    },
+    {
       "number": 1604,
       "title": "atomaton 自身の更新 PR(#1567)が atoma の版の食い違いで検証に落ちる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1604",
@@ -314,31 +338,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-17T13:35:55Z"
-        }
-      ]
-    },
-    {
-      "number": 1599,
-      "title": "API 制限で CI の起動に失敗すると、PR が hold=validation のまま止まる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1599",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T13:17:51Z",
-      "prs": [
-        {
-          "number": 1605,
-          "title": "Restart a validation whose CI request was refused (patrol), share the stale-hold limit and the dispatch retry",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1605",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T13:35:58Z"
+          "updatedAt": "2026-12-17T13:36:34Z"
         }
       ]
     },
