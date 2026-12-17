@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T12:11:05.188Z",
-  "runNumber": "1259",
+  "generatedAt": "2026-12-17T12:12:35.404Z",
+  "runNumber": "2442",
   "issues": [
     {
       "number": 1553,
@@ -204,6 +204,20 @@
       "prs": []
     },
     {
+      "number": 1395,
+      "title": "開発の流れについて具体的な内容を用意したい",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T12:12:12Z",
+      "prs": []
+    },
+    {
       "number": 1571,
       "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1571",
@@ -215,20 +229,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T12:11:04Z",
-      "prs": []
-    },
-    {
-      "number": 1395,
-      "title": "開発の流れについて具体的な内容を用意したい",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T12:10:11Z",
       "prs": []
     },
     {
@@ -330,7 +330,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T12:08:43Z"
+              "updatedAt": "2026-12-17T12:12:33Z"
             }
           ]
         },
@@ -362,7 +362,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T12:08:43Z"
+          "updatedAt": "2026-12-17T12:12:33Z"
         }
       ]
     },
