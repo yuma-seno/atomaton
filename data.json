@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T10:22:48.248Z",
-  "runNumber": "2402",
+  "generatedAt": "2026-12-17T10:24:47.154Z",
+  "runNumber": "2403",
   "issues": [
     {
       "number": 1571,
@@ -367,12 +367,55 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1578",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1580,
+          "title": "create_root_issue に waiting_issue を足す：環境 Issue が閉じたら待っている Issue を再開する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1580",
+          "state": "open",
+          "parent": 1578,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T10:24:07Z",
+          "prs": []
+        },
+        {
+          "number": 1579,
+          "title": "environment.extras を足す：重いセットアップを名前付きの追加分に分け、使うジョブだけが入れる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1579",
+          "state": "open",
+          "parent": 1578,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T10:24:02Z",
+          "prs": []
+        },
+        {
+          "number": 1581,
+          "title": "環境改善の指示文を書き換える：プロンプト・environment スキル・atomaton 定義",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1581",
+          "state": "open",
+          "parent": 1578,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T10:23:52Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 3
       },
-      "updatedAt": "2026-12-17T10:22:47Z",
+      "updatedAt": "2026-12-17T10:24:10Z",
       "prs": []
     },
     {
@@ -409,7 +452,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-17T10:08:19Z"
+                  "updatedAt": "2026-12-17T10:24:44Z"
                 }
               ]
             },
@@ -485,6 +528,20 @@
         "total": 1
       },
       "updatedAt": "2026-12-17T08:26:55Z",
+      "prs": []
+    },
+    {
+      "number": 1582,
+      "title": "形を説明する場面で、図・画像のスキルを自分から使う動線が無い",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1582",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T10:24:40Z",
       "prs": []
     },
     {
@@ -11226,92 +11283,6 @@
           "updatedAt": "2026-11-12T11:47:20Z"
         }
       ]
-    },
-    {
-      "number": 8,
-      "title": "エージェントが実行するスクリプトから資格情報に到達できる経路を塞ぐ",
-      "url": "https://github.com/yuma-seno/atomaton/issues/8",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-12T10:57:41Z",
-      "prs": [
-        {
-          "number": 519,
-          "title": "Run the shell and third-party servers as a second OS user",
-          "url": "https://github.com/yuma-seno/atomaton/pull/519",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-12T10:47:45Z"
-        }
-      ]
-    },
-    {
-      "number": 491,
-      "title": "コロンなしの途中発言が completed で終わる（#467 の緩和が効かない形の観測）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/491",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-12T01:32:24Z",
-      "prs": [
-        {
-          "number": 516,
-          "title": "Ask a stalled run for one more turn",
-          "url": "https://github.com/yuma-seno/atomaton/pull/516",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-11-12T01:24:10Z"
-        }
-      ]
-    },
-    {
-      "number": 499,
-      "title": "4スペースインデントのコードブロック内の @ が prose 扱いになり、バッククォートが挿入され得る（フェンス判定の残差）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/499",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-12T00:46:01Z",
-      "prs": [
-        {
-          "number": 513,
-          "title": "Protect a fence indented four spaces",
-          "url": "https://github.com/yuma-seno/atomaton/pull/513",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-11-12T00:37:55Z"
-        }
-      ]
-    },
-    {
-      "number": 507,
-      "title": "Deploy 成功直後は Release が未公開で、Self Deploy が release not found になり latest は旧版を拾い得る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/507",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-11T18:03:53Z",
-      "prs": []
     }
   ]
 }
