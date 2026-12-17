@@ -1,23 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T16:34:44.317Z",
-  "runNumber": "2508",
+  "generatedAt": "2026-12-17T16:36:00.369Z",
+  "runNumber": "1299",
   "issues": [
-    {
-      "number": 1616,
-      "title": "途中で止まった run のコメントに、過去の報告が全部連結されて出る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1616",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T16:33:16Z",
-      "prs": []
-    },
     {
       "number": 1615,
       "title": "mcp/search.ts のテストが一度だけ失敗した（原因不明の不安定さ）",
@@ -346,6 +332,20 @@
       "prs": []
     },
     {
+      "number": 1616,
+      "title": "途中で止まった run のコメントに、過去の報告が全部連結されて出る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1616",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T16:35:59Z",
+      "prs": []
+    },
+    {
       "number": 1604,
       "title": "atomaton 自身の更新 PR(#1567)が atoma の版の食い違いで検証に落ちる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1604",
@@ -421,7 +421,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-17T16:34:42Z"
+              "updatedAt": "2026-12-17T16:35:59Z"
             }
           ]
         },
