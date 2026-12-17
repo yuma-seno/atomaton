@@ -237,6 +237,25 @@ describe("a red verdict meets the same gate as a green one", () => {
     }
   });
 
+  // #1539: "Nobody was dispatched" alone left a person guessing which condition stopped it.
+  test("the failure comment says which condition stopped the dispatch, in one line", () => {
+    const reasons: Record<string, string> = {
+      "in-flight": "a run already holds this pull request",
+      chain: "handed the work to another agent",
+      "with-person": "handed the turn back to a person",
+      unreadable: "could not be read",
+    };
+    for (const [kind, reason] of Object.entries(reasons)) {
+      const { summary, handOver } = decide("failure", { kind } as ThreadHold);
+      expect(summary, kind).toContain(`Nobody was dispatched to fix it. Why: `);
+      expect(summary, kind).toContain(reason);
+      expect(handOver?.clause, kind).toContain(reason);
+      expect(summary, kind).not.toContain("\n");
+    }
+    const noName = decideValidationOutcome({ conclusion: "failure", engineerAgent: addressed("engineer"), hold: free });
+    expect(noName.summary).toContain("the thread names no agent to start");
+  });
+
   test("a parked turn is collected on red as it is on green", () => {
     expect(addresseeName(decide("failure", { kind: "parked" }).next!.agent)).toBe("reviewer");
   });
