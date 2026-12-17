@@ -1015,7 +1015,6 @@ describe("generated workflows", () => {
         ATOMATON_OPS_LOG: "/run/atomaton_ops.log",
         GITHUB_SERVER_URL: "https://github.com",
         OPENAI_BASE_URL_IN: "",
-        ATOMA_PROVIDER_IN: "",
       },
       { toolCache: "/cache", runDir: "/run" },
     );

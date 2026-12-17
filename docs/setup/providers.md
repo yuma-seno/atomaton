@@ -17,7 +17,7 @@ choose that provider.
 
 | Provider | Secret | Where it comes from | Subscription login? |
 | --- | --- | --- | --- |
-| `orcarouter` / `orcarouter-responses` (the default) | `ORCAROUTER_API_KEY` | An API key from your [OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1) account | No — an API key |
+| `orcarouter` (the default) | `ORCAROUTER_API_KEY` | An API key from your [OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1) account | No — an API key |
 | `claude-code` | `CLAUDE_CODE_OAUTH_TOKEN` | `claude setup-token`, run on a machine signed in to your Claude subscription | **Yes** |
 | `antigravity` | `ANTIGRAVITY_OAUTH_TOKEN_FILE`, and optionally `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE` | The files an `agy login` writes (see below) | **Yes** |
 | `codex` | `CODEX_API_KEY` | An OpenAI API key | **No** — `codex login` cannot be carried in |
@@ -77,49 +77,42 @@ Register an OpenAI API key as `CODEX_API_KEY`. Five things to know:
 
 ## How a provider is chosen
 
-The provider is **not** a `config.yaml` setting; that file has no provider key. In order:
+The provider is **not** a `config.yaml` setting, and not a field of the agent definition.
+It is chosen in `.github/atomaton/models.yaml`, where each agent and delegate has a list of
+rows in priority order. A run takes the first row, top-down, whose provider has its secret
+set. Several secrets may be set at once; the list order decides.
 
-1. The agent definition's `provider:` field, in `.github/atomaton/agent-definitions/<agent>.md`.
-   When it is set, it decides: the `ATOMA_PROVIDER` variable does **not** override it.
-2. Otherwise the repository variable `ATOMA_PROVIDER`. An empty variable counts as unset.
-   Use it to choose a provider for every definition that sets none.
-3. If neither names one and exactly **one** provider credential is set, that credential
-   selects the provider. Two credentials with nothing naming one is an error that names
-   both, never a silent choice.
+If no row of the list has its secret set, the run stops before it starts, and the message
+names the agent, the providers in its list and the secrets that are set.
 
-A run whose chosen provider has no credential is refused before it builds its
-environment, and the message names the missing secret.
+The `ATOMA_PROVIDER` variable is retired: it is no longer passed to runs and nothing reads it.
 
 To change an agent's model or provider, see
 `docs/how-to/change-model-or-provider.md`.
 
 ## All provider values
 
-`provider` selects the client, not the vendor. Eleven values:
+A row's `provider` selects the client, not the vendor. Eight values:
 
 | Value | API | Secret | Default endpoint |
 | --- | --- | --- | --- |
-| `orcarouter` | Chat Completions | `ORCAROUTER_API_KEY` | `https://api.orcarouter.ai/v1` |
-| `orcarouter-responses` | Responses | `ORCAROUTER_API_KEY` | `https://api.orcarouter.ai/v1` |
-| `openrouter` | Chat Completions | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/v1` |
-| `openrouter-responses` | Responses | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/v1` |
-| `openai` | Chat Completions | `OPENAI_API_KEY` | `https://api.openai.com/v1` |
-| `openai-responses` | Responses | `OPENAI_API_KEY` | `https://api.openai.com/v1` |
+| `orcarouter` | Chat Completions (Responses with `api: responses`) | `ORCAROUTER_API_KEY` | `https://api.orcarouter.ai/v1` |
+| `openrouter` | Chat Completions (Responses with `api: responses`) | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/v1` |
+| `openai` | Chat Completions (Responses with `api: responses`) | `OPENAI_API_KEY` | `https://api.openai.com/v1` |
 | `anthropic` | Anthropic Messages | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` |
 | `github-copilot` | Copilot over Chat Completions | `ATOMA_COPILOT_TOKEN` | `https://api.githubcopilot.com` |
 | `claude-code` | Claude Code over ACP | `CLAUDE_CODE_OAUTH_TOKEN` | none (runs a local program) |
 | `antigravity` | Antigravity over ACP | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | none |
 | `codex` | Codex over ACP | `CODEX_API_KEY` | none |
 
-A definition that selects `claude-code`, `antigravity` or `codex` must set neither
+A row that selects `claude-code`, `antigravity` or `codex` must set neither
 `extra_body` nor `extra_headers`; a subprocess has no request body or headers, and
-validation refuses both. When switching away from OrcaRouter, remove the shipped
-`X-OrcaRouter-Session-Id` header.
+validation refuses both. The `X-OrcaRouter-Session-Id` header belongs to the OrcaRouter row only.
 
 ## Chat Completions or Responses
 
-Each HTTP vendor has a pair, such as `openai` and `openai-responses`. **Prefer the Chat
-Completions one.** vLLM, Ollama, LM Studio, Azure and gateways built to that shape accept
+Each HTTP vendor has two dialects, chosen per row: Chat Completions by default, Responses
+with `api: responses`. **Prefer Chat Completions.** vLLM, Ollama, LM Studio, Azure and gateways built to that shape accept
 it, so it keeps your choice of host open. The Responses variant earns its place in one
 case: a tool that returns an image. Chat Completions cannot carry a picture in a tool
 result, so the image is moved into a following message; the Responses API takes it
@@ -127,9 +120,9 @@ directly. If your agents never receive pictures, the two behave alike.
 
 ## A provider the table does not list
 
-Set `provider: openai` and point the repository variable `OPENAI_BASE_URL` at any host
+Use a row with `provider: openai` and point the repository variable `OPENAI_BASE_URL` at any host
 that serves the endpoint you picked. Not every OpenAI-compatible gateway implements
-`/responses`, so choose `openai-responses` only when yours does.
+`/responses`, so add `api: responses` only when yours does.
 
 The cost is that the run's log says `openai`, so where requests went is visible only in
 the variable. Name a provider from the table whenever one fits.
@@ -143,7 +136,7 @@ endpoint would send its credential somewhere else.
 
 | Variable | Effect |
 | --- | --- |
-| `ATOMA_PROVIDER` | Names the provider for a definition that sets no `provider:`; one of the eleven values. A definition's own `provider:` takes precedence. |
+| `ATOMA_PROVIDER` | Retired: no longer passed to runs, nothing reads it. Still a reserved name. |
 | `*_BASE_URL` | Moves that provider's endpoint. |
 | `ATOMA_CLAUDE_ACP_BIN`, `ATOMA_CLAUDE_BIN` | Replace the `claude-agent-acp` / `claude` executables. |
 | `ATOMA_ANTIGRAVITY_BIN`, `ATOMA_ANTIGRAVITY_EFFORT` | Replace the `agy` binary; set reasoning effort (`low`, `medium`, `high`, `xhigh`, `max`). |

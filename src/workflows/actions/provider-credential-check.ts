@@ -4,8 +4,8 @@
  *
  * ## What this prevents
  *
- * A run resolves its provider from the agent definition's `provider:`, then
- * `ATOMA_PROVIDER`, then the credentials that are set. Switching provider is an
+ * A run's provider is the first row of the agent's list in `models.yaml` whose secret
+ * is set. Switching provider is an
  * ordinary thing to do, and forgetting the secret that goes with it is the
  * ordinary way to get it wrong. Nothing notices until the first inference —
  * after the checkout, the environment setup, the MCP package installs and the
@@ -50,9 +50,9 @@
  * create a secret that changes nothing.
  */
 import { RUN_CREDENTIALS } from "../../domain/delivery/declared-secrets.ts";
-import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.ts";
+import { ref as composeAgentDefRef } from "../../entrypoints/machinery/compose-agent-def.ts";
 import { TypedOutputsStep } from "./base.ts";
-import { machineryPath, type MachineryTree } from "./script-call.ts";
+import { scriptCommandWithArgs, type MachineryTree } from "./script-call.ts";
 
 /**
  * The credentials this step asks about.
@@ -106,11 +106,6 @@ export function providerCredentialCheckStep(tree: MachineryTree): TypedOutputsSt
         ]),
       ),
       AGENT: "${{ inputs.agent }}",
-      // Read as `_IN` and promoted below only when non-empty, exactly as the agent
-      // step does it. An unset repository variable reaching the core as an EMPTY
-      // `ATOMA_PROVIDER` would defeat auto-detection, and this step would then be
-      // answering a different question than the run it is checking.
-      ATOMA_PROVIDER_IN: "${{ vars.ATOMA_PROVIDER }}",
     },
     run: `# Which of this run's credentials exist, BY NAME. Every \`*_PRESENT\` value
 # below is a boolean GitHub computed when this step started; no secret's value is
@@ -123,16 +118,23 @@ for name in ${NAMES}; do
   fi
 done
 
-# Promoted only when non-empty, the rule the agent step uses, so the two cannot
-# disagree about which provider this run is about to use.
-if [ -n "\${ATOMA_PROVIDER_IN:-}" ]; then
-  export ATOMA_PROVIDER="\${ATOMA_PROVIDER_IN}"
-fi
-
-# The machinery's copy of the definition, not the checkout's: on a pull request
-# run the checkout IS the pull request, and the file that decides the provider must
-# not be one it supplied. See \`script-call.ts\`.
-AGENT_DEF="${machineryPath(tree, `${AGENT_DEFINITIONS_DIR}/\${AGENT}.md`)}"
+# The definition atoma will be given: the machinery's copy of it (not the checkout's:
+# on a pull request run the checkout IS the pull request, and the file that decides
+# the provider and model must not be one it supplied -- see \`script-call.ts\`),
+# composed with the first row of the agent's list in models.yaml whose secret is set.
+# Composing stops the run here, before the environment is built, when no row has one.
+# The path goes to \`$GITHUB_ENV\` so the launches of atoma use this very file, and the
+# credential question below is asked of what will run, not of what was shipped.
+AGENT_DEF="\${RUNNER_TEMP}/composed-agent-def/\${AGENT}.md"
+${scriptCommandWithArgs(tree, composeAgentDefRef, {
+  agent: "${AGENT}",
+  present: "${PRESENT}",
+  out: "${AGENT_DEF}",
+})}
+# Not a secret, and the agent's tool user has to read it.
+chmod a+rx "$(dirname "$AGENT_DEF")"
+chmod a+r "$(dirname "$AGENT_DEF")"/*.md
+echo "ATOMA_COMPOSED_AGENT_DEF=$AGENT_DEF" >> "$GITHUB_ENV"
 
 # The core resolves the provider and writes the message; this reads an exit code
 # and repeats none of the reasoning. The flag is passed even when PRESENT is empty

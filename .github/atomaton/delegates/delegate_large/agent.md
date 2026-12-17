@@ -1,13 +1,6 @@
 ---
 name: delegate_large
 description: The same work as `delegate`, on a stronger reasoning model (sonnet) for complex multi-file edits or deeper analysis. Started by the `delegate_large` tool, never by a person.
-# Stronger-model delegate (`sonnet`) for sub-tasks that need multi-file editing,
-# intricate logic tracing, or broader synthesis than `delegate` (`haiku`). Keep
-# well-scoped quick searches on `delegate` (`haiku`) to preserve speed and quota.
-provider: claude-code
-model: sonnet
-context_limit: 200000
-vision: false
 knows_about: []
 mcp_servers:
   # The two servers a delegated task needs, and no others. There is no `github`

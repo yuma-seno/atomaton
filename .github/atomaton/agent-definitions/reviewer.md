@@ -1,12 +1,6 @@
 ---
 name: reviewer
 description: Reviews one pull request for concrete merge-blocking defects and applies the configured merge policy.
-# Claude Code over ACP (`claude-agent-acp`, `CLAUDE_CODE_OAUTH_TOKEN`).
-# PR review workhorse: Sonnet with vision enabled for UI screenshot review.
-provider: claude-code
-model: sonnet
-context_limit: 200000
-vision: true
 knows_about:
   - engineer
   - atomaton

@@ -107,12 +107,11 @@ export const atomatonRunEnv = {
   // is written to (see adapters/runner/ops-log.ts) -- the per-run audit trail the
   // post steps read the merge, the readiness answer and the changes out of.
   ATOMATON_OPS_LOG: `${RUN_DIR_EXPR}/atomaton_ops.log`,
-  // Repository variables, not secrets: which provider to use, which host to reach,
+  // Repository variables, not secrets: which host to reach,
   // and where a provider's CLI binary is. The `_IN` suffix keeps them out of the
   // names Atoma reads until the script has checked they are non-empty, so an unset
   // variable cannot defeat provider auto-detection by arriving as an empty string.
   OPENAI_BASE_URL_IN: "${{ vars.OPENAI_BASE_URL }}",
-  ATOMA_PROVIDER_IN: "${{ vars.ATOMA_PROVIDER }}",
   ATOMA_CLAUDE_BIN_IN: "${{ vars.ATOMA_CLAUDE_BIN }}",
   ATOMA_CLAUDE_ACP_BIN_IN: "${{ vars.ATOMA_CLAUDE_ACP_BIN }}",
   ATOMA_ANTIGRAVITY_BIN_IN: "${{ vars.ATOMA_ANTIGRAVITY_BIN }}",

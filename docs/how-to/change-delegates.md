@@ -2,14 +2,14 @@
 
 **Edit the folder of the delegate you want to change under `.github/atomaton/delegates/<name>/`.** Each folder holds two files, and both are required:
 
-- `agent.md`: the sub-run's definition (`provider`, `model`, `vision`, `mcp_servers` and the role prompt).
+- `agent.md`: the sub-run's definition (`name`, `description`, `mcp_servers` and the role prompt; no provider or model, those are in `models.yaml`).
 - `tools.yaml`: the servers the sub-run is actually handed (`servers:`).
 
 The shipped delegates are four folders: `delegate`, `delegate_large`, `delegate_readonly` and `delegate_readonly_large`. The folder name is the tool name, and `delegates.yaml` says which server offers which folders ([tools.md](../reference/tools.md#delegates)). These files are yours: an update does not replace them.
 
 ## Change the model
 
-Edit `model` (and `provider`) in the folder's `agent.md`. The credential for the provider is the same one as for agents ([change-model-or-provider.md](change-model-or-provider.md)). A model that ends in `/free` is described to the caller as free tier.
+Edit the folder's entry in `.github/atomaton/models.yaml` (the entry is named after the folder). The credential for the provider is the same one as for agents ([change-model-or-provider.md](change-model-or-provider.md)). A chosen model that ends in `/free` is described to the caller as free tier.
 
 ## Change what it may reach
 
@@ -37,7 +37,6 @@ Rules to keep:
 - **A sub-run's servers must be a subset of its caller's.** This is why the read-only pair exists: an agent holding `files_readonly` cannot reach a write by delegating. A folder that holds a server its caller does not hold is refused when it is called.
 - **Never add `github`, `atomaton` or `delegate`.** A delegate that can open an issue is a second agent; one that can dispatch starts work nobody asked for; one that can delegate recurses with no bound but the time limit.
 - **Never put `GH_TOKEN` in `env`**: the sub-run has no server to use it, so it could only leak.
-- **Do not put `ATOMA_PROVIDER` in `env`.** It is not a credential, so it is inherited; writing it there would overwrite the inherited value with an empty string.
 
 ## Change how long it may take
 
