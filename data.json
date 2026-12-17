@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T10:40:59.847Z",
-  "runNumber": "2411",
+  "generatedAt": "2026-12-17T10:42:11.040Z",
+  "runNumber": "2409",
   "issues": [
     {
       "number": 1571,
@@ -393,7 +393,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T10:40:49Z",
+          "updatedAt": "2026-12-17T10:42:09Z",
           "prs": [
             {
               "number": 1584,
@@ -571,6 +571,34 @@
         "total": 1
       },
       "updatedAt": "2026-12-17T08:26:55Z",
+      "prs": []
+    },
+    {
+      "number": 1586,
+      "title": "フォルダ整理：一時ファイルの削除と、構成の見直し",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1586",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T10:41:30Z",
+      "prs": []
+    },
+    {
+      "number": 1585,
+      "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1585",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T10:41:29Z",
       "prs": []
     },
     {
@@ -11255,63 +11283,6 @@
       },
       "updatedAt": "2026-11-13T09:56:43Z",
       "prs": []
-    },
-    {
-      "number": 529,
-      "title": "agent ステップの EXIT_CODE が stdout 捕捉になっており、成功 run が「報告なし」と表示され連鎖も止まる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/529",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-12T15:56:35Z",
-      "prs": [
-        {
-          "number": 530,
-          "title": "Restore the agent step's exit code: the launch was captured into EXIT_CODE",
-          "url": "https://github.com/yuma-seno/atomaton/pull/530",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-11-12T15:47:16Z"
-        }
-      ]
-    },
-    {
-      "number": 522,
-      "title": "runner.yml が GitHub の式の長さ上限を超え、push のたびに startup failure 通知が来る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/522",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-12T14:08:04Z",
-      "prs": [
-        {
-          "number": 526,
-          "title": "Move the agent step's logic into bundled scripts",
-          "url": "https://github.com/yuma-seno/atomaton/pull/526",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-11-12T13:58:19Z"
-        },
-        {
-          "number": 523,
-          "title": "Split the agent step: GitHub refuses run scripts past 21,000 characters",
-          "url": "https://github.com/yuma-seno/atomaton/pull/523",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-12T11:47:20Z"
-        }
-      ]
     }
   ]
 }
