@@ -664,6 +664,8 @@ describe("a clean update continued", () => {
     for (const [path, content] of [[OLD_SAME, "old: one\n"], [OLD_EDITED, "old: edited\n"], [THEIRS, "mine\n"]] as const) {
       writeFileSync(join(dir, path), content);
     }
+    gitIn(dir, ["add", "-A"]);
+    gitIn(dir, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "adopter files"]);
     const oldRelease: Tree = { [OLD_SAME]: "old: one\n", [OLD_EDITED]: "old: one\n" };
     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
       { match: [`repos/${UPSTREAM_REPO}/releases`, "--paginate"], stdout: "v0.0.9\nv0.1.0\nv0.2.0\n" },
@@ -683,6 +685,8 @@ describe("a clean update continued", () => {
     const OLD_SAME = ".github/workflows/old-same.yml";
     const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
     writeFileSync(join(dir, OLD_SAME), "old: one\n");
+    gitIn(dir, ["add", "-A"]);
+    gitIn(dir, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "adopter files"]);
     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
       { match: [`repos/${UPSTREAM_REPO}/releases`, "--paginate"], stdout: "v0.0.9\nv0.1.0\nv0.2.0\n" },
       { match: ["v0.0.9", "release", "download", "-D"], code: 1, stdout: "no such asset" },
