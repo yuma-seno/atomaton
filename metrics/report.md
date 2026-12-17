@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 1,252 | 1.5% | 90 | 4,391 | 10 | 9.6 |
-| Last 30 days | 2,750 | 4.6% | 156 | 5,108 | 12 | 11.3 |
-| Last year | 3,531 | 5.2% | 190 | 10,246 | 13 | 12.8 |
-| All time | 3,531 | 5.2% | 190 | 10,246 | 13 | 12.8 |
+| Last 7 days | 1,253 | 1.5% | 90 | 4,391 | 10 | 9.6 |
+| Last 30 days | 2,751 | 4.6% | 156 | 5,108 | 12 | 11.3 |
+| Last year | 3,532 | 5.2% | 190 | 10,246 | 13 | 12.8 |
+| All time | 3,532 | 5.2% | 190 | 10,246 | 13 | 12.8 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,7 +21,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 3,347 |
+| `completed` | 3,348 |
 | `failed` | 141 |
 | `stopped` | 37 |
 | `context_limit` | 6 |
@@ -39,7 +39,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 691,333 | 3,366,622 | 11,979,849 | 30,306,423 | 902,531,991 |
-| messages per session | 94 | 235 | 331 | 523 | 60,027 |
+| messages per session | 94 | 235 | 331 | 523 | 60,034 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -60,8 +60,8 @@ What is left over is not the same as work delivered. `completed` is the core say
 | `fetch` | 519 | 54 | 1 | 10.4% |
 | `load_skill` | 433 | 1 | 2 | 0.2% |
 | `get_check_runs` | 410 | 16 | 0 | 3.9% |
-| `get_pr` | 408 | 5 | 1 | 1.2% |
-| `check_merge_readiness` | 400 | 6 | 0 | 1.5% |
+| `get_pr` | 409 | 5 | 1 | 1.2% |
+| `check_merge_readiness` | 401 | 6 | 0 | 1.5% |
 | `get_issue_comments` | 394 | 0 | 1 | 0% |
 | `commit_and_push` | 382 | 34 | 1 | 8.9% |
 | `write` | 317 | 4 | 0 | 1.3% |
@@ -134,7 +134,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 1,018,715 | 4,092,747 | 11,772,980 | 35,882,108 | 2,296,412,865 |
-| messages per session | 105 | 241 | 346 | 598 | 150,488 |
+| messages per session | 105 | 241 | 346 | 598 | 150,495 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -156,8 +156,8 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `load_skill` | 1,295 | 1 | 2 | 0.1% |
 | `get_check_runs` | 1,047 | 39 | 0 | 3.7% |
 | `get_issue_comments` | 1,031 | 1 | 2 | 0.1% |
-| `get_pr` | 1,022 | 6 | 3 | 0.6% |
-| `check_merge_readiness` | 895 | 10 | 0 | 1.1% |
+| `get_pr` | 1,023 | 6 | 3 | 0.6% |
+| `check_merge_readiness` | 896 | 10 | 0 | 1.1% |
 | `get_issue` | 857 | 2 | 2 | 0.2% |
 | `commit_and_push` | 820 | 59 | 1 | 7.2% |
 | `write` | 687 | 10 | 0 | 1.5% |
@@ -236,7 +236,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 1,097,097 | 4,714,238 | 17,628,752 | 73,718,100 | 3,407,347,882 |
-| messages per session | 109 | 262 | 445 | 731 | 201,989 |
+| messages per session | 109 | 262 | 445 | 731 | 201,996 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -259,9 +259,9 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `get_check_runs` | 1,386 | 52 | 0 | 3.8% |
 | `get_issue_comments` | 1,385 | 1 | 12 | 0.1% |
 | `load_skill` | 1,378 | 10 | 2 | 0.7% |
-| `get_pr` | 1,372 | 15 | 3 | 1.1% |
+| `get_pr` | 1,373 | 15 | 3 | 1.1% |
 | `get_issue` | 1,219 | 16 | 7 | 1.3% |
-| `check_merge_readiness` | 1,102 | 10 | 0 | 0.9% |
+| `check_merge_readiness` | 1,103 | 10 | 0 | 0.9% |
 | `commit_and_push` | 1,016 | 68 | 1 | 6.7% |
 | `list` | 964 | 9 | 0 | 0.9% |
 | `write` | 886 | 12 | 0 | 1.4% |
@@ -381,7 +381,7 @@ Neither figure covers 115 sessions with no run record at all — without one, ne
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 1,097,097 | 4,714,238 | 17,628,752 | 73,718,100 | 3,407,347,882 |
-| messages per session | 102 | 256 | 439 | 731 | 202,471 |
+| messages per session | 102 | 256 | 439 | 731 | 202,478 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -405,9 +405,9 @@ Neither figure covers 115 sessions with no run record at all — without one, ne
 | `get_check_runs` | 1,386 | 52 | 0 | 3.8% |
 | `get_issue_comments` | 1,385 | 1 | 12 | 0.1% |
 | `load_skill` | 1,378 | 10 | 2 | 0.7% |
-| `get_pr` | 1,372 | 15 | 3 | 1.1% |
+| `get_pr` | 1,373 | 15 | 3 | 1.1% |
 | `get_issue` | 1,219 | 16 | 7 | 1.3% |
-| `check_merge_readiness` | 1,102 | 10 | 0 | 0.9% |
+| `check_merge_readiness` | 1,103 | 10 | 0 | 0.9% |
 | `commit_and_push` | 1,016 | 68 | 1 | 6.7% |
 | `list` | 964 | 9 | 0 | 0.9% |
 | `write` | 886 | 12 | 0 | 1.4% |
