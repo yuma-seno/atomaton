@@ -7,7 +7,7 @@
  * are tested in `domain/deliverable-integrity.test.ts`.
  */
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -15,6 +15,7 @@ import {
   declarationFor,
   declarationFromRelease,
   treeVersion,
+  validateAgentDefinition,
   validatorProblems,
 } from "./validate-deliverable.ts";
 import { DEPLOYED_CONFIG_DECLARATION, configDeclaration } from "../../domain/delivery/deliverable-integrity.ts";
@@ -189,5 +190,32 @@ describe("a release that cannot be downloaded", () => {
       if (before === undefined) delete process.env.ATOMATON_FAKE_GH;
       else process.env.ATOMATON_FAKE_GH = before;
     }
+  });
+});
+
+describe("validateAgentDefinition with a skills tree", () => {
+  /** An `atoma` that records its arguments and answers with the given stderr and exit code. */
+  function stubAtoma(exitCode: number, stderr: string): { bin: string; args: string } {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-stub-atoma-"));
+    MADE.push(dir);
+    const bin = join(dir, "atoma");
+    const args = join(dir, "args");
+    writeFileSync(bin, `#!/bin/sh\necho "$@" > '${args}'\necho '${stderr}' >&2\nexit ${exitCode}\n`);
+    chmodSync(bin, 0o755);
+    return { bin, args };
+  }
+
+  test("hands the skills directory to atoma validate", () => {
+    const { bin, args } = stubAtoma(0, "");
+    expect(validateAgentDefinition(bin, "a.md", "tools.yaml", "skills", ["--skills-dir", "/x/skills"])).toEqual([]);
+    expect(readFileSync(args, "utf8")).toContain("--skills-dir /x/skills");
+  });
+
+  test("a skill atoma cannot load is a problem under the given label", () => {
+    const { bin } = stubAtoma(1, "Skill name bad must be the directory it lives in");
+    const found = validateAgentDefinition(bin, "a.md", "tools.yaml", "skills", ["--skills-dir", "/x/skills"]);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain("skills:");
+    expect(found[0]).toContain("Skill name bad");
   });
 });
