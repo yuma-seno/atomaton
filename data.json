@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T09:58:42.528Z",
+  "generatedAt": "2026-12-17T10:09:48.776Z",
   "runNumber": "2401",
   "issues": [
     {
@@ -386,8 +386,18 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-17T09:58:41Z",
-              "prs": []
+              "updatedAt": "2026-12-17T10:09:47Z",
+              "prs": [
+                {
+                  "number": 1577,
+                  "title": "Wake children held on a base conflict at the end of the parent's run",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1577",
+                  "state": "OPEN",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-17T10:08:19Z"
+                }
+              ]
             },
             {
               "number": 1574,
@@ -474,7 +484,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T09:31:27Z",
+      "updatedAt": "2026-12-17T10:02:06Z",
       "prs": []
     },
     {
