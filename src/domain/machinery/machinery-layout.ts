@@ -85,6 +85,15 @@ export const RUNTIME_ROOT = ".github/atomaton-runtime";
  */
 export const CONFIG_FILE = `${USER_ROOT}/config.yaml`;
 
+/**
+ * Which provider and model each agent runs, for the agent definitions and the delegates.
+ *
+ * Under [`USER_ROOT`]: it is the project's, installed once from the shipped copy and never
+ * overwritten by an upgrade. Read by `models-config.ts`, from the machinery tree like every
+ * file that decides what a run may do.
+ */
+export const MODELS_FILE = `${USER_ROOT}/models.yaml`;
+
 /** Agent definitions: one file per agent, frontmatter plus the role prompt. */
 export const AGENT_DEFINITIONS_DIR = `${USER_ROOT}/agent-definitions`;
 
