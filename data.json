@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T13:27:28.227Z",
-  "runNumber": "1271",
+  "generatedAt": "2026-12-17T13:28:13.722Z",
+  "runNumber": "2456",
   "issues": [
     {
       "number": 1603,
@@ -242,14 +242,14 @@
           "number": 1608,
           "title": "validate-deliverable: 固定版の atoma を自分で用意して検証する",
           "url": "https://github.com/yuma-seno/atomaton/issues/1608",
-          "state": "open",
+          "state": "running",
           "parent": 1604,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T13:25:50Z",
+          "updatedAt": "2026-12-17T13:28:12Z",
           "prs": []
         }
       ],
