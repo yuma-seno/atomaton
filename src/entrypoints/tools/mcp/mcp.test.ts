@@ -5115,6 +5115,15 @@ describe("mcp/github.ts", () => {
         expect(text).not.toContain("not shown");
       });
 
+      test("get_job_log strips terminal escape sequences", async () => {
+        const r = await call("get_job_log", { job_id: 5 }, [
+          { match: ["actions/jobs/5/logs"], stdout: "2024-01-01T00:00:00.0000000Z \x1b[31merror\x1b[0m: bad\nplain" },
+        ]);
+        const text: string = r.result.content[0].text;
+        expect(text).toContain("error: bad");
+        expect(text).not.toContain("\x1b");
+      });
+
       test("an API error comes back as a tool error carrying GitHub's reason", async () => {
         const r = await call("get_job_log", { job_id: 5 }, [
           { match: ["actions/jobs/5/logs"], code: 1, stderr: "gh: Resource not accessible by integration (HTTP 403)" },
