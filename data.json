@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T21:26:08.159Z",
-  "runNumber": "2521",
+  "generatedAt": "2026-12-17T22:01:42.855Z",
   "issues": [
     {
       "number": 1612,
@@ -381,21 +380,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T21:02:46Z",
-      "prs": []
-    },
-    {
-      "number": 1624,
-      "title": "Restore the local changes v0.45.3 overwrote",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1624",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T20:37:10Z",
+      "updatedAt": "2026-12-17T21:31:58Z",
       "prs": []
     },
     {
@@ -542,6 +527,20 @@
           "updatedAt": "2026-12-17T11:44:49Z"
         }
       ]
+    },
+    {
+      "number": 1624,
+      "title": "Restore the local changes v0.45.3 overwrote",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1624",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T22:00:53Z",
+      "prs": []
     },
     {
       "number": 1586,
