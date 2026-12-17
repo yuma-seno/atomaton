@@ -1,23 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T12:18:52.061Z",
-  "runNumber": "2443",
+  "generatedAt": "2026-12-17T12:19:46.231Z",
+  "runNumber": "1263",
   "issues": [
-    {
-      "number": 1395,
-      "title": "開発の流れについて具体的な内容を用意したい",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T12:17:11Z",
-      "prs": []
-    },
     {
       "number": 1553,
       "title": "更新元が配らなくなったファイルが、各リポジトリに残る（workflows は人が消すしかない）",
@@ -218,9 +204,9 @@
       "prs": []
     },
     {
-      "number": 1571,
-      "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1571",
+      "number": 1395,
+      "title": "開発の流れについて具体的な内容を用意したい",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
       "state": "running",
       "parent": null,
       "children": [],
@@ -228,7 +214,50 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T12:17:58Z",
+      "updatedAt": "2026-12-17T12:19:45Z",
+      "prs": []
+    },
+    {
+      "number": 1571,
+      "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1571",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1597,
+          "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1597",
+          "state": "open",
+          "parent": 1571,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T12:19:09Z",
+          "prs": []
+        },
+        {
+          "number": 1598,
+          "title": "文書: models.yaml 方式の書き方・選び方・移行を書く（#1483 の書き直し）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1598",
+          "state": "open",
+          "parent": 1571,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T12:19:00Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 2
+      },
+      "updatedAt": "2026-12-17T12:19:12Z",
       "prs": []
     },
     {
@@ -11278,44 +11307,6 @@
           "updatedAt": "2026-11-14T05:25:17Z"
         }
       ]
-    },
-    {
-      "number": 11,
-      "title": "採用したリポジトリが最新に追いつく経路がない（通知と取り込み）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/11",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-14T04:04:14Z",
-      "prs": [
-        {
-          "number": 546,
-          "title": "Announce a newer release instead of waiting to be noticed",
-          "url": "https://github.com/yuma-seno/atomaton/pull/546",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-13T19:32:59Z"
-        }
-      ]
-    },
-    {
-      "number": 539,
-      "title": "stop-run が停止コメントの投稿に失敗したとき、gh の stderr を捨てているので理由がログに残らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/539",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-13T15:19:22Z",
-      "prs": []
     }
   ]
 }
