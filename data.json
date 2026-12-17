@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T12:12:35.404Z",
-  "runNumber": "2442",
+  "generatedAt": "2026-12-17T12:13:35.446Z",
   "issues": [
     {
       "number": 1553,
@@ -204,6 +203,20 @@
       "prs": []
     },
     {
+      "number": 1571,
+      "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1571",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T12:12:52Z",
+      "prs": []
+    },
+    {
       "number": 1395,
       "title": "開発の流れについて具体的な内容を用意したい",
       "url": "https://github.com/yuma-seno/atomaton/issues/1395",
@@ -215,20 +228,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T12:12:12Z",
-      "prs": []
-    },
-    {
-      "number": 1571,
-      "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1571",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T12:11:04Z",
       "prs": []
     },
     {
@@ -287,6 +286,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1580,
+          "title": "create_root_issue に waiting_issue を足す：環境 Issue が閉じたら待っている Issue を再開する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1580",
+          "state": "running",
+          "parent": 1578,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T12:13:33Z",
+          "prs": [
+            {
+              "number": 1584,
+              "title": "create_root_issue: add waiting_issue to resume a waiting issue when the environment issue is completed",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1584",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T12:13:32Z"
+            }
+          ]
+        },
+        {
           "number": 1579,
           "title": "environment.extras を足す：重いセットアップを名前付きの追加分に分け、使うジョブだけが入れる",
           "url": "https://github.com/yuma-seno/atomaton/issues/1579",
@@ -307,30 +330,6 @@
               "draft": false,
               "checks": "PENDING",
               "updatedAt": "2026-12-17T12:02:34Z"
-            }
-          ]
-        },
-        {
-          "number": 1580,
-          "title": "create_root_issue に waiting_issue を足す：環境 Issue が閉じたら待っている Issue を再開する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1580",
-          "state": "running",
-          "parent": 1578,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T10:42:09Z",
-          "prs": [
-            {
-              "number": 1584,
-              "title": "create_root_issue: add waiting_issue to resume a waiting issue when the environment issue is completed",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1584",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-17T12:12:33Z"
             }
           ]
         },
@@ -359,10 +358,10 @@
           "number": 1584,
           "title": "create_root_issue: add waiting_issue to resume a waiting issue when the environment issue is completed",
           "url": "https://github.com/yuma-seno/atomaton/pull/1584",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T12:12:33Z"
+          "updatedAt": "2026-12-17T12:13:32Z"
         }
       ]
     },
@@ -616,14 +615,14 @@
       "number": 333,
       "title": "フォルダ・ファイルごとにOS レベルの強烈なアクセス制御をかけたい。",
       "url": "https://github.com/yuma-seno/atomaton/issues/333",
-      "state": "open",
+      "state": "done",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-09T15:22:28Z",
+      "updatedAt": "2026-12-17T12:13:19Z",
       "prs": []
     },
     {
