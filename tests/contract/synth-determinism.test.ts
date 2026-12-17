@@ -24,7 +24,8 @@
  * `bun test` runs files in parallel and a dozen of them read `dist/`. Rebuilding the
  * real one under them hands an occasional `ENOENT` to a file running beside this one,
  * which is the flaky failure `test-builds-first.test.ts` records; the copy holds this
- * tree's `package.json`, `wac.config.ts` and `src/`, so the command measured is this
+ * tree's `package.json`, `wac.config.ts`, `src/` and `assets/logo.svg` (the one asset a
+ * build imports), so the command measured is this
  * tree's command and only the tree it writes into is a throwaway one.
  */
 import { describe, expect, test } from "bun:test";
@@ -76,6 +77,8 @@ function throwawayTree(): string {
   cpSync("package.json", join(dir, "package.json"));
   cpSync("wac.config.ts", join(dir, "wac.config.ts"));
   cpSync("src", join(dir, "src"), { recursive: true });
+  mkdirSync(join(dir, "assets"));
+  cpSync("assets/logo.svg", join(dir, "assets", "logo.svg"));
   // "junction" for the reason `test-builds-first.test.ts` records: a directory symlink
   // needs one on Windows, where this repository is also developed.
   symlinkSync(join(process.cwd(), "node_modules"), join(dir, "node_modules"), "junction");
