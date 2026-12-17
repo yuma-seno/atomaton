@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T10:47:36.566Z",
-  "runNumber": "355",
+  "generatedAt": "2026-12-17T10:48:01.982Z",
+  "runNumber": "2411",
   "issues": [
     {
       "number": 1571,
@@ -362,6 +362,30 @@
       "prs": []
     },
     {
+      "number": 1582,
+      "title": "形を説明する場面で、図・画像のスキルを自分から使う動線が無い",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1582",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T10:48:00Z",
+      "prs": [
+        {
+          "number": 1589,
+          "title": "形を説明するときに図・画像を出す動線を追加 (#1582)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1589",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T10:46:26Z"
+        }
+      ]
+    },
+    {
       "number": 1585,
       "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1585",
@@ -382,30 +406,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-17T10:46:12Z"
-        }
-      ]
-    },
-    {
-      "number": 1582,
-      "title": "形を説明する場面で、図・画像のスキルを自分から使う動線が無い",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1582",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T10:46:33Z",
-      "prs": [
-        {
-          "number": 1589,
-          "title": "形を説明するときに図・画像を出す動線を追加 (#1582)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1589",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T10:46:26Z"
         }
       ]
     },
