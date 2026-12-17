@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T05:46:00.468Z",
-  "runNumber": "2365",
+  "generatedAt": "2026-12-17T05:55:37.851Z",
+  "runNumber": "2366",
   "issues": [
     {
       "number": 1500,
@@ -300,8 +300,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1560",
               "state": "OPEN",
               "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-17T05:39:45Z"
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-17T05:55:35Z"
             }
           ]
         },
