@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T11:05:35.796Z",
-  "runNumber": "2420",
+  "generatedAt": "2026-12-17T11:06:42.532Z",
+  "runNumber": "2421",
   "issues": [
     {
       "number": 1571,
@@ -479,8 +479,18 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-17T11:05:03Z",
-      "prs": []
+      "updatedAt": "2026-12-17T11:05:58Z",
+      "prs": [
+        {
+          "number": 1595,
+          "title": "子 run の前に祖先ブランチへ base を取り込み、衝突時は保留して解消後に再開する (#1569)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1595",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T11:05:56Z"
+        }
+      ]
     },
     {
       "number": 1586,
@@ -500,7 +510,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T11:04:38Z",
+          "updatedAt": "2026-12-17T11:05:57Z",
           "prs": []
         },
         {
@@ -578,8 +588,8 @@
           "url": "https://github.com/yuma-seno/atomaton/pull/1589",
           "state": "OPEN",
           "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T10:46:26Z"
+          "checks": "FAILURE",
+          "updatedAt": "2026-12-17T11:06:11Z"
         }
       ]
     },
@@ -634,7 +644,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-17T11:05:33Z"
+              "updatedAt": "2026-12-17T11:06:46Z"
             }
           ]
         },
@@ -658,7 +668,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-17T11:03:16Z"
+              "updatedAt": "2026-12-17T11:06:40Z"
             }
           ]
         },
@@ -690,7 +700,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-17T11:03:16Z"
+          "updatedAt": "2026-12-17T11:06:40Z"
         }
       ]
     },
