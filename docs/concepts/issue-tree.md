@@ -42,3 +42,33 @@ A parent shows the strongest state anywhere beneath it (`needs you`, then `runni
 **When it updates.** At the start and the end of every run, and again the moment an issue closes. A failure to write it never fails a run. The page checks for a newer version about every 10 seconds and refreshes in place; it also has search, filters and sorting.
 
 It reads at most 400 closed issues and 60 pages of 80 items, so a very large repository shows its most recently updated work.
+
+## `data.json`: the dashboard as data
+
+Beside `index.html`, the same commit carries `data.json`, built from the same issues and the same tree, so a tool can read the tree without parsing the page. It is at the root of the `atomaton-dashboard` branch (for example `https://raw.githubusercontent.com/OWNER/REPO/atomaton-dashboard/data.json`), and at `/data.json` when [GitHub Pages](../setup/github-settings.md) is on. `write-issue-tree-dashboard.ts --stdout --json` prints it without pushing.
+
+Top level:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `schemaVersion` | integer | `1` for this schema. |
+| `repo` | string | `owner/name`. |
+| `generatedAt` | string | ISO 8601 UTC time of generation. |
+| `runNumber` | string, optional | The run that wrote it; absent when no run did. |
+| `issues` | array | The root issues, in the page's order. |
+
+Each issue:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `number`, `title`, `url` | integer, string, string | The issue. |
+| `state` | `needs` \| `running` \| `open` \| `done` | The same word as the page's state pill, for the issue itself (not its subtree). |
+| `parent` | integer \| null | The parent's number. An issue whose parent was not fetched still carries it, and is listed as a root. |
+| `children` | array of issues | Sub-issues, nested, in the page's order. |
+| `progress` | `{done, total}` | Direct children only, as the page's meter counts them. |
+| `updatedAt` | string | ISO 8601; the source of the age. |
+| `prs` | array | Pull requests delivering the issue. |
+
+Each pull request: `number`, `title`, `url`, `state` (`OPEN` \| `MERGED` \| `CLOSED`), `draft` (boolean), `checks` (`SUCCESS` \| `FAILURE` \| `PENDING` \| `NONE`), `updatedAt`.
+
+**Compatibility.** Removing or renaming a field, or changing what one means, raises `schemaVersion`. Adding a field does not, so a reader ignores fields it does not know.
