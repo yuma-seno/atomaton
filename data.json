@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T14:39:22.734Z",
-  "runNumber": "362",
+  "generatedAt": "2026-12-17T14:41:36.738Z",
+  "runNumber": "363",
   "issues": [
     {
       "number": 1611,
@@ -232,6 +232,20 @@
       "prs": []
     },
     {
+      "number": 1612,
+      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T14:41:35Z",
+      "prs": []
+    },
+    {
       "number": 1578,
       "title": "Atomaton が環境の不備に気づいたとき、自分で環境（設定・プロンプト・エージェント・スキル）を改善する動きに入らない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1578",
@@ -249,16 +263,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T14:22:46Z",
+          "updatedAt": "2026-12-17T14:39:52Z",
           "prs": [
             {
               "number": 1610,
               "title": "Rewrite environment-improvement instructions (prompt, environment skill, atomaton definition)",
               "url": "https://github.com/yuma-seno/atomaton/pull/1610",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T14:38:51Z"
+              "updatedAt": "2026-12-17T14:41:38Z"
             }
           ]
         },
@@ -464,23 +478,9 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T14:38:43Z"
+          "updatedAt": "2026-12-17T14:40:52Z"
         }
       ]
-    },
-    {
-      "number": 1612,
-      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T14:38:44Z",
-      "prs": []
     },
     {
       "number": 1546,
