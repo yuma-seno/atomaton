@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T05:38:09.140Z",
-  "runNumber": "2363",
+  "generatedAt": "2026-12-17T05:40:45.514Z",
+  "runNumber": "2364",
   "issues": [
     {
       "number": 1500,
@@ -292,8 +292,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T05:28:37Z",
-          "prs": []
+          "updatedAt": "2026-12-17T05:39:54Z",
+          "prs": [
+            {
+              "number": 1560,
+              "title": "更新 PR 本文: 配られなくなったファイルを 1 節に、消せなかったものはフォローアップ Issue へ",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1560",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T05:39:45Z"
+            }
+          ]
         },
         {
           "number": 1555,
@@ -347,7 +357,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T05:38:05Z"
+          "updatedAt": "2026-12-17T05:40:44Z"
         }
       ]
     },
