@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T14:32:43.681Z",
-  "runNumber": "362",
+  "generatedAt": "2026-12-17T14:32:48.700Z",
+  "runNumber": "2477",
   "issues": [
     {
       "number": 1603,
@@ -218,6 +218,30 @@
       "prs": []
     },
     {
+      "number": 1600,
+      "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1600",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T14:32:47Z",
+      "prs": [
+        {
+          "number": 1607,
+          "title": "Leave transiently refused hand-offs for the patrol instead of ending the turn (#1600)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1607",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T14:31:40Z"
+        }
+      ]
+    },
+    {
       "number": 1611,
       "title": "PR #1609 が engineer の handoff 後に動かず、CI も起動しない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1611",
@@ -230,30 +254,6 @@
       },
       "updatedAt": "2026-12-17T14:32:42Z",
       "prs": []
-    },
-    {
-      "number": 1600,
-      "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1600",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T14:29:59Z",
-      "prs": [
-        {
-          "number": 1607,
-          "title": "Leave transiently refused hand-offs for the patrol instead of ending the turn (#1600)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1607",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T14:31:40Z"
-        }
-      ]
     },
     {
       "number": 1578,
