@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T13:17:16.747Z",
-  "runNumber": "1270",
+  "generatedAt": "2026-12-17T13:17:53.152Z",
+  "runNumber": "2453",
   "issues": [
     {
       "number": 1395,
@@ -218,6 +218,30 @@
       "prs": []
     },
     {
+      "number": 1599,
+      "title": "API 制限で CI の起動に失敗すると、PR が hold=validation のまま止まる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1599",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:17:51Z",
+      "prs": [
+        {
+          "number": 1605,
+          "title": "Restart a validation whose CI request was refused (patrol), share the stale-hold limit and the dispatch retry",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1605",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T13:16:27Z"
+        }
+      ]
+    },
+    {
       "number": 1603,
       "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1603",
@@ -266,30 +290,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-17T13:16:49Z"
-        }
-      ]
-    },
-    {
-      "number": 1599,
-      "title": "API 制限で CI の起動に失敗すると、PR が hold=validation のまま止まる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1599",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T13:16:32Z",
-      "prs": [
-        {
-          "number": 1605,
-          "title": "Restart a validation whose CI request was refused (patrol), share the stale-hold limit and the dispatch retry",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1605",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T13:16:27Z"
         }
       ]
     },
