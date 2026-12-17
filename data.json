@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T09:56:36.920Z",
-  "runNumber": "2400",
+  "generatedAt": "2026-12-17T09:58:42.528Z",
+  "runNumber": "2401",
   "issues": [
     {
       "number": 1571,
@@ -379,14 +379,14 @@
               "number": 1576,
               "title": "保留中の子を、祖先の追従後に再 dispatch する起こし step を runner の終わりに置く",
               "url": "https://github.com/yuma-seno/atomaton/issues/1576",
-              "state": "open",
+              "state": "running",
               "parent": 1570,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-17T09:55:21Z",
+              "updatedAt": "2026-12-17T09:58:41Z",
               "prs": []
             },
             {
