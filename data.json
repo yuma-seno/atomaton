@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T13:09:22.589Z",
+  "generatedAt": "2026-12-17T13:09:57.592Z",
+  "runNumber": "2452",
   "issues": [
     {
       "number": 1395,
@@ -217,6 +218,20 @@
       "prs": []
     },
     {
+      "number": 1603,
+      "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1603",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:09:55Z",
+      "prs": []
+    },
+    {
       "number": 1602,
       "title": "models.yaml 一本化の準備（検証・読み込み・同梱ファイル）を main に先に入れる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1602",
@@ -421,20 +436,6 @@
           "updatedAt": "2026-12-17T11:48:40Z"
         }
       ]
-    },
-    {
-      "number": 1603,
-      "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1603",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T13:07:14Z",
-      "prs": []
     },
     {
       "number": 1546,
@@ -693,7 +694,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T13:09:07Z",
+      "updatedAt": "2026-12-17T13:09:26Z",
       "prs": [
         {
           "number": 1589,
