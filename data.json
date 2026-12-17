@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T11:00:22.001Z",
-  "runNumber": "2414",
+  "generatedAt": "2026-12-17T11:02:03.908Z",
+  "runNumber": "2417",
   "issues": [
     {
       "number": 1571,
@@ -490,6 +490,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1591,
+          "title": ".gitleaksignore を、参照先コミットが残っていなければ削除する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1591",
+          "state": "running",
+          "parent": 1586,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T11:02:03Z",
+          "prs": []
+        },
+        {
           "number": 1590,
           "title": "CONTRIBUTING.md の「Source-of-truth map」に assets/・examples/・types/・wac.config.ts を足す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1590",
@@ -515,20 +529,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-17T10:56:12Z",
-          "prs": []
-        },
-        {
-          "number": 1591,
-          "title": ".gitleaksignore を、参照先コミットが残っていなければ削除する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1591",
-          "state": "open",
-          "parent": 1586,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T10:56:06Z",
           "prs": []
         }
       ],
@@ -638,7 +638,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-17T10:59:33Z"
+              "updatedAt": "2026-12-17T11:00:52Z"
             }
           ]
         },
@@ -670,7 +670,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-17T10:59:33Z"
+          "updatedAt": "2026-12-17T11:00:52Z"
         }
       ]
     },
