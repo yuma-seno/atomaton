@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T04:35:38.714Z",
-  "runNumber": "346",
+  "generatedAt": "2026-12-17T04:37:47.120Z",
   "issues": [
     {
       "number": 1500,
@@ -285,7 +284,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T04:35:38Z",
+      "updatedAt": "2026-12-17T04:37:34Z",
       "prs": []
     },
     {
@@ -300,34 +299,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T04:31:42Z",
-      "prs": []
-    },
-    {
-      "number": 1549,
-      "title": "Restore the local changes v0.45.1 overwrote",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1549",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T02:19:18Z",
-      "prs": []
-    },
-    {
-      "number": 1543,
-      "title": "Restore the local changes v0.45.0 overwrote",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1543",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T01:01:24Z",
       "prs": []
     },
     {
@@ -356,6 +327,34 @@
         "total": 0
       },
       "updatedAt": "2026-12-09T15:22:28Z",
+      "prs": []
+    },
+    {
+      "number": 1543,
+      "title": "Restore the local changes v0.45.0 overwrote",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1543",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T04:37:38Z",
+      "prs": []
+    },
+    {
+      "number": 1549,
+      "title": "Restore the local changes v0.45.1 overwrote",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1549",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T04:37:36Z",
       "prs": []
     },
     {
