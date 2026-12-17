@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 1,229 | 1.5% | 96 | 4,391 | 11 | 9.7 |
-| Last 30 days | 2,712 | 4.6% | 159 | 5,108 | 12 | 11.3 |
-| Last year | 3,493 | 5.3% | 191 | 10,246 | 13 | 12.9 |
-| All time | 3,493 | 5.3% | 191 | 10,246 | 13 | 12.9 |
+| Last 7 days | 1,230 | 1.5% | 96 | 4,391 | 11 | 9.7 |
+| Last 30 days | 2,713 | 4.6% | 159 | 5,108 | 12 | 11.3 |
+| Last year | 3,494 | 5.3% | 191 | 10,246 | 13 | 12.9 |
+| All time | 3,494 | 5.3% | 191 | 10,246 | 13 | 12.9 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,7 +21,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 3,309 |
+| `completed` | 3,310 |
 | `failed` | 141 |
 | `stopped` | 37 |
 | `context_limit` | 6 |
@@ -39,7 +39,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 773,806 | 3,563,017 | 11,979,849 | 30,306,423 | 913,012,476 |
-| messages per session | 97 | 237 | 331 | 523 | 59,260 |
+| messages per session | 97 | 237 | 331 | 523 | 59,267 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -78,9 +78,9 @@ What is left over is not the same as work delivered. `completed` is the core say
 | `list` | 104 | 1 | 0 | 1% |
 | `search_code` | 94 | 0 | 0 | 0% |
 | `search_issues` | 94 | 1 | 0 | 1.1% |
-| `create_sub_issue` | 89 | 2 | 1 | 2.2% |
+| `create_sub_issue` | 90 | 2 | 1 | 2.2% |
 | `list_pr_review_comments` | 85 | 0 | 0 | 0% |
-| `launch_sub_agent` | 58 | 2 | 0 | 3.4% |
+| `launch_sub_agent` | 59 | 2 | 0 | 3.4% |
 | `merge_base_into_branch` | 42 | 9 | 0 | 21.4% |
 | `list_prs` | 39 | 0 | 0 | 0% |
 | `delegate` | 33 | 1 | 0 | 3% |
@@ -134,7 +134,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 1,049,082 | 4,107,060 | 11,772,980 | 35,882,108 | 2,291,352,145 |
-| messages per session | 106 | 244 | 346 | 598 | 149,460 |
+| messages per session | 106 | 244 | 346 | 598 | 149,467 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -173,11 +173,11 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `search_code` | 280 | 0 | 2 | 0% |
 | `list_pr_review_comments` | 251 | 0 | 0 | 0% |
 | `update_pr` | 227 | 20 | 0 | 8.8% |
-| `create_sub_issue` | 177 | 5 | 1 | 2.8% |
+| `create_sub_issue` | 178 | 5 | 1 | 2.8% |
 | `render` | 133 | 1 | 0 | 0.8% |
 | `list_prs` | 122 | 0 | 4 | 0% |
 | `search_remote_code` | 112 | 33 | 0 | 29.5% |
-| `launch_sub_agent` | 108 | 2 | 0 | 1.9% |
+| `launch_sub_agent` | 109 | 2 | 0 | 1.8% |
 | `merge_base_into_branch` | 96 | 12 | 0 | 12.5% |
 | `delegate` | 65 | 2 | 0 | 3.1% |
 | `delegate_readonly` | 61 | 0 | 0 | 0% |
@@ -236,7 +236,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 1,116,824 | 4,730,087 | 17,629,142 | 73,718,100 | 3,402,287,162 |
-| messages per session | 110 | 263 | 445 | 731 | 200,961 |
+| messages per session | 110 | 263 | 445 | 731 | 200,968 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -277,11 +277,11 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `list_pr_review_comments` | 313 | 0 | 0 | 0% |
 | `update_pr` | 227 | 20 | 0 | 8.8% |
 | `atoma_builtin__load_skill` | 210 | 1 | 0 | 0.5% |
-| `create_sub_issue` | 199 | 5 | 1 | 2.5% |
+| `create_sub_issue` | 200 | 5 | 1 | 2.5% |
 | `list_prs` | 189 | 0 | 4 | 0% |
 | `search_remote_code` | 155 | 47 | 0 | 30.3% |
 | `web__fetch` | 148 | 10 | 0 | 6.8% |
-| `launch_sub_agent` | 134 | 4 | 0 | 3% |
+| `launch_sub_agent` | 135 | 4 | 0 | 3% |
 | `render` | 133 | 1 | 0 | 0.8% |
 | `merge_base_into_branch` | 100 | 12 | 0 | 12% |
 | `delegate` | 94 | 2 | 0 | 2.1% |
@@ -381,7 +381,7 @@ Neither figure covers 115 sessions with no run record at all — without one, ne
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 1,116,824 | 4,730,087 | 17,629,142 | 73,718,100 | 3,402,287,162 |
-| messages per session | 103 | 257 | 439 | 731 | 201,443 |
+| messages per session | 103 | 257 | 439 | 731 | 201,450 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -423,11 +423,11 @@ Neither figure covers 115 sessions with no run record at all — without one, ne
 | `list_pr_review_comments` | 313 | 0 | 0 | 0% |
 | `update_pr` | 227 | 20 | 0 | 8.8% |
 | `atoma_builtin__load_skill` | 210 | 1 | 0 | 0.5% |
-| `create_sub_issue` | 199 | 5 | 1 | 2.5% |
+| `create_sub_issue` | 200 | 5 | 1 | 2.5% |
 | `list_prs` | 189 | 0 | 4 | 0% |
 | `search_remote_code` | 155 | 47 | 0 | 30.3% |
 | `web__fetch` | 148 | 10 | 0 | 6.8% |
-| `launch_sub_agent` | 134 | 4 | 0 | 3% |
+| `launch_sub_agent` | 135 | 4 | 0 | 3% |
 | `render` | 133 | 1 | 0 | 0.8% |
 | `merge_base_into_branch` | 100 | 12 | 0 | 12% |
 | `delegate` | 94 | 2 | 0 | 2.1% |
