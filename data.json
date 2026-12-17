@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:07:45.643Z",
-  "runNumber": "2486",
+  "generatedAt": "2026-12-17T15:08:03.792Z",
+  "runNumber": "2488",
   "issues": [
     {
       "number": 1611,
@@ -232,30 +232,6 @@
       "prs": []
     },
     {
-      "number": 1612,
-      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T15:07:33Z",
-      "prs": [
-        {
-          "number": 1614,
-          "title": "Patrol restarts CI for agent PRs whose head never had CI; CI dispatch refusals are recorded on the PR",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1614",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:07:37Z"
-        }
-      ]
-    },
-    {
       "number": 1578,
       "title": "Atomaton が環境の不備に気づいたとき、自分で環境（設定・プロンプト・エージェント・スキル）を改善する動きに入らない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1578",
@@ -339,7 +315,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-17T15:05:24Z",
+      "updatedAt": "2026-12-17T15:08:03Z",
       "prs": [
         {
           "number": 1613,
@@ -358,6 +334,30 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-17T12:15:21Z"
+        }
+      ]
+    },
+    {
+      "number": 1612,
+      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T15:07:48Z",
+      "prs": [
+        {
+          "number": 1614,
+          "title": "Patrol restarts CI for agent PRs whose head never had CI; CI dispatch refusals are recorded on the PR",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1614",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T15:07:37Z"
         }
       ]
     },
@@ -420,7 +420,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:06:30Z"
+          "updatedAt": "2026-12-17T15:08:07Z"
         }
       ]
     },
