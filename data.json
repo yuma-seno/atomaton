@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T04:57:36.126Z",
-  "runNumber": "2351",
+  "generatedAt": "2026-12-17T04:57:52.696Z",
+  "runNumber": "1243",
   "issues": [
     {
       "number": 1500,
@@ -275,6 +275,20 @@
       "prs": []
     },
     {
+      "number": 1551,
+      "title": "子 Issue から親への引き継ぎが「子が閉じている」で断られる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1551",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T04:57:52Z",
+      "prs": []
+    },
+    {
       "number": 1552,
       "title": "更新で config の書式が変わると、取り込み PR に古い設定が残り、定義の取り込みで衝突する",
       "url": "https://github.com/yuma-seno/atomaton/issues/1552",
@@ -286,20 +300,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T04:57:35Z",
-      "prs": []
-    },
-    {
-      "number": 1551,
-      "title": "子 Issue から親への引き継ぎが「子が閉じている」で断られる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1551",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T04:55:04Z",
       "prs": []
     },
     {
