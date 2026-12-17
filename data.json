@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T10:37:54.815Z",
-  "runNumber": "2410",
+  "generatedAt": "2026-12-17T10:40:59.847Z",
+  "runNumber": "2411",
   "issues": [
     {
       "number": 1571,
@@ -372,7 +372,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T10:37:53Z",
+      "updatedAt": "2026-12-17T10:40:58Z",
       "prs": []
     },
     {
@@ -393,8 +393,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T10:32:06Z",
-          "prs": []
+          "updatedAt": "2026-12-17T10:40:49Z",
+          "prs": [
+            {
+              "number": 1584,
+              "title": "create_root_issue: add waiting_issue to resume a waiting issue when the environment issue is completed",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1584",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T10:40:41Z"
+            }
+          ]
         },
         {
           "number": 1579,
@@ -430,7 +440,17 @@
         "total": 3
       },
       "updatedAt": "2026-12-17T10:25:38Z",
-      "prs": []
+      "prs": [
+        {
+          "number": 1584,
+          "title": "create_root_issue: add waiting_issue to resume a waiting issue when the environment issue is completed",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1584",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T10:40:41Z"
+        }
+      ]
     },
     {
       "number": 1569,
