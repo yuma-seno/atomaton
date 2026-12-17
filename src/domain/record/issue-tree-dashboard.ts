@@ -29,7 +29,6 @@
  */
 
 import { DASHBOARD_SCRIPT } from "./issue-tree-dashboard-script.ts";
-import LOGO_SVG from "../../../assets/logo.svg" with { type: "text" };
 
 /** The four states a row can carry, strongest last for sorting. */
 export type TreeState = "done" | "open" | "running" | "needs";
@@ -93,6 +92,8 @@ export interface IssueData {
 }
 
 export interface DashboardMeta {
+  /** The logo's SVG source (`assets/logo.svg`), read by the entrypoint: the domain imports nothing outside `src/`. */
+  logoSvg: string;
   /** Repository as `owner/name`, for the header's `.repo` line and every link. */
   repo: string;
   /** UTC clock of the generation, `HH:MM`. */
@@ -529,7 +530,7 @@ export function renderDashboard(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(meta.repo)} — issue trees</title>
-${FAVICON_LINK}
+${faviconLink(meta.logoSvg)}
 <style>${CSS}</style>
 </head>
 <body data-build="${runNumber}-${now}">
@@ -644,7 +645,7 @@ ${trees}
 /**
  * The favicon: the `a` mark as a data URI, so the page carries its icon and makes no
  * request for it — the same one-file rule the inline script and CSS keep. The mark is
- * `assets/logo.svg`, the one copy of the logo (imported as text so the bundle carries it), and its SVG sets its ink with
+ * `assets/logo.svg`, the one copy of the logo, and its SVG sets its ink with
  * `prefers-color-scheme`, so the icon flips with the browser's theme: that is the
  * scheme `auto` shows. A light or dark chosen on the page does not move it, because
  * the icon belongs to the tab and the browser picks its scheme — GitHub's favicon
@@ -654,7 +655,9 @@ ${trees}
  * is a straight stem and its left is a curve, so a centred bounding box reads as
  * shifted right. Recentring it brings that back.
  */
-const FAVICON_LINK = `<link rel="icon" href="data:image/svg+xml;base64,${Buffer.from(LOGO_SVG.trim()).toString("base64")}">`;
+function faviconLink(logoSvg: string): string {
+  return `<link rel="icon" href="data:image/svg+xml;base64,${Buffer.from(logoSvg.trim()).toString("base64")}">`;
+}
 
 /** The approved design's CSS, verbatim, plus the few rules a generated page needs. */
 const CSS = String.raw`
