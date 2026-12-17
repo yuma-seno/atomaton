@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T12:31:35.530Z",
-  "runNumber": "1264",
+  "generatedAt": "2026-12-17T12:38:23.298Z",
+  "runNumber": "357",
   "issues": [
     {
       "number": 1395,
@@ -218,6 +218,20 @@
       "prs": []
     },
     {
+      "number": 1599,
+      "title": "API 制限で CI の起動に失敗すると、PR が hold=validation のまま止まる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1599",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T12:38:22Z",
+      "prs": []
+    },
+    {
       "number": 1571,
       "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1571",
@@ -394,6 +408,20 @@
           "updatedAt": "2026-12-17T11:48:40Z"
         }
       ]
+    },
+    {
+      "number": 1546,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1546",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T12:33:29Z",
+      "prs": []
     },
     {
       "number": 1586,
@@ -612,20 +640,6 @@
           "updatedAt": "2026-12-17T11:44:49Z"
         }
       ]
-    },
-    {
-      "number": 1546,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1546",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T11:37:09Z",
-      "prs": []
     },
     {
       "number": 1444,
@@ -11281,30 +11295,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-15T13:20:47Z"
-        }
-      ]
-    },
-    {
-      "number": 547,
-      "title": "無人通知が実行中ランのある場面(in-flight/chain)でも出て誤案内になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/547",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-14T05:34:13Z",
-      "prs": [
-        {
-          "number": 548,
-          "title": "The unattended notice waits for nobody to be coming (#547)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/548",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-11-14T05:25:17Z"
         }
       ]
     }
