@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T06:44:47.474Z",
-  "runNumber": "2373",
+  "generatedAt": "2026-12-17T06:47:48.476Z",
+  "runNumber": "2374",
   "issues": [
     {
       "number": 1500,
@@ -343,9 +343,23 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T06:44:44Z"
+          "updatedAt": "2026-12-17T06:47:46Z"
         }
       ]
+    },
+    {
+      "number": 1562,
+      "title": "配布物の検証で、同梱した skill が全部読めるかを atoma validate --skills-dir で確かめる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1562",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T06:47:21Z",
+      "prs": []
     },
     {
       "number": 1546,
@@ -11305,20 +11319,6 @@
           "updatedAt": "2026-11-08T01:25:07Z"
         }
       ]
-    },
-    {
-      "number": 467,
-      "title": "tool call なしの途中発言が最終回答として扱われ、長時間 run が changed=no で止まる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/467",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-07T17:29:41Z",
-      "prs": []
     }
   ]
 }
