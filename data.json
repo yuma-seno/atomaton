@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T09:12:24.734Z",
+  "generatedAt": "2026-12-17T09:14:50.358Z",
   "runNumber": "2396",
   "issues": [
     {
@@ -376,6 +376,20 @@
           "parent": 1569,
           "children": [
             {
+              "number": 1574,
+              "title": "runner に祖先追従の gate step を置き、衝突時は子を保留して祖先へ engineer を dispatch する",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1574",
+              "state": "open",
+              "parent": 1570,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-17T09:13:27Z",
+              "prs": []
+            },
+            {
               "number": 1572,
               "title": "祖先ブランチを base に追従させる adapter `syncAncestorBranches` を作る",
               "url": "https://github.com/yuma-seno/atomaton/issues/1572",
@@ -402,9 +416,9 @@
           ],
           "progress": {
             "done": 1,
-            "total": 1
+            "total": 2
           },
-          "updatedAt": "2026-12-17T09:12:24Z",
+          "updatedAt": "2026-12-17T09:14:49Z",
           "prs": []
         }
       ],
@@ -11295,30 +11309,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-08T17:54:25Z"
-        }
-      ]
-    },
-    {
-      "number": 488,
-      "title": "コードブロック内のアットマークを削除してしまう",
-      "url": "https://github.com/yuma-seno/atomaton/issues/488",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-08T16:31:25Z",
-      "prs": [
-        {
-          "number": 498,
-          "title": "コードブロックの判定を1つのパーサに寄せ、ネストしたフェンスを1つのコードブロックとして扱う",
-          "url": "https://github.com/yuma-seno/atomaton/pull/498",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-08T16:25:38Z"
         }
       ]
     }
