@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:14:16.703Z",
-  "runNumber": "2490",
+  "generatedAt": "2026-12-17T15:17:29.922Z",
+  "runNumber": "2491",
   "issues": [
     {
       "number": 1611,
@@ -242,7 +242,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T15:12:41Z",
+      "updatedAt": "2026-12-17T15:17:01Z",
       "prs": []
     },
     {
@@ -296,7 +296,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T15:14:10Z"
+              "updatedAt": "2026-12-17T15:17:27Z"
             }
           ]
         }
@@ -328,7 +328,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:14:12Z"
+          "updatedAt": "2026-12-17T15:14:53Z"
         }
       ]
     },
@@ -410,9 +410,9 @@
       ]
     },
     {
-      "number": 1546,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1546",
+      "number": 1444,
+      "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1444",
       "state": "open",
       "parent": null,
       "children": [],
@@ -420,7 +420,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T15:03:35Z",
+      "updatedAt": "2026-12-17T15:17:26Z",
+      "prs": []
+    },
+    {
+      "number": 1616,
+      "title": "途中で止まった run のコメントに、過去の報告が全部連結されて出る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1616",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T15:15:43Z",
       "prs": []
     },
     {
@@ -656,17 +670,17 @@
       ]
     },
     {
-      "number": 1444,
-      "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1444",
-      "state": "open",
+      "number": 1546,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1546",
+      "state": "done",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-15T04:15:25Z",
+      "updatedAt": "2026-12-17T15:17:23Z",
       "prs": []
     },
     {
@@ -11291,30 +11305,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-23T02:08:31Z"
-        }
-      ]
-    },
-    {
-      "number": 580,
-      "title": "update: name the workflow scope wherever the update token's scope is described",
-      "url": "https://github.com/yuma-seno/atomaton/issues/580",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-23T02:46:19Z",
-      "prs": [
-        {
-          "number": 581,
-          "title": "docs: name the workflow scope wherever the update token's scope is described",
-          "url": "https://github.com/yuma-seno/atomaton/pull/581",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-22T10:56:48Z"
         }
       ]
     }
