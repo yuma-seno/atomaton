@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T16:41:18.796Z",
-  "runNumber": "2509",
+  "generatedAt": "2026-12-17T16:41:33.439Z",
+  "runNumber": "2510",
   "issues": [
     {
       "number": 1612,
@@ -318,6 +318,20 @@
       "prs": []
     },
     {
+      "number": 1615,
+      "title": "mcp/search.ts のテストが一度だけ失敗した（原因不明の不安定さ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1615",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T16:41:32Z",
+      "prs": []
+    },
+    {
       "number": 1616,
       "title": "途中で止まった run のコメントに、過去の報告が全部連結されて出る",
       "url": "https://github.com/yuma-seno/atomaton/issues/1616",
@@ -329,20 +343,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T16:39:14Z",
-      "prs": []
-    },
-    {
-      "number": 1615,
-      "title": "mcp/search.ts のテストが一度だけ失敗した（原因不明の不安定さ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1615",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T16:39:09Z",
       "prs": []
     },
     {
