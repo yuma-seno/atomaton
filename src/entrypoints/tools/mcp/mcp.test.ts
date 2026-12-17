@@ -3745,6 +3745,38 @@ describe("mcp/github.ts", () => {
       }
     });
 
+    test("`waiting_issue` is written into the new issue's body as a tag, and its absence leaves the body alone", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-root-waiting-"));
+      const configDir = makeConfigDir({ agents: { on_agent_issue: "off" } });
+      const bodyOfFiling = async (args: Record<string, unknown>): Promise<string> => {
+        const log = join(dir, `gh-${Object.keys(args).length}.log`);
+        const r = await sendRequest(
+          "github.ts",
+          { jsonrpc: "2.0", id: 52, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "A defect", body: "It fails.", ...args } } },
+          {
+            ...fakeGhSeam(),
+            NUMBER: "21",
+            ATOMATON_MACHINERY_ROOT: configDir,
+            FAKE_GH_LOG: log,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              { match: ["issue", "list"], stdout: "[]" },
+              { match: ["issue", "create"], stdout: "https://github.com/owner/repo/issues/13" },
+            ]),
+          },
+        );
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        const create = callsIn(log).find((argv) => argv[0] === "issue" && argv[1] === "create")!;
+        return create[create.indexOf("--body") + 1]!;
+      };
+      try {
+        expect(await bodyOfFiling({ waiting_issue: 7 })).toContain("<!-- atomaton:waiting-issue=7 -->");
+        expect(await bodyOfFiling({})).toBe("It fails.");
+      } finally {
+        removeTemp(dir);
+        removeTemp(configDir);
+      }
+    });
+
     test("a configured agent is started on the new issue, told where it came from", async () => {
       const dir = mkdtempSync(join(tmpdir(), "atomaton-root-start-"));
       const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });

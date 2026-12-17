@@ -103,11 +103,16 @@ export function serverNamesOf(tools: unknown): string[] {
  * silent pass.
  */
 export function requestedServersIn(agentText: string): string[] {
+  return frontmatterListIn(agentText, "mcp_servers");
+}
+
+/** One frontmatter key's block list of names — the walk `requestedServersIn` describes. */
+export function frontmatterListIn(agentText: string, key: string): string[] {
   const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(agentText);
   if (!block) return [];
 
   const lines = (block[1] ?? "").split(/\r?\n/);
-  const at = lines.findIndex((line) => /^mcp_servers:\s*$/.test(line));
+  const at = lines.findIndex((line) => line.trimEnd() === `${key}:`);
   if (at === -1) return [];
 
   const names: string[] = [];

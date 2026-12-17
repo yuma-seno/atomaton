@@ -43,6 +43,7 @@ import { CHECKS, resolveChecks } from "./check-jobs.ts";
 import { AGENT_ISSUE_OFF } from "../../domain/work/filed-issue.ts";
 import { resolveDeclaredSecrets, TOOL_SECRETS } from "./declared-secrets.ts";
 import { DECLARED_JOB_KEYS } from "./declared-jobs.ts";
+import { resolveExtras } from "./environment-extras.ts";
 import type { DeclaredJobsRules } from "./declared-jobs.ts";
 import { CONDITION_KEYS, GATE_KEYS, resolveMergeGates } from "./merge-gates.ts";
 import { DEPLOY_ARMS, resolveDeployJobs } from "./deploy-jobs.ts";
@@ -95,7 +96,7 @@ const REQUIRED_AGENT_KEYS: readonly RequiredAgentKey[] = [
 const CONFIG_SCHEMA: ConfigSchema = {
   children: {
     base_branch: null,
-    environment: { children: { setup_commands: null, max_reloads: null } },
+    environment: { children: { setup_commands: null, extras: null, max_reloads: null } },
     checks: {
       children: {
         // `null` here says only that this file does not describe the list's interior.
@@ -409,7 +410,19 @@ export function configProblems(facts: DeliverableFacts): string[] {
   // existed and nothing called it, so a `secrets:` typo or an empty `commands:`
   // reached the default branch and failed there, where the message belongs to a job
   // nobody was reading.
-  problems.push(...resolveChecks(config.checks, declaration.entryKeys.checks).problems);
+  const checks = resolveChecks(config.checks, declaration.entryKeys.checks);
+  problems.push(...checks.problems);
+  const environment = isRecord(config.environment) ? config.environment : {};
+  const declaredExtras = resolveExtras(environment.extras);
+  problems.push(...declaredExtras.problems);
+  // A check naming an extra nobody declared would fail at run time, on the default branch.
+  for (const job of checks.jobs) {
+    for (const name of (job as { extras?: readonly string[] }).extras ?? []) {
+      if (!Object.hasOwn(declaredExtras.extras, name)) {
+        problems.push(`\`checks.jobs\` entry '${job.name}' names extra '${name}', which \`environment.extras\` does not declare.`);
+      }
+    }
+  }
 
   const tools = isRecord(config.tools) ? config.tools : {};
   problems.push(...resolveDeclaredSecrets(tools.secrets, TOOL_SECRETS).problems);

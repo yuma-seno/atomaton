@@ -22,6 +22,7 @@
  * | `dispatchPostMergeAgent` | `pull_request.closed`, when an agent did the merging |
  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |
  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |
+ * | `dispatchAgentOnResumedIssue` | `issues.closed`, which GitHub does not deliver to the issue that was waiting on the one just closed |
  * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report-config-findings.ts` used to post |
  * | `dispatchRunner` (`dispatch.ts`) | every hand-off from one agent to the next |
  * | CI, in `validate-pull-request.ts` | `pull_request.opened` again — the one stand-in that cannot live here, because it has to recognise the run it started |
@@ -54,7 +55,14 @@ import { logOp } from "../../adapters/runner/ops-log.ts";
 import { askingRunId, liveValidationRun } from "../../adapters/github/run-status.ts";
 import { listComments, type Comment } from "../../adapters/github/thread.ts";
 import { runWaitOptions, waitForDispatchRunNamed, type WorkflowRun } from "../../adapters/github/workflow-runs.ts";
-import { DISPATCH_TAG, DISPATCHES_TAG, HOLD_TAG, VALIDATION_REFUSED_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import {
+  DISPATCH_TAG,
+  DISPATCHES_TAG,
+  HOLD_TAG,
+  RESUMED_BY_TAG,
+  VALIDATION_REFUSED_TAG,
+  withLLMContext,
+} from "../../adapters/github/tags.ts";
 import { commentOn, commentOnWithId } from "../../adapters/github/comments.ts";
 import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
 import { dispatchRunner, type DispatchOutcome } from "./dispatch.ts";
@@ -815,6 +823,24 @@ export function dispatchConfigFindingAgent(repo: string, issue: number, agent: s
       `\`${agent}\` starting on this issue.\n\n` +
       "Repair the configuration defect described above, and say in your report which guard or " +
       "tool name the tools file had wrong.",
+  });
+}
+
+/**
+ * Start `agent` again on an issue that was waiting for `waitedFor` to close.
+ *
+ * The directive carries `RESUMED_BY_TAG`, which is what the caller looks for before
+ * calling this, so one environment issue resumes its waiter once however many times it
+ * is closed.
+ */
+export function dispatchAgentOnResumedIssue(repo: string, issue: number, agent: string, waitedFor: number): DispatchOutcome {
+  return dispatchDirective(repo, issue, agent, {
+    context: `#${waitedFor} was completed, so ${agent} was asked to resume waiting issue #${issue}`,
+    directive:
+      `${RESUMED_BY_TAG.write(waitedFor)}\n` +
+      `\`${agent}\` is asked to take up this issue again.\n\n` +
+      `This issue was waiting for #${waitedFor}, which has been closed as completed. ` +
+      "Check that the change it made is in place, then continue the work that was held.",
   });
 }
 

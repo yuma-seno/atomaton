@@ -16,13 +16,20 @@ import { hermeticEnv, makeConfigDir, scriptPath } from "./testing/harness.ts";
  * cannot tell that failure from one its own change caused, which is the whole
  * damage; see `hermeticEnv` for the run that lost itself to it.
  */
-function run(dir: string) {
+function run(dir: string, extras?: string[]) {
   return spawnSync("bun", ["run", scriptPath("run-environment-setup.ts")], {
     encoding: "utf8",
     cwd: dir,
-    env: hermeticEnv(),
+    env: { ...hermeticEnv(), ...(extras ? { ATOMATON_EXTRAS: JSON.stringify(extras) } : {}) },
   });
 }
+
+const WITH_EXTRAS = {
+  environment: {
+    setup_commands: ["echo base"],
+    extras: { android: { commands: ["echo android-sdk"] }, ios: { commands: ["echo ios-sdk"] } },
+  },
+};
 
 describe("run-environment-setup.ts", () => {
   test("runs configured setup commands in order", () => {
@@ -53,6 +60,43 @@ describe("run-environment-setup.ts", () => {
       const r = run(dir);
       expect(r.status).toBe(0);
       expect(r.stdout).toContain("skipping");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("runs no extra when none is declared", () => {
+    const dir = makeConfigDir(WITH_EXTRAS);
+    try {
+      const r = run(dir);
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("base");
+      expect(r.stdout).not.toContain("android-sdk");
+      expect(r.stdout).not.toContain("ios-sdk");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("runs only the declared extra, after setup_commands", () => {
+    const dir = makeConfigDir(WITH_EXTRAS);
+    try {
+      const r = run(dir, ["android"]);
+      expect(r.status).toBe(0);
+      expect(r.stdout.indexOf("base")).toBeLessThan(r.stdout.indexOf("android-sdk"));
+      expect(r.stdout).not.toContain("ios-sdk");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("fails loudly on an extra nobody declared", () => {
+    const dir = makeConfigDir(WITH_EXTRAS);
+    try {
+      const r = run(dir, ["windows"]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("windows");
+      expect(r.stdout).not.toContain("base");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

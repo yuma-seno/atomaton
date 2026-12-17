@@ -394,6 +394,17 @@ export const SUPERSEDE_TAG = makeCompoundTag<{ supersede: number; by?: number; r
  * where a number is written down.
  */
 export const PARENT_ISSUE_TAG = numericTag("parent-issue");
+/**
+ * On an environment issue filed by `create_root_issue`: the issue that is waiting for it.
+ * Read when the environment issue closes, to resume the waiting one.
+ */
+export const WAITING_ISSUE_TAG = numericTag("waiting-issue");
+/**
+ * On the comment that resumes a waiting issue: the environment issue whose close wrote it.
+ * Its presence on the thread is what keeps a second close of the same issue from
+ * resuming the waiter twice.
+ */
+export const RESUMED_BY_TAG = numericTag("resumed-by");
 /** Who to `@mention` on completion/escalation. */
 export const NOTIFY_TAG = stringTag("notify", LOGIN_PATTERN);
 /** Which agent originally created a PR (for post-merge/rejection re-invocation). */
