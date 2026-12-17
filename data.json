@@ -1,9 +1,32 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:52:45.129Z",
-  "runNumber": "2506",
+  "generatedAt": "2026-12-17T16:25:07.118Z",
   "issues": [
+    {
+      "number": 1612,
+      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T15:53:26Z",
+      "prs": [
+        {
+          "number": 1614,
+          "title": "Patrol restarts CI for agent PRs whose head never had CI; CI dispatch refusals are recorded on the PR",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1614",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T15:52:00Z"
+        }
+      ]
+    },
     {
       "number": 1585,
       "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
@@ -320,30 +343,6 @@
       },
       "updatedAt": "2026-12-16T14:48:25Z",
       "prs": []
-    },
-    {
-      "number": 1612,
-      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T15:50:06Z",
-      "prs": [
-        {
-          "number": 1614,
-          "title": "Patrol restarts CI for agent PRs whose head never had CI; CI dispatch refusals are recorded on the PR",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1614",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:52:00Z"
-        }
-      ]
     },
     {
       "number": 1604,
@@ -692,6 +691,20 @@
           "updatedAt": "2026-12-17T11:44:49Z"
         }
       ]
+    },
+    {
+      "number": 1619,
+      "title": "更新後の「ローカル変更を戻せ」Issue が、内容が同じなのに立つ（atomaton-hub #47）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1619",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T16:24:55Z",
+      "prs": []
     },
     {
       "number": 1546,
@@ -11281,30 +11294,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-23T03:55:09Z"
-        }
-      ]
-    },
-    {
-      "number": 583,
-      "title": "notice: title says Atomaton, and the kept-path stop offers the agent route",
-      "url": "https://github.com/yuma-seno/atomaton/issues/583",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-23T02:46:24Z",
-      "prs": [
-        {
-          "number": 584,
-          "title": "Name the notice after Atomaton, and let the kept stop name the agent route",
-          "url": "https://github.com/yuma-seno/atomaton/pull/584",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-22T15:26:10Z"
         }
       ]
     }
