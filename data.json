@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:27:02.009Z",
-  "runNumber": "2494",
+  "generatedAt": "2026-12-17T15:27:17.781Z",
+  "runNumber": "2493",
   "issues": [
     {
       "number": 1444,
@@ -274,6 +274,30 @@
       "prs": []
     },
     {
+      "number": 1602,
+      "title": "models.yaml 一本化の準備（検証・読み込み・同梱ファイル）を main に先に入れる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1602",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T15:27:17Z",
+      "prs": [
+        {
+          "number": 1606,
+          "title": "models.yaml 一本化の準備: 検証・読み込み・同梱ファイル（PR-A, #1571）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1606",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T15:26:56Z"
+        }
+      ]
+    },
+    {
       "number": 1585,
       "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1585",
@@ -298,30 +322,6 @@
       ]
     },
     {
-      "number": 1602,
-      "title": "models.yaml 一本化の準備（検証・読み込み・同梱ファイル）を main に先に入れる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1602",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T15:24:58Z",
-      "prs": [
-        {
-          "number": 1606,
-          "title": "models.yaml 一本化の準備: 検証・読み込み・同梱ファイル（PR-A, #1571）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1606",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:26:56Z"
-        }
-      ]
-    },
-    {
       "number": 1612,
       "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1612",
@@ -341,7 +341,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:25:58Z"
+          "updatedAt": "2026-12-17T15:27:23Z"
         }
       ]
     },
