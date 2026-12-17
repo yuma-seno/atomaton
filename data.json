@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:24:27.281Z",
-  "runNumber": "2493",
+  "generatedAt": "2026-12-17T15:24:43.294Z",
+  "runNumber": "2495",
   "issues": [
     {
       "number": 1444,
@@ -293,7 +293,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:24:34Z"
+          "updatedAt": "2026-12-17T15:24:40Z"
         }
       ]
     },
@@ -353,10 +353,10 @@
           "number": 1606,
           "title": "models.yaml 一本化の準備: 検証・読み込み・同梱ファイル（PR-A, #1571）",
           "url": "https://github.com/yuma-seno/atomaton/pull/1606",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:23:48Z"
+          "updatedAt": "2026-12-17T15:24:52Z"
         }
       ]
     },
