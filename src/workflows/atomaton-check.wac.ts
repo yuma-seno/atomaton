@@ -18,7 +18,7 @@ import { renameSecretSlots } from "./actions/secret-slots.ts";
 import { PR_TREE_VAR } from "../domain/delivery/declared-secrets.ts";
 import { CHECK_JOB_NAME } from "../domain/delivery/required-check.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
-import { environmentSetupStep } from "./actions/environment-setup.ts";
+import { environmentSetupSteps } from "./actions/environment-setup.ts";
 import { ref as checkLiveToolsRef } from "../entrypoints/machinery/check-live-tools.ts";
 import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
 import { ref as checkVerdictRef } from "../entrypoints/machinery/check-verdict.ts";
@@ -288,6 +288,9 @@ const CHECK_ENV = {
   GH_TOKEN: "${{ github.token }}",
 };
 
+/** The `environment.extras` this entry's `extras` names, and only those. */
+const CHECK_EXTRAS = { names: "${{ toJSON(matrix.extras) }}" } as const;
+
 /**
  * An entry that named no secret, and a step with nowhere to put one.
  *
@@ -342,7 +345,7 @@ function plainCheckSteps(): readonly unknown[] {
     // site, so this job cannot read a script out of the tree it is judging.
     ...machinerySteps(),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(EXPORTED_MACHINERY),
+    ...environmentSetupSteps(EXPORTED_MACHINERY, CHECK_EXTRAS),
     runWithoutCredentials(),
   ];
 }
@@ -360,7 +363,7 @@ function credentialledCheckSteps(): readonly unknown[] {
     defaultBranchCheckout("Checkout the default branch, whose commands these are"),
     dataCheckout("Checkout the pull request, as data", { ref: PR_HEAD_REF, path: PR_TREE_DIR }),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(WORKTREE_MACHINERY),
+    ...environmentSetupSteps(WORKTREE_MACHINERY, CHECK_EXTRAS),
     runCredentialledChecks(),
   ];
 }
@@ -441,7 +444,7 @@ const toolsJob = new DefinedJob<{ degraded: string }>(
     new ActionsCheckoutV4({ name: "Checkout the pull request, as the tree under test", with: { ref: PR_HEAD_REF } }),
     ...machinerySteps(),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(EXPORTED_MACHINERY),
+    ...environmentSetupSteps(EXPORTED_MACHINERY),
     installAtomaCliStep(ATOMA_DEFAULT_VERSION),
     new TypedOutputsStep<"degraded">(
       {

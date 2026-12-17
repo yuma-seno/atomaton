@@ -26,6 +26,7 @@ The accepted keys are those in `entryKeys` of `.github/atomaton-runtime/config-d
 | `secrets` | yes | yes | yes | yes | none | Repository secret names this entry receives. The secret must already exist in the repository. |
 | `wave` | yes | yes | yes | yes | `1` | Which batch the entry runs in. Whole number from 1 to 5, numbered without gaps. |
 | `timeout_minutes` | yes | yes | yes | yes | `30` for a check, `60` for a deployment | The entry's job ceiling, in whole minutes from 1 to 360. |
+| `extras` | yes | no | no | no | none | Names from `environment.extras` this entry's job installs, after `setup_commands`. See [config.md](config.md#environmentextras). |
 | `tags` | no | no | yes, required | no | none | Tags that release the entry: a literal tag, or a prefix and a `*` (`v*`). |
 | `branches` | no | yes | yes | no | the default branch | Branch patterns, literal or a prefix and a `*`. See below. |
 

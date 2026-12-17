@@ -16,7 +16,7 @@ import { defineCallableWorkflow } from "./actions/reusable-workflow.ts";
 import { EXPORTED_MACHINERY, machineryPath, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { CacheAction } from "./actions/cache.ts";
-import { environmentSetupStep } from "./actions/environment-setup.ts";
+import { environmentSetupSteps } from "./actions/environment-setup.ts";
 import { providerCredentialCheckStep } from "./actions/provider-credential-check.ts";
 import { MODEL_CACHE_DIR } from "../domain/machinery/model-cache.ts";
 import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
@@ -486,7 +486,7 @@ fi
   // The one thing this costs when it is wrong is a dispatch, and the one it costs
   // when it is absent is a whole runner: see the module comment.
   providerCredentialCheckStep(EXPORTED_MACHINERY),
-  environmentSetupStep(EXPORTED_MACHINERY),
+  ...environmentSetupSteps(EXPORTED_MACHINERY, { agent: "${{ inputs.agent }}" }),
   // The repositories `defaults.yaml` declares, cloned before the agent starts.
   //
   // The list is read from the MACHINERY tree and not from this job's checkout --
