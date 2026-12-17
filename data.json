@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T08:43:30.907Z",
+  "generatedAt": "2026-12-17T08:46:11.756Z",
   "runNumber": "2392",
   "issues": [
     {
@@ -374,12 +374,27 @@
           "url": "https://github.com/yuma-seno/atomaton/issues/1570",
           "state": "running",
           "parent": 1569,
-          "children": [],
+          "children": [
+            {
+              "number": 1572,
+              "title": "祖先ブランチを base に追従させる adapter `syncAncestorBranches` を作る",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1572",
+              "state": "open",
+              "parent": 1570,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-17T08:44:39Z",
+              "prs": []
+            }
+          ],
           "progress": {
             "done": 0,
-            "total": 0
+            "total": 1
           },
-          "updatedAt": "2026-12-17T08:43:30Z",
+          "updatedAt": "2026-12-17T08:46:10Z",
           "prs": []
         }
       ],
@@ -11294,30 +11309,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-08T16:25:38Z"
-        }
-      ]
-    },
-    {
-      "number": 224,
-      "title": "脆弱性診断機能の検討",
-      "url": "https://github.com/yuma-seno/atomaton/issues/224",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-08T15:27:20Z",
-      "prs": [
-        {
-          "number": 490,
-          "title": "Add an on-demand security audit: an `auditor` agent and three skills",
-          "url": "https://github.com/yuma-seno/atomaton/pull/490",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-08T07:18:13Z"
         }
       ]
     }
