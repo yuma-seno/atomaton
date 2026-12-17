@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T13:05:11.707Z",
-  "runNumber": "2451",
+  "generatedAt": "2026-12-17T13:06:14.767Z",
+  "runNumber": "2448",
   "issues": [
     {
       "number": 1395,
@@ -92,6 +92,44 @@
       ]
     },
     {
+      "number": 1599,
+      "title": "API 制限で CI の起動に失敗すると、PR が hold=validation のまま止まる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1599",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:05:51Z",
+      "prs": []
+    },
+    {
+      "number": 1582,
+      "title": "形を説明する場面で、図・画像のスキルを自分から使う動線が無い",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1582",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:05:22Z",
+      "prs": [
+        {
+          "number": 1589,
+          "title": "形を説明するときに図・画像を出す動線を追加 (#1582)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1589",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T13:05:38Z"
+        }
+      ]
+    },
+    {
       "number": 1600,
       "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
       "url": "https://github.com/yuma-seno/atomaton/issues/1600",
@@ -103,20 +141,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T13:02:48Z",
-      "prs": []
-    },
-    {
-      "number": 1599,
-      "title": "API 制限で CI の起動に失敗すると、PR が hold=validation のまま止まる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1599",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T12:52:41Z",
       "prs": []
     },
     {
@@ -146,7 +170,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-17T13:04:46Z"
+              "updatedAt": "2026-12-17T13:06:11Z"
             }
           ]
         },
@@ -256,30 +280,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-17T12:15:21Z"
-        }
-      ]
-    },
-    {
-      "number": 1582,
-      "title": "形を説明する場面で、図・画像のスキルを自分から使う動線が無い",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1582",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T10:48:00Z",
-      "prs": [
-        {
-          "number": 1589,
-          "title": "形を説明するときに図・画像を出す動線を追加 (#1582)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1589",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T13:05:19Z"
         }
       ]
     },
@@ -431,6 +431,20 @@
         "total": 4
       },
       "updatedAt": "2026-12-16T14:48:25Z",
+      "prs": []
+    },
+    {
+      "number": 1602,
+      "title": "models.yaml 一本化の準備（検証・読み込み・同梱ファイル）を main に先に入れる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1602",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:05:32Z",
       "prs": []
     },
     {
@@ -11246,35 +11260,10 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/218",
       "state": "done",
       "parent": null,
-      "children": [
-        {
-          "number": 562,
-          "title": "base ブランチの .github/atomaton 配下を編集して独立PRを出すツール",
-          "url": "https://github.com/yuma-seno/atomaton/issues/562",
-          "state": "done",
-          "parent": 218,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-11-15T11:07:34Z",
-          "prs": [
-            {
-              "number": 564,
-              "title": "base ブランチの .github/atomaton 配下を編集し、呼び出し元に触れずに独立 PR を出すツール",
-              "url": "https://github.com/yuma-seno/atomaton/pull/564",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-15T10:58:57Z"
-            }
-          ]
-        }
-      ],
+      "children": [],
       "progress": {
-        "done": 1,
-        "total": 1
+        "done": 0,
+        "total": 0
       },
       "updatedAt": "2026-11-15T23:53:35Z",
       "prs": [
