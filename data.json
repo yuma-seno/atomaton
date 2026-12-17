@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T04:50:07.699Z",
-  "runNumber": "1239",
+  "generatedAt": "2026-12-17T04:51:05.879Z",
+  "runNumber": "1235",
   "issues": [
     {
       "number": 1551,
@@ -289,6 +289,30 @@
       "prs": []
     },
     {
+      "number": 1550,
+      "title": "更新のたびに「Restore the local changes」の Issue が全リポジトリに出る（誤検知の疑い）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1550",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T04:51:04Z",
+      "prs": [
+        {
+          "number": 1554,
+          "title": "Follow-up issue: list only machinery paths the update overwrote (#1550)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1554",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T04:49:40Z"
+        }
+      ]
+    },
+    {
       "number": 1553,
       "title": "更新元が配らなくなったファイルが、各リポジトリに残る（workflows は人が消すしかない）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1553",
@@ -301,30 +325,6 @@
       },
       "updatedAt": "2026-12-17T04:50:07Z",
       "prs": []
-    },
-    {
-      "number": 1550,
-      "title": "更新のたびに「Restore the local changes」の Issue が全リポジトリに出る（誤検知の疑い）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1550",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T04:49:47Z",
-      "prs": [
-        {
-          "number": 1554,
-          "title": "Follow-up issue: list only machinery paths the update overwrote (#1550)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1554",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T04:49:40Z"
-        }
-      ]
     },
     {
       "number": 1552,
