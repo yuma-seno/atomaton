@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T13:33:56.722Z",
-  "runNumber": "2458",
+  "generatedAt": "2026-12-17T13:36:00.763Z",
+  "runNumber": "2457",
   "issues": [
     {
       "number": 1603,
@@ -314,7 +314,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-17T13:33:13Z"
+          "updatedAt": "2026-12-17T13:35:55Z"
         }
       ]
     },
@@ -335,10 +335,10 @@
           "number": 1605,
           "title": "Restart a validation whose CI request was refused (patrol), share the stale-hold limit and the dispatch retry",
           "url": "https://github.com/yuma-seno/atomaton/pull/1605",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T13:33:53Z"
+          "updatedAt": "2026-12-17T13:35:58Z"
         }
       ]
     },
