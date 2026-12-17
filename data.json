@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T15:11:32.925Z",
-  "runNumber": "2490",
+  "generatedAt": "2026-12-17T15:12:43.031Z",
+  "runNumber": "364",
   "issues": [
     {
       "number": 1611,
@@ -232,6 +232,20 @@
       "prs": []
     },
     {
+      "number": 1615,
+      "title": "mcp/search.ts のテストが一度だけ失敗した（原因不明の不安定さ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1615",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T15:12:41Z",
+      "prs": []
+    },
+    {
       "number": 1612,
       "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1612",
@@ -282,7 +296,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T15:11:05Z"
+              "updatedAt": "2026-12-17T15:12:33Z"
             }
           ]
         }
@@ -314,7 +328,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:11:29Z"
+          "updatedAt": "2026-12-17T15:12:39Z"
         }
       ]
     },
@@ -394,20 +408,6 @@
           "updatedAt": "2026-12-17T15:07:06Z"
         }
       ]
-    },
-    {
-      "number": 1615,
-      "title": "mcp/search.ts のテストが一度だけ失敗した（原因不明の不安定さ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1615",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T15:09:31Z",
-      "prs": []
     },
     {
       "number": 1546,
