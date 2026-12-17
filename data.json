@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T20:42:29.754Z",
-  "runNumber": "2519",
+  "generatedAt": "2026-12-17T21:19:50.031Z",
+  "runNumber": "2520",
   "issues": [
     {
       "number": 1604,
@@ -420,6 +420,20 @@
       "prs": []
     },
     {
+      "number": 1618,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1618",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T21:02:46Z",
+      "prs": []
+    },
+    {
       "number": 1624,
       "title": "Restore the local changes v0.45.3 overwrote",
       "url": "https://github.com/yuma-seno/atomaton/issues/1624",
@@ -431,20 +445,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T20:37:10Z",
-      "prs": []
-    },
-    {
-      "number": 1618,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1618",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T20:32:14Z",
       "prs": []
     },
     {
@@ -544,7 +544,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:46:51Z"
+          "updatedAt": "2026-12-17T21:19:47Z"
         }
       ]
     },
