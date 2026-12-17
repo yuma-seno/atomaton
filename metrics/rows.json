@@ -56404,8 +56404,8 @@
   {
     "path": "sessions/issue-1579/reviewer.json",
     "agent": "reviewer",
-    "messages": 25,
-    "calls": 7,
+    "messages": 31,
+    "calls": 9,
     "failed": 0,
     "refused": 0,
     "skills": [],
@@ -56414,9 +56414,9 @@
       "get_workflow_run": 1,
       "get_job_log": 1,
       "get_pr": 1,
-      "list_workflow_runs": 1,
+      "list_workflow_runs": 2,
       "get_branch": 1,
-      "get_check_runs": 1,
+      "get_check_runs": 2,
       "check_merge_readiness": 1
     },
     "acts": {},
@@ -56451,6 +56451,22 @@
             "get_branch": 1,
             "get_check_runs": 1,
             "get_pr": 1,
+            "list_workflow_runs": 1
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-17T11:41:35Z",
+        "ended": "2026-12-17T11:41:42Z",
+        "seconds": 7,
+        "ended_because": "completed",
+        "messages": 31,
+        "compactions": 0,
+        "iterations": 5,
+        "server_calls": {
+          "github": {
+            "get_check_runs": 1,
             "list_workflow_runs": 1
           }
         },
