@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T10:48:01.982Z",
-  "runNumber": "2411",
+  "generatedAt": "2026-12-17T10:51:47.085Z",
+  "runNumber": "2412",
   "issues": [
     {
       "number": 1571,
@@ -362,6 +362,20 @@
       "prs": []
     },
     {
+      "number": 1586,
+      "title": "フォルダ整理：一時ファイルの削除と、構成の見直し",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1586",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T10:50:34Z",
+      "prs": []
+    },
+    {
       "number": 1582,
       "title": "形を説明する場面で、図・画像のスキルを自分から使う動線が無い",
       "url": "https://github.com/yuma-seno/atomaton/issues/1582",
@@ -408,20 +422,6 @@
           "updatedAt": "2026-12-17T10:46:12Z"
         }
       ]
-    },
-    {
-      "number": 1586,
-      "title": "フォルダ整理：一時ファイルの削除と、構成の見直し",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1586",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T10:43:46Z",
-      "prs": []
     },
     {
       "number": 1578,
@@ -610,7 +610,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-17T10:32:53Z"
+              "updatedAt": "2026-12-17T10:51:45Z"
             },
             {
               "number": 1575,
