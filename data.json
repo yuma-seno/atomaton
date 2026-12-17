@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T21:22:43.923Z",
-  "runNumber": "2520",
+  "generatedAt": "2026-12-17T21:23:59.687Z",
+  "runNumber": "2521",
   "issues": [
     {
       "number": 1604,
@@ -367,63 +367,10 @@
       "prs": []
     },
     {
-      "number": 1571,
-      "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1571",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1597,
-          "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1597",
-          "state": "running",
-          "parent": 1571,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T12:49:27Z",
-          "prs": [
-            {
-              "number": 1601,
-              "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1601",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-12-17T16:44:22Z"
-            }
-          ]
-        },
-        {
-          "number": 1598,
-          "title": "文書: models.yaml 方式の書き方・選び方・移行を書く（#1483 の書き直し）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1598",
-          "state": "open",
-          "parent": 1571,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T12:19:00Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 2
-      },
-      "updatedAt": "2026-12-17T12:20:34Z",
-      "prs": []
-    },
-    {
       "number": 1586,
       "title": "フォルダ整理：一時ファイルの削除と、構成の見直し",
       "url": "https://github.com/yuma-seno/atomaton/issues/1586",
-      "state": "open",
+      "state": "running",
       "parent": null,
       "children": [
         {
@@ -493,7 +440,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-17T21:20:57Z",
+      "updatedAt": "2026-12-17T21:23:58Z",
       "prs": [
         {
           "number": 1596,
@@ -505,6 +452,59 @@
           "updatedAt": "2026-12-17T21:22:40Z"
         }
       ]
+    },
+    {
+      "number": 1571,
+      "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1571",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1597,
+          "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1597",
+          "state": "running",
+          "parent": 1571,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T12:49:27Z",
+          "prs": [
+            {
+              "number": 1601,
+              "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1601",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-17T16:44:22Z"
+            }
+          ]
+        },
+        {
+          "number": 1598,
+          "title": "文書: models.yaml 方式の書き方・選び方・移行を書く（#1483 の書き直し）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1598",
+          "state": "open",
+          "parent": 1571,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-17T12:19:00Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 2
+      },
+      "updatedAt": "2026-12-17T12:20:34Z",
+      "prs": []
     },
     {
       "number": 1618,
