@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T06:24:53.434Z",
+  "generatedAt": "2026-12-17T06:27:08.303Z",
   "runNumber": "2372",
   "issues": [
     {
@@ -334,8 +334,18 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-17T06:24:52Z",
-      "prs": []
+      "updatedAt": "2026-12-17T06:27:07Z",
+      "prs": [
+        {
+          "number": 1561,
+          "title": "更新: 配られなくなったファイルを過去リリースと照合して削除・一覧化する",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1561",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T06:25:45Z"
+        }
+      ]
     },
     {
       "number": 1546,
