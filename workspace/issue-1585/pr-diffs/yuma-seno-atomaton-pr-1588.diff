@@ -1,0 +1,219 @@
+diff --git a/README.md b/README.md
+index 285f795d0..fe89b48a7 100644
+--- a/README.md
++++ b/README.md
+@@ -1,5 +1,7 @@
+ # Atomaton
+ 
++<img alt="atomaton logo" src="assets/logo.svg" width="72" align="right">
++
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="assets/feature-dark-1280.png">
+   <img alt="atomaton — an issue tree on one page" src="assets/feature-light-1280.png">
+diff --git a/assets/logo.svg b/assets/logo.svg
+new file mode 100644
+index 000000000..e9f1c3e22
+--- /dev/null
++++ b/assets/logo.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><style> .ink { stroke: #15191F } @media (prefers-color-scheme: dark) { .ink { stroke: #F7F7F5 } } </style><g class="ink" fill="none" stroke-width="17" stroke-linecap="round"><circle cx="47.25" cy="48" r="27.5"/><path d="M74.75 12 V84" stroke-linecap="butt"/></g></svg>
+diff --git a/src/domain/record/issue-tree-dashboard-data.test.ts b/src/domain/record/issue-tree-dashboard-data.test.ts
+index a84d6e7da..e728089df 100644
+--- a/src/domain/record/issue-tree-dashboard-data.test.ts
++++ b/src/domain/record/issue-tree-dashboard-data.test.ts
+@@ -1,10 +1,11 @@
++import { readFileSync } from "node:fs";
+ import { describe, expect, test } from "bun:test";
+ import { renderDashboardData, type DashboardDataIssue } from "./issue-tree-dashboard-data.ts";
+ import { buildForest, renderDashboard, type IssueData, type TreeNode } from "./issue-tree-dashboard.ts";
+ 
+ const NOW = Date.parse("2026-12-13T12:00:00Z");
+ const GENERATED_AT = "2026-12-13T12:00:00.000Z";
+-const META = { repo: "owner/repo", generatedAtUtc: "12:00", runNumber: "42" };
++const META = { logoSvg: readFileSync("assets/logo.svg", "utf8"), repo: "owner/repo", generatedAtUtc: "12:00", runNumber: "42" };
+ 
+ function issue(overrides: Partial<IssueData> & { number: number }): IssueData {
+   return {
+diff --git a/src/domain/record/issue-tree-dashboard.test.ts b/src/domain/record/issue-tree-dashboard.test.ts
+index fd1d0c9bb..511ca9875 100644
+--- a/src/domain/record/issue-tree-dashboard.test.ts
++++ b/src/domain/record/issue-tree-dashboard.test.ts
+@@ -1,3 +1,4 @@
++import { readFileSync } from "node:fs";
+ import { describe, expect, test } from "bun:test";
+ import {
+   ageOf,
+@@ -14,7 +15,7 @@ import {
+ } from "./issue-tree-dashboard.ts";
+ 
+ const NOW = Date.parse("2026-12-13T12:00:00Z");
+-const META = { repo: "owner/repo", generatedAtUtc: "12:00", runNumber: "42" };
++const META = { logoSvg: readFileSync("assets/logo.svg", "utf8"), repo: "owner/repo", generatedAtUtc: "12:00", runNumber: "42" };
+ 
+ function person(login: string, avatarUrl?: string): Person {
+   return avatarUrl === undefined ? { login } : { login, avatarUrl };
+@@ -369,7 +370,7 @@ describe("renderDashboard", () => {
+   // says when it was generated and nothing about a run: a workflow's own run number put
+   // there is the number a reader takes for the run of the issue.
+   test("no run is named on the page when no run wrote it", () => {
+-    const html = renderDashboard([], { repo: META.repo, generatedAtUtc: META.generatedAtUtc }, NOW);
++    const html = renderDashboard([], { logoSvg: META.logoSvg, repo: META.repo, generatedAtUtc: META.generatedAtUtc }, NOW);
+     expect(html).toContain("Updated 12:00 UTC");
+     expect(html).not.toContain("run #");
+     expect(html).not.toContain("/actions/runs/");
+diff --git a/src/domain/record/issue-tree-dashboard.ts b/src/domain/record/issue-tree-dashboard.ts
+index f58c30c05..95f8a5f56 100644
+--- a/src/domain/record/issue-tree-dashboard.ts
++++ b/src/domain/record/issue-tree-dashboard.ts
+@@ -92,6 +92,8 @@ export interface IssueData {
+ }
+ 
+ export interface DashboardMeta {
++  /** The logo's SVG source (`assets/logo.svg`), read by the entrypoint: the domain imports nothing outside `src/`. */
++  logoSvg: string;
+   /** Repository as `owner/name`, for the header's `.repo` line and every link. */
+   repo: string;
+   /** UTC clock of the generation, `HH:MM`. */
+@@ -528,7 +530,7 @@ export function renderDashboard(
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>${escapeHtml(meta.repo)} — issue trees</title>
+-${FAVICON_LINK}
++${faviconLink(meta.logoSvg)}
+ <style>${CSS}</style>
+ </head>
+ <body data-build="${runNumber}-${now}">
+@@ -643,7 +645,7 @@ ${trees}
+ /**
+  * The favicon: the `a` mark as a data URI, so the page carries its icon and makes no
+  * request for it — the same one-file rule the inline script and CSS keep. The mark is
+- * `designs/1399/logo/v5` on `business-docs`, and its SVG sets its ink with
++ * `assets/logo.svg`, the one copy of the logo, and its SVG sets its ink with
+  * `prefers-color-scheme`, so the icon flips with the browser's theme: that is the
+  * scheme `auto` shows. A light or dark chosen on the page does not move it, because
+  * the icon belongs to the tab and the browser picks its scheme — GitHub's favicon
+@@ -653,7 +655,9 @@ ${trees}
+  * is a straight stem and its left is a curve, so a centred bounding box reads as
+  * shifted right. Recentring it brings that back.
+  */
+-const FAVICON_LINK = `<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiI+PHN0eWxlPiAuaW5rIHsgc3Ryb2tlOiAjMTUxOTFGIH0gQG1lZGlhIChwcmVmZXJzLWNvbG9yLXNjaGVtZTogZGFyaykgeyAuaW5rIHsgc3Ryb2tlOiAjRjdGN0Y1IH0gfSA8L3N0eWxlPjxnIGNsYXNzPSJpbmsiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iMTciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PGNpcmNsZSBjeD0iNDcuMjUiIGN5PSI0OCIgcj0iMjcuNSIvPjxwYXRoIGQ9Ik03NC43NSAxMiBWODQiIHN0cm9rZS1saW5lY2FwPSJidXR0Ii8+PC9nPjwvc3ZnPg==">`;
++function faviconLink(logoSvg: string): string {
++  return `<link rel="icon" href="data:image/svg+xml;base64,${Buffer.from(logoSvg.trim()).toString("base64")}">`;
++}
+ 
+ /** The approved design's CSS, verbatim, plus the few rules a generated page needs. */
+ const CSS = String.raw`
+diff --git a/src/entrypoints/machinery/write-issue-tree-dashboard.ts b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
+index c43dcd6b0..4404ce6f6 100644
+--- a/src/entrypoints/machinery/write-issue-tree-dashboard.ts
++++ b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
+@@ -60,6 +60,7 @@ import type {
+ } from "../../domain/record/issue-tree-dashboard.ts";
+ import { renderDashboard } from "../../domain/record/issue-tree-dashboard.ts";
+ import { renderDashboardData } from "../../domain/record/issue-tree-dashboard-data.ts";
++import LOGO_SVG from "../../../assets/logo.svg" with { type: "text" };
+ 
+ export interface WriteDashboardArgs {
+   /**
+@@ -425,6 +426,7 @@ async function main(): Promise<void> {
+   const issues = collectIssues(coords);
+   const meta: DashboardMeta = {
+     repo,
++    logoSvg: LOGO_SVG,
+     generatedAtUtc: utcClock(now),
+     runNumber,
+   };
+diff --git a/tests/contract/layering.test.ts b/tests/contract/layering.test.ts
+index b84029108..dea792625 100644
+--- a/tests/contract/layering.test.ts
++++ b/tests/contract/layering.test.ts
+@@ -105,12 +105,21 @@ function named(file: string): string {
+   return relative(SRC, file).split(sep).join("/");
+ }
+ 
+-/** Every relative specifier in `file`, resolved to its path under `src/`. */
++/**
++ * Every relative specifier in `file`, resolved to its path under `src/`.
++ *
++ * An entrypoint's `assets/*.svg` import is skipped: it is data imported as text so the
++ * bundle carries it, not a layer. The domain gets no such allowance and cannot reach
++ * outside `src/`.
++ */
+ function importsOf(file: string): string[] {
+   const text = readFileSync(file, "utf8");
+   const found: string[] = [];
+   for (const [, specifier] of text.matchAll(/from\s+"(\.[^"]+)"/g)) {
+-    if (specifier !== undefined) found.push(named(resolve(dirname(file), specifier)));
++    if (specifier === undefined) continue;
++    const target = named(resolve(dirname(file), specifier));
++    if (/^(\.\.\/)+assets\/[^/]+\.svg$/.test(target) && named(file).startsWith("entrypoints/")) continue;
++    found.push(target);
+   }
+   return found;
+ }
+diff --git a/tests/contract/synth-determinism.test.ts b/tests/contract/synth-determinism.test.ts
+index 5ae89ecc4..cb957cf83 100644
+--- a/tests/contract/synth-determinism.test.ts
++++ b/tests/contract/synth-determinism.test.ts
+@@ -24,7 +24,8 @@
+  * `bun test` runs files in parallel and a dozen of them read `dist/`. Rebuilding the
+  * real one under them hands an occasional `ENOENT` to a file running beside this one,
+  * which is the flaky failure `test-builds-first.test.ts` records; the copy holds this
+- * tree's `package.json`, `wac.config.ts` and `src/`, so the command measured is this
++ * tree's `package.json`, `wac.config.ts`, `src/` and `assets/logo.svg` (the one asset a
++ * build imports), so the command measured is this
+  * tree's command and only the tree it writes into is a throwaway one.
+  */
+ import { describe, expect, test } from "bun:test";
+@@ -76,6 +77,8 @@ function throwawayTree(): string {
+   cpSync("package.json", join(dir, "package.json"));
+   cpSync("wac.config.ts", join(dir, "wac.config.ts"));
+   cpSync("src", join(dir, "src"), { recursive: true });
++  mkdirSync(join(dir, "assets"));
++  cpSync("assets/logo.svg", join(dir, "assets", "logo.svg"));
+   // "junction" for the reason `test-builds-first.test.ts` records: a directory symlink
+   // needs one on Windows, where this repository is also developed.
+   symlinkSync(join(process.cwd(), "node_modules"), join(dir, "node_modules"), "junction");
+diff --git a/tests/contract/test-builds-first.test.ts b/tests/contract/test-builds-first.test.ts
+index 5c48cb1f4..24b1e8f26 100644
+--- a/tests/contract/test-builds-first.test.ts
++++ b/tests/contract/test-builds-first.test.ts
+@@ -83,7 +83,7 @@
+  */
+ import { describe, expect, test } from "bun:test";
+ import { spawnSync } from "node:child_process";
+-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
++import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
+@@ -242,7 +242,8 @@ describe("a script that runs tests reading the build output", () => {
+  * paths name a `dist/` path — this one among them — so a test that deleted the real
+  * `dist/` and rebuilt it would be handing an occasional `ENOENT` to a file running
+  * beside it, which is the flaky failure this whole file exists to make unnecessary. The
+- * copy holds the same `package.json`, `src/` and `wac.config.ts` this tree has, so the
++ * copy holds the same `package.json`, `src/`, `wac.config.ts` and `assets/logo.svg` (the
++ * one file under `assets/` a build imports; the PNGs stay behind) this tree has, so the
+  * commands measured are this tree's commands; only the tree they write into is a
+  * throwaway one.
+  *
+@@ -259,6 +260,8 @@ function coldCopy(): string {
+   cpSync("package.json", join(dir, "package.json"));
+   cpSync("wac.config.ts", join(dir, "wac.config.ts"));
+   cpSync("src", join(dir, "src"), { recursive: true });
++  mkdirSync(join(dir, "assets"));
++  cpSync("assets/logo.svg", join(dir, "assets", "logo.svg"));
+   // "junction": `type` is only consulted on Windows, where a directory symlink needs
+   // it — and this repository is developed on Windows. The target is absolute, which a
+   // junction requires.
+diff --git a/types/logo-svg.d.ts b/types/logo-svg.d.ts
+new file mode 100644
+index 000000000..80606395c
+--- /dev/null
++++ b/types/logo-svg.d.ts
+@@ -0,0 +1,5 @@
++// Imported with `{ type: "text" }`, so the module is the file's source, not a path.
++declare module "*/logo.svg" {
++  const source: string;
++  export default source;
++}
