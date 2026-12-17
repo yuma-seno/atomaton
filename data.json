@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T08:30:36.404Z",
-  "runNumber": "2390",
+  "generatedAt": "2026-12-17T08:34:09.224Z",
+  "runNumber": "2391",
   "issues": [
     {
       "number": 1553,
@@ -365,7 +365,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T08:30:35Z",
+          "updatedAt": "2026-12-17T08:34:08Z",
           "prs": []
         }
       ],
@@ -374,6 +374,20 @@
         "total": 1
       },
       "updatedAt": "2026-12-17T08:26:55Z",
+      "prs": []
+    },
+    {
+      "number": 1571,
+      "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1571",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T08:33:40Z",
       "prs": []
     },
     {
@@ -387,7 +401,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T08:02:08Z",
+      "updatedAt": "2026-12-17T08:31:49Z",
       "prs": []
     },
     {
@@ -11304,30 +11318,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-08T07:18:13Z"
-        }
-      ]
-    },
-    {
-      "number": 417,
-      "title": "エージェントの報告や相談の情報量を減らす",
-      "url": "https://github.com/yuma-seno/atomaton/issues/417",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-08T15:20:02Z",
-      "prs": [
-        {
-          "number": 487,
-          "title": "Add a Japanese writing skill and the language-neutral report rules",
-          "url": "https://github.com/yuma-seno/atomaton/pull/487",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-08T09:24:07Z"
         }
       ]
     }
