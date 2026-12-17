@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T10:32:07.483Z",
-  "runNumber": "2409",
+  "generatedAt": "2026-12-17T10:32:51.865Z",
+  "runNumber": "354",
   "issues": [
     {
       "number": 1571,
@@ -372,7 +372,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T10:31:32Z",
+      "updatedAt": "2026-12-17T10:32:50Z",
       "prs": []
     },
     {
@@ -523,8 +523,17 @@
             "done": 3,
             "total": 3
           },
-          "updatedAt": "2026-12-17T10:31:58Z",
+          "updatedAt": "2026-12-17T10:32:50Z",
           "prs": [
+            {
+              "number": 1583,
+              "title": "子 run の前に祖先ブランチへ base を取り込み、衝突時は保留して解消後に再開する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1583",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-17T10:32:53Z"
+            },
             {
               "number": 1575,
               "title": "Gate runs on the ancestor branches: sync before checkout, hold the run on a conflict",
@@ -555,7 +564,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T10:02:06Z",
+      "updatedAt": "2026-12-17T10:32:16Z",
       "prs": []
     },
     {
