@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T09:06:01.089Z",
-  "runNumber": "2394",
+  "generatedAt": "2026-12-17T09:08:02.834Z",
+  "runNumber": "1251",
   "issues": [
+    {
+      "number": 1571,
+      "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1571",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T09:08:01Z",
+      "prs": []
+    },
     {
       "number": 1553,
       "title": "更新元が配らなくなったファイルが、各リポジトリに残る（workflows は人が消すしかない）",
@@ -348,20 +362,6 @@
       "prs": []
     },
     {
-      "number": 1571,
-      "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1571",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T09:05:00Z",
-      "prs": []
-    },
-    {
       "number": 1569,
       "title": "子 Issue の run が、親ブランチに main を取り込めずに止まる（#1483 が 1 日以上 waiting-for-person）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1569",
@@ -386,16 +386,16 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-17T08:50:30Z",
+              "updatedAt": "2026-12-17T09:06:59Z",
               "prs": [
                 {
                   "number": 1573,
                   "title": "祖先ブランチを base に追従させる adapter syncAncestorBranches を追加",
                   "url": "https://github.com/yuma-seno/atomaton/pull/1573",
-                  "state": "OPEN",
+                  "state": "MERGED",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-17T09:05:59Z"
+                  "updatedAt": "2026-12-17T09:07:16Z"
                 }
               ]
             }
