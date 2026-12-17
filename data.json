@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T14:42:16.392Z",
+  "generatedAt": "2026-12-17T14:44:25.612Z",
   "runNumber": "2479",
   "issues": [
     {
@@ -232,20 +232,6 @@
       "prs": []
     },
     {
-      "number": 1612,
-      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T14:41:35Z",
-      "prs": []
-    },
-    {
       "number": 1578,
       "title": "Atomaton が環境の不備に気づいたとき、自分で環境（設定・プロンプト・エージェント・スキル）を改善する動きに入らない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1578",
@@ -256,14 +242,14 @@
           "number": 1581,
           "title": "環境改善の指示文を書き換える：プロンプト・environment スキル・atomaton 定義",
           "url": "https://github.com/yuma-seno/atomaton/issues/1581",
-          "state": "running",
+          "state": "done",
           "parent": 1578,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T14:42:15Z",
+          "updatedAt": "2026-12-17T14:44:24Z",
           "prs": [
             {
               "number": 1610,
@@ -326,10 +312,10 @@
         }
       ],
       "progress": {
-        "done": 2,
+        "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-17T14:17:55Z",
+      "updatedAt": "2026-12-17T14:43:05Z",
       "prs": [
         {
           "number": 1584,
@@ -341,6 +327,20 @@
           "updatedAt": "2026-12-17T12:15:21Z"
         }
       ]
+    },
+    {
+      "number": 1612,
+      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T14:41:35Z",
+      "prs": []
     },
     {
       "number": 1604,
