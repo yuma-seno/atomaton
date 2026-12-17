@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T13:14:25.631Z",
-  "runNumber": "360",
+  "generatedAt": "2026-12-17T13:16:25.186Z",
+  "runNumber": "2449",
   "issues": [
     {
       "number": 1603,
@@ -15,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T13:14:24Z",
+      "updatedAt": "2026-12-17T13:14:40Z",
       "prs": []
     },
     {
@@ -232,6 +232,20 @@
       "prs": []
     },
     {
+      "number": 1600,
+      "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1600",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:16:24Z",
+      "prs": []
+    },
+    {
       "number": 1599,
       "title": "API 制限で CI の起動に失敗すると、PR が hold=validation のまま止まる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1599",
@@ -242,8 +256,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T13:10:06Z",
-      "prs": []
+      "updatedAt": "2026-12-17T13:16:24Z",
+      "prs": [
+        {
+          "number": 1605,
+          "title": "Restart a validation whose CI request was refused (patrol), share the stale-hold limit and the dispatch retry",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1605",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T13:16:27Z"
+        }
+      ]
     },
     {
       "number": 1602,
@@ -257,20 +281,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T13:08:17Z",
-      "prs": []
-    },
-    {
-      "number": 1600,
-      "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1600",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T13:02:48Z",
       "prs": []
     },
     {
@@ -436,6 +446,20 @@
           "updatedAt": "2026-12-17T11:48:40Z"
         }
       ]
+    },
+    {
+      "number": 1604,
+      "title": "atomaton 自身の更新 PR(#1567)が atoma の版の食い違いで検証に落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1604",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T13:14:38Z",
+      "prs": []
     },
     {
       "number": 1546,
@@ -11252,20 +11276,6 @@
         "total": 0
       },
       "updatedAt": "2026-11-21T17:15:06Z",
-      "prs": []
-    },
-    {
-      "number": 551,
-      "title": "governed_paths: 「!」始まりのパターンが検証を黙って通過し、何にも一致しない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/551",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-16T17:49:13Z",
       "prs": []
     }
   ]
