@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T12:44:36.555Z",
-  "runNumber": "357",
+  "generatedAt": "2026-12-17T12:47:30.264Z",
+  "runNumber": "358",
   "issues": [
     {
       "number": 1395,
@@ -228,7 +228,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T12:44:35Z",
+      "updatedAt": "2026-12-17T12:47:30Z",
+      "prs": []
+    },
+    {
+      "number": 1600,
+      "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1600",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T12:47:29Z",
       "prs": []
     },
     {
@@ -408,20 +422,6 @@
           "updatedAt": "2026-12-17T11:48:40Z"
         }
       ]
-    },
-    {
-      "number": 1600,
-      "title": "API 制限で断られた引き継ぎ(ended=refused)を、人に回さず巡回で再試行できるか",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1600",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T12:44:12Z",
-      "prs": []
     },
     {
       "number": 1546,
