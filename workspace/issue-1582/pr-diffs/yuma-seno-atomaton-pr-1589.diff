@@ -1,0 +1,3016 @@
+diff --git a/.github/atomaton/prompt-template.md b/.github/atomaton/prompt-template.md
+index 1898f16b2..19eda98e1 100644
+--- a/.github/atomaton/prompt-template.md
++++ b/.github/atomaton/prompt-template.md
+@@ -277,6 +277,36 @@ answer is complete.
+ whoever reads it. No preamble, no account of what you looked at, and no restating
+ what the machinery's own comment already says.
+ 
++**The ask comes first, the reason second, the facts under both.** What is true now
++and what the reader is to do about it are one opening: an answer that leaves them
++hunting for their part has not answered. The reason follows in a sentence or two,
++then the information the decision needs. Where the next step has more than one
++shape, name the alternatives and the difference that decides between them, and link
++whatever they have to open to act or check — the run, the pull request, the failing
++check. Say it where you have a preference too: with a recommendation attached, the
++reader can answer you in one sentence.
++
++**Every element costs the reader the ones after it.** Something belongs in the
++comment only when it changes what the reader can decide or do; where several belong,
++the only question left is which display carries them cheapest — a list or a table
++where the items repeat a shape, prose where one thing follows from the last. A
++diagram or a screenshot carries a structure that prose leaves the reader to
++assemble.
++
++**When what you explain is a shape, show a picture before the sentences.** A shape
++is a screen layout, a structure with nesting, a flow with branches or returns, who
++hands what to whom, a before and after, or how a setting is structured. The test:
++if the prose would run on with "on the left … below that …" or "if A then B,
++otherwise … and from there again …", draw it instead. Do not draw when the answer
++is one sentence, when it is a straight list of about five steps or fewer, or when
++the reader will copy the text verbatim (a config snippet goes in a code block; add
++a picture only to show its structure). Use the `diagram` skill to show a
++relationship, and the `screenshot` skill for a card, a comparison table or a step
++list as an image. Make a PNG, publish it with `publish_draft`, and paste the
++returned markdown into the comment at the place it explains. An agent without
++`publish_draft` is outside this rule. Each skill says what to do when you cannot
++look at the image yourself.
++
+ **When the comment is what a person is left with** — nothing runs after this turn
+ — it carries two things: how far the work got, and what the person is asked to do
+ about it. The breakdown is already on the thread and on the pull request — which
+diff --git a/.github/atomaton/skills/design/diagram/LICENSE.txt b/.github/atomaton/skills/design/diagram/LICENSE.txt
+new file mode 100644
+index 000000000..278a02595
+--- /dev/null
++++ b/.github/atomaton/skills/design/diagram/LICENSE.txt
+@@ -0,0 +1,21 @@
++MIT License
++
++Copyright (c) 2026 Paldom
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
+diff --git a/.github/atomaton/skills/design/diagram/SKILL.md b/.github/atomaton/skills/design/diagram/SKILL.md
+new file mode 100644
+index 000000000..e73d51c6c
+--- /dev/null
++++ b/.github/atomaton/skills/design/diagram/SKILL.md
+@@ -0,0 +1,75 @@
++---
++name: diagram
++description: Load when explaining a shape to a person — a loop, a before/after, a flow with branches, who hands what to whom, a breakdown, or numbers as the headline — in a comment or report. Chooses the diagram kind from the relationship being shown, renders it from a JSON spec to SVG, then to a PNG published into the comment.
++---
++
++# 図を JSON spec から描く
++
++図は「見た目」からではなく「関係性」から選ぶ。描きたいものが 2 つ以上の
++要素の **関係** であるなら、その関係の型が図の種類を決める。以下の手順に
++従って spec を書き、`scripts/render.mjs` で SVG を生成してから出す。
++
++## 図の種類を「関係性」で選ぶ
++
++説明しようとしている関係がどの型かを先に特定する。
++
++| 説明したい関係 | 種類 (`kind`) |
++| --- | --- |
++| 最後のステップが最初に戻る(循環する手順・状態) | `cycle` |
++| 変化の前後(改善・リファクタ・移行の効果) | `before_after` |
++| 登場人物間の受け渡し(誰が誰に何を渡すか) | `swimlane` |
++| 条件分岐(はい/いいえで先が変わる) | `decision` |
++| 時間軸に沿ったメッセージ交換(上から下へ時系列) | `sequence` |
++| 分解(全体を部分へ割っていく) | `tree` |
++| 数値が主役(率・倍率・件数を見せる) | `metrics` |
++
++迷ったら 1 文で説明を書いてみる。その 1 文が上の表のどの行に載るかで
++決まる。「手順を説明したい」では不十分 — 手順が **戻ってくる** なら
++`cycle`、分岐するなら `decision`、時間軸で参加者が並ぶなら `sequence`。
++
++## 使い方
++
++1. spec(JSON)を書く。書き方と種類ごとの例は
++   `scripts/spec.schema.md` にある。まずそちらを読む。
++2. render スクリプトに spec を渡して SVG を生成する:
++
++   ```
++   bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/diagram/scripts/render.mjs" spec.json -o out.svg
++   ```
++
++   スクリプトは run の作業ディレクトリには無いので、必ずこの形で
++   呼ぶ。spec が壊れている場合は、スクリプトが spec のどのフィールドが
++   問題かを指摘するので、その通りに直して再実行する。
++3. コメントに出すときは PNG が必須(SVG はコメントで絵として表示される
++   と確かめていない)。SVG を screenshot スキルの `shot.mjs` に渡して
++   ラスタライズする。日本語が豆腐(□)になっていないかは、そのスクリプト
++   が検出して止まる。OGP・カードなども同様。
++
++図の内容は spec だけで決まる。レイアウトは固定ジオメトリなので、
++座標をいじるより spec の文言・粒度を整えるほうが常に効く。
++
++## 規約
++
++- **`vision` のある run は、生成後に SVG/PNG を read ツールで実際に目視
++  確認してから出す。** ラベルの折り返し、矢印の向き、文字のはみ出しは
++  spec を見ても わからない。目視確認を 1 回の変更ごとに挟む。`vision` の
++  無い run は見られないので、`render.mjs` の spec 検証と `shot.mjs` の
++  豆腐検出を通し、コメントに「画像は目視していない」と一行書く。
++- **1 図 1 spec。** spec ファイルは図の内容の記録でもあるので、
++  図ごとに分けて保存する。
++
++## コメントに出す
++
++1. PNG を `publish_draft` で公開する(`target` は `diagrams/<issue>/<名前>.png`
++   のように issue ごとに分ける)。
++2. 返ってきた `markdown`(`![alt](raw_url)`)を、その図が説明する箇所の
++   コメント本文に貼る。alt は画像から何が読めるかを書く(指針は
++   screenshot スキルの「alt テキスト指針」)。
++3. `publish_draft` を持たないエージェントは、図を出さず文で説明する。
++
++## ライセンス
++
++このスキルの図の考え方とレンダリングの設計は
++**Paldom/diagram-skills (MIT, Copyright (c) 2026 Paldom)** をベースに、
++atomaton 向けに簡略化・変更したものである。元の MIT ライセンスの全文は
++同ディレクトリの `LICENSE.txt` に記載する。
+diff --git a/.github/atomaton/skills/design/diagram/scripts/render.mjs b/.github/atomaton/skills/design/diagram/scripts/render.mjs
+new file mode 100644
+index 000000000..d78587d17
+--- /dev/null
++++ b/.github/atomaton/skills/design/diagram/scripts/render.mjs
+@@ -0,0 +1,600 @@
++// Render a diagram spec (JSON) to a standalone SVG file.
++// No dependencies. Usage:
++//   bun run scripts/render.mjs <spec.json> [-o out.svg]
++// The spec format is documented in scripts/spec.schema.md.
++import { readFileSync, writeFileSync } from "node:fs";
++const FONT = "ui-sans-serif, 'Noto Sans JP', sans-serif";
++const INK = "#1b1b1f";
++const ACCENT = "#2563eb";
++const MUTED = "#6b7280";
++const FILL = "#f4f4f3";
++const FILL_ACCENT = "#eff4fd";
++const STROKE = 1.5;
++class SpecError extends Error {
++}
++function fail(msg) {
++    throw new SpecError(msg);
++}
++function obj(v, what) {
++    if (typeof v !== "object" || v === null || Array.isArray(v)) {
++        fail(`${what} must be a JSON object`);
++    }
++    return v;
++}
++function arr(v, what) {
++    if (!Array.isArray(v))
++        fail(`${what} must be an array`);
++    return v;
++}
++function str(v, what) {
++    if (typeof v !== "string")
++        fail(`${what} must be a string`);
++    return v;
++}
++function optStr(v, what) {
++    if (v === undefined)
++        return undefined;
++    if (typeof v !== "string")
++        fail(`${what} must be a string`);
++    return v;
++}
++function num(v, what) {
++    if (typeof v !== "number" || !Number.isFinite(v))
++        fail(`${what} must be a number`);
++    return v;
++}
++function optNum(v, what) {
++    if (v === undefined)
++        return undefined;
++    return num(v, what);
++}
++function esc(s) {
++    return s
++        .replaceAll("&", "&amp;")
++        .replaceAll("<", "&lt;")
++        .replaceAll(">", "&gt;")
++        .replaceAll('"', "&quot;");
++}
++// ---------------------------------------------------------------- primitives
++function wrapText(text, maxChars) {
++    const lines = [];
++    for (const raw of text.split("\n")) {
++        if (raw.length <= maxChars) {
++            lines.push(raw);
++            continue;
++        }
++        let cur = "";
++        for (const ch of raw) {
++            cur += ch;
++            if (cur.length >= maxChars) {
++                lines.push(cur);
++                cur = "";
++            }
++        }
++        if (cur)
++            lines.push(cur);
++    }
++    return lines.length ? lines : [""];
++}
++function text(x, y, content, opts = {}) {
++    const size = opts.size ?? 14;
++    const attrs = [
++        `x="${x}"`,
++        `y="${y}"`,
++        `font-family="${FONT}"`,
++        `font-size="${size}"`,
++        opts.weight ? `font-weight="${opts.weight}"` : "",
++        opts.fill ? `fill="${opts.fill}"` : "",
++        opts.anchor ? `text-anchor="${opts.anchor}"` : "",
++    ]
++        .filter(Boolean)
++        .join(" ");
++    return `<text ${attrs}>${esc(content)}</text>`;
++}
++function multiText(cx, cy, content, opts = {}) {
++    const size = opts.size ?? 14;
++    const lines = wrapText(content, opts.maxChars ?? 12);
++    const start = cy - ((lines.length - 1) * size * 1.3) / 2 + size * 0.35;
++    return lines
++        .map((l, i) => text(cx, start + i * size * 1.3, l, { size, anchor: "middle", fill: opts.fill, weight: opts.weight }))
++        .join("\n");
++}
++function rect(x, y, w, h, opts = {}) {
++    const attrs = [
++        `x="${x}"`,
++        `y="${y}"`,
++        `width="${w}"`,
++        `height="${h}"`,
++        `rx="${opts.rx ?? 8}"`,
++        `fill="${opts.fill ?? FILL}"`,
++        `stroke="${opts.stroke ?? INK}"`,
++        `stroke-width="${STROKE}"`,
++    ].join(" ");
++    return `<rect ${attrs}/>`;
++}
++function arrow(x1, y1, x2, y2, opts = {}) {
++    const dx = x2 - x1;
++    const dy = y2 - y1;
++    const len = Math.hypot(dx, dy) || 1;
++    const ux = dx / len;
++    const uy = dy / len;
++    const px = -uy;
++    const py = ux;
++    const hx = 8;
++    const head = `${x2},${y2} ${x2 - ux * hx + px * 4},${y2 - uy * hx + py * 4} ${x2 - ux * hx - px * 4},${y2 - uy * hx - py * 4}`;
++    const sx = x1 + ux * 4;
++    const sy = y1 + uy * 4;
++    const parts = [
++        `<line x1="${sx}" y1="${sy}" x2="${x2}" y2="${y2}" stroke="${MUTED}" stroke-width="${STROKE}"/>`,
++        `<polygon points="${head}" fill="${MUTED}"/>`,
++    ];
++    if (opts.label) {
++        const mx = (x1 + x2) / 2;
++        const my = (y1 + y2) / 2;
++        parts.push(text(mx, my - 6, opts.label, { size: 12, fill: MUTED, anchor: "middle" }));
++    }
++    return parts.join("\n");
++}
++function canvas(width, height, body) {
++    return { width, height, body };
++}
++function withTitle(spec, width, body, titleY = 40) {
++    const t = optStr(spec.title, "title");
++    return t ? text(width / 2, titleY, t, { size: 20, weight: 700, anchor: "middle", fill: INK }) + "\n" + body : body;
++}
++// ------------------------------------------------------------------ kinds
++const renderCycle = (spec) => {
++    const steps = arr(spec.steps, "steps").map((s) => str(s, "steps[i]"));
++    if (steps.length < 2)
++        fail("cycle needs at least two steps");
++    if (steps.length > 10)
++        fail("cycle takes at most ten steps");
++    const width = 760;
++    const height = 560;
++    const cx = width / 2;
++    const cy = height / 2 + 20;
++    const r = 190;
++    const bw = 170;
++    const bh = 56;
++    const pts = steps.map((_, i) => {
++        const a = (i / steps.length) * Math.PI * 2 - Math.PI / 2;
++        return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
++    });
++    const parts = [];
++    // Where the line between two centres leaves a step box: at its outline,
++    // as decision does. Endpoints computed from the ellipse alone start inside
++    // the box, and the next box -- drawn later -- covers the arrowhead.
++    const exit = (cx, cy, tx, ty) => {
++        const dx = tx - cx;
++        const dy = ty - cy;
++        const len = Math.hypot(dx, dy) || 1;
++        const t = Math.min(Math.abs(dx) > 1e-6 ? bw / 2 / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-6 ? bh / 2 / Math.abs(dy) : Infinity);
++        return [cx + (dx * (t * len + 4)) / len, cy + (dy * (t * len + 4)) / len];
++    };
++    for (let i = 0; i < steps.length; i++) {
++        const p = pts[i] ?? [0, 0];
++        const [x, y] = p;
++        const accent = i === 0;
++        parts.push(rect(x - bw / 2, y - bh / 2, bw, bh, { fill: accent ? FILL_ACCENT : FILL, stroke: accent ? ACCENT : INK }));
++        parts.push(multiText(x, y, steps[i] ?? "", { maxChars: 10 }));
++        const next = pts[(i + 1) % steps.length] ?? [0, 0];
++        const [nx, ny] = next;
++        const [ax1, ay1] = exit(x, y, nx, ny);
++        const [ax2, ay2] = exit(nx, ny, x, y);
++        parts.push(arrow(ax1, ay1, ax2, ay2));
++    }
++    return canvas(width, height, withTitle(spec, width, parts.join("\n")));
++};
++const renderBeforeAfter = (spec) => {
++    const before = arr(spec.before, "before").map((s) => str(s, "before[i]"));
++    const after = arr(spec.after, "after").map((s) => str(s, "after[i]"));
++    if (!before.length)
++        fail("before_after needs at least one item in before");
++    if (!after.length)
++        fail("before_after needs at least one item in after");
++    // Two columns plus the arrow gutter between them: 20 + colW + gap + colW + 20.
++    const width = 900;
++    const rowH = 48;
++    const top = 90;
++    const colW = 380;
++    const gap = 100;
++    const height = Math.max(top + Math.max(before.length, after.length) * rowH + 40, 240);
++    const parts = [];
++    const col = (x, items, accent, header) => {
++        parts.push(text(x + colW / 2, top - 16, header, { size: 16, weight: 700, anchor: "middle", fill: accent ? ACCENT : MUTED }));
++        items.forEach((item, i) => {
++            const y = top + i * rowH;
++            parts.push(rect(x, y, colW, 38, { fill: accent ? FILL_ACCENT : FILL, stroke: accent ? ACCENT : INK }));
++            parts.push(multiText(x + colW / 2, y + 19, item, { maxChars: 24, size: 13 }));
++        });
++    };
++    col(20, before, false, "前");
++    col(20 + colW + gap, after, true, "後");
++    parts.push(arrow(20 + colW + 16, height / 2 + 10, 20 + colW + gap - 16, height / 2 + 10));
++    return canvas(width, height, withTitle(spec, width, parts.join("\n")));
++};
++const renderSwimlane = (spec) => {
++    const lanes = arr(spec.lanes, "lanes").map((s) => str(s, "lanes[i]"));
++    const steps = arr(spec.steps, "steps").map((s, i) => {
++        const o = obj(s, `steps[${i}]`);
++        return { lane: str(o.lane, `steps[${i}].lane`), text: str(o.text, `steps[${i}].text`) };
++    });
++    if (lanes.length < 1)
++        fail("swimlane needs at least one lane");
++    if (steps.length < 1)
++        fail("swimlane needs at least one step");
++    const unknown = steps.find((s) => !lanes.includes(s.lane));
++    if (unknown)
++        fail(`step "${unknown.text}" has lane "${unknown.lane}", which is not in lanes`);
++    const laneH = 90;
++    const laneW = 120;
++    const colW = 190;
++    const width = laneW + steps.length * colW + 60;
++    const height = lanes.length * laneH + 140;
++    const parts = [];
++    // One column per step, wherever its lane puts it, so a step is placed by
++    // its position in the sequence rather than by its lane's own counter.
++    const boxes = [];
++    lanes.forEach((lane, li) => {
++        const y = 80 + li * laneH;
++        parts.push(rect(20, y, laneW, laneH - 8, { fill: FILL }));
++        parts.push(multiText(20 + laneW / 2, y + (laneH - 8) / 2, lane, { maxChars: 7, weight: 700 }));
++        steps.forEach((s, si) => {
++            if (s.lane !== lane)
++                return;
++            const x = laneW + 40 + si * colW;
++            boxes[si] = { x, cy: y + 16 + (laneH - 40) / 2, w: colW - 30 };
++            parts.push(rect(x, y + 16, colW - 30, laneH - 40, { fill: FILL_ACCENT, stroke: ACCENT }));
++            parts.push(multiText(x + (colW - 30) / 2, y + 16 + (laneH - 40) / 2, s.text, { maxChars: 12, size: 13 }));
++        });
++    });
++    // Arrows join consecutive steps, not consecutive columns: a lane whose next
++    // column is empty used to point its arrow at nothing.
++    for (let i = 0; i + 1 < steps.length; i++) {
++        const from = boxes[i];
++        const to = boxes[i + 1];
++        parts.push(arrow(from.x + from.w, from.cy, to.x, to.cy));
++    }
++    return canvas(width, height, withTitle(spec, width, parts.join("\n")));
++};
++const renderDecision = (spec) => {
++    const nodes = arr(spec.nodes, "nodes").map((n, i) => {
++        const o = obj(n, `nodes[${i}]`);
++        const shape = optStr(o.shape, `nodes[${i}].shape`) ?? "box";
++        if (shape !== "box" && shape !== "diamond")
++            fail(`nodes[${i}].shape must be "box" or "diamond", got "${shape}"`);
++        return { id: str(o.id, `nodes[${i}].id`), text: str(o.text, `nodes[${i}].text`), shape };
++    });
++    const edges = arr(spec.edges, "edges").map((e, i) => {
++        const o = obj(e, `edges[${i}]`);
++        return { from: str(o.from, `edges[${i}].from`), to: str(o.to, `edges[${i}].to`), label: optStr(o.label, `edges[${i}].label`) };
++    });
++    if (nodes.length < 1)
++        fail("decision needs at least one node");
++    const ids = new Set();
++    for (const n of nodes) {
++        if (ids.has(n.id))
++            fail(`duplicate node id "${n.id}": edges could not tell the two apart`);
++        ids.add(n.id);
++    }
++    for (const e of edges) {
++        if (!ids.has(e.from))
++            fail(`edge references unknown node id "${e.from}"`);
++        if (!ids.has(e.to))
++            fail(`edge references unknown node id "${e.to}"`);
++        if (e.from === e.to)
++            fail(`edge from "${e.from}" to itself: a self-loop has no direction to draw`);
++    }
++    // A node's layer is one below the deepest node pointing at it. An edge that
++    // skips a layer draws as a straight line through whatever sits in between --
++    // rows are centred, so the intermediate node shares the same x. Rather than
++    // route around it, refuse the spec: a skipped-layer edge wants a different
++    // kind of diagram, not a cleverer renderer.
++    const layer = new Map(nodes.map((n) => [n.id, 0]));
++    for (let pass = 0; pass < nodes.length; pass++) {
++        let moved = false;
++        for (const e of edges) {
++            const want = (layer.get(e.from) ?? 0) + 1;
++            // `want < nodes.length` bounds a cycle: no node sinks forever.
++            if (want > (layer.get(e.to) ?? 0) && want < nodes.length) {
++                layer.set(e.to, want);
++                moved = true;
++            }
++        }
++        if (!moved)
++            break;
++    }
++    for (const e of edges) {
++        const skip = (layer.get(e.to) ?? 0) - (layer.get(e.from) ?? 0);
++        if (skip > 1)
++            fail(`edge "${e.from}" -> "${e.to}" skips ${(skip - 1)} layer(s); connect through the node between them`);
++        // A back edge pulls its target below its own layer: the entry diamond
++        // of "fail and return" ends up under its children, with an empty row
++        // above. In longest-path layers every edge of an acyclic spec has
++        // skip >= 1, so skip < 0 catches exactly a cycle -- including the
++        // closed loop the layering cap leaves untouched, whose target stays
++        // at layer 0. A cycle is what the `cycle` kind is for.
++        if (skip < 0)
++            fail(`edge "${e.from}" -> "${e.to}" goes back up the flow; a flow that returns on itself is a cycle, not a decision`);
++    }
++    const nw = 190;
++    const nh = 70;
++    const colGap = 60;
++    // One row per layer, laid out centred; see the layer note above.
++    const rows = [];
++    for (const n of nodes)
++        (rows[layer.get(n.id) ?? 0] ??= []).push(n);
++    const rowWidth = (row) => row.length * nw + (row.length - 1) * colGap;
++    const width = Math.max(rowWidth(rows.reduce((a, b) => (rowWidth(b) > rowWidth(a) ? b : a), [])), 640);
++    const rowH = 150;
++    const height = 110 + rows.length * rowH + 20;
++    const pos = new Map();
++    rows.forEach((row, li) => {
++        if (!row)
++            return;
++        const left = (width - rowWidth(row)) / 2;
++        row.forEach((n, i) => pos.set(n.id, [left + i * (nw + colGap) + nw / 2, 110 + li * rowH]));
++    });
++    const byId = new Map(nodes.map((n) => [n.id, n]));
++    // Where the line between two centres leaves a node: at its outline, so an
++    // arrow starts and ends at the edge of a box or a diamond rather than at
++    // its middle.
++    const exit = (n, cx, cy, tx, ty) => {
++        const dx = tx - cx;
++        const dy = ty - cy;
++        const len = Math.hypot(dx, dy) || 1;
++        const t = n.shape === "diamond"
++            ? 1 / (Math.abs(dx) / (nw / 2) + Math.abs(dy) / (nh / 2))
++            : Math.min(Math.abs(dx) > 1e-6 ? nw / 2 / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-6 ? nh / 2 / Math.abs(dy) : Infinity);
++        return [cx + (dx * (t * len + 4)) / len, cy + (dy * (t * len + 4)) / len];
++    };
++    const parts = [];
++    for (const n of nodes) {
++        const [cx, cy] = pos.get(n.id);
++        const x = cx - nw / 2;
++        const y = cy - nh / 2;
++        if (n.shape === "diamond") {
++            const pts = `${cx},${cy - nh / 2} ${cx + nw / 2},${cy} ${cx},${cy + nh / 2} ${cx - nw / 2},${cy}`;
++            parts.push(`<polygon points="${pts}" fill="${FILL_ACCENT}" stroke="${ACCENT}" stroke-width="${STROKE}"/>`);
++        }
++        else {
++            parts.push(rect(x, y, nw, nh, { fill: FILL }));
++        }
++        parts.push(multiText(cx, cy, n.text, { maxChars: 12, size: 13 }));
++    }
++    for (const e of edges) {
++        const [fcx, fcy] = pos.get(e.from);
++        const [tcx, tcy] = pos.get(e.to);
++        const [sx, sy] = exit(byId.get(e.from), fcx, fcy, tcx, tcy);
++        const [ex, ey] = exit(byId.get(e.to), tcx, tcy, fcx, fcy);
++        parts.push(arrow(sx, sy, ex, ey));
++        if (e.label) {
++            // Two edges leaving one diamond share a midpoint, so the label sits
++            // nearer the source, where they have already diverged.
++            parts.push(text(sx + (ex - sx) * 0.45, sy + (ey - sy) * 0.45 - 6, e.label, { size: 12, fill: MUTED, anchor: "middle" }));
++        }
++    }
++    return canvas(width, height, withTitle(spec, width, parts.join("\n")));
++};
++const renderSequence = (spec) => {
++    const actors = arr(spec.actors, "actors").map((s) => str(s, "actors[i]"));
++    const messages = arr(spec.messages, "messages").map((m, i) => {
++        const o = obj(m, `messages[${i}]`);
++        return { from: str(o.from, `messages[${i}].from`), to: str(o.to, `messages[${i}].to`), text: str(o.text, `messages[${i}].text`) };
++    });
++    if (actors.length < 2)
++        fail("sequence needs at least two actors");
++    if (messages.length < 1)
++        fail("sequence needs at least one message");
++    for (const m of messages) {
++        if (!actors.includes(m.from))
++            fail(`message "${m.text}" has unknown from "${m.from}"`);
++        if (!actors.includes(m.to))
++            fail(`message "${m.text}" has unknown to "${m.to}"`);
++    }
++    const aw = 160;
++    const gap = Math.max(100, 860 - actors.length * aw) / Math.max(1, actors.length - 1);
++    const width = actors.length * aw + (actors.length - 1) * gap + 80;
++    const msgH = 64;
++    const height = 130 + messages.length * msgH + 40;
++    const parts = [];
++    const xs = actors.map((a, i) => 40 + aw / 2 + i * (aw + gap));
++    actors.forEach((a, i) => {
++        const x = xs[i] ?? 0;
++        parts.push(rect(x - aw / 2, 70, aw, 44, { fill: FILL_ACCENT, stroke: ACCENT }));
++        parts.push(multiText(x, 92, a, { maxChars: 10, weight: 700 }));
++        parts.push(`<line x1="${x}" y1="114" x2="${x}" y2="${height - 30}" stroke="${MUTED}" stroke-width="${STROKE}" stroke-dasharray="4 4"/>`);
++    });
++    messages.forEach((m, mi) => {
++        const y = 140 + mi * msgH;
++        const fx = xs[actors.indexOf(m.from)] ?? 0;
++        const tx = xs[actors.indexOf(m.to)] ?? 0;
++        if (fx === tx) {
++            // A message to oneself has no span to draw an arrow across: give it a
++            // short one beside the lifeline, with its text after the head.
++            parts.push(arrow(fx, y, fx + 40, y));
++            parts.push(text(fx + 48, y + 4, m.text, { size: 13, fill: INK }));
++            return;
++        }
++        parts.push(arrow(fx, y, tx, y));
++        parts.push(text((fx + tx) / 2, y - 8, m.text, { size: 13, anchor: "middle", fill: INK }));
++    });
++    return canvas(width, height, withTitle(spec, width, parts.join("\n")));
++};
++function parseNode(v, what) {
++    const o = obj(v, what);
++    const node = { text: str(o.text, `${what}.text`) };
++    if (o.children !== undefined) {
++        node.children = arr(o.children, `${what}.children`).map((c, i) => parseNode(c, `${what}.children[${i}]`));
++    }
++    return node;
++}
++const renderTree = (spec) => {
++    // `root` is a string with `children` beside it, or a nested `{ text, children }`.
++    // The first is what spec.schema.md documents, so it has to render.
++    const root = typeof spec.root === "string"
++        ? parseNode({ text: spec.root, children: spec.children }, "root")
++        : parseNode(spec.root, "root");
++    const nodeW = 170;
++    const nodeH = 44;
++    const levelH = 110;
++    const siblingGap = 30;
++    let maxDepth = 0;
++    // Width-based placement: leaves consume columns; parents centre over children.
++    const placed = [];
++    const measure = (n, depth) => {
++        maxDepth = Math.max(maxDepth, depth);
++        if (!n.children?.length)
++            return nodeW;
++        const kidsWidth = n.children.reduce((s, c) => s + measure(c, depth + 1) + siblingGap, -siblingGap);
++        return Math.max(nodeW, kidsWidth);
++    };
++    const place = (n, depth, midX, parent) => {
++        const y = 110 + depth * levelH;
++        placed.push({ x: midX, y, node: n, parentX: parent?.x, parentY: parent?.y });
++        if (!n.children?.length)
++            return;
++        const total = measure(n, depth);
++        const childTotal = n.children.reduce((s, c) => s + measure(c, depth + 1) + siblingGap, -siblingGap);
++        const start = midX - total / 2 + (total - childTotal) / 2;
++        let acc = start;
++        for (const c of n.children) {
++            const cw = measure(c, depth + 1);
++            const cmid = acc + cw / 2;
++            place(c, depth + 1, cmid, { x: midX, y });
++            acc += cw + siblingGap;
++        }
++    };
++    measure(root, 0);
++    place(root, 0, 0);
++    // Normalise so the leftmost node sits at x=80.
++    const minX = Math.min(...placed.map((p) => p.x - nodeW / 2));
++    const shift = 80 - minX;
++    for (const p of placed) {
++        p.x += shift;
++        if (p.parentX !== undefined)
++            p.parentX += shift;
++    }
++    const width = Math.max(Math.max(...placed.map((p) => p.x + nodeW / 2)) + 80, 640);
++    const height = 110 + (maxDepth + 1) * levelH + 40;
++    const parts = [];
++    for (const p of placed) {
++        if (p.parentX !== undefined && p.parentY !== undefined) {
++            parts.push(`<path d="M ${p.parentX} ${p.parentY + nodeH / 2} C ${p.parentX} ${p.parentY + nodeH / 2 + levelH / 2}, ${p.x} ${p.y - nodeH / 2 - levelH / 2}, ${p.x} ${p.y - nodeH / 2}" fill="none" stroke="${MUTED}" stroke-width="${STROKE}"/>`);
++        }
++    }
++    for (const p of placed) {
++        const accent = p.parentX === undefined;
++        parts.push(rect(p.x - nodeW / 2, p.y - nodeH / 2, nodeW, nodeH, { fill: accent ? FILL_ACCENT : FILL, stroke: accent ? ACCENT : INK }));
++        parts.push(multiText(p.x, p.y, p.node.text, { maxChars: 11, size: 13 }));
++    }
++    return canvas(width, height, withTitle(spec, width, parts.join("\n")));
++};
++const renderMetrics = (spec) => {
++    const items = arr(spec.items, "items").map((v, i) => {
++        const o = obj(v, `items[${i}]`);
++        return { value: str(o.value, `items[${i}].value`), label: str(o.label, `items[${i}].label`) };
++    });
++    if (items.length < 1)
++        fail("metrics needs at least one item");
++    if (items.length > 5)
++        fail("metrics takes at most five items");
++    const cardW = 240;
++    const cardH = 150;
++    const gap = 40;
++    const width = Math.max(items.length * (cardW + gap) - gap + 80, 640);
++    const height = 320;
++    const parts = [];
++    items.forEach((item, i) => {
++        const x = 40 + i * (cardW + gap);
++        const y = 110;
++        parts.push(rect(x, y, cardW, cardH, { fill: FILL_ACCENT, stroke: ACCENT }));
++        parts.push(text(x + cardW / 2, y + 78, item.value, { size: 44, weight: 700, anchor: "middle", fill: ACCENT }));
++        parts.push(text(x + cardW / 2, y + 116, item.label, { size: 15, anchor: "middle", fill: INK }));
++    });
++    return canvas(width, height, withTitle(spec, width, parts.join("\n")));
++};
++const RENDERERS = {
++    cycle: renderCycle,
++    before_after: renderBeforeAfter,
++    swimlane: renderSwimlane,
++    decision: renderDecision,
++    sequence: renderSequence,
++    tree: renderTree,
++    metrics: renderMetrics,
++};
++// ------------------------------------------------------------------- main
++function parseArgs(argv) {
++    let specPath = null;
++    let outPath = null;
++    for (let i = 0; i < argv.length; i++) {
++        const a = argv[i] ?? "";
++        if (a === "-o" || a === "--output") {
++            const next = argv[i + 1];
++            if (typeof next !== "string")
++                fail("-o requires a file path");
++            outPath = next;
++            i++;
++        }
++        else if (a === "-h" || a === "--help") {
++            console.log("usage: bun run scripts/render.mjs <spec.json> [-o out.svg]");
++            process.exit(0);
++        }
++        else if (specPath === null) {
++            specPath = a;
++        }
++        else {
++            fail(`unexpected argument "${a}"`);
++        }
++    }
++    if (!specPath)
++        fail("usage: bun run scripts/render.mjs <spec.json> [-o out.svg]");
++    return { specPath, outPath };
++}
++function main() {
++    const { specPath, outPath } = parseArgs(process.argv.slice(2));
++    let raw;
++    try {
++        raw = readFileSync(specPath, "utf8");
++    }
++    catch {
++        fail(`cannot read spec file "${specPath}"`);
++    }
++    let parsed;
++    try {
++        parsed = JSON.parse(raw);
++    }
++    catch (e) {
++        fail(`spec is not valid JSON: ${e.message}`);
++    }
++    const spec = obj(parsed, "spec");
++    const kind = str(spec.kind, "kind");
++    const renderer = RENDERERS[kind];
++    if (!renderer)
++        fail(`unknown kind "${kind}" (expected one of: ${Object.keys(RENDERERS).join(", ")})`);
++    const { width, height, body } = renderer(spec);
++    const svg = [
++        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">`,
++        `<rect width="${width}" height="${height}" fill="#ffffff"/>`,
++        body,
++        `</svg>`,
++        "",
++    ].join("\n");
++    if (outPath) {
++        writeFileSync(outPath, svg, "utf8");
++        console.log(`wrote ${outPath} (${width}x${height})`);
++    }
++    else {
++        process.stdout.write(svg);
++    }
++}
++try {
++    main();
++}
++catch (e) {
++    if (e instanceof SpecError) {
++        console.error(`spec error: ${e.message}`);
++        process.exit(1);
++    }
++    throw e;
++}
+diff --git a/.github/atomaton/skills/design/diagram/scripts/spec.schema.md b/.github/atomaton/skills/design/diagram/scripts/spec.schema.md
+new file mode 100644
+index 000000000..9e2988236
+--- /dev/null
++++ b/.github/atomaton/skills/design/diagram/scripts/spec.schema.md
+@@ -0,0 +1,121 @@
++# diagram spec の書き方
++
++`scripts/render.mjs` は JSON spec を 1 つ読み、SVG ファイルを 1 つ書き出す。
++
++```
++bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/diagram/scripts/render.mjs" spec.json -o out.svg   # ファイルに書き出す
++bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/diagram/scripts/render.mjs" spec.json              # stdout に出す
++```
++
++共通フィールド:
++
++| フィールド | 型 | 必須 | 説明 |
++| --- | --- | --- | --- |
++| `kind` | string | ○ | `cycle` / `before_after` / `swimlane` / `decision` / `sequence` / `tree` / `metrics` |
++| `title` | string | | 上部に描かれる見出し |
++
++キャンバスの大きさは種類ごとに固定で、spec からは変えられない。入りきらない
++ときは文言を短くするか、要素を減らす。
++
++`labels`・`nodes` 等の配列が空のときは「〜 needs at least one …」というエラー
++が出る。エラー文言が spec の該当フィールドを指すので、その通りに直すこと。
++
++## cycle — 最後のステップが最初に戻る
++
++循環する手順・状態。`steps` は 2〜10 個。円環上に配置し、最後から最初へ
++戻る矢印を描く。
++
++```json
++{ "kind": "cycle", "title": "デプロイの循環",
++  "steps": ["計画", "実装", "テスト", "リリース"] }
++```
++
++## before_after — 変化の前後
++
++左に「前」、右に「後」。`before` / `after` はそれぞれ項目配列。
++
++```json
++{ "kind": "before_after", "title": "リファクタ後の効果",
++  "before": ["1ファイル 2000行", "テストなし"],
++  "after": ["モジュール分割", "カバレッジ 90%"] }
++```
++
++## swimlane — 登場人物間の受け渡し
++
++`lanes`(登場人物)× `steps`(`{ lane, text }`)。`steps` の並びが時系列で、
++連続する 2 つの step の間を矢印がつなぐ。レーンが変わると矢印も斜めに渡る。
++
++```json
++{ "kind": "swimlane", "title": "申請フロー",
++  "lanes": ["ユーザー", "管理者"],
++  "steps": [
++    { "lane": "ユーザー", "text": "申請を送る" },
++    { "lane": "管理者", "text": "承認する" }
++  ] }
++```
++
++## decision — 条件分岐
++
++`nodes`(`{ id, text, shape }`,`shape` は `box` / `diamond`)と
++`edges`(`{ from, to, label? }`)。自由なフローチャート。
++
++配置は edges から決まる。入ってくる辺を持たないノードが 1 段目、そこから
++n 本たどった先が n+1 段目で、1 段が 1 行。nodes の並び順は同じ段の中の
++左右の順にだけ効く。辺はノードの輪郭から出て輪郭で終わる。段をまたぐ辺
++(2 段下へ直接つなぐ辺)は、間のノードを貫くので spec エラーになる。
++間のノードを経由する辺に分割すること。手順の途中で前に戻る辺(失敗したら
++最初に戻る、など)もエラーになる。循環する手順は `cycle` の方で描く。
++
++```json
++{ "kind": "decision", "title": "ビルド判定",
++  "nodes": [
++    { "id": "a", "text": "テスト通過?", "shape": "diamond" },
++    { "id": "yes", "text": "デプロイ", "shape": "box" },
++    { "id": "no", "text": "修正する", "shape": "box" }
++  ],
++  "edges": [
++    { "from": "a", "to": "yes", "label": "はい" },
++    { "from": "a", "to": "no", "label": "いいえ" }
++  ] }
++```
++
++## sequence — 時間軸のメッセージ交換
++
++`actors`(参加者)と `messages`(`{ from, to, text }`)。矢印が上から下へ
++時系列で並ぶ。
++
++```json
++{ "kind": "sequence", "title": "API 呼び出し",
++  "actors": ["クライアント", "サーバー"],
++  "messages": [
++    { "from": "クライアント", "to": "サーバー", "text": "GET /api/items" },
++    { "from": "サーバー", "to": "クライアント", "text": "200 OK" }
++  ] }
++```
++
++## tree — 分解
++
++`root`(文字列)と直下の `children`。`children` の各要素は
++`{ "text", "children"? }` で、任意の深さまでネストできる。階層図。
++
++```json
++{ "kind": "tree", "title": "責務の分解",
++  "root": "フロントエンド",
++  "children": [
++    { "text": "UI" },
++    { "text": "状態管理",
++      "children": [ { "text": "store" }, { "text": "actions" } ] }
++  ] }
++```
++
++## metrics — 数値が主役
++
++`items`(`{ value, label }`)を大きな数字のカードとして並べる。
++
++```json
++{ "kind": "metrics", "title": "改善結果",
++  "items": [
++    { "value": "1.8x", "label": "ビルド速度" },
++    { "value": "42%", "label": "バグ削減" }
++  ] }
++```
+diff --git a/.github/atomaton/skills/design/explainer-video/LICENSE.txt b/.github/atomaton/skills/design/explainer-video/LICENSE.txt
+new file mode 100644
+index 000000000..413f9f6d7
+--- /dev/null
++++ b/.github/atomaton/skills/design/explainer-video/LICENSE.txt
+@@ -0,0 +1,54 @@
++This skill is derived from two MIT-licensed works. Neither copyright notice may
++be removed, and NOTICE.md records what was taken from each and what changed.
++
++  template.html, scripts/check.mjs, scripts/make-video.mjs, scripts/doctor.mjs
++    junjie721/canvas-explainer-videos — https://github.com/junjie721/canvas-explainer-videos
++
++  the beat sheet and the fact-checking discipline in SKILL.md (ideas only, no code)
++    addsumtech/topic-to-video — https://github.com/addsumtech/topic-to-video
++
++────────────────────────────────────────────────────────────────────────────────
++MIT License
++
++Copyright (c) 2026 WANG JUN
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
++
++────────────────────────────────────────────────────────────────────────────────
++MIT License
++
++Copyright (c) 2026 Leo-Lyu
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
+diff --git a/.github/atomaton/skills/design/explainer-video/NOTICE.md b/.github/atomaton/skills/design/explainer-video/NOTICE.md
+new file mode 100644
+index 000000000..25c720d01
+--- /dev/null
++++ b/.github/atomaton/skills/design/explainer-video/NOTICE.md
+@@ -0,0 +1,46 @@
++# What this skill took, and what it changed
++
++Both sources are MIT; the licence texts are in `LICENSE.txt` beside this file.
++
++## `junjie721/canvas-explainer-videos` — code
++
++Copyright (c) 2026 WANG JUN · https://github.com/junjie721/canvas-explainer-videos
++
++The architecture is theirs: one HTML file whose Canvas draws every frame, a
++picture that is a pure function of the frame number (`renderFrame(n)`), a CONTENT
++section that is the only part a writer edits, `canvas.toDataURL` plus parallel
++pages for export, and ffmpeg for the mux. The helper vocabulary in
++`template.html` (`prog` / `vis` / `ease` / `rnd`, `box` / `arrow` / `packet` /
++`panel`, the segmented progress bar, the `?capture=1` export flag) is theirs too.
++
++What changed:
++
++- **No music and no browser speech.** Their template synthesizes a soundtrack with
++  Web Audio and previews narration with `speechSynthesis`. Both were removed: the
++  soundtrack is mixed under nothing here, and the narration has to be the voice
++  `edge-tts` actually produced, so a browser preview that sounds different would be
++  a second source of truth. The preview now animates silently, and the audio exists
++  only in the exported MP4.
++- **The example is Japanese**, follows the beat sheet in `SKILL.md`, and runs 30
++  seconds. The font stacks name Japanese faces, because a box without one draws
++  every CJK character as an empty box.
++- **`scripts/` is a rewrite**, not a copy: `check.mjs`, `make-video.mjs` and
++  `doctor.mjs` were written for this tree. What they keep from the original is the
++  interface (`?capture=1`, `window.renderFrame`, `window.VIDEO_META`) and the shape
++  of the checks — every frame rendered, the timeline tiling, narration fit against
++  its window, previews written for a human to look at. What they add: dependency
++  resolution across the several `node_modules` roots a run can have, a font-coverage
++  check, a measured narration-length model, concatenation instead of mixing (so the
++  audio level does not depend on which ffmpeg build is installed), and the real
++  measured length of each line reported as it is placed.
++- Their `references/` documents, `agents/` definitions, `install.mjs` and worked
++  examples were not taken.
++
++## `addsumtech/topic-to-video` — no code
++
++Copyright (c) 2026 Leo-Lyu · https://github.com/addsumtech/topic-to-video
++
++The beat sheet (hook → tension → mechanism → boundary → payoff), "one claim per
++segment", and the rule that a number without a source is not spoken are taken from
++that project's way of structuring an explainer. No file, line or code was copied;
++`SKILL.md` carries the ideas, restated for this skill.
+diff --git a/.github/atomaton/skills/design/explainer-video/SKILL.md b/.github/atomaton/skills/design/explainer-video/SKILL.md
+new file mode 100644
+index 000000000..d716ded3c
+--- /dev/null
++++ b/.github/atomaton/skills/design/explainer-video/SKILL.md
+@@ -0,0 +1,151 @@
++---
++name: explainer-video
++description: Load when a run must deliver a short narrated explainer video — a concept, a flow, a mechanism, 15–90 seconds with spoken narration — drawn from one HTML canvas file, narrated with edge-tts and muxed to MP4, then checked frame by frame and looked at before it is published.
++---
++
++# Recording an explainer
++
++One self-contained HTML file draws every frame on a Canvas; `edge-tts` speaks the
++narration; ffmpeg muxes the two into an MP4. No image assets, no stock footage, no
++editor — which is also the constraint: what you cannot draw in code, you do not
++show.
++
++**The picture is a pure function of the frame number.** `renderFrame(n)` may read
++`SEG`, `NARRATION` and `n`, and nothing else — no `Date.now()`, no `Math.random()`
++(the template's seeded `rnd` is there for that). Frame 400 has to be the same
++picture on every machine and in every re-render, or the preview you looked at is
++not the video you shipped.
++
++## Two rules that outrank the rest of this file
++
++**1. Look at the previews before you deliver.** `check.mjs` proves every frame
++renders and that the words fit their time. It cannot see that a label sits on top
++of an arrow, that two panels overlap, or that a caption is cut off by the edge.
++Look at `preview/sheet.png` — one glance at the whole arc — and at any
++`preview/seg-*.png` whose layout you changed, then say in the delivery what you
++saw. A video nobody looked at is a file whose content the run does not know.
++
++**2. The template may be left behind.** It exists so that a first video takes
++minutes, not so that every video looks like this one. The interface below is the
++contract; the layout, palette, motion vocabulary and even the "dark grid with
++rounded cards" look are not. If the topic wants a different grammar — a scale, a
++timeline, a side-by-side, a single number growing — draw that, and keep only what
++`check.mjs` and `make-video.mjs` rely on:
++
++| Kept | Because |
++| --- | --- |
++| `renderFrame(n)` pure, defined on `window` | the exporter calls it once per frame |
++| `window.VIDEO_META` — `fps`, `width`, `height`, `scale`, `duration`, `frames`, `narration` (real seconds), `segs` | the exporter and the checker read the timeline from it |
++| `?capture=1` renders frame 0 and stops | otherwise the live preview races the exporter |
++| `SEG` tiles `0 ~ duration/scale` with no gap, `NARRATION` starts inside the segment it describes | `check.mjs` fails the render otherwise |
++
++## In what order
++
++1. **The lesson, in one sentence.** "After these seconds the viewer can answer: ___."
++   A segment that does not serve that sentence is time to cut, not to fill.
++2. **The beat sheet.** An explainer that teaches usually has these beats; scale the
++   seconds to the length you were asked for.
++
++   | Beat | 30s | 60s | What it does |
++   | --- | --- | --- | --- |
++   | Hook | 0–5 | 0–9 | a counter-intuitive fact or question — buys attention |
++   | Tension | 5–11 | 9–17 | why the obvious answer fails |
++   | Mechanism | 11–20 | 17–38 | how it actually works: the "why", not the "what" |
++   | Boundary | 20–25 | 38–48 | where the rule breaks — stops over-generalising |
++   | Payoff | 25–30 | 48–60 | what to do with it: a rule of thumb, not a slogan |
++
++3. **One claim per segment.** Write the sentence first, then design a picture that
++   *proves* it. A segment needing two sentences is two segments. Nothing checks
++   this; it is the difference between a lesson and a slideshow.
++4. **Every fact.** A number, an ID, a version, a price or a statistic that appears
++   on screen comes from a real run, or is labelled as illustrative. `check.mjs`
++   never validates facts, and a plausible invented number is the fastest way to
++   lose the audience that would have trusted the rest.
++
++   | What is on screen | Where the real value comes from |
++   | --- | --- |
++   | a count, a size, a split point | run the thing and paste its output |
++   | a version | the tool's own `--version` |
++   | a price, a limit, a latency | the vendor's documented figure, or your own measurement |
++   | anything you did not measure | label it: 「例」 / "illustrative" |
++
++5. **The narration**, written before the drawing. One idea per line, spoken
++   register, concrete numbers instead of adjectives, numbers spelled the way they
++   should be read.
++6. **The picture** — copy `template.html`, edit only the CONTENT section first.
++7. `check.mjs` until every line is ✓.
++8. **Look** at the previews.
++9. `make-video.mjs`, then publish.
++
++## Narration: voice, and how much fits
++
++`--voice` picks an `edge-tts` voice. Measured against the live voice list:
++
++| Language | Default | Alternative |
++| --- | --- | --- |
++| Japanese | `ja-JP-NanamiNeural` (female) | `ja-JP-KeitaNeural` (male) |
++| anything Latin | `en-US-AriaNeural` | any name `doctor.mjs --voices en-US` lists |
++
++`edge-tts` needs the network. Without it there is no narration; the scripts stop
++rather than substituting a system voice nobody listened to.
++
++**How long a line takes**, measured on `ja-JP-NanamiNeural` with ffprobe and
++silencedetect: about 5.2 Japanese characters a second, plus roughly 0.2s of silence
++before the voice and 0.9s after it. So a line needs `1.0 + characters / 5.2`
++seconds, and a 5-second window holds about twenty characters — the padding is what
++a character count alone gets wrong. `check.mjs` uses exactly this model, and
++`make-video.mjs` re-measures the real files and refuses to place a line that would
++run into the next one.
++
++Length: **15–90 seconds** is what an explainer is for. With narration, staying under
++about 45 seconds is easier to write well; above 60, use six to eight segments of at
++most fifteen seconds each, or split it into episodes.
++
++## The scripts
++
++`${ATOMATON_MACHINERY_ROOT:-.}` is where a run's copy of the machinery lives; the
++settlement in the shell has the checkout as the fallback, so these are the paths to
++paste.
++
++| Script | What it does |
++| --- | --- |
++| `scripts/doctor.mjs` | what is missing and the install command for this platform, whether a browser starts, and whether it can draw the narration's script |
++| `scripts/check.mjs` | renders every frame, validates the timeline, prices each line against its window, writes previews |
++| `scripts/make-video.mjs` | frames → `edge-tts` narration → MP4 |
++
++```bash
++bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/doctor.mjs"
++bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/check.mjs" out/page.html --sheet
++bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/make-video.mjs" out/page.html
++```
++
++They are plain ESM with no build step, so `node` runs them too. That is worth
++knowing because `bun` keeps a transpile cache under `$HOME`: on a box where `$HOME`
++is read-only the command above stops with `bun is unable to write files to tempdir:
++EACCES`, and either `BUN_INSTALL_CACHE_DIR=<a writable directory>` or `node` is the
++way through.
++
++`check.mjs` exits non-zero when the video would be wrong: a frame that throws, a
++timeline with a gap or an overlap, a narration line outside the segment it
++describes, a line too long for its window, or **no font for the script the
++narration is written in** — which draws every character as an empty box everywhere
++in the video and is invisible to every other check. `doctor.mjs` measures that same
++font, with the same stack and the same probe, before the first frame is rendered.
++
++`make-video.mjs` writes the MP4 next to the page (`--out` to move it), keeps the
++frames under `build/` so `--reuse` can re-mux without re-rendering, and prints the
++measured length of every line as it places it. `--no-audio` makes a silent video
++for checking motion.
++
++## What is not checked
++
++Facts. Whether the picture matches the words. Whether the video teaches anything.
++Those are the writer's, and the previews are where the picture half of it is caught.
++
++## Delivering it
++
++Publish the MP4 the way this project publishes any document — `publish_draft` for a
++run, or the path itself when a person asked for a file. Then say in the delivery:
++the duration, the resolution, the voice, and what you saw in the previews. A human
++who reads "40 秒 / 1280×720 / Ja-Nanami、プレビュー5枚を見た、4枚目で字幕が右端に
++寄っていたので直した" knows whether to open it. "動画を作りました" tells them nothing.
+diff --git a/.github/atomaton/skills/design/explainer-video/scripts/check.mjs b/.github/atomaton/skills/design/explainer-video/scripts/check.mjs
+new file mode 100644
+index 000000000..a6dd84ad8
+--- /dev/null
++++ b/.github/atomaton/skills/design/explainer-video/scripts/check.mjs
+@@ -0,0 +1,253 @@
++#!/usr/bin/env bun
++/**
++ * check.mjs — render every frame, then look at what would be shipped.
++ *
++ * Three things this catches, in the order they cost money: a page that throws at
++ * frame 640, a timeline whose narration does not fit the beat it describes, and a
++ * box with no font for the script the narration is written in (which renders as
++ * empty boxes everywhere, silently, and is invisible to every other check).
++ *
++ * It does not check whether the video is true. A number, a version or a price on
++ * screen is the writer's to source — see SKILL.md.
++ *
++ *   bun .../scripts/check.mjs out/page.html            # previews into out/preview/
++ *   bun .../scripts/check.mjs out/page.html --sheet    # ...plus one contact sheet
++ *   bun .../scripts/check.mjs out/page.html --preview where
++ *
++ * A non-zero exit code means the video would be wrong: fix it, do not ship it.
++ */
++import { mkdirSync, writeFileSync } from "node:fs";
++import { dirname, extname, join, resolve } from "node:path";
++import { pathToFileURL } from "node:url";
++import { previewPlan } from "./preview-plan.mjs";
++import { FONT_STACK, cjkFontWorks, launchBrowser, loadPackage, resolvePackage } from "./deps.mjs";
++
++const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]/g;
++/**
++ * How long a narration line takes, from a measurement rather than a guess.
++ *
++ * Five Japanese lines were synthesized with `ja-JP-NanamiNeural` and measured with
++ * ffprobe and silencedetect: every file carries about 0.2s of silence before the
++ * voice and 0.9s after it, so the window has to cover a second that nobody speaks.
++ * That padding is the part a character count alone gets wrong — a short line in a
++ * short window overruns on it. Japanese narration runs at about 5.2 characters a
++ * second, and an acronym is spelled out letter by letter, which is why Latin text
++ * is counted in letters at 4 a second.
++ */
++const RATE = { pad: 1.0, cjk: 5.2, latin: 4.0 };
++const PARALLEL = 4;
++
++const args = process.argv.slice(2);
++const pagePath = args.find(a => !a.startsWith("--"));
++const flag = name => args.includes(name);
++const option = name => {
++  const i = args.indexOf(name);
++  return i >= 0 ? args[i + 1] : undefined;
++};
++if (!pagePath) {
++  console.error("usage: check.mjs <page.html> [--preview <dir>] [--sheet]");
++  process.exit(2);
++}
++
++const page = resolve(pagePath);
++const previewDir = resolve(option("--preview") ?? join(dirname(page), "preview"));
++const problems = [];
++const notes = [];
++const fail = message => problems.push(message);
++
++// ── the browser ────────────────────────────────────────────────────────────────
++const playground = resolvePackage("playwright-core");
++if (!playground) {
++  console.error("playwright-core is not installed where this script can find it. Run doctor.mjs.");
++  process.exit(2);
++}
++const { chromium } = loadPackage(playground);
++
++const { browser, via } = await launchBrowser(chromium);
++const url = `${pathToFileURL(page).href}?capture=1`;
++
++async function newPage() {
++  const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
++  const p = await context.newPage();
++  const errors = [];
++  p.on("pageerror", error => errors.push(String(error.message ?? error)));
++  p.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
++  await p.goto(url, { waitUntil: "load" });
++  return { page: p, errors };
++}
++
++let meta;
++const main = await newPage();
++if ((await main.page.evaluate(() => typeof window.renderFrame)) !== "function") {
++  console.error(`${pagePath}: window.renderFrame is not defined. This is not a template page, or the CONTENT section broke the script.`);
++  await browser.close();
++  process.exit(1);
++}
++meta = await main.page.evaluate(() => window.VIDEO_META);
++if (!meta) {
++  console.error(`${pagePath}: window.VIDEO_META is not defined.`);
++  await browser.close();
++  process.exit(1);
++}
++
++// ── the timeline ───────────────────────────────────────────────────────────────
++const timeline = meta.duration / meta.scale;   // the animation timeline the SEG/NARRATION numbers are on
++const near = (a, b) => Math.abs(a - b) < 1e-6;
++
++if (!(meta.frames > 0) || !(meta.fps > 0) || !(meta.duration > 0)) {
++  fail(`VIDEO_META is unusable: frames=${meta.frames} fps=${meta.fps} duration=${meta.duration}`);
++}
++if (meta.duration < 15) notes.push(`duration ${meta.duration}s is under the 15s an explainer usually needs`);
++if (meta.duration > 90) notes.push(`duration ${meta.duration}s is over 90s; split it into episodes`);
++
++const segs = meta.segs ?? [];
++if (segs.length === 0) fail("SEG is empty");
++segs.forEach((seg, i) => {
++  if (!(seg.e > seg.s)) fail(`SEG ${i + 1}: e (${seg.e}) is not after s (${seg.s})`);
++  if (i === 0 && !near(seg.s, 0)) fail(`SEG 1 starts at ${seg.s}s; it must start at 0`);
++  if (i > 0 && !near(segs[i - 1].e, seg.s)) fail(`SEG ${i} ends at ${segs[i - 1].e}s but SEG ${i + 1} starts at ${seg.s}s — the timeline has a gap or an overlap`);
++  if (i === segs.length - 1 && !near(seg.e, timeline)) fail(`the last SEG ends at ${seg.e}s but the timeline is ${timeline}s`);
++});
++
++const narration = meta.narration ?? [];
++if (narration.length === 0) notes.push("NARRATION is empty — this will be a silent video");
++narration.forEach((line, i) => {
++  const started = line.start - (meta.narrationLead ?? 0);
++  if (!segs.some(seg => started >= seg.s * meta.scale - 1e-6 && started < seg.e * meta.scale)) {
++    fail(`NARRATION ${i + 1} starts at ${line.start}s, which is outside every SEG — a line is spoken over the beat it describes`);
++  }
++  if (i > 0 && line.start <= narration[i - 1].start) fail(`NARRATION ${i + 1} starts at ${line.start}s, at or before line ${i}`);
++  if (line.start < 0) fail(`NARRATION ${i + 1} starts before 0`);
++});
++
++// ── does each line fit the window it is spoken in? ─────────────────────────────
++const rateRows = narration.map((line, i) => {
++  const next = narration[i + 1];
++  const window = (next ? next.start : meta.duration) - line.start;
++  const cjk = (line.text.match(CJK) ?? []).length;
++  const latin = (line.text.replace(CJK, " ").match(/[A-Za-z\u00c0-\u024f]+(?:['’-][A-Za-z]+)*/g) ?? []).join("").length;
++  const estimate = RATE.pad + cjk / RATE.cjk + latin / RATE.latin;
++  if (estimate > window) {
++    fail(
++      `NARRATION ${i + 1} needs about ${estimate.toFixed(1)}s in a ${window.toFixed(1)}s window ` +
++        `(${cjk} characters${latin ? `, ${latin} letters` : ""}, plus the voice's own silence). ` +
++        `Shorten the line, lengthen its SEG, or raise SCALE.`,
++    );
++  }
++  return { index: i + 1, window, estimate, text: line.text };
++});
++
++// ── can this box draw the script the narration is written in? ──────────────────
++const script = (narration.map(l => l.text).join("").match(CJK) ?? []).length > 0 ? "cjk" : "latin";
++if (script === "cjk" && !(await cjkFontWorks(main.page))) {
++  fail(
++    "the narration is Japanese (or another CJK script) but this box has no font that can draw it — " +
++      "every character renders as an empty box. Install one: `apt-get install fonts-noto-cjk` (Debian/Ubuntu), " +
++      "`brew install --cask font-noto-sans-cjk-jp` (macOS), or the Noto Sans JP package on Windows.",
++  );
++}
++
++// ── render every frame ────────────────────────────────────────────────────────
++// The preview frames are decided first so a worker knows what to keep; everything
++// else is rendered and thrown away, because an error at frame 641 is the point.
++const plan = previewPlan(segs, meta);
++const wanted = new Set(plan.map(entry => entry.frame));
++
++const images = new Map();
++const workers = await Promise.all(Array.from({ length: Math.min(PARALLEL, meta.frames) }, () => newPage()));
++await Promise.all(workers.map(async ({ page: worker, errors }, index) => {
++  for (let frame = index; frame < meta.frames; frame += workers.length) {
++    const isWanted = wanted.has(frame);
++    try {
++      const data = await worker.evaluate(([f, keep]) => {
++        window.renderFrame(f);
++        return keep ? document.getElementById("stage").toDataURL("image/png") : null;
++      }, [frame, isWanted]);
++      if (isWanted && data) images.set(frame, data);
++    } catch (error) {
++      fail(`frame ${frame} threw: ${String(error.message ?? error).split("\n")[0]}`);
++      return;
++    }
++    if (errors.length > 0) {
++      // Reported once and cleared: the page's console keeps answering, and every
++      // later frame on this worker would file the same line again.
++      fail(`frame ${frame}: the page reported ${errors[0]}`);
++      errors.length = 0;
++    }
++  }
++}));
++
++// ── previews ──────────────────────────────────────────────────────────────────
++mkdirSync(previewDir, { recursive: true });
++const written = [];
++for (const { frame, which } of plan) {
++  const data = images.get(frame);
++  if (!data) { fail(`no preview frame was produced for ${which === "last" ? "the last frame" : `segment ${which + 1}`}`); continue; }
++  const name = which === "last" ? "last.png" : `seg-${String(which + 1).padStart(2, "0")}.png`;
++  const path = join(previewDir, name);
++  writeFileSync(path, Buffer.from(data.split(",")[1], "base64"));
++  written.push(path);
++}
++
++if (flag("--sheet") && images.size > 0) {
++  const sheetPage = await newPage();
++  const shown = plan.filter(entry => images.has(entry.frame));
++  const sheet = await sheetPage.page.evaluate(([captions, frames, font]) => {
++    const cols = 2, rows = Math.ceil(frames.length / cols), cw = 620, ch = 349;
++    const c = document.createElement("canvas");
++    c.width = cols * cw; c.height = rows * (ch + 54);
++    const x = c.getContext("2d");
++    x.fillStyle = "#0b1020"; x.fillRect(0, 0, c.width, c.height);
++    return Promise.all(frames.map((data, i) => new Promise(done => {
++      const img = new Image();
++      img.onload = () => {
++        const col = i % cols, row = Math.floor(i / cols);
++        const ox = col * cw + 10, oy = row * (ch + 54) + 10;
++        x.drawImage(img, ox, oy, cw - 20, ch - 20);
++        x.fillStyle = "#dbe7ff"; x.font = `bold 20px ${font}`;
++        x.fillText(captions[i] ?? "", ox, oy + ch - 2);
++        done();
++      };
++      img.src = data;
++    }))).then(() => c.toDataURL("image/png"));
++  }, [
++    shown.map(({ frame, which }) => (which === "last" ? `last frame (${frame})` : `${which + 1}. ${segs[which].cap || "(intro)"}`)),
++    shown.map(({ frame }) => images.get(frame)),
++    FONT_STACK,
++  ]);
++  const path = join(previewDir, "sheet.png");
++  writeFileSync(path, Buffer.from(sheet.split(",")[1], "base64"));
++  written.push(path);
++  await sheetPage.page.context().close();
++}
++
++await Promise.all(workers.map(({ page: worker }) => worker.context().close()));
++await browser.close();
++
++// ── the report ────────────────────────────────────────────────────────────────
++const pad = (s, n) => String(s).padEnd(n);
++console.log(`${pagePath} · ${meta.width}×${meta.height} · ${meta.fps}fps · ${meta.duration}s · ${meta.frames} frames · browser via ${via}`);
++console.log("");
++console.log(pad("SEG", 5) + pad("window", 12) + "caption");
++for (const seg of segs) {
++  console.log(pad("", 5) + pad(`${(seg.s * meta.scale).toFixed(1)}–${(seg.e * meta.scale).toFixed(1)}s`, 12) + (seg.cap || "(intro)"));
++}
++console.log("");
++console.log(pad("LINE", 6) + pad("at", 8) + pad("window", 9) + pad("needs", 10) + "text");
++for (const row of rateRows) {
++  const mark = row.estimate > row.window ? "✗" : row.estimate > row.window * 0.85 ? "~" : "✓";
++  console.log(
++    pad(row.index, 6) + pad(`${narration[row.index - 1].start.toFixed(1)}s`, 8) + pad(`${row.window.toFixed(1)}s`, 9) +
++      pad(`${mark} ${row.estimate.toFixed(1)}s`, 10) + row.text,
++  );
++}
++console.log("");
++for (const note of notes) console.log(`note: ${note}`);
++if (problems.length > 0) {
++  console.log("");
++  for (const problem of problems) console.error(`✗ ${problem}`);
++  console.error(`\n${problems.length} problem(s). The video is not ready.`);
++  process.exit(1);
++}
++console.log(`✓ every frame rendered, the timeline tiles, every line fits. Look at these before shipping:`);
++for (const path of written) console.log(`  ${path}`);
+diff --git a/.github/atomaton/skills/design/explainer-video/scripts/deps.mjs b/.github/atomaton/skills/design/explainer-video/scripts/deps.mjs
+new file mode 100644
+index 000000000..e21cd628e
+--- /dev/null
++++ b/.github/atomaton/skills/design/explainer-video/scripts/deps.mjs
+@@ -0,0 +1,197 @@
++#!/usr/bin/env bun
++/**
++ * deps.mjs — where the four things this skill drives are found.
++ *
++ * The scripts live in the shipped tree, which is not where a package installed for
++ * a run necessarily sits: `tools.packages.bun` in a project's `config.yaml` puts
++ * libraries beside the machinery, and a skill directory is a long walk away from
++ * there. So resolution asks each place a dependency plausibly is, in order, and
++ * reports which one answered — `doctor.mjs` prints that, and every check starts
++ * from the same answer.
++ *
++ * Nothing here installs anything. What is missing is named with the command that
++ * supplies it, because an install this skill chose for you is one you did not
++ * choose.
++ */
++import { spawnSync } from "node:child_process";
++import { createRequire } from "node:module";
++import { existsSync } from "node:fs";
++import { homedir } from "node:os";
++import { delimiter, dirname, join, resolve } from "node:path";
++import { fileURLToPath } from "node:url";
++
++const require = createRequire(import.meta.url);
++
++/** Every directory whose `node_modules` a dependency could be under, nearest first. */
++export function moduleRoots(extra = []) {
++  const roots = [...extra];
++  if (process.env.NODE_PATH) roots.push(...process.env.NODE_PATH.split(delimiter));
++  const run = process.env.RUNNER_TEMP;
++  if (run) roots.push(run);                                   // where tools.packages.bun installs
++  const machinery = process.env.ATOMATON_MACHINERY_ROOT;
++  if (machinery) roots.push(dirname(resolve(machinery)));      // ...and one level above it
++  roots.push(process.cwd(), homedir());
++  // Walk up from this file too, so a plain `npm i playwright-core` at a project root works.
++  for (let dir = dirname(fileURLToPath(import.meta.url)); dir !== dirname(dir); dir = dirname(dir)) roots.push(dir);
++  return [...new Set(roots)];
++}
++
++/**
++ * A package's directory, or undefined.
++ *
++ * Resolving `package.json` rather than the entry point keeps this one lookup for a
++ * package whose `main` the caller does not know, and a package that has no
++ * `package.json` (some installers ship a bare binary) is found by the second pass.
++ */
++export function resolvePackage(name, roots = moduleRoots()) {
++  try {
++    return dirname(require.resolve(`${name}/package.json`, { paths: roots }));
++  } catch {
++    /* not resolvable from any of those roots */
++  }
++  for (const root of roots) {
++    const direct = join(root, "node_modules", name);
++    if (existsSync(join(direct, "package.json"))) return direct;
++  }
++  return undefined;
++}
++
++/** `require` a resolved package directory — its own entry point, whatever that is. */
++export function loadPackage(dir) {
++  return require(dir);
++}
++
++export function onPath(command) {
++  const exts = process.platform === "win32" ? ["", ".exe", ".cmd", ".bat"] : [""];
++  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
++    for (const ext of exts) {
++      const candidate = join(dir, command + ext);
++      if (dir && existsSync(candidate)) return candidate;
++    }
++  }
++  return undefined;
++}
++
++/**
++ * ffmpeg / ffprobe: PATH first, then the static binaries an installer package ships.
++ *
++ * PATH wins because a machine with ffmpeg already on it should use the build
++ * someone put there — one with the codecs they chose — and the packaged binary is
++ * the fallback for a box that has none.
++ */
++export function findMediaTool(tool) {
++  const found = onPath(tool);
++  if (found) return { path: found, via: "PATH" };
++  const candidates = [`@${tool}-installer/${tool}`, `@${tool}-installer/${process.platform}-${process.arch}`];
++  for (const name of candidates) {
++    const dir = resolvePackage(name);
++    if (!dir) continue;
++    // The platform packages are a binary and a manifest with no `main` at all — the
++    // wrapper above them is what turns the manifest into a path — so the binary is
++    // looked for by name before anything is required.
++    const binary = join(dir, process.platform === "win32" ? `${tool}.exe` : tool);
++    if (existsSync(binary)) return { path: binary, via: name };
++    try {
++      const { path } = loadPackage(dir);
++      if (path && existsSync(path)) return { path, via: name };
++    } catch {
++      /* a broken install is reported as missing; doctor.mjs prints which package */
++    }
++  }
++  return undefined;
++}
++
++/** `python3`, then `python` — whichever answers `-c` with the code given. */
++export function findPython() {
++  for (const command of ["python3", "python"]) {
++    if (!onPath(command)) continue;
++    const run = spawnSync(command, ["-c", "print('ok')"], { encoding: "utf8" });
++    if (run.status === 0) return command;
++  }
++  return undefined;
++}
++
++/**
++ * edge-tts, through the interpreter that can import it.
++ *
++ * `PYTHONPATH` is inherited rather than set: where the package was installed is the
++ * environment's decision (`environment.setup_commands` for a run, `pip --target`
++ * for a person), and a skill that guessed would be right on one machine only.
++ */
++export function findEdgeTts() {
++  const python = findPython();
++  if (!python) return { ok: false, why: "no python3 or python on PATH" };
++  const run = spawnSync(python, ["-c", "import edge_tts; print(edge_tts.__version__)"], { encoding: "utf8" });
++  if (run.status !== 0) {
++    const hint = (run.stderr ?? "").includes("No module named")
++      ? "pip install edge-tts (or --target=<dir> plus PYTHONPATH=<dir>)"
++      : "import edge_tts failed — run `python3 -c 'import edge_tts'` to see why";
++    return { ok: false, why: hint };
++  }
++  return { ok: true, python, version: (run.stdout ?? "").trim() };
++}
++
++/**
++ * The stack the template draws with — not `sans-serif`.
++ *
++ * A box with no font for a script does not fail: it paints the same empty box for
++ * every character of it. The check is two different characters of one script: a
++ * font that has them paints two shapes, the fallback paints one. The stack is named
++ * because that is the stack the video is drawn with, and measuring a font the
++ * template never asks for answers a different question.
++ */
++export const FONT_STACK = '"Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, "IPAGothic", sans-serif';
++
++/** Does `stack` paint あ and 漢 as different shapes? False means the box cannot draw Japanese. */
++export async function cjkFontWorks(page, stack = FONT_STACK) {
++  return page.evaluate(font => {
++    const paint = character => {
++      const canvas = document.createElement("canvas");
++      canvas.width = 64; canvas.height = 64;
++      const x = canvas.getContext("2d");
++      x.fillStyle = "#000"; x.fillRect(0, 0, 64, 64);
++      x.fillStyle = "#fff"; x.font = `48px ${font}`;
++      x.textBaseline = "middle"; x.textAlign = "center";
++      x.fillText(character, 32, 32);
++      return Array.from(x.getImageData(0, 0, 64, 64).data).join(",");
++    };
++    return paint("あ") !== paint("漢");
++  }, stack);
++}
++
++/**
++ * A Chromium that will actually start.
++ *
++ * `playwright-core` ships no browser, so the order is: what the caller asked for,
++ * the installed Chrome channels, then the executables a Linux image commonly has.
++ * This is why no `playwright install` is needed, and why the answer is measured
++ * rather than assumed — a channel name that resolves to a missing binary fails at
++ * `launch`, not at import.
++ */
++export const BROWSER_JOINS = [
++  { channel: "chrome" },
++  { channel: "msedge" },
++  { executablePath: "/usr/bin/google-chrome" },
++  { executablePath: "/usr/bin/chromium" },
++  { executablePath: "/usr/bin/chromium-browser" },
++  { executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" },
++];
++
++export async function launchBrowser(chromium, attempts = BROWSER_JOINS) {
++  const failures = [];
++  for (const options of attempts) {
++    const label = options.channel ? `channel ${options.channel}` : options.executablePath;
++    if (options.executablePath && !existsSync(options.executablePath)) {
++      failures.push(`${label}: not present`);
++      continue;
++    }
++    try {
++      return { browser: await chromium.launch({ ...options, args: ["--no-sandbox"] }), via: label };
++    } catch (error) {
++      failures.push(`${label}: ${String(error.message ?? error).split("\n")[0]}`);
++    }
++  }
++  const error = new Error(`no Chromium would start (${failures.join("; ")})`);
++  error.failures = failures;
++  throw error;
++}
+diff --git a/.github/atomaton/skills/design/explainer-video/scripts/doctor.mjs b/.github/atomaton/skills/design/explainer-video/scripts/doctor.mjs
+new file mode 100644
+index 000000000..ddadfab86
+--- /dev/null
++++ b/.github/atomaton/skills/design/explainer-video/scripts/doctor.mjs
+@@ -0,0 +1,146 @@
++#!/usr/bin/env bun
++/**
++ * doctor.mjs — what is missing before a first video, and the command that fixes it.
++ *
++ *   bun .../scripts/doctor.mjs                 # everything, including a real browser launch
++ *   bun .../scripts/doctor.mjs --no-browser    # skip the launch (it costs a second or so)
++ *   bun .../scripts/doctor.mjs --voices ja     # also list edge-tts voices matching a prefix
++ *
++ * The font check runs whenever a browser started, because that is the only piece of
++ * this that fails silently: a box with no font for the narration's script renders
++ * every character as an empty box, and the export succeeds.
++ *
++ * A missing required dependency is a non-zero exit: every one of them is a failure
++ * that would otherwise appear at frame 700 of an export.
++ */
++import { spawnSync } from "node:child_process";
++import { cjkFontWorks, findEdgeTts, findMediaTool, findPython, launchBrowser, loadPackage, resolvePackage } from "./deps.mjs";
++
++const args = process.argv.slice(2);
++const flag = name => args.includes(name);
++const option = name => {
++  const i = args.indexOf(name);
++  return i >= 0 ? args[i + 1] : undefined;
++};
++
++const required = [];
++const optional = [];
++const rows = [];
++const row = (name, state, detail) => rows.push({ name, state, detail });
++const HINT = {
++  playwright: {
++    linux: "npm i playwright-core   (in the project, or in $RUNNER_TEMP for a run)",
++    darwin: "npm i playwright-core",
++    win32: "npm i playwright-core",
++  },
++  ffmpeg: {
++    linux: "apt-get install ffmpeg   ·   or npm i @ffmpeg-installer/linux-x64",
++    darwin: "brew install ffmpeg",
++    win32: "winget install Gyan.FFmpeg",
++  },
++  edge: {
++    linux: "pip install edge-tts   (add --target=<dir> and PYTHONPATH=<dir> where site-packages is read-only)",
++    darwin: "pip install edge-tts",
++    win32: "python -m pip install edge-tts",
++  },
++};
++const hint = key => HINT[key][process.platform] ?? HINT[key].linux;
++
++console.log(`node ${process.version} · ${process.platform}-${process.arch}`);
++
++// ── playwright-core, and a browser it can actually start ──────────────────────
++const playwrightDir = resolvePackage("playwright-core");
++let chromium;
++if (!playwrightDir) {
++  required.push(`playwright-core — ${hint("playwright")}`);
++  row("playwright-core", "missing", hint("playwright"));
++} else {
++  row("playwright-core", "ok", playwrightDir);
++  ({ chromium } = loadPackage(playwrightDir));
++}
++
++if (chromium && !flag("--no-browser")) {
++  try {
++    const { browser, via } = await launchBrowser(chromium);
++    row("chromium", "ok", `started via ${via}`);
++    // Measured with the stack the template draws with, so this answer and
++    // `check.mjs`'s cannot disagree about the same box.
++    const page = await browser.newPage();
++    const drawsJapanese = await cjkFontWorks(page);
++    await page.context().close();
++    if (drawsJapanese) {
++      row("CJK font", "ok", "Japanese text renders");
++    } else {
++      required.push(
++        "a CJK font — every Japanese character will render as an empty box. " +
++          "apt-get install fonts-noto-cjk (Debian/Ubuntu), brew install --cask font-noto-sans-cjk-jp (macOS), " +
++          "or the Noto Sans JP package on Windows",
++      );
++      row("CJK font", "missing", "Japanese text renders as empty boxes");
++    }
++    await browser.close();
++  } catch (error) {
++    required.push(`a browser Chromium can launch — ${hint("playwright")} provides the library, not the browser; a box with Chrome or Edge installed needs nothing more`);
++    row("chromium", "missing", `${String(error.message).split("\n")[0]} — no installed Chrome/Edge/Chromium found`);
++  }
++} else if (chromium) {
++  row("chromium", "skipped", "--no-browser");
++}
++
++// ── ffmpeg / ffprobe ──────────────────────────────────────────────────────────
++for (const tool of ["ffmpeg", "ffprobe"]) {
++  const found = findMediaTool(tool);
++  if (!found) {
++    const line = `${tool} — ${hint("ffmpeg")}`;
++    if (tool === "ffmpeg") required.push(line); else optional.push(line);
++    row(tool, "missing", hint("ffmpeg"));
++    continue;
++  }
++  const version = spawnSync(found.path, ["-version"], { encoding: "utf8" });
++  row(tool, "ok", `${found.via}: ${(version.stdout ?? "").split("\n")[0]?.slice(0, 60)}`);
++  if (tool === "ffmpeg") {
++    // The two encoders a video and its narration are muxed with. A build without
++    // them exits 0 on `-version` and fails at the end of a long export.
++    const encoders = spawnSync(found.path, ["-hide_banner", "-encoders"], { encoding: "utf8" });
++    for (const encoder of ["libx264", "aac"]) {
++      if (!(encoders.stdout ?? "").includes(encoder)) required.push(`ffmpeg is built without ${encoder} — install a full build`);
++    }
++  }
++}
++
++// ── python + edge-tts ─────────────────────────────────────────────────────────
++const python = findPython();
++row("python", python ? "ok" : "missing", python ?? "python3 / python not on PATH");
++const edge = findEdgeTts();
++if (edge.ok) {
++  row("edge-tts", "ok", `${edge.version} via ${edge.python}`);
++} else {
++  optional.push(`edge-tts — ${hint("edge")} (narration; without it the video is silent)`);
++  row("edge-tts", "missing", edge.why);
++}
++
++if (option("--voices") && edge.ok) {
++  const prefix = option("--voices");
++  const list = spawnSync(edge.python, ["-m", "edge_tts", "--list-voices"], { encoding: "utf8" });
++  const voices = (list.stdout ?? "").split("\n").filter(l => l.startsWith(prefix));
++  console.log(`\nvoices starting with "${prefix}" (${voices.length}):`);
++  for (const voice of voices.slice(0, 20)) console.log(`  ${voice}`);
++}
++
++// ── the report ────────────────────────────────────────────────────────────────
++console.log("");
++for (const { name, state, detail } of rows) {
++  const mark = state === "ok" ? "✓" : state === "skipped" ? "·" : "✗";
++  console.log(`${mark} ${name.padEnd(16)} ${detail}`);
++}
++console.log("");
++if (required.length > 0) {
++  console.log("required, missing:");
++  for (const line of required) console.log(`  - ${line}`);
++}
++if (optional.length > 0) {
++  console.log("optional, missing:");
++  for (const line of optional) console.log(`  - ${line}`);
++}
++if (required.length === 0) console.log("✓ everything a narrated MP4 needs is here.");
++process.exit(required.length > 0 ? 1 : 0);
+diff --git a/.github/atomaton/skills/design/explainer-video/scripts/make-video.mjs b/.github/atomaton/skills/design/explainer-video/scripts/make-video.mjs
+new file mode 100644
+index 000000000..bff0af0db
+--- /dev/null
++++ b/.github/atomaton/skills/design/explainer-video/scripts/make-video.mjs
+@@ -0,0 +1,207 @@
++#!/usr/bin/env bun
++/**
++ * make-video.mjs — frames, edge-tts narration, one MP4.
++ *
++ * The voice is chosen from the narration's own script unless `--voice` names one:
++ * `ja-JP-NanamiNeural` for Japanese, `en-US-AriaNeural` for Latin text. Both are
++ * `edge-tts` voices, which needs the network; without it this stops rather than
++ * falling back to a system voice, because a voice nobody chose is a video nobody
++ * checked.
++ *
++ *   bun .../scripts/make-video.mjs out/page.html                 # out/page.mp4
++ *   bun .../scripts/make-video.mjs out/page.html --voice ja-JP-KeitaNeural
++ *   bun .../scripts/make-video.mjs out/page.html --reuse         # re-mux the frames already rendered
++ */
++import { spawnSync } from "node:child_process";
++import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
++import { dirname, join, resolve } from "node:path";
++import { pathToFileURL } from "node:url";
++import { findEdgeTts, findMediaTool, launchBrowser, loadPackage, resolvePackage } from "./deps.mjs";
++
++const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]/g;
++const VOICES = { cjk: "ja-JP-NanamiNeural", latin: "en-US-AriaNeural" };
++const PARALLEL = 3;
++const JPEG_QUALITY = 0.94;
++
++const args = process.argv.slice(2);
++const pagePath = args.find(a => !a.startsWith("--"));
++const flag = name => args.includes(name);
++const option = name => {
++  const i = args.indexOf(name);
++  return i >= 0 ? args[i + 1] : undefined;
++};
++if (!pagePath) {
++  console.error("usage: make-video.mjs <page.html> [--out <file.mp4>] [--voice <edge-tts voice>] [--reuse] [--no-audio]");
++  process.exit(2);
++}
++
++const page = resolve(pagePath);
++const stem = page.replace(/\.[^.]+$/, "");
++const outFile = resolve(option("--out") ?? `${stem}.mp4`);
++const workDir = join(dirname(page), "build");
++const framesDir = join(workDir, "frames");
++const audioDir = join(workDir, "audio");
++
++const die = message => {
++  console.error(`✗ ${message}`);
++  process.exit(1);
++};
++const hhmmss = seconds => {
++  const m = Math.floor(seconds / 60);
++  return `${String(m).padStart(2, "0")}:${(seconds - m * 60).toFixed(3).padStart(6, "0")}`;
++};
++
++// ── the tools ─────────────────────────────────────────────────────────────────
++const ffmpeg = findMediaTool("ffmpeg") ?? die("ffmpeg is not installed. Run doctor.mjs — it prints the command for this platform.");
++const ffprobe = findMediaTool("ffprobe");
++const playwrightDir = resolvePackage("playwright-core") ?? die("playwright-core is not installed where this script can find it. Run doctor.mjs.");
++const { chromium } = loadPackage(playwrightDir);
++
++// ── the page, and what it says about itself ───────────────────────────────────
++const { browser, via } = await launchBrowser(chromium);
++const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
++const sheet = await context.newPage();
++const pageErrors = [];
++sheet.on("pageerror", error => pageErrors.push(String(error.message ?? error)));
++await sheet.goto(`${pathToFileURL(page).href}?capture=1`, { waitUntil: "load" });
++const meta = await sheet.evaluate(() => window.VIDEO_META);
++if (!meta) die(`${pagePath}: window.VIDEO_META is not defined — this is not a template page.`);
++
++const narrationIsCjk = (meta.narration.map(l => l.text).join("").match(CJK) ?? []).length > 0;
++const voice = option("--voice") ?? (narrationIsCjk ? VOICES.cjk : VOICES.latin);
++const withAudio = !flag("--no-audio") && meta.narration.length > 0;
++
++// ── frames ────────────────────────────────────────────────────────────────────
++const frameCount = meta.frames;
++const framePath = index => join(framesDir, `${String(index + 1).padStart(5, "0")}.jpg`);
++const alreadyRendered = () =>
++  existsSync(framesDir) && readdirSync(framesDir).filter(name => name.endsWith(".jpg")).length === frameCount;
++
++if (flag("--reuse") && alreadyRendered()) {
++  console.log(`frames: reusing ${frameCount} in ${framesDir}`);
++} else {
++  mkdirSync(framesDir, { recursive: true });
++  // A shorter video than the last build would otherwise keep the old tail, and
++  // ffmpeg reads every numbered frame it finds.
++  for (const name of readdirSync(framesDir)) if (name.endsWith(".jpg")) rmSync(join(framesDir, name));
++  const started = Date.now();
++  const workers = [];
++  for (let i = 0; i < Math.min(PARALLEL, frameCount); i++) {
++    const worker = await context.newPage();
++    worker.on("pageerror", error => pageErrors.push(String(error.message ?? error)));
++    await worker.goto(`${pathToFileURL(page).href}?capture=1`, { waitUntil: "load" });
++    workers.push(worker);
++  }
++  await Promise.all(workers.map(async (worker, index) => {
++    for (let frame = index; frame < frameCount; frame += workers.length) {
++      const data = await worker.evaluate(([f, quality]) => {
++        window.renderFrame(f);
++        return document.getElementById("stage").toDataURL("image/jpeg", quality);
++      }, [frame, JPEG_QUALITY]);
++      writeFileSync(framePath(frame), Buffer.from(data.split(",")[1], "base64"));
++    }
++  }));
++  for (const worker of workers) await worker.close();
++  const seconds = (Date.now() - started) / 1000;
++  console.log(`frames: ${frameCount} rendered in ${seconds.toFixed(1)}s (${(frameCount / seconds).toFixed(1)}/s) · browser via ${via}`);
++  if (pageErrors.length > 0) die(`the page threw while rendering: ${pageErrors[0]}`);
++}
++await browser.close();
++
++// ── narration ─────────────────────────────────────────────────────────────────
++/** Each line as its own file, timed on the real timeline, in milliseconds. */
++const lines = [];
++if (withAudio) {
++  const edge = findEdgeTts();
++  if (!edge.ok) die(`edge-tts: ${edge.why}\n  run doctor.mjs for the full picture, or --no-audio for a silent video.`);
++  if (!ffprobe) die("ffprobe is needed to measure each narration line before it is placed (it ships with ffmpeg). Run doctor.mjs.");
++  mkdirSync(audioDir, { recursive: true });
++  const calls = meta.narration.map((line, i) => ({ ...line, index: i, path: join(audioDir, `line-${String(i + 1).padStart(2, "0")}.mp3`) }));
++  for (const line of calls) {
++    const started = Date.now();
++    const run = spawnSync(edge.python, ["-m", "edge_tts", "--voice", voice, "--text", line.text, "--write-media", line.path], { encoding: "utf8" });
++    if (run.status !== 0) die(`edge_tts failed on line ${line.index + 1}: ${(run.stderr ?? "").trim().split("\n").slice(-1)[0]}`);
++    console.log(`voice: line ${line.index + 1} → ${((Date.now() - started) / 1000).toFixed(1)}s of synthesis`);
++  }
++
++  // A line that runs into the next one is the failure this measures: check.mjs
++  // estimates it from character counts, and these are the real files.
++  for (const [i, line] of calls.entries()) {
++    const next = calls[i + 1];
++    const probe = ffprobe ? spawnSync(ffprobe.path, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", line.path], { encoding: "utf8" }) : undefined;
++    const length = probe && probe.status === 0 ? Number.parseFloat(probe.stdout.trim()) : undefined;
++    if (length === undefined) {
++      console.log(`  line ${i + 1}: length unmeasured (no ffprobe)`);
++      continue;
++    }
++    if (!Number.isFinite(length)) die(`ffprobe gave no duration for line ${i + 1} (${line.path}): "${probe.stdout.trim()}". The file is probably not valid audio.`);
++    const ends = line.start + length;
++    const limit = next ? next.start : meta.duration;
++    const mark = ends > limit ? "✗" : "✓";
++    console.log(`  line ${i + 1}: ${hhmmss(line.start)} + ${length.toFixed(2)}s = ${hhmmss(ends)} / ${hhmmss(limit)} ${mark}`);
++    if (ends > limit) die(`line ${i + 1} runs ${(ends - limit).toFixed(2)}s past where the next one starts — shorten it or lengthen its SEG.`);
++    lines.push({ ...line, length });
++  }
++  // Silent MP4 is a valid deliverable, but a video whose narration stops early is not.
++  if (lines.length > 0 && lines[lines.length - 1].start + lines[lines.length - 1].length > meta.duration) die("the last line runs past the end of the video");
++}
++
++// ── mux ───────────────────────────────────────────────────────────────────────
++const ffArgs = ["-y", "-hide_banner", "-loglevel", "error", "-framerate", String(meta.fps), "-i", join(framesDir, "%05d.jpg")];
++for (const line of lines) ffArgs.push("-i", line.path);
++
++if (lines.length > 0) {
++  // Placed as silence-line-silence-line… and concatenated, not mixed.
++  //
++  // A mix would be shorter to write and wrong twice over: `amix` divides by the
++  // number of inputs, and the option that stops it (`normalize=0`) is newer than the
++  // static ffmpeg many boxes have — so a one-line-at-a-time track comes out at a
++  // different level depending on which ffmpeg you have, and loud enough to clip.
++  // Concatenation also gives the muxed audio the video's own length, which is what
++  // keeps a player from reporting a shorter file than it shows.
++  const filters = [];
++  const parts = [];
++  let cursor = 0;
++  const silence = (duration, label) => {
++    if (duration <= 0.001) return;
++    filters.push(`aevalsrc=0:d=${duration.toFixed(3)}:s=24000[${label}]`);
++    parts.push(`[${label}]`);
++  };
++  lines.forEach((line, i) => {
++    silence(line.start - cursor, `gap${i}`);
++    filters.push(`[${i + 1}:a]aformat=sample_rates=24000:channel_layouts=mono[voice${i}]`);
++    parts.push(`[voice${i}]`);
++    cursor = line.start + line.length;
++  });
++  silence(meta.duration - cursor, "tail");
++  filters.push(`${parts.join("")}concat=n=${parts.length}:v=0:a=1[a]`);
++  ffArgs.push("-filter_complex", filters.join(";"), "-map", "0:v", "-map", "[a]");
++}
++
++ffArgs.push(
++  "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
++  "-t", String(meta.duration),
++  "-movflags", "+faststart",
++);
++if (lines.length > 0) ffArgs.push("-c:a", "aac", "-b:a", "128k", "-ac", "1");
++ffArgs.push(outFile);
++
++const started = Date.now();
++const encoded = spawnSync(ffmpeg.path, ffArgs, { encoding: "utf8" });
++if (encoded.status !== 0) die(`ffmpeg failed:\n${(encoded.stderr ?? "").trim().split("\n").slice(-8).join("\n")}`);
++console.log(`mux: ${((Date.now() - started) / 1000).toFixed(1)}s → ${outFile}`);
++
++// ── what came out ─────────────────────────────────────────────────────────────
++if (ffprobe) {
++  const probe = spawnSync(ffprobe.path, [
++    "-v", "error", "-show_entries", "format=duration,size:stream=codec_name,width,height,r_frame_rate",
++    "-of", "json", outFile,
++  ], { encoding: "utf8" });
++  if (probe.status === 0) {
++    const facts = JSON.parse(probe.stdout);
++    const video = facts.streams.find(s => s.codec_name && s.width);
++    const audio = facts.streams.find(s => s.codec_name === "aac");
++    const size = (Number(facts.format.size) / 1024 / 1024).toFixed(1);
++    console.log(`out: ${Number(facts.format.duration).toFixed(2)}s · ${video ? `${video.codec_name} ${video.width}×${video.height} ${video.r_frame_rate}` : "no video"} · ${audio ? "aac audio" : "no audio"} · ${size} MB`);
++  }
++}
+diff --git a/.github/atomaton/skills/design/explainer-video/scripts/preview-plan.mjs b/.github/atomaton/skills/design/explainer-video/scripts/preview-plan.mjs
+new file mode 100644
+index 000000000..b840c74e1
+--- /dev/null
++++ b/.github/atomaton/skills/design/explainer-video/scripts/preview-plan.mjs
+@@ -0,0 +1,20 @@
++/**
++ * Which frames check.mjs keeps as preview images, and what each one is for.
++ *
++ * 0.65 into the segment: far enough in that a typewriter has finished, early enough
++ * that a label in flight is still over empty space rather than on the box it is
++ * travelling to — a preview is a picture to judge, and a moment chosen badly reads
++ * as a layout defect that is not there.
++ *
++ * One entry per purpose, not per frame: on a short video the last segment's
++ * preview and the last frame can be the same frame, and both still get their file.
++ *
++ * @returns {{ frame: number, which: number | "last" }[]}  `which` is a segment index or "last"
++ */
++export function previewPlan(segs, { scale, fps, frames }) {
++  const clamp = frame => Math.max(0, Math.min(frames - 1, frame));
++  return [
++    ...segs.map((seg, which) => ({ frame: clamp(Math.round((seg.s + (seg.e - seg.s) * 0.65) * scale * fps)), which })),
++    { frame: frames - 1, which: "last" },
++  ];
++}
+diff --git a/.github/atomaton/skills/design/explainer-video/template.html b/.github/atomaton/skills/design/explainer-video/template.html
+new file mode 100644
+index 000000000..d5efff086
+--- /dev/null
++++ b/.github/atomaton/skills/design/explainer-video/template.html
+@@ -0,0 +1,282 @@
++<!DOCTYPE html>
++<html lang="ja">
++<head>
++<meta charset="UTF-8">
++<title>Explainer template · canvas, one file</title>
++<style>
++  html, body { margin: 0; height: 100%; background: #05070f; overflow: hidden; }
++  body { display: flex; align-items: center; justify-content: center; }
++  /* The preview scales the canvas by its intrinsic aspect ratio; the exported
++     resolution is the canvas width/height attributes (= W/H below), so an aspect
++     ratio change is made in those two places only. */
++  canvas { display: block; max-width: 100vw; max-height: 100vh; width: auto; height: auto; }
++  body.capture canvas { max-width: none; max-height: none; }
++</style>
++</head>
++<body>
++<canvas id="stage" width="1280" height="720"></canvas>
++<script>
++/*
++ * Explainer template — one HTML file, no assets, no dependencies.
++ * Derived from junjie721/canvas-explainer-videos (MIT, Copyright (c) 2026 WANG JUN);
++ * see LICENSE.txt and NOTICE.md beside this file for what was taken and what changed.
++ *
++ * Edit only the CONTENT section: TITLE / INTRO / SEG / NARRATION / scene(t).
++ * Everything else — background, helpers, the timeline, the export interface — stays.
++ *
++ * Interface contract (check.mjs / make-video.mjs rely on it):
++ *   ?capture=1            → render frame 0 and stop; used for frame-by-frame export
++ *   window.renderFrame(n) → pure function of the frame number (no Math.random / Date.now)
++ *   window.VIDEO_META     → { fps, width, height, scale, duration, frames, narrationLead,
++ *                             narration: [{start, text}], segs: [{s, e, cap}] }
++ */
++(() => {
++  'use strict';
++
++  // ===== basic parameters =====
++  const W = 1280, H = 720, FPS = 30, DURATION = 15;    // DURATION: animation timeline in seconds
++  const SCALE = 2.0;                                   // timeline → real seconds, which is the room narration gets
++  const LEAD = 0.3;                                    // each line starts 0.3s after its visual beat
++  const REAL = DURATION * SCALE;                       // real video length in seconds
++  const TOTAL_FRAMES = Math.round(FPS * REAL);
++  const TAU = Math.PI * 2;
++  const canvas = document.getElementById('stage');
++  const ctx = canvas.getContext('2d');
++  const C = {
++    user: '#4cc9f0', agent: '#a78bfa', think: '#ffd166', tool: '#ff9f1c', obs: '#2ee59d', answer: '#5eead4', err: '#ff5c7a',
++    gray: '#8aa0c8', slot: '#5a6a9a', text: '#dbe7ff', dim: 'rgba(170, 190, 230, 0.62)'
++  };
++  // A stack, not a font: the last entries are what draws Japanese, and without one of
++  // them every CJK string renders as empty boxes. `check.mjs` fails a render whose
++  // box cannot draw the script its narration is written in.
++  const MONO = '"JetBrains Mono", Consolas, "Courier New", "Noto Sans Mono CJK JP", "IPAGothic", monospace';
++  const SANS = '"Segoe UI", "Helvetica Neue", Arial, "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, "IPAGothic", sans-serif';
++
++  // ===== generic helpers =====
++  let seed = 20261010;                                 // fixed seed: keeps frame export reproducible
++  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
++  const stars = Array.from({ length: 90 }, () => ({ x: rnd() * W, y: rnd() * H, r: rnd() * 1.3 + 0.2, a: rnd() * 0.5 + 0.15, p: rnd() * TAU }));
++  const clamp01 = x => Math.max(0, Math.min(1, x));
++  const prog = (t, a, b) => clamp01((t - a) / (b - a));                                   // progress of t inside [a,b]
++  const ease = x => { x = clamp01(x); return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; };
++  const vis = (t, a, b, f = 0.4) => Math.min(prog(t, a, a + f), 1 - prog(t, b - f, b));  // visible inside [a,b] with fades
++  const lerp = (a, b, k) => a + (b - a) * k;
++  const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`; };
++  // The last SEG whose start is <= t: a gap or an over-long SEG cannot make the scene
++  // jump to the last one (check.mjs reports both as errors instead).
++  const segAt = t => SEG.reduce((hit, s) => (t >= s.s && s.s > hit.s ? s : hit), SEG[0]);
++
++  function withA(a, fn) { if (a <= 0) return; ctx.save(); ctx.globalAlpha *= Math.min(1, a); fn(); ctx.restore(); }
++  function text(str, x, y, color, font, align, baseline) {
++    ctx.save(); ctx.fillStyle = color; ctx.font = font;
++    ctx.textAlign = align || 'left'; ctx.textBaseline = baseline || 'alphabetic';
++    ctx.fillText(str, x, y); ctx.restore();
++  }
++  function rr(x, y, w, h, r) {
++    ctx.beginPath();
++    ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.arcTo(x + w, y, x + w, y + r, r);
++    ctx.lineTo(x + w, y + h - r); ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
++    ctx.lineTo(x + r, y + h); ctx.arcTo(x, y + h, x, y + h - r, r);
++    ctx.lineTo(x, y + r); ctx.arcTo(x, y, x + r, y, r); ctx.closePath();
++  }
++  function dot(x, y, r, color, glow, alpha) {
++    ctx.save(); ctx.globalAlpha *= (alpha === undefined ? 1 : Math.max(0, alpha));
++    ctx.fillStyle = color; ctx.shadowColor = color; ctx.shadowBlur = glow || 0;
++    ctx.beginPath(); ctx.arc(x, y, Math.max(0.1, r), 0, TAU); ctx.fill(); ctx.restore();
++  }
++  function wrap(str, maxW, font) {
++    ctx.save(); ctx.font = font;
++    const lines = []; let cur = '';
++    for (const ch of str) { if (ctx.measureText(cur + ch).width > maxW && cur) { lines.push(cur); cur = ch; } else cur += ch; }
++    if (cur) lines.push(cur);
++    ctx.restore(); return lines;
++  }
++  function typed(str, p, t) {                           // typewriter effect
++    const chars = Array.from(str), n = Math.floor(chars.length * clamp01(p));
++    const cursor = p > 0 && p < 1 && Math.floor(t * 4) % 2 === 0 ? '▌' : '';
++    return chars.slice(0, n).join('') + cursor;
++  }
++  function box(x, y, w, h, color, alpha, o = {}) {      // rounded glowing card
++    if (alpha <= 0) return;
++    ctx.save(); ctx.globalAlpha *= Math.min(1, alpha);
++    rr(x, y, w, h, o.r || 12);
++    if (o.fill !== 'none') { ctx.fillStyle = o.fill || 'rgba(12, 20, 44, 0.9)'; ctx.fill(); }
++    if (o.dash) ctx.setLineDash(o.dash);
++    ctx.strokeStyle = o.stroke || rgba(color, 0.8); ctx.lineWidth = o.lw || 1.5;
++    ctx.shadowColor = color; ctx.shadowBlur = o.glow === undefined ? 10 : o.glow;
++    ctx.stroke(); ctx.restore();
++  }
++  function arrow(x1, y1, x2, y2, color, alpha, o = {}) { // o.offset depending on t makes the dashes flow
++    if (alpha <= 0) return;
++    ctx.save(); ctx.globalAlpha *= Math.min(1, alpha);
++    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = o.lw || 2;
++    if (o.dash) { ctx.setLineDash(o.dash); ctx.lineDashOffset = o.offset || 0; }
++    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]);
++    const a = Math.atan2(y2 - y1, x2 - x1), s = 10;
++    ctx.beginPath(); ctx.moveTo(x2, y2);
++    ctx.lineTo(x2 - s * Math.cos(a - 0.4), y2 - s * Math.sin(a - 0.4));
++    ctx.lineTo(x2 - s * Math.cos(a + 0.4), y2 - s * Math.sin(a + 0.4));
++    ctx.closePath(); ctx.fill(); ctx.restore();
++  }
++  function packet(x1, y1, x2, y2, p, color, label) {    // glowing packet flying along a line
++    if (p <= 0 || p >= 1) return;
++    const e = ease(p), x = lerp(x1, x2, e), y = lerp(y1, y2, e);
++    for (let i = 6; i >= 1; i--) dot(lerp(x1, x2, Math.max(0, e - i * 0.025)), lerp(y1, y2, Math.max(0, e - i * 0.025)), 6 - i * 0.6, color, 0, 0.5 - i * 0.06);
++    dot(x, y, 8, color, 22); dot(x, y, 2.5, '#ffffff');
++    if (label) withA(Math.min(1, p * 6, (1 - p) * 6), () => text(label, x, y - 24, color, `bold 14px ${MONO}`, 'center', 'middle'));
++  }
++  function panel(x, y, w, rows) {                       // top-right live values: rows = [[label, value, color], ...]
++    box(x, y, w, 24 + rows.length * 34, C.agent, 1, { fill: 'rgba(12, 22, 48, 0.8)', glow: 0 });
++    rows.forEach(([k, v, col], i) => {
++      const ry = y + 29 + i * 34;
++      dot(x + 22, ry, 5, col, 8);
++      text(k, x + 38, ry, C.text, `16px ${SANS}`, 'left', 'middle');
++      text(v, x + w - 20, ry, col, `bold 18px ${MONO}`, 'right', 'middle');
++    });
++  }
++  function background(t) {
++    const g = ctx.createRadialGradient(W * 0.45, H * 0.5, 50, W * 0.5, H * 0.5, W * 0.8);
++    g.addColorStop(0, '#0e1533'); g.addColorStop(0.55, '#080d1d'); g.addColorStop(1, '#03050b');
++    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
++    ctx.save(); ctx.strokeStyle = 'rgba(80, 140, 255, 0.07)'; ctx.lineWidth = 1;
++    for (let x = 0; x <= W; x += 40) { ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); ctx.stroke(); }
++    for (let y = 0; y <= H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); ctx.stroke(); }
++    ctx.restore();
++    for (const s of stars) dot(s.x, s.y, s.r, '#a0c8ff', 0, s.a * (0.6 + 0.4 * Math.sin(t * 2 + s.p)));
++  }
++  function header(t, seg) {
++    text(TITLE, 40, 60, C.text, `bold 30px ${SANS}`);
++    if (seg.cap) withA(prog(t, seg.s, seg.s + 0.4), () => text(seg.cap, 40, 98, seg.c, `bold 19px ${SANS}`));
++  }
++  function intro(t) {                                   // title card: fully visible from frame 0 to 2.0s, then fades out
++    // Frame 0 is the poster frame a published video is represented by, so the
++    // title card must already be on screen there rather than fading in.
++    const a = 1 - prog(t, 2.0, 2.6);
++    withA(a, () => {
++      ctx.save(); ctx.strokeStyle = INTRO.color; ctx.lineWidth = 4; ctx.shadowColor = INTRO.color; ctx.shadowBlur = 20;
++      ctx.beginPath(); ctx.arc(W / 2, 250, 52, 0, TAU); ctx.stroke(); ctx.restore();
++      text(INTRO.num, W / 2, 252, INTRO.color, `bold 52px ${MONO}`, 'center', 'middle');
++      text(INTRO.title, W / 2, 370, '#ffffff', `bold 46px ${SANS}`, 'center', 'middle');
++      text(INTRO.sub, W / 2, 435, C.dim, `22px ${SANS}`, 'center', 'middle');
++    });
++  }
++  function progress(frame, t) {                         // segmented progress bar along the bottom
++    const x = 40, y = 690, w = W - 80;
++    for (const s of SEG) {
++      const sx = x + w * s.s / DURATION, sw = w * (s.e - s.s) / DURATION - 2;
++      ctx.fillStyle = rgba(s.c, 0.18); ctx.fillRect(sx, y, sw, 5);
++      const f = clamp01((t - s.s) / (s.e - s.s));
++      if (f > 0) { ctx.fillStyle = s.c; ctx.fillRect(sx, y, sw * f, 5); }
++    }
++    text(`t = ${(frame / FPS).toFixed(2)}s / ${REAL.toFixed(2)}s`, x, y - 10, C.dim, `13px ${MONO}`);
++    text(`frame ${frame + 1}/${TOTAL_FRAMES} · ${FPS}fps`, x + w, y - 10, C.dim, `13px ${MONO}`, 'right');
++  }
++
++  // ===== CONTENT — the section you edit. Everything above is the engine. =====
++  const TITLE = 'HTTPリクエストの旅';
++  const INTRO = { num: '?', title: 'Enter を押した、そのあと', sub: '画面は、どこから来るのか', color: C.user };
++  // Timeline segments: s/e in seconds on the animation timeline, c is the accent colour,
++  // cap is the caption under the title (empty for the intro). They must tile 0 ~ DURATION
++  // with no gap, and every NARRATION line must start inside the segment it describes.
++  const SEG = [
++    { s: 0,    e: 2.6,  c: C.gray,  cap: '' },
++    { s: 2.6,  e: 5.6,  c: C.user,  cap: '① まず、取りに行くのではなく「ください」と送る' },
++    { s: 5.6,  e: 8.8,  c: C.tool,  cap: '② サーバーがデータベースに問い合わせる' },
++    { s: 8.8,  e: 11.8, c: C.think, cap: '③ 返ってくるのはページではなく「作り方」' },
++    { s: 11.8, e: 15,   c: C.obs,   cap: '④ 2回目は、往復しないことがある' }
++  ];
++  // Narration: [start on the animation timeline (seconds), text]. A line has to finish
++  // before the next one starts, and check.mjs measures it the way it was measured on
++  // ja-JP-NanamiNeural: 1.0s of silence (the voice puts ~0.2s before itself and ~0.9s
++  // after) + Japanese characters / 5.2 + Latin letters / 4.0. A 5-second window
++  // therefore holds about twenty characters, not the twenty-six a rate alone implies.
++  const NARRATION = [
++    [0,    'Enterを押すと、画面は変わります。'],
++    [2.6,  'ブラウザは、まず一枚の要求を送ります。'],
++    [5.6,  'サーバーは必要なデータをデータベースに問い合わせます。'],
++    [8.8,  '返ってくるのは、完成したページではなく材料です。'],
++    [11.8, '同じ要求なら、二回目はキャッシュが答えます。']
++  ];
++
++  function scene(t) {
++    const B = { x: 110, y: 300, w: 230, h: 120 }, S = { x: 900, y: 300, w: 230, h: 120 };
++    box(B.x, B.y, B.w, B.h, C.user, 1, { glow: 6 + 20 * vis(t, 2.6, 8.9) });
++    text('ブラウザ', B.x + B.w / 2, B.y + 50, C.user, `bold 24px ${SANS}`, 'center', 'middle');
++    text('client', B.x + B.w / 2, B.y + 84, C.dim, `15px ${MONO}`, 'center', 'middle');
++    box(S.x, S.y, S.w, S.h, C.tool, 1, { glow: 6 + 20 * vis(t, 5.6, 11.9) });
++    text('サーバー', S.x + S.w / 2, S.y + 50, C.tool, `bold 24px ${SANS}`, 'center', 'middle');
++    text('server', S.x + S.w / 2, S.y + 84, C.dim, `15px ${MONO}`, 'center', 'middle');
++    arrow(B.x + B.w + 10, 345, S.x - 10, 345, C.user, 0.35, { dash: [6, 6], offset: -t * 30 });
++    arrow(S.x - 10, 380, B.x + B.w + 10, 380, C.obs, 0.35, { dash: [6, 6], offset: -t * 30 });
++    packet(B.x + B.w + 10, 345, S.x - 10, 345, prog(t, 3.0, 5.4), C.user, 'GET /index.html');
++    packet(S.x - 10, 380, B.x + B.w + 10, 380, prog(t, 9.2, 11.4), C.obs, '200 OK · html');
++
++    withA(vis(t, 5.8, 9.2), () => {                     // the server is working: the database walk
++      box(S.x + 10, 470, 210, 56, C.tool, 1, { fill: 'rgba(40, 24, 6, 0.8)' });
++      text(typed('SELECT … WHERE id=1', prog(t, 6.0, 7.6), t), S.x + 115, 498, '#ffe2b8', `13px ${MONO}`, 'center', 'middle');
++      arrow(S.x + 115, 424, S.x + 115, 466, C.tool, 1);
++    });
++
++    withA(vis(t, 9.4, 12.2), () => {                    // what arrived is material, not a page
++      const p = prog(t, 9.6, 10.6);
++      withA(p, () => {
++        text('<html> <body> …', W / 2, 470, C.think, `bold 22px ${MONO}`, 'center', 'middle');
++        text('CSS・画像・JS を、ここから組み立てる', W / 2, 512, C.dim, `18px ${SANS}`, 'center', 'middle');
++      });
++    });
++
++    withA(vis(t, 12.1, 15), () => {                     // second time: a cache answers, no round trip
++      box(W / 2 - 150, 560, 300, 56, C.obs, 1, { fill: 'rgba(6, 32, 24, 0.85)', dash: [7, 5] });
++      text('キャッシュ', W / 2 - 108, 588, C.obs, `bold 20px ${SANS}`, 'center', 'middle');
++      text('往復しない', W / 2 + 60, 588, '#b9ffe4', `bold 20px ${SANS}`, 'center', 'middle');
++    });
++
++    const stage = segAt(t);
++    const status = t >= 12.1 ? 'cache' : t >= 9.2 ? '200 OK' : t >= 5.8 ? '処理中' : t >= 3 ? '送信中' : '—';
++    panel(930, 26, 320, [
++      ['ステージ', stage.cap ? stage.cap.slice(0, 1) : '導入', stage.c],
++      ['状態', status, t >= 12.1 ? C.obs : t >= 9.2 ? C.obs : C.think],
++      ['往復', t >= 12.1 ? '0 回' : t >= 3 ? '1 回' : '—', C.user]   // recomputed every frame
++    ]);
++  }
++
++  // ===== render one frame (pure: the output depends only on the frame number) =====
++  function renderFrame(frame) {
++    frame = Math.max(0, Math.min(TOTAL_FRAMES - 1, frame | 0));
++    const t = frame / FPS / SCALE, seg = segAt(t);      // t: animation timeline in seconds
++    ctx.clearRect(0, 0, W, H);
++    background(t);
++    withA(prog(t, 2.2, 2.9), () => { header(t, seg); scene(t); });
++    intro(t);
++    progress(frame, t);
++  }
++
++  // ===== narration: the animation timeline mapped onto real time =====
++  const narration = () => NARRATION.map(([s, text]) => ({ start: +(s * SCALE + LEAD).toFixed(2), text }));
++
++  // ===== export interface, and a silent preview =====
++  window.renderFrame = renderFrame;
++  window.TOTAL_FRAMES = TOTAL_FRAMES;
++  window.VIDEO_META = {
++    fps: FPS, width: W, height: H, scale: SCALE, duration: REAL, frames: TOTAL_FRAMES,
++    narrationLead: LEAD,
++    narration: narration(),
++    segs: SEG.map(s => ({ s: s.s, e: s.e, cap: s.cap || '' }))
++  };
++
++  if (new URLSearchParams(location.search).has('capture')) {
++    document.body.classList.add('capture');
++    renderFrame(0);
++  } else {
++    const t0 = performance.now();
++    const tick = () => {
++      const f = Math.floor(((performance.now() - t0) / 1000) * FPS) % TOTAL_FRAMES;
++      renderFrame(f);
++      requestAnimationFrame(tick);
++    };
++    tick();
++  }
++})();
++</script>
++</body>
++</html>
+diff --git a/.github/atomaton/skills/design/screenshot/SKILL.md b/.github/atomaton/skills/design/screenshot/SKILL.md
+new file mode 100644
+index 000000000..c7d679e77
+--- /dev/null
++++ b/.github/atomaton/skills/design/screenshot/SKILL.md
+@@ -0,0 +1,90 @@
++---
++name: screenshot
++description: Load when explaining something to a person as an image — a summary card, a comparison table, or a step list as PNG — or when any run must deliver a raster image. Renders self-contained HTML with playwright-core and a system Chrome, then publishes the PNG into the comment.
++---
++
++# HTML を指定サイズで PNG にする
++
++画像として見せるもの(サマリーカード・比較表・手順)は、HTML を
++テンプレートに書いて `scripts/shot.mjs` でレンダリングし、PNG にする。
++
++## 手順
++
++1. `templates/` からテンプレートを選び、中のサンプル文を置き換えて
++   HTML を作る(テンプレートは自己完結:インライン CSS、外部依存なし)。
++2. `scripts/shot.mjs` で PNG にする:
++
++   ```
++   bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/screenshot/scripts/shot.mjs" card.html card.png --width 1200 --height 630
++   ```
++
++   スクリプトは run の作業ディレクトリには無いので、必ずこの形で呼ぶ。
++   - `--full-page` でページ全体を撮る(指定サイズで切り取りたくないとき)
++   - `--wait-ms N` でレンダリング後の待ち時間を足す
++   - 日本語が豆腐(□)になっていれば終了コード 1 で止まる(次の節)
++3. スクリプトは **playwright-core(npm)** と **システム Chrome** を使う
++   (`channel: 'chrome'`, `args: ['--no-sandbox']`)。環境に playwright-core
++   が無い場合、または Chrome が見つからない場合、スクリプトの doctor
++   チェックが `bun add playwright-core` と Chrome のインストールを案内
++   する。その案内に従って導入してから再実行する。
++
++## 日本語が豆腐になるとき
++
++画像の中の文字が □ になるのは、その環境のどのフォントにもその字が無い
++ときである。フォントの無い環境では、英数字だけの画像は正しく出て、日本語
++だけが空の箱になる。
++
++`scripts/shot.mjs` はレンダリングのあとにページの日本語を 1 字ずつ描いて、
++どのフォントにも無い字を検出する。見つけたら PNG を書いたうえで警告を出し、
++終了コード 1 で止まる。目視確認の代わりではなく、画像を見られないときや
++見落としたときに箱を納品しないための歯止めである。
++
++直し方は 2 つ。
++
++1. フォントを入れる(権限が要るので、環境の準備として行う)
++   - Debian/Ubuntu: `sudo apt-get install -y fonts-noto-cjk`
++   - macOS: `brew install --cask font-noto-sans-cjk`
++2. HTML に `@font-face` で埋め込む(権限が無いとき)。`file://` の
++   ページから `file://` のフォントは読めないので、フォントは `data:`
++   URL にする。woff2 を base64 にして
++   `src: url("data:font/woff2;base64,...") format("woff2")` と書く。
++
++## テンプレートの選び方
++
++| 見せたいもの | テンプレート |
++| --- | --- |
++| 1 つの要約を見出し + 本文 + 強調の 3 段で見せる(サマリー、結論、数値) | `summary-card.html` |
++| 2 つ以上の選択肢を項目ごとに並べて比べる(ツール比較、before/after) | `comparison-table.html` |
++| 順番に従う手順を見せる(セットアップ、ワークフロー) | `steps.html` |
++
++## 規約
++
++- **テンプレートから逸脱した HTML を自由に作ってよい。** テンプレートは
++  出発点であり上限ではない。文字数が合わない、色を変えたい、段を増やしたい
++  場合は HTML を直接編集してよい。ただし自己完結(インライン CSS のみ)と
++  ライトテーマだけは保つ。
++- **`vision` のある run は、生成後に必ず PNG を read ツールで目視確認
++  してから出す。** 文字の折り返し・はみ出し、余白の崩れは HTML を見ても
++  わからない。確認は 1 回の変更ごとに挟む。`vision` の無い run は見られ
++  ないので、`shot.mjs` の豆腐検出を通し、コメントに「画像は目視して
++  いない」と一行書く。
++
++## コメントに出す
++
++1. PNG を `publish_draft` で公開する(`target` は `images/<issue>/<名前>.png`
++   のように issue ごとに分ける)。
++2. 返ってきた `markdown`(`![alt](raw_url)`)を、その画像が説明する箇所の
++   コメント本文に貼る。alt は次の指針に従う。
++3. `publish_draft` を持たないエージェントは、画像を出さず文で説明する。
++
++## alt テキスト指針
++
++PNG を文字で囲んで出すとき、画像の内容をスレッドの言語(日本語)で
++具体的に書く。「グラフ」「比較表」では alt として機能しない。画像から
++**何が読めるか** を書く。
++
++- 悪い例: `グラフ` / `比較表` / `図`
++- 良い例: `Bun 移行前後のビルド時間比較。平均 12.4 秒から 3.1 秒に短縮`
++
++読み手が画像を見えない場合に、同じ情報が alt だけで伝わる長さを目指す。
++数値・件名・結論は alt に入れる。
+diff --git a/.github/atomaton/skills/design/screenshot/scripts/shot.mjs b/.github/atomaton/skills/design/screenshot/scripts/shot.mjs
+new file mode 100644
+index 000000000..b29dcd40f
+--- /dev/null
++++ b/.github/atomaton/skills/design/screenshot/scripts/shot.mjs
+@@ -0,0 +1,222 @@
++// Render an HTML file to a PNG at a fixed size using playwright-core and a
++// system Chrome. Usage:
++//   bun run scripts/shot.mjs <input.html> <output.png> [--width N] [--height N]
++//                          [--full-page] [--wait-ms N]
++// If playwright-core or Chrome is missing, the doctor message below says
++// what to install. Package and browser lookup is shared with the
++// explainer-video skill's deps.mjs, which searches the work tree's
++// node_modules and the machinery's install root, and tries the Chrome
++// channels and the usual Linux executables (including chromium-browser).
++import { resolve } from "node:path";
++import { pathToFileURL } from "node:url";
++import { launchBrowser, loadPackage, resolvePackage } from "../../explainer-video/scripts/deps.mjs";
++const USAGE = "usage: bun run scripts/shot.mjs <input.html> <output.png> [--width N] [--height N] [--full-page] [--wait-ms N]";
++/** A file:// URL for a path, escaped (a `#`, `?` or `%` in the path is part of the name). */
++export function inputUrl(input, cwd = process.cwd()) {
++    return pathToFileURL(resolve(cwd, input)).href;
++}
++function parseArgs(argv) {
++    let input = null;
++    let output = null;
++    let width = 1200;
++    let height = 630;
++    let fullPage = false;
++    let waitMs = 100;
++    for (let i = 0; i < argv.length; i++) {
++        const a = argv[i] ?? "";
++        switch (a) {
++            case "--width": {
++                const n = argv[i + 1];
++                width = typeof n === "string" ? Number(n) : NaN;
++                if (!Number.isFinite(width) || width <= 0) {
++                    console.error("--width must be a positive number");
++                    return null;
++                }
++                i++;
++                break;
++            }
++            case "--height": {
++                const n = argv[i + 1];
++                height = typeof n === "string" ? Number(n) : NaN;
++                if (!Number.isFinite(height) || height <= 0) {
++                    console.error("--height must be a positive number");
++                    return null;
++                }
++                i++;
++                break;
++            }
++            case "--full-page":
++                fullPage = true;
++                break;
++            case "--wait-ms": {
++                const n = argv[i + 1];
++                waitMs = typeof n === "string" ? Number(n) : NaN;
++                if (!Number.isFinite(waitMs) || waitMs < 0) {
++                    console.error("--wait-ms must be a non-negative number");
++                    return null;
++                }
++                i++;
++                break;
++            }
++            case "-h":
++            case "--help":
++                console.log(USAGE);
++                return { help: true };
++            default:
++                if (input === null)
++                    input = a;
++                else if (output === null)
++                    output = a;
++                else {
++                    console.error(`unexpected argument "${a}"`);
++                    return null;
++                }
++        }
++    }
++    if (input === null || output === null) {
++        console.error(USAGE);
++        return null;
++    }
++    return { input, output, width, height, fullPage, waitMs };
++}
++function doctor(why) {
++    console.error(`cannot launch a browser: ${why}`);
++    console.error("");
++    console.error("The screenshot skill renders HTML with playwright-core plus a system Chrome.");
++    console.error("To fix this:");
++    console.error("  1. bun add playwright-core        # install the library (npm package)");
++    console.error("  2. install Chrome if it is not present, e.g.:");
++    console.error("       - Ubuntu/Debian: sudo apt-get install chromium-browser (or download google-chrome-stable)");
++    console.error("       - macOS: brew install --cask google-chrome");
++    console.error("  3. re-run this script");
++    process.exit(1);
++}
++/**
++ * Characters the page draws as an empty box, because no font it can reach
++ * covers them. This runs in the page, so it sees @font-face too.
++ *
++ * Widths cannot decide it: a full-width CJK font measures a missing glyph and a
++ * real one at the same 1em. Comparing rendered pixels against a private-use code
++ * point that nothing covers can -- a glyph that draws identically to that one is
++ * not drawn at all.
++ */
++function findMissingGlyphs() {
++    // An SVG document's createElement makes SVG elements, which have no 2d
++    // context; the canvas has to be created in the XHTML namespace, where the
++    // name selects HTMLCanvasElement.
++    const canvas = document.createElementNS("http://www.w3.org/1999/xhtml", "canvas");
++    canvas.width = 64;
++    canvas.height = 64;
++    const ctx = canvas.getContext("2d");
++    if (!ctx)
++        return null;
++    const root = document.body ?? document.documentElement;
++    if (!root)
++        return null;
++    const signature = (family, ch) => {
++        ctx.clearRect(0, 0, 64, 64);
++        ctx.fillStyle = "#000";
++        ctx.font = `48px ${family}`;
++        ctx.fillText(ch, 4, 50);
++        const data = ctx.getImageData(0, 0, 64, 64).data;
++        let hash = 2166136261;
++        for (let i = 3; i < data.length; i += 4) {
++            if (data[i]) {
++                hash ^= data[i];
++                hash = Math.imul(hash, 16777619);
++            }
++        }
++        return hash >>> 0;
++    };
++    // Each character is judged in the family of the element that draws it, not
++    // in the first family the page happens to use.
++    const missingSignatures = new Map();
++    const missing = [];
++    const seen = new Set();
++    let budget = 4000;
++    for (const el of [root, ...root.querySelectorAll("*")]) {
++        if (budget <= 0 || seen.size >= 64)
++            break;
++        if (/^(script|style)$/i.test(el.localName))
++            continue;
++        let own = "";
++        for (const node of el.childNodes)
++            if (node.nodeType === 3)
++                own += node.data;
++        if (!own.trim())
++            continue;
++        const family = getComputedStyle(el).fontFamily || "sans-serif";
++        if (family === "inherit")
++            continue;
++        if (!missingSignatures.has(family))
++            missingSignatures.set(family, signature(family, "\uE000"));
++        for (const ch of own.slice(0, budget)) {
++            const key = `${family}\u0000${ch}`;
++            if (seen.has(key) || !/[\u3040-\u30ff\u3400-\u9fff]/.test(ch))
++                continue;
++            seen.add(key);
++            if (signature(family, ch) === missingSignatures.get(family) && !missing.includes(ch))
++                missing.push(ch);
++            if (seen.size >= 64)
++                break;
++        }
++        budget -= own.length;
++    }
++    return missing;
++}
++async function main() {
++    const args = parseArgs(process.argv.slice(2));
++    if (!args)
++        process.exit(1);
++    if (args.help)
++        process.exit(0);
++    const packageDir = resolvePackage("playwright-core");
++    if (!packageDir)
++        doctor("playwright-core is not installed where this script can find it");
++    let browser;
++    try {
++        ({ browser } = await launchBrowser(loadPackage(packageDir).chromium));
++    }
++    catch (e) {
++        doctor(e.message.split("\n")[0] ?? "no chromium launch succeeded");
++    }
++    const active = browser;
++    try {
++        const page = (await active.newPage());
++        await page.setViewportSize({ width: args.width, height: args.height });
++        await page.goto(inputUrl(args.input), { waitUntil: "load", timeout: 30000 });
++        await page.waitForLoadState("load");
++        if (args.waitMs > 0)
++            await new Promise((r) => setTimeout(r, args.waitMs));
++        const missing = (await page.evaluate(findMissingGlyphs)) ?? null;
++        const png = await page.screenshot({ path: args.output, fullPage: args.fullPage });
++        console.log(`wrote ${args.output} (${png.length} bytes)`);
++        if (missing === null) {
++            // Fail closed: a page whose glyphs could not be scanned is one the
++            // tofu check promised to guard, so it stops rather than passing.
++            console.error("");
++            console.error("warning: the page's glyphs could not be scanned (no 2d context or no text); the tofu check did not run.");
++            console.error("Do not deliver the PNG until you have confirmed the characters render -- look at it.");
++            process.exitCode = 1;
++        }
++        else if (missing.length) {
++            console.error("");
++            console.error(`warning: no font draws ${missing.slice(0, 8).join("")} — ${args.output} shows them as empty boxes.`);
++            console.error("Install a font that covers them, or embed one with @font-face in the HTML:");
++            console.error("  Debian/Ubuntu: sudo apt-get install -y fonts-noto-cjk");
++            console.error("  macOS:         brew install --cask font-noto-sans-cjk");
++            console.error("Do not deliver the PNG until those characters render.");
++            process.exitCode = 1;
++        }
++    }
++    finally {
++        await active.close();
++    }
++}
++// Importing this file (a test does) must not start a render.
++if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
++    main().catch((e) => {
++        console.error(e.message);
++        process.exit(1);
++    });
++}
+diff --git a/.github/atomaton/skills/design/screenshot/templates/comparison-table.html b/.github/atomaton/skills/design/screenshot/templates/comparison-table.html
+new file mode 100644
+index 000000000..a389c31c3
+--- /dev/null
++++ b/.github/atomaton/skills/design/screenshot/templates/comparison-table.html
+@@ -0,0 +1,73 @@
++<!doctype html>
++<html lang="ja">
++<head>
++<meta charset="utf-8">
++<title>comparison-table</title>
++<style>
++  * { margin: 0; padding: 0; box-sizing: border-box; }
++  body {
++    /* 日本語のフォントは環境ごとに別のファミリ名で入る。1 つに絞ると、
++       その名前を持たない環境で全部が豆腐(□)になる。 */
++    font-family: "Noto Sans JP", "Noto Sans CJK JP", "Hiragino Kaku Gothic ProN",
++      "Yu Gothic", Meiryo, ui-sans-serif, sans-serif;
++    background: #f7f7f5;
++  }
++  .sheet {
++    width: 1200px;
++    margin: 0 auto;
++    padding: 64px 72px;
++    background: #ffffff;
++    border: 1.5px solid #e4e4e2;
++  }
++  h1 { font-size: 44px; line-height: 1.35; color: #1b1b1f; margin-bottom: 36px; }
++  table { width: 100%; border-collapse: collapse; }
++  th, td {
++    padding: 20px 24px;
++    font-size: 24px;
++    line-height: 1.5;
++    text-align: left;
++    border: 1.5px solid #e4e4e2;
++  }
++  th { background: #f4f4f3; color: #1b1b1f; font-weight: 700; }
++  td.criterion { background: #f4f4f3; font-weight: 700; width: 240px; }
++  td.best { background: #eff4fd; color: #1b1b1f; font-weight: 700; }
++  .verdict {
++    margin-top: 36px;
++    padding: 20px 32px;
++    border-left: 4px solid #2563eb;
++    background: #eff4fd;
++    font-size: 26px;
++    color: #1b1b1f;
++  }
++  /* ▼▼ すべてのセルは呼び出し側が置き換えるプレースホルダ ▼▼ */
++</style>
++</head>
++<body>
++  <div class="sheet">
++    <h1>【見出し:何と何を比べるか】</h1>
++    <table>
++      <tr>
++        <th>【基準の見出し】</th>
++        <th>【選択肢 A の名前】</th>
++        <th>【選択肢 B の名前】</th>
++      </tr>
++      <tr>
++        <td class="criterion">【比較基準 1】</td>
++        <td class="best">【A の値・特徴】</td>
++        <td>【B の値・特徴】</td>
++      </tr>
++      <tr>
++        <td class="criterion">【比較基準 2】</td>
++        <td>【A の値・特徴】</td>
++        <td class="best">【B の値・特徴】</td>
++      </tr>
++      <tr>
++        <td class="criterion">【比較基準 3】</td>
++        <td>【A の値・特徴】</td>
++        <td>【B の値・特徴】</td>
++      </tr>
++    </table>
++    <div class="verdict">【結論:どちらをどんな条件で選ぶべきかを 1 文で】</div>
++  </div>
++</body>
++</html>
+diff --git a/.github/atomaton/skills/design/screenshot/templates/steps.html b/.github/atomaton/skills/design/screenshot/templates/steps.html
+new file mode 100644
+index 000000000..2e60d617b
+--- /dev/null
++++ b/.github/atomaton/skills/design/screenshot/templates/steps.html
+@@ -0,0 +1,83 @@
++<!doctype html>
++<html lang="ja">
++<head>
++<meta charset="utf-8">
++<title>steps</title>
++<style>
++  * { margin: 0; padding: 0; box-sizing: border-box; }
++  body {
++    /* 日本語のフォントは環境ごとに別のファミリ名で入る。1 つに絞ると、
++       その名前を持たない環境で全部が豆腐(□)になる。 */
++    font-family: "Noto Sans JP", "Noto Sans CJK JP", "Hiragino Kaku Gothic ProN",
++      "Yu Gothic", Meiryo, ui-sans-serif, sans-serif;
++    background: #f7f7f5;
++  }
++  .sheet {
++    width: 1200px;
++    margin: 0 auto;
++    padding: 64px 72px;
++    background: #ffffff;
++    border: 1.5px solid #e4e4e2;
++  }
++  h1 { font-size: 44px; line-height: 1.35; color: #1b1b1f; margin-bottom: 44px; }
++  .step {
++    display: flex;
++    align-items: flex-start;
++    gap: 28px;
++    padding: 24px 0;
++    border-top: 1.5px solid #e4e4e2;
++  }
++  .step:last-child { border-bottom: 1.5px solid #e4e4e2; }
++  .num {
++    flex: 0 0 64px;
++    width: 64px;
++    height: 64px;
++    border-radius: 50%;
++    background: #eff4fd;
++    border: 1.5px solid #2563eb;
++    color: #2563eb;
++    font-size: 30px;
++    font-weight: 700;
++    display: flex;
++    align-items: center;
++    justify-content: center;
++  }
++  .step h2 { font-size: 27px; color: #1b1b1f; margin-bottom: 8px; line-height: 1.4; }
++  .step p { font-size: 22px; line-height: 1.65; color: #3a3a40; }
++  .step code {
++    font-family: ui-monospace, "Noto Sans CJK JP", monospace;
++    background: #f4f4f3;
++    padding: 2px 8px;
++    border-radius: 4px;
++    font-size: 20px;
++  }
++  /* ▼▼ すべてのテキストは呼び出し側が置き換えるプレースホルダ ▼▼ */
++</style>
++</head>
++<body>
++  <div class="sheet">
++    <h1>【見出し:何の手順かを 1 文で】</h1>
++    <div class="step">
++      <div class="num">1</div>
++      <div>
++        <h2>【手順 1 のタイトル】</h2>
++        <p>【手順 1 の説明。コマンドは <code>bun install</code> のように書く】</p>
++      </div>
++    </div>
++    <div class="step">
++      <div class="num">2</div>
++      <div>
++        <h2>【手順 2 のタイトル】</h2>
++        <p>【手順 2 の説明】</p>
++      </div>
++    </div>
++    <div class="step">
++      <div class="num">3</div>
++      <div>
++        <h2>【手順 3 のタイトル】</h2>
++        <p>【手順 3 の説明】</p>
++      </div>
++    </div>
++  </div>
++</body>
++</html>
+diff --git a/.github/atomaton/skills/design/screenshot/templates/summary-card.html b/.github/atomaton/skills/design/screenshot/templates/summary-card.html
+new file mode 100644
+index 000000000..a38366057
+--- /dev/null
++++ b/.github/atomaton/skills/design/screenshot/templates/summary-card.html
+@@ -0,0 +1,62 @@
++<!doctype html>
++<html lang="ja">
++<head>
++<meta charset="utf-8">
++<title>summary-card</title>
++<style>
++  * { margin: 0; padding: 0; box-sizing: border-box; }
++  body {
++    /* 日本語のフォントは環境ごとに別のファミリ名で入る。1 つに絞ると、
++       その名前を持たない環境で全部が豆腐(□)になる。 */
++    font-family: "Noto Sans JP", "Noto Sans CJK JP", "Hiragino Kaku Gothic ProN",
++      "Yu Gothic", Meiryo, ui-sans-serif, sans-serif;
++    background: #f7f7f5;
++  }
++  .card {
++    width: 1200px;
++    margin: 0 auto;
++    padding: 72px 80px;
++    background: #ffffff;
++    border: 1.5px solid #e4e4e2;
++  }
++  .eyebrow {
++    font-size: 20px;
++    font-weight: 700;
++    letter-spacing: 0.08em;
++    color: #2563eb;
++    margin-bottom: 20px;
++  }
++  h1 {
++    font-size: 52px;
++    line-height: 1.3;
++    color: #1b1b1f;
++    margin-bottom: 28px;
++  }
++  .body {
++    font-size: 26px;
++    line-height: 1.75;
++    color: #3a3a40;
++    margin-bottom: 40px;
++    max-width: 980px;
++  }
++  .highlight {
++    display: inline-block;
++    padding: 20px 36px;
++    background: #eff4fd;
++    border-left: 4px solid #2563eb;
++    font-size: 30px;
++    font-weight: 700;
++    color: #1b1b1f;
++  }
++  /* ▼▼ すべてのテキストは呼び出し側が置き換えるプレースホルダ ▼▼ */
++</style>
++</head>
++<body>
++  <div class="card">
++    <div class="eyebrow">【カテゴリ:ここを置き換え】</div>
++    <h1>【見出し:このカードが伝えたい結論を 1 文で】</h1>
++    <p class="body">【本文:結論を支える補足を 2〜3 文で。数値や具体名を入れる】</p>
++    <div class="highlight">【強調:最も読ませたい一文または数値】</div>
++  </div>
++</body>
++</html>
+diff --git a/src/content/README.md b/src/content/README.md
+index 518e3f82a..d2f78523f 100644
+--- a/src/content/README.md
++++ b/src/content/README.md
+@@ -57,7 +57,7 @@ themselves.
+ | --- | --- | --- |
+ | `agent-prompt-surface` | `security/` | An audit covers an agent, its prompts, or its tool configuration. |
+ | `customer-doc` | `docs/` | A run must deliver a document a customer will open — a docx report, a pptx deck or an xlsx estimate. |
+-| `diagram` | `design/` | A run needs an explanatory figure — a loop, a before/after, a branch, a message exchange, a breakdown, or numbers as the headline — rendered from a JSON spec to SVG. |
++| `diagram` | `design/` | Explaining a shape to a person — a loop, a before/after, a branch, who hands what to whom, a breakdown, or numbers as the headline — drawn from a JSON spec and published into the comment as a PNG. |
+ | `environment` | `engineering/` | Something needed is not installed, an install fails, or the work tree is broken. |
+ | `explainer-video` | `design/` | A run must deliver a short narrated explainer video — a concept, a flow, a mechanism — as an MP4. |
+ | `gh-actions-surface` | `security/` | An audit covers CI and workflow files. |
+@@ -66,7 +66,7 @@ themselves.
+ | `on-demand-audit` | `security/` | Asked to run a security audit, or dispatching one — the procedure both ends follow. |
+ | `pipeline-setup` | `delivery/` | `checks` is empty, a pull request comes back with no required check, or nothing deploys on merge. |
+ | `reference-repos` | `research/` | The answer may live in another repository — a prior implementation, a worked example, or the discussion that decided it. |
+-| `screenshot` | `design/` | A run must deliver a raster image — a summary card, a comparison table, or a step list as PNG — rendered from HTML with a system Chrome. |
++| `screenshot` | `design/` | Explaining something to a person as an image — a summary card, a comparison table, or a step list — or any run that must deliver a raster image, rendered from HTML with a system Chrome. |
+ | `secrets-in-a-check` | `engineering/` | A check you were asked for needs a real credential to mean anything. |
+ | `vector-design` | `design/` | A run makes a mark as vector art — a logo, an icon, a mascot, an illustration — written by hand and rendered to be looked at. |
+ | `visual-design` | `design/` | A run designs visual work for a product or a document: the brief, judging candidates, and what a handover names. |
+diff --git a/src/content/prompt-template.md b/src/content/prompt-template.md
+index 0aaea396a..19eda98e1 100644
+--- a/src/content/prompt-template.md
++++ b/src/content/prompt-template.md
+@@ -291,8 +291,21 @@ comment only when it changes what the reader can decide or do; where several bel
+ the only question left is which display carries them cheapest — a list or a table
+ where the items repeat a shape, prose where one thing follows from the last. A
+ diagram or a screenshot carries a structure that prose leaves the reader to
+-assemble; which to reach for, and how to make one, belong to the skills that build
+-them rather than to this section.
++assemble.
++
++**When what you explain is a shape, show a picture before the sentences.** A shape
++is a screen layout, a structure with nesting, a flow with branches or returns, who
++hands what to whom, a before and after, or how a setting is structured. The test:
++if the prose would run on with "on the left … below that …" or "if A then B,
++otherwise … and from there again …", draw it instead. Do not draw when the answer
++is one sentence, when it is a straight list of about five steps or fewer, or when
++the reader will copy the text verbatim (a config snippet goes in a code block; add
++a picture only to show its structure). Use the `diagram` skill to show a
++relationship, and the `screenshot` skill for a card, a comparison table or a step
++list as an image. Make a PNG, publish it with `publish_draft`, and paste the
++returned markdown into the comment at the place it explains. An agent without
++`publish_draft` is outside this rule. Each skill says what to do when you cannot
++look at the image yourself.
+ 
+ **When the comment is what a person is left with** — nothing runs after this turn
+ — it carries two things: how far the work got, and what the person is asked to do
+diff --git a/src/content/skills/design/diagram/SKILL.md b/src/content/skills/design/diagram/SKILL.md
+index 535c7265e..e73d51c6c 100644
+--- a/src/content/skills/design/diagram/SKILL.md
++++ b/src/content/skills/design/diagram/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: diagram
+-description: Load when a run needs an explanatory figure — a loop, a before/after, a flow with branches, a message exchange, a breakdown, or numbers as the headline. Chooses the diagram kind from the relationship being shown, renders it from a JSON spec to SVG, and requires visual confirmation before delivery.
++description: Load when explaining a shape to a person — a loop, a before/after, a flow with branches, who hands what to whom, a breakdown, or numbers as the headline — in a comment or report. Chooses the diagram kind from the relationship being shown, renders it from a JSON spec to SVG, then to a PNG published into the comment.
+ ---
+ 
+ # 図を JSON spec から描く
+@@ -40,21 +40,33 @@ description: Load when a run needs an explanatory figure — a loop, a before/af
+    スクリプトは run の作業ディレクトリには無いので、必ずこの形で
+    呼ぶ。spec が壊れている場合は、スクリプトが spec のどのフィールドが
+    問題かを指摘するので、その通りに直して再実行する。
+-3. PNG が必要な場合(スレッド投稿・OGP・カードなど)は、SVG を
+-   screenshot スキルの `shot.mjs` に渡してラスタライズする。日本語が
+-   豆腐(□)になっていないかは、そのスクリプトが検出して止まる。
++3. コメントに出すときは PNG が必須(SVG はコメントで絵として表示される
++   と確かめていない)。SVG を screenshot スキルの `shot.mjs` に渡して
++   ラスタライズする。日本語が豆腐(□)になっていないかは、そのスクリプト
++   が検出して止まる。OGP・カードなども同様。
+ 
+ 図の内容は spec だけで決まる。レイアウトは固定ジオメトリなので、
+ 座標をいじるより spec の文言・粒度を整えるほうが常に効く。
+ 
+ ## 規約
+ 
+-- **生成後、SVG/PNG を read ツールで実際に目視確認してから出す。**
+-  ラベルの折り返し、矢印の向き、文字のはみ出しは spec を見ても
+-  わからない。目視確認を 1 回の変更ごとに挟む。
++- **`vision` のある run は、生成後に SVG/PNG を read ツールで実際に目視
++  確認してから出す。** ラベルの折り返し、矢印の向き、文字のはみ出しは
++  spec を見ても わからない。目視確認を 1 回の変更ごとに挟む。`vision` の
++  無い run は見られないので、`render.mjs` の spec 検証と `shot.mjs` の
++  豆腐検出を通し、コメントに「画像は目視していない」と一行書く。
+ - **1 図 1 spec。** spec ファイルは図の内容の記録でもあるので、
+   図ごとに分けて保存する。
+ 
++## コメントに出す
++
++1. PNG を `publish_draft` で公開する(`target` は `diagrams/<issue>/<名前>.png`
++   のように issue ごとに分ける)。
++2. 返ってきた `markdown`(`![alt](raw_url)`)を、その図が説明する箇所の
++   コメント本文に貼る。alt は画像から何が読めるかを書く(指針は
++   screenshot スキルの「alt テキスト指針」)。
++3. `publish_draft` を持たないエージェントは、図を出さず文で説明する。
++
+ ## ライセンス
+ 
+ このスキルの図の考え方とレンダリングの設計は
+diff --git a/src/content/skills/design/screenshot/SKILL.md b/src/content/skills/design/screenshot/SKILL.md
+index e3ccbb59d..c7d679e77 100644
+--- a/src/content/skills/design/screenshot/SKILL.md
++++ b/src/content/skills/design/screenshot/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: screenshot
+-description: Load when a run must deliver a raster image — a summary card, a comparison table, or a step list as PNG. Renders self-contained HTML with playwright-core and a system Chrome, and requires visual confirmation of the PNG before delivery.
++description: Load when explaining something to a person as an image — a summary card, a comparison table, or a step list as PNG — or when any run must deliver a raster image. Renders self-contained HTML with playwright-core and a system Chrome, then publishes the PNG into the comment.
+ ---
+ 
+ # HTML を指定サイズで PNG にする
+@@ -63,9 +63,19 @@ description: Load when a run must deliver a raster image — a summary card, a c
+   出発点であり上限ではない。文字数が合わない、色を変えたい、段を増やしたい
+   場合は HTML を直接編集してよい。ただし自己完結(インライン CSS のみ)と
+   ライトテーマだけは保つ。
+-- **生成後は必ず PNG を read ツールで目視確認してから出す。** 文字の
+-  折り返し・はみ出し、余白の崩れは HTML を見てもわからない。確認は
+-  1 回の変更ごとに挟む。
++- **`vision` のある run は、生成後に必ず PNG を read ツールで目視確認
++  してから出す。** 文字の折り返し・はみ出し、余白の崩れは HTML を見ても
++  わからない。確認は 1 回の変更ごとに挟む。`vision` の無い run は見られ
++  ないので、`shot.mjs` の豆腐検出を通し、コメントに「画像は目視して
++  いない」と一行書く。
++
++## コメントに出す
++
++1. PNG を `publish_draft` で公開する(`target` は `images/<issue>/<名前>.png`
++   のように issue ごとに分ける)。
++2. 返ってきた `markdown`(`![alt](raw_url)`)を、その画像が説明する箇所の
++   コメント本文に貼る。alt は次の指針に従う。
++3. `publish_draft` を持たないエージェントは、画像を出さず文で説明する。
+ 
+ ## alt テキスト指針
+ 
+diff --git a/tests/contract/skill-catalog.test.ts b/tests/contract/skill-catalog.test.ts
+index b5b002294..3c5cfbcba 100644
+--- a/tests/contract/skill-catalog.test.ts
++++ b/tests/contract/skill-catalog.test.ts
+@@ -183,14 +183,18 @@ describe("this repository's own skill tree", () => {
+ 
+   test("no skill sits in a loose file the loader ignores", () => {
+     const loose: string[] = [];
+-    const walk = (directory: string): void => {
+-      for (const entry of readdirSync(directory, { withFileTypes: true })) {
++    // Inside a skill's directory (this one or an ancestor holds a SKILL.md) a `.md` is a
++    // resource of that skill -- a schema, a NOTICE -- not a skill the loader missed.
++    const walk = (directory: string, insideSkill: boolean): void => {
++      const entries = readdirSync(directory, { withFileTypes: true });
++      const owned = insideSkill || entries.some((entry) => entry.isFile() && entry.name === SKILL_FILE);
++      for (const entry of entries) {
+         const path = join(directory, entry.name);
+-        if (entry.isDirectory()) walk(path);
+-        else if (entry.isFile() && entry.name.endsWith(".md") && entry.name !== SKILL_FILE) loose.push(path);
++        if (entry.isDirectory()) walk(path, owned);
++        else if (!owned && entry.isFile() && entry.name.endsWith(".md")) loose.push(path);
+       }
+     };
+-    walk(OWN_SKILLS);
++    walk(OWN_SKILLS, false);
+     expect(loose, "a loose .md is a skill no run loads; move it to <name>/SKILL.md").toEqual([]);
+   });
