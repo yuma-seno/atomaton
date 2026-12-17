@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T07:53:37.758Z",
-  "runNumber": "2386",
+  "generatedAt": "2026-12-17T08:07:37.188Z",
+  "runNumber": "2387",
   "issues": [
     {
       "number": 1553,
@@ -367,7 +367,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-17T07:52:11Z"
+          "updatedAt": "2026-12-17T08:07:34Z"
         }
       ]
     },
@@ -382,7 +382,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T07:31:58Z",
+      "updatedAt": "2026-12-17T08:02:08Z",
+      "prs": []
+    },
+    {
+      "number": 1568,
+      "title": "Restore the local changes v0.45.2 overwrote",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1568",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-17T07:54:51Z",
       "prs": []
     },
     {
@@ -11314,20 +11328,6 @@
         "total": 0
       },
       "updatedAt": "2026-11-08T15:19:35Z",
-      "prs": []
-    },
-    {
-      "number": 437,
-      "title": "create_pr が子マージ済みの tree branch を無視して空の delivery branch を切る（No commits between main and atomaton/issue-12-2）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/437",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-08T02:37:15Z",
       "prs": []
     }
   ]
