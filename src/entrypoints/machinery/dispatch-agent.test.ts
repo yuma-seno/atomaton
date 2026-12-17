@@ -580,3 +580,71 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
     20_000,
   );
 });
+
+/**
+ * #1551: the machinery closes a sub-issue when its work is delivered, and the hand-off
+ * that follows was aimed at that closed node and refused, so the parent never heard.
+ * A sub-issue's hand-off starts its agent on the parent; a root issue's stays where it was.
+ */
+describe("dispatch-agent.ts --to-parent (#1551)", () => {
+  const parentOf = (parent: number | null): FakeGhRule => ({
+    match: ["graphql", "parent{number}"],
+    stdout: JSON.stringify({ data: { repository: { issue: { parent: parent === null ? null : { number: parent } } } } }),
+  });
+  const node = (n: number, state: "open" | "closed"): FakeGhRule[] => [
+    { match: ["api", `issues/${n}/comments`, "POST"], stdout: "555" },
+    { match: ["api", `issues/${n}/comments`], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" } }]) },
+    { match: ["api", `issues/${n}`], stdout: JSON.stringify({ state, labels: [] }) },
+  ];
+  const args = (n: number) => [
+    "--agent", "atomaton", "--number", String(n), "--type", "issue", "--to-parent", "true",
+    "--ask", "900", "--fulfils", "900", "--run-id", "42", "--context", "the engineer handed off",
+  ];
+  function runHandoff(n: number, rules: FakeGhRule[]) {
+    const configDir = makeConfigDir({});
+    try {
+      return runWithFakeGh(scriptPath("dispatch-agent.ts"), args(n), {
+        cwd: configDir,
+        rules,
+        env: { GITHUB_REPOSITORY: "owner/repo" },
+      });
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  }
+  const fields = (calls: string[][]): string => (calls.find((call) => call[0] === "workflow") ?? []).join(" ");
+
+  test("a closed sub-issue's hand-off reaches its open parent", () => {
+    const r = runHandoff(228, [parentOf(223), ...node(223, "open"), ...node(228, "closed"), { match: ["workflow", "run"] }]);
+    expect(r.status).toBe(0);
+    expect(fields(r.ghCalls)).toContain("number=223");
+    expect(fields(r.ghCalls)).not.toContain("number=228");
+    // The request the marker would name lives on the child's thread, not the parent's.
+    const post = r.ghCalls.find((call) => call.includes("POST")) ?? [];
+    expect(post.join(" ")).toContain("issues/223/comments");
+    expect(post.join(" ")).not.toContain("atomaton:dispatches");
+  });
+
+  test("a closed parent is still refused, on the parent, carrying the chain identity", () => {
+    const r = runHandoff(228, [
+      parentOf(223),
+      ...node(223, "closed"),
+      ...node(228, "closed"),
+      { match: ["issue", "comment"] },
+      { match: ["api", "labels"] },
+      { match: ["label"] },
+      { match: ["workflow", "run"] },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    const notice = r.ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+    expect(notice.join(" ")).toContain("223");
+    expect(notice.join(" ")).toContain("<!-- atomaton:ended=refused answers=900 run=42 -->");
+  });
+
+  test("a root issue's hand-off stays on the issue", () => {
+    const r = runHandoff(228, [parentOf(null), ...node(228, "open"), { match: ["workflow", "run"] }]);
+    expect(r.status).toBe(0);
+    expect(fields(r.ghCalls)).toContain("number=228");
+  });
+});

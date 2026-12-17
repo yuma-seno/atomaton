@@ -57,12 +57,23 @@ import { takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comm
 import type { RequestClaim } from "../../domain/work/thread.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
+import { parentIssueOf } from "../../adapters/github/parent-issue.ts";
 
 export interface DispatchAgentArgs {
   /** The agent to start. Validated here, because it usually comes from another agent's output. */
   agent: string;
   /** The issue or pull request number to start it on. */
   number: string | number;
+  /**
+   * `true` when this dispatch is a run's own conclusion and the node is a sub-issue: the
+   * agent is started on the sub-issue's PARENT instead of on the sub-issue.
+   *
+   * The machinery closes a sub-issue when its work is delivered, and a hand-off aimed at
+   * the closed child is refused (#827), so the parent never heard the work was done
+   * (#1551). The parent is where a child's work continues. Only the runner's hand-off
+   * sets it; every other caller names the node it means.
+   */
+  "to-parent"?: string;
   /** `issue` or `pr`. */
   type: string;
   /** Who to mention; empty when nobody asked for this run. */
@@ -218,12 +229,27 @@ function refusalHandover(repo: string, number: number, refusal: { answers: numbe
   }
 }
 
+/**
+ * The node a hand-off starts its agent on: a sub-issue's parent, otherwise the node itself.
+ *
+ * The parent is read the way every other caller reads it (`parentIssueOf`, GitHub's own
+ * sub-issue link). A read that failed leaves the hand-off where it was before this
+ * existed -- on the node -- rather than guessing a parent; the refusal notice then
+ * still says what happened.
+ */
+export function handoffNode(repo: string, type: string, number: number): number {
+  if (type !== "issue") return number;
+  const parent = parentIssueOf(repo, number);
+  return parent.known && parent.parent > 0 ? parent.parent : number;
+}
+
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
     options: {
       agent: { type: "string" },
       number: { type: "string" },
+      "to-parent": { type: "string" },
       type: { type: "string" },
       notify: { type: "string" },
       repo: { type: "string" },
@@ -238,9 +264,9 @@ function main(): void {
   });
 
   const agent = (values.agent ?? "").trim();
-  const number = Number((values.number ?? "").trim());
+  const ownNumber = Number((values.number ?? "").trim());
   const type = (values.type ?? "").trim();
-  const context = (values.context ?? "").trim();
+  let context = (values.context ?? "").trim();
 
   // Checked here rather than in the step's bash, where it was a copy of
   // `AGENT_NAME_PATTERN` spliced into a regex. A name that is not one cannot start a
@@ -254,10 +280,17 @@ function main(): void {
     console.error(`::error::dispatch-agent: --type must be 'issue' or 'pr', not '${type}'.`);
     process.exit(1);
   }
-  if (!Number.isInteger(number) || number <= 0) {
+  if (!Number.isInteger(ownNumber) || ownNumber <= 0) {
     console.error(`::error::dispatch-agent: --number must be a positive number, not '${values.number ?? ""}'.`);
     process.exit(1);
   }
+  // Everything below -- the dispatch, the refusal's notice and its label move -- is about
+  // the node the agent is started on, so `number` is that node from here on.
+  const number = isTrue(values["to-parent"])
+    ? handoffNode((values.repo ?? "").trim() || process.env.GITHUB_REPOSITORY || "", type, ownNumber)
+    : ownNumber;
+  const redirected = number !== ownNumber;
+  if (redirected) context += ` (started on its parent #${number}, because #${ownNumber} may already be closed)`;
   if (!context) {
     console.error("::error::dispatch-agent: --context is required; it is what a person reads if this is refused.");
     process.exit(1);
@@ -291,7 +324,8 @@ function main(): void {
   // string, and one GitHub did not fill reads as empty: absent is "no request to link",
   // and anything else has to be a comment id, or the marker would name a request no
   // thread read can confirm — and the wrong request would read as served.
-  const fulfils = (values.fulfils ?? "").trim();
+  // A request on the sub-issue's thread is not one the parent's marker can name.
+  const fulfils = redirected ? "" : (values.fulfils ?? "").trim();
   const fulfilsId = Number(fulfils);
   if (fulfils !== "" && !(Number.isInteger(fulfilsId) && fulfilsId > 0)) {
     console.error(`::error::dispatch-agent: --fulfils must be the id of the comment this dispatch serves, not '${fulfils}'.`);
@@ -322,6 +356,8 @@ function main(): void {
     number,
     notify: values.notify ?? "",
     repo: (values.repo ?? "").trim() || undefined,
+    // The run's own conclusion landing on its parent: the chain goes on, it is not new work.
+    ...(redirected ? { continuesChain: true } : {}),
     // One or the other, never both: a claim names its own ask (a comment's id, or
     // nothing for a body, whose run mints a marker at claim time), and a marker dispatch
     // is content to let the marker it just posted be the ask (#285, #636).
