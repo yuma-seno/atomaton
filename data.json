@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T02:51:44.137Z",
-  "runNumber": "2544",
+  "generatedAt": "2026-12-18T02:53:00.517Z",
   "issues": [
     {
       "number": 1444,
@@ -185,7 +184,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-18T02:50:57Z",
+      "updatedAt": "2026-12-18T02:51:58Z",
       "prs": [
         {
           "number": 1635,
@@ -216,7 +215,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T02:51:32Z",
+          "updatedAt": "2026-12-18T02:51:48Z",
           "prs": []
         }
       ],
@@ -224,7 +223,7 @@
         "done": 0,
         "total": 1
       },
-      "updatedAt": "2026-12-18T02:50:40Z",
+      "updatedAt": "2026-12-18T02:51:51Z",
       "prs": []
     },
     {
@@ -247,7 +246,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T02:51:40Z"
+          "updatedAt": "2026-12-18T02:52:46Z"
         }
       ]
     },
@@ -431,20 +430,6 @@
       "prs": []
     },
     {
-      "number": 1637,
-      "title": "[atoma への依頼] 要約リクエストから画像を外す／要約の「Prompt is too long」を context_limit のソフトストップにする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1637",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T02:51:37Z",
-      "prs": []
-    },
-    {
       "number": 1618,
       "title": "Atomaton: workflow runs are stuck in the queue",
       "url": "https://github.com/yuma-seno/atomaton/issues/1618",
@@ -456,6 +441,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-18T02:32:47Z",
+      "prs": []
+    },
+    {
+      "number": 1637,
+      "title": "[atoma への依頼] 要約リクエストから画像を外す／要約の「Prompt is too long」を context_limit のソフトストップにする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1637",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T02:52:51Z",
       "prs": []
     },
     {
