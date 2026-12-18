@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T03:16:54.184Z",
-  "runNumber": "2555",
+  "generatedAt": "2026-12-18T03:18:28.997Z",
+  "runNumber": "2553",
   "issues": [
+    {
+      "number": 1643,
+      "title": "人の操作が要る：#1401 の木（#1571/#1597/#1483）を今動かす手順",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1643",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T03:18:27Z",
+      "prs": []
+    },
     {
       "number": 1626,
       "title": "エージェントの返事コメントが、過去の返事を全部含んだまま長くなっていく（#1395 で 3.5k→21k 文字）",
@@ -124,20 +138,6 @@
           "updatedAt": "2026-12-18T03:04:52Z"
         }
       ]
-    },
-    {
-      "number": 1643,
-      "title": "人の操作が要る：#1401 の木（#1571/#1597/#1483）を今動かす手順",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1643",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T03:16:13Z",
-      "prs": []
     },
     {
       "number": 1401,
@@ -273,9 +273,9 @@
       "parent": null,
       "children": [
         {
-          "number": 1641,
-          "title": "PR の run でも ancestor-sync を動かし、保留を届ける issue に記録する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1641",
+          "number": 1640,
+          "title": "inFlight 判定から「検証待ちの機械の番」を外し、解消依頼を出せるようにする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1640",
           "state": "running",
           "parent": 1638,
           "children": [],
@@ -283,8 +283,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T03:16:52Z",
-          "prs": []
+          "updatedAt": "2026-12-18T03:17:49Z",
+          "prs": [
+            {
+              "number": 1645,
+              "title": "inFlight から検証待ちの機械の番を外す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1645",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T03:17:47Z"
+            }
+          ]
         },
         {
           "number": 1642,
@@ -297,13 +307,23 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T03:15:48Z",
-          "prs": []
+          "updatedAt": "2026-12-18T03:17:29Z",
+          "prs": [
+            {
+              "number": 1644,
+              "title": "コメント削除の通知文に `!stop` の案内を足し、検証待ちも `!stop` で終わることを固定する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1644",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T03:17:27Z"
+            }
+          ]
         },
         {
-          "number": 1640,
-          "title": "inFlight 判定から「検証待ちの機械の番」を外し、解消依頼を出せるようにする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1640",
+          "number": 1641,
+          "title": "PR の run でも ancestor-sync を動かし、保留を届ける issue に記録する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1641",
           "state": "running",
           "parent": 1638,
           "children": [],
@@ -311,7 +331,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T03:15:44Z",
+          "updatedAt": "2026-12-18T03:16:52Z",
           "prs": []
         }
       ],
