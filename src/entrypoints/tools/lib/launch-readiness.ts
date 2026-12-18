@@ -40,7 +40,6 @@
 import { readThreadStanding } from "../../../domain/work/thread-standing.ts";
 import { AGGREGATED_TAG, ENDED_TAG } from "../../../adapters/github/tags.ts";
 import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
-import { readTargetState } from "../../../adapters/github/target-state.ts";
 import type { IdentifiedComment } from "../../../domain/work/thread.ts";
 
 /**
@@ -56,24 +55,6 @@ import type { IdentifiedComment } from "../../../domain/work/thread.ts";
  * next turn, so the two errors are not the same size.
  */
 export function launchRefusal(repo: string, parent: number): string | undefined {
-  const state = readTargetState(parent, repo);
-  if (!state.known) {
-    return (
-      `Could not read the state of #${parent}, the issue every task would hang under, so nothing was ` +
-      `dispatched: ${state.why}. A parent that has concluded cannot start a child, and this cannot tell ` +
-      "whether it has — retry once GitHub answers."
-    );
-  }
-  if (state.state !== "open") {
-    return (
-      `#${parent} is closed, so no sub-agent was started from it: a child is launched while the parent ` +
-      "is still gathering, and a closed parent has already accepted what its children delivered. A child " +
-      "started now would run behind that acceptance, and its close would wake an issue that has nothing " +
-      "left to do with it. Reopen the issue and ask again if the work belongs to it, or file the work as " +
-      "a new issue."
-    );
-  }
-
   const standing = readThreadStanding({
     readers,
     thread: () => threadOrUnreadable(repo, parent),
