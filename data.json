@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:19:13.657Z",
-  "runNumber": "2581",
+  "generatedAt": "2026-12-18T05:19:23.311Z",
+  "runNumber": "2578",
   "issues": [
     {
       "number": 1401,
@@ -242,6 +242,30 @@
       ]
     },
     {
+      "number": 1654,
+      "title": "PR の reviewer→engineer 差し戻しを巡回が拾わない（#1639。#1611・#1612 の後も残る経路）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1654",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:19:22Z",
+      "prs": [
+        {
+          "number": 1662,
+          "title": "patrol: pick up a reviewer→engineer handoff on a PR whose head already had CI",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1662",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T05:17:44Z"
+        }
+      ]
+    },
+    {
       "number": 1656,
       "title": "atomaton が出す文面の見直し：正常なのに失敗に見えるもの、失敗なのに原因が分からないもの",
       "url": "https://github.com/yuma-seno/atomaton/issues/1656",
@@ -297,30 +321,6 @@
       },
       "updatedAt": "2026-12-18T05:18:08Z",
       "prs": []
-    },
-    {
-      "number": 1654,
-      "title": "PR の reviewer→engineer 差し戻しを巡回が拾わない（#1639。#1611・#1612 の後も残る経路）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1654",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T05:17:46Z",
-      "prs": [
-        {
-          "number": 1662,
-          "title": "patrol: pick up a reviewer→engineer handoff on a PR whose head already had CI",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1662",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T05:17:44Z"
-        }
-      ]
     },
     {
       "number": 1655,
