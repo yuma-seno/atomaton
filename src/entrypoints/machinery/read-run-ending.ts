@@ -65,7 +65,7 @@ import { parseArgs } from "node:util";
 import { leftClosingReport } from "../../domain/record/closing-report.ts";
 import { endedBecauseFromSession } from "../../domain/work/run-record.ts";
 import { parseSession } from "../../domain/work/session.ts";
-import { reachedLimit } from "./lib/post-result/ending.ts";
+import { promptTooLong, reachedLimit } from "./lib/post-result/ending.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -73,6 +73,8 @@ export interface ReadRunEndingArgs {
   session: string;
   "exit-code": string;
   "stop-file"?: string;
+  /** The run's log, read for a "Prompt is too long" failure the session does not record. */
+  "logs-file"?: string;
 }
 
 export const ref = defineScript<ReadRunEndingArgs>(import.meta.url);
@@ -83,7 +85,12 @@ const SOFT_STOP = "2";
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
-    options: { session: { type: "string" }, "exit-code": { type: "string" }, "stop-file": { type: "string" } },
+    options: {
+      session: { type: "string" },
+      "exit-code": { type: "string" },
+      "stop-file": { type: "string" },
+      "logs-file": { type: "string" },
+    },
   });
 
   const exitCode = values["exit-code"] ?? "";
@@ -95,8 +102,17 @@ function main(): void {
   const recorded = endedBecauseFromSession(session);
   const reported = leftClosingReport(session);
 
+  const logsFile = values["logs-file"] ?? "";
+  const tooLong = logsFile !== "" && existsSync(logsFile) && promptTooLong(readFileSync(logsFile, "utf8"));
+  // A failed exit has no ending to read -- `decide-turn-ending.ts` takes it from the
+  // step's outcome -- except this one: the provider refusing the prompt is the context
+  // window filling, and the person is owed that sentence rather than "did not finish".
+  if (!tooLong && exitCode !== "0" && exitCode !== SOFT_STOP) return;
+
   let ending: string;
-  if (recorded !== undefined) {
+  if (tooLong) {
+    ending = "context_limit";
+  } else if (recorded !== undefined) {
     ending = recorded;
   } else if (exitCode === SOFT_STOP) {
     // The only remaining reader of the stop file, and only when the run did not

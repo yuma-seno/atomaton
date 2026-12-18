@@ -57,6 +57,20 @@ describe("notify-limit-reached.ts", () => {
     expect(text).not.toContain("ran out of time");
   });
 
+  test("a full context window points at recover; the other limits do not", () => {
+    const body = (because: string) => {
+      const r = runWithFakeGh(
+        scriptPath("notify-limit-reached.ts"),
+        ["--number", "7", "--agent", "engineer", "--ended-because", because],
+        { rules: [noticePost()] },
+      );
+      expect(r.status).toBe(0);
+      return postedBody(posted(r)[0]);
+    };
+    expect(body("context_limit")).toContain("`/engineer recover`");
+    expect(body("runtime")).not.toContain("recover");
+  });
+
   /**
    * One sentence, and nothing else. The tally lives on the result comment's footer
    * (`post-result-comment.ts`), computed once: a second script reading the same session
