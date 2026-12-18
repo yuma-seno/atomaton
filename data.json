@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T15:19:48.664Z",
-  "runNumber": "2679",
+  "generatedAt": "2026-12-18T15:20:27.603Z",
+  "runNumber": "2678",
   "issues": [
     {
       "number": 1401,
@@ -38,7 +38,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-18T15:18:30Z"
+                  "updatedAt": "2026-12-18T15:20:23Z"
                 }
               ]
             },
@@ -504,6 +504,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1701,
+          "title": "PR でないノードを awaiting-checks で終わらせない（判定と arm の両方）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1701",
+          "state": "running",
+          "parent": 1700,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T15:20:09Z",
+          "prs": [
+            {
+              "number": 1705,
+              "title": "PR でないノードを awaiting-checks で終わらせない（判定と arm）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1705",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T15:20:28Z"
+            }
+          ]
+        },
+        {
           "number": 1702,
           "title": "issue 上のチェック待ち park を巡回が決まった時間内に解いて人に上げる",
           "url": "https://github.com/yuma-seno/atomaton/issues/1702",
@@ -524,30 +548,6 @@
               "draft": false,
               "checks": "PENDING",
               "updatedAt": "2026-12-18T15:19:44Z"
-            }
-          ]
-        },
-        {
-          "number": 1701,
-          "title": "PR でないノードを awaiting-checks で終わらせない（判定と arm の両方）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1701",
-          "state": "running",
-          "parent": 1700,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T15:01:26Z",
-          "prs": [
-            {
-              "number": 1705,
-              "title": "PR でないノードを awaiting-checks で終わらせない（判定と arm）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1705",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T15:17:53Z"
             }
           ]
         }
