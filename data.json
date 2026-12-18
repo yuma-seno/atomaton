@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T14:54:10.734Z",
+  "generatedAt": "2026-12-18T14:59:15.594Z",
   "runNumber": "380",
   "issues": [
     {
@@ -469,7 +469,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T14:54:09Z",
+      "updatedAt": "2026-12-18T14:59:14Z",
       "prs": []
     },
     {
@@ -490,8 +490,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T14:50:28Z",
-          "prs": []
+          "updatedAt": "2026-12-18T14:59:15Z",
+          "prs": [
+            {
+              "number": 1704,
+              "title": "Release a stale check-wait park on an issue and hand it to a person",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1704",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T14:59:18Z"
+            }
+          ]
         },
         {
           "number": 1701,
