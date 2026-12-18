@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T12:09:26.044Z",
-  "runNumber": "2660",
+  "generatedAt": "2026-12-18T13:00:34.336Z",
+  "runNumber": "1352",
   "issues": [
     {
       "number": 1682,
@@ -266,10 +266,24 @@
       ]
     },
     {
+      "number": 1643,
+      "title": "人の操作が要る：#1401 の木（#1571/#1597/#1483）を今動かす手順",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1643",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T03:18:27Z",
+      "prs": []
+    },
+    {
       "number": 1401,
       "title": "プロバイダを設定する際に定義ファイルを書き換えなくても動くようにしたい",
       "url": "https://github.com/yuma-seno/atomaton/issues/1401",
-      "state": "needs",
+      "state": "running",
       "parent": null,
       "children": [
         {
@@ -388,21 +402,7 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-18T04:36:45Z",
-      "prs": []
-    },
-    {
-      "number": 1643,
-      "title": "人の操作が要る：#1401 の木（#1571/#1597/#1483）を今動かす手順",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1643",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T03:18:27Z",
+      "updatedAt": "2026-12-18T13:00:33Z",
       "prs": []
     },
     {
@@ -431,8 +431,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1694",
               "state": "OPEN",
               "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T12:09:24Z"
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-18T12:17:09Z"
             }
           ]
         }
@@ -508,7 +508,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T12:02:23Z",
+      "updatedAt": "2026-12-18T12:34:33Z",
       "prs": []
     },
     {
