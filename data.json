@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T03:18:28.997Z",
-  "runNumber": "2553",
+  "generatedAt": "2026-12-18T03:18:46.544Z",
+  "runNumber": "2556",
   "issues": [
     {
       "number": 1643,
@@ -273,6 +273,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1642,
+          "title": "コメント削除の通知文に `!stop` の案内を書き、`!stop` が検証待ちの番も終えることをテストで固定する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1642",
+          "state": "running",
+          "parent": 1638,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T03:18:45Z",
+          "prs": [
+            {
+              "number": 1644,
+              "title": "コメント削除の通知文に `!stop` の案内を足し、検証待ちも `!stop` で終わることを固定する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1644",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T03:17:27Z"
+            }
+          ]
+        },
+        {
           "number": 1640,
           "title": "inFlight 判定から「検証待ちの機械の番」を外し、解消依頼を出せるようにする",
           "url": "https://github.com/yuma-seno/atomaton/issues/1640",
@@ -293,30 +317,6 @@
               "draft": false,
               "checks": "PENDING",
               "updatedAt": "2026-12-18T03:17:47Z"
-            }
-          ]
-        },
-        {
-          "number": 1642,
-          "title": "コメント削除の通知文に `!stop` の案内を書き、`!stop` が検証待ちの番も終えることをテストで固定する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1642",
-          "state": "running",
-          "parent": 1638,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T03:17:29Z",
-          "prs": [
-            {
-              "number": 1644,
-              "title": "コメント削除の通知文に `!stop` の案内を足し、検証待ちも `!stop` で終わることを固定する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1644",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T03:17:27Z"
             }
           ]
         },
