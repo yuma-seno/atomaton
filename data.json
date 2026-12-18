@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:05:09.654Z",
-  "runNumber": "2572",
+  "generatedAt": "2026-12-18T05:05:20.398Z",
+  "runNumber": "372",
   "issues": [
     {
       "number": 1401,
@@ -240,6 +240,20 @@
           "updatedAt": "2026-12-18T03:04:52Z"
         }
       ]
+    },
+    {
+      "number": 1655,
+      "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1655",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:05:19Z",
+      "prs": []
     },
     {
       "number": 1656,
@@ -561,20 +575,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-18T05:02:44Z",
-      "prs": []
-    },
-    {
-      "number": 1655,
-      "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1655",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T05:02:34Z",
       "prs": []
     },
     {
