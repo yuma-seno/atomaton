@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T03:19:20.536Z",
-  "runNumber": "2554",
+  "generatedAt": "2026-12-18T03:21:42.690Z",
+  "runNumber": "2557",
   "issues": [
     {
       "number": 1643,
@@ -150,14 +150,14 @@
           "number": 1483,
           "title": "文書を新方式に合わせ、ATOMA_PROVIDER の優先順位の食い違いを直す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1483",
-          "state": "running",
+          "state": "done",
           "parent": 1401,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T03:19:14Z",
+          "updatedAt": "2026-12-18T03:21:41Z",
           "prs": []
         },
         {
@@ -259,10 +259,10 @@
         }
       ],
       "progress": {
-        "done": 3,
+        "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-18T03:16:09Z",
+      "updatedAt": "2026-12-18T03:20:33Z",
       "prs": []
     },
     {
@@ -368,8 +368,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1639",
               "state": "OPEN",
               "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T03:04:33Z"
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-18T03:19:55Z"
             }
           ]
         }
