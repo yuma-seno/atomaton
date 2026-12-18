@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T15:44:37.907Z",
-  "runNumber": "2696",
+  "generatedAt": "2026-12-18T15:46:08.844Z",
+  "runNumber": "1371",
   "issues": [
     {
       "number": 1700,
@@ -22,7 +22,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T15:35:01Z",
+          "updatedAt": "2026-12-18T15:45:46Z",
           "prs": [
             {
               "number": 1705,
@@ -85,14 +85,14 @@
               "number": 1598,
               "title": "文書: models.yaml 方式の書き方・選び方・移行を書く（#1483 の書き直し）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1598",
-              "state": "open",
+              "state": "running",
               "parent": 1571,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-18T15:43:40Z",
+              "updatedAt": "2026-12-18T15:46:07Z",
               "prs": []
             },
             {
