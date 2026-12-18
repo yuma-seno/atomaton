@@ -61497,12 +61497,12 @@
   {
     "path": "sessions/issue-1634/atomaton.json",
     "agent": "atomaton",
-    "messages": 17,
+    "messages": 23,
     "calls": 5,
     "failed": 2,
     "refused": 0,
     "skills": [],
-    "reported": false,
+    "reported": true,
     "tools": {
       "create_sub_issue": 1,
       "create_root_issue": 1,
@@ -61543,6 +61543,17 @@
             "create_pr": 2
           }
         },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-18T07:27:24Z",
+        "ended": "2026-12-18T07:27:35Z",
+        "seconds": 11,
+        "ended_because": "completed",
+        "messages": 23,
+        "compactions": 0,
+        "iterations": 3,
+        "server_calls": {},
         "loop_recoveries": 0
       }
     ]
