@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hermeticEnv, importable, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
+import { hermeticEnv, importable, linkHistoryRule, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
 
 /**
  * `syncAncestorBranches` against a fake `gh` and a real remote (the branch reads ask
@@ -40,12 +40,7 @@ function makeRemote(branches: string[]): { root: string; work: string } {
   return { root, work };
 }
 
-function parentOf(issue: number, parent: number | null): FakeGhRule {
-  return {
-    match: ["graphql", `num=${issue}`],
-    stdout: JSON.stringify({ data: { repository: { issue: { parent: parent === null ? null : { number: parent } } } } }),
-  };
-}
+const parentOf = linkHistoryRule;
 
 /** The branches origin lists for `issue`; the pull requests from them are none. */
 function owns(issue: number, branch: string | null): FakeGhRule[] {

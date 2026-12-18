@@ -16,7 +16,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { linkHistoryRule, parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 const RUN_ID = "42";
 const NODE = "5";
@@ -93,6 +93,41 @@ const runListingRefused = { match: ["run", "list", "atomaton-runner.yml"], code:
  * gives.
  */
 const childrenOpen = (count: number, launched = true): FakeGhRule[] => [
+  linkHistoryRule(Number(NODE), null),
+  // The children's histories are asked for in ONE batched query, and the first rule that
+  // matches answers it whole, so one rule carries every alias, the node's own included.
+  ...(count === 0
+    ? []
+    : [
+        {
+          match: ["graphql", "n100: issueOrPullRequest(number: 100)"],
+          stdout: JSON.stringify({
+            data: {
+              repository: Object.assign(
+                {},
+                JSON.parse(linkHistoryRule(Number(NODE), null).stdout ?? "{}").data.repository,
+                ...Array.from({ length: count }, (_, index) => {
+                  const rule = linkHistoryRule(100 + index, Number(NODE), {
+                    title: "#",
+                    comments: launched
+                      ? [
+                          {
+                            createdAt: "2026-06-01T00:00:00Z", // after the link event (2026-01-01), so the link was there before work began
+                            body:
+                              "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\n" +
+                              "<!-- atomaton:dispatched-by=atomaton -->\nAtomaton: `engineer` starting on this node.",
+                            author: { __typename: "Bot", login: "atomaton" },
+                          },
+                        ]
+                      : [],
+                  });
+                  return JSON.parse(rule.stdout ?? "{}").data.repository;
+                }),
+              ),
+            },
+          }),
+        } satisfies FakeGhRule,
+      ]),
   {
     match: ["graphql"],
     stdout: JSON.stringify({

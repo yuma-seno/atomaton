@@ -10,7 +10,7 @@ import {
   redispatchRecordBody,
   validationRecordBody,
 } from "./patrol-turns.ts";
-import { makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 import { addedLabels } from "./testing/label-writes.ts";
 
 const REPO = "acme/repo";
@@ -174,6 +174,35 @@ function linksAnswer(
   });
 }
 
+/**
+ * The link histories the replay reads for a node and the sub-issues open under it.
+ *
+ * Each batched history query is answered whole by the first rule that matches it, so the
+ * one answer here carries every alias (the node's and its children's) and sits behind a
+ * rule for the first alias of each query the replay makes. The children were started
+ * (by the machinery) after they were linked, so they count as launched work.
+ * With no children it is the node alone, a root.
+ */
+function historyRules(node: number, children: number[] = []): FakeGhRule[] {
+  if (children.length === 0) return [linkHistoryRule(node, null)];
+  const started = {
+    createdAt: "2026-06-01T00:00:00Z",
+    body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+    author: { __typename: "Bot", login: "atomaton" },
+  };
+  const repository = Object.assign(
+    {},
+    ...[linkHistoryRule(node, null), ...children.map((child) => linkHistoryRule(child, node, { comments: [started] }))].map(
+      (rule) => JSON.parse(rule.stdout ?? "{}").data.repository,
+    ),
+  );
+  const stdout = JSON.stringify({ data: { repository } });
+  return [node, children[0]!].map((first) => ({
+    match: ["graphql", `n${first}: issueOrPullRequest(number: ${first})`],
+    stdout,
+  }));
+}
+
 /** One open node, as the multi-node fake below needs it. */
 interface NodeFixture {
   number: number;
@@ -198,6 +227,7 @@ function rulesForNodes(nodes: NodeFixture[]): FakeGhRule[] {
   );
   return [
     { match: ["api", "issues?state=open"], stdout: JSON.stringify(listing) },
+    ...nodes.flatMap((node) => (node.unreadable === true ? [] : historyRules(node.number, node.open?.subIssues))),
     ...nodes.flatMap((node): FakeGhRule[] => [
       node.unreadable === true
         ? { match: ["api", "graphql", `number=${node.number}`], code: 1, stderr: "gh: could not reach GitHub" }

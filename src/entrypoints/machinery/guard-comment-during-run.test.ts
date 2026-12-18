@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 import { isQuotation } from "../../adapters/github/tags.ts";
 import { checksWaitExpiredNotice } from "./expire-checks-wait.ts";
 
@@ -1251,6 +1251,19 @@ describe("guard-comment-during-run.ts", () => {
               ],
               ["a remark", true],
             ]),
+            // The park reads the tree by replaying each issue's link history; #12 was
+            // started (by the machinery) after it was linked under #9, so it counts.
+            linkHistoryRule(9, null),
+            linkHistoryRule(12, 9, {
+              title: "child",
+              comments: [
+                {
+                  createdAt: "2026-06-01T00:00:00Z",
+                  body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+                  author: { __typename: "Bot", login: "atomaton" },
+                },
+              ],
+            }),
             {
               match: ["graphql"],
               stdout: JSON.stringify({

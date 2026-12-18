@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hermeticEnv, makeConfigDir, parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { hermeticEnv, linkHistoryRule, makeConfigDir, parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /**
  * The branch a run checks out, and the one question it answers.
@@ -166,11 +166,7 @@ describe("resolve-issue-branch.ts", () => {
    */
   describe("a sub-issue with no branch of its own", () => {
     const own = { match: ["matching-refs/heads/atomaton/issue-7"], stdout: "[]" };
-    const parentOf = (issue: number, parent: number | null, notMatch: string[] = []): FakeGhRule => ({
-      match: ["graphql", `num=${issue}`],
-      notMatch,
-      stdout: JSON.stringify({ data: { repository: { issue: { parent: parent === null ? null : { number: parent } } } } }),
-    });
+    const parentOf = linkHistoryRule;
     const owns = (issue: number, branches: string[]): FakeGhRule => ({
       match: ["matching-refs", `heads/atomaton/issue-${issue}`],
       notMatch: [`heads/atomaton/issue-${issue}0`],
@@ -234,8 +230,8 @@ describe("resolve-issue-branch.ts", () => {
         const r = run(
           [
             own,
-            parentOf(7, 12, ["num=12", "num=13"]),
-            parentOf(12, 13, ["num=13"]),
+            parentOf(7, 12),
+            parentOf(12, 13),
             parentOf(13, null),
             owns(12, []),
             noPulls("atomaton/issue-12"),

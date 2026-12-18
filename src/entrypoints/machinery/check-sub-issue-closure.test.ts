@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseGithubOutput, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { linkHistoryRule, parentChain, parseGithubOutput, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 
 /**
  * One GraphQL call now, not two. The parent comes from GitHub's own sub-issue link
@@ -14,10 +14,7 @@ import { parseGithubOutput, runWithFakeGh, scriptPath } from "./testing/harness.
  * It asked a question one level below the one that matters and answered it wrong for
  * an agent's merge; see the script's header and #150.
  */
-const parentIs = (parent: number | null) => ({
-  match: ["graphql", "parent{number}"],
-  stdout: JSON.stringify({ data: { repository: { issue: { parent: parent === null ? null : { number: parent } } } } }),
-});
+const parentIs = (parent: number | null) => parentChain(9, ...(parent === null ? [] : [parent])).slice(0, 1).concat(parent === null ? [] : [linkHistoryRule(parent, null)]);
 
 function run(rules: { match: string[]; stdout?: string; code?: number }[]) {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-test-"));
@@ -36,13 +33,13 @@ function run(rules: { match: string[]; stdout?: string; code?: number }[]) {
 
 describe("check-sub-issue-closure.ts", () => {
   test("detects a sub-issue and reports its parent", () => {
-    const { out } = run([parentIs(3)]);
+    const { out } = run(parentIs(3));
     expect(out.is_sub_issue).toBe("true");
     expect(out.parent_number).toBe("3");
   });
 
   test("reports is_sub_issue=false when GitHub says the issue has no parent", () => {
-    const { out } = run([parentIs(null)]);
+    const { out } = run(parentIs(null));
     expect(out.is_sub_issue).toBe("false");
   });
 
@@ -54,7 +51,7 @@ describe("check-sub-issue-closure.ts", () => {
    * identity lives. Re-adding a skip here would make #150's silent loss possible again.
    */
   test("does not ask whether a merged PR closed the issue, and writes no closed_via_pr", () => {
-    const { out, ghCalls } = run([parentIs(3)]);
+    const { out, ghCalls } = run(parentIs(3));
     expect(out.closed_via_pr).toBeUndefined();
     expect(ghCalls.some((c) => c.join(" ").includes("closedByPullRequestsReferences"))).toBe(false);
   });
@@ -66,7 +63,7 @@ describe("check-sub-issue-closure.ts", () => {
    * re-invoke.
    */
   test("a parent that could not be read fails rather than passing as 'not a sub-issue'", () => {
-    const { status, stderr, out } = run([{ match: ["graphql", "parent{number}"], code: 1, stdout: "boom" }]);
+    const { status, stderr, out } = run([{ match: ["graphql", "n9: issueOrPullRequest(number: 9)"], code: 1, stdout: "boom" }]);
     expect(status).toBe(1);
     expect(stderr).toContain("::error::");
     expect(out.is_sub_issue).toBeUndefined();

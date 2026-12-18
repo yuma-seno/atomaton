@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes } from "./testing/harness.ts";
+import { parentChain, runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 
 /**
@@ -136,10 +136,7 @@ function rulesFor(
       stdout: JSON.stringify({ state: opts.parent.open === false ? "closed" : "open", labels: [] }),
     });
     // GitHub's own sub-issue link, which is how the parent is known at all.
-    rules.push({
-      match: ["graphql", "parent{number}"],
-      stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: opts.parent.number } } } } }),
-    });
+    rules.push(...parentChain(NUMBER, opts.parent.number));
   }
   rules.push(
     { match: [`repos/${REPO}/issues/${NUMBER}`, "--jq"], stdout: opts.labels ?? LABELS_ON },

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { claimCommentBody, claimOnMarkerBody, raceOutcome } from "./claim-turn.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
-import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /**
  * The claim's race check (#285): two runs reaching for one ask are separated by
@@ -309,9 +309,7 @@ describe("claim-turn.ts on a dispatch marker", () => {
         { match: ["api", "issues/5/comments", "--paginate"], stdout: threadOf(5) },
         { match: ["api", "issues/4/comments", "--paginate"], stdout: threadOf(4) },
         { match: ["api", "issues/3/comments", "--paginate"], stdout: threadOf(3) },
-        { match: ["api", "graphql", "num=5"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 4 } } } } }) },
-        { match: ["api", "graphql", "num=4"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
-        { match: ["api", "graphql", "num=3"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+        ...parentChain(5, 4, 3),
         ...[5, 4, 3].map((n) => ({ match: ["api", `repos/owner/repo/issues/${n}`], notMatch: ["comments", "PATCH", "--jq"], stdout: stateOf(n) })),
       ]);
     }
