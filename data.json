@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T16:07:16.508Z",
-  "runNumber": "2699",
+  "generatedAt": "2026-12-18T16:09:31.926Z",
+  "runNumber": "2698",
   "issues": [
     {
       "number": 1700,
@@ -101,7 +101,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-18T15:49:39Z",
+              "updatedAt": "2026-12-18T16:07:29Z",
               "prs": [
                 {
                   "number": 1711,
@@ -110,7 +110,7 @@
                   "state": "MERGED",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-18T16:07:25Z"
+                  "updatedAt": "2026-12-18T16:09:27Z"
                 }
               ]
             },
@@ -551,14 +551,14 @@
           "number": 1709,
           "title": "ドメイン：紐づけ履歴を再生して「有効な親」を決める純粋関数と WorkNode.startedAt (#1707 手順2)",
           "url": "https://github.com/yuma-seno/atomaton/issues/1709",
-          "state": "running",
+          "state": "done",
           "parent": 1707,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T16:07:15Z",
+          "updatedAt": "2026-12-18T16:09:00Z",
           "prs": [
             {
               "number": 1710,
@@ -587,10 +587,10 @@
         }
       ],
       "progress": {
-        "done": 1,
+        "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-18T15:44:20Z",
+      "updatedAt": "2026-12-18T16:08:54Z",
       "prs": []
     },
     {
