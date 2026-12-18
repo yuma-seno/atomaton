@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T03:09:09.329Z",
-  "runNumber": "369",
+  "generatedAt": "2026-12-18T03:09:39.669Z",
+  "runNumber": "2551",
   "issues": [
+    {
+      "number": 1626,
+      "title": "エージェントの返事コメントが、過去の返事を全部含んだまま長くなっていく（#1395 で 3.5k→21k 文字）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1626",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T03:09:38Z",
+      "prs": [
+        {
+          "number": 1632,
+          "title": "Rebuild atomaton_output.txt from the session's last assistant message of this turn",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1632",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T03:07:00Z"
+        }
+      ]
+    },
     {
       "number": 1401,
       "title": "プロバイダを設定する際に定義ファイルを書き換えなくても動くようにしたい",
@@ -127,7 +151,7 @@
         "done": 3,
         "total": 4
       },
-      "updatedAt": "2026-12-18T03:08:50Z",
+      "updatedAt": "2026-12-18T03:09:15Z",
       "prs": []
     },
     {
@@ -240,30 +264,6 @@
       },
       "updatedAt": "2026-12-18T03:09:08Z",
       "prs": []
-    },
-    {
-      "number": 1626,
-      "title": "エージェントの返事コメントが、過去の返事を全部含んだまま長くなっていく（#1395 で 3.5k→21k 文字）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1626",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T03:08:18Z",
-      "prs": [
-        {
-          "number": 1632,
-          "title": "Rebuild atomaton_output.txt from the session's last assistant message of this turn",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1632",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T03:07:00Z"
-        }
-      ]
     },
     {
       "number": 1634,
