@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T02:35:56.477Z",
-  "runNumber": "2533",
+  "generatedAt": "2026-12-18T02:38:06.391Z",
+  "runNumber": "2534",
   "issues": [
     {
       "number": 1444,
@@ -121,7 +121,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-18T02:21:24Z"
+          "updatedAt": "2026-12-18T02:36:09Z"
         }
       ]
     },
@@ -186,6 +186,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1627,
+          "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1627",
+          "state": "running",
+          "parent": 1395,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T02:37:02Z",
+          "prs": [
+            {
+              "number": 1630,
+              "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1630",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T02:37:22Z"
+            }
+          ]
+        },
+        {
           "number": 1628,
           "title": "赤の段階をドラフトPRでレビューできる流れを作る(create_pr draft 引数・mark_ready_for_review・検証の行き先)",
           "url": "https://github.com/yuma-seno/atomaton/issues/1628",
@@ -229,31 +253,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T02:20:29Z"
-            }
-          ]
-        },
-        {
-          "number": 1627,
-          "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1627",
-          "state": "running",
-          "parent": 1395,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T02:18:39Z",
-          "prs": [
-            {
-              "number": 1630,
-              "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1630",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T02:35:54Z"
+              "updatedAt": "2026-12-18T02:38:04Z"
             }
           ]
         }
