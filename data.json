@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T15:40:32.150Z",
-  "runNumber": "2695",
+  "generatedAt": "2026-12-18T15:43:44.181Z",
+  "runNumber": "2694",
   "issues": [
     {
       "number": 1700,
@@ -78,7 +78,7 @@
           "number": 1571,
           "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1571",
-          "state": "running",
+          "state": "needs",
           "parent": 1401,
           "children": [
             {
@@ -92,7 +92,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-17T12:19:00Z",
+              "updatedAt": "2026-12-18T15:43:40Z",
               "prs": []
             },
             {
@@ -124,7 +124,7 @@
             "done": 1,
             "total": 2
           },
-          "updatedAt": "2026-12-18T15:40:28Z",
+          "updatedAt": "2026-12-18T15:43:42Z",
           "prs": []
         },
         {
@@ -529,6 +529,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1709,
+          "title": "ドメイン：紐づけ履歴を再生して「有効な親」を決める純粋関数と WorkNode.startedAt (#1707 手順2)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1709",
+          "state": "open",
+          "parent": 1707,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T15:42:32Z",
+          "prs": []
+        },
+        {
           "number": 1708,
           "title": "確認：timeline の紐づけ・外しイベントの型名を introspection で確かめる (#1707 手順1)",
           "url": "https://github.com/yuma-seno/atomaton/issues/1708",
@@ -545,9 +559,9 @@
       ],
       "progress": {
         "done": 1,
-        "total": 1
+        "total": 2
       },
-      "updatedAt": "2026-12-18T15:40:31Z",
+      "updatedAt": "2026-12-18T15:42:35Z",
       "prs": []
     },
     {
@@ -11320,35 +11334,11 @@
               "updatedAt": "2026-11-29T02:59:18Z"
             }
           ]
-        },
-        {
-          "number": 695,
-          "title": "machinery: $GITHUB_OUTPUT 書き出し(27か所)と必須フラグ判定(3か所)を lib に寄せる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/695",
-          "state": "done",
-          "parent": 693,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-11-29T02:42:39Z",
-          "prs": [
-            {
-              "number": 700,
-              "title": "machinery: 1つの step-output ヘルパーと requireFlags に寄せる (動きは不変)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/700",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-29T02:41:03Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 4,
-        "total": 4
+        "done": 3,
+        "total": 3
       },
       "updatedAt": "2026-11-29T04:25:43Z",
       "prs": [
