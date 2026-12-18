@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T07:52:05.998Z",
+  "generatedAt": "2026-12-18T08:00:00.680Z",
   "runNumber": "1336",
   "issues": [
     {
@@ -467,8 +467,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T07:52:05Z",
-          "prs": []
+          "updatedAt": "2026-12-18T07:59:59Z",
+          "prs": [
+            {
+              "number": 1679,
+              "title": "stop 監視を条件付き取得（ETag / If-None-Match）にする",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1679",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T07:58:32Z"
+            }
+          ]
         },
         {
           "number": 1650,
