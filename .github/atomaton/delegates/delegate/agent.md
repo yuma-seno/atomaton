@@ -1,13 +1,6 @@
 ---
 name: delegate
 description: Does one small piece of work — reading, searching, quick focused edits — on a fast, lightweight model (haiku), and reports what it found. Started by the `delegate` tool, never by a person.
-# Fast, quota-efficient delegate (`haiku`) for well-scoped file reads, symbol
-# lookups, targeted grep/searches, and small localized edits. Use `delegate_large`
-# (`sonnet`) when a sub-task spans multiple files or requires deeper reasoning.
-provider: claude-code
-model: haiku
-context_limit: 200000
-vision: false
 knows_about: []
 mcp_servers:
   # The two servers a delegated task needs, and no others. There is no `github`

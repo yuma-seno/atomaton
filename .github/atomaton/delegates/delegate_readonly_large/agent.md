@@ -1,13 +1,6 @@
 ---
 name: delegate_readonly_large
 description: The same read-only investigation as `delegate_readonly`, on a stronger reasoning model (sonnet) for long diffs or cross-file architectural reading. Started by the `delegate_readonly_large` tool, never by a person.
-# Stronger-model read-only delegate (`sonnet`) for evaluating large pull request
-# diffs, verifying cross-module invariants, or complex code auditing without write
-# access. Use `delegate_readonly` (`haiku`) for quick lookups and simple triage.
-provider: claude-code
-model: sonnet
-context_limit: 200000
-vision: false
 knows_about: []
 mcp_servers:
   # The read-only half of the pair. `files_readonly` is the same program as `files`

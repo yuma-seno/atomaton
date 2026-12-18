@@ -27,20 +27,15 @@
  */
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { readModelsConfig } from "../../src/adapters/runner/models.ts";
 
 const AGENT_DIR = "src/content/agent-definitions";
 const PROVIDERS_PAGE = "docs/setup/providers.md";
 
-/** `provider:` from an agent definition's frontmatter. */
+/** The provider of the first row of the agent's list in the shipped `models.yaml`. */
 function providerOf(file: string): string | undefined {
-  const lines = readFileSync(join(AGENT_DIR, file), "utf8").split(/\r?\n/);
-  for (const line of lines) {
-    const match = /^provider:\s*(\S+)\s*$/.exec(line);
-    if (match?.[1]) return match[1];
-    if (line === "---" && lines.indexOf(line) > 0) break; // end of frontmatter
-  }
-  return undefined;
+  const name = file.replace(/\.md$/, "");
+  return readModelsConfig("src/content/models.yaml").agents[name]?.models[0]?.provider;
 }
 
 /**
@@ -79,7 +74,7 @@ describe("the preflight checklist", () => {
     const table = credentialByProvider();
     for (const file of agentFiles) {
       const provider = providerOf(file);
-      expect(provider, `${file} declares no provider`).toBeDefined();
+      expect(provider, `${file} has no row in src/content/models.yaml`).toBeDefined();
       expect(
         table.has(provider!),
         `${file} uses provider '${provider}', which docs/setup/providers.md does not list. ` +

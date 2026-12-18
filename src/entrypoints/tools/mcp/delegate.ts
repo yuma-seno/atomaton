@@ -57,7 +57,9 @@ import { parseArgs } from "node:util";
 import { buildMcpTools, defineMcpTool, serveMcpServer, z, type BuiltMcpTool, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
 import { hardenCredentialHolder } from "../lib/harden.ts";
 import { machineryPath } from "../../../adapters/runner/machinery.ts";
-import { AGENT_DEFINITIONS_DIR, DELEGATES_DIR, TOOLS_DIR } from "../../../domain/machinery/machinery-layout.ts";
+import { readModelsConfig } from "../../../adapters/runner/models.ts";
+import { composeDefinition, isFree, selectRow, type ModelRow } from "../../../domain/machinery/models-config.ts";
+import { AGENT_DEFINITIONS_DIR, DELEGATES_DIR, MODELS_FILE, TOOLS_DIR } from "../../../domain/machinery/machinery-layout.ts";
 import { absoluteHooks } from "../../../domain/machinery/tools-file.ts";
 import { asUntrustedServer } from "../../../domain/machinery/untrusted-servers.ts";
 import {
@@ -134,29 +136,6 @@ function serverNames(tools: Record<string, unknown>, toolsPath: string): string[
     process.exit(2);
   }
   return servers;
-}
-
-/**
- * The definition's frontmatter, as the pairs it is written in.
- *
- * A small reader rather than a YAML parse: the frontmatter of every definition here
- * is `key: value` with no nesting, and parsing it as YAML would make a role prompt
- * that contains `---` an error about a document rather than about this file. A
- * malformed block is fatal, for the same reason a missing tools file is.
- */
-function frontmatter(text: string, defPath: string): Map<string, string> {
-  const out = new Map<string, string>();
-  const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
-  if (!block) {
-    console.error(`[atomaton-delegate] ${defPath} has no frontmatter block`);
-    process.exit(2);
-  }
-  for (const line of (block[1] ?? "").split(/\r?\n/)) {
-    const at = line.indexOf(":");
-    if (at === -1) continue;
-    out.set(line.slice(0, at).trim(), line.slice(at + 1).trim());
-  }
-  return out;
 }
 
 /**
@@ -531,10 +510,8 @@ function providerCredentials(env: Record<string, string | undefined>): Record<st
  * in its environment — and a key that is not in the environment block is a key
  * `/proc/<pid>/environ` cannot show to a peer process for the sub-run's lifetime.
  *
- * `ATOMA_PROVIDER` is deliberately NOT removed: it is not a credential, it is how
- * the run is told which provider to use, and `resolve_provider` reads it from the
- * environment directly. Removing it would make the sub-run auto-detect from the
- * credential instead, which is the same answer only when exactly one key is set.
+ * Which provider the sub-run uses is not in its environment: the definition it is given
+ * names one, chosen from `models.yaml` by the keys it holds.
  */
 function subRunEnv(env: Record<string, string | undefined>): Record<string, string> {
   const out: Record<string, string> = {};
@@ -544,6 +521,13 @@ function subRunEnv(env: Record<string, string | undefined>): Record<string, stri
     out[name] = value;
   }
   return out;
+}
+
+/** This delegate's entry in models.yaml, read where the machinery tree says it is. */
+function delegateModels(name: string): ReturnType<typeof readModelsConfig>["agents"][string] {
+  const entry = readModelsConfig(machineryPath(MODELS_FILE)).agents[name];
+  if (entry === undefined) throw new Error(`${MODELS_FILE} has no entry for delegate '${name}'.`);
+  return entry;
 }
 
 /** What the sub-run's `--output json` envelope carries that this tool reads. */
@@ -597,7 +581,19 @@ async function handleDelegateRun(def: ResolvedDelegate, args: z.infer<typeof DEL
     // starting any server, and until then it is the only place the keys are.
     writeFileSync(credentialsFile, JSON.stringify(credentials), { mode: 0o600 });
 
-    const agentDef = def.agentFile;
+    // The definition on disk names no model: the first row of this delegate's list in
+    // models.yaml whose key the sub-run holds is composed into the one atoma is given.
+    const models = delegateModels(def.name);
+    const row = selectRow(def.name, models, Object.keys(credentials));
+    const agentDef = join(dir, "agent.md");
+    writeFileSync(
+      agentDef,
+      composeDefinition(
+        { name: def.name, path: def.agentFile, kind: "delegate", text: readFileSync(def.agentFile, "utf8") },
+        models.vision,
+        row,
+      ),
+    );
     const prompt = buildPrompt(args.task, args.context);
 
     log(`delegating: ${args.task.slice(0, 120).replace(/\s+/g, " ")}`);
@@ -780,15 +776,11 @@ function delegateDescription(def: ResolvedDelegate, shared: string): string {
 /**
  * The tier this definition runs on, said in the words a caller chooses by.
  *
- * Read from the definition's frontmatter rather than written here, because the
- * frontmatter is what a project edits: a folder that has been pointed at a paid
- * model must stop being offered as the free one, and that is a change to the file
- * that says `model:`, not to this program.
- *
- * `orcarouter/free` is the one value that means the shared tier. It is a literal
- * rather than a classifier of the model name because the tier is not a property of
- * a name — it is what this particular deployment serves without charge and with a
- * request cap shared by every agent using it.
+ * Read from the chosen `models.yaml` row rather than written here, because that file
+ * is what a project edits: a delegate pointed at a paid model must stop being offered as
+ * the free one, and that is a change to the row, not to this program. A model name
+ * ending `/free` is the shared tier (`isFree`): what this deployment serves without
+ * charge and with a request cap shared by every agent using it.
  *
  * A caller told "try the free one and read a refusal as an answer" needs to know
  * which tool that is, and this is where it finds out. Nothing else about the
@@ -804,9 +796,8 @@ function delegateDescription(def: ResolvedDelegate, shared: string): string {
  * there is no report to read: the caller is pointed at the paid delegates
  * outright (#459).
  */
-function tierText(frontmatter: Map<string, string>): string {
-  const free = (frontmatter.get("model") ?? "").endsWith("/free");
-  return free
+function tierText(row: ModelRow): string {
+  return isFree(row)
     ? " This one is FREE, and its request limit is shared with every other agent using that tier " +
         "— so the way to find out whether a task fits is to try it. A refusal before you get an " +
         "answer means the task was too large for the tier, not that the task was wrong: ask for " +
@@ -831,12 +822,31 @@ function distinguishingText(role: string): string {
   return firstParagraph ? ` ${firstParagraph.replace(/\s+/g, " ")}` : "";
 }
 
+/**
+ * The row the description is written from: the one a call would choose with the keys this
+ * server holds, else the list's first, so a server that holds none still says what the
+ * delegate is configured to be. A models.yaml that cannot be read stops the server, as an
+ * unreadable definition does.
+ */
+function listedRow(name: string): ModelRow {
+  try {
+    const models = delegateModels(name);
+    try {
+      return selectRow(name, models, Object.keys(providerCredentials(process.env)));
+    } catch {
+      return models.models[0]!;
+    }
+  } catch (e) {
+    console.error(`[atomaton-delegate] ${(e as Error).message}`);
+    process.exit(2);
+  }
+}
+
 /** One definition as the MCP tool a model calls. */
 function definitionTool(def: ResolvedDelegate): BuiltMcpTool {
-  const front = frontmatter(readFileSync(def.agentFile, "utf8"), def.agentFile);
   return defineMcpTool({
     name: def.name,
-    description: delegateDescription(def, distinguishingText(def.role) + tierText(front)),
+    description: delegateDescription(def, distinguishingText(def.role) + tierText(listedRow(def.name))),
     schema: DELEGATE_RUN_SCHEMA,
     handler: (args) => handleDelegateRun(def, args),
   });
