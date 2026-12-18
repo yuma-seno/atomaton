@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:26:12.333Z",
-  "runNumber": "2583",
+  "generatedAt": "2026-12-18T05:26:55.778Z",
+  "runNumber": "2580",
   "issues": [
     {
       "number": 1401,
@@ -242,6 +242,30 @@
       ]
     },
     {
+      "number": 1655,
+      "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1655",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:26:16Z",
+      "prs": [
+        {
+          "number": 1658,
+          "title": "delegate servers: provider keys as ${NAME:-}",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1658",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T05:26:31Z"
+        }
+      ]
+    },
+    {
       "number": 1638,
       "title": "親ブランチが main を取り込まないまま、子・親・祖父母が番を預け合って止まる（#1401 の木）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1638",
@@ -365,7 +389,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T05:25:33Z",
+          "updatedAt": "2026-12-18T05:26:54Z",
           "prs": [
             {
               "number": 1664,
@@ -449,30 +473,6 @@
       ]
     },
     {
-      "number": 1655,
-      "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1655",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T05:08:53Z",
-      "prs": [
-        {
-          "number": 1658,
-          "title": "delegate servers: provider keys as ${NAME:-}",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1658",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T05:26:13Z"
-        }
-      ]
-    },
-    {
       "number": 1646,
       "title": "GitHub App のインストール単位の API 制限（5,000/時）に届く消費の内訳を調べて減らす",
       "url": "https://github.com/yuma-seno/atomaton/issues/1646",
@@ -499,7 +499,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T05:25:44Z"
+              "updatedAt": "2026-12-18T05:26:57Z"
             }
           ]
         },
