@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T09:42:52.178Z",
-  "runNumber": "2636",
+  "generatedAt": "2026-12-18T09:43:02.038Z",
+  "runNumber": "2637",
   "issues": [
     {
       "number": 1680,
@@ -387,14 +387,14 @@
           "number": 1683,
           "title": "再発の経路を特定し、圧縮時に前ターンの返事を投稿する穴を塞ぐ（#1682 の 1/2）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1683",
-          "state": "open",
+          "state": "running",
           "parent": 1682,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T09:41:07Z",
+          "updatedAt": "2026-12-18T09:43:00Z",
           "prs": []
         }
       ],
