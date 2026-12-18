@@ -406,6 +406,9 @@ export const postResultCommentStep = new TypedOutputsStep(
       // escaping and the ending check's counting are the same set because they are the
       // same file -- see lib/callees.ts.
       "people-file": `${RUN_DIR}/callees.json`,
+      // Why the closing message was refused and by which road, quoted in the warning.
+      "ending-problem-file": `${RUN_DIR}/ending-problem.txt`,
+      "ending-route-file": `${RUN_DIR}/ending-route.txt`,
       // The turn's identity closing (#285): what this comment answers and which run
       // answered it, the same ids the claim carried at start. Empty `inputs.ask` —
       // a body-started run — falls to the minted marker's id (#636), same as the
