@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T04:59:28.095Z",
+  "generatedAt": "2026-12-18T05:02:10.309Z",
   "runNumber": "2570",
   "issues": [
     {
@@ -292,7 +292,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T04:44:47Z"
+              "updatedAt": "2026-12-18T05:02:15Z"
             }
           ]
         },
@@ -350,16 +350,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T04:43:31Z",
+          "updatedAt": "2026-12-18T05:00:27Z",
           "prs": [
             {
               "number": 1651,
               "title": "Run ancestor-sync in PR runs and record the hold on the delivered issue",
               "url": "https://github.com/yuma-seno/atomaton/pull/1651",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T04:59:26Z"
+              "updatedAt": "2026-12-18T05:02:06Z"
             }
           ]
         },
@@ -422,10 +422,10 @@
           "number": 1651,
           "title": "Run ancestor-sync in PR runs and record the hold on the delivered issue",
           "url": "https://github.com/yuma-seno/atomaton/pull/1651",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T04:59:26Z"
+          "updatedAt": "2026-12-18T05:02:06Z"
         }
       ]
     },
@@ -456,7 +456,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-18T03:24:05Z"
+              "updatedAt": "2026-12-18T05:00:47Z"
             }
           ]
         }
@@ -519,6 +519,20 @@
         "total": 2
       },
       "updatedAt": "2026-12-18T02:14:36Z",
+      "prs": []
+    },
+    {
+      "number": 1654,
+      "title": "PR の reviewer→engineer 差し戻しを巡回が拾わない（#1639。#1611・#1612 の後も残る経路）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1654",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:00:48Z",
       "prs": []
     },
     {
@@ -11248,30 +11262,6 @@
       },
       "updatedAt": "2026-11-28T01:59:49Z",
       "prs": []
-    },
-    {
-      "number": 647,
-      "title": "配布物の既定を「印付きリリースのみ検知」にする（detection_scope の初期値）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/647",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-28T01:39:30Z",
-      "prs": [
-        {
-          "number": 648,
-          "title": "配布テンプレートの detection_scope 既定を `marked` に同梱（未設定時の機械側解釈は `all` のまま）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/648",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-28T01:35:12Z"
-        }
-      ]
     }
   ]
 }
