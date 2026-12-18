@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:07:02.215Z",
-  "runNumber": "2575",
+  "generatedAt": "2026-12-18T05:07:09.992Z",
+  "runNumber": "371",
   "issues": [
     {
       "number": 1401,
@@ -242,6 +242,20 @@
       ]
     },
     {
+      "number": 1654,
+      "title": "PR の reviewer→engineer 差し戻しを巡回が拾わない（#1639。#1611・#1612 の後も残る経路）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1654",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:07:08Z",
+      "prs": []
+    },
+    {
       "number": 1638,
       "title": "親ブランチが main を取り込まないまま、子・親・祖父母が番を預け合って止まる（#1401 の木）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1638",
@@ -346,20 +360,6 @@
           "updatedAt": "2026-12-18T05:02:06Z"
         }
       ]
-    },
-    {
-      "number": 1654,
-      "title": "PR の reviewer→engineer 差し戻しを巡回が拾わない（#1639。#1611・#1612 の後も残る経路）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1654",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T05:05:40Z",
-      "prs": []
     },
     {
       "number": 1655,
