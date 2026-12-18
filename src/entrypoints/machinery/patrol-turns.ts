@@ -350,10 +350,13 @@ export function escalationBody(args: {
   lastRefusal?: string;
   /** The `startup_failure` run of `Atomaton PR Entry` for this pull request, when that is why no CI started. */
   entryFailure?: string;
+  /** A validation hold on an issue, which no check can ever resolve: no re-dispatch was tried. */
+  strandedHold?: boolean;
 }): string {
   const what = args.type === "pr" ? "pull request" : "issue";
-  const tried =
-    args.recordFailed === true
+  const tried = args.strandedHold === true
+    ? "Atomaton: this issue was held waiting for checks, which an issue never has, and nothing is running for it."
+    : args.recordFailed === true
       ? `Atomaton: the patrol tried to start \`${args.agent}\` on this ${what} and could not record the ` +
         "attempt, so it stopped there rather than start a run it could not keep count of."
       : `Atomaton: the patrol re-dispatched \`${args.agent}\` on this ${what} ${args.attempts} ` +
@@ -415,6 +418,7 @@ function escalate(args: {
   recordFailed?: boolean;
   lastRefusal?: string;
   entryFailure?: string;
+  strandedHold?: boolean;
 }): boolean {
   const { repo, number, type, agent, attempts, ask } = args;
   // The node's closure is read here, at the handover, and not at the top of the pass: a node
@@ -444,6 +448,7 @@ function escalate(args: {
       recordFailed: args.recordFailed === true,
       lastRefusal: args.lastRefusal,
       entryFailure: args.entryFailure,
+      strandedHold: args.strandedHold,
     }),
   );
   // Nothing is written as a fallback when the notice does not land, and the label is not moved
@@ -609,6 +614,37 @@ function headCommitTime(repo: string, sha: string): number | undefined {
   return Number.isFinite(at) ? at : undefined;
 }
 
+/**
+ * An issue held for a validation's checks. Checks belong to a pull request, so the hold on an
+ * issue is a mis-parked turn, and a hold on a node with open children is never released by the
+ * park's own clock. Past a validation's start-up window with no run for the node, a person is
+ * told, with the notice a spent re-dispatch budget gets.
+ */
+function patrolStrandedIssueHold(repo: string, node: OpenNode, standing: ReadableStanding, runs: () => LiveRunListing): Verdict | undefined {
+  const number = node.number;
+  const heldAt = newestValidationHoldAt(listComments(repo, number));
+  if (heldAt === undefined || standing.holder !== "machine" || !validationHoldStale(heldAt, Date.now())) return undefined;
+  const live = liveRunForNode(repo, number, undefined, runs());
+  if (!live.read) {
+    log(`#${number}: the run listing did not answer (${live.why}), so a hold on an issue is not released`);
+    return "skipped";
+  }
+  if (live.live) return "skipped";
+  if (patrolRecords(standing.comments).escalated) return undefined;
+  const hold = standing.comments.findLast((entry) => !entry.isHuman && HOLD_TAG.hasProse(entry.body));
+  const told = escalate({
+    repo,
+    number,
+    type: "issue",
+    agent: "validation",
+    attempts: 0,
+    ask: hold?.id ?? number,
+    strandedHold: true,
+  });
+  log(`#${number}: a validation hold on an issue, ${told ? "a person was told" : "nothing was written"}`);
+  return told ? "escalated" : "skipped";
+}
+
 function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): Verdict {
   const number = node.number;
   const type: "issue" | "pr" = node.pull_request === undefined ? "issue" : "pr";
@@ -642,6 +678,9 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
   if (type === "pr") {
     const restarted = patrolUnvalidatedHead(repo, node, standing, runs);
     if (restarted !== undefined) return restarted;
+  } else {
+    const released = patrolStrandedIssueHold(repo, node, standing, runs);
+    if (released !== undefined) return released;
   }
   if (standing.holder === "person" && !settledPast) return "skipped";
 
