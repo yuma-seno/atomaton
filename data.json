@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T09:49:58.061Z",
+  "generatedAt": "2026-12-18T09:52:58.797Z",
   "runNumber": "1343",
   "issues": [
     {
@@ -363,8 +363,17 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-18T09:49:57Z",
+      "updatedAt": "2026-12-18T09:52:58Z",
       "prs": [
+        {
+          "number": 1686,
+          "title": "testing スキル: 不安定なテストは再実行で通ってもマージせず、先に直す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1686",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T09:51:34Z"
+        },
         {
           "number": 1635,
           "title": "開発の流れ: testing/object-design/project-bootstrap スキルと、赤の段階のドラフトPR流れ",
