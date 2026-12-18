@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T14:14:55.526Z",
-  "runNumber": "2668",
+  "generatedAt": "2026-12-18T14:18:02.557Z",
+  "runNumber": "2669",
   "issues": [
+    {
+      "number": 1697,
+      "title": "architect の終わりのメッセージが複数呼び出しと判定され、続きの呼び出しが実行されない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1697",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T14:18:01Z",
+      "prs": [
+        {
+          "number": 1698,
+          "title": "警告に拒否の理由と経路を載せ、書き直し指示に数え方を明記する（#1697）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1698",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T14:14:50Z"
+        }
+      ]
+    },
     {
       "number": 1401,
       "title": "プロバイダを設定する際に定義ファイルを書き換えなくても動くようにしたい",
@@ -15,21 +39,21 @@
           "number": 1571,
           "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1571",
-          "state": "running",
+          "state": "needs",
           "parent": 1401,
           "children": [
             {
               "number": 1597,
               "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1597",
-              "state": "running",
+              "state": "needs",
               "parent": 1571,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-18T13:31:28Z",
+              "updatedAt": "2026-12-18T14:17:55Z",
               "prs": [
                 {
                   "number": 1601,
@@ -61,7 +85,7 @@
             "done": 0,
             "total": 2
           },
-          "updatedAt": "2026-12-18T13:38:21Z",
+          "updatedAt": "2026-12-18T14:17:10Z",
           "prs": []
         },
         {
@@ -457,30 +481,6 @@
       },
       "updatedAt": "2026-12-18T03:18:27Z",
       "prs": []
-    },
-    {
-      "number": 1697,
-      "title": "architect の終わりのメッセージが複数呼び出しと判定され、続きの呼び出しが実行されない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1697",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T14:14:47Z",
-      "prs": [
-        {
-          "number": 1698,
-          "title": "警告に拒否の理由と経路を載せ、書き直し指示に数え方を明記する（#1697）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1698",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T14:14:50Z"
-        }
-      ]
     },
     {
       "number": 1690,
