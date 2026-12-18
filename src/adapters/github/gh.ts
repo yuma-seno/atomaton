@@ -40,7 +40,8 @@ function countCall(args: readonly string[]): void {
     exitHookRegistered = true;
     process.on("exit", () => {
       const line = calls.summary();
-      if (line !== "") console.log(line);
+      // stderr: machinery scripts print values on stdout that workflows and tests parse.
+      if (line !== "") console.error(line);
     });
   }
   calls.record(args);

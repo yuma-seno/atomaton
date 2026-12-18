@@ -26,7 +26,7 @@ function main(): void {
   const phase = values.phase ?? "start";
   try {
     const core = parseCoreRateLimit(ghJson("api", "rate_limit"));
-    console.log(core === null ? `[rate-limit] ${phase} core is missing from the response` : rateLimitLine(phase, core));
+    console.log(core === null ? `[rate-limit] ${phase} core is missing from the response` : rateLimitLine(phase, core, new Date(core.reset * 1000).toISOString()));
   } catch (error) {
     console.log(`[rate-limit] ${phase} could not be read: ${(error as Error).message.split("\n")[0]}`);
   }

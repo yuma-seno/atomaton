@@ -29,7 +29,7 @@ describe("CallCounter", () => {
 describe("rate limit", () => {
   const response = { resources: { core: { limit: 1000, used: 40, remaining: 960, reset: 1_800_000_000 } } };
   test("formats limit, used, remaining and reset", () => {
-    expect(rateLimitLine("start", parseCoreRateLimit(response)!)).toBe(
+    expect(rateLimitLine("start", parseCoreRateLimit(response)!, "2027-01-15T08:00:00.000Z")).toBe(
       "[rate-limit] start core.limit=1000 core.used=40 core.remaining=960 core.reset=2027-01-15T08:00:00.000Z",
     );
   });

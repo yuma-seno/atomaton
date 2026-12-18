@@ -16,8 +16,8 @@ const VALUE_FLAGS = new Set([
  * The name one `gh` call is counted under.
  *
  * `gh api` is the endpoint path with the query dropped, the owner/repo pair written
- * `:repo` and every number `:n`, so `repos/o/r/issues/12/comments?page=2` and `.../99/...`
- * are one row. Any other subcommand is its first two words (`pr view`).
+ * `:repo` and every number `:n`, so two calls that differ only in the issue number
+ * or the page are one row. Any other subcommand is its first two words (`pr view`).
  */
 export function endpointKey(args: readonly string[]): string {
   const positional: string[] = [];
@@ -76,8 +76,10 @@ export function parseCoreRateLimit(response: unknown): CoreRateLimit | null {
   return { limit: limit!, used: used!, remaining: remaining!, reset: reset! };
 }
 
-/** One line for a job's `phase` ("start" or "end"). `reset` is epoch seconds, written as ISO. */
-export function rateLimitLine(phase: string, core: CoreRateLimit): string {
-  const reset = new Date(core.reset * 1000).toISOString();
-  return `[rate-limit] ${phase} core.limit=${core.limit} core.used=${core.used} core.remaining=${core.remaining} core.reset=${reset}`;
+/**
+ * One line for a job's `phase` ("start" or "end"). `resetAt` is `core.reset` (epoch seconds)
+ * as ISO text, formatted by the caller because `domain/` may not read a clock or a Date.
+ */
+export function rateLimitLine(phase: string, core: CoreRateLimit, resetAt: string): string {
+  return `[rate-limit] ${phase} core.limit=${core.limit} core.used=${core.used} core.remaining=${core.remaining} core.reset=${resetAt}`;
 }
