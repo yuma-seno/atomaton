@@ -1,56 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-17T22:01:42.855Z",
+  "generatedAt": "2026-12-18T01:40:18.671Z",
   "issues": [
-    {
-      "number": 1612,
-      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T17:07:11Z",
-      "prs": [
-        {
-          "number": 1614,
-          "title": "Patrol restarts CI for agent PRs whose head never had CI; CI dispatch refusals are recorded on the PR",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1614",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:52:00Z"
-        }
-      ]
-    },
-    {
-      "number": 1585,
-      "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1585",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T15:31:26Z",
-      "prs": [
-        {
-          "number": 1588,
-          "title": "Add assets/logo.svg and build the dashboard favicon from it",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1588",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:28:32Z"
-        }
-      ]
-    },
     {
       "number": 1444,
       "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
@@ -63,44 +15,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T15:31:25Z",
-      "prs": []
-    },
-    {
-      "number": 1602,
-      "title": "models.yaml 一本化の準備（検証・読み込み・同梱ファイル）を main に先に入れる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1602",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T15:29:27Z",
-      "prs": [
-        {
-          "number": 1606,
-          "title": "models.yaml 一本化の準備: 検証・読み込み・同梱ファイル（PR-A, #1571）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1606",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:26:56Z"
-        }
-      ]
-    },
-    {
-      "number": 1611,
-      "title": "PR #1609 が engineer の handoff 後に動かず、CI も起動しない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1611",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T14:39:21Z",
       "prs": []
     },
     {
@@ -380,7 +294,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T21:31:58Z",
+      "updatedAt": "2026-12-18T01:32:12Z",
       "prs": []
     },
     {
@@ -525,6 +439,92 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-17T11:44:49Z"
+        }
+      ]
+    },
+    {
+      "number": 1612,
+      "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1612",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T01:40:17Z",
+      "prs": [
+        {
+          "number": 1614,
+          "title": "Patrol restarts CI for agent PRs whose head never had CI; CI dispatch refusals are recorded on the PR",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1614",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T15:52:00Z"
+        }
+      ]
+    },
+    {
+      "number": 1611,
+      "title": "PR #1609 が engineer の handoff 後に動かず、CI も起動しない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1611",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T01:40:15Z",
+      "prs": []
+    },
+    {
+      "number": 1585,
+      "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1585",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T01:40:10Z",
+      "prs": [
+        {
+          "number": 1588,
+          "title": "Add assets/logo.svg and build the dashboard favicon from it",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1588",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T15:28:32Z"
+        }
+      ]
+    },
+    {
+      "number": 1602,
+      "title": "models.yaml 一本化の準備（検証・読み込み・同梱ファイル）を main に先に入れる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1602",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T01:40:08Z",
+      "prs": [
+        {
+          "number": 1606,
+          "title": "models.yaml 一本化の準備: 検証・読み込み・同梱ファイル（PR-A, #1571）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1606",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T15:26:56Z"
         }
       ]
     },
