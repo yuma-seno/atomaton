@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:23:43.091Z",
-  "runNumber": "2581",
+  "generatedAt": "2026-12-18T05:25:22.048Z",
+  "runNumber": "2582",
   "issues": [
     {
       "number": 1401,
@@ -242,121 +242,6 @@
       ]
     },
     {
-      "number": 1656,
-      "title": "atomaton が出す文面の見直し：正常なのに失敗に見えるもの、失敗なのに原因が分からないもの",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1656",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1660,
-          "title": "ログ・警告の重さを直す小さい組（dispatch / 結果コメント / dispatch-loop）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1660",
-          "state": "running",
-          "parent": 1656,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:23:42Z",
-          "prs": [
-            {
-              "number": 1663,
-              "title": "ログ・警告の重さを直す（dispatch / 結果コメント / dispatch-loop）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1663",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T05:22:23Z"
-            }
-          ]
-        },
-        {
-          "number": 1659,
-          "title": "失敗時のコメントの冒頭に原因の種類を書く（failure-notice.ts）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1659",
-          "state": "running",
-          "parent": 1656,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:18:51Z",
-          "prs": []
-        },
-        {
-          "number": 1661,
-          "title": "洗い出しの残り：スレッドに書き込む各ファイルの文面を一覧にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1661",
-          "state": "done",
-          "parent": 1656,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:23:39Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 3
-      },
-      "updatedAt": "2026-12-18T05:23:41Z",
-      "prs": []
-    },
-    {
-      "number": 1654,
-      "title": "PR の reviewer→engineer 差し戻しを巡回が拾わない（#1639。#1611・#1612 の後も残る経路）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1654",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T05:19:22Z",
-      "prs": [
-        {
-          "number": 1662,
-          "title": "patrol: pick up a reviewer→engineer handoff on a PR whose head already had CI",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1662",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T05:17:44Z"
-        }
-      ]
-    },
-    {
-      "number": 1655,
-      "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1655",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T05:08:53Z",
-      "prs": [
-        {
-          "number": 1658,
-          "title": "delegate servers: provider keys as ${NAME:-}",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1658",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T05:07:31Z"
-        }
-      ]
-    },
-    {
       "number": 1638,
       "title": "親ブランチが main を取り込まないまま、子・親・祖父母が番を預け合って止まる（#1401 の木）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1638",
@@ -440,16 +325,16 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-18T05:08:03Z",
+      "updatedAt": "2026-12-18T05:24:24Z",
       "prs": [
         {
           "number": 1657,
           "title": "祖先ブランチの競合で木が止まる問題を直す（#1638）",
           "url": "https://github.com/yuma-seno/atomaton/pull/1657",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T05:23:25Z"
+          "updatedAt": "2026-12-18T05:24:40Z"
         },
         {
           "number": 1651,
@@ -459,6 +344,131 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-18T05:02:06Z"
+        }
+      ]
+    },
+    {
+      "number": 1656,
+      "title": "atomaton が出す文面の見直し：正常なのに失敗に見えるもの、失敗なのに原因が分からないもの",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1656",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1659,
+          "title": "失敗時のコメントの冒頭に原因の種類を書く（failure-notice.ts）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1659",
+          "state": "running",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:25:21Z",
+          "prs": [
+            {
+              "number": 1664,
+              "title": "失敗時のコメントの冒頭に原因の種類を書く（failure-notice.ts）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1664",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T05:25:24Z"
+            }
+          ]
+        },
+        {
+          "number": 1660,
+          "title": "ログ・警告の重さを直す小さい組（dispatch / 結果コメント / dispatch-loop）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1660",
+          "state": "running",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:23:42Z",
+          "prs": [
+            {
+              "number": 1663,
+              "title": "ログ・警告の重さを直す（dispatch / 結果コメント / dispatch-loop）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1663",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T05:22:23Z"
+            }
+          ]
+        },
+        {
+          "number": 1661,
+          "title": "洗い出しの残り：スレッドに書き込む各ファイルの文面を一覧にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1661",
+          "state": "done",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:25:20Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 3
+      },
+      "updatedAt": "2026-12-18T05:23:41Z",
+      "prs": []
+    },
+    {
+      "number": 1654,
+      "title": "PR の reviewer→engineer 差し戻しを巡回が拾わない（#1639。#1611・#1612 の後も残る経路）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1654",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:19:22Z",
+      "prs": [
+        {
+          "number": 1662,
+          "title": "patrol: pick up a reviewer→engineer handoff on a PR whose head already had CI",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1662",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T05:17:44Z"
+        }
+      ]
+    },
+    {
+      "number": 1655,
+      "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1655",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:08:53Z",
+      "prs": [
+        {
+          "number": 1658,
+          "title": "delegate servers: provider keys as ${NAME:-}",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1658",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T05:25:20Z"
         }
       ]
     },
