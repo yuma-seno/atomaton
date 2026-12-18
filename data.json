@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:52:24.028Z",
-  "runNumber": "2599",
+  "generatedAt": "2026-12-18T05:53:00.284Z",
+  "runNumber": "2600",
   "issues": [
     {
       "number": 1638,
@@ -355,6 +355,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1666,
+          "title": "guard-comment-during-run.ts の文面を平易にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1666",
+          "state": "running",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:52:59Z",
+          "prs": []
+        },
+        {
           "number": 1668,
           "title": "残りの machinery ログ整理（patrol / notify-limit / report-* / save・restore-session）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1668",
@@ -380,20 +394,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-18T05:50:52Z",
-          "prs": []
-        },
-        {
-          "number": 1666,
-          "title": "guard-comment-during-run.ts の文面を平易にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1666",
-          "state": "open",
-          "parent": 1656,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:50:47Z",
           "prs": []
         },
         {
