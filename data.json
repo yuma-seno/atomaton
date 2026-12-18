@@ -1,33 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T14:23:49.611Z",
-  "runNumber": "2670",
+  "generatedAt": "2026-12-18T14:26:19.633Z",
   "issues": [
-    {
-      "number": 1697,
-      "title": "architect の終わりのメッセージが複数呼び出しと判定され、続きの呼び出しが実行されない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1697",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T14:18:01Z",
-      "prs": [
-        {
-          "number": 1698,
-          "title": "警告に拒否の理由と経路を載せ、書き直し指示に数え方を明記する（#1697）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1698",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T14:14:50Z"
-        }
-      ]
-    },
     {
       "number": 1401,
       "title": "プロバイダを設定する際に定義ファイルを書き換えなくても動くようにしたい",
@@ -518,16 +493,16 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-18T14:09:03Z",
+      "updatedAt": "2026-12-18T14:25:42Z",
       "prs": [
         {
           "number": 1699,
           "title": "起動の確かめを startBlocker にまとめ、自分から根までの全ノードを見る (#1690)",
           "url": "https://github.com/yuma-seno/atomaton/pull/1699",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T14:23:47Z"
+          "updatedAt": "2026-12-18T14:25:58Z"
         }
       ]
     },
@@ -544,6 +519,30 @@
       },
       "updatedAt": "2026-12-18T14:01:58Z",
       "prs": []
+    },
+    {
+      "number": 1697,
+      "title": "architect の終わりのメッセージが複数呼び出しと判定され、続きの呼び出しが実行されない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1697",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T14:26:19Z",
+      "prs": [
+        {
+          "number": 1698,
+          "title": "警告に拒否の理由と経路を載せ、書き直し指示に数え方を明記する（#1697）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1698",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T14:14:50Z"
+        }
+      ]
     },
     {
       "number": 1688,
