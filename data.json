@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T09:52:58.797Z",
-  "runNumber": "1343",
+  "generatedAt": "2026-12-18T10:02:19.472Z",
+  "runNumber": "2638",
   "issues": [
     {
       "number": 1680,
@@ -427,10 +427,10 @@
           "number": 1684,
           "title": "atoma を v0.12.1 に上げ、要約リクエストに画像の base64 が入らないことをテストする (#1634)",
           "url": "https://github.com/yuma-seno/atomaton/pull/1684",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T09:44:45Z"
+          "updatedAt": "2026-12-18T10:02:14Z"
         },
         {
           "number": 1675,
