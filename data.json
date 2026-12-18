@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T04:34:38.841Z",
-  "runNumber": "2566",
+  "generatedAt": "2026-12-18T04:36:14.784Z",
+  "runNumber": "370",
   "issues": [
     {
       "number": 1643,
@@ -114,6 +114,20 @@
           "updatedAt": "2026-12-18T03:04:52Z"
         }
       ]
+    },
+    {
+      "number": 1646,
+      "title": "GitHub App のインストール単位の API 制限（5,000/時）に届く消費の内訳を調べて減らす",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1646",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T04:36:13Z",
+      "prs": []
     },
     {
       "number": 1401,
@@ -238,21 +252,7 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-18T04:34:38Z",
-      "prs": []
-    },
-    {
-      "number": 1646,
-      "title": "GitHub App のインストール単位の API 制限（5,000/時）に届く消費の内訳を調べて減らす",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1646",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T04:26:54Z",
+      "updatedAt": "2026-12-18T04:35:22Z",
       "prs": []
     },
     {
@@ -273,7 +273,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T04:34:13Z",
+          "updatedAt": "2026-12-18T04:35:13Z",
           "prs": []
         },
         {
