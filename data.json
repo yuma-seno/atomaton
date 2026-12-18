@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T02:50:41.131Z",
-  "runNumber": "2543",
+  "generatedAt": "2026-12-18T02:50:58.247Z",
+  "runNumber": "2542",
   "issues": [
     {
       "number": 1444,
@@ -102,20 +102,6 @@
       ]
     },
     {
-      "number": 1634,
-      "title": "engineer が「Prompt is too long」で止まり、recover でも復帰できない（atomaton-hub #57）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1634",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T02:50:40Z",
-      "prs": []
-    },
-    {
       "number": 1395,
       "title": "開発の流れについて具体的な内容を用意したい",
       "url": "https://github.com/yuma-seno/atomaton/issues/1395",
@@ -199,7 +185,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-18T02:46:56Z",
+      "updatedAt": "2026-12-18T02:50:57Z",
       "prs": [
         {
           "number": 1635,
@@ -211,6 +197,20 @@
           "updatedAt": "2026-12-18T02:45:12Z"
         }
       ]
+    },
+    {
+      "number": 1634,
+      "title": "engineer が「Prompt is too long」で止まり、recover でも復帰できない（atomaton-hub #57）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1634",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T02:50:40Z",
+      "prs": []
     },
     {
       "number": 1626,
