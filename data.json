@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T10:34:09.701Z",
-  "runNumber": "2650",
+  "generatedAt": "2026-12-18T10:34:16.550Z",
+  "runNumber": "2647",
   "issues": [
     {
       "number": 1634,
@@ -373,7 +373,17 @@
         "total": 0
       },
       "updatedAt": "2026-12-18T10:30:28Z",
-      "prs": []
+      "prs": [
+        {
+          "number": 1691,
+          "title": "Stop starting and commenting on pull requests that closed after dispatch",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1691",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T10:34:25Z"
+        }
+      ]
     },
     {
       "number": 1682,
