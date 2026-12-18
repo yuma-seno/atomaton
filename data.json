@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T15:55:19.169Z",
+  "generatedAt": "2026-12-18T15:58:48.575Z",
   "runNumber": "1373",
   "issues": [
     {
@@ -22,8 +22,17 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T15:55:18Z",
+          "updatedAt": "2026-12-18T15:58:47Z",
           "prs": [
+            {
+              "number": 1712,
+              "title": "parked な issue の結果コメントを「チェック待ち hold」と読ませない",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1712",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T15:57:05Z"
+            },
             {
               "number": 1705,
               "title": "PR でないノードを awaiting-checks で終わらせない（判定と arm）",
