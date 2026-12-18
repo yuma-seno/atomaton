@@ -12,9 +12,10 @@
  * a running job can subscribe to, so this is the only shape available, and its cost
  * is one API request per interval — around 110 for a full-length run.
  *
- * One request per PAGE of the delta: `?since=` narrows the question to what is new,
- * but a busy thread still spans pages, and a stop past the first one has to be found
- * (`stopRequestedSince`).
+ * Each poll is a conditional request for the first page (`If-None-Match`, the ETag kept
+ * in this process's memory); 304 means nothing changed. A full first page is the sign
+ * of a thread that spans pages, and then every page is read, because a stop past the
+ * first one has to be found and the ETag cannot see it (`stopRequestedSince`).
  *
  * ## Why it only looks at requests newer than the run
  *
@@ -35,7 +36,7 @@
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
-import { ghPaginated } from "../../adapters/github/gh.ts";
+import { gh, ghPaginated } from "../../adapters/github/gh.ts";
 import { STOP_TAG } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -134,16 +135,50 @@ export function stopRequested(comments: StopComment[], since: Date): boolean {
  * Exported for its test: the paging and the failure answer are the two things here that
  * are invisible from the loop that calls it.
  */
-export function stopRequestedSince(repo: string, number: string, since: Date): boolean {
+export function stopRequestedSince(
+  repo: string,
+  number: string,
+  since: Date,
+  memory: { etag?: string } = {},
+): boolean {
+  const url = `repos/${repo}/issues/${number}/comments?per_page=100&since=${encodeURIComponent(since.toISOString())}`;
   try {
-    const comments = ghPaginated<StopComment>(
-      "api",
-      `repos/${repo}/issues/${number}/comments?per_page=100&since=${encodeURIComponent(since.toISOString())}`,
-    );
-    return stopRequested(comments, since);
+    // `-i` because the ETag is a response header. A 304 is answered without a body, and
+    // is the whole point: an unchanged thread is the common poll, and a conditional
+    // request that answers 304 is not charged to the rate limit (see #1648).
+    const conditional = memory.etag === undefined ? [] : ["-H", `If-None-Match: ${memory.etag}`];
+    const { stdout } = gh("api", "-i", ...conditional, url);
+    // The exit code is not read: `gh` exits non-zero for a 304, which is an answer here.
+    const response = parseHttpResponse(stdout);
+    if (response === null) return false;
+    if (response.status === 304) return false;
+    if (response.status !== 200) return false;
+
+    const page = JSON.parse(response.body) as StopComment[];
+    // The ETag covers page one only. A full page means newer comments may sit on a page
+    // whose change this ETag cannot see, so such a poll is never skipped.
+    if (page.length >= 100) {
+      delete memory.etag;
+      return stopRequested(ghPaginated<StopComment>("api", url), since);
+    }
+    if (response.etag !== undefined) memory.etag = response.etag;
+    return stopRequested(page, since);
   } catch {
     return false;
   }
+}
+
+/** The status, ETag and body of `gh api -i` output; `null` when it is not an HTTP response. */
+export function parseHttpResponse(
+  output: string,
+): { status: number; etag?: string; body: string } | null {
+  const split = output.search(/\r?\n\r?\n/);
+  const head = split === -1 ? output : output.slice(0, split);
+  const body = split === -1 ? "" : output.slice(split).trim();
+  const status = /^HTTP\/\S+\s+(\d{3})/.exec(head)?.[1];
+  if (status === undefined) return null;
+  const etag = /^etag:\s*(.+?)\s*$/im.exec(head)?.[1];
+  return { status: Number(status), ...(etag === undefined ? {} : { etag }), body };
 }
 
 async function main(): Promise<void> {
@@ -168,9 +203,10 @@ async function main(): Promise<void> {
 
   console.error(`Watching #${values.number} for a stop request since ${since.toISOString()}`);
 
+  const memory: { etag?: string } = {};
   for (;;) {
     await Bun.sleep(intervalMs);
-    if (!stopRequestedSince(repo, String(values.number), since)) continue;
+    if (!stopRequestedSince(repo, String(values.number), since, memory)) continue;
     // Content, not an empty file: a person reading the run's directory afterwards
     // should find out why the run stopped without having to know what the path means.
     writeFileSync(values["stop-file"], `stop requested on #${values.number}\n`);
