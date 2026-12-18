@@ -1,0 +1,1097 @@
+diff --git a/docs/reference/config.md b/docs/reference/config.md
+index e3bc08e10..e05846c24 100644
+--- a/docs/reference/config.md
++++ b/docs/reference/config.md
+@@ -37,6 +37,7 @@ This is the same check that runs as the required check on an agent's pull reques
+ | `chain.labels.sub_issue` | `atomaton/sub-issue` | a label name |
+ | `chain.labels.launched` | `atomaton/launched` | a label name |
+ | `patrol.mode` | `on` | `on`, `off` |
++| `api_quota.defer_below` | `200` | a number ≥ 0; `0` never defers |
+ | `agents.on_config_finding` | `engineer` | an agent name; required |
+ | `agents.on_agent_issue` | `atomaton` | an agent name, or `off`; required |
+ | `tools.secrets` | `[]` | list of secret names |
+@@ -213,6 +214,12 @@ The four state labels the machinery writes ([commands-and-labels.md](commands-an
+ 
+ Whether the half-hourly pass may re-dispatch a turn nobody is taking up: an agent was asked for and started nothing, or a run ended and the next never began. `on` (default; also what an absent key means) lets it look; it dispatches again a few times, then tells a person. `off` reads the threads and starts nothing. It never touches a node a person is holding, a request from outside the repository, or a node whose run is queued or running.
+ 
++## `api_quota`
++
++### `api_quota.defer_below`
++
++When the token's remaining API quota (`rate_limit`, which costs none) is below this number, the patrol pass and the search index's daily sweep and full rebuild are skipped, and the log says why. Default `200`. A skipped sweep is retried by the next search; a skipped full build answers that search with an empty index and saves nothing. Not applied to `commit_and_push`, the reviewer's CI reads or stop monitoring. If `rate_limit` cannot be read, the work runs.
++
+ ## `agents`
+ 
+ The agents a workflow starts when no issue or pull request can name one. Each is a name that must have a definition in `.github/atomaton/agent-definitions/`.
+diff --git a/src/adapters/github/gh.ts b/src/adapters/github/gh.ts
+index e70bf452d..fa453d06a 100644
+--- a/src/adapters/github/gh.ts
++++ b/src/adapters/github/gh.ts
+@@ -17,6 +17,7 @@
+  */
+ import type { DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+ import { classifyDispatchRejection, type DispatchRejection } from "../../domain/work/closed-target.ts";
++import { CallCounter } from "../../domain/delivery/api-usage.ts";
+ import type { UpdateToken } from "./update-token.ts";
+ 
+ export interface RunResult {
+@@ -25,6 +26,27 @@ export interface RunResult {
+   stderr: string;
+ }
+ 
++/**
++ * Every `gh` argv this process has run, counted by endpoint and printed as one line at
++ * exit. A workflow token's quota is spent per call, and without this nothing says which
++ * endpoint spent it. The hook is registered by the first call, so a process that never
++ * calls `gh` prints nothing.
++ */
++const calls = new CallCounter();
++let exitHookRegistered = false;
++
++function countCall(args: readonly string[]): void {
++  if (!exitHookRegistered) {
++    exitHookRegistered = true;
++    process.on("exit", () => {
++      const line = calls.summary();
++      // stderr: machinery scripts print values on stdout that workflows and tests parse.
++      if (line !== "") console.error(line);
++    });
++  }
++  calls.record(args);
++}
++
+ function run(cmd: string[], env?: Record<string, string | undefined>): RunResult {
+   const proc = Bun.spawnSync({
+     cmd,
+@@ -124,6 +146,7 @@ function refuseDispatch(args: readonly string[]): void {
+  */
+ function runGh(args: string[], env?: Record<string, string | undefined>): RunResult {
+   refuseDispatch(args);
++  countCall(args);
+   return run([...ghCommand(), ...args], env);
+ }
+ 
+@@ -135,6 +158,7 @@ function runGh(args: string[], env?: Record<string, string | undefined>): RunRes
+  * dispatch itself arrives here.
+  */
+ function runDispatch(argv: string[]): RunResult {
++  countCall(argv);
+   return run([...ghCommand(), ...argv]);
+ }
+ 
+@@ -254,6 +278,7 @@ export function looksTransient(result: RunResult): boolean {
+  */
+ export function ghBytes(...args: string[]): { code: number; bytes: Uint8Array } {
+   refuseDispatch(args);
++  countCall(args);
+   const proc = Bun.spawnSync({ cmd: [...ghCommand(), ...args], stdout: "pipe", stderr: "pipe" });
+   return { code: proc.exitCode ?? 1, bytes: proc.stdout ?? new Uint8Array() };
+ }
+diff --git a/src/adapters/github/issue-index.test.ts b/src/adapters/github/issue-index.test.ts
+index 6513b4572..f22e5c5c9 100644
+--- a/src/adapters/github/issue-index.test.ts
++++ b/src/adapters/github/issue-index.test.ts
+@@ -1,6 +1,6 @@
+ import { describe, expect, test } from "bun:test";
+ import { join } from "node:path";
+-import { SWEEP_INTERVAL_MS, sweepDue, type IndexedIssue } from "./issue-index.ts";
++import { SWEEP_INTERVAL_MS, planIndexLoad, sweepDue, type IndexedIssue } from "./issue-index.ts";
+ import { hermeticEnv } from "../../entrypoints/machinery/testing/harness.ts";
+ import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
+ 
+@@ -189,3 +189,43 @@ describe("a body or comment cut at the limit", () => {
+     expect(JSON.stringify(built).includes("\\ud83c") || JSON.stringify(built).includes("\\udc00")).toBe(false);
+   });
+ });
++
++/**
++ * A low API quota defers the two expensive readings: the full build and the daily
++ * sweep. What matters is what is skipped, that the reason is handed on to be logged,
++ * and that nothing changes while the quota is fine.
++ */
++describe("planIndexLoad", () => {
++  const now = new Date("2026-10-02T12:00:00Z");
++  const staleSweep = new Date(now.getTime() - 2 * SWEEP_INTERVAL_MS).toISOString();
++  const freshSweep = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
++  const low = (what: string) => `${what} skipped: core.remaining=150 is below api_quota.defer_below=200`;
++  const fine = () => undefined;
++
++  test("a due sweep with a low quota is skipped, the reason kept, and the refresh still runs", () => {
++    expect(planIndexLoad({ lastSweep: staleSweep }, now, low)).toEqual({
++      kind: "refresh",
++      sweep: false,
++      deferred: "the index sweep skipped: core.remaining=150 is below api_quota.defer_below=200",
++    });
++  });
++
++  test("with no stored index and a low quota the full build is skipped and the reason kept", () => {
++    expect(planIndexLoad(undefined, now, low)).toEqual({
++      kind: "empty",
++      deferred: "the full index build skipped: core.remaining=150 is below api_quota.defer_below=200",
++    });
++  });
++
++  test("with enough quota a due sweep runs and a missing index is built, as before", () => {
++    expect(planIndexLoad({ lastSweep: staleSweep }, now, fine)).toEqual({ kind: "refresh", sweep: true });
++    expect(planIndexLoad(undefined, now, fine)).toEqual({ kind: "refresh", sweep: false });
++  });
++
++  test("a sweep that is not due does not read the quota at all", () => {
++    let asked = 0;
++    const plan = planIndexLoad({ lastSweep: freshSweep }, now, () => (asked++, "low"));
++    expect(plan).toEqual({ kind: "refresh", sweep: false });
++    expect(asked).toBe(0);
++  });
++});
+diff --git a/src/adapters/github/issue-index.ts b/src/adapters/github/issue-index.ts
+index 65de65b76..997d04ed5 100644
+--- a/src/adapters/github/issue-index.ts
++++ b/src/adapters/github/issue-index.ts
+@@ -265,6 +265,37 @@ export function sweepDue(lastSweep: string | undefined, now: Date): boolean {
+   return Number.isNaN(last) || now.getTime() - last >= SWEEP_INTERVAL_MS;
+ }
+ 
++/**
++ * What a load of the index does about the two expensive readings: the full build (no
++ * stored index) and the daily sweep. `?since=` refreshes are not part of the plan; they
++ * cost two requests and always run.
++ *
++ * - `empty`: nothing stored and the build is deferred. The caller answers with an empty
++ *   index and saves nothing, so the next search builds it.
++ * - `refresh`: `sweep` says whether to run the sweep. A deferred sweep leaves `lastSweep`
++ *   untouched, so it is still due on the next load. `deferred` is the reason to log.
++ *
++ * `defer` is injected (it is `deferReason`, which reads `rate_limit`) so this stays a
++ * function of its inputs.
++ */
++export type IndexLoadPlan =
++  | { kind: "empty"; deferred: string }
++  | { kind: "refresh"; sweep: boolean; deferred?: string };
++
++export function planIndexLoad(
++  previous: Pick<IssueIndex, "lastSweep"> | undefined,
++  now: Date,
++  defer: (what: string) => string | undefined,
++): IndexLoadPlan {
++  if (previous === undefined) {
++    const deferred = defer("the full index build");
++    return deferred === undefined ? { kind: "refresh", sweep: false } : { kind: "empty", deferred };
++  }
++  if (!sweepDue(previous.lastSweep, now)) return { kind: "refresh", sweep: false };
++  const deferred = defer("the index sweep");
++  return deferred === undefined ? { kind: "refresh", sweep: true } : { kind: "refresh", sweep: false, deferred };
++}
++
+ /**
+  * Every issue's metadata and body, without conversations. One request per hundred.
+  *
+diff --git a/src/adapters/github/quota-gate.ts b/src/adapters/github/quota-gate.ts
+new file mode 100644
+index 000000000..b27c3bc47
+--- /dev/null
++++ b/src/adapters/github/quota-gate.ts
+@@ -0,0 +1,24 @@
++/**
++ * quota-gate.ts — whether deferrable work should wait because the token's quota is low.
++ *
++ * `rate_limit` does not spend any of the quota. A reading that fails or is malformed
++ * answers "not low": the gate exists to save quota, and a gate that stops work because
++ * it could not look would turn a monitoring fault into an outage.
++ */
++import { ghJson } from "./gh.ts";
++import { getDeferBelow } from "../runner/config.ts";
++import { parseCoreRateLimit, quotaLow } from "../../domain/delivery/api-usage.ts";
++
++/** The reason to skip `what`, or undefined when it should run. */
++export function deferReason(what: string): string | undefined {
++  const threshold = getDeferBelow();
++  if (threshold === 0) return undefined;
++  let core;
++  try {
++    core = parseCoreRateLimit(ghJson("api", "rate_limit"));
++  } catch {
++    return undefined;
++  }
++  if (core === null || !quotaLow(core, threshold)) return undefined;
++  return `${what} skipped: core.remaining=${core.remaining} is below api_quota.defer_below=${threshold} (resets ${new Date(core.reset * 1000).toISOString()})`;
++}
+diff --git a/src/adapters/github/run-status.ts b/src/adapters/github/run-status.ts
+index 5742922d7..6c2d23023 100644
+--- a/src/adapters/github/run-status.ts
++++ b/src/adapters/github/run-status.ts
+@@ -178,8 +178,13 @@ export function askingRunId(): number | undefined {
+  * this is the read that decides whether a dispatch's run is coming, and "the question
+  * could not be asked" must not arrive as "no run exists".
+  */
+-export function liveRunForNode(repo: string, number: number, ownRunId: number | undefined): RunPresenceRead {
+-  const listed = liveRunsFor(TURN_WORKFLOWS, repo, number, ownRunId);
++export function liveRunForNode(
++  repo: string,
++  number: number,
++  ownRunId: number | undefined,
++  listing?: LiveRunListing,
++): RunPresenceRead {
++  const listed = liveRunsFor(TURN_WORKFLOWS, repo, number, ownRunId, listing);
+   if (!listed.read) return { read: false, why: listed.why };
+   return { read: true, live: listed.runs.length > 0 };
+ }
+@@ -217,21 +222,22 @@ export function liveValidationRun(repo: string, number: number, ownRunId: number
+   return { read: true, live: listed.runs.length > 0, createdAt };
+ }
+ 
+-/** One run a listing said has not finished, with the time GitHub created it. */
++/** One run a listing said has not finished: its id, the node its title names, and when GitHub created it. */
+ interface LiveRun {
++  readonly id: number | undefined;
++  readonly number: number | undefined;
+   readonly createdAt: string;
+ }
+ 
+ /**
+- * The runs of `workflows` that have not finished for `number` — one read per workflow,
+- * folded here so the two questions above cannot disagree about what a listing means.
++ * Every unfinished run of the turn workflows, read once. A patrol judges every open node
++ * and hands one of these to each `runLivenessOn`, so the number of listing calls does not
++ * grow with the number of nodes.
+  */
+-function liveRunsFor(
+-  workflows: readonly string[],
+-  repo: string,
+-  number: number,
+-  ownRunId: number | undefined,
+-): { readonly read: true; readonly runs: readonly LiveRun[] } | { readonly read: false; readonly why: string } {
++export type LiveRunListing = { readonly read: true; readonly runs: readonly LiveRun[] } | { readonly read: false; readonly why: string };
++
++/** One read per workflow, folded here so the questions above cannot disagree about what a listing means. */
++export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_WORKFLOWS): LiveRunListing {
+   const found: LiveRun[] = [];
+   for (const workflow of workflows) {
+     const read = ghRead(
+@@ -260,17 +266,35 @@ function liveRunsFor(
+       if (typeof raw !== "object" || raw === null) continue;
+       const run = raw as Record<string, unknown>;
+       if (typeof run.displayTitle !== "string" || typeof run.status !== "string") continue;
+-      // An id the listing did not carry cannot be the asker, so it is counted: reading it
+-      // as ours would assume the one fact this read exists to establish.
+-      if (typeof run.databaseId === "number" && run.databaseId === ownRunId) continue;
+-      if (parseRunTitle(run.displayTitle)?.number !== number) continue;
+       if (runFinished(run.status)) continue;
+-      found.push({ createdAt: typeof run.createdAt === "string" ? run.createdAt : "" });
++      found.push({
++        id: typeof run.databaseId === "number" ? run.databaseId : undefined,
++        number: parseRunTitle(run.displayTitle)?.number,
++        createdAt: typeof run.createdAt === "string" ? run.createdAt : "",
++      });
+     }
+   }
+   return { read: true, runs: found };
+ }
+ 
++/**
++ * The runs of `workflows` that have not finished for `number`, from `listing` when the
++ * caller already read one and from a fresh read otherwise.
++ */
++function liveRunsFor(
++  workflows: readonly string[],
++  repo: string,
++  number: number,
++  ownRunId: number | undefined,
++  listing?: LiveRunListing,
++): { readonly read: true; readonly runs: readonly LiveRun[] } | { readonly read: false; readonly why: string } {
++  const listed = listing ?? listLiveRuns(repo, workflows);
++  if (!listed.read) return listed;
++  // An id the listing did not carry cannot be the asker, so it is counted: reading it
++  // as ours would assume the one fact this read exists to establish.
++  return { read: true, runs: listed.runs.filter((run) => run.number === number && (run.id === undefined || run.id !== ownRunId)) };
++}
++
+ /**
+  * The canonical `runLiveness` fact, from the two questions the run infrastructure answers
+  * (#1146): the run a claim names (`readRunStatus`), and whether a run for the node has not
+@@ -287,11 +311,11 @@ function liveRunsFor(
+  * about the other or have to be a second shape of the same fact. `claim` absent is the
+  * thread leaving no claim open, which is the ask judgement's shape.
+  */
+-export function runLivenessOn(repo: string, number: number, claim?: OpenClaim): RunLiveness {
++export function runLivenessOn(repo: string, number: number, claim?: OpenClaim, listing?: LiveRunListing): RunLiveness {
+   const anchor = { source: "run-infrastructure" } as const;
+   return {
+     ...(claim === undefined ? anchor : claimLivenessOn(repo, claim.run)),
+-    node: liveRunForNode(repo, number, askingRunId()),
++    node: liveRunForNode(repo, number, askingRunId(), listing),
+   };
+ }
+ 
+diff --git a/src/adapters/runner/config.ts b/src/adapters/runner/config.ts
+index f3d9d9c99..d82556fec 100644
+--- a/src/adapters/runner/config.ts
++++ b/src/adapters/runner/config.ts
+@@ -27,6 +27,7 @@ import {
+   isNewReleaseMode,
+   isNewReleaseScope,
+   isPatrolMode,
++  DEFAULT_DEFER_BELOW,
+ } from "../../domain/delivery/declared-config.ts";
+ import { resolveAgentIssueLauncher, type AgentIssueSetting } from "../../domain/work/filed-issue.ts";
+ import { AGENT_DEFINITIONS_DIR, CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
+@@ -632,3 +633,9 @@ export function getReloadLimit(): unknown {
+ // What they were guarding against survives in `config-paths.test.ts`: the warning they
+ // produced named `checks.runs_on`, a key that has never existed, because the message was
+ // assembled where it was used and could not notice that the reader had moved.
++
++/** The remaining-quota level below which deferrable work is skipped: `api_quota.defer_below`, default 200. */
++export function getDeferBelow(): number {
++  const value = loadConfig().api_quota?.defer_below;
++  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : DEFAULT_DEFER_BELOW;
++}
+diff --git a/src/domain/delivery/api-usage.test.ts b/src/domain/delivery/api-usage.test.ts
+new file mode 100644
+index 000000000..5c1db8810
+--- /dev/null
++++ b/src/domain/delivery/api-usage.test.ts
+@@ -0,0 +1,40 @@
++import { describe, expect, test } from "bun:test";
++import { CallCounter, endpointKey, parseCoreRateLimit, rateLimitLine } from "./api-usage.ts";
++
++describe("endpointKey", () => {
++  test("an api path loses its query, repository and numbers", () => {
++    expect(endpointKey(["api", "repos/o/r/issues/12/comments?per_page=100"])).toBe("api repos/:repo/issues/:n/comments");
++  });
++  test("flag values are not the endpoint", () => {
++    expect(endpointKey(["api", "-X", "PATCH", "-f", "a=b", "repos/o/r/issues/3"])).toBe("api repos/:repo/issues/:n");
++  });
++  test("other subcommands are their first two words", () => {
++    expect(endpointKey(["pr", "view", "5", "--repo", "o/r"])).toBe("pr view");
++  });
++});
++
++describe("CallCounter", () => {
++  test("counts per endpoint, most-called first, on one line", () => {
++    const counter = new CallCounter();
++    counter.record(["api", "repos/o/r/issues/1"]);
++    counter.record(["api", "repos/o/r/issues/2"]);
++    counter.record(["api", "rate_limit"]);
++    expect(counter.summary()).toBe("[gh-calls] total=3 api repos/:repo/issues/:n=2 api rate_limit=1");
++  });
++  test("says nothing when nothing was called", () => {
++    expect(new CallCounter().summary()).toBe("");
++  });
++});
++
++describe("rate limit", () => {
++  const response = { resources: { core: { limit: 1000, used: 40, remaining: 960, reset: 1_800_000_000 } } };
++  test("formats limit, used, remaining and reset", () => {
++    expect(rateLimitLine("start", parseCoreRateLimit(response)!, "2027-01-15T08:00:00.000Z")).toBe(
++      "[rate-limit] start core.limit=1000 core.used=40 core.remaining=960 core.reset=2027-01-15T08:00:00.000Z",
++    );
++  });
++  test("a response without core is null", () => {
++    expect(parseCoreRateLimit({ resources: {} })).toBeNull();
++    expect(parseCoreRateLimit(null)).toBeNull();
++  });
++});
+diff --git a/src/domain/delivery/api-usage.ts b/src/domain/delivery/api-usage.ts
+new file mode 100644
+index 000000000..27b55e297
+--- /dev/null
++++ b/src/domain/delivery/api-usage.ts
+@@ -0,0 +1,90 @@
++/**
++ * api-usage.ts — what one process asked GitHub for, and what the token has left.
++ *
++ * Pure: counting and formatting only. `adapters/github/gh.ts` feeds it every `gh`
++ * argv and prints the line at process exit; `log-rate-limit.ts` prints the quota.
++ * Both lines carry a fixed prefix so a run's log can be searched for them.
++ */
++
++/** `gh` flags that take a separate value, so the value is not mistaken for the endpoint. */
++const VALUE_FLAGS = new Set([
++  "-X", "--method", "-f", "--raw-field", "-F", "--field", "-H", "--header",
++  "-q", "--jq", "-t", "--template", "--input", "-R", "--repo", "--cache", "--hostname",
++]);
++
++/**
++ * The name one `gh` call is counted under.
++ *
++ * `gh api` is the endpoint path with the query dropped, the owner/repo pair written
++ * `:repo` and every number `:n`, so two calls that differ only in the issue number
++ * or the page are one row. Any other subcommand is its first two words (`pr view`).
++ */
++export function endpointKey(args: readonly string[]): string {
++  const positional: string[] = [];
++  for (let i = 0; i < args.length; i++) {
++    const arg = args[i]!;
++    if (arg.startsWith("-")) {
++      if (VALUE_FLAGS.has(arg)) i++;
++      continue;
++    }
++    positional.push(arg);
++  }
++  if (positional[0] !== "api") return positional.slice(0, 2).join(" ") || "(none)";
++  const path = (positional[1] ?? "(none)").split(/[?#]/)[0]!.replace(/^\//, "");
++  return `api ${path
++    .replace(/^repos\/[^/]+\/[^/]+/, "repos/:repo")
++    .replace(/\/\d+(?=\/|$)/g, "/:n")}`;
++}
++
++/** A tally of calls by `endpointKey`. */
++export class CallCounter {
++  private readonly counts = new Map<string, number>();
++
++  record(args: readonly string[]): void {
++    const key = endpointKey(args);
++    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
++  }
++
++  get total(): number {
++    let sum = 0;
++    for (const n of this.counts.values()) sum += n;
++    return sum;
++  }
++
++  /** One line, most-called first; empty when nothing was called. */
++  summary(): string {
++    if (this.total === 0) return "";
++    const rows = [...this.counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
++    return `[gh-calls] total=${this.total} ${rows.map(([key, n]) => `${key}=${n}`).join(" ")}`;
++  }
++}
++
++/** The `core` bucket of `gh api rate_limit`, which is the one a workflow token spends. */
++export interface CoreRateLimit {
++  limit: number;
++  used: number;
++  remaining: number;
++  reset: number;
++}
++
++/** The `core` bucket out of the `rate_limit` response, or null when it is not there. */
++export function parseCoreRateLimit(response: unknown): CoreRateLimit | null {
++  const core = (response as { resources?: { core?: Partial<CoreRateLimit> } } | null)?.resources?.core;
++  if (core === undefined) return null;
++  const { limit, used, remaining, reset } = core;
++  if ([limit, used, remaining, reset].some((v) => typeof v !== "number")) return null;
++  return { limit: limit!, used: used!, remaining: remaining!, reset: reset! };
++}
++
++/**
++ * One line for a job's `phase` ("start" or "end"). `resetAt` is `core.reset` (epoch seconds)
++ * as ISO text, formatted by the caller because `domain/` may not read a clock or a Date.
++ */
++export function rateLimitLine(phase: string, core: CoreRateLimit, resetAt: string): string {
++  return `[rate-limit] ${phase} core.limit=${core.limit} core.used=${core.used} core.remaining=${core.remaining} core.reset=${resetAt}`;
++}
++
++/** Whether deferrable work should wait: `remaining` is under `threshold`. A threshold of 0 never defers. */
++export function quotaLow(core: CoreRateLimit, threshold: number): boolean {
++  return core.remaining < threshold;
++}
+diff --git a/src/domain/delivery/declared-config.ts b/src/domain/delivery/declared-config.ts
+index a5e9e7419..47a18e781 100644
+--- a/src/domain/delivery/declared-config.ts
++++ b/src/domain/delivery/declared-config.ts
+@@ -111,6 +111,9 @@ export function isPatrolMode(value: unknown): value is PatrolMode {
+ /** The value that means "do not start anything on your own". Read by name where it is compared. */
+ export const PATROL_OFF: PatrolMode = "off";
+ 
++/** What `api_quota.defer_below` means when unset: the quota left below which deferrable work waits. */
++export const DEFAULT_DEFER_BELOW = 200;
++
+ /**
+  * The four `chain.labels` entries the machinery reads by name.
+  *
+@@ -260,6 +263,19 @@ export interface AtomatonConfig {
+     mode?: PatrolMode;
+   };
+ 
++  /**
++   * What to do when the token's remaining API quota is low. See
++   * `docs/reference/config.md`.
++   */
++  api_quota?: {
++    /**
++     * The patrol pass and the search index's sweep and full rebuild are skipped while
++     * `rate_limit`'s `core.remaining` is below this. Default 200 (`DEFAULT_DEFER_BELOW`);
++     * a non-number or negative value is a configuration problem, and 0 turns it off.
++     */
++    defer_below?: number;
++  };
++
+   /**
+    * The agents a workflow starts when no issue or pull request can name one.
+    *
+diff --git a/src/domain/delivery/deliverable-integrity.ts b/src/domain/delivery/deliverable-integrity.ts
+index d9af834fe..67a3e9786 100644
+--- a/src/domain/delivery/deliverable-integrity.ts
++++ b/src/domain/delivery/deliverable-integrity.ts
+@@ -139,6 +139,7 @@ const CONFIG_SCHEMA: ConfigSchema = {
+     // One value, enumerated by `configProblems` below for the reason given under
+     // `update`: whether `on`/`off` is one of the modes is a rule about the value.
+     patrol: { children: { mode: null } },
++    api_quota: { children: { defer_below: null } },
+     // The agents a workflow starts when no thread can name one. Enumerated rather
+     // than `anyName`, because each key is a specific workflow's decision and a
+     // misspelled one would silently start nobody -- the failure this whole module
+diff --git a/src/entrypoints/machinery/log-rate-limit.ts b/src/entrypoints/machinery/log-rate-limit.ts
+new file mode 100644
+index 000000000..5ec2dd8c5
+--- /dev/null
++++ b/src/entrypoints/machinery/log-rate-limit.ts
+@@ -0,0 +1,35 @@
++/**
++ * log-rate-limit.ts — print the token's `core` quota at the start or end of a job.
++ *
++ * `gh api rate_limit` does not spend any of the quota, so reading it at both ends of a
++ * job gives that job's consumption as the difference. Exits 0 whatever happens: a
++ * measurement that fails must not fail the job it measures.
++ *
++ * Usage:
++ *
++ *   log-rate-limit.ts --phase start|end
++ */
++import { parseArgs } from "node:util";
++import { ghJson } from "../../adapters/github/gh.ts";
++import { parseCoreRateLimit, rateLimitLine } from "../../domain/delivery/api-usage.ts";
++import { defineScript } from "./lib/script-ref.ts";
++
++/** CLI contract for this script, used by the `*.wac.ts` workflows to build a typed argv. */
++export interface LogRateLimitArgs {
++  phase: "start" | "end";
++}
++
++export const ref = defineScript<LogRateLimitArgs>(import.meta.url);
++
++function main(): void {
++  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { phase: { type: "string" } } });
++  const phase = values.phase ?? "start";
++  try {
++    const core = parseCoreRateLimit(ghJson("api", "rate_limit"));
++    console.log(core === null ? `[rate-limit] ${phase} core is missing from the response` : rateLimitLine(phase, core, new Date(core.reset * 1000).toISOString()));
++  } catch (error) {
++    console.log(`[rate-limit] ${phase} could not be read: ${(error as Error).message.split("\n")[0]}`);
++  }
++}
++
++if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
+index 9d60c2704..c295acd36 100644
+--- a/src/entrypoints/machinery/patrol-turns.test.ts
++++ b/src/entrypoints/machinery/patrol-turns.test.ts
+@@ -756,6 +756,26 @@ describe("patrol-turns.ts", () => {
+     expect(dispatched(r.ghCalls)).toBeUndefined();
+   });
+ 
++  test("the run listing is read once per workflow however many nodes are open", () => {
++    const stale = [marker(900, "reviewer", 3)];
++    // Every node has a live run, so each is judged and none is re-dispatched: a dispatch
++    // reads the listing for itself, and this counts the patrol's own judgement.
++    const runListings = (count: number) => {
++      const numbers = Array.from({ length: count }, (_, at) => 10 + at);
++      const live: FakeGhRule = {
++        match: ["run", "list"],
++        stdout: JSON.stringify(
++          numbers.map((number) => ({ databaseId: number, displayTitle: `reviewer on #${number}`, status: "in_progress" })),
++        ),
++      };
++      const rulesFor = [live, ...rulesForNodes(numbers.map((number) => ({ number, comments: stale })))];
++      return run(PASS, rulesFor).ghCalls.filter((call) => call[0] === "run" && call[1] === "list").length;
++    };
++    const one = runListings(1);
++    expect(one).toBeGreaterThan(0);
++    expect(runListings(4)).toBe(one);
++  });
++
+   /**
+    * The one rule the dispatch hold's judgement cannot give on its own: a node whose last
+    * word gave the turn back to a person is nobody's to start, however stale the request
+@@ -1115,3 +1135,29 @@ describe("patrol-turns.ts", () => {
+     expect(r.ghCalls).toEqual([]);
+   });
+ });
++
++describe("a low API quota defers the pass", () => {
++  const quota = (remaining: number) => ({
++    match: ["api", "rate_limit"],
++    stdout: JSON.stringify({ resources: { core: { limit: 5000, used: 5000 - remaining, remaining, reset: 1_800_000_000 } } }),
++  });
++  const config = (deferBelow?: number) => ({ patrol: { mode: "on" }, ...(deferBelow === undefined ? {} : { api_quota: { defer_below: deferBelow } }) });
++
++  test("below the default threshold it reads only rate_limit and logs why", () => {
++    const r = run(PASS, [quota(150), ...rules([marker(900, "reviewer", 3)])], config());
++    expect(r.status).toBe(0);
++    expect(r.ghCalls).toEqual([["api", "rate_limit"]]);
++    expect(r.stdout).toContain("this patrol pass skipped: core.remaining=150 is below api_quota.defer_below=200");
++  });
++
++  test("at the threshold it runs as before", () => {
++    const r = run(PASS, [quota(200), ...rules([])], config());
++    expect(r.ghCalls.length).toBeGreaterThan(1);
++    expect(r.stdout).not.toContain("skipped");
++  });
++
++  test("the threshold is the project's to set", () => {
++    expect(run(PASS, [quota(500), ...rules([])], config(1000)).ghCalls).toEqual([["api", "rate_limit"]]);
++    expect(run(PASS, [quota(150), ...rules([])], config(100)).ghCalls.length).toBeGreaterThan(1);
++  });
++});
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index 294811962..4d75caa48 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -140,6 +140,7 @@ import { parseArgs } from "node:util";
+ import { ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+ import { openUnderOf } from "../../adapters/github/issue-links.ts";
+ import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
++import { listLiveRuns, type LiveRunListing } from "../../adapters/github/run-status.ts";
+ import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
+ import { commentOnDetailed } from "../../adapters/github/comments.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+@@ -155,6 +156,7 @@ import {
+ import { listComments, readers } from "../../adapters/github/thread.ts";
+ import { dispatchRunner, type DispatchOutcome } from "../../adapters/actions/dispatch.ts";
+ import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
++import { deferReason } from "../../adapters/github/quota-gate.ts";
+ import { getPatrolMode } from "../../adapters/runner/config.ts";
+ import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+@@ -471,7 +473,7 @@ type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children"
+  * named for the head so a validation already live for it is reused rather than cancelled. Its
+  * attempts are counted and escalated by the same records as an agent's.
+  */
+-function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableStanding): Verdict | undefined {
++function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableStanding, runs: () => LiveRunListing): Verdict | undefined {
+   const number = node.number;
+   const heldAt = newestValidationHoldAt(listComments(repo, number));
+   if (heldAt !== undefined && standing.holder !== "machine") return undefined;
+@@ -480,7 +482,7 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
+   const startedAt = heldAt ?? Date.parse(node.created_at ?? "");
+   if (!Number.isFinite(startedAt) || !validationHoldStale(startedAt, Date.now())) return undefined;
+ 
+-  const live = liveRunForNode(repo, number, undefined);
++  const live = liveRunForNode(repo, number, undefined, runs());
+   if (!live.read) {
+     log(`#${number}: the run listing did not answer (${live.why}), so an unvalidated head is not restarted`);
+     return "skipped";
+@@ -564,7 +566,7 @@ function headCommitTime(repo: string, sha: string): number | undefined {
+   return Number.isFinite(at) ? at : undefined;
+ }
+ 
+-function patrolNode(repo: string, node: OpenNode): Verdict {
++function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): Verdict {
+   const number = node.number;
+   const type: "issue" | "pr" = node.pull_request === undefined ? "issue" : "pr";
+ 
+@@ -595,7 +597,7 @@ function patrolNode(repo: string, node: OpenNode): Verdict {
+   // to act on either — it is the machinery's, and it is judged before the ask below, which a
+   // hold hides.
+   if (type === "pr") {
+-    const restarted = patrolUnvalidatedHead(repo, node, standing);
++    const restarted = patrolUnvalidatedHead(repo, node, standing, runs);
+     if (restarted !== undefined) return restarted;
+   }
+   if (standing.holder === "person" && !settledPast) return "skipped";
+@@ -605,7 +607,7 @@ function patrolNode(repo: string, node: OpenNode): Verdict {
+   // answered or settled ask is `fresh`, a live run is `fresh`, a claimed ask is `fresh`, a
+   // machinery hold leaves no standing ask at all, and a run listing that failed is
+   // `undetermined` rather than stale.
+-  const judgement = standingAskVerdict(repo, number, runLivenessOn(repo, Number(number)));
++  const judgement = standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs()));
+   if (judgement.standing === undefined || judgement.verdict !== "release") return "skipped";
+   const ask = judgement.standing.ask;
+ 
+@@ -797,7 +799,19 @@ function main(): void {
+     return;
+   }
+ 
++  // Before the first listing: a pass that waits costs the one `rate_limit` read, which
++  // is free, and the next pass (half an hour on) looks again.
++  const deferred = deferReason("this patrol pass");
++  if (deferred !== undefined) {
++    log(deferred);
++    return;
++  }
++
+   const nodes = openNodes(repo);
++  // Read at most once for the whole pass, and only when a node needs it: a pass that stops
++  // at every holder asks GitHub nothing.
++  let listing: LiveRunListing | undefined;
++  const runs = () => (listing ??= listLiveRuns(repo));
+   const tally: Record<Verdict, number> = {
+     skipped: 0,
+     redispatched: 0,
+@@ -807,7 +821,7 @@ function main(): void {
+   };
+   for (const node of nodes) {
+     try {
+-      tally[patrolNode(repo, node)] += 1;
++      tally[patrolNode(repo, node, runs)] += 1;
+     } catch (error) {
+       // One node that could not be read is not the pass: the next node may be the one
+       // that needed starting, and a patrol that stopped at the first flaky read would
+diff --git a/src/entrypoints/machinery/watch-for-stop.test.ts b/src/entrypoints/machinery/watch-for-stop.test.ts
+index 22dcb4722..6ec2da4da 100644
+--- a/src/entrypoints/machinery/watch-for-stop.test.ts
++++ b/src/entrypoints/machinery/watch-for-stop.test.ts
+@@ -112,15 +112,21 @@ function comment(body: string): StopComment {
+  * environment the runtime started with: setting it here would not reach a module this
+  * process has already imported.
+  */
+-function stopRequestedSince(rules: unknown[]): { found: boolean; calls: string[][] } {
++function stopRequestedSince(
++  rules: unknown[],
++  polls = 1,
++): { found: boolean; calls: string[][] } {
+   const dir = mkdtempSync(join(tmpdir(), "watch-for-stop-"));
+   const log = join(dir, "gh-calls.jsonl");
+   try {
+     const script = `
+       const { stopRequestedSince } = await import(${JSON.stringify(WATCH)});
+-      process.stdout.write(JSON.stringify(
+-        stopRequestedSince("o/r", "7", new Date("2026-09-06T12:00:00Z")),
+-      ));
++      const memory = {};
++      let found = false;
++      for (let i = 0; i < ${polls}; i++) {
++        found = stopRequestedSince("o/r", "7", new Date("2026-09-06T12:00:00Z"), memory);
++      }
++      process.stdout.write(JSON.stringify(found));
+     `;
+     const proc = Bun.spawnSync({
+       cmd: [process.execPath, "-e", script],
+@@ -149,6 +155,15 @@ function stopRequestedSince(rules: unknown[]): { found: boolean; calls: string[]
+ describe("stopRequestedSince", () => {
+   const DELTA = "repos/o/r/issues/7/comments";
+ 
++  /**
++   * The failure this exists for: `?since=` narrows the read to the delta but does not
++   * shrink it to one page, and a run was open to a stop only on page one. An issue that
++   * gained a hundred-plus comments during a run — which is the issue a person is most
++   * likely to want stopped — took `/stop` and kept going to its time limit.
++   */
++  const http = (status: string, headers: string[], body = "") =>
++    `HTTP/2.0 ${status}\r\n${headers.join("\r\n")}\r\n\r\n${body}`;
++
+   /**
+    * The failure this exists for: `?since=` narrows the read to the delta but does not
+    * shrink it to one page, and a run was open to a stop only on page one. An issue that
+@@ -159,27 +174,53 @@ describe("stopRequestedSince", () => {
+     const firstPage = Array.from({ length: 100 }, (_, i) => comment(`comment ${i}`));
+     const secondPage = [{ body: REQUEST, created_at: "2026-09-06T12:00:30Z" }];
+     const { found, calls } = stopRequestedSince([
+-      { match: [DELTA], stdout: JSON.stringify(firstPage) + JSON.stringify(secondPage) },
++      { match: [DELTA, "--paginate"], stdout: JSON.stringify(firstPage) + JSON.stringify(secondPage) },
++      { match: [DELTA], stdout: http("200 OK", ['Etag: W/"p1"'], JSON.stringify(firstPage)) },
+     ]);
+ 
+     expect(found).toBe(true);
+-    // And the request itself asks for every page, a hundred at a time: one page it never
+-    // asked for is a page it cannot read.
+-    expect(calls).toHaveLength(1);
+-    expect(calls[0]).toContain("--paginate");
+-    expect(calls[0]?.some((arg) => arg.includes("per_page=100") && arg.includes("since="))).toBe(true);
++    // A full first page falls back to reading every page, a hundred at a time.
++    const paginated = calls.find((c) => c.includes("--paginate"));
++    expect(paginated?.some((arg) => arg.includes("per_page=100") && arg.includes("since="))).toBe(true);
+   });
+ 
+   test("a second page with no stop on it is not a stop", () => {
+     const firstPage = Array.from({ length: 100 }, (_, i) => comment(`comment ${i}`));
+     const secondPage = [comment("still working on it")];
+     const { found } = stopRequestedSince([
+-      { match: [DELTA], stdout: JSON.stringify(firstPage) + JSON.stringify(secondPage) },
++      { match: [DELTA, "--paginate"], stdout: JSON.stringify(firstPage) + JSON.stringify(secondPage) },
++      { match: [DELTA], stdout: http("200 OK", ['Etag: W/"p1"'], JSON.stringify(firstPage)) },
+     ]);
+ 
+     expect(found).toBe(false);
+   });
+ 
++  test("a stop on a short first page is found from one request", () => {
++    const { found, calls } = stopRequestedSince([
++      { match: [DELTA], stdout: http("200 OK", ['Etag: W/"a"'], JSON.stringify([{ body: REQUEST, created_at: "2026-09-06T12:00:30Z" }])) },
++    ]);
++
++    expect(found).toBe(true);
++    expect(calls).toHaveLength(1);
++  });
++
++  // An unchanged thread is the common poll. It must send the last ETag back and treat
++  // the 304 as "no stop" without reading a body.
++  test("the second poll sends the ETag and a 304 is not a stop", () => {
++    const { found, calls } = stopRequestedSince(
++      [
++        { match: [DELTA, 'If-None-Match: W/"a"'], code: 1, stdout: http("304 Not Modified", ['Etag: W/"a"']) },
++        { match: [DELTA], stdout: http("200 OK", ['Etag: W/"a"'], JSON.stringify([comment("working")])) },
++      ],
++      2,
++    );
++
++    expect(found).toBe(false);
++    expect(calls).toHaveLength(2);
++    expect(calls[0]).not.toContain('If-None-Match: W/"a"');
++    expect(calls[1]).toContain('If-None-Match: W/"a"');
++  });
++
+   // The watcher never fails the step: a poll that cannot answer is "no stop yet", and
+   // the next poll asks again.
+   test("a failed read is not a stop", () => {
+diff --git a/src/entrypoints/machinery/watch-for-stop.ts b/src/entrypoints/machinery/watch-for-stop.ts
+index dfbc6f239..3d37b9d3e 100644
+--- a/src/entrypoints/machinery/watch-for-stop.ts
++++ b/src/entrypoints/machinery/watch-for-stop.ts
+@@ -12,9 +12,10 @@
+  * a running job can subscribe to, so this is the only shape available, and its cost
+  * is one API request per interval — around 110 for a full-length run.
+  *
+- * One request per PAGE of the delta: `?since=` narrows the question to what is new,
+- * but a busy thread still spans pages, and a stop past the first one has to be found
+- * (`stopRequestedSince`).
++ * Each poll is a conditional request for the first page (`If-None-Match`, the ETag kept
++ * in this process's memory); 304 means nothing changed. A full first page is the sign
++ * of a thread that spans pages, and then every page is read, because a stop past the
++ * first one has to be found and the ETag cannot see it (`stopRequestedSince`).
+  *
+  * ## Why it only looks at requests newer than the run
+  *
+@@ -35,7 +36,7 @@
+ import { writeFileSync } from "node:fs";
+ import { parseArgs } from "node:util";
+ import { actorOfUserType } from "../../adapters/github/actor.ts";
+-import { ghPaginated } from "../../adapters/github/gh.ts";
++import { gh, ghPaginated } from "../../adapters/github/gh.ts";
+ import { STOP_TAG } from "../../adapters/github/tags.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+@@ -134,18 +135,52 @@ export function stopRequested(comments: StopComment[], since: Date): boolean {
+  * Exported for its test: the paging and the failure answer are the two things here that
+  * are invisible from the loop that calls it.
+  */
+-export function stopRequestedSince(repo: string, number: string, since: Date): boolean {
++export function stopRequestedSince(
++  repo: string,
++  number: string,
++  since: Date,
++  memory: { etag?: string } = {},
++): boolean {
++  const url = `repos/${repo}/issues/${number}/comments?per_page=100&since=${encodeURIComponent(since.toISOString())}`;
+   try {
+-    const comments = ghPaginated<StopComment>(
+-      "api",
+-      `repos/${repo}/issues/${number}/comments?per_page=100&since=${encodeURIComponent(since.toISOString())}`,
+-    );
+-    return stopRequested(comments, since);
++    // `-i` because the ETag is a response header. A 304 is answered without a body, and
++    // is the whole point: an unchanged thread is the common poll, and a conditional
++    // request that answers 304 is not charged to the rate limit (see #1648).
++    const conditional = memory.etag === undefined ? [] : ["-H", `If-None-Match: ${memory.etag}`];
++    const { stdout } = gh("api", "-i", ...conditional, url);
++    // The exit code is not read: `gh` exits non-zero for a 304, which is an answer here.
++    const response = parseHttpResponse(stdout);
++    if (response === null) return false;
++    if (response.status === 304) return false;
++    if (response.status !== 200) return false;
++
++    const page = JSON.parse(response.body) as StopComment[];
++    // The ETag covers page one only. A full page means newer comments may sit on a page
++    // whose change this ETag cannot see, so such a poll is never skipped.
++    if (page.length >= 100) {
++      delete memory.etag;
++      return stopRequested(ghPaginated<StopComment>("api", url), since);
++    }
++    if (response.etag !== undefined) memory.etag = response.etag;
++    return stopRequested(page, since);
+   } catch {
+     return false;
+   }
+ }
+ 
++/** The status, ETag and body of `gh api -i` output; `null` when it is not an HTTP response. */
++export function parseHttpResponse(
++  output: string,
++): { status: number; etag?: string; body: string } | null {
++  const split = output.search(/\r?\n\r?\n/);
++  const head = split === -1 ? output : output.slice(0, split);
++  const body = split === -1 ? "" : output.slice(split).trim();
++  const status = /^HTTP\/\S+\s+(\d{3})/.exec(head)?.[1];
++  if (status === undefined) return null;
++  const etag = /^etag:\s*(.+?)\s*$/im.exec(head)?.[1];
++  return { status: Number(status), ...(etag === undefined ? {} : { etag }), body };
++}
++
+ async function main(): Promise<void> {
+   const { values } = parseArgs({
+     args: Bun.argv.slice(2),
+@@ -168,9 +203,10 @@ async function main(): Promise<void> {
+ 
+   console.error(`Watching #${values.number} for a stop request since ${since.toISOString()}`);
+ 
++  const memory: { etag?: string } = {};
+   for (;;) {
+     await Bun.sleep(intervalMs);
+-    if (!stopRequestedSince(repo, String(values.number), since)) continue;
++    if (!stopRequestedSince(repo, String(values.number), since, memory)) continue;
+     // Content, not an empty file: a person reading the run's directory afterwards
+     // should find out why the run stopped without having to know what the path means.
+     writeFileSync(values["stop-file"], `stop requested on #${values.number}\n`);
+diff --git a/src/entrypoints/tools/mcp/search.ts b/src/entrypoints/tools/mcp/search.ts
+index 5437a4129..456bb3b60 100644
+--- a/src/entrypoints/tools/mcp/search.ts
++++ b/src/entrypoints/tools/mcp/search.ts
+@@ -55,6 +55,7 @@ import {
+ import { getRerankerModel } from "../../../adapters/runner/config.ts";
+ import { MODEL_CACHE_DIR } from "../../../domain/machinery/model-cache.ts";
+ import { readFileSync } from "node:fs";
++import { deferReason } from "../../../adapters/github/quota-gate.ts";
+ import { gitRun } from "../../../adapters/github/gh.ts";
+ import {
+   INDEX_BRANCH,
+@@ -63,7 +64,7 @@ import {
+   fetchIssues,
+   mergeIssues,
+   newestTimestamp,
+-  sweepDue,
++  planIndexLoad,
+   sweepIssues,
+   withDerived,
+   type IndexedIssue,
+@@ -194,15 +195,23 @@ function loadIndex(): IssueIndex {
+     }
+   }
+ 
+-  const since = previous?.updatedThrough;
+-  const fresh = fetchIssues(REPO, since);
+-
+   // The backstop for the `?since=` cursor, which can skip an issue GitHub's listing
+   // had not caught up with. Run at most once a day: it lists every issue's metadata,
+   // which is cheap, and re-fetches only the ones the index is missing or has stale.
+   // See `sweepIssues` for why the cursor cannot be trusted to find them itself.
++  // A low API quota defers it and the full build (`planIndexLoad`).
+   const now = new Date();
+-  const sweep = previous !== undefined && sweepDue(previous.lastSweep, now);
++  const plan = planIndexLoad(previous, now, deferReason);
++  if (plan.deferred !== undefined) log(plan.deferred);
++  if (plan.kind === "empty") {
++    // Nothing to search and nothing saved: the build runs on a later search.
++    return withDerived({ version: INDEX_VERSION, updatedThrough: "1970-01-01T00:00:00Z", issues: [] });
++  }
++
++  const since = previous?.updatedThrough;
++  const fresh = fetchIssues(REPO, since);
++
++  const sweep = plan.sweep;
+   const swept = sweep && previous ? sweepIssues(REPO, previous.issues) : undefined;
+   if (sweep) log(`sweep: ${swept!.length} issues after listing every one`);
+ 
+diff --git a/src/workflows/atomaton-patrol.wac.ts b/src/workflows/atomaton-patrol.wac.ts
+index 1f4b449ac..ef6c8fd52 100644
+--- a/src/workflows/atomaton-patrol.wac.ts
++++ b/src/workflows/atomaton-patrol.wac.ts
+@@ -1,6 +1,7 @@
+ import { runsOn } from "./actions/runs-on.ts";
+ import { Workflow } from "@github-actions-workflow-ts/lib";
+ import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
++import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.ts";
+ import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
+ import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
+ import { SetupBunAction } from "./actions/third-party.ts";
+@@ -81,6 +82,12 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
+     [
+       defaultBranchCheckout("Checkout the default branch, the tree the patrol reads"),
+       new SetupBunAction({ name: "Setup Bun" }),
++      new TypedOutputsStep({
++        name: "Log the API quota (start of job)",
++        shell: "bash",
++        env: { GH_TOKEN: "${{ github.token }}" },
++        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, logRateLimitRef, { phase: "start" })}\n`,
++      }),
+       new TypedOutputsStep({
+         name: "Look for a turn nobody is taking up",
+         shell: "bash",
+@@ -105,6 +112,13 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
+         },
+         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, patrolRunnerHealthRef, { repo: "\${REPO}" })}\n`,
+       }),
++      new TypedOutputsStep({
++        name: "Log the API quota (end of job)",
++        if: "always()",
++        shell: "bash",
++        env: { GH_TOKEN: "${{ github.token }}" },
++        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, logRateLimitRef, { phase: "end" })}\n`,
++      }),
+     ],
+   ).jobs(),
+ );
+diff --git a/src/workflows/atomaton-run-watch.wac.ts b/src/workflows/atomaton-run-watch.wac.ts
+index 44d665521..cae167b19 100644
+--- a/src/workflows/atomaton-run-watch.wac.ts
++++ b/src/workflows/atomaton-run-watch.wac.ts
+@@ -1,3 +1,4 @@
++import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.ts";
+ import { runsOn } from "./actions/runs-on.ts";
+ import { Workflow } from "@github-actions-workflow-ts/lib";
+ import type { WorkflowRunCompletedEvent } from "@octokit/webhooks-types";
+@@ -159,6 +160,12 @@ export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
+     // release changed the shape of.
+     defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+     new SetupBunAction({ name: "Setup Bun" }),
++    new TypedOutputsStep({
++      name: "Log the API quota (start of job)",
++      shell: "bash",
++      env: { GH_TOKEN: "${{ github.token }}" },
++      run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, logRateLimitRef, { phase: "start" })}\n`,
++    }),
+     new TypedOutputsStep({
+       name: "Reconcile the run's ending",
+       shell: "bash",
+@@ -193,5 +200,12 @@ export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
+         "started-at": "\${STARTED_AT}",
+       })}\n`,
+     }),
++    new TypedOutputsStep({
++      name: "Log the API quota (end of job)",
++      if: "always()",
++      shell: "bash",
++      env: { GH_TOKEN: "${{ github.token }}" },
++      run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, logRateLimitRef, { phase: "end" })}\n`,
++    }),
+   ]),
+ );
+diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
+index 00649e41a..bb991c2f4 100644
+--- a/src/workflows/atomaton-runner.wac.ts
++++ b/src/workflows/atomaton-runner.wac.ts
+@@ -13,6 +13,7 @@ import {
+   UNTRUSTED_USER,
+ } from "../domain/machinery/machinery-layout.ts";
+ import { defineCallableWorkflow } from "./actions/reusable-workflow.ts";
++import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.ts";
+ import { EXPORTED_MACHINERY, machineryPath, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
+ import { SetupBunAction } from "./actions/third-party.ts";
+ import { CacheAction } from "./actions/cache.ts";
+@@ -214,6 +215,12 @@ echo "this run's files: ${RUN_DIR}"
+   // (tools.yaml spawns the atoma MCP servers via `bun run ...`) --
+   // GitHub-hosted runners do not ship Bun preinstalled.
+   new SetupBunAction({ name: "Setup Bun" }),
++  new TypedOutputsStep({
++    name: "Log the API quota (start of job)",
++    shell: "bash",
++    env: { GH_TOKEN: "${{ github.token }}" },
++    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, logRateLimitRef, { phase: "start" })}\n`,
++  }),
+   // The two branch steps sit after Bun and before everything that reads the
+   // working tree: they run Atomaton's own scripts, and a later checkout would swap
+   // the files under steps that already inspected them.
+@@ -974,6 +981,13 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
+   // see `diedBeforeClaim` — so nothing a run that DID take the turn owns is touched here.
+   preClaimFailureCommentStep,
+   preClaimFailureLabelStep,
++  new TypedOutputsStep({
++    name: "Log the API quota (end of job)",
++    if: "always()",
++    shell: "bash",
++    env: { GH_TOKEN: "${{ github.token }}" },
++    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, logRateLimitRef, { phase: "end" })}\n`,
++  }),
+ ]);
+ 
+ export const atomatonRunner = new Workflow("atomaton-runner", {
