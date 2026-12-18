@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T19:22:33.825Z",
-  "runNumber": "1381",
+  "generatedAt": "2026-12-18T19:25:17.864Z",
+  "runNumber": "1378",
   "issues": [
     {
       "number": 1682,
@@ -262,6 +262,73 @@
       "prs": []
     },
     {
+      "number": 1634,
+      "title": "engineer が「Prompt is too long」で止まり、recover でも復帰できない（atomaton-hub #57）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1634",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1636,
+          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1636",
+          "state": "done",
+          "parent": 1634,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T06:58:06Z",
+          "prs": [
+            {
+              "number": 1639,
+              "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1639",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T07:02:03Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 1
+      },
+      "updatedAt": "2026-12-18T19:25:16Z",
+      "prs": [
+        {
+          "number": 1717,
+          "title": "atoma 要約画像のテストを e2e に移し、CI で実際に走らせる (#1634)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1717",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T19:23:35Z"
+        },
+        {
+          "number": 1684,
+          "title": "atoma を v0.12.1 に上げ、要約リクエストに画像の base64 が入らないことをテストする (#1634)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1684",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T10:04:19Z"
+        },
+        {
+          "number": 1675,
+          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する (#1634)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1675",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T07:24:22Z"
+        }
+      ]
+    },
+    {
       "number": 1680,
       "title": "atomaton-hub だけ Atomaton PR Entry が startup_failure になり、PR のチェックが自動で起動しない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1680",
@@ -272,7 +339,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T19:22:33Z",
+      "updatedAt": "2026-12-18T19:24:54Z",
       "prs": [
         {
           "number": 1681,
@@ -292,6 +359,20 @@
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 1718,
+          "title": "呼び出し側の移行：数える側・閉じる側を再生結果だけに向け、生の links を非 export にする (#1707 手順4、#1703 を含む)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1718",
+          "state": "open",
+          "parent": 1707,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T19:24:14Z",
+          "prs": []
+        },
         {
           "number": 1713,
           "title": "アダプタ：紐づけ履歴と開始時刻を読み、parentIssueOf / readWorkTree を再生結果にする (#1707 手順3)",
@@ -357,68 +438,10 @@
       ],
       "progress": {
         "done": 3,
-        "total": 3
+        "total": 4
       },
-      "updatedAt": "2026-12-18T19:22:20Z",
+      "updatedAt": "2026-12-18T19:24:17Z",
       "prs": []
-    },
-    {
-      "number": 1634,
-      "title": "engineer が「Prompt is too long」で止まり、recover でも復帰できない（atomaton-hub #57）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1634",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1636,
-          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1636",
-          "state": "done",
-          "parent": 1634,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T06:58:06Z",
-          "prs": [
-            {
-              "number": 1639,
-              "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1639",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T07:02:03Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-18T19:21:20Z",
-      "prs": [
-        {
-          "number": 1684,
-          "title": "atoma を v0.12.1 に上げ、要約リクエストに画像の base64 が入らないことをテストする (#1634)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1684",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T10:04:19Z"
-        },
-        {
-          "number": 1675,
-          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する (#1634)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1675",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T07:24:22Z"
-        }
-      ]
     },
     {
       "number": 1618,
@@ -11350,35 +11373,11 @@
               "updatedAt": "2026-11-29T04:11:53Z"
             }
           ]
-        },
-        {
-          "number": 697,
-          "title": "コメント投稿(22か所)と LLM_CONTEXT_TAG 付与(25か所)を adapters に寄せる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/697",
-          "state": "done",
-          "parent": 693,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-11-29T03:56:29Z",
-          "prs": [
-            {
-              "number": 703,
-              "title": "コメント投稿と llm-context タグをそれぞれ1定義に寄せる (動きは不変)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/703",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-29T03:52:31Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 2,
-        "total": 2
+        "done": 1,
+        "total": 1
       },
       "updatedAt": "2026-11-29T04:25:43Z",
       "prs": [
