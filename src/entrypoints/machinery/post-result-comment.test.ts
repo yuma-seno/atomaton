@@ -24,7 +24,7 @@ import {
 import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
 import type { Session } from "../../domain/work/session.ts";
-import { logExcerpt } from "./lib/failure-notice.ts";
+import { type FailureCause, failureCause, failureLines, logExcerpt } from "./lib/failure-notice.ts";
 import { parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
 
 /**
@@ -1747,7 +1747,7 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
           { role: "tool", tool_call_id: "c2", content: "ok" },
         ],
       }));
-      writeFileSync(join(dir, "atomaton_logs.txt"), "starting up\nWARN: Session exceeded its context limit (200430 of 200000 tokens)\n");
+      writeFileSync(join(dir, "atomaton_logs.txt"), "starting up\nATOMA_LLM_ERROR: label=x code=400 type=invalid_request Session exceeded its context limit (200430 of 200000 tokens)\n");
       const r = runWithFakeGh(
         scriptPath("post-result-comment.ts"),
         [
@@ -2230,18 +2230,40 @@ describe("the log excerpt a failure notice carries", () => {
    * stopped, so the head of the matching set is the least likely part to answer.
    */
   test("keeps the end of the matching set, where the reason is", () => {
-    const log = ["error: connecting", "reading files", "error: still reading", "WARN: gave up"].join("\n");
-    expect(logExcerpt(log)).toBe("error: connecting\nerror: still reading\nWARN: gave up");
+    const log = ["error: connecting", "reading files", "error: still reading", "ERROR: gave up"].join("\n");
+    expect(logExcerpt(log)).toBe("error: connecting\nerror: still reading\nERROR: gave up");
   });
 
-  /**
-   * #441's only explanation was two WARN lines about a context budget, and an excerpt
-   * keyed to errors alone was empty in exactly the case it was needed.
-   */
-  test("a warning counts as something that might say what went wrong", () => {
-    expect(logExcerpt("starting\nWARN: Session exceeded its context limit (200430 of 200000 tokens)")).toContain(
-      "Session exceeded its context limit",
-    );
+  /** Harmless warnings must not push the cause out of the five lines. */
+  test("a warning is not what an excerpt is made of", () => {
+    const log = ["ERROR: the cause", ...Array.from({ length: 8 }, (_, i) => `WARN: harmless ${i}`)].join("\n");
+    expect(logExcerpt(log)).toBe("ERROR: the cause");
+  });
+
+  test("the recorded inference error is the excerpt, whatever else the log says", () => {
+    const log = [
+      "ATOMA_LLM_ERROR: label=x code=401 type=authentication_error bad key",
+      ...Array.from({ length: 8 }, (_, i) => `error: noise ${i}`),
+    ].join("\n");
+    expect(logExcerpt(log)).toBe("ATOMA_LLM_ERROR: label=x code=401 type=authentication_error bad key");
+  });
+
+  describe("the kind of failure, from the record", () => {
+    const cases: [string, string, FailureCause][] = [
+      ["auth", "ATOMA_LLM_ERROR: label=x code=401 type=authentication_error invalid x-api-key", "auth"],
+      ["provider", "ATOMA_LLM_ERROR: label=x code=500 type=api_error upstream down", "provider"],
+      ["context_limit", "ATOMA_LLM_ERROR: label=x code=400 type=invalid_request Prompt is too long", "context_limit"],
+      ["tool", "ERROR: MCP server closed connection", "tool"],
+      ["cancelled", "received SIGTERM", "cancelled"],
+      ["unknown", "WARN: something odd", "unknown"],
+    ];
+    for (const [name, log, cause] of cases) {
+      test(`${name}: the opening sentence names it`, () => {
+        expect(failureCause(log)).toBe(cause);
+        const lines = failureLines({ agent: "engineer", excerpt: "", cause: failureCause(log) });
+        expect(lines[0]).toContain("did not finish:");
+      });
+    }
   });
 
   /**
