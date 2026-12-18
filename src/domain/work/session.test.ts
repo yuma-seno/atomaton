@@ -1,0 +1,32 @@
+import { describe, expect, test } from "bun:test";
+import { lastTurnText, type Session } from "./session.ts";
+
+const user = { role: "user", content: "go" };
+const says = (content: string) => ({ role: "assistant", content });
+const calls = (content: string) => ({ role: "assistant", content, tool_calls: [{ id: "1" }] });
+const tool = { role: "tool", content: "ok" };
+
+describe("lastTurnText", () => {
+  test("only this turn's last body is returned, not the earlier replies before the boundary", () => {
+    const s: Session = { messages: [says("first reply"), user, says("second reply"), user, tool, says("now")] };
+    expect(lastTurnText(s, 4)).toBe("now");
+  });
+
+  test("a turn with no assistant body is empty and does not pick up an earlier reply", () => {
+    expect(lastTurnText({ messages: [says("old"), user, tool] }, 2)).toBeUndefined();
+    expect(lastTurnText({ messages: [says("old")] }, 1)).toBeUndefined();
+    expect(lastTurnText({ messages: [says("old"), user, says("  ")] }, 2)).toBeUndefined();
+  });
+
+  test("a last assistant message with tool calls is empty", () => {
+    expect(lastTurnText({ messages: [user, calls("closing")] }, 0)).toBeUndefined();
+  });
+
+  test("compaction below the boundary falls back to the last assistant message", () => {
+    expect(lastTurnText({ messages: [user, says("summary-era reply")] }, 10)).toBe("summary-era reply");
+  });
+
+  test("no session is empty", () => {
+    expect(lastTurnText(undefined, 0)).toBeUndefined();
+  });
+});

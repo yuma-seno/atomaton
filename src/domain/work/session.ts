@@ -146,3 +146,25 @@ export function lastTurnCalledTools(session: Session | undefined): boolean {
   const calls = last.tool_calls;
   return Array.isArray(calls) && calls.length > 0;
 }
+
+/**
+ * The text this turn ends on, or `undefined` when it ends on no report.
+ *
+ * `from` is the message count before the turn started. Only the last assistant message
+ * counts, and only as plain text: one that carries tool calls is a session-ending call,
+ * and one with no body is no report -- in neither case does an earlier turn's reply
+ * stand in for it, because every reader of the result takes this text as the turn's own.
+ *
+ * Compaction can leave fewer messages than `from`. It keeps a summary and the recent
+ * turns, so the last message is still this turn's and the boundary is ignored.
+ */
+export function lastTurnText(session: Session | undefined, from: number): string | undefined {
+  const messages = session?.messages ?? [];
+  if (messages.length < from) from = 0;
+  const last = lastAssistantMessage(session);
+  if (last === undefined || messages.indexOf(last) < from) return undefined;
+  const content = last.content;
+  const calls = last.tool_calls;
+  if (Array.isArray(calls) && calls.length > 0) return undefined;
+  return typeof content === "string" && content.trim() !== "" ? content : undefined;
+}
