@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:18:52.004Z",
-  "runNumber": "2580",
+  "generatedAt": "2026-12-18T05:19:03.076Z",
+  "runNumber": "2582",
   "issues": [
     {
       "number": 1401,
@@ -249,6 +249,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1661,
+          "title": "洗い出しの残り：スレッドに書き込む各ファイルの文面を一覧にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1661",
+          "state": "running",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:19:02Z",
+          "prs": []
+        },
+        {
           "number": 1659,
           "title": "失敗時のコメントの冒頭に原因の種類を書く（failure-notice.ts）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1659",
@@ -260,20 +274,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-18T05:18:51Z",
-          "prs": []
-        },
-        {
-          "number": 1661,
-          "title": "洗い出しの残り：スレッドに書き込む各ファイルの文面を一覧にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1661",
-          "state": "open",
-          "parent": 1656,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:16:47Z",
           "prs": []
         },
         {
