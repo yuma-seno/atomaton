@@ -1,9 +1,67 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T10:07:29.654Z",
-  "runNumber": "2641",
+  "generatedAt": "2026-12-18T10:07:51.290Z",
+  "runNumber": "2640",
   "issues": [
+    {
+      "number": 1634,
+      "title": "engineer が「Prompt is too long」で止まり、recover でも復帰できない（atomaton-hub #57）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1634",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1636,
+          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1636",
+          "state": "done",
+          "parent": 1634,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T06:58:06Z",
+          "prs": [
+            {
+              "number": 1639,
+              "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1639",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T07:02:03Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 1
+      },
+      "updatedAt": "2026-12-18T10:07:49Z",
+      "prs": [
+        {
+          "number": 1684,
+          "title": "atoma を v0.12.1 に上げ、要約リクエストに画像の base64 が入らないことをテストする (#1634)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1684",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T10:04:19Z"
+        },
+        {
+          "number": 1675,
+          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する (#1634)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1675",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T07:24:22Z"
+        }
+      ]
+    },
     {
       "number": 1680,
       "title": "atomaton-hub だけ Atomaton PR Entry が startup_failure になり、PR のチェックが自動で起動しない",
@@ -423,64 +481,6 @@
       },
       "updatedAt": "2026-12-18T10:07:16Z",
       "prs": []
-    },
-    {
-      "number": 1634,
-      "title": "engineer が「Prompt is too long」で止まり、recover でも復帰できない（atomaton-hub #57）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1634",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1636,
-          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1636",
-          "state": "done",
-          "parent": 1634,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T06:58:06Z",
-          "prs": [
-            {
-              "number": 1639,
-              "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1639",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T07:02:03Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-18T10:06:25Z",
-      "prs": [
-        {
-          "number": 1684,
-          "title": "atoma を v0.12.1 に上げ、要約リクエストに画像の base64 が入らないことをテストする (#1634)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1684",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T10:04:19Z"
-        },
-        {
-          "number": 1675,
-          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する (#1634)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1675",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T07:24:22Z"
-        }
-      ]
     },
     {
       "number": 1571,
