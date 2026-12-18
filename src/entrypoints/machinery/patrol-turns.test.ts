@@ -1123,3 +1123,29 @@ describe("patrol-turns.ts", () => {
     expect(r.ghCalls).toEqual([]);
   });
 });
+
+describe("a low API quota defers the pass", () => {
+  const quota = (remaining: number) => ({
+    match: ["api", "rate_limit"],
+    stdout: JSON.stringify({ resources: { core: { limit: 5000, used: 5000 - remaining, remaining, reset: 1_800_000_000 } } }),
+  });
+  const config = (deferBelow?: number) => ({ patrol: { mode: "on" }, ...(deferBelow === undefined ? {} : { api_quota: { defer_below: deferBelow } }) });
+
+  test("below the default threshold it reads only rate_limit and logs why", () => {
+    const r = run(PASS, [quota(150), ...rules([marker(900, "reviewer", 3)])], config());
+    expect(r.status).toBe(0);
+    expect(r.ghCalls).toEqual([["api", "rate_limit"]]);
+    expect(r.stdout).toContain("this patrol pass skipped: core.remaining=150 is below api_quota.defer_below=200");
+  });
+
+  test("at the threshold it runs as before", () => {
+    const r = run(PASS, [quota(200), ...rules([])], config());
+    expect(r.ghCalls.length).toBeGreaterThan(1);
+    expect(r.stdout).not.toContain("skipped");
+  });
+
+  test("the threshold is the project's to set", () => {
+    expect(run(PASS, [quota(500), ...rules([])], config(1000)).ghCalls).toEqual([["api", "rate_limit"]]);
+    expect(run(PASS, [quota(150), ...rules([])], config(100)).ghCalls.length).toBeGreaterThan(1);
+  });
+});

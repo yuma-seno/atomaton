@@ -55,6 +55,7 @@ import {
 import { getRerankerModel } from "../../../adapters/runner/config.ts";
 import { MODEL_CACHE_DIR } from "../../../domain/machinery/model-cache.ts";
 import { readFileSync } from "node:fs";
+import { deferReason } from "../../../adapters/github/quota-gate.ts";
 import { gitRun } from "../../../adapters/github/gh.ts";
 import {
   INDEX_BRANCH,
@@ -194,6 +195,17 @@ function loadIndex(): IssueIndex {
     }
   }
 
+  // A full build and a sweep are the two readings that cost a request per hundred
+  // issues; the `?since=` refresh is two requests and always runs. Skipping a sweep
+  // leaves `lastSweep` as it was, so the next load finds it still due.
+  const heavy = previous === undefined || sweepDue(previous.lastSweep, new Date());
+  const deferred = heavy ? deferReason(previous === undefined ? "the full index build" : "the index sweep") : undefined;
+  if (deferred !== undefined) log(deferred);
+  if (deferred !== undefined && previous === undefined) {
+    // Nothing to search and nothing saved: the build runs on a later search.
+    return withDerived({ version: INDEX_VERSION, updatedThrough: "1970-01-01T00:00:00Z", issues: [] });
+  }
+
   const since = previous?.updatedThrough;
   const fresh = fetchIssues(REPO, since);
 
@@ -202,7 +214,7 @@ function loadIndex(): IssueIndex {
   // which is cheap, and re-fetches only the ones the index is missing or has stale.
   // See `sweepIssues` for why the cursor cannot be trusted to find them itself.
   const now = new Date();
-  const sweep = previous !== undefined && sweepDue(previous.lastSweep, now);
+  const sweep = previous !== undefined && heavy && deferred === undefined;
   const swept = sweep && previous ? sweepIssues(REPO, previous.issues) : undefined;
   if (sweep) log(`sweep: ${swept!.length} issues after listing every one`);
 
