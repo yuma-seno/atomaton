@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:02:46.019Z",
-  "runNumber": "2572",
+  "generatedAt": "2026-12-18T05:03:24.811Z",
+  "runNumber": "371",
   "issues": [
     {
       "number": 1401,
@@ -242,6 +242,20 @@
       ]
     },
     {
+      "number": 1654,
+      "title": "PR の reviewer→engineer 差し戻しを巡回が拾わない（#1639。#1611・#1612 の後も残る経路）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1654",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:03:24Z",
+      "prs": []
+    },
+    {
       "number": 1646,
       "title": "GitHub App のインストール単位の API 制限（5,000/時）に届く消費の内訳を調べて減らす",
       "url": "https://github.com/yuma-seno/atomaton/issues/1646",
@@ -289,10 +303,10 @@
               "number": 1652,
               "title": "patrol: read the live run listing once per pass",
               "url": "https://github.com/yuma-seno/atomaton/pull/1652",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T05:02:20Z"
+              "updatedAt": "2026-12-18T05:03:32Z"
             }
           ]
         },
@@ -561,20 +575,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-18T05:02:34Z",
-      "prs": []
-    },
-    {
-      "number": 1654,
-      "title": "PR の reviewer→engineer 差し戻しを巡回が拾わない（#1639。#1611・#1612 の後も残る経路）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1654",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T05:00:48Z",
       "prs": []
     },
     {
