@@ -1,38 +1,14 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T03:07:36.044Z",
-  "runNumber": "2551",
+  "generatedAt": "2026-12-18T03:07:48.202Z",
+  "runNumber": "2550",
   "issues": [
-    {
-      "number": 1626,
-      "title": "エージェントの返事コメントが、過去の返事を全部含んだまま長くなっていく（#1395 で 3.5k→21k 文字）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1626",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T03:07:35Z",
-      "prs": [
-        {
-          "number": 1632,
-          "title": "Rebuild atomaton_output.txt from the session's last assistant message of this turn",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1632",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T03:07:00Z"
-        }
-      ]
-    },
     {
       "number": 1395,
       "title": "開発の流れについて具体的な内容を用意したい",
       "url": "https://github.com/yuma-seno/atomaton/issues/1395",
-      "state": "running",
+      "state": "needs",
       "parent": null,
       "children": [
         {
@@ -112,7 +88,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-18T03:06:23Z",
+      "updatedAt": "2026-12-18T03:07:47Z",
       "prs": [
         {
           "number": 1635,
@@ -136,8 +112,32 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T03:03:43Z",
+      "updatedAt": "2026-12-18T03:07:47Z",
       "prs": []
+    },
+    {
+      "number": 1626,
+      "title": "エージェントの返事コメントが、過去の返事を全部含んだまま長くなっていく（#1395 で 3.5k→21k 文字）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1626",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T03:07:35Z",
+      "prs": [
+        {
+          "number": 1632,
+          "title": "Rebuild atomaton_output.txt from the session's last assistant message of this turn",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1632",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T03:07:00Z"
+        }
+      ]
     },
     {
       "number": 1634,
