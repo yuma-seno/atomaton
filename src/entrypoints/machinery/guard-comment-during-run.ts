@@ -252,6 +252,13 @@ function opening(opts: {
  * for something that is not what they are waiting for.
  */
 function holdReason(standing: Standing): string {
+  return `${holdWait(standing)} ${STOP_HINT}`;
+}
+
+/** The one way out a person has; `!stop` ends a park, a validation wait and a run alike. */
+const STOP_HINT = "To take the turn back yourself, comment `!stop`.";
+
+function holdWait(standing: Standing): string {
   if (standing.parked)
     return (
       "this node's agent parked the turn on the agents working under it, and the ball comes back when " +

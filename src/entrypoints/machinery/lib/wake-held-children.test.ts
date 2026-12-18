@@ -17,7 +17,7 @@ class World {
   following = new Set<number>();
   /** Ancestors whose branch would conflict when the base comes in. */
   conflicting = new Set<number>();
-  dispatched: { issue: number; agent: string; by: string }[] = [];
+  dispatched: { issue: number; agent: string; by: string; pr: number }[] = [];
   resolutionRequests: number[] = [];
   refuseDispatch = false;
   private nextId = 1;
@@ -67,9 +67,9 @@ class World {
         }
         return true;
       },
-      redispatch: (issue, agent, by) => {
+      redispatch: (issue, agent, by, pr) => {
         if (this.refuseDispatch) return false;
-        this.dispatched.push({ issue, agent, by });
+        this.dispatched.push({ issue, agent, by, pr });
         return true;
       },
       log: () => {},
@@ -101,9 +101,19 @@ describe("waking held children", () => {
     world.following.add(20);
 
     expect(world.wake(20)).toEqual([30]);
-    expect(world.dispatched).toEqual([{ issue: 30, agent: "engineer", by: "atomaton" }]);
+    expect(world.dispatched).toEqual([{ issue: 30, agent: "engineer", by: "atomaton", pr: 0 }]);
     expect(world.holdsOn(30)).toBe(0);
     expect(world.threads.get(30)![0]!.body).toBe("Atomaton: on hold.");
+  });
+
+  test("a hold left by a pull request run wakes the agent on that pull request", () => {
+    const world = tree();
+    world.post(30, `${writeBaseSyncHold({ on: 20, agent: "engineer", by: "", pr: 77 })}\nAtomaton: on hold.`);
+    world.following.add(20);
+
+    expect(world.wake(20)).toEqual([30]);
+    expect(world.dispatched).toEqual([{ issue: 30, agent: "engineer", by: "", pr: 77 }]);
+    expect(world.holdsOn(30)).toBe(0);
   });
 
   test("a node that does not follow its base wakes nobody and leaves the record", () => {
@@ -177,7 +187,7 @@ describe("conflict, hold, resolution, wake", () => {
     // The engineer resolves it; its run ends, and the parent is started again.
     world.resolve(10);
     expect(world.wake(10)).toEqual([20]);
-    expect(world.dispatched).toEqual([{ issue: 20, agent: "engineer", by: "atomaton" }]);
+    expect(world.dispatched).toEqual([{ issue: 20, agent: "engineer", by: "atomaton", pr: 0 }]);
     expect(world.holdsOn(20)).toBe(0);
 
     // The re-dispatched run passes the gate this time, does its work, and brings its
