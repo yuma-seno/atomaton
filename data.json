@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:53:24.331Z",
-  "runNumber": "2602",
+  "generatedAt": "2026-12-18T05:59:54.721Z",
+  "runNumber": "2600",
   "issues": [
     {
       "number": 1638,
@@ -355,6 +355,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1666,
+          "title": "guard-comment-during-run.ts の文面を平易にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1666",
+          "state": "running",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:59:53Z",
+          "prs": [
+            {
+              "number": 1669,
+              "title": "guard-comment-during-run: 文面を平易にする",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1669",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T05:58:29Z"
+            }
+          ]
+        },
+        {
           "number": 1668,
           "title": "残りの machinery ログ整理（patrol / notify-limit / report-* / save・restore-session）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1668",
@@ -380,20 +404,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-18T05:53:06Z",
-          "prs": []
-        },
-        {
-          "number": 1666,
-          "title": "guard-comment-during-run.ts の文面を平易にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1666",
-          "state": "running",
-          "parent": 1656,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:52:59Z",
           "prs": []
         },
         {
@@ -484,8 +494,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T05:49:37Z",
-          "prs": []
+          "updatedAt": "2026-12-18T05:59:17Z",
+          "prs": [
+            {
+              "number": 1670,
+              "title": "残りの API 枠が少ないとき、巡回と索引の sweep・全件作り直しを飛ばす",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1670",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T05:59:09Z"
+            }
+          ]
         },
         {
           "number": 1648,
