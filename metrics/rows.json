@@ -46289,20 +46289,21 @@
   {
     "path": "sessions/issue-1444/atomaton.json",
     "agent": "atomaton",
-    "messages": 16,
-    "calls": 4,
+    "messages": 39,
+    "calls": 14,
     "failed": 0,
     "refused": 0,
     "skills": [],
     "reported": true,
     "tools": {
-      "delegate_large": 1,
+      "delegate_large": 2,
       "list_workflow_runs": 1,
       "get_workflow_run": 1,
-      "bash": 1
+      "bash": 8,
+      "read": 2
     },
     "acts": {
-      "other": 1
+      "other": 8
     },
     "runs": [
       {
@@ -46335,6 +46336,27 @@
         "server_calls": {
           "shell": {
             "bash": 1
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-18T01:43:50Z",
+        "ended": "2026-12-18T01:45:59Z",
+        "seconds": 129,
+        "ended_because": "completed",
+        "messages": 39,
+        "compactions": 0,
+        "iterations": 13,
+        "server_calls": {
+          "delegate": {
+            "delegate_large": 1
+          },
+          "files": {
+            "read": 2
+          },
+          "shell": {
+            "bash": 7
           }
         },
         "loop_recoveries": 0
