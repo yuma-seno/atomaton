@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:29:06.538Z",
-  "runNumber": "2586",
+  "generatedAt": "2026-12-18T05:31:04.747Z",
+  "runNumber": "2587",
   "issues": [
     {
       "number": 1638,
@@ -348,30 +348,6 @@
       ]
     },
     {
-      "number": 1655,
-      "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1655",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T05:28:31Z",
-      "prs": [
-        {
-          "number": 1658,
-          "title": "delegate servers: provider keys as ${NAME:-}",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1658",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T05:27:53Z"
-        }
-      ]
-    },
-    {
       "number": 1656,
       "title": "atomaton が出す文面の見直し：正常なのに失敗に見えるもの、失敗なのに原因が分からないもの",
       "url": "https://github.com/yuma-seno/atomaton/issues/1656",
@@ -654,6 +630,39 @@
       },
       "updatedAt": "2026-12-18T02:14:36Z",
       "prs": []
+    },
+    {
+      "number": 1655,
+      "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1655",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:31:03Z",
+      "prs": [
+        {
+          "number": 1665,
+          "title": "test: delegate stops on empty provider keys",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1665",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T05:29:53Z"
+        },
+        {
+          "number": 1658,
+          "title": "delegate servers: provider keys as ${NAME:-}",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1658",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T05:27:53Z"
+        }
+      ]
     },
     {
       "number": 1618,
