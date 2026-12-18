@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T02:40:12.477Z",
-  "runNumber": "2537",
+  "generatedAt": "2026-12-18T02:40:19.297Z",
+  "runNumber": "2536",
   "issues": [
     {
       "number": 1444,
@@ -186,6 +186,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1627,
+          "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1627",
+          "state": "running",
+          "parent": 1395,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T02:40:18Z",
+          "prs": [
+            {
+              "number": 1630,
+              "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1630",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T02:38:59Z"
+            }
+          ]
+        },
+        {
           "number": 1629,
           "title": "project-bootstrap スキルを追加し、atomaton 定義から指す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1629",
@@ -206,30 +230,6 @@
               "draft": false,
               "checks": "PENDING",
               "updatedAt": "2026-12-18T02:39:16Z"
-            }
-          ]
-        },
-        {
-          "number": 1627,
-          "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1627",
-          "state": "running",
-          "parent": 1395,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T02:37:02Z",
-          "prs": [
-            {
-              "number": 1630,
-              "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1630",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T02:38:59Z"
             }
           ]
         },
