@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hermeticEnv, importable, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
+import { hermeticEnv, importable, linkHistoryRule, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
 
 /**
  * `branch-reads.ts` — the three branch questions, and the difference between "no"
@@ -198,16 +198,10 @@ describe("readRemoteDefaultBranch", () => {
 });
 
 /** What `parentIssueOf` answers for `issue`; `parent` null is a root. `num=1` would also match #12, hence the exclusions. */
-function parentOf(issue: number, parent: number | null, notMatch: string[] = []): FakeGhRule {
-  return {
-    match: ["graphql", `num=${issue}`],
-    notMatch,
-    stdout: JSON.stringify({ data: { repository: { issue: { parent: parent === null ? null : { number: parent } } } } }),
-  };
-}
+const parentOf = linkHistoryRule;
 
 /** #1 is a sub-issue of #12, which is a root. */
-const SUB_ISSUE: FakeGhRule[] = [parentOf(1, 12, ["num=12"]), parentOf(12, null)];
+const SUB_ISSUE: FakeGhRule[] = [parentOf(1, 12), parentOf(12, null)];
 
 /**
  * The pull requests GitHub answers for `branch`, as the two fields the walk reads.
@@ -534,7 +528,7 @@ describe("branch-placement.ts creation path", () => {
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
       const { ghCalls } = run<{ base: string }>(body, work, {
         rules: [
-          parentOf(1, 12, ["num=12", "num=13"]),
+          parentOf(1, 12),
           parentOf(12, 13),
           parentOf(13, null),
           ownsBranches(12),
@@ -562,7 +556,7 @@ describe("branch-placement.ts creation path", () => {
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
       const { value, ghCalls } = run<{ base: string }>(body, work, {
         rules: [
-          parentOf(1, 12, ["num=12", "num=13"]),
+          parentOf(1, 12),
           parentOf(12, 13),
           parentOf(13, null),
           ownsBranches(12),
@@ -591,8 +585,8 @@ describe("branch-placement.ts creation path", () => {
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
       const { value, ghCalls } = run<{ base: string }>(body, work, {
         rules: [
-          parentOf(1, 12, ["num=12"]),
-          { match: ["graphql", "num=12"], code: 1, stdout: "" },
+          parentOf(1, 12),
+          { match: ["graphql", "n12: issueOrPullRequest(number: 12)"], code: 1, stdout: "" },
           ownsBranches(12),
           noPullRequestsFrom("atomaton/issue-12"),
           { match: ["api", "git/refs"], stdout: "" },
@@ -854,7 +848,7 @@ describe("branch-placement.ts startOf", () => {
     try {
       const { value, ghCalls } = run<unknown>(startOfIssue1, work, {
         rules: [
-          parentOf(1, 12, ["num=12", "num=13"]),
+          parentOf(1, 12),
           parentOf(12, 13),
           parentOf(13, null),
           ownsBranches(12),
@@ -899,7 +893,7 @@ describe("branch-placement.ts startOf", () => {
     const { root, work } = makeRemote();
     try {
       const { value, ghCalls } = run<{ kind: string }>(startOfIssue1, work, {
-        rules: [{ match: ["graphql", "num=1"], code: 1, stdout: "" }, NO_CREATE],
+        rules: [{ match: ["graphql", "n1: issueOrPullRequest(number: 1)"], code: 1, stdout: "" }, NO_CREATE],
       });
       expect(value.kind).toBe("unknown");
       expect(createsBranch(ghCalls)).toBe(false);

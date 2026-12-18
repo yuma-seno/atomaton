@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Session } from "../../domain/work/session.ts";
 import { AGENT_TAG, DISPATCH_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG } from "../../adapters/github/tags.ts";
-import { parseGithubOutput, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { linkHistoryRule, parentChain, parseGithubOutput, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 
 describe("fetch-events.ts", () => {
   test("fetches issue events (body + comments) sorted by created_at", () => {
@@ -162,10 +162,7 @@ describe("fetch-events.ts", () => {
           rules: [
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["issues/5/comments"], stdout: "[]" },
-            {
-              match: ["graphql", "parent{number}"],
-              stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }),
-            },
+            ...parentChain(5, 3),
             {
               match: ["issues/5"],
               stdout: JSON.stringify({
@@ -206,7 +203,7 @@ describe("fetch-events.ts", () => {
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["issues/5/comments"], stdout: "[]" },
             // `parent: null` is GitHub's answer for a root: an answer, not a failure.
-            { match: ["graphql", "parent{number}"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            linkHistoryRule(5, null),
             {
               match: ["issues/5"],
               stdout: JSON.stringify({
@@ -249,7 +246,7 @@ describe("fetch-events.ts", () => {
           rules: [
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["issues/5/comments"], stdout: "[]" },
-            { match: ["graphql", "parent{number}"], code: 1, stdout: "boom" },
+            { match: ["graphql", "n5: issueOrPullRequest(number: 5)"], code: 1, stdout: "boom" },
             {
               match: ["issues/5"],
               stdout: JSON.stringify({
@@ -514,7 +511,7 @@ describe("fetch-events.ts", () => {
               }),
             },
             { match: ["issues/5/comments"], stdout: "[]" },
-            { match: ["graphql", "parent{number}"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            linkHistoryRule(5, null),
             {
               match: ["issues/5"],
               stdout: JSON.stringify({
@@ -570,7 +567,7 @@ describe("fetch-events.ts", () => {
           rules: [
             { match: ["pr", "list"], stdout: JSON.stringify([{ number: 13, body: quoted }]) },
             { match: ["issues/5/comments"], stdout: "[]" },
-            { match: ["graphql", "parent{number}"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            linkHistoryRule(5, null),
             {
               match: ["issues/5"],
               stdout: JSON.stringify({

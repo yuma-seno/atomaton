@@ -25,7 +25,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hermeticEnv, makeConfigDir, runWithFakeGh, type FakeGhRule, importable } from "../entrypoints/machinery/testing/harness.ts";
+import { hermeticEnv, linkHistoryRule, makeConfigDir, runWithFakeGh, type FakeGhRule, importable } from "../entrypoints/machinery/testing/harness.ts";
 import { extractImageUrls, sniffMimeType } from "../adapters/github/issue-images.ts";
 import { looksTransient } from "../adapters/github/gh.ts";
 
@@ -53,23 +53,47 @@ function makeShim(code: string): { file: string; dir: string } {
  */
 describe("sibling-check.ts countOpenSiblings", () => {
   const SUB_ISSUE = ["atomaton/sub-issue"];
-  /** One `subIssues` node, as the GraphQL reader asks for it. */
+  /** One child, as its own history answers: its title, state and labels, and that it sits under #5. */
   const child = (number: number, state: string, labels: string[] = SUB_ISSUE) => ({
     number,
-    title: `#${number}`,
     state,
-    labels: { nodes: labels.map((name) => ({ name })) },
+    labels,
   });
-  const links = (...children: ReturnType<typeof child>[]): FakeGhRule => ({
-    match: ["graphql"],
-    stdout: JSON.stringify({
-      data: {
-        repository: {
-          issueOrPullRequest: { __typename: "Issue", subIssues: { nodes: children } },
-        },
+  /**
+   * The links `issueLinks(5)` reads: its own query names the candidates, and the replay
+   * reads #5's history (a root) and one batched history answer for the candidates.
+   */
+  const links = (...children: ReturnType<typeof child>[]): FakeGhRule[] => {
+    const repository: Record<string, unknown> = {};
+    for (const c of children) {
+      const rule = linkHistoryRule(c.number, 5, { title: `#${c.number}`, state: c.state, labels: c.labels });
+      Object.assign(repository, JSON.parse(rule.stdout ?? "{}").data.repository);
+    }
+    return [
+      {
+        match: ["graphql", "number=5"],
+        stdout: JSON.stringify({
+          data: {
+            repository: {
+              issueOrPullRequest: {
+                __typename: "Issue",
+                subIssues: { nodes: children.map((c) => ({ number: c.number })) },
+              },
+            },
+          },
+        }),
       },
-    }),
-  });
+      linkHistoryRule(5, null),
+      ...(children.length === 0
+        ? []
+        : [
+            {
+              match: ["graphql", `n${children[0]!.number}: issueOrPullRequest(number: ${children[0]!.number})`],
+              stdout: JSON.stringify({ data: { repository } }),
+            },
+          ]),
+    ];
+  };
 
   /**
    * A child's thread: dispatched by an agent (`launched`), dispatched by somebody who is
@@ -113,7 +137,7 @@ describe("sibling-check.ts countOpenSiblings", () => {
   test("counts the open, launched sub-issues", () => {
     expect(
       count(`{ repo: "owner/repo", parent: 5 }`, [
-        links(child(10, "OPEN"), child(11, "OPEN")),
+        ...links(child(10, "OPEN"), child(11, "OPEN")),
         thread(10, true),
         thread(11, true),
         reports(),
@@ -125,7 +149,7 @@ describe("sibling-check.ts countOpenSiblings", () => {
   test("counts a launched sub-issue that wears no label", () => {
     expect(
       count(`{ repo: "owner/repo", parent: 5 }`, [
-        links(child(10, "OPEN", [])),
+        ...links(child(10, "OPEN", [])),
         thread(10, true),
         reports(),
       ]),
@@ -135,7 +159,7 @@ describe("sibling-check.ts countOpenSiblings", () => {
   test("prints 0 when no siblings are open", () => {
     expect(
       count(`{ repo: "owner/repo", parent: 5 }`, [
-        links(child(10, "CLOSED"), child(11, "CLOSED")),
+        ...links(child(10, "CLOSED"), child(11, "CLOSED")),
       ]),
     ).toBe("0");
   });
@@ -149,7 +173,7 @@ describe("sibling-check.ts countOpenSiblings", () => {
   test("a sub-issue a person started does not block the count", () => {
     expect(
       count(`{ repo: "owner/repo", parent: 5 }`, [
-        links(child(10, "OPEN"), child(11, "OPEN")),
+        ...links(child(10, "OPEN"), child(11, "OPEN")),
         thread(10, "by-hand"),
         thread(11, true),
         reports(),
@@ -164,7 +188,7 @@ describe("sibling-check.ts countOpenSiblings", () => {
    */
   test("a sub-issue that was never launched does not block the count", () => {
     expect(
-      count(`{ repo: "owner/repo", parent: 5 }`, [links(child(10, "OPEN")), thread(10, false), reports()]),
+      count(`{ repo: "owner/repo", parent: 5 }`, [...links(child(10, "OPEN")), thread(10, false), reports()]),
     ).toBe("0");
   });
 
@@ -208,7 +232,7 @@ describe("sibling-check.ts countOpenSiblings", () => {
   test("a child that posted its completion report here does not block the count", () => {
     expect(
       count(`{ repo: "owner/repo", parent: 5 }`, [
-        links(child(10, "OPEN"), child(11, "OPEN")),
+        ...links(child(10, "OPEN"), child(11, "OPEN")),
         thread(10, true),
         thread(11, true),
         reports(10),
@@ -222,7 +246,7 @@ describe("sibling-check.ts countOpenSiblings", () => {
         // Before `links`, because rules are first-match and that one answers every
         // graphql call: the evidence has to be the answer the CHILD's read gets.
         mergedPullRequestOf(10),
-        links(child(10, "OPEN"), child(11, "OPEN")),
+        ...links(child(10, "OPEN"), child(11, "OPEN")),
         thread(10, true),
         thread(11, true),
         reports(),
@@ -233,7 +257,7 @@ describe("sibling-check.ts countOpenSiblings", () => {
   test("a person quoting a report's shape does not make a child done", () => {
     expect(
       count(`{ repo: "owner/repo", parent: 5 }`, [
-        links(child(10, "OPEN")),
+        ...links(child(10, "OPEN")),
         thread(10, true),
         {
           match: ["api", "issues/5/comments"],
@@ -270,7 +294,7 @@ describe("sibling-check.ts countOpenSiblings", () => {
       const r = runWithFakeGh(file, [], {
         cwd: configDir,
         rules: [
-          links(child(10, "OPEN")),
+          ...links(child(10, "OPEN")),
           thread(10, true),
           { match: ["api", "issues/5/comments"], code: 1, stdout: "gh: server error" },
         ],
@@ -940,8 +964,26 @@ describe("issue-links.ts issueLinks", () => {
       console.log(JSON.stringify(issueLinks("owner/repo", 826)));
     `);
     try {
+      // The query names the candidates; each one's title, state and place are its own
+      // history's answer, so a rule per answer goes before the generic one (first match wins).
+      const issue = (payload as { data?: { repository?: { issueOrPullRequest?: { __typename?: string; subIssues?: { nodes: { number: number; title: string; state: string; stateReason?: string }[] } } | null } } })
+        .data?.repository?.issueOrPullRequest;
+      const kids = issue?.__typename === "Issue" ? (issue.subIssues?.nodes ?? []) : [];
+      const histories: FakeGhRule[] = [];
+      if (issue?.__typename === "Issue") histories.push(linkHistoryRule(826, null));
+      if (kids.length > 0) {
+        const repository: Record<string, unknown> = {};
+        for (const k of kids) {
+          const rule = linkHistoryRule(k.number, 826, { title: k.title, state: k.state, stateReason: k.stateReason ?? null });
+          Object.assign(repository, JSON.parse(rule.stdout ?? "{}").data.repository);
+        }
+        histories.push({
+          match: ["graphql", `n${kids[0]!.number}: issueOrPullRequest(number: ${kids[0]!.number})`],
+          stdout: JSON.stringify({ data: { repository } }),
+        });
+      }
       const r = runWithFakeGh(file, [], {
-        rules: [{ match: ["api", "graphql"], stdout: JSON.stringify(payload) }],
+        rules: [...histories, { match: ["api", "graphql"], stdout: JSON.stringify(payload) }],
       });
       return JSON.parse(r.stdout || "{}") as {
         parent?: { number: number; state?: string };

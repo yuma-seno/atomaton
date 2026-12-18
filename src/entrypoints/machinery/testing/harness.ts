@@ -455,3 +455,57 @@ export function parseGithubOutput(text: string): Record<string, string> {
   }
   return out;
 }
+
+/**
+ * What GitHub answers when the link history of `issue` is read (`adapters/github/link-history.ts`):
+ * `parent` was put under it by a person, or `null` for an issue under nobody.
+ *
+ * No dispatch or agent comment is on the thread, so nothing has started and the link
+ * stands. The reader asks by alias (`n<issue>: issueOrPullRequest(number: <issue>)`), so
+ * a rule for one issue cannot answer for another -- and a replay also reads the parent's
+ * own history, which is why a chain needs a rule per link (see `parentChain`).
+ */
+export function linkHistoryRule(
+  issue: number,
+  parent: number | null,
+  options: {
+    title?: string;
+    state?: string;
+    stateReason?: string | null;
+    labels?: string[];
+    comments?: { createdAt: string; body: string; author?: { __typename: string; login: string } }[];
+    events?: unknown[];
+  } = {},
+): FakeGhRule {
+  const page = <T>(nodes: T[]) => ({ pageInfo: { hasNextPage: false, endCursor: null }, nodes });
+  const added = {
+    __typename: "ParentIssueAddedEvent",
+    createdAt: "2026-01-01T00:00:00Z",
+    actor: { __typename: "User", login: "someone" },
+    parent: { number: parent },
+  };
+  return {
+    match: ["graphql", `n${issue}: issueOrPullRequest(number: ${issue})`],
+    stdout: JSON.stringify({
+      data: {
+        repository: {
+          [`n${issue}`]: {
+            __typename: "Issue",
+            number: issue,
+            title: options.title ?? `issue ${issue}`,
+            state: options.state ?? "OPEN",
+            stateReason: options.stateReason ?? null,
+            labels: { nodes: (options.labels ?? []).map((name) => ({ name })) },
+            linkEvents: page(options.events ?? (parent === null ? [] : [added])),
+            comments: page(options.comments ?? []),
+          },
+        },
+      },
+    }),
+  };
+}
+
+/** Rules for a chain of issues, each under the next; the last is a root. `parentChain(5, 4, 3)`: #5 under #4 under #3. */
+export function parentChain(...issues: number[]): FakeGhRule[] {
+  return issues.map((issue, i) => linkHistoryRule(issue, issues[i + 1] ?? null));
+}

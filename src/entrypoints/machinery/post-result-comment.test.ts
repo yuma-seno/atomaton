@@ -25,7 +25,7 @@ import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
 import type { Session } from "../../domain/work/session.ts";
 import { type FailureCause, failureCause, failureLines, logExcerpt } from "./lib/failure-notice.ts";
-import { parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
+import { linkHistoryRule, parentChain, parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
 
 /**
  * The body over the thread these tests mean, with the read defaulted to "says nothing".
@@ -1433,10 +1433,7 @@ describe("post-result-comment.ts main", () => {
             { match: ["api", "repos/owner/repo/issues/5"], stdout: JSON.stringify({ state: "closed" }) },
             // Whether it is a sub-issue comes from GitHub's own link now, not from a
             // marker in the body. See `adapters/github/parent-issue.ts`.
-            {
-              match: ["graphql", "parent{number}"],
-              stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 4 } } } } }),
-            },
+            ...parentChain(5, 4),
           ],
         },
       );
@@ -1474,10 +1471,7 @@ describe("post-result-comment.ts main", () => {
             },
             { match: ["api", "repos/owner/repo/issues/4"], stdout: JSON.stringify({ state: "open", labels: [] }) },
             { match: ["api", "repos/owner/repo/issues/5"], stdout: JSON.stringify({ state: "open", labels: [] }) },
-            {
-              match: ["graphql", "parent{number}"],
-              stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 4 } } } } }),
-            },
+            ...parentChain(5, 4),
           ],
         },
       );
@@ -2740,6 +2734,9 @@ describe("post-result-comment.ts on a hard crash", () => {
                 },
               ]),
             },
+            // The replay reads each issue's own link history; #6 is under #5.
+            linkHistoryRule(5, null),
+            linkHistoryRule(6, 5),
             {
               match: ["graphql"],
               stdout: JSON.stringify({

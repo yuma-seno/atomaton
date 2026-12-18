@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { importable, runWithFakeGh, scriptPath, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
+import { importable, parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
 import { claimOnMarkerBody } from "../../entrypoints/machinery/claim-turn.ts";
 import { STOP_TAG } from "../github/tags.ts";
 
@@ -859,8 +859,7 @@ console.log(outcome);
 
   /** #400's parent is #300, and #300's is the root. `parent` is how #300 stands. */
   const parentRules = (parent: { state?: "closed"; stopAt?: string }): FakeGhRule[] => [
-    { match: ["api", "graphql", "num=400"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 300 } } } } }) },
-    { match: ["api", "graphql", "num=300"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+    ...parentChain(400, 300),
     {
       match: ["api", "repos/owner/repo/issues/300/comments"],
       stdout: JSON.stringify(

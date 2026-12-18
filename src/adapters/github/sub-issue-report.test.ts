@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parentChain } from "../../entrypoints/machinery/testing/harness.ts";
 import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
 import {
   mergeProgressIntoReport,
@@ -206,6 +207,7 @@ describe("reportSubIssueToParent", () => {
 
   test("posts on the issue the child is under, never on the child", () => {
     const r = report(12, "the work landed", [
+      ...parentChain(12, 7),
       links(7),
       { match: ["issue", "comment"], stdout: "https://github.com/o/r/issues/7#issuecomment-1" },
     ]);

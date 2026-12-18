@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { COMMENT_READBACK_RULES, commentWrites, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 import type { FakeGhRule } from "./testing/harness.ts";
 
 /**
@@ -100,7 +100,7 @@ describe("stop-on-close.ts", () => {
       return runWithFakeGh(scriptPath("stop-on-close.ts"), args, {
         cwd: configDir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
-        rules: [...COMMENT_READBACK_RULES, ...rules],
+        rules: [...COMMENT_READBACK_RULES, linkHistoryRule(803, null), linkHistoryRule(807, 803), ...rules],
       });
     } finally {
       rmSync(configDir, { recursive: true, force: true });
@@ -483,7 +483,7 @@ describe("stop-on-close.ts and the person who closed it", () => {
       return runWithFakeGh(scriptPath("stop-on-close.ts"), args, {
         cwd: configDir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
-        rules: [...COMMENT_READBACK_RULES, ...rules],
+        rules: [...COMMENT_READBACK_RULES, linkHistoryRule(803, null), linkHistoryRule(807, 803), ...rules],
       });
     } finally {
       rmSync(configDir, { recursive: true, force: true });

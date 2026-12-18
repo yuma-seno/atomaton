@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { hermeticEnv, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { hermeticEnv, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 import { subIssueReportBody } from "../../adapters/github/sub-issue-report.ts";
 
 describe("aggregate-sub-issues.ts", () => {
@@ -25,6 +25,8 @@ describe("aggregate-sub-issues.ts", () => {
           // "Launched" is read from each child's thread now, not the
           // `atomaton/launched` label, so child #1 needs a comment read answered.
           rules: [
+            linkHistoryRule(5, null),
+            linkHistoryRule(1, 5, { title: "#1", labels: ["atomaton/sub-issue"] }),
             {
               match: ["graphql"],
               stdout: JSON.stringify({
@@ -122,6 +124,8 @@ describe("aggregate-sub-issues.ts", () => {
               ]),
             },
             { match: ["--method", "PATCH"], stdout: "{}" },
+            linkHistoryRule(5, null),
+            linkHistoryRule(1, 5, { title: "#1", labels: ["atomaton/sub-issue"] }),
             {
               match: ["graphql"],
               stdout: JSON.stringify({
