@@ -146,3 +146,15 @@ export function howItWasCutShort(endedBecause: string | undefined): string {
   if (endedBecause === "context_limit") return "ran out of context";
   return endedBecause === "iterations" ? "ran out of iterations" : "ran out of time";
 }
+
+/**
+ * Whether the run's log says the provider refused the prompt as too long.
+ *
+ * The core logs an `ATOMA_LLM_ERROR:` line for a failed inference and then exits as a
+ * failure with no record of why, so without this the ending is "failed" and nobody is
+ * told that the conversation, not the task, was too big. It is the context window
+ * filling, so it is `context_limit` to everything downstream.
+ */
+export function promptTooLong(log: string): boolean {
+  return log.split("\n").some((line) => line.includes("ATOMA_LLM_ERROR") && /prompt is too long/i.test(line));
+}
