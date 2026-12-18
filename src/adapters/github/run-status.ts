@@ -178,8 +178,13 @@ export function askingRunId(): number | undefined {
  * this is the read that decides whether a dispatch's run is coming, and "the question
  * could not be asked" must not arrive as "no run exists".
  */
-export function liveRunForNode(repo: string, number: number, ownRunId: number | undefined): RunPresenceRead {
-  const listed = liveRunsFor(TURN_WORKFLOWS, repo, number, ownRunId);
+export function liveRunForNode(
+  repo: string,
+  number: number,
+  ownRunId: number | undefined,
+  listing?: LiveRunListing,
+): RunPresenceRead {
+  const listed = liveRunsFor(TURN_WORKFLOWS, repo, number, ownRunId, listing);
   if (!listed.read) return { read: false, why: listed.why };
   return { read: true, live: listed.runs.length > 0 };
 }
@@ -217,21 +222,22 @@ export function liveValidationRun(repo: string, number: number, ownRunId: number
   return { read: true, live: listed.runs.length > 0, createdAt };
 }
 
-/** One run a listing said has not finished, with the time GitHub created it. */
+/** One run a listing said has not finished: its id, the node its title names, and when GitHub created it. */
 interface LiveRun {
+  readonly id: number | undefined;
+  readonly number: number | undefined;
   readonly createdAt: string;
 }
 
 /**
- * The runs of `workflows` that have not finished for `number` — one read per workflow,
- * folded here so the two questions above cannot disagree about what a listing means.
+ * Every unfinished run of the turn workflows, read once. A patrol judges every open node
+ * and hands one of these to each `runLivenessOn`, so the number of listing calls does not
+ * grow with the number of nodes.
  */
-function liveRunsFor(
-  workflows: readonly string[],
-  repo: string,
-  number: number,
-  ownRunId: number | undefined,
-): { readonly read: true; readonly runs: readonly LiveRun[] } | { readonly read: false; readonly why: string } {
+export type LiveRunListing = { readonly read: true; readonly runs: readonly LiveRun[] } | { readonly read: false; readonly why: string };
+
+/** One read per workflow, folded here so the questions above cannot disagree about what a listing means. */
+export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_WORKFLOWS): LiveRunListing {
   const found: LiveRun[] = [];
   for (const workflow of workflows) {
     const read = ghRead(
@@ -260,15 +266,33 @@ function liveRunsFor(
       if (typeof raw !== "object" || raw === null) continue;
       const run = raw as Record<string, unknown>;
       if (typeof run.displayTitle !== "string" || typeof run.status !== "string") continue;
-      // An id the listing did not carry cannot be the asker, so it is counted: reading it
-      // as ours would assume the one fact this read exists to establish.
-      if (typeof run.databaseId === "number" && run.databaseId === ownRunId) continue;
-      if (parseRunTitle(run.displayTitle)?.number !== number) continue;
       if (runFinished(run.status)) continue;
-      found.push({ createdAt: typeof run.createdAt === "string" ? run.createdAt : "" });
+      found.push({
+        id: typeof run.databaseId === "number" ? run.databaseId : undefined,
+        number: parseRunTitle(run.displayTitle)?.number,
+        createdAt: typeof run.createdAt === "string" ? run.createdAt : "",
+      });
     }
   }
   return { read: true, runs: found };
+}
+
+/**
+ * The runs of `workflows` that have not finished for `number`, from `listing` when the
+ * caller already read one and from a fresh read otherwise.
+ */
+function liveRunsFor(
+  workflows: readonly string[],
+  repo: string,
+  number: number,
+  ownRunId: number | undefined,
+  listing?: LiveRunListing,
+): { readonly read: true; readonly runs: readonly LiveRun[] } | { readonly read: false; readonly why: string } {
+  const listed = listing ?? listLiveRuns(repo, workflows);
+  if (!listed.read) return listed;
+  // An id the listing did not carry cannot be the asker, so it is counted: reading it
+  // as ours would assume the one fact this read exists to establish.
+  return { read: true, runs: listed.runs.filter((run) => run.number === number && (run.id === undefined || run.id !== ownRunId)) };
 }
 
 /**
@@ -287,11 +311,11 @@ function liveRunsFor(
  * about the other or have to be a second shape of the same fact. `claim` absent is the
  * thread leaving no claim open, which is the ask judgement's shape.
  */
-export function runLivenessOn(repo: string, number: number, claim?: OpenClaim): RunLiveness {
+export function runLivenessOn(repo: string, number: number, claim?: OpenClaim, listing?: LiveRunListing): RunLiveness {
   const anchor = { source: "run-infrastructure" } as const;
   return {
     ...(claim === undefined ? anchor : claimLivenessOn(repo, claim.run)),
-    node: liveRunForNode(repo, number, askingRunId()),
+    node: liveRunForNode(repo, number, askingRunId(), listing),
   };
 }
 

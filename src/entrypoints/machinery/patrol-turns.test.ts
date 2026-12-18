@@ -744,6 +744,26 @@ describe("patrol-turns.ts", () => {
     expect(dispatched(r.ghCalls)).toBeUndefined();
   });
 
+  test("the run listing is read once per workflow however many nodes are open", () => {
+    const stale = [marker(900, "reviewer", 3)];
+    // Every node has a live run, so each is judged and none is re-dispatched: a dispatch
+    // reads the listing for itself, and this counts the patrol's own judgement.
+    const runListings = (count: number) => {
+      const numbers = Array.from({ length: count }, (_, at) => 10 + at);
+      const live: FakeGhRule = {
+        match: ["run", "list"],
+        stdout: JSON.stringify(
+          numbers.map((number) => ({ databaseId: number, displayTitle: `reviewer on #${number}`, status: "in_progress" })),
+        ),
+      };
+      const rulesFor = [live, ...rulesForNodes(numbers.map((number) => ({ number, comments: stale })))];
+      return run(PASS, rulesFor).ghCalls.filter((call) => call[0] === "run" && call[1] === "list").length;
+    };
+    const one = runListings(1);
+    expect(one).toBeGreaterThan(0);
+    expect(runListings(4)).toBe(one);
+  });
+
   /**
    * The one rule the dispatch hold's judgement cannot give on its own: a node whose last
    * word gave the turn back to a person is nobody's to start, however stale the request
