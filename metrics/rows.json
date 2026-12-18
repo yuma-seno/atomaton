@@ -66927,12 +66927,12 @@
   {
     "path": "sessions/issue-1701/engineer.json",
     "agent": "engineer",
-    "messages": 90,
+    "messages": 96,
     "calls": 43,
     "failed": 4,
     "refused": 0,
     "skills": [],
-    "reported": false,
+    "reported": true,
     "tools": {
       "read": 14,
       "grep": 10,
@@ -66976,6 +66976,17 @@
             "bash": 13
           }
         },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-18T15:23:43Z",
+        "ended": "2026-12-18T15:24:30Z",
+        "seconds": 47,
+        "ended_because": "completed",
+        "messages": 96,
+        "compactions": 0,
+        "iterations": 17,
+        "server_calls": {},
         "loop_recoveries": 0
       }
     ]
