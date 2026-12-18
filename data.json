@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T14:46:16.868Z",
+  "generatedAt": "2026-12-18T14:49:52.965Z",
   "runNumber": "2672",
   "issues": [
     {
@@ -37,8 +37,8 @@
                   "url": "https://github.com/yuma-seno/atomaton/pull/1601",
                   "state": "OPEN",
                   "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-18T14:34:23Z"
+                  "checks": "FAILURE",
+                  "updatedAt": "2026-12-18T14:49:24Z"
                 }
               ]
             },
@@ -464,12 +464,41 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1700",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1701,
+          "title": "PR でないノードを awaiting-checks で終わらせない（判定と arm の両方）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1701",
+          "state": "running",
+          "parent": 1700,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T14:49:52Z",
+          "prs": []
+        },
+        {
+          "number": 1702,
+          "title": "issue 上のチェック待ち park を巡回が決まった時間内に解いて人に上げる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1702",
+          "state": "open",
+          "parent": 1700,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T14:48:15Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 2
       },
-      "updatedAt": "2026-12-18T14:46:16Z",
+      "updatedAt": "2026-12-18T14:49:51Z",
       "prs": []
     },
     {
@@ -11330,63 +11359,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-29T01:35:42Z"
-        }
-      ]
-    },
-    {
-      "number": 668,
-      "title": "v0.29.0 の自己適用 PR の config.yaml に競合マーカーが残り CI が落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/668",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-29T00:33:28Z",
-      "prs": [
-        {
-          "number": 678,
-          "title": "Revert PR #669 — write conflict markers into config.yaml like every other path",
-          "url": "https://github.com/yuma-seno/atomaton/pull/678",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-28T15:21:34Z"
-        },
-        {
-          "number": 669,
-          "title": "Never write conflict markers into config.yaml (fixes #668)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/669",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-28T12:52:47Z"
-        }
-      ]
-    },
-    {
-      "number": 672,
-      "title": "PR 上のファイルを機械が実行・参照する設計をやめる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/672",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-28T17:09:49Z",
-      "prs": [
-        {
-          "number": 681,
-          "title": "PR ツリーを機械の実行・参照の根拠にしないチェック機構にする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/681",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-28T17:04:07Z"
         }
       ]
     }
