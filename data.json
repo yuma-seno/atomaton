@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T19:26:27.875Z",
-  "runNumber": "1381",
+  "generatedAt": "2026-12-18T19:31:00.537Z",
+  "runNumber": "2716",
   "issues": [
     {
       "number": 1680,
@@ -303,8 +303,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T19:26:08Z",
-          "prs": []
+          "updatedAt": "2026-12-18T19:30:59Z",
+          "prs": [
+            {
+              "number": 1719,
+              "title": "呼び出し側の移行：ダッシュボードの親を再生結果にそろえる (#1718)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1719",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T19:29:39Z"
+            }
+          ]
         },
         {
           "number": 1713,
