@@ -324,6 +324,13 @@ describe("the ancestor-branch gate", () => {
     expect(gate).toBeLessThan(indexOf("Check out the branch this run starts from"));
   });
 
+  test("runs for a pull request too, and is told the run's type so it can find the issue the pull request delivers", () => {
+    const gate = steps()[indexOf("Bring the ancestor branches up to the base")]! as Step & { run?: string };
+    expect(gate.if).toContain("inputs.type == 'pr'");
+    expect(gate.run).toContain("--issue");
+    expect(gate.run).toContain("--type");
+  });
+
   test("a held run claims no turn and starts no agent", () => {
     const claim = steps()[indexOf("Claim the turn")]!;
     expect(claim.if).toContain("steps.ancestor-sync.outputs.held != 'true'");

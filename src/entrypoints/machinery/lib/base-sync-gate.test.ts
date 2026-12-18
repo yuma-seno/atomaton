@@ -52,13 +52,19 @@ describe("the hold record", () => {
   test("is written and read back in the form the wake step is told to expect", () => {
     const line = writeBaseSyncHold({ on: 12, agent: "engineer", by: "atomaton" });
     expect(line).toBe("<!-- atomaton:base-sync-hold on=#12 agent=engineer by=atomaton -->");
-    expect(readBaseSyncHolds(`text\n${line}\nmore`)).toEqual([{ on: 12, agent: "engineer", by: "atomaton" }]);
+    expect(readBaseSyncHolds(`text\n${line}\nmore`)).toEqual([{ on: 12, agent: "engineer", by: "atomaton", pr: 0 }]);
   });
 
   test("a dispatcher-less hold has an empty `by`, and round-trips", () => {
     const line = writeBaseSyncHold({ on: 12, agent: "engineer", by: "" });
     expect(line).toBe("<!-- atomaton:base-sync-hold on=#12 agent=engineer by= -->");
-    expect(readBaseSyncHolds(line)).toEqual([{ on: 12, agent: "engineer", by: "" }]);
+    expect(readBaseSyncHolds(line)).toEqual([{ on: 12, agent: "engineer", by: "", pr: 0 }]);
+  });
+
+  test("a pull request run's hold names the pull request, and round-trips", () => {
+    const line = writeBaseSyncHold({ on: 12, agent: "engineer", by: "", pr: 77 });
+    expect(line).toBe("<!-- atomaton:base-sync-hold on=#12 agent=engineer by= pr=77 -->");
+    expect(readBaseSyncHolds(line)).toEqual([{ on: 12, agent: "engineer", by: "", pr: 77 }]);
   });
 
   test("a hold quoted in a code fence is not a hold", () => {
@@ -86,6 +92,13 @@ describe("gateRun", () => {
     expect(trace.comments).toEqual([]);
   });
 
+  test("a pull request run records its pull request on the delivered issue's thread", () => {
+    const { fx, trace } = fake({ sync: { kind: "held", at: 20 } });
+    expect(gateRun(fx, { ...RUN, pr: 77 })).toEqual({ held: true });
+    expect(trace.comments[0]!.issue).toBe(30);
+    expect(readBaseSyncHolds(trace.comments[0]!.body)).toEqual([{ on: 20, agent: "engineer", by: "atomaton", pr: 77 }]);
+  });
+
   test("a first conflict posts the hold on the child, asks the ancestor once, and holds", () => {
     const { fx, trace } = fake({ sync: { kind: "held", at: 20 } });
     expect(gateRun(fx, RUN)).toEqual({ held: true });
@@ -94,7 +107,7 @@ describe("gateRun", () => {
     expect(trace.comments).toHaveLength(1);
     const [posted] = trace.comments;
     expect(posted!.issue).toBe(30);
-    expect(readBaseSyncHolds(posted!.body)).toEqual([{ on: 20, agent: "engineer", by: "atomaton" }]);
+    expect(readBaseSyncHolds(posted!.body)).toEqual([{ on: 20, agent: "engineer", by: "atomaton", pr: 0 }]);
     // A `waiting` ending that answers this run's ask, so the thread says the turn is
     // parked rather than unclaimed or failed.
     expect(ENDED_TAG.readProse(posted!.body)).toEqual({ verb: "waiting", answers: 501, run: 9001 });
