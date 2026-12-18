@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T14:31:05.968Z",
-  "runNumber": "2671",
+  "generatedAt": "2026-12-18T14:36:16.120Z",
+  "runNumber": "1365",
   "issues": [
     {
       "number": 1401,
@@ -29,7 +29,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-18T14:20:36Z",
+              "updatedAt": "2026-12-18T14:36:14Z",
               "prs": [
                 {
                   "number": 1601,
@@ -37,8 +37,8 @@
                   "url": "https://github.com/yuma-seno/atomaton/pull/1601",
                   "state": "OPEN",
                   "draft": false,
-                  "checks": "FAILURE",
-                  "updatedAt": "2026-12-18T02:13:46Z"
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-18T14:34:23Z"
                 }
               ]
             },
@@ -459,6 +459,20 @@
       "prs": []
     },
     {
+      "number": 1700,
+      "title": "PR の無い Issue ブランチへの push のあと、検証 run が無いまま hold=validation が立ち、巡回も解かない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1700",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T14:35:20Z",
+      "prs": []
+    },
+    {
       "number": 1618,
       "title": "Atomaton: workflow runs are stuck in the queue",
       "url": "https://github.com/yuma-seno/atomaton/issues/1618",
@@ -469,7 +483,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T14:01:58Z",
+      "updatedAt": "2026-12-18T14:31:27Z",
       "prs": []
     },
     {
@@ -11375,20 +11389,6 @@
           "updatedAt": "2026-11-28T17:04:07Z"
         }
       ]
-    },
-    {
-      "number": 644,
-      "title": "files ツールの read/grep が引数を最初の1つしか受け取らない（offset・limit・path・context が黙って落ちる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/644",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-28T16:15:45Z",
-      "prs": []
     }
   ]
 }
