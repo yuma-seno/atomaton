@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T03:38:30.870Z",
+  "generatedAt": "2026-12-18T03:41:23.129Z",
   "runNumber": "2562",
   "issues": [
     {
@@ -273,30 +273,6 @@
       "parent": null,
       "children": [
         {
-          "number": 1640,
-          "title": "inFlight 判定から「検証待ちの機械の番」を外し、解消依頼を出せるようにする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1640",
-          "state": "running",
-          "parent": 1638,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T03:38:30Z",
-          "prs": [
-            {
-              "number": 1645,
-              "title": "inFlight から検証待ちの機械の番を外す",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1645",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T03:37:49Z"
-            }
-          ]
-        },
-        {
           "number": 1642,
           "title": "コメント削除の通知文に `!stop` の案内を書き、`!stop` が検証待ちの番も終えることをテストで固定する",
           "url": "https://github.com/yuma-seno/atomaton/issues/1642",
@@ -316,7 +292,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T03:38:19Z"
+              "updatedAt": "2026-12-18T03:41:30Z"
             }
           ]
         },
@@ -333,13 +309,37 @@
           },
           "updatedAt": "2026-12-18T03:24:35Z",
           "prs": []
+        },
+        {
+          "number": 1640,
+          "title": "inFlight 判定から「検証待ちの機械の番」を外し、解消依頼を出せるようにする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1640",
+          "state": "done",
+          "parent": 1638,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T03:41:21Z",
+          "prs": [
+            {
+              "number": 1645,
+              "title": "inFlight から検証待ちの機械の番を外す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1645",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T03:37:49Z"
+            }
+          ]
         }
       ],
       "progress": {
-        "done": 0,
+        "done": 1,
         "total": 3
       },
-      "updatedAt": "2026-12-18T03:15:04Z",
+      "updatedAt": "2026-12-18T03:39:29Z",
       "prs": []
     },
     {
