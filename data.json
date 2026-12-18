@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T03:41:32.155Z",
+  "generatedAt": "2026-12-18T03:44:20.354Z",
   "runNumber": "2563",
   "issues": [
     {
@@ -283,16 +283,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T03:18:45Z",
+          "updatedAt": "2026-12-18T03:42:30Z",
           "prs": [
             {
               "number": 1644,
               "title": "コメント削除の通知文に `!stop` の案内を足し、検証待ちも `!stop` で終わることを固定する",
               "url": "https://github.com/yuma-seno/atomaton/pull/1644",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T03:41:30Z"
+              "updatedAt": "2026-12-18T03:44:16Z"
             }
           ]
         },
