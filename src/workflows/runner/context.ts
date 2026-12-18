@@ -38,8 +38,9 @@ export const buildContextStep = new TypedOutputsStep(
       events: `${RUN_DIR}/events.json`,
       "agent-name": "${{ inputs.agent }}",
       // Read for its `vision` field: an agent whose model cannot see a picture
-      // must not be sent one.
-      "agent-def": `${MACHINERY}/${AGENT_DEF_DIR}/\${{ inputs.agent }}.md`,
+      // must not be sent one. The composed definition, because `vision` is not in the
+      // shipped one: the credential step wrote it and exported its path.
+      "agent-def": "${ATOMA_COMPOSED_AGENT_DEF:?the credential step did not compose the definition}",
       session: `${RUN_DIR}/session.json`,
       out: `${RUN_DIR}/session.json`,
       // The fetch step's own word on how far its read reached. Passed rather than

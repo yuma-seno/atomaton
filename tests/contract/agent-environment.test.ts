@@ -32,7 +32,6 @@ import { buildAgentEnv } from "../../src/entrypoints/machinery/lib/agent-env.ts"
 /** The names the step receives under an `_IN` spell and promotes. */
 const CONDITIONAL_ENV_VARS = [
   "OPENAI_BASE_URL",
-  "ATOMA_PROVIDER",
   "ATOMA_CLAUDE_BIN",
   "ATOMA_CLAUDE_ACP_BIN",
   "ATOMA_ANTIGRAVITY_BIN",
@@ -50,7 +49,6 @@ function fakeSource(): Record<string, string> {
     source[name] = `value-of-${name}`;
   }
   source.OPENAI_BASE_URL_IN = "https://base.example";
-  source.ATOMA_PROVIDER_IN = "openrouter";
   source.ATOMA_CLAUDE_BIN_IN = "/opt/claude";
   source.ATOMA_CLAUDE_ACP_BIN_IN = "/opt/claude-agent-acp";
   source.ATOMA_ANTIGRAVITY_BIN_IN = "/opt/agy";
@@ -89,7 +87,6 @@ describe("the agent's environment", () => {
   test("the provider settings are promoted only when set, under their own names", () => {
     const env = buildAgentEnv(fakeSource(), { toolCache: "/cache", runDir: "/run" });
     expect(env).toContain("OPENAI_BASE_URL=https://base.example");
-    expect(env).toContain("ATOMA_PROVIDER=openrouter");
     expect(env).toContain("ATOMA_CLAUDE_BIN=/opt/claude");
     expect(env).toContain("ATOMA_CLAUDE_ACP_BIN=/opt/claude-agent-acp");
     expect(env).toContain("ATOMA_ANTIGRAVITY_BIN=/opt/agy");
