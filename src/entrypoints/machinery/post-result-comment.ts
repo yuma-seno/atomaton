@@ -72,6 +72,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { ENDING_ROUTES, type EndingRoute } from "../../domain/work/ending-calls.ts";
 import { readEndingComment } from "../../adapters/github/ending-comment.ts";
 import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
 import { loopAbortFromSession } from "../../domain/work/loop-continuation.ts";
@@ -158,6 +159,9 @@ export interface PostResultCommentArgs {
    * one call it still can. See `domain/work/ending-calls.ts`.
    */
   "ending-invalid"?: string;
+  /** Files `decide-reask.ts` / `ask-again.ts` leave: what was wrong, and by which road. Quoted in the warning. */
+  "ending-problem-file"?: string;
+  "ending-route-file"?: string;
   /**
    * The people the run was told it may call, written by `read-callees.ts` before the
    * run started (`lib/callees.ts`).
@@ -212,6 +216,16 @@ export const ref = defineScript<PostResultCommentArgs>(import.meta.url);
  * a `sudo` it was refused, an ending it could not read), or atoma's own exit was a
  * failure and the flag was never written, which is the conservative direction.
  */
+/** A file's text, or `undefined` when the flag is absent, the file missing or empty. */
+function readTrimmed(path: string | undefined): string | undefined {
+  if (path === undefined || !existsSync(path)) return undefined;
+  return readFileSync(path, "utf8").trim() || undefined;
+}
+
+function endingRoute(word: string | undefined): EndingRoute | undefined {
+  return word !== undefined && word in ENDING_ROUTES ? (word as EndingRoute) : undefined;
+}
+
 function colourForStepFailure(stepFailed: boolean, atomaFailed: boolean, note?: string): void {
   if (!stepFailed || atomaFailed) return;
   console.error(note ?? "The machinery failed, not the agent; the notice healed the thread, but the run stays red.");
@@ -236,6 +250,8 @@ async function main(): Promise<void> {
       "logs-file": { type: "string" },
       "ending-comment": { type: "string" },
       "ending-invalid": { type: "string" },
+      "ending-problem-file": { type: "string" },
+      "ending-route-file": { type: "string" },
       "people-file": { type: "string" },
       ask: { type: "string" },
       "run-id": { type: "string" },
@@ -606,6 +622,8 @@ async function main(): Promise<void> {
     salvaged,
     wroteNothing,
     endingInvalid,
+    endingProblem: endingInvalid ? readTrimmed(values["ending-problem-file"]) : undefined,
+    endingRoute: endingInvalid ? endingRoute(readTrimmed(values["ending-route-file"])) : undefined,
     runUrl: values["run-url"],
     ask: values.ask,
     "run-id": values["run-id"],

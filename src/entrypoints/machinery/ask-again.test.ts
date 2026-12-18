@@ -27,7 +27,7 @@ const REPORT = "Nothing needs changing, for these grounds.\n\n- the call the sen
 const PEOPLE = JSON.stringify({ humans: ["alice", "bob"], notify: "alice" });
 const SESSION = JSON.stringify({ messages: [{ role: "assistant", content: BREAKING }] });
 
-type Mode = "ok" | "fail" | "stop" | "stop-silent" | "breaking" | "unreadable";
+type Mode = "ok" | "call" | "fail" | "stop" | "stop-silent" | "breaking" | "unreadable";
 
 function makeSudo(dir: string): string {
   const bin = join(dir, "bin");
@@ -66,6 +66,11 @@ function makeSudo(dir: string): string {
       'if [ "$mode" = "breaking" ]; then',
       "  # A second closing message that breaks the one-call rule, like the first.",
       '  say "$(printf "Done.\\n\\n/engineer\\n\\n@alice, your call.\\n")"',
+      "  exit 0",
+      "fi",
+      'if [ "$mode" = "call" ]; then',
+      "  # A second closing message that is exactly one call.",
+      '  say "$(printf "Report.\\n\\n/engineer\\nplease implement #63.\\n")"',
       "  exit 0",
       "fi",
       'if [ "$mode" = "unreadable" ]; then',
@@ -166,6 +171,18 @@ describe("ask-again.ts", () => {
     expect(r.stdout).toContain("ending_invalid=false");
     expect(r.output, "the second attempt's report is the run's").toContain("Done; nothing left to run.");
     expect(r.output).not.toContain(BREAKING);
+  });
+
+  test("a rejected first message is replaced by a second that is one call, and that call is the run's", () => {
+    // The first message states its body twice and calls two things (an agent and a
+    // person), the shape #1690 and #1680 posted. Only the rewrite may survive.
+    const rejected = `${BREAKING}\n\n${BREAKING}`;
+    const r = run({ mode: "call", firstOutput: rejected });
+    expect(r.status, r.stdout).toBe(0);
+    expect(r.stdout).toContain("ending_invalid=false");
+    expect(r.output, "the rejected body is not counted as a call: only the rewrite remains").toBe(
+      "Report.\n\n/engineer\nplease implement #63.",
+    );
   });
 
   test("a loop abort's exit is replaced by the turn whose report is published", () => {
