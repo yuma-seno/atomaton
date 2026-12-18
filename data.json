@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:46:34.136Z",
-  "runNumber": "2597",
+  "generatedAt": "2026-12-18T05:48:18.048Z",
+  "runNumber": "2596",
   "issues": [
     {
       "number": 1638,
@@ -365,7 +365,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T04:40:06Z",
+          "updatedAt": "2026-12-18T05:46:46Z",
           "prs": []
         },
         {
@@ -435,7 +435,7 @@
         "done": 2,
         "total": 4
       },
-      "updatedAt": "2026-12-18T05:45:57Z",
+      "updatedAt": "2026-12-18T05:48:16Z",
       "prs": []
     },
     {
@@ -449,14 +449,14 @@
           "number": 1659,
           "title": "失敗時のコメントの冒頭に原因の種類を書く（failure-notice.ts）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1659",
-          "state": "running",
+          "state": "done",
           "parent": 1656,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T05:46:33Z",
+          "updatedAt": "2026-12-18T05:47:31Z",
           "prs": [
             {
               "number": 1664,
@@ -509,10 +509,10 @@
         }
       ],
       "progress": {
-        "done": 2,
+        "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-18T05:43:35Z",
+      "updatedAt": "2026-12-18T05:47:26Z",
       "prs": []
     },
     {
