@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T16:06:59.084Z",
-  "runNumber": "2697",
+  "generatedAt": "2026-12-18T16:07:16.508Z",
+  "runNumber": "2699",
   "issues": [
     {
       "number": 1700,
@@ -107,10 +107,10 @@
                   "number": 1711,
                   "title": "docs: models.yaml への移行と同梱モデルの扱いを追記",
                   "url": "https://github.com/yuma-seno/atomaton/pull/1711",
-                  "state": "OPEN",
+                  "state": "MERGED",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-18T16:05:15Z"
+                  "updatedAt": "2026-12-18T16:07:25Z"
                 }
               ]
             },
@@ -558,7 +558,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T16:05:14Z",
+          "updatedAt": "2026-12-18T16:07:15Z",
           "prs": [
             {
               "number": 1710,
