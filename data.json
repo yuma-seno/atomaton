@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T03:45:07.280Z",
+  "generatedAt": "2026-12-18T03:48:01.788Z",
   "runNumber": "2564",
   "issues": [
     {
@@ -273,30 +273,6 @@
       "parent": null,
       "children": [
         {
-          "number": 1642,
-          "title": "コメント削除の通知文に `!stop` の案内を書き、`!stop` が検証待ちの番も終えることをテストで固定する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1642",
-          "state": "running",
-          "parent": 1638,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T03:45:06Z",
-          "prs": [
-            {
-              "number": 1644,
-              "title": "コメント削除の通知文に `!stop` の案内を足し、検証待ちも `!stop` で終わることを固定する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1644",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T03:44:16Z"
-            }
-          ]
-        },
-        {
           "number": 1641,
           "title": "PR の run でも ancestor-sync を動かし、保留を届ける issue に記録する",
           "url": "https://github.com/yuma-seno/atomaton/issues/1641",
@@ -309,6 +285,30 @@
           },
           "updatedAt": "2026-12-18T03:24:35Z",
           "prs": []
+        },
+        {
+          "number": 1642,
+          "title": "コメント削除の通知文に `!stop` の案内を書き、`!stop` が検証待ちの番も終えることをテストで固定する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1642",
+          "state": "done",
+          "parent": 1638,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T03:47:59Z",
+          "prs": [
+            {
+              "number": 1644,
+              "title": "コメント削除の通知文に `!stop` の案内を足し、検証待ちも `!stop` で終わることを固定する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1644",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T03:44:16Z"
+            }
+          ]
         },
         {
           "number": 1640,
@@ -336,10 +336,10 @@
         }
       ],
       "progress": {
-        "done": 1,
+        "done": 2,
         "total": 3
       },
-      "updatedAt": "2026-12-18T03:39:29Z",
+      "updatedAt": "2026-12-18T03:46:02Z",
       "prs": []
     },
     {
