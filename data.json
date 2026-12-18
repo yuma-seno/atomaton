@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T08:02:04.679Z",
-  "runNumber": "2628",
+  "generatedAt": "2026-12-18T08:05:52.853Z",
+  "runNumber": "2629",
   "issues": [
     {
       "number": 1634,
@@ -436,16 +436,16 @@
         "done": 6,
         "total": 6
       },
-      "updatedAt": "2026-12-18T07:46:21Z",
+      "updatedAt": "2026-12-18T08:05:52Z",
       "prs": [
         {
           "number": 1677,
           "title": "atomaton の文面の見直し：正常なのに失敗に見えるもの、失敗なのに原因が分からないもの (#1656)",
           "url": "https://github.com/yuma-seno/atomaton/pull/1677",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T08:02:02Z"
+          "updatedAt": "2026-12-18T08:05:55Z"
         }
       ]
     },
@@ -624,7 +624,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T07:33:59Z",
+      "updatedAt": "2026-12-18T08:02:42Z",
       "prs": []
     },
     {
