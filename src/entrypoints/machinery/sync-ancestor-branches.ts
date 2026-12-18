@@ -10,25 +10,28 @@
  *
  * Usage:
  *   sync-ancestor-branches.ts --repo owner/name --issue 12 --agent engineer
- *     [--dispatched-by atomaton] [--ask 345] [--run-id 678]
+ *     [--type issue|pr] [--dispatched-by atomaton] [--ask 345] [--run-id 678]
  */
 import { parseArgs } from "node:util";
 import { syncAncestorBranches } from "../../adapters/github/ancestor-sync.ts";
 import { commentOn, commentOnWithId } from "../../adapters/github/comments.ts";
 import { ghRead } from "../../adapters/github/gh.ts";
+import { issueOfPullRequest } from "../../adapters/github/workspace-scope.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { listComments } from "../../adapters/github/thread.ts";
 import { DISPATCH_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
 import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
-import { gateRun, RESOLVER_AGENT, type GateEffects } from "./lib/base-sync-gate.ts";
+import { gateRun, inFlightFrom, RESOLVER_AGENT, type GateEffects } from "./lib/base-sync-gate.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 
 export interface SyncAncestorBranchesArgs {
   repo: string;
+  /** The run's number: an issue's, or a pull request's when `type` is `pr`. */
   issue: string;
+  type?: string;
   agent: string;
   "dispatched-by"?: string;
   ask?: string;
@@ -53,15 +56,7 @@ function effects(repo: string, issue: number): GateEffects {
       }
     },
     comment: (number, body) => commentOn(repo, number, body),
-    inFlight: (number) => {
-      const standing = threadStandingOn({ repo, number, runLiveness: true });
-      if (!standing.readable) return undefined;
-      if (standing.holder === "person") return false;
-      if (standing.holder === "machine") return true;
-      const claim = standing.runLiveness?.claim;
-      if (claim === undefined || !claim.read) return undefined;
-      return !claim.finished;
-    },
+    inFlight: (number) => inFlightFrom(threadStandingOn({ repo, number, runLiveness: true })),
     requestResolution: (ancestor, child) => {
       // The request is a comment of its own, used as the dispatch's marker: the agent reads
       // the thread, and a marker alone only says it is starting. A refused dispatch takes
@@ -119,6 +114,7 @@ function main(): void {
     options: {
       repo: { type: "string" },
       issue: { type: "string" },
+      type: { type: "string" },
       agent: { type: "string" },
       "dispatched-by": { type: "string" },
       ask: { type: "string" },
@@ -126,7 +122,11 @@ function main(): void {
     },
   });
   const repo = (values.repo ?? "").trim();
-  const issue = Number(values.issue);
+  const number = Number(values.issue);
+  const isPr = (values.type ?? "").trim() === "pr";
+  // A pull request run syncs and records its hold for the issue the pull request delivers
+  // (its `atomaton:parent-issue` tag), since a pull request has no sub-issue link of its own.
+  const issue = isPr && Number.isInteger(number) && number > 0 && repo ? (issueOfPullRequest(repo, number) ?? 0) : number;
   let held = false;
   if (repo && Number.isInteger(issue) && issue > 0) {
     try {
@@ -136,6 +136,7 @@ function main(): void {
         dispatchedBy: (values["dispatched-by"] ?? "").trim(),
         ask: Number(values.ask) || 0,
         runId: Number(values["run-id"]) || 0,
+        ...(isPr ? { pr: number } : {}),
       }).held;
     } catch (e) {
       // Best-effort, like every ancestor read: the run starts as it did before this step.

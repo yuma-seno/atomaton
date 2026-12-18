@@ -939,6 +939,45 @@ describe("patrol-turns.ts", () => {
       );
     });
 
+    /** The reviewer's handoff to the engineer, left unanswered for hours. */
+    function reviewerHandoff() {
+      return {
+        id: 920,
+        body: "One thing to fix.\n\n/engineer\n<!-- atomaton:agent=reviewer -->\n<!-- atomaton:ended=handoff answers=1 run=11 -->",
+        user: { type: "Bot" },
+        created_at: hoursAgo(2),
+      };
+    }
+    const FAILED = [{ name: "check", status: "completed", conclusion: "failure", completed_at: hoursAgo(2) }];
+
+    test("an agent's pull request whose CI already ran still has its unanswered handoff picked up", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([markerVisible(), reviewerHandoff()], {
+          listed: { body: AGENT_BODY, created_at: hoursAgo(3) },
+          headCommittedAt: hoursAgo(3),
+          checkRuns: FAILED,
+        }),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toContain("agent=engineer");
+      expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=redispatched"))).toBe(true);
+    });
+
+    test("the same pull request with a run still live starts nothing", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([markerVisible(), reviewerHandoff()], {
+          listed: { body: AGENT_BODY, created_at: hoursAgo(3) },
+          headCommittedAt: hoursAgo(3),
+          checkRuns: FAILED,
+          liveValidation: true,
+        }),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+    });
+
     test("whose hold is fresh is left alone", () => {
       const r = run(PASS, pullRequestRules([validationHold(902, 0.1)]));
       expect(r.status).toBe(0);

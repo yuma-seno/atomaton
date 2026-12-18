@@ -485,7 +485,11 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
   const { standing: pullRequest, refs } = gatherMergeSignals(repo, number, (why) => {
     throw new Error(why);
   });
-  if (!pullRequest.isOpen || pullRequest.headStarted) return "skipped";
+  if (!pullRequest.isOpen || pullRequest.headStarted) {
+    // Not an unvalidated head: the ordinary judgement (a standing handoff) is still owed.
+    log(`#${number}: the head already had CI started or the pull request is closed, so no validation is restarted`);
+    return undefined;
+  }
   // A push that just moved the head has not had its window yet. Without a hold nothing dates
   // the wait but the pull request's creation, which a later push does not move.
   if (heldAt === undefined) {
@@ -494,11 +498,11 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
       log(`#${number}: the head commit's time could not be read, so an unvalidated head is not restarted`);
       return "skipped";
     }
-    if (!validationHoldStale(pushedAt, Date.now())) return "skipped";
+    if (!validationHoldStale(pushedAt, Date.now())) return undefined;
   }
 
   const records = patrolRecords(standing.comments);
-  if (records.escalated) return "skipped";
+  if (records.escalated) return undefined;
   // The request this chain stands on: the hold, else the refusal the last dispatch left,
   // else the newest thing on the thread. A pull request with no comment at all is anchored
   // to its own number, which no claim names — the escalation's guard then finds nothing to
