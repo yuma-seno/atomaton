@@ -1,9 +1,0 @@
-[2m2026-12-18T08:47:17.839956Z[0m [33m WARN[0m [2matoma[0m[2m:[0m process protection disabled: a tool server running as this user can read this process's environment and memory, including the provider API key
-[2m2026-12-18T08:47:17.840107Z[0m [32m INFO[0m [2matoma::infra::llm[0m[2m:[0m LLM provider: claude-code (acp) at claude
-[2m2026-12-18T08:47:17.840157Z[0m [32m INFO[0m [2matoma::application::runner[0m[2m:[0m Loaded agent: probe (model: sonnet)
-[2m2026-12-18T08:47:17.842357Z[0m [32m INFO[0m [2matoma::application::runner[0m[2m:[0m Session has 82 messages
-[2m2026-12-18T08:47:17.842446Z[0m [32m INFO[0m [2matoma::application::runner[0m[2m:[0m Read prompt from file: "p.txt"
-[2m2026-12-18T08:47:17.915264Z[0m [32m INFO[0m [2matoma::application::runner::execution[0m[2m:[0m ATOMA_INFERENCE_USAGE: iteration=1 prompt=190000 completion=5 cached=unknown written=unknown request=unknown kind=compaction
-[2m2026-12-18T08:47:17.919246Z[0m [31mERROR[0m [2matoma::application::runner[0m[2m:[0m Run failed: the session cannot be compacted: there is nothing older to summarize, or even the notice and the summary would exceed the context budget
-[2m2026-12-18T08:47:17.923074Z[0m [32m INFO[0m [2matoma::application::runner[0m[2m:[0m Session saved to: "out.json"
-Error: the session cannot be compacted: there is nothing older to summarize, or even the notice and the summary would exceed the context budget
