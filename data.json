@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:02:22.396Z",
-  "runNumber": "2571",
+  "generatedAt": "2026-12-18T05:02:46.019Z",
+  "runNumber": "2572",
   "issues": [
     {
       "number": 1401,
@@ -350,7 +350,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T05:00:27Z",
+          "updatedAt": "2026-12-18T05:02:45Z",
           "prs": [
             {
               "number": 1651,
@@ -456,7 +456,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-18T05:00:47Z"
+              "updatedAt": "2026-12-18T05:02:43Z"
             }
           ]
         }
@@ -522,6 +522,48 @@
       "prs": []
     },
     {
+      "number": 1618,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1618",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:02:44Z",
+      "prs": []
+    },
+    {
+      "number": 1656,
+      "title": "atomaton が出す文面の見直し：正常なのに失敗に見えるもの、失敗なのに原因が分からないもの",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1656",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:02:35Z",
+      "prs": []
+    },
+    {
+      "number": 1655,
+      "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1655",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:02:34Z",
+      "prs": []
+    },
+    {
       "number": 1654,
       "title": "PR の reviewer→engineer 差し戻しを巡回が拾わない（#1639。#1611・#1612 の後も残る経路）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1654",
@@ -533,20 +575,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-18T05:00:48Z",
-      "prs": []
-    },
-    {
-      "number": 1618,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1618",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T04:32:30Z",
       "prs": []
     },
     {
@@ -11234,34 +11262,6 @@
           "updatedAt": "2026-11-27T17:07:35Z"
         }
       ]
-    },
-    {
-      "number": 652,
-      "title": "[#636 実地確認] 本文起点run中のコメント削除テスト",
-      "url": "https://github.com/yuma-seno/atomaton/issues/652",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-28T03:01:26Z",
-      "prs": []
-    },
-    {
-      "number": 650,
-      "title": "Release ワークフローに adopt フラグを追加する（印はリリース文への手書きでなくフラグで付ける）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/650",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-28T01:59:49Z",
-      "prs": []
     }
   ]
 }
