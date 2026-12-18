@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T14:49:53.223Z",
-  "runNumber": "2673",
+  "generatedAt": "2026-12-18T14:50:29.070Z",
+  "runNumber": "2674",
   "issues": [
     {
       "number": 1401,
@@ -38,7 +38,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "FAILURE",
-                  "updatedAt": "2026-12-18T14:49:24Z"
+                  "updatedAt": "2026-12-18T14:50:15Z"
                 }
               ]
             },
@@ -466,6 +466,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1702,
+          "title": "issue 上のチェック待ち park を巡回が決まった時間内に解いて人に上げる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1702",
+          "state": "running",
+          "parent": 1700,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T14:50:28Z",
+          "prs": []
+        },
+        {
           "number": 1701,
           "title": "PR でないノードを awaiting-checks で終わらせない（判定と arm の両方）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1701",
@@ -477,20 +491,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-18T14:49:52Z",
-          "prs": []
-        },
-        {
-          "number": 1702,
-          "title": "issue 上のチェック待ち park を巡回が決まった時間内に解いて人に上げる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1702",
-          "state": "open",
-          "parent": 1700,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T14:48:15Z",
           "prs": []
         }
       ],
