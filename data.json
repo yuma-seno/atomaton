@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T04:46:13.490Z",
-  "runNumber": "2569",
+  "generatedAt": "2026-12-18T04:51:10.725Z",
+  "runNumber": "2568",
   "issues": [
     {
       "number": 1401,
@@ -249,6 +249,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1647,
+          "title": "API 呼び出しの計測: gh.ts の endpoint 別集計と各ジョブの rate_limit ログ",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1647",
+          "state": "running",
+          "parent": 1646,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T04:51:09Z",
+          "prs": [
+            {
+              "number": 1653,
+              "title": "API 呼び出しの計測: gh の endpoint 別集計と各ジョブの rate_limit ログ",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1653",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T04:49:43Z"
+            }
+          ]
+        },
+        {
           "number": 1649,
           "title": "巡回で稼働中・待機中の run 一覧を 1 回だけ読み、全件で使い回す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1649",
@@ -271,20 +295,6 @@
               "updatedAt": "2026-12-18T04:44:47Z"
             }
           ]
-        },
-        {
-          "number": 1647,
-          "title": "API 呼び出しの計測: gh.ts の endpoint 別集計と各ジョブの rate_limit ログ",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1647",
-          "state": "running",
-          "parent": 1646,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T04:42:30Z",
-          "prs": []
         },
         {
           "number": 1650,
