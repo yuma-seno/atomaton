@@ -756,6 +756,26 @@ describe("patrol-turns.ts", () => {
     expect(dispatched(r.ghCalls)).toBeUndefined();
   });
 
+  test("the run listing is read once per workflow however many nodes are open", () => {
+    const stale = [marker(900, "reviewer", 3)];
+    // Every node has a live run, so each is judged and none is re-dispatched: a dispatch
+    // reads the listing for itself, and this counts the patrol's own judgement.
+    const runListings = (count: number) => {
+      const numbers = Array.from({ length: count }, (_, at) => 10 + at);
+      const live: FakeGhRule = {
+        match: ["run", "list"],
+        stdout: JSON.stringify(
+          numbers.map((number) => ({ databaseId: number, displayTitle: `reviewer on #${number}`, status: "in_progress" })),
+        ),
+      };
+      const rulesFor = [live, ...rulesForNodes(numbers.map((number) => ({ number, comments: stale })))];
+      return run(PASS, rulesFor).ghCalls.filter((call) => call[0] === "run" && call[1] === "list").length;
+    };
+    const one = runListings(1);
+    expect(one).toBeGreaterThan(0);
+    expect(runListings(4)).toBe(one);
+  });
+
   /**
    * The one rule the dispatch hold's judgement cannot give on its own: a node whose last
    * word gave the turn back to a person is nobody's to start, however stale the request
@@ -1159,5 +1179,31 @@ describe("patrol-turns.ts", () => {
     const r = run(PASS, rules([marker(900, "reviewer", 3)]), { patrol: { mode: "off" } });
     expect(r.status).toBe(0);
     expect(r.ghCalls).toEqual([]);
+  });
+});
+
+describe("a low API quota defers the pass", () => {
+  const quota = (remaining: number) => ({
+    match: ["api", "rate_limit"],
+    stdout: JSON.stringify({ resources: { core: { limit: 5000, used: 5000 - remaining, remaining, reset: 1_800_000_000 } } }),
+  });
+  const config = (deferBelow?: number) => ({ patrol: { mode: "on" }, ...(deferBelow === undefined ? {} : { api_quota: { defer_below: deferBelow } }) });
+
+  test("below the default threshold it reads only rate_limit and logs why", () => {
+    const r = run(PASS, [quota(150), ...rules([marker(900, "reviewer", 3)])], config());
+    expect(r.status).toBe(0);
+    expect(r.ghCalls).toEqual([["api", "rate_limit"]]);
+    expect(r.stdout).toContain("this patrol pass skipped: core.remaining=150 is below api_quota.defer_below=200");
+  });
+
+  test("at the threshold it runs as before", () => {
+    const r = run(PASS, [quota(200), ...rules([])], config());
+    expect(r.ghCalls.length).toBeGreaterThan(1);
+    expect(r.stdout).not.toContain("skipped");
+  });
+
+  test("the threshold is the project's to set", () => {
+    expect(run(PASS, [quota(500), ...rules([])], config(1000)).ghCalls).toEqual([["api", "rate_limit"]]);
+    expect(run(PASS, [quota(150), ...rules([])], config(100)).ghCalls.length).toBeGreaterThan(1);
   });
 });

@@ -37,6 +37,7 @@ This is the same check that runs as the required check on an agent's pull reques
 | `chain.labels.sub_issue` | `atomaton/sub-issue` | a label name |
 | `chain.labels.launched` | `atomaton/launched` | a label name |
 | `patrol.mode` | `on` | `on`, `off` |
+| `api_quota.defer_below` | `200` | a number ≥ 0; `0` never defers |
 | `agents.on_config_finding` | `engineer` | an agent name; required |
 | `agents.on_agent_issue` | `atomaton` | an agent name, or `off`; required |
 | `tools.secrets` | `[]` | list of secret names |
@@ -212,6 +213,12 @@ The four state labels the machinery writes ([commands-and-labels.md](commands-an
 ### `patrol.mode`
 
 Whether the half-hourly pass may re-dispatch a turn nobody is taking up: an agent was asked for and started nothing, or a run ended and the next never began. `on` (default; also what an absent key means) lets it look; it dispatches again a few times, then tells a person. `off` reads the threads and starts nothing. It never touches a node a person is holding, a request from outside the repository, or a node whose run is queued or running.
+
+## `api_quota`
+
+### `api_quota.defer_below`
+
+When the token's remaining API quota (`rate_limit`, which costs none) is below this number, the patrol pass and the search index's daily sweep and full rebuild are skipped, and the log says why. Default `200`. A skipped sweep is retried by the next search; a skipped full build answers that search with an empty index and saves nothing. Not applied to `commit_and_push`, the reviewer's CI reads or stop monitoring. If `rate_limit` cannot be read, the work runs.
 
 ## `agents`
 
