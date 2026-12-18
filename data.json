@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:05:20.398Z",
-  "runNumber": "372",
+  "generatedAt": "2026-12-18T05:05:51.385Z",
+  "runNumber": "2574",
   "issues": [
     {
       "number": 1401,
@@ -242,34 +242,6 @@
       ]
     },
     {
-      "number": 1655,
-      "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1655",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T05:05:19Z",
-      "prs": []
-    },
-    {
-      "number": 1656,
-      "title": "atomaton が出す文面の見直し：正常なのに失敗に見えるもの、失敗なのに原因が分からないもの",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1656",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T05:05:09Z",
-      "prs": []
-    },
-    {
       "number": 1638,
       "title": "親ブランチが main を取り込まないまま、子・親・祖父母が番を預け合って止まる（#1401 の木）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1638",
@@ -353,7 +325,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-18T05:03:40Z",
+      "updatedAt": "2026-12-18T05:05:50Z",
       "prs": [
         {
           "number": 1651,
@@ -377,7 +349,35 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T05:03:24Z",
+      "updatedAt": "2026-12-18T05:05:40Z",
+      "prs": []
+    },
+    {
+      "number": 1655,
+      "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1655",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:05:19Z",
+      "prs": []
+    },
+    {
+      "number": 1656,
+      "title": "atomaton が出す文面の見直し：正常なのに失敗に見えるもの、失敗なのに原因が分からないもの",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1656",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:05:09Z",
       "prs": []
     },
     {
@@ -407,7 +407,7 @@
               "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T05:03:54Z"
+              "updatedAt": "2026-12-18T05:05:38Z"
             }
           ]
         },
