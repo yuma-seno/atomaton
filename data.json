@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T11:06:50.215Z",
-  "runNumber": "1350",
+  "generatedAt": "2026-12-18T11:06:56.935Z",
+  "runNumber": "2657",
   "issues": [
     {
       "number": 1646,
@@ -348,35 +348,6 @@
       "prs": []
     },
     {
-      "number": 1690,
-      "title": "エージェント起動の直前に、自分・親・祖父母が閉じた／止まった場合の競合を全入口で防ぐ",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1690",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1693,
-          "title": "起動の確かめを startBlocker にまとめ、自分から根までの全ノードを dispatch 時点と claim 直後で見る",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1693",
-          "state": "open",
-          "parent": 1690,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T11:05:18Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 1
-      },
-      "updatedAt": "2026-12-18T11:06:49Z",
-      "prs": []
-    },
-    {
       "number": 1682,
       "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1682",
@@ -421,7 +392,7 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-18T11:05:03Z",
+      "updatedAt": "2026-12-18T11:06:52Z",
       "prs": [
         {
           "number": 1692,
@@ -433,6 +404,35 @@
           "updatedAt": "2026-12-18T11:05:19Z"
         }
       ]
+    },
+    {
+      "number": 1690,
+      "title": "エージェント起動の直前に、自分・親・祖父母が閉じた／止まった場合の競合を全入口で防ぐ",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1690",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1693,
+          "title": "起動の確かめを startBlocker にまとめ、自分から根までの全ノードを dispatch 時点と claim 直後で見る",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1693",
+          "state": "running",
+          "parent": 1690,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T11:06:56Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 1
+      },
+      "updatedAt": "2026-12-18T11:06:49Z",
+      "prs": []
     },
     {
       "number": 1571,
