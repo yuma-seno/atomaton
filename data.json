@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:19:23.311Z",
-  "runNumber": "2578",
+  "generatedAt": "2026-12-18T05:22:32.293Z",
+  "runNumber": "2577",
   "issues": [
     {
       "number": 1401,
@@ -283,8 +283,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T05:19:12Z",
-          "prs": []
+          "updatedAt": "2026-12-18T05:22:25Z",
+          "prs": [
+            {
+              "number": 1663,
+              "title": "ログ・警告の重さを直す（dispatch / 結果コメント / dispatch-loop）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1663",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T05:22:23Z"
+            }
+          ]
         },
         {
           "number": 1661,
@@ -478,8 +488,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1653",
               "state": "OPEN",
               "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-12-18T05:12:59Z"
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T05:22:30Z"
             }
           ]
         },
