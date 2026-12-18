@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:25:47.076Z",
-  "runNumber": "2585",
+  "generatedAt": "2026-12-18T05:26:12.333Z",
+  "runNumber": "2583",
   "issues": [
     {
       "number": 1401,
@@ -334,7 +334,7 @@
           "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T05:24:40Z"
+          "updatedAt": "2026-12-18T05:26:08Z"
         },
         {
           "number": 1651,
@@ -465,10 +465,10 @@
           "number": 1658,
           "title": "delegate servers: provider keys as ${NAME:-}",
           "url": "https://github.com/yuma-seno/atomaton/pull/1658",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T05:25:20Z"
+          "updatedAt": "2026-12-18T05:26:13Z"
         }
       ]
     },
