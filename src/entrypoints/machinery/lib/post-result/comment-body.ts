@@ -423,7 +423,11 @@ export function buildCommentBody(args: {
   // what it has in common with them and nothing else.
   const lines = [
     AGENT_TAG.write(args.agent),
-    CHANGED_TAG.write(args.changed === true ? "yes" : "no"),
+    // Not on a park (#1701): `waiting` beside `changed` is how the thread tells a
+    // validation's hold from a park (`isResultComment`), so a park carrying it would
+    // be read as "on hold for the required checks" and remove a person's comment with
+    // that wrong reason.
+    ...(ending.ended === "parked" ? [] : [CHANGED_TAG.write(args.changed === true ? "yes" : "no")]),
     // How this run ended, so the thread can be asked later. `/resume` over a work tree
     // needs to know which nodes under the one it was given were interrupted, and the
     // alternative -- "has a saved session" -- is true of every node that ever ran.

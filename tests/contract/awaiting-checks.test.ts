@@ -487,6 +487,11 @@ describe("the wiring in the generated workflows (#937)", () => {
    *
    * Both writers go to one script, and each gate is exactly the case it is for.
    */
+  test("the arm is for a pull request's run only (#1701)", () => {
+    const arm = runners.find((step) => step.id === "arm-checks-wait");
+    expect(arm?.if, "an issue number has no validation to arm").toContain("inputs.type == 'pr'");
+  });
+
   test("the runner hands the node back when the arm itself failed", () => {
     const runnerExpiry = runners.find((step) => step.run?.includes("expire-checks-wait.ts") && step.run.includes("not-armed"));
     expect(runnerExpiry).toBeDefined();

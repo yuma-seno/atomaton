@@ -51,6 +51,20 @@ const makesCompletionMention = (
 };
 
 describe("post-result-comment.ts buildCommentBody", () => {
+  test("a park carries no `changed` tag, so it is never read as a check wait (#1701)", () => {
+    const parked = buildCommentBody({
+      agent: "engineer",
+      isPullRequest: false,
+      standing: standingOf({ siblings: openChildren(1) }),
+      runUrl: "http://example.com/run/1",
+      output: "Merged.",
+    });
+    expect(parked).toContain("atomaton:ended=waiting");
+    expect(parked).not.toContain("atomaton:changed");
+    const finished = buildCommentBody({ agent: "engineer", runUrl: "http://example.com/run/1", output: "Done." });
+    expect(finished).toContain("atomaton:changed=");
+  });
+
   test("mentions notify when there is no directive and the chain does not continue", () => {
     const body = buildCommentBody({
       agent: "atomaton",
