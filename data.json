@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T10:30:52.023Z",
-  "runNumber": "2649",
+  "generatedAt": "2026-12-18T10:31:10.468Z",
+  "runNumber": "2646",
   "issues": [
     {
       "number": 1634,
@@ -388,7 +388,7 @@
               "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T10:29:28Z"
+              "updatedAt": "2026-12-18T10:31:06Z"
             },
             {
               "number": 1685,
@@ -460,6 +460,20 @@
         "total": 2
       },
       "updatedAt": "2026-12-18T02:14:36Z",
+      "prs": []
+    },
+    {
+      "number": 1690,
+      "title": "エージェント起動の直前に、自分・親・祖父母が閉じた／止まった場合の競合を全入口で防ぐ",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1690",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T10:31:03Z",
       "prs": []
     },
     {
@@ -11328,35 +11342,10 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/671",
       "state": "done",
       "parent": null,
-      "children": [
-        {
-          "number": 675,
-          "title": "競合マーカーのある PR のバリデーションが解消待ちを一度コメントする（#671 の ①）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/675",
-          "state": "done",
-          "parent": 671,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-11-28T15:22:05Z",
-          "prs": [
-            {
-              "number": 679,
-              "title": "validate: say once per head that a pull request's tree still holds conflict markers",
-              "url": "https://github.com/yuma-seno/atomaton/pull/679",
-              "state": "CLOSED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-28T15:22:17Z"
-            }
-          ]
-        }
-      ],
+      "children": [],
       "progress": {
-        "done": 1,
-        "total": 1
+        "done": 0,
+        "total": 0
       },
       "updatedAt": "2026-11-28T15:48:54Z",
       "prs": [
