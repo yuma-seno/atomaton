@@ -500,6 +500,7 @@ async function main(): Promise<void> {
     loopLimitReached: false,
     reported: isTrue(values.reported),
     directive,
+    isPullRequest,
   };
   const standingEnding = endingFromStanding(standing, word);
   const ending = standingEnding.ending;
@@ -514,6 +515,7 @@ async function main(): Promise<void> {
     agentCalledHuman: called.length === 1,
     isSubIssue: facts.isSubIssue,
     issueClosed: facts.issueClosed,
+    isPullRequest,
   };
   // Kept apart from `mentionSignals` so the runner's gate sees exactly the signals it did
   // before, and spread in beside them: `mentionLine` receives the whole object and reads

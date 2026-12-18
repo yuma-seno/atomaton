@@ -70,6 +70,12 @@ export interface RunWord {
   readonly directive?: Addressee;
   /** The cross-run chain reached its own limit, counted from the thread by its owner. */
   readonly loopLimitReached: boolean;
+  /**
+   * Whether the node is a pull request. Only a pull request has a head whose checks can be
+   * waited for, so on any other node a thread nobody could read is not a wait either: an
+   * issue has nothing for `arm_checks` to validate (#1701).
+   */
+  readonly isPullRequest: boolean;
 }
 
 /** What a turn came to, and the facts beside the ending its writers read. */
@@ -134,7 +140,10 @@ function dispatchComing(standing: ThreadStanding): DispatchComing {
  */
 type ChecksStanding = "waiting" | "settled" | "unread" | "not-asked";
 
-function checksStanding(standing: ThreadStanding): ChecksStanding {
+function checksStanding(standing: ThreadStanding, isPullRequest: boolean): ChecksStanding {
+  // A failed thread read says nothing about the head of a node that has none; the issue
+  // falls to the park a failed read already leaves it (`PARK_COLLECTION_MINUTES` recovers).
+  if (!isPullRequest) return "not-asked";
   if (!standing.readable) return "unread";
   const merge = standing.mergeSignals;
   if (merge === undefined) return "not-asked";
@@ -182,7 +191,7 @@ function standingFor(checks: readonly CheckStanding[], context: string): CheckSt
 export function endingFromStanding(standing: ThreadStanding, word: RunWord): StandingEnding {
   const dispatch = dispatchComing(standing);
   const openUnder = openUnderOf(standing);
-  const checks = checksStanding(standing);
+  const checks = checksStanding(standing, word.isPullRequest);
   return {
     chainContinues: dispatch !== "gone",
     ending: endingOf({
