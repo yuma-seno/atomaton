@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T15:13:30.538Z",
-  "runNumber": "2676",
+  "generatedAt": "2026-12-18T15:16:18.218Z",
+  "runNumber": "2679",
   "issues": [
     {
       "number": 1401,
@@ -38,7 +38,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-18T15:13:32Z"
+                  "updatedAt": "2026-12-18T15:16:22Z"
                 }
               ]
             },
@@ -533,7 +533,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T14:59:18Z"
+              "updatedAt": "2026-12-18T15:16:15Z"
             }
           ]
         }
@@ -543,6 +543,20 @@
         "total": 2
       },
       "updatedAt": "2026-12-18T14:49:51Z",
+      "prs": []
+    },
+    {
+      "number": 1707,
+      "title": "始まった木の形を守る：親以外の紐づけ・付け替えを無効にし、木のモデルを 1 か所に",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1707",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T15:15:29Z",
       "prs": []
     },
     {
@@ -11355,30 +11369,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-29T04:21:17Z"
-        }
-      ]
-    },
-    {
-      "number": 687,
-      "title": "新リリースの確認を1日1回から1時間に1回にする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/687",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-29T01:49:02Z",
-      "prs": [
-        {
-          "number": 689,
-          "title": "New-release check hourly instead of daily (#687)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/689",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-29T01:39:27Z"
         }
       ]
     }
