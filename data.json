@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T14:50:29.070Z",
-  "runNumber": "2674",
+  "generatedAt": "2026-12-18T14:54:10.734Z",
+  "runNumber": "380",
   "issues": [
     {
       "number": 1401,
@@ -38,7 +38,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "FAILURE",
-                  "updatedAt": "2026-12-18T14:50:15Z"
+                  "updatedAt": "2026-12-18T14:52:13Z"
                 }
               ]
             },
@@ -456,6 +456,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-18T03:18:27Z",
+      "prs": []
+    },
+    {
+      "number": 1703,
+      "title": "子の判定をリンクだけにそろえる（ラベル絞りをやめる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1703",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T14:54:09Z",
       "prs": []
     },
     {
@@ -11335,30 +11349,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-29T01:39:27Z"
-        }
-      ]
-    },
-    {
-      "number": 686,
-      "title": "ドキュメントの事実誤りと文字化けを直し、空ファイルを消す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/686",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-29T01:49:01Z",
-      "prs": [
-        {
-          "number": 688,
-          "title": "ドキュメントの事実誤りと文字化けを直し、空の mcp/session.ts を削除",
-          "url": "https://github.com/yuma-seno/atomaton/pull/688",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-29T01:35:42Z"
         }
       ]
     }
