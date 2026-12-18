@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T03:15:49.761Z",
-  "runNumber": "2556",
+  "generatedAt": "2026-12-18T03:15:45.589Z",
+  "runNumber": "2554",
   "issues": [
     {
       "number": 1626,
@@ -259,20 +259,6 @@
       "parent": null,
       "children": [
         {
-          "number": 1642,
-          "title": "コメント削除の通知文に `!stop` の案内を書き、`!stop` が検証待ちの番も終えることをテストで固定する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1642",
-          "state": "running",
-          "parent": 1638,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T03:15:48Z",
-          "prs": []
-        },
-        {
           "number": 1640,
           "title": "inFlight 判定から「検証待ちの機械の番」を外し、解消依頼を出せるようにする",
           "url": "https://github.com/yuma-seno/atomaton/issues/1640",
@@ -284,6 +270,20 @@
             "total": 0
           },
           "updatedAt": "2026-12-18T03:15:44Z",
+          "prs": []
+        },
+        {
+          "number": 1642,
+          "title": "コメント削除の通知文に `!stop` の案内を書き、`!stop` が検証待ちの番も終えることをテストで固定する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1642",
+          "state": "open",
+          "parent": 1638,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T03:13:34Z",
           "prs": []
         },
         {
