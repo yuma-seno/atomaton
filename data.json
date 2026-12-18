@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T06:00:54.733Z",
-  "runNumber": "2598",
+  "generatedAt": "2026-12-18T06:02:49.092Z",
+  "runNumber": "2601",
   "issues": [
     {
       "number": 1638,
@@ -355,6 +355,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1667,
+          "title": "expire-checks-wait.ts の文面と失敗時の扱いを直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1667",
+          "state": "running",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T06:02:47Z",
+          "prs": [
+            {
+              "number": 1671,
+              "title": "expire-checks-wait: fix placeholder in notice, explain failed posts, demote normal stand-downs",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1671",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T06:01:25Z"
+            }
+          ]
+        },
+        {
           "number": 1666,
           "title": "guard-comment-during-run.ts の文面を平易にする",
           "url": "https://github.com/yuma-seno/atomaton/issues/1666",
@@ -390,20 +414,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-18T05:53:23Z",
-          "prs": []
-        },
-        {
-          "number": 1667,
-          "title": "expire-checks-wait.ts の文面と失敗時の扱いを直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1667",
-          "state": "running",
-          "parent": 1656,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:53:06Z",
           "prs": []
         },
         {
@@ -703,7 +713,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T05:29:53Z"
+          "updatedAt": "2026-12-18T06:02:43Z"
         },
         {
           "number": 1658,
