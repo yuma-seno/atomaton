@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T07:21:30.889Z",
-  "runNumber": "2619",
+  "generatedAt": "2026-12-18T07:26:07.476Z",
+  "runNumber": "2620",
   "issues": [
     {
       "number": 1401,
@@ -277,16 +277,16 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-18T07:01:45Z",
+      "updatedAt": "2026-12-18T07:26:06Z",
       "prs": [
         {
           "number": 1675,
           "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する (#1634)",
           "url": "https://github.com/yuma-seno/atomaton/pull/1675",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T07:21:27Z"
+          "updatedAt": "2026-12-18T07:24:22Z"
         }
       ]
     },
