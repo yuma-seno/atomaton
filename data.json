@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T15:23:25.019Z",
-  "runNumber": "2683",
+  "generatedAt": "2026-12-18T15:24:03.194Z",
+  "runNumber": "381",
   "issues": [
     {
       "number": 1401,
@@ -459,6 +459,20 @@
       "prs": []
     },
     {
+      "number": 1707,
+      "title": "始まった木の形を守る：親以外の紐づけ・付け替えを無効にし、木のモデルを 1 か所に",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1707",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T15:24:01Z",
+      "prs": []
+    },
+    {
       "number": 1700,
       "title": "PR の無い Issue ブランチへの push のあと、検証 run が無いまま hold=validation が立ち、巡回も解かない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1700",
@@ -519,20 +533,6 @@
         "total": 2
       },
       "updatedAt": "2026-12-18T15:23:12Z",
-      "prs": []
-    },
-    {
-      "number": 1707,
-      "title": "始まった木の形を守る：親以外の紐づけ・付け替えを無効にし、木のモデルを 1 か所に",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1707",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T15:22:35Z",
       "prs": []
     },
     {
