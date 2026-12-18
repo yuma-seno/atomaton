@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T02:21:58.561Z",
-  "runNumber": "2531",
+  "generatedAt": "2026-12-18T02:22:51.931Z",
+  "runNumber": "2532",
   "issues": [
     {
       "number": 1444,
@@ -112,7 +112,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T02:21:31Z",
+      "updatedAt": "2026-12-18T02:22:51Z",
       "prs": [
         {
           "number": 1632,
@@ -186,6 +186,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1628,
+          "title": "赤の段階をドラフトPRでレビューできる流れを作る(create_pr draft 引数・mark_ready_for_review・検証の行き先)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1628",
+          "state": "running",
+          "parent": 1395,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T02:22:46Z",
+          "prs": [
+            {
+              "number": 1633,
+              "title": "赤の段階をドラフトPRでレビューできる流れ(create_pr draft・mark_ready_for_review)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1633",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T02:22:49Z"
+            }
+          ]
+        },
+        {
           "number": 1629,
           "title": "project-bootstrap スキルを追加し、atomaton 定義から指す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1629",
@@ -232,20 +256,6 @@
               "updatedAt": "2026-12-18T02:17:17Z"
             }
           ]
-        },
-        {
-          "number": 1628,
-          "title": "赤の段階をドラフトPRでレビューできる流れを作る(create_pr draft 引数・mark_ready_for_review・検証の行き先)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1628",
-          "state": "running",
-          "parent": 1395,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T02:14:44Z",
-          "prs": []
         }
       ],
       "progress": {
