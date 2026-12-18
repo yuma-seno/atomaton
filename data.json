@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T16:21:10.597Z",
+  "generatedAt": "2026-12-18T16:24:45.452Z",
   "runNumber": "2705",
   "issues": [
     {
@@ -537,8 +537,18 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-18T16:21:09Z",
-      "prs": []
+      "updatedAt": "2026-12-18T16:24:44Z",
+      "prs": [
+        {
+          "number": 1714,
+          "title": "PR の無い issue の park を「チェック待ち hold」と誤読させない／古い park を巡回が解く (#1700)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1714",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T16:23:04Z"
+        }
+      ]
     },
     {
       "number": 1707,
