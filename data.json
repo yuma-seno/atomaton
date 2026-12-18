@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T19:25:38.080Z",
-  "runNumber": "2715",
+  "generatedAt": "2026-12-18T19:26:09.633Z",
+  "runNumber": "2716",
   "issues": [
     {
       "number": 1682,
@@ -272,14 +272,14 @@
           "number": 1718,
           "title": "呼び出し側の移行：数える側・閉じる側を再生結果だけに向け、生の links を非 export にする (#1707 手順4、#1703 を含む)",
           "url": "https://github.com/yuma-seno/atomaton/issues/1718",
-          "state": "open",
+          "state": "running",
           "parent": 1707,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T19:24:14Z",
+          "updatedAt": "2026-12-18T19:26:08Z",
           "prs": []
         },
         {
