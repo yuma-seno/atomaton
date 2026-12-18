@@ -44,6 +44,8 @@ export interface LinkedIssue {
  */
 export interface LinkedChild extends LinkedIssue {
   readonly labels: readonly string[];
+  /** ISO-8601 time work started on the child (`effective-parent.ts`); absent: not started. */
+  readonly startedAt?: string;
 }
 
 /**

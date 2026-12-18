@@ -28,7 +28,7 @@
  * Not `issueLinks`, which answers a much larger question: it pulls fifty children
  * and fifty pull requests, and every caller here wants one number.
  */
-import { ghGraphqlRead } from "./gh.ts";
+import { replayedParent } from "./link-history.ts";
 
 /**
  * What an issue's parentage turned out to be.
@@ -49,7 +49,8 @@ function log(message: string): void {
 /**
  * The parent issue this one was split out of.
  *
- * GitHub's own sub-issue link, and nothing else. No parent is `parent: 0` — a root
+ * The parent the link history replays to (`link-history.ts`), not GitHub's present link:
+ * a person's re-parenting after work started is ignored. No parent is `parent: 0` — a root
  * issue — and a query that could not be answered is `known: false`, which is the
  * distinction this type exists for.
  *
@@ -59,19 +60,8 @@ function log(message: string): void {
  * that outlasts the retries is `known: false`.
  */
 export function parentIssueOf(repo: string, issue: number): ParentIssue {
-  const [owner, name] = repo.split("/", 2);
-  if (!owner || !name) {
-    const why = `'${repo}' is not an owner/name repository, so #${issue}'s parent could not be asked for`;
-    log(`WARN ${why}`);
-    return { known: false, why };
-  }
-
   try {
-    const data = ghGraphqlRead<{ repository: { issue: { parent: { number: number } | null } } }>(
-      "query($owner:String!,$repo:String!,$num:Int!){repository(owner:$owner,name:$repo){issue(number:$num){parent{number}}}}",
-      { owner, repo: name, num: issue },
-    );
-    return { known: true, parent: data.repository.issue.parent?.number ?? 0 };
+    return { known: true, parent: replayedParent(repo, issue) };
   } catch (error) {
     const why = `could not read the parent of #${issue}: ${(error as Error).message}`;
     log(`WARN ${why}`);
