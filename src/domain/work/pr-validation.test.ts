@@ -72,6 +72,20 @@ describe("decideValidationOutcome", () => {
     expect(outcome.next && addresseeName(outcome.next.agent)).toBe("engineer");
   });
 
+  // A draft opened with the failing tests alone is red on purpose and is meant for the
+  // reviewer. The verdict never looks at draft state, so red goes to the named reviewer
+  // and the opener (the engineer) is not dispatched, draft or not.
+  test("a red verdict goes to the named reviewer and not back to the engineer", () => {
+    const outcome = decideValidationOutcome({
+      conclusion: "failure",
+      reviewerRequest: requested("reviewer"),
+      engineerAgent: addressed("engineer"),
+      hold: { kind: "free" },
+    });
+    expect(outcome.verdict).toBe("failed");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+  });
+
   // The dispatch context is the brief the run starts with, so a line addressed to
   // a person there is read by the agent instead.
   test("a dispatched red verdict's brief invites nobody", () => {
