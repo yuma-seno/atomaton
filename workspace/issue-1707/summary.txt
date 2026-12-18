@@ -1,0 +1,262 @@
+src/adapters/actions/dispatch-targets.test.ts exit=0  0 fail
+src/adapters/actions/dispatch.test.ts exit=1  3 fail
+(fail) the refused hand-off (#194) > a person's command older than the parent's stop is refused, and the person is told once [198.03ms]
+(fail) the refused hand-off (#194) > a start the machinery began is refused silently when the parent has a standing stop [118.95ms]
+(fail) the refused hand-off (#194) > a start the machinery began is refused silently when the parent is closed [124.12ms]
+src/adapters/actions/workflow-change-notice.test.ts exit=0  0 fail
+src/adapters/adapters.test.ts exit=0  0 fail
+src/adapters/aggregation.test.ts exit=0  0 fail
+src/adapters/bookkeeping.test.ts exit=0  0 fail
+src/adapters/github/actor.test.ts exit=0  0 fail
+src/adapters/github/agent-on-issue.test.ts exit=0  0 fail
+src/adapters/github/ancestor-sync.test.ts exit=1  5 fail
+(fail) syncAncestorBranches > a 201 answer is synced, and names the branches it moved [118.55ms]
+(fail) syncAncestorBranches > a 404 from the merge is unknown, not a throw [117.75ms]
+(fail) syncAncestorBranches > a conflict holds at the ancestor it happened in and goes no further down [117.26ms]
+(fail) syncAncestorBranches > an ancestor whose branch is not on origin is skipped, and the next takes the branch above it [102.74ms]
+(fail) syncAncestorBranches > merges the base into the grandparent first, then the grandparent into the parent [128.65ms]
+src/adapters/github/branch-for-commit.test.ts exit=0  0 fail
+src/adapters/github/branch-names.test.ts exit=0  0 fail
+src/adapters/github/branch-reads.test.ts exit=1  18 fail
+(fail) a parent that owns a second branch > a child that merged into the branch the first round was delivered to has delivered [140.64ms]
+(fail) a parent that owns a second branch > a child that merged into the deleted first branch has delivered [153.99ms]
+(fail) a parent that owns a second branch > a landing in the first branch still counts as delivered once the parent moved on [161.02ms]
+(fail) a parent that owns a second branch > stackedPrBase aims the child's pull request at the newest branch too [143.15ms]
+(fail) a parent that owns a second branch > the child is cut from the newest branch, not from where the first one was delivered [132.32ms]
+(fail) a parent that owns a second branch > the newest branch's delivery is followed up the tree [129.26ms]
+(fail) branch-placement.ts creation path > a parent branch delivered into its own parent's branch is followed there [107.41ms]
+(fail) branch-placement.ts creation path > a parent branch still on origin after its merge is followed as well [122.84ms]
+(fail) branch-placement.ts creation path > a parent branch with no landing is the cut point itself [109.66ms]
+(fail) branch-placement.ts creation path > a parent that never committed is created from its own parent's branch [155.56ms]
+(fail) branch-placement.ts creation path > origin answering 'no such branch' creates the parent branch [88.32ms]
+(fail) branch-placement.ts creation path > stackedPrBase aims at the branch the parent's work was delivered into [146.41ms]
+(fail) branch-placement.ts creation path > stackedPrBase refuses rather than guessing when origin cannot be read [64.85ms]
+(fail) branch-placement.ts creation path > the parent branch is created at origin's base tip, not at this run's HEAD [112.46ms]
+(fail) branch-placement.ts creation path > with no branch above either, the topmost missing branch is created from the base's tip [116.17ms]
+(fail) branch-placement.ts startOf > a parent that never committed starts at its own parent's branch [102.53ms]
+(fail) branch-placement.ts startOf > a parent with a branch is the start [104.15ms]
+(fail) branch-placement.ts startOf > an unreadable parent is unknown [87.77ms]
+src/adapters/github/branch-rules.test.ts exit=0  0 fail
+src/adapters/github/duplicate-issue.test.ts exit=0  0 fail
+src/adapters/github/gh.test.ts exit=0  0 fail
+src/adapters/github/issue-comments.test.ts exit=0  0 fail
+src/adapters/github/issue-index.test.ts exit=0  0 fail
+src/adapters/github/link-history.test.ts exit=0  0 fail
+src/adapters/github/merge-execution.test.ts exit=0  0 fail
+src/adapters/github/merge-signals.test.ts exit=1  3 fail
+(fail) how gatherMergeSignals reads one pull request > a pull request into a grandparent issue's branch is a stacked merge too [139.65ms]
+(fail) how gatherMergeSignals reads one pull request > a pull request into a parent issue's SECOND branch is a stacked merge too [142.01ms]
+(fail) how gatherMergeSignals reads one pull request > a pull request into a parent issue's branch is a stacked merge [140.99ms]
+src/adapters/github/merged-node.test.ts exit=0  0 fail
+src/adapters/github/mirror-checks.test.ts exit=0  0 fail
+src/adapters/github/node-lock.test.ts exit=0  0 fail
+src/adapters/github/participants.test.ts exit=0  0 fail
+src/adapters/github/pull-request.test.ts exit=0  0 fail
+src/adapters/github/removed-comment.test.ts exit=0  0 fail
+src/adapters/github/repo-slug.test.ts exit=0  0 fail
+src/adapters/github/run-status.test.ts exit=0  0 fail
+src/adapters/github/sub-issue-report.test.ts exit=0  0 fail
+src/adapters/github/tags.test.ts exit=0  0 fail
+src/adapters/github/thread.test.ts exit=0  0 fail
+src/adapters/github/turn-comment.test.ts exit=0  0 fail
+src/adapters/github/update-token.test.ts exit=0  0 fail
+src/adapters/github/work-tree.test.ts exit=0  0 fail
+src/adapters/github/workflow-runs.test.ts exit=0  0 fail
+src/adapters/mcp/hardening.test.ts exit=0  0 fail
+src/adapters/mcp/mcp-report.test.ts exit=0  0 fail
+src/adapters/runner/agent-definitions.test.ts exit=0  0 fail
+src/adapters/runner/config.test.ts exit=0  0 fail
+src/adapters/runner/deliverable-facts.test.ts exit=0  0 fail
+src/domain/delivery/api-usage.test.ts exit=0  0 fail
+src/domain/delivery/check-jobs.test.ts exit=0  0 fail
+src/domain/delivery/declared-jobs.test.ts exit=0  0 fail
+src/domain/delivery/declared-secrets.test.ts exit=0  0 fail
+src/domain/delivery/deliverable-integrity.test.ts exit=0  0 fail
+src/domain/delivery/deploy-jobs.test.ts exit=0  0 fail
+src/domain/delivery/merge-gates.test.ts exit=0  0 fail
+src/domain/delivery/merge-readiness.test.ts exit=0  0 fail
+src/domain/delivery/path-patterns.test.ts exit=0  0 fail
+src/domain/delivery/runner-health.test.ts exit=0  0 fail
+src/domain/delivery/runner-label.test.ts exit=0  0 fail
+src/domain/delivery/standing-verdict.test.ts exit=0  0 fail
+src/domain/delivery/wave-plan.test.ts exit=0  0 fail
+src/domain/delivery/workflow-expressions.test.ts exit=0  0 fail
+src/domain/machinery/abandoned-files.test.ts exit=0  0 fail
+src/domain/machinery/atomaton-data-pruning.test.ts exit=0  0 fail
+src/domain/machinery/code-corpus.test.ts exit=0  0 fail
+src/domain/machinery/declared-repositories.test.ts exit=0  0 fail
+src/domain/machinery/delegates.test.ts exit=0  0 fail
+src/domain/machinery/effective-tools.test.ts exit=0  0 fail
+src/domain/machinery/final-verdict.test.ts exit=0  0 fail
+src/domain/machinery/generated-file-hint.test.ts exit=0  0 fail
+src/domain/machinery/machinery-code.test.ts exit=0  0 fail
+src/domain/machinery/models-config.test.ts exit=0  0 fail
+src/domain/machinery/refused-paths.test.ts exit=0  0 fail
+src/domain/machinery/release-manifest.test.ts exit=0  0 fail
+src/domain/machinery/shipped-servers.test.ts exit=0  0 fail
+src/domain/machinery/tool-hardening.test.ts exit=0  0 fail
+src/domain/machinery/tools-file.test.ts exit=0  0 fail
+src/domain/machinery/update-follow-up.test.ts exit=0  0 fail
+src/domain/machinery/update-plan.test.ts exit=0  0 fail
+src/domain/record/closing-report.test.ts exit=0  0 fail
+src/domain/record/issue-tree-dashboard-data.test.ts exit=0  0 fail
+src/domain/record/issue-tree-dashboard.test.ts exit=0  0 fail
+src/domain/record/metrics.test.ts exit=0  0 fail
+src/domain/record/token-line.test.ts exit=0  0 fail
+src/domain/record/tool-tally.test.ts exit=0  0 fail
+src/domain/record/tool-trouble.test.ts exit=0  0 fail
+src/domain/work/addressee.test.ts exit=0  0 fail
+src/domain/work/close-readiness.test.ts exit=0  0 fail
+src/domain/work/close-request.test.ts exit=0  0 fail
+src/domain/work/closed-target.test.ts exit=0  0 fail
+src/domain/work/comment-body.test.ts exit=0  0 fail
+src/domain/work/comment-command.test.ts exit=0  0 fail
+src/domain/work/comment-range.test.ts exit=0  0 fail
+src/domain/work/completion-mention.test.ts exit=0  0 fail
+src/domain/work/effective-parent.test.ts exit=0  0 fail
+src/domain/work/ending-calls.test.ts exit=0  0 fail
+src/domain/work/environment-reload.test.ts exit=0  0 fail
+src/domain/work/filed-issue.test.ts exit=0  0 fail
+src/domain/work/handback.test.ts exit=0  0 fail
+src/domain/work/handoff.test.ts exit=0  0 fail
+src/domain/work/handover.test.ts exit=0  0 fail
+src/domain/work/issue-branch.test.ts exit=0  0 fail
+src/domain/work/issue-links.test.ts exit=0  0 fail
+src/domain/work/loop-continuation.test.ts exit=0  0 fail
+src/domain/work/mention.test.ts exit=0  0 fail
+src/domain/work/parked-parent.test.ts exit=0  0 fail
+src/domain/work/pr-head-branch.test.ts exit=0  0 fail
+src/domain/work/pr-validation.test.ts exit=0  0 fail
+src/domain/work/progress.test.ts exit=0  0 fail
+src/domain/work/reask-decision.test.ts exit=0  0 fail
+src/domain/work/run-record.test.ts exit=0  0 fail
+src/domain/work/run-report.test.ts exit=0  0 fail
+src/domain/work/search-streak.test.ts exit=0  0 fail
+src/domain/work/session.test.ts exit=0  0 fail
+src/domain/work/stale-lock.test.ts exit=0  0 fail
+src/domain/work/start-blocker.test.ts exit=0  0 fail
+src/domain/work/stop-receipt.test.ts exit=0  0 fail
+src/domain/work/thread-standing.test.ts exit=0  0 fail
+src/domain/work/thread.test.ts exit=0  0 fail
+src/domain/work/turn-labels.test.ts exit=0  0 fail
+src/domain/work/turn-standing.test.ts exit=0  0 fail
+src/domain/work/turn.test.ts exit=0  0 fail
+src/domain/work/unattended-pull-request.test.ts exit=0  0 fail
+src/domain/work/work-tree.test.ts exit=0  0 fail
+src/domain/work/workspace-size.test.ts exit=0  0 fail
+src/domain/work/workspace.test.ts exit=0  0 fail
+src/entrypoints/machinery/aggregate-sub-issues.test.ts exit=1  2 fail
+(fail) aggregate-sub-issues.ts > edits the child's report instead of posting a second comment when the report is there [138.80ms]
+(fail) aggregate-sub-issues.ts > posts a progress comment and returns early when siblings remain open [108.66ms]
+src/entrypoints/machinery/ask-again.test.ts exit=0  0 fail
+src/entrypoints/machinery/atoma-summary-images.test.ts exit=0  0 fail
+src/entrypoints/machinery/check-ending.test.ts exit=0  0 fail
+src/entrypoints/machinery/check-sub-issue-closure.test.ts exit=1  2 fail
+(fail) check-sub-issue-closure.ts > a parent that could not be read fails rather than passing as 'not a sub-issue' [24.76ms]
+(fail) check-sub-issue-closure.ts > detects a sub-issue and reports its parent [26.90ms]
+src/entrypoints/machinery/checkout-branch.test.ts exit=0  0 fail
+src/entrypoints/machinery/claim-turn.test.ts exit=1  4 fail
+(fail) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its grandparent closed: the claim is released and nothing is posted [107.26ms]
+(fail) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its grandparent stopped after the ask: the claim is released and nothing is posted [106.89ms]
+(fail) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its parent closed: the claim is released and nothing is posted [108.50ms]
+(fail) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its parent stopped after the ask: the claim is released and nothing is posted [109.97ms]
+src/entrypoints/machinery/clone-declared-repositories.test.ts exit=0  0 fail
+src/entrypoints/machinery/config-failure-modes.test.ts exit=0  0 fail
+src/entrypoints/machinery/decide-reask.test.ts exit=0  0 fail
+src/entrypoints/machinery/decide-turn-ending.test.ts exit=1  2 fail
+(fail) decide-turn-ending.ts > the park, read off the issue tree > a hand-off outranks the park, and the node stays held [111.16ms]
+(fail) decide-turn-ending.ts > the park, read off the issue tree > work open under the node keeps the guard [112.31ms]
+src/entrypoints/machinery/dispatch-agent.test.ts exit=1  11 fail
+(fail) dispatch-agent.ts --to-parent (#1551) > a closed parent is still refused, on the parent, carrying the chain identity [123.63ms]
+(fail) dispatch-agent.ts --to-parent (#1551) > a closed sub-issue's hand-off reaches its open parent [125.64ms]
+(fail) dispatch-agent.ts > a rate limit is retried until the dispatch takes, and nothing is posted [76.47ms]
+(fail) dispatch-agent.ts > a rejected dispatch takes its marker back and settles the handover with the cause [76.20ms]
+(fail) dispatch-agent.ts > a transient refusal that outlasts the bound is left for the patrol, and nothing is posted [79.74ms]
+(fail) dispatch-agent.ts and the handover judgment (#998) > a newer dispatch on the thread stands the label move down [78.07ms]
+(fail) dispatch-agent.ts and the handover judgment (#998) > a refusal that wrote no record stands the label move down [77.07ms]
+(fail) dispatch-agent.ts and the handover judgment (#998) > a run that claimed the ask after the record stands the label move down (#1040's corner) [77.47ms]
+(fail) dispatch-agent.ts and the handover judgment (#998) > a word that lands between the poll and the judgment stands the label move down [77.48ms]
+(fail) dispatch-agent.ts and the handover judgment (#998) > an unconfirmed dispatch whose record is the newest word moves the labels [76.26ms]
+(fail) dispatch-agent.ts and the handover judgment (#998) > an unconfirmed dispatch with a newer claim on the ask moves nothing [75.38ms]
+src/entrypoints/machinery/dispatch-cd.test.ts exit=0  0 fail
+src/entrypoints/machinery/dispatch-deploy-entry.test.ts exit=0  0 fail
+src/entrypoints/machinery/dispatch-if-siblings-done.test.ts exit=0  0 fail
+src/entrypoints/machinery/dispatch-new-tags.test.ts exit=0  0 fail
+src/entrypoints/machinery/dispatch-post-merge.test.ts exit=0  0 fail
+src/entrypoints/machinery/dispatch-pr-validation.test.ts exit=0  0 fail
+src/entrypoints/machinery/expire-checks-wait.test.ts exit=0  0 fail
+src/entrypoints/machinery/fetch-events.test.ts exit=1  2 fail
+(fail) fetch-events.ts > a parent that could not be read adds no line and does not fail the run [69.70ms]
+(fail) fetch-events.ts > a sub-issue's body event names its parent [70.19ms]
+src/entrypoints/machinery/guard-command-on-closed.test.ts exit=0  0 fail
+src/entrypoints/machinery/guard-comment-during-run.test.ts exit=1  1 fail
+(fail) guard-comment-during-run.ts > keeps deleting on a park with work still open under it [122.52ms]
+src/entrypoints/machinery/inject-callees-notice.test.ts exit=0  0 fail
+src/entrypoints/machinery/inject-loop-continuation.test.ts exit=0  0 fail
+src/entrypoints/machinery/inject-uncommitted-notice.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/agent-env.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/atoma-launch.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/atomaton-data.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/base-sync-gate.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/cli.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/conflict-markers.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/definition-diff.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/follow-up-issue.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/handoff-validation.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/open-pull-request.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/overwritten-paths.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/pr-head-branch.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/publish-matrix.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/release-files.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/session-append.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/thread-standing.test.ts exit=1  1 fail
+(fail) threadStandingOn > the children are read with whether each was started, reported, and finished [68.30ms]
+src/entrypoints/machinery/lib/update-apply.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/update-follow-up.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/wake-held-children.test.ts exit=0  0 fail
+src/entrypoints/machinery/lib/zip-read.test.ts exit=0  0 fail
+src/entrypoints/machinery/manage-dispatch-loop.test.ts exit=0  0 fail
+src/entrypoints/machinery/manage-turn-labels.test.ts exit=0  0 fail
+src/entrypoints/machinery/notify-limit-reached.test.ts exit=0  0 fail
+src/entrypoints/machinery/notify-new-release.test.ts exit=0  0 fail
+src/entrypoints/machinery/notify-pr-rejected.test.ts exit=0  0 fail
+src/entrypoints/machinery/parse-comment-command.test.ts exit=0  0 fail
+src/entrypoints/machinery/parse-pr-metadata.test.ts exit=0  0 fail
+src/entrypoints/machinery/patrol-turns.test.ts exit=1  4 fail
+(fail) patrol-turns.ts > a parent waiting on an open sub-issue is left alone too [164.56ms]
+(fail) patrol-turns.ts > a parent waiting on its open pull request is left alone, and the pull request's request is started [266.52ms]
+(fail) patrol-turns.ts > a person's command the pass re-dispatches is named on the marker too [190.97ms]
+(fail) patrol-turns.ts > a person's own command on a parent with work under it still starts a run [206.83ms]
+src/entrypoints/machinery/plan-deploy.test.ts exit=0  0 fail
+src/entrypoints/machinery/plan-environment-extras.test.ts exit=0  0 fail
+src/entrypoints/machinery/post-loop-limit-notice.test.ts exit=0  0 fail
+src/entrypoints/machinery/post-result-comment.test.ts exit=1  2 fail
+(fail) post-result-comment.ts main > a failed run on a parked parent's child names the parent [171.27ms]
+(fail) post-result-comment.ts on a hard crash > writes `waiting` when work is open under the node, read off the thread [158.19ms]
+src/entrypoints/machinery/prune-atomaton-data.test.ts exit=0  0 fail
+src/entrypoints/machinery/read-callees.test.ts exit=0  0 fail
+src/entrypoints/machinery/read-run-ending.test.ts exit=0  0 fail
+src/entrypoints/machinery/read-secret-names.test.ts exit=0  0 fail
+src/entrypoints/machinery/reconcile-github-session.test.ts exit=0  0 fail
+src/entrypoints/machinery/reconcile-run-ending.test.ts exit=1  2 fail
+(fail) reconcile-run-ending.ts > the missing-ending notice names a parent that is parked on the node [148.21ms]
+(fail) reconcile-run-ending.ts > the settlement names the parent that is parked on the node [162.96ms]
+src/entrypoints/machinery/record-run-metadata.test.ts exit=0  0 fail
+src/entrypoints/machinery/redact-stream.test.ts exit=0  0 fail
+src/entrypoints/machinery/release-verify-entry.test.ts exit=0  0 fail
+src/entrypoints/machinery/report-cancelled-run.test.ts exit=0  0 fail
+src/entrypoints/machinery/report-config-findings.test.ts exit=0  0 fail
+src/entrypoints/machinery/report-pre-claim-failure.test.ts exit=1  1 fail
+(fail) report-pre-claim-failure.ts > names the parent that is parked on the node [88.16ms]
+src/entrypoints/machinery/request-stop.test.ts exit=0  0 fail
+src/entrypoints/machinery/resolve-entry-agent.test.ts exit=0  0 fail
+src/entrypoints/machinery/resolve-issue-branch.test.ts exit=1  2 fail
+(fail) resolve-issue-branch.ts > a sub-issue with no branch of its own > starts detached on the parent's branch, resuming nothing [141.86ms]
+(fail) resolve-issue-branch.ts > a sub-issue with no branch of its own > with a parent that never committed, starts on the grandparent's branch and creates nothing [128.95ms]
+src/entrypoints/machinery/resolve-notify.test.ts exit=0  0 fail
+src/entrypoints/machinery/resolve-orchestrator-parent.test.ts exit=1  1 fail
+(fail) resolve-orchestrator-parent.ts > resolves the parent via the GraphQL sub-issues API [36.02ms]
+src/entrypoints/machinery/resolve-pr-branch.test.ts exit=0  0 fail
+src/entrypoints/machinery/resolve-reranker.test.ts exit=0  0 fail
+src/entrypoints/machinery/resolve-resume-agent.test.ts exit=0  0 fail
+src/entrypoints/machinery/restore-agent-session.test.ts exit=0  0 fail
