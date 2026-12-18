@@ -133,11 +133,8 @@ describe("dispatch-agent.ts", () => {
     // Zero, deliberately: nothing is running and a person has been told on the target
     // itself. Failing the step would report a refusal as a broken workflow.
     expect(r.status).toBe(0);
-    const notice = r.ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
-    expect(notice.join(" ")).toContain("was not started");
-    // No chain identity, no ending: this caller's thread is not held open by the
-    // promise the refusal withdraws, so the notice stays the plain escalation.
-    expect(notice.join(" ")).not.toContain("atomaton:ended=");
+    // A start the machinery began says nothing on the thread: no person is waiting on it.
+    expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
   });
 
   /**
@@ -191,11 +188,11 @@ describe("dispatch-agent.ts", () => {
       // settlement's read — both before the record exists — then the label phase's
       // judgment (#998), which must see the record as the thread's newest event to let
       // the labels move.
-      { match: ["api", "issues/12/comments", "--paginate"], attempt: 1, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
-      { match: ["api", "issues/12/comments", "--paginate"], attempt: 2, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
+      { match: ["api", "issues/12/comments", "--paginate"], attempt: 3, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
+      { match: ["api", "issues/12/comments", "--paginate"], attempt: 4, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
       {
         match: ["api", "issues/12/comments", "--paginate"],
-        attempt: 3,
+        attempt: 5,
         stdout: JSON.stringify([
           { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } },
           { id: 777, body: "<!-- atomaton:handover=wrapped-up ask=900 run=42 -->\nAtomaton: the handover never completed.", user: { type: "Bot" } },
@@ -407,6 +404,7 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
         cwd: configDir,
         rules: [
           marker,
+          { match: ["graphql", "parent{number}"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
           // The dispatch's own listing reads (the marker's ordering check, the
           // settlement's read) never see the record; the label phase's judgment is
           // the `listingReads`-th read, and the ones after it answer the same.
@@ -456,7 +454,7 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
   });
 
   test("a newer dispatch on the thread stands the label move down", () => {
-    const r = runWithRecordRules([...HANDOFF, "--ask", "900", "--run-id", "42"], 2, [
+    const r = runWithRecordRules([...HANDOFF, "--ask", "900", "--run-id", "42"], 4, [
       markerComment(555, "reviewer"),
       record,
       markerComment(880, "engineer"),
@@ -493,7 +491,7 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
   test(
     "an unconfirmed dispatch whose record is the newest word moves the labels",
     () => {
-    const r = runWithRecordRules(UNCONFIRMED, 6, [
+    const r = runWithRecordRules(UNCONFIRMED, 8, [
       markerComment(555, "reviewer"),
       {
         id: 777,
@@ -508,7 +506,7 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
     // one. The count is what a reused listing cannot produce: judged on the poll's
     // listing, the newer word in the test below would never be seen.
     const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
-    expect(threadReads).toHaveLength(8);
+    expect(threadReads).toHaveLength(10);
     expect(threadReadPrecedes(r.ghCalls, isLabelAdd)).toBe(true);
     expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
@@ -541,7 +539,7 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
   test(
     "an unconfirmed dispatch with a newer claim on the ask moves nothing",
     () => {
-    const r = runWithRecordRules(UNCONFIRMED, 6, [
+    const r = runWithRecordRules(UNCONFIRMED, 8, [
       markerComment(555, "reviewer"),
       {
         id: 777,

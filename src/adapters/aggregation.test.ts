@@ -381,9 +381,8 @@ describe("aggregation.ts dispatch gate", () => {
     ]);
     expect(kind).toBe("parent-closed");
     expect(dispatched(ghCalls)).toBe(false);
-    // The person who asked for the run is told on the issue, by `dispatchRunner`.
-    const notice = ghCalls.find((c) => c.includes("comment") && c.some((a) => a.includes("was not started")));
-    expect(notice?.join(" ")).toContain("Nothing will retry");
+    // The machinery began this start, so no person is told on the issue.
+    expect(ghCalls.some((c) => c.includes("comment") && c.some((a) => a.includes("was not started")))).toBe(false);
   });
 
   test("siblings still open is `waiting`, and nothing is claimed", () => {

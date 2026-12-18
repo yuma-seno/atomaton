@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { importable, runWithFakeGh, scriptPath, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
 import { claimOnMarkerBody } from "../../entrypoints/machinery/claim-turn.ts";
+import { STOP_TAG } from "../github/tags.ts";
 
 /**
  * dispatch.test.ts — how `dispatchRunner` classifies a dispatch in the ops log.
@@ -421,8 +422,10 @@ describe("the answers-request check (#285)", () => {
       ask: 99,
       probeId: 99,
       thread: [
-        { match: ["api", "repos/owner/repo/issues/300/comments"], attempt: 1, stdout: JSON.stringify(withoutProbe) },
-        { match: ["api", "repos/owner/repo/issues/300/comments"], attempt: 2, stdout: JSON.stringify(withProbe) },
+        // The start check reads the thread twice (the command's author, the stops) before
+        // the marker check's first read, which is the one the lag hides the probe from.
+        ...[1, 2, 3].map((attempt) => ({ match: ["api", "repos/owner/repo/issues/300/comments"], attempt, stdout: JSON.stringify(withoutProbe) })),
+        { match: ["api", "repos/owner/repo/issues/300/comments"], attempt: 4, stdout: JSON.stringify(withProbe) },
       ],
     });
     expect(outcome).toBe("dispatched");
@@ -854,12 +857,67 @@ console.log(outcome);
     }
   });
 
-  test("without the chain identity the refusal stays a plain notice", () => {
+  /** #400's parent is #300, and #300's is the root. `parent` is how #300 stands. */
+  const parentRules = (parent: { state?: "closed"; stopAt?: string }): FakeGhRule[] => [
+    { match: ["api", "graphql", "num=400"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 300 } } } } }) },
+    { match: ["api", "graphql", "num=300"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+    {
+      match: ["api", "repos/owner/repo/issues/300/comments"],
+      stdout: JSON.stringify(
+        parent.stopAt === undefined ? [] : [{ id: 310, body: `${STOP_TAG.write("requested")}\nstop`, user: { type: "Bot" }, created_at: parent.stopAt }],
+      ),
+    },
+    { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: parent.state ?? "open" }) },
+  ];
+  const posted = (ghCalls: string[][]) => ghCalls.some((call) => call[0] === "issue" && call[1] === "comment");
+  const started = (ghCalls: string[][]) => ghCalls.some((call) => call[0] === "workflow");
+  const COMMAND_AT = (at: string) => ({ id: 600, body: "/reviewer", user: { type: "User" }, created_at: at });
+
+  test("a start the machinery began is refused silently when the parent is closed", () => {
+    const { outcome, ghCalls } = runHandoff({ target: 400, state: "open", beforeDispatch: parentRules({ state: "closed" }) });
+    expect(outcome).toBe("refused-closed");
+    expect(posted(ghCalls)).toBe(false);
+    expect(started(ghCalls)).toBe(false);
+  });
+
+  test("a start the machinery began is refused silently when the parent has a standing stop", () => {
+    const { outcome, ghCalls } = runHandoff({ target: 400, state: "open", beforeDispatch: parentRules({ stopAt: "2026-12-18T09:00:00Z" }) });
+    expect(outcome).toBe("refused-closed");
+    expect(posted(ghCalls)).toBe(false);
+    expect(started(ghCalls)).toBe(false);
+  });
+
+  test("a person's command newer than the parent's stop runs", () => {
+    const { outcome, ghCalls } = runHandoff({
+      target: 400,
+      state: "open",
+      ask: 600,
+      thread: [COMMAND_AT("2026-12-18T10:00:00Z")],
+      beforeDispatch: parentRules({ stopAt: "2026-12-18T09:00:00Z" }),
+    });
+    expect(outcome).toBe("dispatched");
+    expect(started(ghCalls)).toBe(true);
+  });
+
+  test("a person's command older than the parent's stop is refused, and the person is told once", () => {
+    const { outcome, ghCalls } = runHandoff({
+      target: 400,
+      state: "open",
+      ask: 600,
+      thread: [COMMAND_AT("2026-12-18T09:00:00Z")],
+      beforeDispatch: parentRules({ stopAt: "2026-12-18T10:00:00Z" }),
+    });
+    expect(outcome).toBe("refused-closed");
+    expect(started(ghCalls)).toBe(false);
+    const notices = ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment" && (call[call.indexOf("--body") + 1] ?? "").includes("#300 is stopped"));
+    expect(notices).toHaveLength(1);
+  });
+
+  test("a start the machinery began, with no chain identity, is refused without any comment", () => {
     const { outcome, ghCalls } = runHandoff({ target: 400, state: "closed" });
     expect(outcome).toBe("refused-closed");
-    const notice = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
-    expect(notice.join(" ")).toContain("was not started");
-    expect(notice.join(" ")).not.toContain("atomaton:ended=");
+    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
   });
 
   /**

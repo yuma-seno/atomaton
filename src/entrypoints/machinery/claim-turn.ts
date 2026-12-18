@@ -124,8 +124,8 @@ import { DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMCo
 import { listComments, readers } from "../../adapters/github/thread.ts";
 import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
 import { commandsIn } from "../../domain/work/comment-command.ts";
-import { readTargetState } from "../../adapters/github/target-state.ts";
-import { mayStartWorkOn } from "../../domain/work/closed-target.ts";
+import { readStartChain } from "../../adapters/github/start-chain.ts";
+import { startBlocker } from "../../domain/work/start-blocker.ts";
 import { closeAsk } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -165,6 +165,16 @@ const READ_DELAYS_MS = [1_000, 2_000, 4_000];
 function runFinishedOn(repo: string, run: number): boolean {
   const read = claimLivenessOn(repo, run).claim;
   return read !== undefined && read.read && read.finished;
+}
+
+/**
+ * When the ask comment was written, in epoch milliseconds; now when it cannot be read —
+ * which holds nothing against the run, since no stop is newer than now.
+ */
+function askTime(repo: string, ask: number): number {
+  const { code, stdout } = gh("api", `repos/${repo}/issues/comments/${ask}`, "--jq", ".created_at");
+  const at = code === 0 ? Date.parse(stdout.trim()) : Number.NaN;
+  return Number.isNaN(at) ? Date.now() : at;
 }
 
 /**
@@ -419,21 +429,24 @@ async function main(): Promise<void> {
    * same question, on the path a run takes before it does any work.
    */
   const claimHeld = (thread: readonly { id: number; body: string; human: boolean }[], release: () => void): void => {
-    // The target may have closed between the dispatch (which checked) and this claim
-    // (#1688). Read AFTER the claim is on the thread: a merge before it shows here, a
-    // merge after it is found by `stop-on-pr-close`, which stops runs that hold a
-    // claim. Read before, the merge could fall between the two. An unreadable state is
-    // not a closed one, the same as `dispatchRunner`. Nothing is posted: a notice on a
-    // merged pull request is the defect.
-    const state = readTargetState(number, repo);
-    if (!mayStartWorkOn(state)) {
-      if (state.known) {
-        console.error(`claim-turn: #${number} is ${state.state}; releasing the claim without starting the agent`);
-        release();
-        record(false, ask);
-        return;
-      }
-      console.error(`claim-turn: could not read the state of #${number} (${state.why}); continuing`);
+    // The node, or any node above it, may have closed or been stopped between the
+    // dispatch (which checked) and this claim (#1688). Read AFTER the claim is on the
+    // thread: an event before it shows here, one after it is found by `stop-on-close`,
+    // which stops runs that hold a claim. Read before, it could fall between the two.
+    // `since` is the ask's own time, so a stop the person withdrew by asking again is
+    // not held against this run. An unreadable node is not a stopped one, the same as
+    // `dispatchRunner`. Nothing is posted: a notice on a merged pull request is the defect.
+    const verdict = startBlocker(readStartChain(repo, number, runId), askTime(repo, ask));
+    if (verdict.kind === "blocked") {
+      console.error(
+        `claim-turn: #${verdict.node} is ${verdict.reason}; releasing the claim on #${number} without starting the agent`,
+      );
+      release();
+      record(false, ask);
+      return;
+    }
+    if (verdict.kind === "unreadable") {
+      console.error(`claim-turn: could not read #${verdict.node} (${verdict.why}); continuing`);
     }
     closeOlderCommands(repo, number, ask, runId, (values.agent ?? "").trim(), thread, (message) =>
       console.error(`claim-turn: ${message}`),
