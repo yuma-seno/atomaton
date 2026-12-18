@@ -34,13 +34,20 @@ import { parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRu
  * it is about (`standingOf({...})`) and leaves the rest empty. The two wrappers exist so
  * a test about the SENTENCES does not restate the empty thread sixty times.
  */
-const buildCommentBody = (args: Omit<Parameters<typeof buildBody>[0], "standing"> & { standing?: Parameters<typeof buildBody>[0]["standing"] }) =>
-  buildBody({ ...args, standing: args.standing ?? standingOf({}) });
+const buildCommentBody = (
+  args: Omit<Parameters<typeof buildBody>[0], "standing" | "isPullRequest"> & {
+    standing?: Parameters<typeof buildBody>[0]["standing"];
+    isPullRequest?: boolean;
+  },
+) => buildBody({ isPullRequest: true, ...args, standing: args.standing ?? standingOf({}) });
 const makesCompletionMention = (
-  args: Parameters<typeof makesMention>[1] & { standing?: Parameters<typeof makesMention>[0] },
+  args: Omit<Parameters<typeof makesMention>[1], "isPullRequest"> & {
+    standing?: Parameters<typeof makesMention>[0];
+    isPullRequest?: boolean;
+  },
 ) => {
   const { standing, ...word } = args;
-  return makesMention(standing ?? standingOf({}), word);
+  return makesMention(standing ?? standingOf({}), { isPullRequest: true, ...word });
 };
 
 describe("post-result-comment.ts buildCommentBody", () => {
@@ -1934,7 +1941,7 @@ describe("the run that reached a limit", () => {
     // A closed sub-issue is silent by design here, so the notice still speaks.
     expect(makesCompletionMention({ notify: "octocat", endedBecause: "runtime", isSubIssue: true, issueClosed: true })).toBe(false);
     // A tool call already started the next run.
-    expect(makesMention(standingOf({ comments: ASKING, runLiveness: RUN_COMING }), { notify: "octocat", endedBecause: "runtime" })).toBe(false);
+    expect(makesMention(standingOf({ comments: ASKING, runLiveness: RUN_COMING }), { notify: "octocat", endedBecause: "runtime", isPullRequest: false })).toBe(false);
   });
 });
 
