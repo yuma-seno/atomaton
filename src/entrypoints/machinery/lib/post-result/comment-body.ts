@@ -170,6 +170,7 @@ export function endingHere(
     reported?: boolean;
     /** The agent its closing line named, resolved. The hand-off this ending may be. */
     directive?: Addressee;
+    isPullRequest: boolean;
   },
 ): TurnEnding {
   // `loopLimitReached` is NOT known here, and cannot be: the chain's own limit is counted
@@ -189,6 +190,7 @@ export function endingHere(
     loopLimitReached: false,
     reported: word.reported === true,
     directive: word.directive,
+    isPullRequest: word.isPullRequest,
   }).ending;
 }
 
@@ -222,6 +224,7 @@ export function makesCompletionMention(
     agentCalledHuman?: boolean;
     isSubIssue?: boolean;
     issueClosed?: boolean;
+    isPullRequest: boolean;
   },
 ): boolean {
   if (standing.nodeClosed) return false;
@@ -231,6 +234,7 @@ export function makesCompletionMention(
     loopLimitReached: false,
     reported: word.reported === true,
     directive: word.directive,
+    isPullRequest: word.isPullRequest,
   });
   return shouldMentionOnCompletion({
     ending: derived.ending,
@@ -281,6 +285,8 @@ export function buildCommentBody(args: {
   tokenLine?: string;
   isSubIssue?: boolean;
   issueClosed?: boolean;
+  /** Whether the node is a pull request; see `RunWord.isPullRequest`. */
+  isPullRequest: boolean;
   /**
    * What became of the node this run worked on, for the mention's advice (#455).
    *
