@@ -234,9 +234,8 @@ export function loadConfig(): AtomatonConfig {
  * One place, because a default written at the call site is written at every call site: the
  * sub-issue label's fallback appeared in `sibling-check.ts` and in `mcp/github.ts`, the
  * launched one in `sibling-check.ts` and `dispatch-sub-agent.ts`, the in-progress one in
- * two scripts. Change the writer's and not the reader's and `countOpenSiblings` filters on
- * a label nothing applies, so the sibling count never reaches zero and the parent is never
- * dispatched — with every run green.
+ * two scripts. Change the writer's and not the reader's and the two disagree on what
+ * the label is called, with every run green.
  *
  * Keyed by [`ChainLabelName`] rather than declared as a set of its own, so the keys are
  * [`CHAIN_LABELS`]' and nothing else: a name added to the list without a default here, or
