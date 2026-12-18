@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T10:28:06.807Z",
-  "runNumber": "2645",
+  "generatedAt": "2026-12-18T10:30:12.290Z",
+  "runNumber": "2647",
   "issues": [
     {
       "number": 1634,
@@ -237,7 +237,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T10:28:05Z",
+      "updatedAt": "2026-12-18T10:29:56Z",
       "prs": []
     },
     {
@@ -357,7 +357,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T10:13:44Z"
+          "updatedAt": "2026-12-18T10:30:09Z"
         }
       ]
     },
@@ -379,16 +379,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T10:12:03Z",
+          "updatedAt": "2026-12-18T10:29:07Z",
           "prs": [
             {
               "number": 1687,
               "title": "圧縮時だけ前ターンの返事と比べる（#1685 の修正、経路 B）",
               "url": "https://github.com/yuma-seno/atomaton/pull/1687",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T10:27:12Z"
+              "updatedAt": "2026-12-18T10:29:28Z"
             },
             {
               "number": 1685,
