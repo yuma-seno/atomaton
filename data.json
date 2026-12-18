@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T16:13:02.691Z",
-  "runNumber": "2700",
+  "generatedAt": "2026-12-18T16:15:19.432Z",
+  "runNumber": "2701",
   "issues": [
     {
       "number": 1700,
@@ -22,16 +22,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T15:58:47Z",
+          "updatedAt": "2026-12-18T16:14:50Z",
           "prs": [
             {
               "number": 1712,
               "title": "parked な issue の結果コメントを「チェック待ち hold」と読ませない",
               "url": "https://github.com/yuma-seno/atomaton/pull/1712",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T16:12:58Z"
+              "updatedAt": "2026-12-18T16:15:09Z"
             },
             {
               "number": 1705,
@@ -548,6 +548,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1713,
+          "title": "アダプタ：紐づけ履歴と開始時刻を読み、parentIssueOf / readWorkTree を再生結果にする (#1707 手順3)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1713",
+          "state": "open",
+          "parent": 1707,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T16:13:34Z",
+          "prs": []
+        },
+        {
           "number": 1709,
           "title": "ドメイン：紐づけ履歴を再生して「有効な親」を決める純粋関数と WorkNode.startedAt (#1707 手順2)",
           "url": "https://github.com/yuma-seno/atomaton/issues/1709",
@@ -588,9 +602,9 @@
       ],
       "progress": {
         "done": 2,
-        "total": 2
+        "total": 3
       },
-      "updatedAt": "2026-12-18T16:11:17Z",
+      "updatedAt": "2026-12-18T16:15:17Z",
       "prs": []
     },
     {
@@ -11330,44 +11344,11 @@
               "updatedAt": "2026-11-29T03:52:31Z"
             }
           ]
-        },
-        {
-          "number": 696,
-          "title": "終了コードのチェック (~40か所) を adapters/github/gh.ts の共通ヘルパーに寄せる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/696",
-          "state": "done",
-          "parent": 693,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-11-29T03:31:38Z",
-          "prs": [
-            {
-              "number": 702,
-              "title": "終了コードの検査の取りこぼし4か所を mustSucceed に寄せる",
-              "url": "https://github.com/yuma-seno/atomaton/pull/702",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-29T03:32:36Z"
-            },
-            {
-              "number": 701,
-              "title": "終了コードの検査を gh.ts の mustSucceed 1定義に寄せる (動きは不変)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/701",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-29T02:59:18Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 3,
-        "total": 3
+        "done": 2,
+        "total": 2
       },
       "updatedAt": "2026-11-29T04:25:43Z",
       "prs": [
