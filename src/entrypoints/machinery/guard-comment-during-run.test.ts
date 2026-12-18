@@ -419,7 +419,7 @@ describe("guard-comment-during-run.ts", () => {
       expect(r.status).toBe(0);
       expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/102"))).toBe(true);
       const notice = noticeOf(r.ghCalls);
-      expect(notice).toContain("parked the turn on the agents working under it");
+      expect(notice).toContain("waiting for its sub-issues to finish");
       expect(notice).toContain("once the parent has picked the work back up");
       expect(notice).toContain("`!stop`");
     } finally {
@@ -556,7 +556,7 @@ describe("guard-comment-during-run.ts", () => {
       );
       expect(r.status).toBe(0);
       const notice = r.ghCalls.find((c) => c.includes("comment"))?.join(" ") ?? "";
-      expect(notice).toContain("the ball is with an agent");
+      expect(notice).toContain("an agent is running here");
       expect(notice).not.toContain("label");
     } finally {
       rmSync(configDir, { recursive: true, force: true });
@@ -590,8 +590,8 @@ describe("guard-comment-during-run.ts", () => {
       expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/123"))).toBe(true);
       const notice = noticeOf(r.ghCalls);
       expect(notice).toContain("@octocat");
-      expect(notice).toContain("the machinery holds the turn");
-      expect(notice).not.toContain("the ball is with an agent");
+      expect(notice).toContain("a run has been requested here");
+      expect(notice).not.toContain("an agent is running here");
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }
@@ -622,7 +622,7 @@ describe("guard-comment-during-run.ts", () => {
       );
       expect(r.status).toBe(0);
       expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/123"))).toBe(true);
-      expect(noticeOf(r.ghCalls)).toContain("the machinery holds the turn");
+      expect(noticeOf(r.ghCalls)).toContain("a run has been requested here");
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }
@@ -1534,7 +1534,7 @@ describe("guard-comment-during-run.ts", () => {
         // The thread rule did remove it — that decision stands, and the notice says so in
         // the past tense of the moment it was made.
         expect(notice).toContain("the turn was held when it arrived");
-        expect(notice).toContain("Nothing holds it now, so comment again.");
+        expect(notice).toContain("the turn is free, so please comment again.");
         // The claim read at arrival is not what the person is told.
         expect(notice).not.toContain("has not handed it back yet");
       } finally {
@@ -1608,9 +1608,9 @@ describe("guard-comment-during-run.ts", () => {
         expect(r.status, r.stderr).toBe(0);
         expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(true);
         const notice = noticeOf(r.ghCalls);
-        expect(notice).toContain("could not be read again before this notice was written");
+        expect(notice).toContain("The thread could not be read again before this notice was written");
         expect(notice).not.toContain("has not handed it back yet");
-        expect(notice).not.toContain("Nothing holds it now");
+        expect(notice).not.toContain("the turn is free");
       } finally {
         rmSync(configDir, { recursive: true, force: true });
       }
