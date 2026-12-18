@@ -1,115 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T10:12:08.888Z",
-  "runNumber": "2643",
+  "generatedAt": "2026-12-18T10:13:37.505Z",
   "issues": [
-    {
-      "number": 1395,
-      "title": "開発の流れについて具体的な内容を用意したい",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1628,
-          "title": "赤の段階をドラフトPRでレビューできる流れを作る(create_pr draft 引数・mark_ready_for_review・検証の行き先)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1628",
-          "state": "done",
-          "parent": 1395,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T02:46:22Z",
-          "prs": [
-            {
-              "number": 1633,
-              "title": "赤の段階をドラフトPRでレビューできる流れ(create_pr draft・mark_ready_for_review)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1633",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T02:43:11Z"
-            }
-          ]
-        },
-        {
-          "number": 1629,
-          "title": "project-bootstrap スキルを追加し、atomaton 定義から指す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1629",
-          "state": "done",
-          "parent": 1395,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T02:44:00Z",
-          "prs": [
-            {
-              "number": 1631,
-              "title": "Add project-bootstrap skill and reference it from the atomaton definition",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1631",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T02:40:44Z"
-            }
-          ]
-        },
-        {
-          "number": 1627,
-          "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1627",
-          "state": "done",
-          "parent": 1395,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T02:42:58Z",
-          "prs": [
-            {
-              "number": 1630,
-              "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1630",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T02:38:59Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 3,
-        "total": 3
-      },
-      "updatedAt": "2026-12-18T10:12:07Z",
-      "prs": [
-        {
-          "number": 1686,
-          "title": "testing スキル: 不安定なテストは再実行で通ってもマージせず、先に直す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1686",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T10:09:19Z"
-        },
-        {
-          "number": 1635,
-          "title": "開発の流れ: testing/object-design/project-bootstrap スキルと、赤の段階のドラフトPR流れ",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1635",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T03:04:52Z"
-        }
-      ]
-    },
     {
       "number": 1634,
       "title": "engineer が「Prompt is too long」で止まり、recover でも復帰できない（atomaton-hub #57）",
@@ -441,7 +334,17 @@
         "total": 4
       },
       "updatedAt": "2026-12-18T10:11:42Z",
-      "prs": []
+      "prs": [
+        {
+          "number": 1689,
+          "title": "API 制限の消費を計測し、減らす: 呼び出し集計・run 一覧の 1 回読み・ETag・残量での後回し",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1689",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T10:13:44Z"
+        }
+      ]
     },
     {
       "number": 1682,
@@ -545,6 +448,20 @@
       "prs": []
     },
     {
+      "number": 1688,
+      "title": "マージ・クローズ済みの PR に reviewer が起動してコメントする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1688",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T10:13:11Z",
+      "prs": []
+    },
+    {
       "number": 1618,
       "title": "Atomaton: workflow runs are stuck in the queue",
       "url": "https://github.com/yuma-seno/atomaton/issues/1618",
@@ -557,6 +474,112 @@
       },
       "updatedAt": "2026-12-18T10:02:31Z",
       "prs": []
+    },
+    {
+      "number": 1395,
+      "title": "開発の流れについて具体的な内容を用意したい",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
+      "state": "done",
+      "parent": null,
+      "children": [
+        {
+          "number": 1628,
+          "title": "赤の段階をドラフトPRでレビューできる流れを作る(create_pr draft 引数・mark_ready_for_review・検証の行き先)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1628",
+          "state": "done",
+          "parent": 1395,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T02:46:22Z",
+          "prs": [
+            {
+              "number": 1633,
+              "title": "赤の段階をドラフトPRでレビューできる流れ(create_pr draft・mark_ready_for_review)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1633",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T02:43:11Z"
+            }
+          ]
+        },
+        {
+          "number": 1629,
+          "title": "project-bootstrap スキルを追加し、atomaton 定義から指す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1629",
+          "state": "done",
+          "parent": 1395,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T02:44:00Z",
+          "prs": [
+            {
+              "number": 1631,
+              "title": "Add project-bootstrap skill and reference it from the atomaton definition",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1631",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T02:40:44Z"
+            }
+          ]
+        },
+        {
+          "number": 1627,
+          "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1627",
+          "state": "done",
+          "parent": 1395,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T02:42:58Z",
+          "prs": [
+            {
+              "number": 1630,
+              "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1630",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T02:38:59Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 3,
+        "total": 3
+      },
+      "updatedAt": "2026-12-18T10:13:09Z",
+      "prs": [
+        {
+          "number": 1686,
+          "title": "testing スキル: 不安定なテストは再実行で通ってもマージせず、先に直す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1686",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T10:09:19Z"
+        },
+        {
+          "number": 1635,
+          "title": "開発の流れ: testing/object-design/project-bootstrap スキルと、赤の段階のドラフトPR流れ",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1635",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T03:04:52Z"
+        }
+      ]
     },
     {
       "number": 1656,
@@ -11344,30 +11367,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-28T15:03:00Z"
-        }
-      ]
-    },
-    {
-      "number": 674,
-      "title": "競合マーカーが残る間は PR に解消待ちの旨を書く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/674",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-28T15:20:18Z",
-      "prs": [
-        {
-          "number": 677,
-          "title": "Say a pull request with conflict markers is waiting, not failing (#674)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/677",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-28T15:19:52Z"
         }
       ]
     }
