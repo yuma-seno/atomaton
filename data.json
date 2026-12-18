@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T02:39:03.955Z",
-  "runNumber": "2533",
+  "generatedAt": "2026-12-18T02:40:12.477Z",
+  "runNumber": "2537",
   "issues": [
     {
       "number": 1444,
@@ -121,7 +121,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-18T02:38:49Z"
+          "updatedAt": "2026-12-18T02:40:00Z"
         }
       ]
     },
@@ -205,7 +205,7 @@
               "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T02:39:00Z"
+              "updatedAt": "2026-12-18T02:39:16Z"
             }
           ]
         },
@@ -253,7 +253,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T02:22:49Z"
+              "updatedAt": "2026-12-18T02:40:10Z"
             }
           ]
         }
@@ -389,6 +389,20 @@
         "total": 4
       },
       "updatedAt": "2026-12-18T01:47:25Z",
+      "prs": []
+    },
+    {
+      "number": 1634,
+      "title": "engineer が「Prompt is too long」で止まり、recover でも復帰できない（atomaton-hub #57）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1634",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T02:39:18Z",
       "prs": []
     },
     {
@@ -11294,30 +11308,6 @@
       },
       "updatedAt": "2026-11-26T11:44:56Z",
       "prs": []
-    },
-    {
-      "number": 603,
-      "title": "dispatch_new_tags gave up on a tag deploy that was still running, and its failure names neither the poll count nor the last state",
-      "url": "https://github.com/yuma-seno/atomaton/issues/603",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-25T19:04:32Z",
-      "prs": [
-        {
-          "number": 606,
-          "title": "Fix the tag-deploy wait's zero interval and make its timeout diagnostic",
-          "url": "https://github.com/yuma-seno/atomaton/pull/606",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-25T19:02:18Z"
-        }
-      ]
     }
   ]
 }
