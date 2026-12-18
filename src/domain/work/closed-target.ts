@@ -305,6 +305,11 @@ export interface RefusedDispatch {
   /** Why the dispatch was happening, in the words the dispatching caller used. */
   context: string;
   state: TargetState;
+  /**
+   * The node that stopped the start when it is not this one, or was stopped rather than
+   * closed (`startBlocker`). Absent: `number` itself is closed or unreadable.
+   */
+  blocker?: { node: number; reason: "closed" | "merged" | "stopped" };
   /** Who asked for this run, resolved by the chain that carries the login onward. */
   notify: string;
 }
@@ -322,7 +327,21 @@ export interface RefusedDispatch {
  * whether something else will pick the work up is one people wait on.
  */
 export function dispatchRefusedNotice(refused: RefusedDispatch): string {
-  const { agent, number, context, state, notify } = refused;
+  const { agent, number, context, state, notify, blocker } = refused;
+  if (blocker !== undefined && (blocker.node !== number || blocker.reason === "stopped")) {
+    const what = blocker.reason === "stopped" ? "stopped with `!stop`" : blocker.reason === "merged" ? "merged" : "closed";
+    return [
+      `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because #${blocker.node} is ${what}.`,
+      "",
+      `What was about to happen: ${context}.`,
+      "",
+      "Nothing will retry this.",
+      "",
+      blocker.reason === "stopped"
+        ? `Comment \`!resume\` on #${blocker.node} to lift the stop, then \`/${agent}\` on #${number} to ask again.`
+        : `Reopen #${blocker.node} and comment \`/${agent}\` on #${number} to ask again, or file the work as a new issue.`,
+    ].join("\n");
+  }
   const why = !state.known
     ? `the state of #${number} could not be read (${state.why})`
     : `#${number} is closed`;
