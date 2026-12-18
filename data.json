@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T04:39:02.767Z",
-  "runNumber": "1330",
+  "generatedAt": "2026-12-18T04:40:11.748Z",
+  "runNumber": "2567",
   "issues": [
     {
       "number": 1401,
@@ -247,10 +247,67 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1646",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1647,
+          "title": "API 呼び出しの計測: gh.ts の endpoint 別集計と各ジョブの rate_limit ログ",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1647",
+          "state": "open",
+          "parent": 1646,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T04:40:12Z",
+          "prs": []
+        },
+        {
+          "number": 1650,
+          "title": "残りの API 枠が少ないとき、後回しにできる処理だけ飛ばす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1650",
+          "state": "open",
+          "parent": 1646,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T04:40:06Z",
+          "prs": []
+        },
+        {
+          "number": 1649,
+          "title": "巡回で稼働中・待機中の run 一覧を 1 回だけ読み、全件で使い回す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1649",
+          "state": "open",
+          "parent": 1646,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T04:40:01Z",
+          "prs": []
+        },
+        {
+          "number": 1648,
+          "title": "stop 監視を条件付き取得（ETag / If-None-Match）にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1648",
+          "state": "open",
+          "parent": 1646,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T04:39:56Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 4
       },
       "updatedAt": "2026-12-18T04:39:02Z",
       "prs": []
@@ -273,7 +330,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T04:37:40Z",
+          "updatedAt": "2026-12-18T04:40:10Z",
           "prs": []
         },
         {
@@ -11173,102 +11230,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-28T01:35:12Z"
-        }
-      ]
-    },
-    {
-      "number": 635,
-      "title": "v0.27.0 の自己適用が config.yaml の競合で失敗している",
-      "url": "https://github.com/yuma-seno/atomaton/issues/635",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-27T17:23:23Z",
-      "prs": [
-        {
-          "number": 639,
-          "title": "Take Atomaton v0.27.0 onto this tree",
-          "url": "https://github.com/yuma-seno/atomaton/pull/639",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-27T17:19:55Z"
-        }
-      ]
-    },
-    {
-      "number": 637,
-      "title": "新リリースの検知範囲を、リリース側の印と利用者側の設定で選べるようにしたい",
-      "url": "https://github.com/yuma-seno/atomaton/issues/637",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-27T17:19:55Z",
-      "prs": [
-        {
-          "number": 642,
-          "title": "新リリースの検知範囲を、リリース側の印と `update.detection_scope` で選べるようにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/642",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-27T16:57:56Z"
-        }
-      ]
-    },
-    {
-      "number": 638,
-      "title": "config.yaml 自身が競合すると、PRも通知も作られずYAMLエラーで落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/638",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-27T17:19:45Z",
-      "prs": [
-        {
-          "number": 640,
-          "title": "Read the update's collision policy without throwing (fixes #638)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/640",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-27T16:53:53Z"
-        }
-      ]
-    },
-    {
-      "number": 631,
-      "title": "配布時の初期値を update.on_new_release: pr-agent にしたい",
-      "url": "https://github.com/yuma-seno/atomaton/issues/631",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-27T15:28:18Z",
-      "prs": [
-        {
-          "number": 632,
-          "title": "配布用初期値を update.on_new_release: pr-agent に (#631)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/632",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-11-27T15:22:53Z"
         }
       ]
     }
