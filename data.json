@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T07:34:50.469Z",
-  "runNumber": "2621",
+  "generatedAt": "2026-12-18T07:36:20.936Z",
+  "runNumber": "2622",
   "issues": [
     {
       "number": 1634,
@@ -317,7 +317,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T07:33:24Z"
+              "updatedAt": "2026-12-18T07:36:19Z"
             }
           ]
         },
@@ -463,10 +463,10 @@
               "number": 1670,
               "title": "残りの API 枠が少ないとき、巡回と索引の sweep・全件作り直しを飛ばす",
               "url": "https://github.com/yuma-seno/atomaton/pull/1670",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T07:34:48Z"
+              "updatedAt": "2026-12-18T07:36:21Z"
             }
           ]
         },
