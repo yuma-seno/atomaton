@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T07:36:20.936Z",
-  "runNumber": "2622",
+  "generatedAt": "2026-12-18T07:38:06.970Z",
+  "runNumber": "2623",
   "issues": [
     {
       "number": 1634,
@@ -308,16 +308,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T05:59:53Z",
+          "updatedAt": "2026-12-18T07:38:05Z",
           "prs": [
             {
               "number": 1669,
               "title": "guard-comment-during-run: 文面を平易にする",
               "url": "https://github.com/yuma-seno/atomaton/pull/1669",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T07:36:19Z"
+              "updatedAt": "2026-12-18T07:38:03Z"
             }
           ]
         },
@@ -457,7 +457,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T06:00:53Z",
+          "updatedAt": "2026-12-18T07:38:06Z",
           "prs": [
             {
               "number": 1670,
@@ -466,7 +466,7 @@
               "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T07:36:21Z"
+              "updatedAt": "2026-12-18T07:38:01Z"
             }
           ]
         },
