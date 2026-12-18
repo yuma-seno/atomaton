@@ -331,3 +331,29 @@ export function startedAtOf(repo: string, number: number, read: GraphqlRead = gh
   readMissing(reading, [number]);
   return reading.histories.get(number)?.startedAt;
 }
+
+/**
+ * Parent of each of `numbers` after the replay, for a caller that lists many issues at once
+ * (the dashboard): histories are read in batches, not one request chain per issue. An issue
+ * under nobody, or one that is not an issue, is absent from the map. Throws on a failed read.
+ */
+export function replayedParents(
+  repo: string,
+  numbers: readonly number[],
+  read: GraphqlRead = ghGraphqlRead,
+): Map<number, number> {
+  const reading: Reading = { repo, read, histories: new Map(), asked: new Set() };
+  readMissing(reading, numbers);
+  const { histories } = reading;
+  readMissing(reading, [...histories.values()].flatMap((h) => h.events.map((e) => e.parent)));
+  const startedAt = new Map<number, string>();
+  for (const [n, history] of histories) if (history.startedAt) startedAt.set(n, history.startedAt);
+  const parents = new Map<number, number>();
+  for (const n of numbers) {
+    const history = histories.get(n);
+    if (!history) continue;
+    const parent = effectiveParent(history.events, n, startedAt, MACHINERY_ACTOR);
+    if (parent !== undefined) parents.set(n, parent);
+  }
+  return parents;
+}

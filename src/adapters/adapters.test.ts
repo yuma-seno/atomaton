@@ -54,10 +54,16 @@ function makeShim(code: string): { file: string; dir: string } {
 describe("sibling-check.ts countOpenSiblings", () => {
   const SUB_ISSUE = ["atomaton/sub-issue"];
   /** One child, as its own history answers: its title, state and labels, and that it sits under #5. */
-  const child = (number: number, state: string, labels: string[] = SUB_ISSUE) => ({
+  const child = (
+    number: number,
+    state: string,
+    labels: string[] = SUB_ISSUE,
+    history: { events?: unknown[]; comments?: { createdAt: string; body: string; author?: { __typename: string; login: string } }[] } = {},
+  ) => ({
     number,
     state,
     labels,
+    ...history,
   });
   /**
    * The links `issueLinks(5)` reads: its own query names the candidates, and the replay
@@ -66,7 +72,7 @@ describe("sibling-check.ts countOpenSiblings", () => {
   const links = (...children: ReturnType<typeof child>[]): FakeGhRule[] => {
     const repository: Record<string, unknown> = {};
     for (const c of children) {
-      const rule = linkHistoryRule(c.number, 5, { title: `#${c.number}`, state: c.state, labels: c.labels });
+      const rule = linkHistoryRule(c.number, 5, { title: `#${c.number}`, state: c.state, labels: c.labels, events: c.events, comments: c.comments });
       Object.assign(repository, JSON.parse(rule.stdout ?? "{}").data.repository);
     }
     return [
@@ -154,6 +160,40 @@ describe("sibling-check.ts countOpenSiblings", () => {
         reports(),
       ]),
     ).toBe("1");
+  });
+
+  /** Replayed, not read off GitHub's present link: a person's link made after work started is no child. */
+  test("a sub-issue a person linked after it started is not counted", () => {
+    const person = { __typename: "ParentIssueAddedEvent", createdAt: "2026-03-01T00:00:00Z", actor: { __typename: "User", login: "someone" }, parent: { number: 5 } };
+    const started = { createdAt: "2026-02-01T00:00:00Z", body: "<!-- atomaton:dispatch=engineer -->", author: { __typename: "Bot", login: "github-actions" } };
+    expect(
+      count(`{ repo: "owner/repo", parent: 5 }`, [
+        ...links(child(10, "OPEN", SUB_ISSUE, { events: [person], comments: [started] })),
+        thread(10, true),
+        reports(),
+      ]),
+    ).toBe("0");
+  });
+
+  /** The close's own judge reads the same replayed children: a person's late link does not hold the close. */
+  test("siblingsHoldingClose ignores a sub-issue a person linked after it started", () => {
+    const person = { __typename: "ParentIssueAddedEvent", createdAt: "2026-03-01T00:00:00Z", actor: { __typename: "User", login: "someone" }, parent: { number: 5 } };
+    const started = { createdAt: "2026-02-01T00:00:00Z", body: "<!-- atomaton:dispatch=engineer -->", author: { __typename: "Bot", login: "github-actions" } };
+    const configDir = makeConfigDir({});
+    const { file, dir } = makeShim(`
+      import { siblingsHoldingClose } from "${importable(join(GITHUB_DIR, "sibling-check.ts"))}";
+      console.log(JSON.stringify(siblingsHoldingClose({ repo: "owner/repo", parent: 5 })));
+    `);
+    try {
+      const r = runWithFakeGh(file, [], {
+        cwd: configDir,
+        rules: [...links(child(10, "OPEN", [], { events: [person], comments: [started] })), thread(10, "by-hand"), reports()],
+      });
+      expect(JSON.parse(r.stdout.trim())).toEqual({ unlaunched: [], startedElsewhere: [] });
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("prints 0 when no siblings are open", () => {

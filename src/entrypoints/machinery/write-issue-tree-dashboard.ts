@@ -31,8 +31,8 @@
  *
  * ## What is collected
  *
- * Two GraphQL walks: open and recently-updated closed issues with their `parent`
- * (GitHub's sub-issue link), and the repository's pull requests with their head
+ * Two GraphQL walks: open and recently-updated closed issues with their sub-issue parent
+ * (the replayed link history, not GitHub's present link), and the repository's pull requests with their head
  * commit's check verdict. Each node also brings its author, its recent commenters
  * (logins and avatar URLs — the page draws GitHub's own images) and its last three
  * comments, which is where the agent's name is: every run's ending comment ends
@@ -48,6 +48,7 @@
 import { parseArgs } from "node:util";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { replayedParents } from "../../adapters/github/link-history.ts";
 import { ghGraphqlRead, gitRun, type RunResult } from "../../adapters/github/gh.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
@@ -122,7 +123,6 @@ export interface IssueNode {
   state: "OPEN" | "CLOSED";
   updatedAt: string;
   labels: { nodes: { name: string }[] };
-  parent?: { number: number } | null;
   author?: PersonNode | null;
   comments?: { nodes: CommentNode[] };
 }
@@ -166,7 +166,6 @@ const ISSUES_QUERY = `
         nodes {
           number title state updatedAt
           labels(first: 40) { nodes { name } }
-          parent { number }
           author { login avatarUrl }
           comments(last: ${COMMENTS}) { nodes { author { login avatarUrl } body } }
         }
@@ -293,14 +292,14 @@ export function commentersOf(
 }
 
 /** An issue as the page takes it, before its pull requests are attached. */
-export function issueDataOf(issue: IssueNode): Omit<IssueData, "prs"> {
+export function issueDataOf(issue: IssueNode, parentNumber?: number): Omit<IssueData, "prs"> {
   return {
     number: issue.number,
     title: issue.title,
     labels: issue.labels.nodes.map((l) => l.name),
     updatedAt: issue.updatedAt,
     state: issue.state as MachineState,
-    parentNumber: issue.parent?.number ?? undefined,
+    parentNumber,
     author: personOf(issue.author),
     commenters: commentersOf(issue, issue.author?.login),
     agent: agentOf(issue),
@@ -338,7 +337,13 @@ export function collectIssues(
     for (const number of issuesForPr(pr)) byIssue.get(number)?.push(data);
   }
 
-  return rawIssues.map((issue) => ({ ...issueDataOf(issue), prs: byIssue.get(issue.number) ?? [] }));
+  // The parent is the replayed one (`link-history.ts`), not GitHub's present link: a person
+  // re-parenting a tree that has started must not move it on the page either.
+  const parents = replayedParents(`${coords.owner}/${coords.name}`, rawIssues.map((i) => i.number), read);
+  return rawIssues.map((issue) => ({
+    ...issueDataOf(issue, parents.get(issue.number)),
+    prs: byIssue.get(issue.number) ?? [],
+  }));
 }
 
 function utcClock(now: number): string {
