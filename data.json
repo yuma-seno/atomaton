@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T14:11:14.273Z",
-  "runNumber": "2668",
+  "generatedAt": "2026-12-18T14:14:48.818Z",
+  "runNumber": "2669",
   "issues": [
     {
       "number": 1401,
@@ -459,6 +459,30 @@
       "prs": []
     },
     {
+      "number": 1697,
+      "title": "architect の終わりのメッセージが複数呼び出しと判定され、続きの呼び出しが実行されない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1697",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T14:14:47Z",
+      "prs": [
+        {
+          "number": 1698,
+          "title": "警告に拒否の理由と経路を載せ、書き直し指示に数え方を明記する（#1697）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1698",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T14:14:50Z"
+        }
+      ]
+    },
+    {
       "number": 1690,
       "title": "エージェント起動の直前に、自分・親・祖父母が閉じた／止まった場合の競合を全入口で防ぐ",
       "url": "https://github.com/yuma-seno/atomaton/issues/1690",
@@ -504,30 +528,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-18T14:07:34Z"
-        }
-      ]
-    },
-    {
-      "number": 1697,
-      "title": "architect の終わりのメッセージが複数呼び出しと判定され、続きの呼び出しが実行されない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1697",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T13:54:46Z",
-      "prs": [
-        {
-          "number": 1698,
-          "title": "警告に拒否の理由と経路を載せ、書き直し指示に数え方を明記する（#1697）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1698",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T14:11:12Z"
         }
       ]
     },
