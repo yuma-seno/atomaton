@@ -1,0 +1,479 @@
+diff --git a/.github/atomaton/agent-definitions/engineer.md b/.github/atomaton/agent-definitions/engineer.md
+index d5a859077..111d3f84c 100644
+--- a/.github/atomaton/agent-definitions/engineer.md
++++ b/.github/atomaton/agent-definitions/engineer.md
+@@ -5,7 +5,7 @@ description: Implements one engineer-ready leaf task, validates it, and opens a
+ # Implementation workhorse: Sonnet with vision enabled for screenshot verification.
+ provider: claude-code
+ model: sonnet
+-context_limit: 200000
++context_limit: 150000
+ vision: true
+ knows_about:
+   - reviewer
+diff --git a/src/adapters/github/issue-images.ts b/src/adapters/github/issue-images.ts
+index 698f1eef5..5b8698bd5 100644
+--- a/src/adapters/github/issue-images.ts
++++ b/src/adapters/github/issue-images.ts
+@@ -68,7 +68,7 @@ export function sniffMimeType(bytes: Uint8Array): string {
+  * Capped. A body with thirty screenshots would otherwise put thirty images into
+  * every later inference of that run, and the cost is paid per iteration.
+  */
+-export function extractImageUrls(body: string): string[] {
++export function extractImageUrls(body: string, max: number = MAX_IMAGES): string[] {
+   const urls: string[] = [];
+   for (const pattern of [IMAGE_MARKDOWN, IMAGE_HTML]) {
+     pattern.lastIndex = 0;
+@@ -77,7 +77,7 @@ export function extractImageUrls(body: string): string[] {
+       if (url && !urls.includes(url)) urls.push(url);
+     }
+   }
+-  return urls.slice(0, MAX_IMAGES);
++  return urls.slice(0, Math.min(max, MAX_IMAGES));
+ }
+ 
+ /**
+@@ -107,8 +107,8 @@ export function fetchImageBlock(url: string): ImageBlock | undefined {
+  * fetched — the ordinary case, and the one that must stay a plain string so the
+  * sessions written before this look no different from the ones written after.
+  */
+-export function contentWithImages(text: string): string | ContentBlock[] {
+-  const urls = extractImageUrls(text);
++export function contentWithImages(text: string, max: number = MAX_IMAGES): string | ContentBlock[] {
++  const urls = extractImageUrls(text, max);
+   if (urls.length === 0) return text;
+ 
+   const images = urls.map(fetchImageBlock).filter((block): block is ImageBlock => block !== undefined);
+diff --git a/src/domain/work/session.ts b/src/domain/work/session.ts
+index 744e8e22a..9fc50a0a8 100644
+--- a/src/domain/work/session.ts
++++ b/src/domain/work/session.ts
+@@ -73,6 +73,13 @@ export interface SessionGithubContext {
+   type?: string;
+   session_number?: string | number;
+   auto_dispatch_count?: number;
++  /**
++   * Events a rebuilt conversation left out to fit its budget (`lib/rebuild-budget.ts`).
++   * Kept so a later run on the saved session does not append them as if new.
++   */
++  omitted_event_keys?: string[];
++  /** The note that stands for them in the opening message. */
++  omitted_note?: string;
+ }
+ 
+ export interface SessionMetadata {
+diff --git a/src/entrypoints/machinery/lib/post-result/ending.ts b/src/entrypoints/machinery/lib/post-result/ending.ts
+index eac95884e..8d86a3b5b 100644
+--- a/src/entrypoints/machinery/lib/post-result/ending.ts
++++ b/src/entrypoints/machinery/lib/post-result/ending.ts
+@@ -146,3 +146,15 @@ export function howItWasCutShort(endedBecause: string | undefined): string {
+   if (endedBecause === "context_limit") return "ran out of context";
+   return endedBecause === "iterations" ? "ran out of iterations" : "ran out of time";
+ }
++
++/**
++ * Whether the run's log says the provider refused the prompt as too long.
++ *
++ * The core logs an `ATOMA_LLM_ERROR:` line for a failed inference and then exits as a
++ * failure with no record of why, so without this the ending is "failed" and nobody is
++ * told that the conversation, not the task, was too big. It is the context window
++ * filling, so it is `context_limit` to everything downstream.
++ */
++export function promptTooLong(log: string): boolean {
++  return log.split("\n").some((line) => line.includes("ATOMA_LLM_ERROR") && /prompt is too long/i.test(line));
++}
+diff --git a/src/entrypoints/machinery/lib/rebuild-budget.ts b/src/entrypoints/machinery/lib/rebuild-budget.ts
+new file mode 100644
+index 000000000..ce2862caa
+--- /dev/null
++++ b/src/entrypoints/machinery/lib/rebuild-budget.ts
+@@ -0,0 +1,69 @@
++/**
++ * rebuild-budget.ts — which GitHub events a REBUILT conversation keeps.
++ *
++ * A conversation rebuilt from the thread (`/engineer recover`, or a first run) is the
++ * thread and nothing else, so a long thread can exceed the model's window before the
++ * agent says a word. This bounds that one input. A conversation that is continued is
++ * never cut here: shrinking a saved one is atoma's compaction, not this.
++ *
++ * Kept whatever the size: the issue body, the current pull request's body, and the
++ * newest comments. Dropped, oldest first, until the rest fits: every other event. A
++ * diff goes last of those because it is the biggest and the one the agent can re-read
++ * itself, but an old comment is worth less than the diff of the work in hand.
++ */
++import type { GithubEvent } from "../fetch-events.ts";
++
++/** Comments always kept, newest first. */
++const NEWEST_COMMENTS_KEPT = 5;
++
++/** A rough rate for mixed English and Japanese; errs towards counting more tokens. */
++export const CHARS_PER_TOKEN = 3;
++
++/** A third of the window, as characters. */
++export function budgetChars(contextLimitTokens: number): number {
++  return Math.floor((contextLimitTokens / 3) * CHARS_PER_TOKEN);
++}
++
++const COMMENT_TYPES = new Set(["issue_comment", "pr_comment", "pr_review", "pr_review_comment"]);
++
++const byAge = (a: GithubEvent, b: GithubEvent) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
++
++function mustKeep(events: GithubEvent[]): Set<GithubEvent> {
++  const keep = new Set<GithubEvent>();
++  if (events.length === 0) return keep;
++  keep.add(events[0]!);
++  // On a pull request the thread opens with the current pull request; on an issue
++  // it is the newest linked one.
++  const prs = events.filter((e) => e.event_type === "pr_opened");
++  const current = events[0]!.event_type === "pr_opened" ? events[0]! : [...prs].sort(byAge).at(-1);
++  if (current) keep.add(current);
++  for (const e of events.filter((e) => COMMENT_TYPES.has(e.event_type)).sort(byAge).slice(-NEWEST_COMMENTS_KEPT)) keep.add(e);
++  return keep;
++}
++
++export function fitToBudget(
++  events: GithubEvent[],
++  budget: number,
++): { kept: GithubEvent[]; omitted: GithubEvent[] } {
++  let total = events.reduce((n, e) => n + e.content.length, 0);
++  const keep = mustKeep(events);
++  const droppable = events.filter((e) => !keep.has(e)).sort(byAge);
++  const dropOrder = [...droppable.filter((e) => e.event_type !== "pr_diff"), ...droppable.filter((e) => e.event_type === "pr_diff")];
++  const omitted = new Set<GithubEvent>();
++  for (const e of dropOrder) {
++    if (total <= budget) break;
++    omitted.add(e);
++    total -= e.content.length;
++  }
++  return { kept: events.filter((e) => !omitted.has(e)), omitted: events.filter((e) => omitted.has(e)) };
++}
++
++/** The line that replaces what was dropped, with where to read it. */
++export function omissionNote(omitted: GithubEvent[], repo: string | undefined, threadNumber: number | undefined): string {
++  const urls: string[] = [];
++  if (repo && threadNumber) urls.push(`https://github.com/${repo}/issues/${threadNumber}`);
++  const prs = new Set(omitted.map((e) => /^pr-(\d+)/.exec(String(e.id))?.[1]).filter((n): n is string => n !== undefined));
++  if (repo) for (const n of prs) urls.push(`https://github.com/${repo}/pull/${n}`);
++  const where = urls.length > 0 ? ` ${urls.join(" ")}` : "";
++  return `[${omitted.length} older GitHub events omitted to fit the context budget. Read them with the github tools:${where}]`;
++}
+diff --git a/src/entrypoints/machinery/notify-limit-reached.ts b/src/entrypoints/machinery/notify-limit-reached.ts
+index d1d0695c2..8caf0d717 100644
+--- a/src/entrypoints/machinery/notify-limit-reached.ts
++++ b/src/entrypoints/machinery/notify-limit-reached.ts
+@@ -172,9 +172,15 @@ async function main(): Promise<void> {
+   // "ran out of time" for everything else — including the context window, whose way out
+   // is a larger `context_limit` or a smaller task rather than waiting less.
+   const stopped = howItWasCutShort(values["ended-because"]);
++  // A full window is not cured by the same command again: the saved conversation is what
++  // filled it, and `recover` rebuilds it from the thread within a budget.
++  const recover =
++    values["ended-because"] === "context_limit"
++      ? ` If it stops the same way again, comment \`/${values.agent} recover\` to rebuild the conversation from the thread within a budget.`
++      : "";
+   const notice = values.notify
+-    ? `@${values.notify} Atomaton: \`${values.agent}\` ${stopped}. Review the issue and comment \`/${values.agent}\` to retry.`
+-    : `Atomaton: \`${values.agent}\` ${stopped}. Comment \`/${values.agent}\` to retry.`;
++    ? `@${values.notify} Atomaton: \`${values.agent}\` ${stopped}. Review the issue and comment \`/${values.agent}\` to retry.${recover}`
++    : `Atomaton: \`${values.agent}\` ${stopped}. Comment \`/${values.agent}\` to retry.${recover}`;
+ 
+   // Not a turn comment, deliberately: on this path `post-result-comment` has already
+   // posted the run's report and written the ending (`limit`), and that is what answers
+diff --git a/src/entrypoints/machinery/read-run-ending.test.ts b/src/entrypoints/machinery/read-run-ending.test.ts
+index 9989926de..8221ddd18 100644
+--- a/src/entrypoints/machinery/read-run-ending.test.ts
++++ b/src/entrypoints/machinery/read-run-ending.test.ts
+@@ -156,3 +156,35 @@ describe("read-run-ending.ts", () => {
+     });
+   });
+ });
++
++describe("a failure whose log says the prompt was too long", () => {
++  function runWithLog(log: string, exitCode: string) {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-run-ending-log-"));
++    const outputFile = join(dir, "out");
++    const logs = join(dir, "logs.txt");
++    writeFileSync(outputFile, "");
++    writeFileSync(logs, log);
++    try {
++      const r = spawnSync(
++        "bun",
++        ["run", scriptPath("read-run-ending.ts"), "--session", join(dir, "none.json"), "--exit-code", exitCode, "--logs-file", logs],
++        { encoding: "utf8", env: { ...hermeticEnv(), GITHUB_OUTPUT: outputFile } },
++      );
++      return { status: r.status, out: parseGithubOutput(readFileSync(outputFile, "utf8")) };
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  }
++
++  test("is a limit reached, as context_limit is", () => {
++    const r = runWithLog("ATOMA_LLM_ERROR: label=x code=400 type=invalid_request Prompt is too long\n", "1");
++    expect(r.out.ended_because).toBe("context_limit");
++    expect(r.out.limit_reached).toBe("true");
++  });
++
++  test("any other failure still writes no ending", () => {
++    const r = runWithLog("ATOMA_LLM_ERROR: label=x code=500 upstream down\n", "1");
++    expect(r.out.ended_because).toBeUndefined();
++    expect(r.out.limit_reached).toBeUndefined();
++  });
++});
+diff --git a/src/entrypoints/machinery/read-run-ending.ts b/src/entrypoints/machinery/read-run-ending.ts
+index dd1d92eee..add132530 100644
+--- a/src/entrypoints/machinery/read-run-ending.ts
++++ b/src/entrypoints/machinery/read-run-ending.ts
+@@ -65,7 +65,7 @@ import { parseArgs } from "node:util";
+ import { leftClosingReport } from "../../domain/record/closing-report.ts";
+ import { endedBecauseFromSession } from "../../domain/work/run-record.ts";
+ import { parseSession } from "../../domain/work/session.ts";
+-import { reachedLimit } from "./lib/post-result/ending.ts";
++import { promptTooLong, reachedLimit } from "./lib/post-result/ending.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+ 
+@@ -73,6 +73,8 @@ export interface ReadRunEndingArgs {
+   session: string;
+   "exit-code": string;
+   "stop-file"?: string;
++  /** The run's log, read for a "Prompt is too long" failure the session does not record. */
++  "logs-file"?: string;
+ }
+ 
+ export const ref = defineScript<ReadRunEndingArgs>(import.meta.url);
+@@ -83,7 +85,12 @@ const SOFT_STOP = "2";
+ function main(): void {
+   const { values } = parseArgs({
+     args: Bun.argv.slice(2),
+-    options: { session: { type: "string" }, "exit-code": { type: "string" }, "stop-file": { type: "string" } },
++    options: {
++      session: { type: "string" },
++      "exit-code": { type: "string" },
++      "stop-file": { type: "string" },
++      "logs-file": { type: "string" },
++    },
+   });
+ 
+   const exitCode = values["exit-code"] ?? "";
+@@ -95,8 +102,17 @@ function main(): void {
+   const recorded = endedBecauseFromSession(session);
+   const reported = leftClosingReport(session);
+ 
++  const logsFile = values["logs-file"] ?? "";
++  const tooLong = logsFile !== "" && existsSync(logsFile) && promptTooLong(readFileSync(logsFile, "utf8"));
++  // A failed exit has no ending to read -- `decide-turn-ending.ts` takes it from the
++  // step's outcome -- except this one: the provider refusing the prompt is the context
++  // window filling, and the person is owed that sentence rather than "did not finish".
++  if (!tooLong && exitCode !== "0" && exitCode !== SOFT_STOP) return;
++
+   let ending: string;
+-  if (recorded !== undefined) {
++  if (tooLong) {
++    ending = "context_limit";
++  } else if (recorded !== undefined) {
+     ending = recorded;
+   } else if (exitCode === SOFT_STOP) {
+     // The only remaining reader of the stop file, and only when the run did not
+diff --git a/src/entrypoints/machinery/reconcile-github-session.test.ts b/src/entrypoints/machinery/reconcile-github-session.test.ts
+index 2d6c8ddb5..132be8a95 100644
+--- a/src/entrypoints/machinery/reconcile-github-session.test.ts
++++ b/src/entrypoints/machinery/reconcile-github-session.test.ts
+@@ -427,3 +427,53 @@ describe("the events file's completeness decides what the session records as del
+     expect(merged.messages![0]?.atoma_metadata?.deleted).toBe(true);
+   });
+ });
++
++describe("a rebuilt conversation is held to a budget", () => {
++  const ev = (id: string | number, event_type: string, content: string, n: number) => ({
++    id,
++    event_type,
++    content,
++    author: "alice",
++    created_at: `2026-05-${String(10 + n).padStart(2, "0")}T00:00:00Z`,
++  });
++  const thread = () => [
++    ev("issue-7", "issue_opened", "Issue #7: big\\n\\nthe original ask", 0),
++    ...Array.from({ length: 30 }, (_, i) => ev(1000 + i, "issue_comment", `comment ${i} ${"x".repeat(2000)} ![a](https://e.com/${i}.png)`, i + 1)),
++    ev("pr-9", "pr_opened", "Pull request #9 body", 1),
++    ev("pr-9-diff", "pr_diff", "d".repeat(30000), 2),
++  ];
++  const fakeImages = (text: string, max?: number) => {
++    const n = Math.min(max ?? 4, 4, (text.match(/!\[/g) ?? []).length);
++    return n === 0 ? text : [{ type: "text" as const, text }, ...Array.from({ length: n }, () => ({ type: "image" as const, data: "", mimeType: "image/png" }))];
++  };
++  const run = (session: Session = { messages: [] }) =>
++    reconcileGithubSession(session, thread(), "engineer", { vision: true, contextLimit: 30000, repo: "o/r", imageContent: fakeImages });
++  const text = (m: { content?: unknown }) => (typeof m.content === "string" ? m.content : (m.content as { text: string }[])[0]!.text);
++
++  test("fits the budget, keeps the issue, the PR body and the newest comments, and marks the omission", () => {
++    const { mergedSession } = run();
++    const messages = mergedSession.messages!;
++    const size = messages.reduce((n, m) => n + text(m).length, 0);
++    expect(size).toBeLessThanOrEqual(30000 + 1000);
++    const all = messages.map(text).join("\n");
++    expect(all).toContain("the original ask");
++    expect(all).toContain("Pull request #9 body");
++    expect(all).toContain("comment 29 ");
++    expect(all).not.toContain("comment 0 ");
++    expect(all).toMatch(/\[\d+ older GitHub events omitted.*https:\/\/github.com\/o\/r\/issues\/7/);
++  });
++
++  test("takes at most 8 pictures across the conversation, newest first", () => {
++    const images = run().mergedSession.messages!.flatMap((m) => (Array.isArray(m.content) ? m.content.filter((b) => b.type === "image") : []));
++    expect(images.length).toBeLessThanOrEqual(8);
++  });
++
++  test("a saved conversation is not cut, and what a rebuild left out is not appended later", () => {
++    const first = run().mergedSession;
++    const before = first.messages!.length;
++    const again = reconcileGithubSession(first, thread(), "engineer", { vision: false, contextLimit: 30000 });
++    expect(again.mergedSession.messages!.length).toBe(before);
++    const noLimit = reconcileGithubSession({ messages: [] }, thread(), "engineer", {});
++    expect(noLimit.mergedSession.messages!.length).toBe(thread().length);
++  });
++});
+diff --git a/src/entrypoints/machinery/reconcile-github-session.ts b/src/entrypoints/machinery/reconcile-github-session.ts
+index f4dd7e666..795449e9c 100644
+--- a/src/entrypoints/machinery/reconcile-github-session.ts
++++ b/src/entrypoints/machinery/reconcile-github-session.ts
+@@ -41,6 +41,10 @@ import type { GithubEvent } from "./fetch-events.ts";
+ import type { Session, SessionMessage, SessionMessageMetadata } from "../../domain/work/session.ts";
+ import { actorOfUserType } from "../../adapters/github/actor.ts";
+ import { contentWithImages, type ContentBlock } from "../../adapters/github/issue-images.ts";
++import { budgetChars, fitToBudget, omissionNote } from "./lib/rebuild-budget.ts";
++
++/** Pictures in a rebuilt conversation, newest first, across every message. */
++const REBUILD_MAX_IMAGES = 8;
+ 
+ export interface ReconcileGithubSessionArgs {
+   events: string;
+@@ -254,10 +258,17 @@ export function agentReadsImages(agentDefPath: string | undefined): boolean {
+   return /^vision:\s*true\s*$/m.test(readFileSync(agentDefPath, "utf8"));
+ }
+ 
+-function eventToUserMessage(event: GithubEvent, vision: boolean): GithubEventMessage {
++/** The definition's `context_limit`, in tokens; undefined when it cannot be read. */
++export function contextLimitOf(agentDefPath: string | undefined): number | undefined {
++  if (!agentDefPath || !existsSync(agentDefPath)) return undefined;
++  const n = /^context_limit:\s*(\d+)\s*$/m.exec(readFileSync(agentDefPath, "utf8"))?.[1];
++  return n === undefined ? undefined : Number(n);
++}
++
++function eventToUserMessage(event: GithubEvent, content: string | ContentBlock[]): GithubEventMessage {
+   return {
+     role: "user",
+-    content: vision ? contentWithImages(event.content) : event.content,
++    content,
+     atoma_metadata: {
+       source: "github",
+       layer: GITHUB_CONTEXT_LAYER,
+@@ -297,6 +308,21 @@ export interface ReconcileOptions {
+    * from GitHub; see `mergeGithubContext`.
+    */
+   complete?: boolean;
++  /**
++   * The model's window in tokens. Given, a conversation being REBUILT is held to a
++   * third of it (`lib/rebuild-budget.ts`); a saved one is never cut here.
++   */
++  contextLimit?: number;
++  /** `owner/name`, for the links in the omission note. */
++  repo?: string;
++  /** Test seam: how a body's pictures are fetched. */
++  imageContent?: typeof contentWithImages;
++}
++
++/** The thread's own number, from the opening event's `Issue #N:` / `Pull request #N` line. */
++function threadNumberOf(event: GithubEvent | undefined): number | undefined {
++  const n = /#(\d+)/.exec(event?.content.split("\n", 1)[0] ?? "")?.[1];
++  return n === undefined ? undefined : Number(n);
+ }
+ 
+ export function reconcileGithubSession(
+@@ -309,7 +335,40 @@ export function reconcileGithubSession(
+   const filteredEvents = filterEventsForAgent(events, agentName, ownCommentIds);
+   const currentHash = snapshotHashForEvents(filteredEvents);
+   const previousHash = previousSnapshotHash(session);
+-  const contextMessages = filteredEvents.map((event) => eventToUserMessage(event, options.vision ?? false));
++  const persisted = session.metadata?.github_context?.version === 1;
++  const rebuilding = !persisted;
++
++  // What the model is shown: everything for a saved conversation (minus what an earlier
++  // rebuild left out, so it is not appended as new), and a bounded set for a rebuilt one.
++  let shown = filteredEvents;
++  let omittedKeys = session.metadata?.github_context?.omitted_event_keys ?? [];
++  let omittedNote = session.metadata?.github_context?.omitted_note;
++  if (rebuilding && options.contextLimit !== undefined) {
++    const { kept, omitted } = fitToBudget(filteredEvents, budgetChars(options.contextLimit));
++    shown = kept;
++    omittedKeys = omitted.map(githubEventKeyFromEvent);
++    omittedNote = omitted.length > 0 ? omissionNote(omitted, options.repo, threadNumberOf(filteredEvents[0])) : undefined;
++  } else if (omittedKeys.length > 0) {
++    const gone = new Set(omittedKeys);
++    shown = filteredEvents.filter((event) => !gone.has(githubEventKeyFromEvent(event)));
++  }
++
++  // Pictures newest first, so the quota goes to the latest ones.
++  const fetchImages = options.imageContent ?? contentWithImages;
++  const contents = new Map<GithubEvent, string | ContentBlock[]>();
++  let imagesLeft = REBUILD_MAX_IMAGES;
++  const newestFirst = [...shown].sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
++  for (const event of newestFirst) {
++    const text = event === shown[0] && omittedNote !== undefined ? `${event.content}\n\n${omittedNote}` : event.content;
++    if (!options.vision || (rebuilding && imagesLeft <= 0)) {
++      contents.set(event, text);
++      continue;
++    }
++    const content = fetchImages(text, rebuilding ? imagesLeft : undefined);
++    if (rebuilding && Array.isArray(content)) imagesLeft -= content.length - 1;
++    contents.set(event, content);
++  }
++  const contextMessages = shown.map((event) => eventToUserMessage(event, contents.get(event)!));
+   const fetchedEventKeys = new Set(events.map(githubEventKeyFromEvent));
+ 
+   let changedCount: number;
+@@ -326,6 +385,7 @@ export function reconcileGithubSession(
+       snapshot_hash: currentHash,
+       event_count: filteredEvents.length,
+       agent: agentName,
++      ...(omittedKeys.length > 0 ? { omitted_event_keys: omittedKeys, omitted_note: omittedNote } : {}),
+     },
+   };
+ 
+@@ -367,6 +427,8 @@ function main(): void {
+     values["agent-name"],
+     {
+       vision: agentReadsImages(values["agent-def"]),
++      contextLimit: contextLimitOf(values["agent-def"]),
++      repo: process.env.GITHUB_REPOSITORY,
+       complete: values["context-complete"] === "true",
+     },
+   );
+diff --git a/src/workflows/runner/report.ts b/src/workflows/runner/report.ts
+index 950b51c51..8240cb55a 100644
+--- a/src/workflows/runner/report.ts
++++ b/src/workflows/runner/report.ts
+@@ -203,18 +203,19 @@ fi
+ # different ceilings into one and raced the watcher that writes that file. See
+ # read-run-ending.ts.
+ #
+-# Only for a run that reached an ending of its own. A non-zero status that is not the
+-# soft stop is a failure: there is no ending to read, decide-turn-ending.ts takes it
+-# from the step's outcome, and "Post result comment" turns it into the notice the thread
+-# is owed. The run's FACTS are read either way -- see the summarize-run call below, which
+-# is outside this arm for exactly that reason.
+-if [ "$EXIT_CODE" = "2" ] || [ "$EXIT_CODE" = "0" ]; then
++# A non-zero status that is not the soft stop is a failure: there is no ending to read,
++# decide-turn-ending.ts takes it from the step's outcome, and "Post result comment" turns
++# it into the notice the thread is owed. So the script writes nothing for one, unless the
++# log shows the prompt was too long (the context window, not a crash). The run's FACTS
++# are read either way -- see the summarize-run call below.
++if [ -n "$EXIT_CODE" ]; then
+   ${scriptCommandWithArgs(EXPORTED_MACHINERY, readRunEndingRef, {
+     // The same two paths atoma was handed, from the same constants, so the file this
+     // reads cannot drift from the file that was written.
+     session: `${RUN_DIR}/session.json`,
+     "exit-code": "\${EXIT_CODE}",
+     "stop-file": STOP_FILE,
++    "logs-file": `${RUN_DIR}/atomaton_logs.txt`,
+   })}
+ fi
