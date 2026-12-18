@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T15:46:31.658Z",
-  "runNumber": "2691",
+  "generatedAt": "2026-12-18T15:48:52.565Z",
+  "runNumber": "2696",
   "issues": [
     {
       "number": 1700,
@@ -92,8 +92,18 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-18T15:46:07Z",
-              "prs": []
+              "updatedAt": "2026-12-18T15:48:11Z",
+              "prs": [
+                {
+                  "number": 1711,
+                  "title": "docs: models.yaml への移行と同梱モデルの扱いを追記",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1711",
+                  "state": "OPEN",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-18T15:48:08Z"
+                }
+              ]
             },
             {
               "number": 1597,
@@ -539,8 +549,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T15:44:36Z",
-          "prs": []
+          "updatedAt": "2026-12-18T15:48:50Z",
+          "prs": [
+            {
+              "number": 1710,
+              "title": "ドメイン：effectiveParent と WorkNode.startedAt (#1707 手順2)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1710",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T15:47:21Z"
+            }
+          ]
         },
         {
           "number": 1708,
