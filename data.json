@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T09:43:02.038Z",
-  "runNumber": "2637",
+  "generatedAt": "2026-12-18T09:46:24.309Z",
+  "runNumber": "1342",
   "issues": [
     {
       "number": 1680,
@@ -377,35 +377,6 @@
       ]
     },
     {
-      "number": 1682,
-      "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1682",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1683,
-          "title": "再発の経路を特定し、圧縮時に前ターンの返事を投稿する穴を塞ぐ（#1682 の 1/2）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1683",
-          "state": "running",
-          "parent": 1682,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T09:43:00Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 1
-      },
-      "updatedAt": "2026-12-18T09:42:50Z",
-      "prs": []
-    },
-    {
       "number": 1634,
       "title": "engineer が「Prompt is too long」で止まり、recover でも復帰できない（atomaton-hub #57）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1634",
@@ -441,8 +412,17 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-18T09:42:12Z",
+      "updatedAt": "2026-12-18T09:46:23Z",
       "prs": [
+        {
+          "number": 1684,
+          "title": "atoma を v0.12.1 に上げ、要約リクエストに画像の base64 が入らないことをテストする (#1634)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1684",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T09:44:45Z"
+        },
         {
           "number": 1675,
           "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する (#1634)",
@@ -453,6 +433,45 @@
           "updatedAt": "2026-12-18T07:24:22Z"
         }
       ]
+    },
+    {
+      "number": 1682,
+      "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1682",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1683,
+          "title": "再発の経路を特定し、圧縮時に前ターンの返事を投稿する穴を塞ぐ（#1682 の 1/2）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1683",
+          "state": "running",
+          "parent": 1682,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T09:45:58Z",
+          "prs": [
+            {
+              "number": 1685,
+              "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（経路 B）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1685",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T09:45:55Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 1
+      },
+      "updatedAt": "2026-12-18T09:42:50Z",
+      "prs": []
     },
     {
       "number": 1571,
