@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T06:19:36.561Z",
-  "runNumber": "2606",
+  "generatedAt": "2026-12-18T06:20:51.097Z",
+  "runNumber": "2607",
   "issues": [
     {
       "number": 1638,
@@ -355,6 +355,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1667,
+          "title": "expire-checks-wait.ts の文面と失敗時の扱いを直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1667",
+          "state": "running",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T06:20:30Z",
+          "prs": [
+            {
+              "number": 1671,
+              "title": "expire-checks-wait: fix placeholder in notice, explain failed posts, demote normal stand-downs",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1671",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T06:20:51Z"
+            }
+          ]
+        },
+        {
           "number": 1668,
           "title": "残りの machinery ログ整理（patrol / notify-limit / report-* / save・restore-session）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1668",
@@ -379,30 +403,6 @@
           ]
         },
         {
-          "number": 1667,
-          "title": "expire-checks-wait.ts の文面と失敗時の扱いを直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1667",
-          "state": "running",
-          "parent": 1656,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T06:02:47Z",
-          "prs": [
-            {
-              "number": 1671,
-              "title": "expire-checks-wait: fix placeholder in notice, explain failed posts, demote normal stand-downs",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1671",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T06:19:12Z"
-            }
-          ]
-        },
-        {
           "number": 1666,
           "title": "guard-comment-during-run.ts の文面を平易にする",
           "url": "https://github.com/yuma-seno/atomaton/issues/1666",
@@ -422,7 +422,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-18T06:18:25Z"
+              "updatedAt": "2026-12-18T06:20:49Z"
             }
           ]
         },
@@ -523,7 +523,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T06:19:32Z"
+              "updatedAt": "2026-12-18T06:20:11Z"
             }
           ]
         },
@@ -690,6 +690,39 @@
       "prs": []
     },
     {
+      "number": 1655,
+      "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1655",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T06:20:41Z",
+      "prs": [
+        {
+          "number": 1665,
+          "title": "test: delegate stops on empty provider keys",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1665",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T06:20:38Z"
+        },
+        {
+          "number": 1658,
+          "title": "delegate servers: provider keys as ${NAME:-}",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1658",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T05:27:53Z"
+        }
+      ]
+    },
+    {
       "number": 1618,
       "title": "Atomaton: workflow runs are stuck in the queue",
       "url": "https://github.com/yuma-seno/atomaton/issues/1618",
@@ -702,39 +735,6 @@
       },
       "updatedAt": "2026-12-18T06:03:38Z",
       "prs": []
-    },
-    {
-      "number": 1655,
-      "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1655",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T05:31:03Z",
-      "prs": [
-        {
-          "number": 1665,
-          "title": "test: delegate stops on empty provider keys",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1665",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T06:19:34Z"
-        },
-        {
-          "number": 1658,
-          "title": "delegate servers: provider keys as ${NAME:-}",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1658",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T05:27:53Z"
-        }
-      ]
     },
     {
       "number": 1654,
