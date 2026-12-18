@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T02:02:40.022Z",
-  "runNumber": "1321",
+  "generatedAt": "2026-12-18T02:05:34.619Z",
+  "runNumber": "367",
   "issues": [
     {
       "number": 1553,
@@ -76,6 +76,20 @@
           "updatedAt": "2026-12-17T07:31:47Z"
         }
       ]
+    },
+    {
+      "number": 1626,
+      "title": "エージェントの返事コメントが、過去の返事を全部含んだまま長くなっていく（#1395 で 3.5k→21k 文字）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1626",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T02:05:33Z",
+      "prs": []
     },
     {
       "number": 1395,
@@ -11291,30 +11305,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-23T05:19:02Z"
-        }
-      ]
-    },
-    {
-      "number": 593,
-      "title": "docs: add the page for checking a pull request against a service that needs a credential",
-      "url": "https://github.com/yuma-seno/atomaton/issues/593",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-23T05:18:48Z",
-      "prs": [
-        {
-          "number": 595,
-          "title": "docs: add the page for checking a pull request against a real service",
-          "url": "https://github.com/yuma-seno/atomaton/pull/595",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-23T04:47:44Z"
         }
       ]
     }
