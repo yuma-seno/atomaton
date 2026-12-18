@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:39:23.119Z",
-  "runNumber": "2592",
+  "generatedAt": "2026-12-18T05:41:16.802Z",
+  "runNumber": "2590",
   "issues": [
     {
       "number": 1638,
@@ -348,36 +348,36 @@
       ]
     },
     {
-      "number": 1654,
-      "title": "PR の reviewer→engineer 差し戻しを巡回が拾わない（#1639。#1611・#1612 の後も残る経路）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1654",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T05:39:17Z",
-      "prs": [
-        {
-          "number": 1662,
-          "title": "patrol: pick up a reviewer→engineer handoff on a PR whose head already had CI",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1662",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T05:38:35Z"
-        }
-      ]
-    },
-    {
       "number": 1656,
       "title": "atomaton が出す文面の見直し：正常なのに失敗に見えるもの、失敗なのに原因が分からないもの",
       "url": "https://github.com/yuma-seno/atomaton/issues/1656",
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 1660,
+          "title": "ログ・警告の重さを直す小さい組（dispatch / 結果コメント / dispatch-loop）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1660",
+          "state": "running",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:40:20Z",
+          "prs": [
+            {
+              "number": 1663,
+              "title": "ログ・警告の重さを直す（dispatch / 結果コメント / dispatch-loop）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1663",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T05:40:37Z"
+            }
+          ]
+        },
         {
           "number": 1659,
           "title": "失敗時のコメントの冒頭に原因の種類を書く（failure-notice.ts）",
@@ -399,30 +399,6 @@
               "draft": false,
               "checks": "PENDING",
               "updatedAt": "2026-12-18T05:25:24Z"
-            }
-          ]
-        },
-        {
-          "number": 1660,
-          "title": "ログ・警告の重さを直す小さい組（dispatch / 結果コメント / dispatch-loop）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1660",
-          "state": "running",
-          "parent": 1656,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:23:42Z",
-          "prs": [
-            {
-              "number": 1663,
-              "title": "ログ・警告の重さを直す（dispatch / 結果コメント / dispatch-loop）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1663",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T05:39:21Z"
             }
           ]
         },
@@ -475,7 +451,7 @@
               "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T05:39:18Z"
+              "updatedAt": "2026-12-18T05:41:13Z"
             }
           ]
         },
@@ -632,6 +608,20 @@
       "prs": []
     },
     {
+      "number": 1618,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1618",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:40:24Z",
+      "prs": []
+    },
+    {
       "number": 1655,
       "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1655",
@@ -665,18 +655,28 @@
       ]
     },
     {
-      "number": 1618,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1618",
-      "state": "open",
+      "number": 1654,
+      "title": "PR の reviewer→engineer 差し戻しを巡回が拾わない（#1639。#1611・#1612 の後も残る経路）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1654",
+      "state": "done",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T05:02:44Z",
-      "prs": []
+      "updatedAt": "2026-12-18T05:41:07Z",
+      "prs": [
+        {
+          "number": 1662,
+          "title": "patrol: pick up a reviewer→engineer handoff on a PR whose head already had CI",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1662",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T05:38:35Z"
+        }
+      ]
     },
     {
       "number": 1626,
