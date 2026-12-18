@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T15:37:06.383Z",
-  "runNumber": "2693",
+  "generatedAt": "2026-12-18T15:39:52.560Z",
+  "runNumber": "2692",
   "issues": [
     {
       "number": 1700,
@@ -82,30 +82,6 @@
           "parent": 1401,
           "children": [
             {
-              "number": 1597,
-              "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1597",
-              "state": "running",
-              "parent": 1571,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-18T15:36:50Z",
-              "prs": [
-                {
-                  "number": 1601,
-                  "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1601",
-                  "state": "MERGED",
-                  "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-18T15:36:54Z"
-                }
-              ]
-            },
-            {
               "number": 1598,
               "title": "文書: models.yaml 方式の書き方・選び方・移行を書く（#1483 の書き直し）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1598",
@@ -118,13 +94,37 @@
               },
               "updatedAt": "2026-12-17T12:19:00Z",
               "prs": []
+            },
+            {
+              "number": 1597,
+              "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1597",
+              "state": "done",
+              "parent": 1571,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-18T15:39:51Z",
+              "prs": [
+                {
+                  "number": 1601,
+                  "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1601",
+                  "state": "MERGED",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-18T15:36:54Z"
+                }
+              ]
             }
           ],
           "progress": {
-            "done": 0,
+            "done": 1,
             "total": 2
           },
-          "updatedAt": "2026-12-18T14:17:10Z",
+          "updatedAt": "2026-12-18T15:38:30Z",
           "prs": []
         },
         {
@@ -532,22 +532,22 @@
           "number": 1708,
           "title": "確認：timeline の紐づけ・外しイベントの型名を introspection で確かめる (#1707 手順1)",
           "url": "https://github.com/yuma-seno/atomaton/issues/1708",
-          "state": "running",
+          "state": "done",
           "parent": 1707,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T15:37:05Z",
+          "updatedAt": "2026-12-18T15:38:45Z",
           "prs": []
         }
       ],
       "progress": {
-        "done": 0,
+        "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-18T15:30:17Z",
+      "updatedAt": "2026-12-18T15:38:40Z",
       "prs": []
     },
     {
