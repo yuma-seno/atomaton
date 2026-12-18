@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T10:15:18.269Z",
-  "runNumber": "2644",
+  "generatedAt": "2026-12-18T10:15:16.292Z",
+  "runNumber": "376",
   "issues": [
     {
       "number": 1634,
@@ -227,6 +227,20 @@
       "prs": []
     },
     {
+      "number": 1688,
+      "title": "マージ・クローズ済みの PR に reviewer が起動してコメントする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1688",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T10:15:15Z",
+      "prs": []
+    },
+    {
       "number": 1646,
       "title": "GitHub App のインストール単位の API 制限（5,000/時）に届く消費の内訳を調べて減らす",
       "url": "https://github.com/yuma-seno/atomaton/issues/1646",
@@ -334,7 +348,7 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-18T10:15:17Z",
+      "updatedAt": "2026-12-18T10:13:46Z",
       "prs": [
         {
           "number": 1689,
@@ -346,20 +360,6 @@
           "updatedAt": "2026-12-18T10:13:44Z"
         }
       ]
-    },
-    {
-      "number": 1688,
-      "title": "マージ・クローズ済みの PR に reviewer が起動してコメントする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1688",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T10:15:15Z",
-      "prs": []
     },
     {
       "number": 1682,
