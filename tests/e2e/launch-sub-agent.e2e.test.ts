@@ -126,7 +126,8 @@ You are a test orchestrator agent.
       // Substring, not `Array.includes`: the argv element carrying this is the whole
       // URL (`repos/{owner}/{repo}/issues/7/comments`), so an exact-element test for
       // `"comments"` finds nothing. It was written that way, and had never run.
-      const commentCall = calls.find((c) => c.join(" ").includes("issues/7/comments"));
+      // The marker is the call that posts: the start check reads the same URL first.
+      const commentCall = calls.find((c) => c.join(" ").includes("issues/7/comments") && c.includes("POST"));
       expect(commentCall?.join(" ")).toContain("engineer");
       const editCall = calls.find((c) => c.includes("edit"));
       expect(editCall).toContain("atomaton/launched");
