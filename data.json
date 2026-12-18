@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:48:54.391Z",
-  "runNumber": "2597",
+  "generatedAt": "2026-12-18T05:49:37.271Z",
+  "runNumber": "2599",
   "issues": [
     {
       "number": 1638,
@@ -348,97 +348,6 @@
       ]
     },
     {
-      "number": 1646,
-      "title": "GitHub App のインストール単位の API 制限（5,000/時）に届く消費の内訳を調べて減らす",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1646",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1650,
-          "title": "残りの API 枠が少ないとき、後回しにできる処理だけ飛ばす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1650",
-          "state": "open",
-          "parent": 1646,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:46:46Z",
-          "prs": []
-        },
-        {
-          "number": 1648,
-          "title": "stop 監視を条件付き取得（ETag / If-None-Match）にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1648",
-          "state": "open",
-          "parent": 1646,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T04:39:56Z",
-          "prs": []
-        },
-        {
-          "number": 1647,
-          "title": "API 呼び出しの計測: gh.ts の endpoint 別集計と各ジョブの rate_limit ログ",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1647",
-          "state": "done",
-          "parent": 1646,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:44:11Z",
-          "prs": [
-            {
-              "number": 1653,
-              "title": "API 呼び出しの計測: gh の endpoint 別集計と各ジョブの rate_limit ログ",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1653",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T05:41:13Z"
-            }
-          ]
-        },
-        {
-          "number": 1649,
-          "title": "巡回で稼働中・待機中の run 一覧を 1 回だけ読み、全件で使い回す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1649",
-          "state": "done",
-          "parent": 1646,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:09:21Z",
-          "prs": [
-            {
-              "number": 1652,
-              "title": "patrol: read the live run listing once per pass",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1652",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T05:05:38Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 4
-      },
-      "updatedAt": "2026-12-18T05:48:16Z",
-      "prs": []
-    },
-    {
       "number": 1656,
       "title": "atomaton が出す文面の見直し：正常なのに失敗に見えるもの、失敗なのに原因が分からないもの",
       "url": "https://github.com/yuma-seno/atomaton/issues/1656",
@@ -512,7 +421,98 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-18T05:47:26Z",
+      "updatedAt": "2026-12-18T05:49:36Z",
+      "prs": []
+    },
+    {
+      "number": 1646,
+      "title": "GitHub App のインストール単位の API 制限（5,000/時）に届く消費の内訳を調べて減らす",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1646",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1650,
+          "title": "残りの API 枠が少ないとき、後回しにできる処理だけ飛ばす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1650",
+          "state": "running",
+          "parent": 1646,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:49:37Z",
+          "prs": []
+        },
+        {
+          "number": 1648,
+          "title": "stop 監視を条件付き取得（ETag / If-None-Match）にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1648",
+          "state": "open",
+          "parent": 1646,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T04:39:56Z",
+          "prs": []
+        },
+        {
+          "number": 1647,
+          "title": "API 呼び出しの計測: gh.ts の endpoint 別集計と各ジョブの rate_limit ログ",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1647",
+          "state": "done",
+          "parent": 1646,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:44:11Z",
+          "prs": [
+            {
+              "number": 1653,
+              "title": "API 呼び出しの計測: gh の endpoint 別集計と各ジョブの rate_limit ログ",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1653",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T05:41:13Z"
+            }
+          ]
+        },
+        {
+          "number": 1649,
+          "title": "巡回で稼働中・待機中の run 一覧を 1 回だけ読み、全件で使い回す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1649",
+          "state": "done",
+          "parent": 1646,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:09:21Z",
+          "prs": [
+            {
+              "number": 1652,
+              "title": "patrol: read the live run listing once per pass",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1652",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T05:05:38Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 4
+      },
+      "updatedAt": "2026-12-18T05:48:16Z",
       "prs": []
     },
     {
