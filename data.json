@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T14:59:15.594Z",
-  "runNumber": "380",
+  "generatedAt": "2026-12-18T15:00:50.634Z",
+  "runNumber": "2674",
   "issues": [
     {
       "number": 1401,
@@ -469,7 +469,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T14:59:14Z",
+      "updatedAt": "2026-12-18T14:59:54Z",
       "prs": []
     },
     {
@@ -490,7 +490,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T14:59:15Z",
+          "updatedAt": "2026-12-18T15:00:49Z",
           "prs": [
             {
               "number": 1704,
@@ -514,8 +514,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T14:49:52Z",
-          "prs": []
+          "updatedAt": "2026-12-18T14:59:51Z",
+          "prs": [
+            {
+              "number": 1705,
+              "title": "PR でないノードを awaiting-checks で終わらせない（判定と arm）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1705",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T14:59:41Z"
+            }
+          ]
         }
       ],
       "progress": {
