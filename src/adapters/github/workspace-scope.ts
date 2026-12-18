@@ -24,7 +24,7 @@ function log(message: string): void {
  * private workspace rather than borrowing one, which is the direction
  * `domain/work/workspace.ts` argues for.
  */
-function issueOfPullRequest(repo: string, number: number): number | undefined {
+export function issueOfPullRequest(repo: string, number: number): number | undefined {
   const read = readPullRequest<{ body?: string }>(repo, number, "body");
   if (!read.known) {
     log(`WARN ${read.why}`);

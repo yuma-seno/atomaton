@@ -64,6 +64,8 @@ export interface GateRun {
   /** The ask comment this run took up, or 0 for a body-started run. */
   readonly ask: number;
   readonly runId: number;
+  /** The pull request this run is on when it is a `pr` run; `issue` is then the issue it delivers. */
+  readonly pr?: number;
 }
 
 /** Everything the gate does to the outside world. */
@@ -118,7 +120,7 @@ export function gateRun(fx: GateEffects, run: GateRun): GateResult {
   const inFlight = fx.inFlight(at);
 
   if (!asked) {
-    const record = writeBaseSyncHold({ on: at, agent: run.agent, by: run.dispatchedBy });
+    const record = writeBaseSyncHold({ on: at, agent: run.agent, by: run.dispatchedBy, pr: run.pr ?? 0 });
     const note = endingOn(
       run,
       "waiting",

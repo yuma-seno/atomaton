@@ -36,8 +36,8 @@ export interface WakeEffects {
   followsBase(node: number): boolean | undefined;
   /** Replace a comment's body; false when it did not land. */
   rewrite(commentId: number, body: string): boolean;
-  /** Dispatch `agent` on `child`; true when the run was started. */
-  redispatch(child: number, agent: string, dispatchedBy: string): boolean;
+  /** Dispatch `agent` on `child`, or on pull request `pr` when the hold was a pull request run's (`pr` > 0); true when the run was started. */
+  redispatch(child: number, agent: string, dispatchedBy: string, pr: number): boolean;
   log(message: string): void;
 }
 
@@ -81,7 +81,7 @@ export function wakeHeldChildren(fx: WakeEffects, node: number): number[] {
       for (const comment of cleared) fx.rewrite(comment.id, comment.body);
       continue;
     }
-    if (fx.redispatch(child, hold.agent, hold.by)) {
+    if (fx.redispatch(child, hold.agent, hold.by, hold.pr)) {
       woken.push(child);
     } else {
       fx.log(`WARN dispatching ${hold.agent} on #${child} was refused; putting the hold back`);
