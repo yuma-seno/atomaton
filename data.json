@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T03:24:06.327Z",
-  "runNumber": "2558",
+  "generatedAt": "2026-12-18T03:24:45.573Z",
+  "runNumber": "2555",
   "issues": [
     {
       "number": 1401,
@@ -273,20 +273,6 @@
       "parent": null,
       "children": [
         {
-          "number": 1641,
-          "title": "PR の run でも ancestor-sync を動かし、保留を届ける issue に記録する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1641",
-          "state": "running",
-          "parent": 1638,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T03:23:59Z",
-          "prs": []
-        },
-        {
           "number": 1640,
           "title": "inFlight 判定から「検証待ちの機械の番」を外し、解消依頼を出せるようにする",
           "url": "https://github.com/yuma-seno/atomaton/issues/1640",
@@ -333,6 +319,20 @@
               "updatedAt": "2026-12-18T03:17:27Z"
             }
           ]
+        },
+        {
+          "number": 1641,
+          "title": "PR の run でも ancestor-sync を動かし、保留を届ける issue に記録する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1641",
+          "state": "open",
+          "parent": 1638,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T03:24:35Z",
+          "prs": []
         }
       ],
       "progress": {
