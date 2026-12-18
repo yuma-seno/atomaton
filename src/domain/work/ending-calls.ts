@@ -176,6 +176,18 @@ function namedCalls(calls: EndingCalls): string {
  */
 export const NOT_ONE_CALL = "calls more than one thing, or has a call-shaped line no reader would start";
 
+/**
+ * How a closing message came to be refused, in the words the warning prints. The same
+ * refusal arrives by three roads, and the reader of the comment cannot tell them apart
+ * from the text alone.
+ */
+export const ENDING_ROUTES = {
+  "no-time": "no time was left to ask for it again",
+  "asked-again-still-invalid": "it was asked for again and the second message still broke the rule",
+  "asked-again-failed": "it was asked for again and the second attempt died or wrote nothing, so the first message stands",
+} as const;
+export type EndingRoute = keyof typeof ENDING_ROUTES;
+
 /** The call-shaped lines, as written, and the one sentence that fixes them. */
 function unreadableProblem(lines: readonly string[]): string {
   const quoted = lines.map((line) => `"${line}"`).join(", ");
@@ -220,7 +232,7 @@ export function endingCallProblem(calls: EndingCalls): string | undefined {
 export function rejectionMessage(problem: string): string {
   return `Your closing message was not posted, and nothing it named was started or notified.
 
-Your closing message ${problem}. A closing message calls at most one thing:
+Your closing message ${problem}. A closing message calls at most one thing. Every call in the text counts, wherever it stands: a \`@login\` inside a sentence, a line inside a quotation or a code block, and a bullet such as "- \`/name\` ..." are all read, so write a name you do not mean to call without the \`@\` or the leading slash.
 
 - one agent, as a line holding nothing but \`/name\`, taken from the colleagues named in your instructions, with the request on the lines after it;
 - or one person, as a single \`@login\` mention of somebody who is a collaborator or has taken part in this thread;

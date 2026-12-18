@@ -111,6 +111,7 @@ function main(): void {
   const sessionBefore = join(runDir, "session_before_reask.json");
   const output = join(runDir, "atomaton_output.txt");
   const problemFile = join(runDir, "ending-problem.txt");
+  const routeFile = join(runDir, "ending-route.txt");
   const peopleFile = join(runDir, "callees.json");
   const root = machineryRoot() ?? ".";
   const exitCode = values["exit-code"]!;
@@ -146,6 +147,8 @@ function main(): void {
       if (reask === "ending") {
         console.error(`::warning::the closing message ${NOT_ONE_CALL}, and there is no time left to ask again; nothing it calls will be started`);
         endingInvalid = true;
+        writeFileSync(problemFile, endingCallProblem(record.calls) ?? "");
+        writeFileSync(routeFile, "no-time");
       } else {
         // The loop guard's verdict stays in the session, which is where
         // post-result-comment.ts reads it: a run that gets no second turn still
