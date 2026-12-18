@@ -1,91 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T19:37:55.910Z",
-  "runNumber": "2718",
+  "generatedAt": "2026-12-18T19:40:01.942Z",
   "issues": [
-    {
-      "number": 1680,
-      "title": "atomaton-hub だけ Atomaton PR Entry が startup_failure になり、PR のチェックが自動で起動しない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1680",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T19:26:26Z",
-      "prs": [
-        {
-          "number": 1681,
-          "title": "Patrol: start CI for every open PR that has none, and name a startup_failure PR Entry run",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1681",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T09:14:55Z"
-        }
-      ]
-    },
-    {
-      "number": 1682,
-      "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1682",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1683,
-          "title": "再発の経路を特定し、圧縮時に前ターンの返事を投稿する穴を塞ぐ（#1682 の 1/2）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1683",
-          "state": "done",
-          "parent": 1682,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T10:41:02Z",
-          "prs": [
-            {
-              "number": 1687,
-              "title": "圧縮時だけ前ターンの返事と比べる（#1685 の修正、経路 B）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1687",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T10:31:47Z"
-            },
-            {
-              "number": 1685,
-              "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（経路 B）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1685",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T10:06:57Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-18T19:19:34Z",
-      "prs": [
-        {
-          "number": 1692,
-          "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（#1682 経路 B）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1692",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T11:05:19Z"
-        }
-      ]
-    },
     {
       "number": 1401,
       "title": "プロバイダを設定する際に定義ファイルを書き換えなくても動くようにしたい",
@@ -97,7 +14,7 @@
           "number": 1571,
           "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1571",
-          "state": "running",
+          "state": "done",
           "parent": 1401,
           "children": [
             {
@@ -153,7 +70,7 @@
             "done": 2,
             "total": 2
           },
-          "updatedAt": "2026-12-18T19:37:55Z",
+          "updatedAt": "2026-12-18T19:39:47Z",
           "prs": [
             {
               "number": 1716,
@@ -279,11 +196,93 @@
         }
       ],
       "progress": {
-        "done": 4,
+        "done": 5,
         "total": 5
       },
-      "updatedAt": "2026-12-18T13:10:58Z",
+      "updatedAt": "2026-12-18T19:39:49Z",
       "prs": []
+    },
+    {
+      "number": 1680,
+      "title": "atomaton-hub だけ Atomaton PR Entry が startup_failure になり、PR のチェックが自動で起動しない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1680",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T19:26:26Z",
+      "prs": [
+        {
+          "number": 1681,
+          "title": "Patrol: start CI for every open PR that has none, and name a startup_failure PR Entry run",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1681",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T09:14:55Z"
+        }
+      ]
+    },
+    {
+      "number": 1682,
+      "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1682",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1683,
+          "title": "再発の経路を特定し、圧縮時に前ターンの返事を投稿する穴を塞ぐ（#1682 の 1/2）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1683",
+          "state": "done",
+          "parent": 1682,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T10:41:02Z",
+          "prs": [
+            {
+              "number": 1687,
+              "title": "圧縮時だけ前ターンの返事と比べる（#1685 の修正、経路 B）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1687",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T10:31:47Z"
+            },
+            {
+              "number": 1685,
+              "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（経路 B）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1685",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T10:06:57Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 1
+      },
+      "updatedAt": "2026-12-18T19:19:34Z",
+      "prs": [
+        {
+          "number": 1692,
+          "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（#1682 経路 B）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1692",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T11:05:19Z"
+        }
+      ]
     },
     {
       "number": 1707,
