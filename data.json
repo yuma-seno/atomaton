@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T15:16:24.736Z",
-  "runNumber": "2678",
+  "generatedAt": "2026-12-18T15:18:02.373Z",
+  "runNumber": "381",
   "issues": [
     {
       "number": 1401,
@@ -459,6 +459,20 @@
       "prs": []
     },
     {
+      "number": 1707,
+      "title": "始まった木の形を守る：親以外の紐づけ・付け替えを無効にし、木のモデルを 1 か所に",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1707",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T15:18:01Z",
+      "prs": []
+    },
+    {
       "number": 1703,
       "title": "子の判定をリンクだけにそろえる（ラベル絞りをやめる）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1703",
@@ -490,6 +504,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1702,
+          "title": "issue 上のチェック待ち park を巡回が決まった時間内に解いて人に上げる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1702",
+          "state": "running",
+          "parent": 1700,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T15:17:55Z",
+          "prs": [
+            {
+              "number": 1704,
+              "title": "Release a stale check-wait park on an issue and hand it to a person",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1704",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T15:18:10Z"
+            }
+          ]
+        },
+        {
           "number": 1701,
           "title": "PR でないノードを awaiting-checks で終わらせない（判定と arm の両方）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1701",
@@ -509,31 +547,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T14:59:41Z"
-            }
-          ]
-        },
-        {
-          "number": 1702,
-          "title": "issue 上のチェック待ち park を巡回が決まった時間内に解いて人に上げる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1702",
-          "state": "running",
-          "parent": 1700,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T15:00:49Z",
-          "prs": [
-            {
-              "number": 1704,
-              "title": "Release a stale check-wait park on an issue and hand it to a person",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1704",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T15:16:15Z"
+              "updatedAt": "2026-12-18T15:17:53Z"
             }
           ]
         }
@@ -543,20 +557,6 @@
         "total": 2
       },
       "updatedAt": "2026-12-18T14:49:51Z",
-      "prs": []
-    },
-    {
-      "number": 1707,
-      "title": "始まった木の形を守る：親以外の紐づけ・付け替えを無効にし、木のモデルを 1 か所に",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1707",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T15:15:29Z",
       "prs": []
     },
     {
