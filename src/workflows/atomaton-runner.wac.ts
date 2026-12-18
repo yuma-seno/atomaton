@@ -13,6 +13,7 @@ import {
   UNTRUSTED_USER,
 } from "../domain/machinery/machinery-layout.ts";
 import { defineCallableWorkflow } from "./actions/reusable-workflow.ts";
+import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.ts";
 import { EXPORTED_MACHINERY, machineryPath, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { CacheAction } from "./actions/cache.ts";
@@ -214,6 +215,12 @@ echo "this run's files: ${RUN_DIR}"
   // (tools.yaml spawns the atoma MCP servers via `bun run ...`) --
   // GitHub-hosted runners do not ship Bun preinstalled.
   new SetupBunAction({ name: "Setup Bun" }),
+  new TypedOutputsStep({
+    name: "Log the API quota (start of job)",
+    shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}" },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, logRateLimitRef, { phase: "start" })}\n`,
+  }),
   // The two branch steps sit after Bun and before everything that reads the
   // working tree: they run Atomaton's own scripts, and a later checkout would swap
   // the files under steps that already inspected them.
@@ -974,6 +981,13 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   // see `diedBeforeClaim` — so nothing a run that DID take the turn owns is touched here.
   preClaimFailureCommentStep,
   preClaimFailureLabelStep,
+  new TypedOutputsStep({
+    name: "Log the API quota (end of job)",
+    if: "always()",
+    shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}" },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, logRateLimitRef, { phase: "end" })}\n`,
+  }),
 ]);
 
 export const atomatonRunner = new Workflow("atomaton-runner", {
