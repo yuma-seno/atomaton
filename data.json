@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T08:49:50.316Z",
-  "runNumber": "1338",
+  "generatedAt": "2026-12-18T08:56:22.416Z",
+  "runNumber": "2633",
   "issues": [
     {
       "number": 1634,
@@ -412,8 +412,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T08:47:28Z",
-      "prs": []
+      "updatedAt": "2026-12-18T08:56:21Z",
+      "prs": [
+        {
+          "number": 1681,
+          "title": "Patrol: start CI for every open PR that has none, and name a startup_failure PR Entry run",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1681",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T08:54:38Z"
+        }
+      ]
     },
     {
       "number": 1571,
