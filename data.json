@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:13:01.679Z",
-  "runNumber": "2577",
+  "generatedAt": "2026-12-18T05:15:26.243Z",
+  "runNumber": "2578",
   "issues": [
     {
       "number": 1401,
@@ -242,20 +242,6 @@
       ]
     },
     {
-      "number": 1656,
-      "title": "atomaton が出す文面の見直し：正常なのに失敗に見えるもの、失敗なのに原因が分からないもの",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1656",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T05:12:40Z",
-      "prs": []
-    },
-    {
       "number": 1654,
       "title": "PR の reviewer→engineer 差し戻しを巡回が拾わない（#1639。#1611・#1612 の後も残る経路）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1654",
@@ -266,7 +252,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T05:12:33Z",
+      "updatedAt": "2026-12-18T05:15:25Z",
+      "prs": []
+    },
+    {
+      "number": 1656,
+      "title": "atomaton が出す文面の見直し：正常なのに失敗に見えるもの、失敗なのに原因が分からないもの",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1656",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:13:13Z",
       "prs": []
     },
     {
