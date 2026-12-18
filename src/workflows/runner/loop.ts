@@ -296,7 +296,9 @@ export const armChecksWaitStep = new TypedOutputsStep({
   // dispatch to answer, so arming would fail on the empty ask and its expiry would hand
   // the node back over a turn another flow owns — the state that put a "nothing is
   // running" notice on a pull request whose validation was running (#1316).
-  if: `${turnEndingStep.rawOutputs.arm_checks} == 'true' && ${postResultCommentStep.rawOutputs.stood_down} != 'true'`,
+  // Nor on an issue (#1701): the validation this arms is a pull request's, and an issue
+  // number has none, so the park would wait for a run that cannot come.
+  if: `${turnEndingStep.rawOutputs.arm_checks} == 'true' && ${postResultCommentStep.rawOutputs.stood_down} != 'true' && inputs.type == 'pr'`,
   shell: "bash",
   env: {
     GH_TOKEN: "${{ github.token }}",

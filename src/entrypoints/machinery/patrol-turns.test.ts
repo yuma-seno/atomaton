@@ -822,15 +822,22 @@ describe("patrol-turns.ts", () => {
   });
 
   /**
-   * A validation holds the node while its verdict decides what happens next, and the
-   * verdict flow owns the turn. Inherited from `standingAskOn`, which answers no standing
-   * ask at all when the newest event is the machinery's hold. Only a pull request carries
-   * one that a validation can leave behind, so an issue's is not this pass's.
+   * Checks belong to a pull request, so a validation hold on an issue is a mis-parked turn
+   * that no verdict will ever end — open children included. Past a validation's start-up
+   * window with no run for the node, the pass hands it to a person.
    */
-  test("a hold on an issue is left to the verdict", () => {
-    const r = run(PASS, rules([marker(900, "reviewer", 3), validationHold(902, 2)]));
+  test("a stale hold on an issue is released to a person", () => {
+    const comments = [marker(900, "reviewer", 3), validationHold(902, 1)];
+    const r = run(PASS, rules(comments));
     expect(r.status).toBe(0);
     expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=escalated"))).toBe(true);
+  });
+
+  test("a recent hold on an issue is left alone", () => {
+    const r = run(PASS, rules([marker(900, "reviewer", 3), validationHold(902, 0.1)]));
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(posted(r.ghCalls)).toEqual([]);
   });
 
   describe("a pull request held for a validation that produced no CI run", () => {

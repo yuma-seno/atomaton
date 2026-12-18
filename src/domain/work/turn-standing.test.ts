@@ -90,6 +90,7 @@ const word = (over: Partial<RunWord> = {}): RunWord => ({
   endedBecause: "completed",
   loopLimitReached: false,
   reported: true,
+  isPullRequest: true,
   ...over,
 });
 
@@ -211,6 +212,11 @@ describe("endingFromStanding", () => {
       const ended = endingFromStanding(standing({ thread: undefined, runLiveness: LIVE }), word());
       expect(ended.chainContinues).toBe(true);
       expect(shouldReleaseGuard(ended.ending)).toBe(false);
+    });
+
+    test("a thread nobody could read parks an issue, and is never a wait for its checks (#1701)", () => {
+      const ended = endingFromStanding(standing({ thread: undefined }), word({ isPullRequest: false }));
+      expect(ended.ending.ended).toBe("parked");
     });
 
     test("a thread that asks nothing decides nothing about a run", () => {

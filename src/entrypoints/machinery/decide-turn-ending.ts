@@ -159,6 +159,7 @@ function main(): void {
     endedBecause: values["ended-because"] ?? "",
     loopLimitReached: isTrue(values["loop-limit-reached"]),
     reported: isTrue(values.reported),
+    isPullRequest,
     // Read off the comment this run wrote, not passed beside it (#1122). A failed or
     // stopped run's comment carries no `next` — its closing message was not a hand-off —
     // so failure and interruption still outrank any name its text contained.

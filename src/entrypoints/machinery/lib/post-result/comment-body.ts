@@ -170,6 +170,7 @@ export function endingHere(
     reported?: boolean;
     /** The agent its closing line named, resolved. The hand-off this ending may be. */
     directive?: Addressee;
+    isPullRequest: boolean;
   },
 ): TurnEnding {
   // `loopLimitReached` is NOT known here, and cannot be: the chain's own limit is counted
@@ -189,6 +190,7 @@ export function endingHere(
     loopLimitReached: false,
     reported: word.reported === true,
     directive: word.directive,
+    isPullRequest: word.isPullRequest,
   }).ending;
 }
 
@@ -222,6 +224,7 @@ export function makesCompletionMention(
     agentCalledHuman?: boolean;
     isSubIssue?: boolean;
     issueClosed?: boolean;
+    isPullRequest: boolean;
   },
 ): boolean {
   if (standing.nodeClosed) return false;
@@ -231,6 +234,7 @@ export function makesCompletionMention(
     loopLimitReached: false,
     reported: word.reported === true,
     directive: word.directive,
+    isPullRequest: word.isPullRequest,
   });
   return shouldMentionOnCompletion({
     ending: derived.ending,
@@ -281,6 +285,8 @@ export function buildCommentBody(args: {
   tokenLine?: string;
   isSubIssue?: boolean;
   issueClosed?: boolean;
+  /** Whether the node is a pull request; see `RunWord.isPullRequest`. */
+  isPullRequest: boolean;
   /**
    * What became of the node this run worked on, for the mention's advice (#455).
    *
@@ -417,7 +423,11 @@ export function buildCommentBody(args: {
   // what it has in common with them and nothing else.
   const lines = [
     AGENT_TAG.write(args.agent),
-    CHANGED_TAG.write(args.changed === true ? "yes" : "no"),
+    // Not on a park (#1701): `waiting` beside `changed` is how the thread tells a
+    // validation's hold from a park (`isResultComment`), so a park carrying it would
+    // be read as "on hold for the required checks" and remove a person's comment with
+    // that wrong reason.
+    ...(ending.ended === "parked" ? [] : [CHANGED_TAG.write(args.changed === true ? "yes" : "no")]),
     // How this run ended, so the thread can be asked later. `/resume` over a work tree
     // needs to know which nodes under the one it was given were interrupted, and the
     // alternative -- "has a saved session" -- is true of every node that ever ran.

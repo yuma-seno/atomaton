@@ -95,7 +95,7 @@ const REVIEW_REQUEST = { agent: REVIEWER, claim: { kind: "comment" as const, id:
  * What makes it this ending is the pull request's own record — a required check on the
  * head that has not concluded — and not a blocker list a run wrote down about itself.
  */
-const word = { succeeded: true, endedBecause: "completed", loopLimitReached: false, reported: true, directive: undefined };
+const word = { succeeded: true, endedBecause: "completed", loopLimitReached: false, reported: true, directive: undefined, isPullRequest: true };
 const endingOn = (standing: ThreadStanding) => endingFromStanding(standing, word).ending;
 
 /** The standing this whole contract is read against: the head owes its required check. */
@@ -112,6 +112,7 @@ const resultComment = (
   overrides: { standing?: ThreadStanding; directive?: ReturnType<typeof addressed> } = {},
 ) =>
   buildCommentBody({
+    isPullRequest: true,
     agent: "reviewer",
     notify: "octocat",
     ask: 77,
@@ -486,6 +487,11 @@ describe("the wiring in the generated workflows (#937)", () => {
    *
    * Both writers go to one script, and each gate is exactly the case it is for.
    */
+  test("the arm is for a pull request's run only (#1701)", () => {
+    const arm = runners.find((step) => step.id === "arm-checks-wait");
+    expect(arm?.if, "an issue number has no validation to arm").toContain("inputs.type == 'pr'");
+  });
+
   test("the runner hands the node back when the arm itself failed", () => {
     const runnerExpiry = runners.find((step) => step.run?.includes("expire-checks-wait.ts") && step.run.includes("not-armed"));
     expect(runnerExpiry).toBeDefined();
@@ -672,6 +678,7 @@ describe("a head nobody could read (#947)", () => {
   test("the comment it writes says `waiting`, and mentions nobody", () => {
     const standing = standingOf({ mergeSignals: CHECKS_UNREAD });
     const body = buildCommentBody({
+    isPullRequest: true,
       agent: "reviewer",
       notify: "octocat",
       ask: 77,
@@ -682,6 +689,6 @@ describe("a head nobody could read (#947)", () => {
     });
     expect(ENDED_TAG.readProse(body)).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN });
     expect(endingOn(standing).ended).toBe("awaiting-checks");
-    expect(makesCompletionMention(standing, { notify: "octocat", reported: true })).toBe(false);
+    expect(makesCompletionMention(standing, { notify: "octocat", reported: true, isPullRequest: true })).toBe(false);
   });
 });
