@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T02:14:45.699Z",
-  "runNumber": "2530",
+  "generatedAt": "2026-12-18T02:16:25.909Z",
+  "runNumber": "2528",
   "issues": [
+    {
+      "number": 1444,
+      "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1444",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T02:16:24Z",
+      "prs": [
+        {
+          "number": 1625,
+          "title": "Run claim, in-progress label and dashboard before the heavy setup (#1444)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1625",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T02:13:10Z"
+        }
+      ]
+    },
     {
       "number": 1553,
       "title": "更新元が配らなくなったファイルが、各リポジトリに残る（workflows は人が消すしかない）",
@@ -78,6 +102,20 @@
       ]
     },
     {
+      "number": 1626,
+      "title": "エージェントの返事コメントが、過去の返事を全部含んだまま長くなっていく（#1395 で 3.5k→21k 文字）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1626",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T02:15:22Z",
+      "prs": []
+    },
+    {
       "number": 1571,
       "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1571",
@@ -129,30 +167,6 @@
       },
       "updatedAt": "2026-12-18T02:14:36Z",
       "prs": []
-    },
-    {
-      "number": 1444,
-      "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1444",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T02:13:53Z",
-      "prs": [
-        {
-          "number": 1625,
-          "title": "Run claim, in-progress label and dashboard before the heavy setup (#1444)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1625",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T02:13:10Z"
-        }
-      ]
     },
     {
       "number": 1395,
@@ -209,20 +223,6 @@
         "total": 3
       },
       "updatedAt": "2026-12-18T02:13:43Z",
-      "prs": []
-    },
-    {
-      "number": 1626,
-      "title": "エージェントの返事コメントが、過去の返事を全部含んだまま長くなっていく（#1395 で 3.5k→21k 文字）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1626",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T02:13:35Z",
       "prs": []
     },
     {
