@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T02:43:45.713Z",
-  "runNumber": "2539",
+  "generatedAt": "2026-12-18T02:44:02.186Z",
+  "runNumber": "2538",
   "issues": [
     {
       "number": 1444,
@@ -133,6 +133,30 @@
           ]
         },
         {
+          "number": 1629,
+          "title": "project-bootstrap スキルを追加し、atomaton 定義から指す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1629",
+          "state": "done",
+          "parent": 1395,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T02:44:00Z",
+          "prs": [
+            {
+              "number": 1631,
+              "title": "Add project-bootstrap skill and reference it from the atomaton definition",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1631",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T02:40:44Z"
+            }
+          ]
+        },
+        {
           "number": 1627,
           "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1627",
@@ -155,37 +179,13 @@
               "updatedAt": "2026-12-18T02:38:59Z"
             }
           ]
-        },
-        {
-          "number": 1629,
-          "title": "project-bootstrap スキルを追加し、atomaton 定義から指す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1629",
-          "state": "done",
-          "parent": 1395,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T02:42:36Z",
-          "prs": [
-            {
-              "number": 1631,
-              "title": "Add project-bootstrap skill and reference it from the atomaton definition",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1631",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T02:40:44Z"
-            }
-          ]
         }
       ],
       "progress": {
         "done": 2,
         "total": 3
       },
-      "updatedAt": "2026-12-18T02:42:26Z",
+      "updatedAt": "2026-12-18T02:43:47Z",
       "prs": []
     },
     {
