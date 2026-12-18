@@ -1,9 +1,130 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T10:35:58.682Z",
-  "runNumber": "2648",
+  "generatedAt": "2026-12-18T10:37:37.948Z",
+  "runNumber": "2650",
   "issues": [
+    {
+      "number": 1646,
+      "title": "GitHub App のインストール単位の API 制限（5,000/時）に届く消費の内訳を調べて減らす",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1646",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1648,
+          "title": "stop 監視を条件付き取得（ETag / If-None-Match）にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1648",
+          "state": "done",
+          "parent": 1646,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T10:09:04Z",
+          "prs": [
+            {
+              "number": 1679,
+              "title": "stop 監視を条件付き取得（ETag / If-None-Match）にする",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1679",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T08:17:46Z"
+            }
+          ]
+        },
+        {
+          "number": 1650,
+          "title": "残りの API 枠が少ないとき、後回しにできる処理だけ飛ばす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1650",
+          "state": "done",
+          "parent": 1646,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T07:41:09Z",
+          "prs": [
+            {
+              "number": 1670,
+              "title": "残りの API 枠が少ないとき、巡回と索引の sweep・全件作り直しを飛ばす",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1670",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T07:38:01Z"
+            }
+          ]
+        },
+        {
+          "number": 1647,
+          "title": "API 呼び出しの計測: gh.ts の endpoint 別集計と各ジョブの rate_limit ログ",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1647",
+          "state": "done",
+          "parent": 1646,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:44:11Z",
+          "prs": [
+            {
+              "number": 1653,
+              "title": "API 呼び出しの計測: gh の endpoint 別集計と各ジョブの rate_limit ログ",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1653",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T05:41:13Z"
+            }
+          ]
+        },
+        {
+          "number": 1649,
+          "title": "巡回で稼働中・待機中の run 一覧を 1 回だけ読み、全件で使い回す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1649",
+          "state": "done",
+          "parent": 1646,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:09:21Z",
+          "prs": [
+            {
+              "number": 1652,
+              "title": "patrol: read the live run listing once per pass",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1652",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T05:05:38Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 4,
+        "total": 4
+      },
+      "updatedAt": "2026-12-18T10:37:36Z",
+      "prs": [
+        {
+          "number": 1689,
+          "title": "API 制限の消費を計測し、減らす: 呼び出し集計・run 一覧の 1 回読み・ETag・残量での後回し",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1689",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T10:34:12Z"
+        }
+      ]
+    },
     {
       "number": 1634,
       "title": "engineer が「Prompt is too long」で止まり、recover でも復帰できない（atomaton-hub #57）",
@@ -251,127 +372,6 @@
       ]
     },
     {
-      "number": 1646,
-      "title": "GitHub App のインストール単位の API 制限（5,000/時）に届く消費の内訳を調べて減らす",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1646",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1648,
-          "title": "stop 監視を条件付き取得（ETag / If-None-Match）にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1648",
-          "state": "done",
-          "parent": 1646,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T10:09:04Z",
-          "prs": [
-            {
-              "number": 1679,
-              "title": "stop 監視を条件付き取得（ETag / If-None-Match）にする",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1679",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T08:17:46Z"
-            }
-          ]
-        },
-        {
-          "number": 1650,
-          "title": "残りの API 枠が少ないとき、後回しにできる処理だけ飛ばす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1650",
-          "state": "done",
-          "parent": 1646,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T07:41:09Z",
-          "prs": [
-            {
-              "number": 1670,
-              "title": "残りの API 枠が少ないとき、巡回と索引の sweep・全件作り直しを飛ばす",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1670",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T07:38:01Z"
-            }
-          ]
-        },
-        {
-          "number": 1647,
-          "title": "API 呼び出しの計測: gh.ts の endpoint 別集計と各ジョブの rate_limit ログ",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1647",
-          "state": "done",
-          "parent": 1646,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:44:11Z",
-          "prs": [
-            {
-              "number": 1653,
-              "title": "API 呼び出しの計測: gh の endpoint 別集計と各ジョブの rate_limit ログ",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1653",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T05:41:13Z"
-            }
-          ]
-        },
-        {
-          "number": 1649,
-          "title": "巡回で稼働中・待機中の run 一覧を 1 回だけ読み、全件で使い回す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1649",
-          "state": "done",
-          "parent": 1646,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:09:21Z",
-          "prs": [
-            {
-              "number": 1652,
-              "title": "patrol: read the live run listing once per pass",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1652",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T05:05:38Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 4,
-        "total": 4
-      },
-      "updatedAt": "2026-12-18T10:34:09Z",
-      "prs": [
-        {
-          "number": 1689,
-          "title": "API 制限の消費を計測し、減らす: 呼び出し集計・run 一覧の 1 回読み・ETag・残量での後回し",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1689",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T10:34:12Z"
-        }
-      ]
-    },
-    {
       "number": 1690,
       "title": "エージェント起動の直前に、自分・親・祖父母が閉じた／止まった場合の競合を全入口で防ぐ",
       "url": "https://github.com/yuma-seno/atomaton/issues/1690",
@@ -403,7 +403,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T10:35:20Z",
+          "updatedAt": "2026-12-18T10:35:59Z",
           "prs": [
             {
               "number": 1687,
