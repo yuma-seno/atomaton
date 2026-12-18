@@ -1,23 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T01:50:44.901Z",
-  "runNumber": "2523",
+  "generatedAt": "2026-12-18T01:53:41.726Z",
   "issues": [
-    {
-      "number": 1603,
-      "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1603",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T13:19:29Z",
-      "prs": []
-    },
     {
       "number": 1553,
       "title": "更新元が配らなくなったファイルが、各リポジトリに残る（workflows は人が消すしかない）",
@@ -102,8 +87,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T01:50:44Z",
-      "prs": []
+      "updatedAt": "2026-12-18T01:52:43Z",
+      "prs": [
+        {
+          "number": 1625,
+          "title": "Run claim, in-progress label and dashboard before the heavy setup (#1444)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1625",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T01:52:40Z"
+        }
+      ]
     },
     {
       "number": 1401,
@@ -258,7 +253,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-17T16:44:22Z"
+              "updatedAt": "2026-12-18T01:53:25Z"
             }
           ]
         },
@@ -285,6 +280,20 @@
       "prs": []
     },
     {
+      "number": 1395,
+      "title": "開発の流れについて具体的な内容を用意したい",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T01:53:24Z",
+      "prs": []
+    },
+    {
       "number": 1618,
       "title": "Atomaton: workflow runs are stuck in the queue",
       "url": "https://github.com/yuma-seno/atomaton/issues/1618",
@@ -299,24 +308,24 @@
       "prs": []
     },
     {
-      "number": 1395,
-      "title": "開発の流れについて具体的な内容を用意したい",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
-      "state": "open",
+      "number": 1603,
+      "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1603",
+      "state": "done",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T14:00:27Z",
+      "updatedAt": "2026-12-18T01:53:36Z",
       "prs": []
     },
     {
       "number": 1569,
       "title": "子 Issue の run が、親ブランチに main を取り込めずに止まる（#1483 が 1 日以上 waiting-for-person）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1569",
-      "state": "open",
+      "state": "done",
       "parent": null,
       "children": [
         {
@@ -430,7 +439,7 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-17T11:47:41Z",
+      "updatedAt": "2026-12-18T01:53:28Z",
       "prs": [
         {
           "number": 1595,
