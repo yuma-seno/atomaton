@@ -18,7 +18,7 @@ import type { ThreadStanding } from "../../../../domain/work/thread-standing.ts"
 import type { TurnEnding } from "../../../../domain/work/turn.ts";
 import { endingFromStanding } from "../../../../domain/work/turn-standing.ts";
 import { redact } from "../../../../shared/redaction.ts";
-import { failureLines } from "../failure-notice.ts";
+import { failureLines, type FailureCause } from "../failure-notice.ts";
 import { isTrue } from "../flags.ts";
 import { cutShort, endedTag, howItWasCutShort } from "./ending.ts";
 import { buildFooter } from "./footer.ts";
@@ -379,6 +379,8 @@ export function buildCommentBody(args: {
    * withhold the notice.
    */
   excerpt?: string;
+  /** The kind of failure, from the run's log (`failureCause`). */
+  cause?: FailureCause;
   /**
    * What the loop guard recorded when it stopped this run.
    *
@@ -437,7 +439,7 @@ export function buildCommentBody(args: {
     ...(ending.next === undefined ? [] : [NEXT_TAG.write(addresseeName(ending.next.agent))]),
   ];
   if (failed) {
-    lines.push(...failureLines({ agent: args.agent, excerpt: args.excerpt ?? "" }), "");
+    lines.push(...failureLines({ agent: args.agent, excerpt: args.excerpt ?? "", cause: args.cause }), "");
   }
   // Above the agent's text, where the other warnings are: a run the loop guard
   // stopped did not write this comment's body as a conclusion, and the reader needs

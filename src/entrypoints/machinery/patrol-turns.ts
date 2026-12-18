@@ -270,6 +270,9 @@ function openNodes(repo: string): OpenNode[] {
  * does not need the bookkeeping of the pass that started it, and a run that keeps
  * appending notices to its own context fails faster each time.
  */
+const NO_REFUSAL_TEXT = "GitHub gave no reason for the refusals. Check the dispatch workflow.";
+const NO_CI_STARTED = "GitHub gave no reason, and no CI run started for the head commit.";
+
 export function redispatchRecordBody(agent: string, attempt: number, refusal?: string): string {
   return withLLMContext(
     "exclude",
@@ -343,7 +346,9 @@ export function escalationBody(args: {
       "",
       tried,
       ...(args.lastRefusal === undefined
-        ? []
+        ? args.recordFailed === true
+          ? []
+          : ["", args.agent === "validation" ? NO_CI_STARTED : NO_REFUSAL_TEXT]
         : ["", "GitHub's last answer:", "", "```text", args.lastRefusal.replaceAll("```", "'''"), "```"]),
       "",
       `@${args.notify} — nothing is running here, and the patrol has stopped trying. Start it by hand, ` +
@@ -363,7 +368,8 @@ function postBody(repo: string, number: number, body: string): boolean {
   const posted = commentOnDetailed(repo, number, body);
   if (!posted.ok) {
     console.error(
-      `[patrol-turns] could not record on #${number}: ${(posted.stderr || posted.stdout).trim().split("\n")[0]}`,
+      `[patrol-turns] could not record on #${number}, so the patrol cannot count this attempt: ` +
+        `${(posted.stderr || posted.stdout).trim().split("\n")[0] || "no reason given by gh"}`,
     );
   }
   return posted.ok;

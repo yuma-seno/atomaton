@@ -113,8 +113,9 @@ async function main(): Promise<void> {
       anchor: { newest: askId, ask: askId, ...(Number(values["run-id"] ?? 0) > 0 ? { run: Number(values["run-id"]) } : {}) },
     });
     if (!verdict.stands) {
-      console.error(`the cancelled run's ending on #${values.number} stands down: ${verdict.why}`);
-      console.error("the claim the run took is dead on the read (`latestRequestOn` judges it by this run), and the newer flow will speak for it");
+      console.log(
+        `info: no ending posted for the cancelled run on #${values.number}: a newer request took the thread (${verdict.why}). Nothing to do.`,
+      );
       return;
     }
   }
@@ -156,7 +157,9 @@ async function main(): Promise<void> {
     // module exists to remove, with nobody coming to heal it — and the step is the last
     // chance the job has to say so. Red is the signal the thread was denied; the job's
     // own log is where the reason has to be, because the thread got nothing.
-    console.error(`::error::${e instanceof Error ? e.message : String(e)}`);
+    console.error(
+      `::error::${e instanceof Error ? e.message : String(e)}. The ending did not reach the thread; the claim this run took is still held. Check the thread.`,
+    );
     process.exitCode = 1;
     return undefined;
   });

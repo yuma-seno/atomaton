@@ -247,7 +247,7 @@ describe("notify-limit-reached.ts", () => {
       });
       expect(r.status).toBe(0);
       expect(posted(r)).toHaveLength(0);
-      expect(r.stderr).toContain("stands down");
+      expect(r.stdout).toContain("info: no limit notice posted");
     });
 
     /** Read lag: an ending named but not yet in the listing is the read behind, not the thread moved. */
@@ -275,7 +275,7 @@ describe("notify-limit-reached.ts", () => {
       });
       expect(r.status).toBe(0);
       expect(posted(r)).toHaveLength(0);
-      expect(r.stderr).toContain("stands down");
+      expect(r.stdout).toContain("info: no limit notice posted");
     });
 
     /**

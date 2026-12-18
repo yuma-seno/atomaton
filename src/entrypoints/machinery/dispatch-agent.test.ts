@@ -207,6 +207,8 @@ describe("dispatch-agent.ts", () => {
     ]);
 
     expect(r.status).toBe(1);
+    expect(r.stderr).toContain("::error::Could not dispatch reviewer on pr #12: ");
+    expect(r.stderr).toContain("HTTP 403: Resource not accessible by integration");
     expect(r.ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/555"))).toBe(true);
     const notice = r.ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
     expect(notice.join(" ")).toContain("<!-- atomaton:handover=wrapped-up ask=900 run=42 -->");
@@ -253,7 +255,7 @@ describe("dispatch-agent.ts", () => {
     ]);
 
     expect(r.status).toBe(0);
-    expect(r.stderr).toContain("::warning::");
+    expect(r.stderr).toContain("::notice::");
     expect(r.ghCalls.filter((call) => call[0] === "workflow")).toHaveLength(3);
     expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
     expect(r.ghCalls.some((call) => call.join(" ").includes("wrapped-up"))).toBe(false);
@@ -319,7 +321,7 @@ describe("a verdict that started nobody (#1230)", () => {
     "--verdict-passed", "true",
   ];
 
-  test("a request the thread has moved past fails the step, and the hold comes down", () => {
+  test("a request the thread has moved past leaves the step green, and the hold comes down", () => {
     const r = run([...VERDICT, "--claim-kind", "body"], [
       // Before `open`: its `["api", "issues"]` is a substring of every path here.
       { match: ["api", "--method", "DELETE"], stdout: "" },
@@ -329,10 +331,12 @@ describe("a verdict that started nobody (#1230)", () => {
       { match: ["workflow", "run"] },
     ]);
 
-    expect(r.status).toBe(1);
+    expect(r.status).toBe(0);
     expect(r.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
     expect(removed(r.ghCalls)).toBe(true);
     expect(r.stderr).toContain("no run was started (superseded)");
+    expect(r.stderr).toContain("::notice::");
+    expect(r.stderr).not.toContain("::error::");
   });
 
   test("a body that no longer asks for the agent posts the notice, fails the step, and drops the hold", () => {

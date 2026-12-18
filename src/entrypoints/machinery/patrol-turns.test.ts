@@ -305,6 +305,18 @@ function posted(calls: readonly (readonly string[])[]): string[] {
   });
 }
 
+describe("escalationBody without a refusal text", () => {
+  test("says GitHub gave no reason and points at the dispatch workflow", () => {
+    const body = escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice" });
+    expect(body).toContain("GitHub gave no reason for the refusals. Check the dispatch workflow.");
+  });
+
+  test("for a validation says no CI run started for the head commit", () => {
+    const body = escalationBody({ agent: "validation", type: "pr", attempts: 3, notify: "alice" });
+    expect(body).toContain("no CI run started for the head commit");
+  });
+});
+
 describe("the patrol's record is not a turn event", () => {
   /**
    * The patrol writes into the thread it judges, so its own comment must be invisible to
