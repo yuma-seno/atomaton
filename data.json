@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T15:30:52.359Z",
-  "runNumber": "2688",
+  "generatedAt": "2026-12-18T15:32:07.105Z",
+  "runNumber": "2686",
   "issues": [
     {
       "number": 1700,
@@ -22,7 +22,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T15:30:30Z",
+          "updatedAt": "2026-12-18T15:32:05Z",
           "prs": [
             {
               "number": 1705,
@@ -522,6 +522,30 @@
       "prs": []
     },
     {
+      "number": 1703,
+      "title": "子の判定をリンクだけにそろえる（ラベル絞りをやめる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1703",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T15:31:00Z",
+      "prs": [
+        {
+          "number": 1706,
+          "title": "Decide children by the sub-issue link alone (#1703)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1706",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T15:31:16Z"
+        }
+      ]
+    },
+    {
       "number": 1707,
       "title": "始まった木の形を守る：親以外の紐づけ・付け替えを無効にし、木のモデルを 1 か所に",
       "url": "https://github.com/yuma-seno/atomaton/issues/1707",
@@ -551,30 +575,6 @@
       "prs": []
     },
     {
-      "number": 1703,
-      "title": "子の判定をリンクだけにそろえる（ラベル絞りをやめる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1703",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T15:13:29Z",
-      "prs": [
-        {
-          "number": 1706,
-          "title": "Decide children by the sub-issue link alone (#1703)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1706",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T15:30:56Z"
-        }
-      ]
-    },
-    {
       "number": 1618,
       "title": "Atomaton: workflow runs are stuck in the queue",
       "url": "https://github.com/yuma-seno/atomaton/issues/1618",
@@ -585,7 +585,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T15:02:01Z",
+      "updatedAt": "2026-12-18T15:31:46Z",
       "prs": []
     },
     {
