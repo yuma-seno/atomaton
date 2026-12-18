@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 // The servers are spawned with the ambient environment, and inside an Atomaton run that
 // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
-import { hermeticEnv, linkHistoryRule, makeConfigDir, parentChain } from "../../../entrypoints/machinery/testing/harness.ts";
+import { hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, parentChain } from "../../../entrypoints/machinery/testing/harness.ts";
 import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
 import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
 
@@ -107,12 +107,12 @@ function issueLinksGraphql(
     /** Who the issue is under (its history replays to it); `"unread"` leaves its own history unanswered. */
     parent?: number | null | "unread";
   } = {},
-): { match: string[]; stdout: string }[] {
+): FakeGhRule[] {
   const children = opts.children ?? [];
   const parent = opts.parent ?? null;
   // The query names the candidates; each one's state, labels and place are its own
   // history's answer, and a batched read is answered by ONE rule, so merge them.
-  const rules: { match: string[]; stdout: string }[] =
+  const rules: FakeGhRule[] =
     parent === "unread" ? [] : parent === null ? [linkHistoryRule(number, null)] : parentChain(number, parent);
   if (children.length > 0) {
     const repository: Record<string, unknown> = {};
