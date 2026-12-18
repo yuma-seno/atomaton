@@ -420,7 +420,7 @@ describe("guard-comment-during-run.ts", () => {
       expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/102"))).toBe(true);
       const notice = noticeOf(r.ghCalls);
       expect(notice).toContain("waiting for its sub-issues to finish");
-      expect(notice).toContain("once the parent has picked the work back up");
+      expect(notice).toContain("the parent has resumed");
       expect(notice).toContain("`!stop`");
     } finally {
       rmSync(configDir, { recursive: true, force: true });
@@ -688,7 +688,7 @@ describe("guard-comment-during-run.ts", () => {
       expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/123"))).toBe(true);
       // The awaiting-checks wait, not an agent's claim and not a subtree's park: the
       // notice has to name the wait the person is actually in.
-      expect(noticeOf(r.ghCalls)).toContain("the checks a validation is waiting on");
+      expect(noticeOf(r.ghCalls)).toContain("while the required checks run");
       expect(noticeOf(r.ghCalls)).toContain("`!stop`");
     } finally {
       rmSync(configDir, { recursive: true, force: true });
@@ -1533,7 +1533,7 @@ describe("guard-comment-during-run.ts", () => {
         const notice = noticeOf(r.ghCalls);
         // The thread rule did remove it — that decision stands, and the notice says so in
         // the past tense of the moment it was made.
-        expect(notice).toContain("the turn was held when it arrived");
+        expect(notice).toContain("a run was still working here when it arrived");
         expect(notice).toContain("the turn is free, so please comment again.");
         // The claim read at arrival is not what the person is told.
         expect(notice).not.toContain("has not handed it back yet");
