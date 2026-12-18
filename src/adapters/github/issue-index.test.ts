@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { SWEEP_INTERVAL_MS, sweepDue, type IndexedIssue } from "./issue-index.ts";
+import { SWEEP_INTERVAL_MS, planIndexLoad, sweepDue, type IndexedIssue } from "./issue-index.ts";
 import { hermeticEnv } from "../../entrypoints/machinery/testing/harness.ts";
 import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
 
@@ -187,5 +187,45 @@ describe("a body or comment cut at the limit", () => {
     // And the published form parses under a strict reader: JSON.parse accepts lone
     // surrogate escapes, so the string itself is what has to be checked.
     expect(JSON.stringify(built).includes("\\ud83c") || JSON.stringify(built).includes("\\udc00")).toBe(false);
+  });
+});
+
+/**
+ * A low API quota defers the two expensive readings: the full build and the daily
+ * sweep. What matters is what is skipped, that the reason is handed on to be logged,
+ * and that nothing changes while the quota is fine.
+ */
+describe("planIndexLoad", () => {
+  const now = new Date("2026-10-02T12:00:00Z");
+  const staleSweep = new Date(now.getTime() - 2 * SWEEP_INTERVAL_MS).toISOString();
+  const freshSweep = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
+  const low = (what: string) => `${what} skipped: core.remaining=150 is below api_quota.defer_below=200`;
+  const fine = () => undefined;
+
+  test("a due sweep with a low quota is skipped, the reason kept, and the refresh still runs", () => {
+    expect(planIndexLoad({ lastSweep: staleSweep }, now, low)).toEqual({
+      kind: "refresh",
+      sweep: false,
+      deferred: "the index sweep skipped: core.remaining=150 is below api_quota.defer_below=200",
+    });
+  });
+
+  test("with no stored index and a low quota the full build is skipped and the reason kept", () => {
+    expect(planIndexLoad(undefined, now, low)).toEqual({
+      kind: "empty",
+      deferred: "the full index build skipped: core.remaining=150 is below api_quota.defer_below=200",
+    });
+  });
+
+  test("with enough quota a due sweep runs and a missing index is built, as before", () => {
+    expect(planIndexLoad({ lastSweep: staleSweep }, now, fine)).toEqual({ kind: "refresh", sweep: true });
+    expect(planIndexLoad(undefined, now, fine)).toEqual({ kind: "refresh", sweep: false });
+  });
+
+  test("a sweep that is not due does not read the quota at all", () => {
+    let asked = 0;
+    const plan = planIndexLoad({ lastSweep: freshSweep }, now, () => (asked++, "low"));
+    expect(plan).toEqual({ kind: "refresh", sweep: false });
+    expect(asked).toBe(0);
   });
 });

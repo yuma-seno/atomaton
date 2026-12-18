@@ -266,6 +266,37 @@ export function sweepDue(lastSweep: string | undefined, now: Date): boolean {
 }
 
 /**
+ * What a load of the index does about the two expensive readings: the full build (no
+ * stored index) and the daily sweep. `?since=` refreshes are not part of the plan; they
+ * cost two requests and always run.
+ *
+ * - `empty`: nothing stored and the build is deferred. The caller answers with an empty
+ *   index and saves nothing, so the next search builds it.
+ * - `refresh`: `sweep` says whether to run the sweep. A deferred sweep leaves `lastSweep`
+ *   untouched, so it is still due on the next load. `deferred` is the reason to log.
+ *
+ * `defer` is injected (it is `deferReason`, which reads `rate_limit`) so this stays a
+ * function of its inputs.
+ */
+export type IndexLoadPlan =
+  | { kind: "empty"; deferred: string }
+  | { kind: "refresh"; sweep: boolean; deferred?: string };
+
+export function planIndexLoad(
+  previous: Pick<IssueIndex, "lastSweep"> | undefined,
+  now: Date,
+  defer: (what: string) => string | undefined,
+): IndexLoadPlan {
+  if (previous === undefined) {
+    const deferred = defer("the full index build");
+    return deferred === undefined ? { kind: "refresh", sweep: false } : { kind: "empty", deferred };
+  }
+  if (!sweepDue(previous.lastSweep, now)) return { kind: "refresh", sweep: false };
+  const deferred = defer("the index sweep");
+  return deferred === undefined ? { kind: "refresh", sweep: true } : { kind: "refresh", sweep: false, deferred };
+}
+
+/**
  * Every issue's metadata and body, without conversations. One request per hundred.
  *
  * The bodies come along in the same listing, so they cost nothing extra -- and they

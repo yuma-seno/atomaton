@@ -64,7 +64,7 @@ import {
   fetchIssues,
   mergeIssues,
   newestTimestamp,
-  sweepDue,
+  planIndexLoad,
   sweepIssues,
   withDerived,
   type IndexedIssue,
@@ -195,13 +195,15 @@ function loadIndex(): IssueIndex {
     }
   }
 
-  // A full build and a sweep are the two readings that cost a request per hundred
-  // issues; the `?since=` refresh is two requests and always runs. Skipping a sweep
-  // leaves `lastSweep` as it was, so the next load finds it still due.
-  const heavy = previous === undefined || sweepDue(previous.lastSweep, new Date());
-  const deferred = heavy ? deferReason(previous === undefined ? "the full index build" : "the index sweep") : undefined;
-  if (deferred !== undefined) log(deferred);
-  if (deferred !== undefined && previous === undefined) {
+  // The backstop for the `?since=` cursor, which can skip an issue GitHub's listing
+  // had not caught up with. Run at most once a day: it lists every issue's metadata,
+  // which is cheap, and re-fetches only the ones the index is missing or has stale.
+  // See `sweepIssues` for why the cursor cannot be trusted to find them itself.
+  // A low API quota defers it and the full build (`planIndexLoad`).
+  const now = new Date();
+  const plan = planIndexLoad(previous, now, deferReason);
+  if (plan.deferred !== undefined) log(plan.deferred);
+  if (plan.kind === "empty") {
     // Nothing to search and nothing saved: the build runs on a later search.
     return withDerived({ version: INDEX_VERSION, updatedThrough: "1970-01-01T00:00:00Z", issues: [] });
   }
@@ -209,12 +211,7 @@ function loadIndex(): IssueIndex {
   const since = previous?.updatedThrough;
   const fresh = fetchIssues(REPO, since);
 
-  // The backstop for the `?since=` cursor, which can skip an issue GitHub's listing
-  // had not caught up with. Run at most once a day: it lists every issue's metadata,
-  // which is cheap, and re-fetches only the ones the index is missing or has stale.
-  // See `sweepIssues` for why the cursor cannot be trusted to find them itself.
-  const now = new Date();
-  const sweep = previous !== undefined && heavy && deferred === undefined;
+  const sweep = plan.sweep;
   const swept = sweep && previous ? sweepIssues(REPO, previous.issues) : undefined;
   if (sweep) log(`sweep: ${swept!.length} issues after listing every one`);
 
