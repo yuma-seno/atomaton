@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T11:05:04.661Z",
-  "runNumber": "2656",
+  "generatedAt": "2026-12-18T11:05:25.745Z",
+  "runNumber": "2655",
   "issues": [
     {
       "number": 1646,
@@ -348,6 +348,35 @@
       "prs": []
     },
     {
+      "number": 1690,
+      "title": "エージェント起動の直前に、自分・親・祖父母が閉じた／止まった場合の競合を全入口で防ぐ",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1690",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1693,
+          "title": "起動の確かめを startBlocker にまとめ、自分から根までの全ノードを dispatch 時点と claim 直後で見る",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1693",
+          "state": "open",
+          "parent": 1690,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T11:05:18Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 1
+      },
+      "updatedAt": "2026-12-18T11:05:23Z",
+      "prs": []
+    },
+    {
       "number": 1682,
       "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1682",
@@ -401,23 +430,9 @@
           "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T11:03:36Z"
+          "updatedAt": "2026-12-18T11:05:19Z"
         }
       ]
-    },
-    {
-      "number": 1690,
-      "title": "エージェント起動の直前に、自分・親・祖父母が閉じた／止まった場合の競合を全入口で防ぐ",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1690",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T11:03:29Z",
-      "prs": []
     },
     {
       "number": 1571,
@@ -11355,30 +11370,6 @@
       },
       "updatedAt": "2026-11-28T16:15:45Z",
       "prs": []
-    },
-    {
-      "number": 671,
-      "title": "競合で止まった更新PRが CI 失敗として通知される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/671",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-28T15:48:54Z",
-      "prs": [
-        {
-          "number": 673,
-          "title": "Take updates in pr-agent mode (#671)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/673",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-28T15:03:00Z"
-        }
-      ]
     }
   ]
 }
