@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T03:16:11.300Z",
-  "runNumber": "1327",
+  "generatedAt": "2026-12-18T03:16:14.101Z",
+  "runNumber": "2553",
   "issues": [
     {
       "number": 1626,
@@ -124,6 +124,20 @@
           "updatedAt": "2026-12-18T03:04:52Z"
         }
       ]
+    },
+    {
+      "number": 1643,
+      "title": "人の操作が要る：#1401 の木（#1571/#1597/#1483）を今動かす手順",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1643",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T03:16:13Z",
+      "prs": []
     },
     {
       "number": 1401,
@@ -398,20 +412,6 @@
         "total": 2
       },
       "updatedAt": "2026-12-18T02:14:36Z",
-      "prs": []
-    },
-    {
-      "number": 1643,
-      "title": "人の操作が要る：#1401 の木（#1571/#1597/#1483）を今動かす手順",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1643",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T03:13:15Z",
       "prs": []
     },
     {
