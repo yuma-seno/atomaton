@@ -83,3 +83,8 @@ export function parseCoreRateLimit(response: unknown): CoreRateLimit | null {
 export function rateLimitLine(phase: string, core: CoreRateLimit, resetAt: string): string {
   return `[rate-limit] ${phase} core.limit=${core.limit} core.used=${core.used} core.remaining=${core.remaining} core.reset=${resetAt}`;
 }
+
+/** Whether deferrable work should wait: `remaining` is under `threshold`. A threshold of 0 never defers. */
+export function quotaLow(core: CoreRateLimit, threshold: number): boolean {
+  return core.remaining < threshold;
+}

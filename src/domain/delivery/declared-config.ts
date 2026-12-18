@@ -111,6 +111,9 @@ export function isPatrolMode(value: unknown): value is PatrolMode {
 /** The value that means "do not start anything on your own". Read by name where it is compared. */
 export const PATROL_OFF: PatrolMode = "off";
 
+/** What `api_quota.defer_below` means when unset: the quota left below which deferrable work waits. */
+export const DEFAULT_DEFER_BELOW = 200;
+
 /**
  * The four `chain.labels` entries the machinery reads by name.
  *
@@ -258,6 +261,19 @@ export interface AtomatonConfig {
      * configuration problem rather than a mode.
      */
     mode?: PatrolMode;
+  };
+
+  /**
+   * What to do when the token's remaining API quota is low. See
+   * `docs/reference/config.md`.
+   */
+  api_quota?: {
+    /**
+     * The patrol pass and the search index's sweep and full rebuild are skipped while
+     * `rate_limit`'s `core.remaining` is below this. Default 200 (`DEFAULT_DEFER_BELOW`);
+     * a non-number or negative value is a configuration problem, and 0 turns it off.
+     */
+    defer_below?: number;
   };
 
   /**

@@ -156,6 +156,7 @@ import {
 import { listComments, readers } from "../../adapters/github/thread.ts";
 import { dispatchRunner, type DispatchOutcome } from "../../adapters/actions/dispatch.ts";
 import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
+import { deferReason } from "../../adapters/github/quota-gate.ts";
 import { getPatrolMode } from "../../adapters/runner/config.ts";
 import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
@@ -789,6 +790,14 @@ function main(): void {
 
   if (getPatrolMode() === PATROL_OFF) {
     log("`patrol.mode` is off, so this pass started nothing.");
+    return;
+  }
+
+  // Before the first listing: a pass that waits costs the one `rate_limit` read, which
+  // is free, and the next pass (half an hour on) looks again.
+  const deferred = deferReason("this patrol pass");
+  if (deferred !== undefined) {
+    log(deferred);
     return;
   }
 
