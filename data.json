@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:45:21.563Z",
-  "runNumber": "2594",
+  "generatedAt": "2026-12-18T05:45:58.254Z",
+  "runNumber": "2596",
   "issues": [
     {
       "number": 1638,
@@ -348,83 +348,6 @@
       ]
     },
     {
-      "number": 1656,
-      "title": "atomaton が出す文面の見直し：正常なのに失敗に見えるもの、失敗なのに原因が分からないもの",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1656",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1659,
-          "title": "失敗時のコメントの冒頭に原因の種類を書く（failure-notice.ts）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1659",
-          "state": "running",
-          "parent": 1656,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:44:11Z",
-          "prs": [
-            {
-              "number": 1664,
-              "title": "失敗時のコメントの冒頭に原因の種類を書く（failure-notice.ts）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1664",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T05:44:28Z"
-            }
-          ]
-        },
-        {
-          "number": 1660,
-          "title": "ログ・警告の重さを直す小さい組（dispatch / 結果コメント / dispatch-loop）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1660",
-          "state": "done",
-          "parent": 1656,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:45:19Z",
-          "prs": [
-            {
-              "number": 1663,
-              "title": "ログ・警告の重さを直す（dispatch / 結果コメント / dispatch-loop）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1663",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T05:41:58Z"
-            }
-          ]
-        },
-        {
-          "number": 1661,
-          "title": "洗い出しの残り：スレッドに書き込む各ファイルの文面を一覧にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1661",
-          "state": "done",
-          "parent": 1656,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:25:20Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 3
-      },
-      "updatedAt": "2026-12-18T05:43:35Z",
-      "prs": []
-    },
-    {
       "number": 1646,
       "title": "GitHub App のインストール単位の API 制限（5,000/時）に届く消費の内訳を調べて減らす",
       "url": "https://github.com/yuma-seno/atomaton/issues/1646",
@@ -512,7 +435,84 @@
         "done": 2,
         "total": 4
       },
-      "updatedAt": "2026-12-18T05:42:46Z",
+      "updatedAt": "2026-12-18T05:45:57Z",
+      "prs": []
+    },
+    {
+      "number": 1656,
+      "title": "atomaton が出す文面の見直し：正常なのに失敗に見えるもの、失敗なのに原因が分からないもの",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1656",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1659,
+          "title": "失敗時のコメントの冒頭に原因の種類を書く（failure-notice.ts）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1659",
+          "state": "running",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:44:11Z",
+          "prs": [
+            {
+              "number": 1664,
+              "title": "失敗時のコメントの冒頭に原因の種類を書く（failure-notice.ts）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1664",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T05:45:52Z"
+            }
+          ]
+        },
+        {
+          "number": 1660,
+          "title": "ログ・警告の重さを直す小さい組（dispatch / 結果コメント / dispatch-loop）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1660",
+          "state": "done",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:45:19Z",
+          "prs": [
+            {
+              "number": 1663,
+              "title": "ログ・警告の重さを直す（dispatch / 結果コメント / dispatch-loop）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1663",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T05:41:58Z"
+            }
+          ]
+        },
+        {
+          "number": 1661,
+          "title": "洗い出しの残り：スレッドに書き込む各ファイルの文面を一覧にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1661",
+          "state": "done",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:25:20Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 3
+      },
+      "updatedAt": "2026-12-18T05:43:35Z",
       "prs": []
     },
     {
