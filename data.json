@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T04:40:11.748Z",
-  "runNumber": "2567",
+  "generatedAt": "2026-12-18T04:41:54.709Z",
+  "runNumber": "1330",
   "issues": [
     {
       "number": 1401,
@@ -249,6 +249,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1649,
+          "title": "巡回で稼働中・待機中の run 一覧を 1 回だけ読み、全件で使い回す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1649",
+          "state": "open",
+          "parent": 1646,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T04:40:20Z",
+          "prs": []
+        },
+        {
           "number": 1647,
           "title": "API 呼び出しの計測: gh.ts の endpoint 別集計と各ジョブの rate_limit ログ",
           "url": "https://github.com/yuma-seno/atomaton/issues/1647",
@@ -259,7 +273,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T04:40:12Z",
+          "updatedAt": "2026-12-18T04:40:15Z",
           "prs": []
         },
         {
@@ -274,20 +288,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-18T04:40:06Z",
-          "prs": []
-        },
-        {
-          "number": 1649,
-          "title": "巡回で稼働中・待機中の run 一覧を 1 回だけ読み、全件で使い回す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1649",
-          "state": "open",
-          "parent": 1646,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T04:40:01Z",
           "prs": []
         },
         {
@@ -309,7 +309,7 @@
         "done": 0,
         "total": 4
       },
-      "updatedAt": "2026-12-18T04:39:02Z",
+      "updatedAt": "2026-12-18T04:41:53Z",
       "prs": []
     },
     {
@@ -330,8 +330,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T04:40:10Z",
-          "prs": []
+          "updatedAt": "2026-12-18T04:41:51Z",
+          "prs": [
+            {
+              "number": 1651,
+              "title": "Run ancestor-sync in PR runs and record the hold on the delivered issue",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1651",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T04:41:54Z"
+            }
+          ]
         },
         {
           "number": 1642,
@@ -387,7 +397,17 @@
         "total": 3
       },
       "updatedAt": "2026-12-18T03:46:02Z",
-      "prs": []
+      "prs": [
+        {
+          "number": 1651,
+          "title": "Run ancestor-sync in PR runs and record the hold on the delivered issue",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1651",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T04:41:54Z"
+        }
+      ]
     },
     {
       "number": 1634,
