@@ -60,3 +60,24 @@ describe("manage-dispatch-loop.ts reads shaped bodies", () => {
     expect(answer.get("runs_without_change")).toBe("0");
   });
 });
+
+describe("manage-dispatch-loop.ts when the comments cannot be read", () => {
+  test("the warning carries the error and says the chain's count started again", () => {
+    const configDir = makeConfigDir({});
+    const out = join(configDir, "out");
+    writeFileSync(out, "");
+    try {
+      const r = runWithFakeGh(scriptPath("manage-dispatch-loop.ts"), ["--number", "5", "--repo", "o/r"], {
+        cwd: configDir,
+        env: { GITHUB_OUTPUT: out },
+        rules: [{ match: ["api", "issues/5/comments", "--paginate"], code: 1, stdout: "HTTP 502: Bad Gateway" }],
+      });
+      expect(r.stderr).toContain("::warning::could not read comments on o/r#5");
+      expect(r.stderr).toContain("502");
+      expect(r.stderr).toContain("started again from zero");
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+    // The read retries with backoff before giving up, which outlasts the default timeout.
+  }, 30_000);
+});
