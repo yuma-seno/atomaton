@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T14:05:37.261Z",
+  "generatedAt": "2026-12-18T14:09:04.589Z",
   "runNumber": "2667",
   "issues": [
     {
@@ -494,8 +494,18 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-18T14:05:36Z",
-      "prs": []
+      "updatedAt": "2026-12-18T14:09:03Z",
+      "prs": [
+        {
+          "number": 1699,
+          "title": "起動の確かめを startBlocker にまとめ、自分から根までの全ノードを見る (#1690)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1699",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T14:07:34Z"
+        }
+      ]
     },
     {
       "number": 1697,
