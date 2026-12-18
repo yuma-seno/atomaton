@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T02:13:48.901Z",
-  "runNumber": "2526",
+  "generatedAt": "2026-12-18T02:13:44.258Z",
+  "runNumber": "2525",
   "issues": [
     {
       "number": 1553,
@@ -78,30 +78,6 @@
       ]
     },
     {
-      "number": 1444,
-      "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1444",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T02:13:46Z",
-      "prs": [
-        {
-          "number": 1625,
-          "title": "Run claim, in-progress label and dashboard before the heavy setup (#1444)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1625",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T02:13:10Z"
-        }
-      ]
-    },
-    {
       "number": 1395,
       "title": "開発の流れについて具体的な内容を用意したい",
       "url": "https://github.com/yuma-seno/atomaton/issues/1395",
@@ -171,6 +147,30 @@
       },
       "updatedAt": "2026-12-18T02:13:35Z",
       "prs": []
+    },
+    {
+      "number": 1444,
+      "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1444",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T02:11:29Z",
+      "prs": [
+        {
+          "number": 1625,
+          "title": "Run claim, in-progress label and dashboard before the heavy setup (#1444)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1625",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T02:13:10Z"
+        }
+      ]
     },
     {
       "number": 1401,
