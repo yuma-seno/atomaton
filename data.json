@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T13:44:47.413Z",
+  "generatedAt": "2026-12-18T13:54:47.337Z",
   "runNumber": "2664",
   "issues": [
     {
@@ -469,8 +469,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T13:44:46Z",
-      "prs": []
+      "updatedAt": "2026-12-18T13:54:46Z",
+      "prs": [
+        {
+          "number": 1698,
+          "title": "警告に拒否の理由と経路を載せ、書き直し指示に数え方を明記する（#1697）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1698",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T13:53:20Z"
+        }
+      ]
     },
     {
       "number": 1690,
@@ -499,7 +509,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T13:44:17Z"
+              "updatedAt": "2026-12-18T13:53:42Z"
             }
           ]
         }
