@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T10:34:16.550Z",
-  "runNumber": "2647",
+  "generatedAt": "2026-12-18T10:35:21.983Z",
+  "runNumber": "2649",
   "issues": [
     {
       "number": 1634,
@@ -227,6 +227,30 @@
       "prs": []
     },
     {
+      "number": 1688,
+      "title": "マージ・クローズ済みの PR に reviewer が起動してコメントする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1688",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T10:34:32Z",
+      "prs": [
+        {
+          "number": 1691,
+          "title": "Stop starting and commenting on pull requests that closed after dispatch",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1691",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T10:34:29Z"
+        }
+      ]
+    },
+    {
       "number": 1646,
       "title": "GitHub App のインストール単位の API 制限（5,000/時）に届く消費の内訳を調べて減らす",
       "url": "https://github.com/yuma-seno/atomaton/issues/1646",
@@ -362,30 +386,6 @@
       "prs": []
     },
     {
-      "number": 1688,
-      "title": "マージ・クローズ済みの PR に reviewer が起動してコメントする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1688",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T10:30:28Z",
-      "prs": [
-        {
-          "number": 1691,
-          "title": "Stop starting and commenting on pull requests that closed after dispatch",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1691",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T10:34:25Z"
-        }
-      ]
-    },
-    {
       "number": 1682,
       "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1682",
@@ -403,7 +403,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T10:34:02Z",
+          "updatedAt": "2026-12-18T10:35:20Z",
           "prs": [
             {
               "number": 1687,
