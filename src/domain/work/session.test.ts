@@ -26,6 +26,16 @@ describe("lastTurnText", () => {
     expect(lastTurnText({ messages: [user, says("summary-era reply")] }, 10)).toBe("summary-era reply");
   });
 
+  test("compaction below the boundary does not return the previous turn's reply when this turn said nothing", () => {
+    const s: Session = { messages: [user, says("previous turn reply"), user, tool] };
+    expect(lastTurnText(s, 10, "previous turn reply")).toBeUndefined();
+  });
+
+  test("compaction below the boundary still returns this turn's new reply", () => {
+    const s: Session = { messages: [user, says("previous turn reply"), user, says("new reply")] };
+    expect(lastTurnText(s, 10, "previous turn reply")).toBe("new reply");
+  });
+
   test("no session is empty", () => {
     expect(lastTurnText(undefined, 0)).toBeUndefined();
   });

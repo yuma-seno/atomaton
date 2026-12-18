@@ -56,7 +56,7 @@ import {
   SKILLS_DIR,
   TOOL_USER,
 } from "../../../domain/machinery/machinery-layout.ts";
-import { lastTurnText, parseSession } from "../../../domain/work/session.ts";
+import { lastAssistantMessage, lastTurnText, parseSession } from "../../../domain/work/session.ts";
 
 /**
  * How far past its own budget atoma may run before this ends it.
@@ -131,9 +131,20 @@ function sessionMessageCount(path: string): number {
   }
 }
 
+/** The body of the saved session's last assistant message; undefined when there is none. */
+function sessionLastReply(path: string): string | undefined {
+  try {
+    const content = lastAssistantMessage(parseSession(readFileSync(path, "utf8")))?.content;
+    return typeof content === "string" ? content : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** One run of atoma. Returns its exit code and writes nothing to stdout. */
 export async function launchAtoma(opts: LaunchOpts): Promise<number> {
   const boundary = sessionMessageCount(opts.session);
+  const previousReply = sessionLastReply(opts.session);
   const argv = [
     "sudo", "-n", "-u", TOOL_USER, "env", ...opts.envEntries,
     "atoma", "run",
@@ -163,7 +174,7 @@ export async function launchAtoma(opts: LaunchOpts): Promise<number> {
   });
   let text = "";
   try {
-    text = lastTurnText(parseSession(readFileSync(opts.session, "utf8")), boundary) ?? "";
+    text = lastTurnText(parseSession(readFileSync(opts.session, "utf8")), boundary, previousReply) ?? "";
   } catch {
     // No readable session: nothing to report, which is what an empty file says.
   }
