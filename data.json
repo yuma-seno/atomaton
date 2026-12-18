@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T15:30:18.410Z",
-  "runNumber": "2685",
+  "generatedAt": "2026-12-18T15:30:52.359Z",
+  "runNumber": "2688",
   "issues": [
     {
       "number": 1700,
@@ -22,7 +22,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T15:28:40Z",
+          "updatedAt": "2026-12-18T15:30:30Z",
           "prs": [
             {
               "number": 1705,
@@ -532,14 +532,14 @@
           "number": 1708,
           "title": "確認：timeline の紐づけ・外しイベントの型名を introspection で確かめる (#1707 手順1)",
           "url": "https://github.com/yuma-seno/atomaton/issues/1708",
-          "state": "open",
+          "state": "running",
           "parent": 1707,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T15:28:47Z",
+          "updatedAt": "2026-12-18T15:30:51Z",
           "prs": []
         }
       ],
@@ -567,10 +567,10 @@
           "number": 1706,
           "title": "Decide children by the sub-issue link alone (#1703)",
           "url": "https://github.com/yuma-seno/atomaton/pull/1706",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T15:29:01Z"
+          "updatedAt": "2026-12-18T15:30:56Z"
         }
       ]
     },
