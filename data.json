@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T14:27:43.693Z",
-  "runNumber": "2671",
+  "generatedAt": "2026-12-18T14:30:15.282Z",
   "issues": [
     {
       "number": 1401,
@@ -459,10 +458,24 @@
       "prs": []
     },
     {
+      "number": 1618,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1618",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T14:01:58Z",
+      "prs": []
+    },
+    {
       "number": 1690,
       "title": "エージェント起動の直前に、自分・親・祖父母が閉じた／止まった場合の競合を全入口で防ぐ",
       "url": "https://github.com/yuma-seno/atomaton/issues/1690",
-      "state": "running",
+      "state": "done",
       "parent": null,
       "children": [
         {
@@ -494,7 +507,7 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-18T14:27:43Z",
+      "updatedAt": "2026-12-18T14:30:16Z",
       "prs": [
         {
           "number": 1699,
@@ -506,20 +519,6 @@
           "updatedAt": "2026-12-18T14:27:23Z"
         }
       ]
-    },
-    {
-      "number": 1618,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1618",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T14:01:58Z",
-      "prs": []
     },
     {
       "number": 1697,
