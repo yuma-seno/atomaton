@@ -82,7 +82,7 @@ import { calledHumans } from "../../domain/work/ending-calls.ts";
 import { redact } from "../../shared/redaction.ts";
 import { readCalleesFile } from "./lib/callees.ts";
 import { directiveOf } from "./lib/directive.ts";
-import { logExcerptFrom } from "./lib/failure-notice.ts";
+import { failureCauseFrom, logExcerptFrom } from "./lib/failure-notice.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -630,6 +630,7 @@ async function main(): Promise<void> {
     // log is this file's input, not the body's: the same separation as the output,
     // the tokens and the session.
     excerpt: failed ? logExcerptFrom(values["logs-file"]) : undefined,
+    cause: failed ? failureCauseFrom(values["logs-file"]) : undefined,
     // Read from the session, and from the last run entry only, for the same reason the
     // excerpt is read from the log: the fact is there. Not gated on `endedBecause` --
     // a tool-loop abort is recorded as `failed` with the verdict beside it, so the word
