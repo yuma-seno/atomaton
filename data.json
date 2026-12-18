@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T03:07:05.614Z",
-  "runNumber": "2549",
+  "generatedAt": "2026-12-18T03:07:36.044Z",
+  "runNumber": "2551",
   "issues": [
+    {
+      "number": 1626,
+      "title": "エージェントの返事コメントが、過去の返事を全部含んだまま長くなっていく（#1395 で 3.5k→21k 文字）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1626",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T03:07:35Z",
+      "prs": [
+        {
+          "number": 1632,
+          "title": "Rebuild atomaton_output.txt from the session's last assistant message of this turn",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1632",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T03:07:00Z"
+        }
+      ]
+    },
     {
       "number": 1395,
       "title": "開発の流れについて具体的な内容を用意したい",
@@ -98,30 +122,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-18T03:04:52Z"
-        }
-      ]
-    },
-    {
-      "number": 1626,
-      "title": "エージェントの返事コメントが、過去の返事を全部含んだまま長くなっていく（#1395 で 3.5k→21k 文字）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1626",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T03:05:19Z",
-      "prs": [
-        {
-          "number": 1632,
-          "title": "Rebuild atomaton_output.txt from the session's last assistant message of this turn",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1632",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T03:07:00Z"
         }
       ]
     },
