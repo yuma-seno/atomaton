@@ -1,0 +1,1999 @@
+diff --git a/.github/atomaton/README.md b/.github/atomaton/README.md
+index 9952fbe0e..52953e785 100644
+--- a/.github/atomaton/README.md
++++ b/.github/atomaton/README.md
+@@ -23,12 +23,13 @@ Then the paths, because the path of each thing here is how you know what it is.
+ | Path | What it holds |
+ | --- | --- |
+ | `config.yaml` | Every setting this project declares. |
+-| `agent-definitions/<name>.md` | One agent: which model, which tools, and the role prompt. `<name>` is what `/<name>` dispatches. |
++| `models.yaml` | Which provider and model each agent and delegate runs, as rows in priority order; the first row whose provider has its secret set is used. Yours: an upgrade never overwrites it. |
++| `agent-definitions/<name>.md` | One agent: which tools, and the role prompt. `<name>` is what `/<name>` dispatches. |
+ | `prompt-template.md` | The system prompt each role prompt is placed into. |
+ | `skills/<category>/<skill-name>/SKILL.md` | One skill: instructions loaded on demand, beside the `scripts/` and `assets/` they reach for. `<skill-name>` is the name an agent asks for, and the directory is named after it. |
+ | `rulesets/main.json` | Branch protection, in GitHub's import format rather than ours. It ships already requiring the check the shipped workflow reports. |
+ | `delegates/delegates.yaml` | Which server offers which delegate folders. Edit it to add one, or to change what they are called. |
+-| `delegates/<name>/agent.md` | One delegate: the provider, the model, and the role prompt its sub-run is started with. **The model is the field you are most likely to want.** |
++| `delegates/<name>/agent.md` | One delegate: the role prompt its sub-run is started with and the servers it names. Its model is chosen in `models.yaml`, **which is the thing you are most likely to want to change.** |
+ | `delegates/<name>/tools.yaml` | What that sub-run may reach. Narrowing it here is what makes a delegate safe to give to an agent that must not write. |
+ | `scripts/` | Yours to create: the commands `config.yaml` names under `checks` and `deploy`. Nothing ships here, and nothing replaces it on upgrade. |
+ 
+@@ -150,7 +151,7 @@ free tier can be used at all: a top-level run starts from the issue, every comme
+ and the pull request's diff, which exceeds the tier's per-request cap before the
+ model says anything, whereas a delegate is handed only the task its caller wrote.
+ 
+-**Which of the two is free is read from the `model:` line, not from the name.** A
++**Which of the two is free is read from the chosen `models.yaml` row's `model`, not from the name.** A
+ folder whose model ends in `/free` is described to the caller as free, with a limit
+ shared across every agent on that tier, and the caller is told to try it and read a
+ refusal as an answer. Point the folder at another model and the description moves
+@@ -232,7 +233,7 @@ reach. Paths describe structure, and structure is what a name is for.
+ 
+ ## Changing any of this
+ 
+-Everything here except `config.yaml` is replaced wholesale on upgrade. Edit it and
++Everything here except `config.yaml` and `models.yaml` is replaced wholesale on upgrade. Edit it and
+ the next upgrade takes your edit with it.
+ 
+ The file `atoma --tools-file` reads is in neither directory, so there is nothing
+@@ -249,7 +250,7 @@ runtime moved still has `.github/scripts/` and `.github/atomaton/tools/` sitting
+ there, read by nothing — the workflows name the new paths. Delete them, so that
+ nobody edits a copy that no run will ever load.
+ 
+-`config.yaml` is yours: the upgrade deliberately restores it. If you need a
++`config.yaml` and `models.yaml` are yours: the upgrade deliberately restores them. If you need a
+ different agent, a different skill or a different tool, that is what a fork is
+ for — and `merge.governed_paths` is what puts such a change in front of a person
+ first.
+diff --git a/.github/atomaton/agent-definitions/architect.md b/.github/atomaton/agent-definitions/architect.md
+index 4882090b7..6b12669c1 100644
+--- a/.github/atomaton/agent-definitions/architect.md
++++ b/.github/atomaton/agent-definitions/architect.md
+@@ -1,12 +1,6 @@
+ ---
+ name: architect
+ description: Decides how to build something when the answer is not derivable without a second opinion — one outcome that would move several parts at once, a choice whose alternatives cannot be told apart, a concept the code has no word for yet. Writes the decision down; builds nothing.
+-# Claude Code over ACP (`claude-agent-acp`, `CLAUDE_CODE_OAUTH_TOKEN`).
+-# Deep architectural reasoning: Opus.
+-provider: claude-code
+-model: opus
+-context_limit: 200000
+-vision: false
+ knows_about:
+   - atomaton
+   - engineer
+diff --git a/.github/atomaton/agent-definitions/atomaton.md b/.github/atomaton/agent-definitions/atomaton.md
+index 8a8044464..285504566 100644
+--- a/.github/atomaton/agent-definitions/atomaton.md
++++ b/.github/atomaton/agent-definitions/atomaton.md
+@@ -1,12 +1,6 @@
+ ---
+ name: atomaton
+ description: The agent a person reaches first. Answers what it is asked, decomposes work into sub-issues, hands implementation to `engineer`, and aggregates what its children deliver.
+-# Claude Code over ACP (`claude-agent-acp`, `CLAUDE_CODE_OAUTH_TOKEN`).
+-# Coordinator: Sonnet for fast issue triage, decomposition, and dispatch.
+-provider: claude-code
+-model: sonnet
+-context_limit: 200000
+-vision: false
+ knows_about:
+   - engineer
+   - reviewer
+diff --git a/.github/atomaton/agent-definitions/auditor.md b/.github/atomaton/agent-definitions/auditor.md
+index a7d1b0555..4280770ba 100644
+--- a/.github/atomaton/agent-definitions/auditor.md
++++ b/.github/atomaton/agent-definitions/auditor.md
+@@ -1,12 +1,6 @@
+ ---
+ name: auditor
+ description: Audits one area of a repository for security weaknesses on request, and reports evidence-backed findings without changing anything or opening a pull request.
+-# Claude Code over ACP (`claude-agent-acp`, `CLAUDE_CODE_OAUTH_TOKEN`).
+-# Deep security reasoning without image noise: Opus, vision off.
+-provider: claude-code
+-model: opus
+-context_limit: 200000
+-vision: false
+ knows_about:
+   - atomaton
+   - engineer
+diff --git a/.github/atomaton/agent-definitions/designer.md b/.github/atomaton/agent-definitions/designer.md
+index 4ab5b79b3..69520b95b 100644
+--- a/.github/atomaton/agent-definitions/designer.md
++++ b/.github/atomaton/agent-definitions/designer.md
+@@ -1,12 +1,6 @@
+ ---
+ name: designer
+ description: Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, renders it at the sizes it must survive, looks at what it made, and publishes the finished work.
+-# Claude Code over ACP (`claude-agent-acp`, `CLAUDE_CODE_OAUTH_TOKEN`).
+-# Visual deliverable design & inline PNG inspection: Sonnet with vision enabled.
+-provider: claude-code
+-model: sonnet
+-context_limit: 200000
+-vision: true
+ knows_about:
+   - atomaton
+ mcp_servers:
+diff --git a/.github/atomaton/agent-definitions/engineer.md b/.github/atomaton/agent-definitions/engineer.md
+index 111d3f84c..9e2eb94e4 100644
+--- a/.github/atomaton/agent-definitions/engineer.md
++++ b/.github/atomaton/agent-definitions/engineer.md
+@@ -1,12 +1,6 @@
+ ---
+ name: engineer
+ description: Implements one engineer-ready leaf task, validates it, and opens a pull request.
+-# Claude Code over ACP (`claude-agent-acp`, `CLAUDE_CODE_OAUTH_TOKEN`).
+-# Implementation workhorse: Sonnet with vision enabled for screenshot verification.
+-provider: claude-code
+-model: sonnet
+-context_limit: 150000
+-vision: true
+ knows_about:
+   - reviewer
+   - atomaton
+diff --git a/.github/atomaton/agent-definitions/reviewer.md b/.github/atomaton/agent-definitions/reviewer.md
+index d626b37e1..7d7a460eb 100644
+--- a/.github/atomaton/agent-definitions/reviewer.md
++++ b/.github/atomaton/agent-definitions/reviewer.md
+@@ -1,12 +1,6 @@
+ ---
+ name: reviewer
+ description: Reviews one pull request for concrete merge-blocking defects and applies the configured merge policy.
+-# Claude Code over ACP (`claude-agent-acp`, `CLAUDE_CODE_OAUTH_TOKEN`).
+-# PR review workhorse: Sonnet with vision enabled for UI screenshot review.
+-provider: claude-code
+-model: sonnet
+-context_limit: 200000
+-vision: true
+ knows_about:
+   - engineer
+   - atomaton
+diff --git a/.github/atomaton/delegates/delegate/agent.md b/.github/atomaton/delegates/delegate/agent.md
+index f249c0233..4a12c0734 100644
+--- a/.github/atomaton/delegates/delegate/agent.md
++++ b/.github/atomaton/delegates/delegate/agent.md
+@@ -1,13 +1,6 @@
+ ---
+ name: delegate
+ description: Does one small piece of work — reading, searching, quick focused edits — on a fast, lightweight model (haiku), and reports what it found. Started by the `delegate` tool, never by a person.
+-# Fast, quota-efficient delegate (`haiku`) for well-scoped file reads, symbol
+-# lookups, targeted grep/searches, and small localized edits. Use `delegate_large`
+-# (`sonnet`) when a sub-task spans multiple files or requires deeper reasoning.
+-provider: claude-code
+-model: haiku
+-context_limit: 200000
+-vision: false
+ knows_about: []
+ mcp_servers:
+   # The two servers a delegated task needs, and no others. There is no `github`
+diff --git a/.github/atomaton/delegates/delegate_large/agent.md b/.github/atomaton/delegates/delegate_large/agent.md
+index 8c55d3a04..7f62a334a 100644
+--- a/.github/atomaton/delegates/delegate_large/agent.md
++++ b/.github/atomaton/delegates/delegate_large/agent.md
+@@ -1,13 +1,6 @@
+ ---
+ name: delegate_large
+ description: The same work as `delegate`, on a stronger reasoning model (sonnet) for complex multi-file edits or deeper analysis. Started by the `delegate_large` tool, never by a person.
+-# Stronger-model delegate (`sonnet`) for sub-tasks that need multi-file editing,
+-# intricate logic tracing, or broader synthesis than `delegate` (`haiku`). Keep
+-# well-scoped quick searches on `delegate` (`haiku`) to preserve speed and quota.
+-provider: claude-code
+-model: sonnet
+-context_limit: 200000
+-vision: false
+ knows_about: []
+ mcp_servers:
+   # The two servers a delegated task needs, and no others. There is no `github`
+diff --git a/.github/atomaton/delegates/delegate_readonly/agent.md b/.github/atomaton/delegates/delegate_readonly/agent.md
+index 9c06407ec..365b085c2 100644
+--- a/.github/atomaton/delegates/delegate_readonly/agent.md
++++ b/.github/atomaton/delegates/delegate_readonly/agent.md
+@@ -1,13 +1,6 @@
+ ---
+ name: delegate_readonly
+ description: Does fast read-only searching, inspection, or candidate filtering on a lightweight model (haiku), changing nothing. Started by the `delegate_readonly` tool, never by a person.
+-# Fast, quota-efficient read-only delegate (`haiku`) for targeted searches,
+-# short file inspections, and candidate filtering. Reach for `delegate_readonly_large`
+-# (`sonnet`) when evaluating large diffs or tracing complex cross-file invariants.
+-provider: claude-code
+-model: haiku
+-context_limit: 200000
+-vision: false
+ knows_about: []
+ mcp_servers:
+   # The read-only half of the pair. `files_readonly` is the same program as `files`
+diff --git a/.github/atomaton/delegates/delegate_readonly_large/agent.md b/.github/atomaton/delegates/delegate_readonly_large/agent.md
+index d7f6be677..c532cbfc5 100644
+--- a/.github/atomaton/delegates/delegate_readonly_large/agent.md
++++ b/.github/atomaton/delegates/delegate_readonly_large/agent.md
+@@ -1,13 +1,6 @@
+ ---
+ name: delegate_readonly_large
+ description: The same read-only investigation as `delegate_readonly`, on a stronger reasoning model (sonnet) for long diffs or cross-file architectural reading. Started by the `delegate_readonly_large` tool, never by a person.
+-# Stronger-model read-only delegate (`sonnet`) for evaluating large pull request
+-# diffs, verifying cross-module invariants, or complex code auditing without write
+-# access. Use `delegate_readonly` (`haiku`) for quick lookups and simple triage.
+-provider: claude-code
+-model: sonnet
+-context_limit: 200000
+-vision: false
+ knows_about: []
+ mcp_servers:
+   # The read-only half of the pair. `files_readonly` is the same program as `files`
+diff --git a/.github/atomaton/models.yaml b/.github/atomaton/models.yaml
+new file mode 100644
+index 000000000..f4e8046a0
+--- /dev/null
++++ b/.github/atomaton/models.yaml
+@@ -0,0 +1,44 @@
++# Which provider and model each agent runs. See the shipped copy's comments (src/content/models.yaml)
++# for what each field takes. This repository runs on Claude Code over ACP.
++
++agents:
++  architect:
++    vision: false
++    models:
++      - { provider: claude-code, model: opus, context_limit: 200000 }
++  atomaton:
++    vision: false
++    models:
++      - { provider: claude-code, model: sonnet, context_limit: 200000 }
++  auditor:
++    vision: false
++    models:
++      - { provider: claude-code, model: opus, context_limit: 200000 }
++  designer:
++    vision: true
++    models:
++      - { provider: claude-code, model: sonnet, context_limit: 200000 }
++  engineer:
++    vision: true
++    models:
++      - { provider: claude-code, model: sonnet, context_limit: 200000 }
++  reviewer:
++    vision: true
++    models:
++      - { provider: claude-code, model: sonnet, context_limit: 200000 }
++  delegate:
++    vision: false
++    models:
++      - { provider: claude-code, model: haiku, context_limit: 200000 }
++  delegate_large:
++    vision: false
++    models:
++      - { provider: claude-code, model: sonnet, context_limit: 200000 }
++  delegate_readonly:
++    vision: false
++    models:
++      - { provider: claude-code, model: haiku, context_limit: 200000 }
++  delegate_readonly_large:
++    vision: false
++    models:
++      - { provider: claude-code, model: sonnet, context_limit: 200000 }
+diff --git a/README.md b/README.md
+index fe89b48a7..d7f8c7f1e 100644
+--- a/README.md
++++ b/README.md
+@@ -45,7 +45,7 @@ The deliverable is the release asset `atomaton-delivery.zip`. It holds `.github/
+ cd /path/to/your-repo
+ curl -fsSL -o atomaton-delivery.zip \
+   https://github.com/yuma-seno/atomaton/releases/latest/download/atomaton-delivery.zip
+-unzip -o atomaton-delivery.zip
++unzip -n atomaton-delivery.zip
+ rm atomaton-delivery.zip
+ ```
+ 
+@@ -79,7 +79,7 @@ Add one repository secret under **Settings > Secrets and variables > Actions > N
+ | `antigravity` | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | A Google subscription | [`agy login`](docs/setup/providers.md#antigravity) |
+ | `codex` | `CODEX_API_KEY` | An OpenAI API key; a `codex login` subscription cannot be used | [Codex](docs/setup/providers.md#codex) |
+ 
+-Choosing a provider other than the default means changing the agent definitions too: [Providers and credentials](docs/setup/providers.md), [Change the model or provider](docs/how-to/change-model-or-provider.md).
++Choosing a provider other than the default means changing `.github/atomaton/models.yaml` too: [Providers and credentials](docs/setup/providers.md), [Change the model or provider](docs/how-to/change-model-or-provider.md).
+ 
+ ### 4. Open your first issue
+ 
+diff --git a/docs/concepts/security.md b/docs/concepts/security.md
+index a241d276d..5b6576c6e 100644
+--- a/docs/concepts/security.md
++++ b/docs/concepts/security.md
+@@ -14,7 +14,7 @@ Some names are reserved: you cannot put them in `tools.secrets`. A reserved name
+ 
+ - The run's own credentials, such as `ORCAROUTER_API_KEY` and `CODEX_API_KEY`.
+ - Variables the runner sets for the agent, such as `GH_TOKEN`, `GITHUB_RUN_ID`, `ATOMATON_RUN_DIR`, `ATOMATON_RUN_URL`, `ATOMATON_DISPATCHED_BY`, `ATOMATON_ASK_ID`, and the `XDG_*` and package-cache directory variables.
+-- Anything that moves a credential: each provider's `*_BASE_URL` (`OPENROUTER`, `ORCAROUTER`, `ANTHROPIC`, `COPILOT`, `OPENAI`), `ATOMA_PROVIDER`, the `ATOMA_*_BIN` variables and `ATOMA_ANTIGRAVITY_EFFORT`. The endpoint is where a key is sent and the binary is which program receives it, so letting a definition set either would let it redirect a key.
++- Anything that moves a credential: each provider's `*_BASE_URL` (`OPENROUTER`, `ORCAROUTER`, `ANTHROPIC`, `COPILOT`, `OPENAI`), `ATOMA_PROVIDER` (retired: nothing reads it, but the name stays reserved), the `ATOMA_*_BIN` variables and `ATOMA_ANTIGRAVITY_EFFORT`. The endpoint is where a key is sent and the binary is which program receives it, so letting a definition set either would let it redirect a key.
+ 
+ Checks and deployments have their own separate reserved lists.
+ 
+diff --git a/docs/concepts/tools.md b/docs/concepts/tools.md
+index 5f3645f60..e05bb0fdb 100644
+--- a/docs/concepts/tools.md
++++ b/docs/concepts/tools.md
+@@ -37,7 +37,7 @@ Authorising a credential does not deliver it. To give a server a secret: add the
+ - **Not a second agent.** It runs once, cannot reach GitHub, cannot dispatch anything, and cannot delegate again.
+ - **Subset rule.** A sub-run's servers must be a subset of its caller's, checked at call time. A read-only agent such as the reviewer therefore uses `delegate_readonly`. If the caller's servers cannot be read, the call is refused.
+ - **Your files.** Each delegate is a folder under `.github/atomaton/delegates/` with `agent.md` (model and role prompt) and `tools.yaml` (servers handed to it), listed in `delegates.yaml`. The folder name is the tool name. The two files' server names must match, or the server refuses to start.
+-- **The model** is the `provider:` and `model:` line in `agent.md`. The shipped delegates use `orcarouter`. Which provider works depends on the credential you hold (see [providers](../setup/providers.md)).
++- **The model** is the delegate's entry in `.github/atomaton/models.yaml`. The shipped delegates use `orcarouter` first. Which provider works depends on the credential you hold (see [providers](../setup/providers.md)).
+ - **Credentials.** The sub-run is given provider keys through a file that is deleted at start, not through its environment, and it receives no GitHub token.
+ - **Time limit.** A sub-run stops after ten minutes and reports why.
+ 
+diff --git a/docs/how-to/add-an-agent.md b/docs/how-to/add-an-agent.md
+index ecc4eefb9..a29f40c9e 100644
+--- a/docs/how-to/add-an-agent.md
++++ b/docs/how-to/add-an-agent.md
+@@ -6,9 +6,6 @@
+ ---
+ name: triager
+ description: Sorts incoming issues into the ones that are ready and the ones that need a decision.
+-provider: orcarouter-responses
+-model: deepseek/deepseek-v4.1-flash
+-vision: true
+ knows_about:
+   - atomaton
+   - engineer
+@@ -21,7 +18,7 @@ mcp_servers:
+ You sort incoming issues. ...
+ ```
+ 
+-The frontmatter is every field in [agent-definition.md](../reference/agent-definition.md); the body is the role prompt.
++The frontmatter is every field in [agent-definition.md](../reference/agent-definition.md); the body is the role prompt. The definition names no provider and no model: add an entry named `triager` to `.github/atomaton/models.yaml` (`vision`, and `models` with at least one row), or the agent does not start ([change-model-or-provider.md](change-model-or-provider.md)).
+ 
+ ## Decide three things
+ 
+diff --git a/docs/how-to/change-delegates.md b/docs/how-to/change-delegates.md
+index 597ce3bd6..9929139fc 100644
+--- a/docs/how-to/change-delegates.md
++++ b/docs/how-to/change-delegates.md
+@@ -2,14 +2,14 @@
+ 
+ **Edit the folder of the delegate you want to change under `.github/atomaton/delegates/<name>/`.** Each folder holds two files, and both are required:
+ 
+-- `agent.md`: the sub-run's definition (`provider`, `model`, `vision`, `mcp_servers` and the role prompt).
++- `agent.md`: the sub-run's definition (`name`, `description`, `mcp_servers` and the role prompt; no provider or model, those are in `models.yaml`).
+ - `tools.yaml`: the servers the sub-run is actually handed (`servers:`).
+ 
+ The shipped delegates are four folders: `delegate`, `delegate_large`, `delegate_readonly` and `delegate_readonly_large`. The folder name is the tool name, and `delegates.yaml` says which server offers which folders ([tools.md](../reference/tools.md#delegates)). These files are yours: an update does not replace them.
+ 
+ ## Change the model
+ 
+-Edit `model` (and `provider`) in the folder's `agent.md`. The credential for the provider is the same one as for agents ([change-model-or-provider.md](change-model-or-provider.md)). A model that ends in `/free` is described to the caller as free tier.
++Edit the folder's entry in `.github/atomaton/models.yaml` (the entry is named after the folder). The credential for the provider is the same one as for agents ([change-model-or-provider.md](change-model-or-provider.md)). A chosen model that ends in `/free` is described to the caller as free tier.
+ 
+ ## Change what it may reach
+ 
+@@ -37,7 +37,6 @@ Rules to keep:
+ - **A sub-run's servers must be a subset of its caller's.** This is why the read-only pair exists: an agent holding `files_readonly` cannot reach a write by delegating. A folder that holds a server its caller does not hold is refused when it is called.
+ - **Never add `github`, `atomaton` or `delegate`.** A delegate that can open an issue is a second agent; one that can dispatch starts work nobody asked for; one that can delegate recurses with no bound but the time limit.
+ - **Never put `GH_TOKEN` in `env`**: the sub-run has no server to use it, so it could only leak.
+-- **Do not put `ATOMA_PROVIDER` in `env`.** It is not a credential, so it is inherited; writing it there would overwrite the inherited value with an empty string.
+ 
+ ## Change how long it may take
+ 
+diff --git a/docs/how-to/change-model-or-provider.md b/docs/how-to/change-model-or-provider.md
+index f5ad4d5e8..e9b277390 100644
+--- a/docs/how-to/change-model-or-provider.md
++++ b/docs/how-to/change-model-or-provider.md
+@@ -1,32 +1,50 @@
+ # Change the model or the provider
+ 
+-**Change the model:** edit `model` in the agent's definition, `.github/atomaton/agent-definitions/<agent>.md`, and merge. That is the whole change when you stay with the same provider.
++The provider and model of every agent and delegate are chosen only in `.github/atomaton/models.yaml`. Each agent and delegate has an entry with a list of rows in priority order; a run takes the first row whose provider has its secret set. The definitions under `.github/atomaton/agent-definitions/` and `.github/atomaton/delegates/*/agent.md` carry neither, and a definition that still has `provider`, `model`, `vision`, `context_limit`, `extra_headers`, `extra_body`, `tier` or `api` is refused (the error prints the `models.yaml` text to paste).
+ 
+-**Change the provider:** do both of these in the same change, or nothing starts.
++```yaml
++agents:
++  designer:
++    vision: true
++    models:
++      - { provider: orcarouter, model: deepseek/deepseek-v4.1-flash, api: responses, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-designer } }
++      - { provider: claude-code, model: sonnet }
++```
++
++**Change the model:** edit `model` in the row, and merge. That is the whole change when you stay with the same provider.
++
++**Change the provider:** reorder the rows, or add a row for the new provider (its `model` is named in the provider's own scheme), and set that provider's secret. Several secrets may be set at once; the list order decides, so putting the new row first is the switch. The values and the secret each reads are in [Providers and credentials](../setup/providers.md#all-provider-values). How to get a token for `claude-code`, `antigravity` or `codex` is in [Providers and credentials](../setup/providers.md).
++
++If no row of an agent's list has its secret set, the run stops before it starts, and the message names the agent, the providers in its list and the secrets that are set. Add the secret (or a row) and ask the agent again.
++
++## Migrating a definition that still has the old fields
++
++If a definition still carries `provider`, `model` or another model field, validation refuses it and the error prints the `models.yaml` text for that agent. Paste that text under `agents:` in `.github/atomaton/models.yaml`, then delete the fields from the definition.
+ 
+-1. In every definition under `.github/atomaton/agent-definitions/` and `.github/atomaton/delegates/*/agent.md`, set `provider` (and `model`, which is named in the provider's own scheme). The values and the secret each reads are in [Providers and credentials](../setup/providers.md#all-provider-values).
+-2. Add the new provider's secret and delete the one you are leaving. Two credentials set at once is an error that names both, not a precedence rule. How to get a token for `claude-code`, `antigravity` or `codex` is in [Providers and credentials](../setup/providers.md).
++## New shipped models do not reach your `models.yaml`
+ 
+-A run whose provider has no credential is refused before it builds its environment, and the message names the missing secret. Add the secret and ask the agent again.
++`models.yaml` is yours: an upgrade never overwrites it. A model added to the shipped file later is therefore not in your copy. Add the row yourself if you want it.
+ 
+ ## Moving to `claude-code`, `antigravity` or `codex`
+ 
+-These three run a local program, so a definition that selects one must set neither `extra_body` nor `extra_headers`. Remove the shipped `X-OrcaRouter-Session-Id` header from every definition you switch, or validation refuses it ([agent-definition.md](../reference/agent-definition.md#provider)).
++These three run a local program, so a row that selects one must set neither `extra_body` nor `extra_headers`. Leave the `X-OrcaRouter-Session-Id` header on the OrcaRouter row only, or validation refuses the row ([agent-definition.md](../reference/agent-definition.md#provider-and-model)).
+ 
+-## Switching all agents with a variable
++## `ATOMA_PROVIDER`
+ 
+-The `ATOMA_PROVIDER` repository variable (a variable, not a secret) names a provider for every run. Where a definition also sets `provider:`, remove that line so the variable is the only thing choosing. An empty variable counts as unset.
++The `ATOMA_PROVIDER` repository variable is retired: it is no longer passed to runs and nothing reads it. Choose with the order of the rows instead.
+ 
+ ## Prefer particular upstream providers (OpenRouter)
+ 
+-A definition can carry an `extra_body` block (no shipped definition sets one). It is merged into the request body as it stands, so its content is the router's own routing contract, not an Atomaton setting. A nested `provider:` inside `extra_body` is unrelated to the top-level `provider:` that picks Atomaton's client:
++A row can carry an `extra_body` block (no shipped row sets one). It is merged into the request body as it stands, so its content is the router's own routing contract, not an Atomaton setting. A nested `provider:` inside `extra_body` is unrelated to the row's `provider:` that picks Atomaton's client:
+ 
+ ```yaml
+-extra_body:
+-  provider:
+-    order:
+-      - Xiaomi
+-      - Parasail
++- provider: openrouter
++  model: deepseek/deepseek-v4.1-flash
++  extra_body:
++    provider:
++      order:
++        - Xiaomi
++        - Parasail
+ ```
+ 
+ Keep the list advisory. Adding `allow_fallbacks: false` or `require_parameters: true` hard-pins the route, and a request that declares a provider-side tool then fails with `Server tool request failed` (HTTP 404). The endpoint names are per model, so revisit `order` whenever you change `model`.
+@@ -37,6 +55,6 @@ Keep the list advisory. Adding `allow_fallbacks: false` or `require_parameters:
+ bun run .github/atomaton-runtime/scripts/validate-deliverable.ts --root .
+ ```
+ 
+-This validates every definition. It does not look at credentials ([agent-definition.md](../reference/agent-definition.md#validate-a-definition)).
++This validates every definition and `models.yaml`. It does not look at credentials ([agent-definition.md](../reference/agent-definition.md#validate-a-definition)).
+ 
+ Related: the other fields a definition takes are in [agent-definition.md](../reference/agent-definition.md); to let an agent read pictures, see [let-agents-see-images.md](let-agents-see-images.md).
+diff --git a/docs/how-to/let-agents-see-images.md b/docs/how-to/let-agents-see-images.md
+index 91f9a9f5f..956289a4d 100644
+--- a/docs/how-to/let-agents-see-images.md
++++ b/docs/how-to/let-agents-see-images.md
+@@ -1,6 +1,6 @@
+ # Let agents see images
+ 
+-**Set `vision: true` in the agent's definition** (`.github/atomaton/agent-definitions/<agent>.md`), on a model that accepts image input:
++**Set `vision: true` on the agent's entry in `.github/atomaton/models.yaml`**, on a model that accepts image input:
+ 
+ ```yaml
+ vision: true
+@@ -14,9 +14,9 @@ Which shipped agents have it: `engineer`, `reviewer` and `designer` set `vision:
+ 
+ ## Chat Completions or Responses
+ 
+-A tool result that is an image reaches a Chat Completions provider by being moved into a following message; the Responses API takes it directly. If an agent receives pictures often, prefer the `-responses` provider value (for example `orcarouter-responses`). If it never does, the two behave alike. See [Providers and credentials](../setup/providers.md#chat-completions-or-responses).
++A tool result that is an image reaches a Chat Completions provider by being moved into a following message; the Responses API takes it directly. If an agent receives pictures often, prefer `api: responses` on its row in `models.yaml`. If it never does, the two behave alike. See [Providers and credentials](../setup/providers.md#chat-completions-or-responses).
+ 
+-A model that does not answer on `/responses` fails a Responses provider with an error that reads as a malformed request. If that happens, switch to the Chat Completions value ([change-model-or-provider.md](change-model-or-provider.md)).
++A model that does not answer on `/responses` fails a Responses provider with an error that reads as a malformed request. If that happens, remove `api: responses` from the row ([change-model-or-provider.md](change-model-or-provider.md)).
+ 
+ ## Getting a screenshot to an agent
+ 
+diff --git a/docs/reference/agent-definition.md b/docs/reference/agent-definition.md
+index a1ac38803..661772972 100644
+--- a/docs/reference/agent-definition.md
++++ b/docs/reference/agent-definition.md
+@@ -10,12 +10,6 @@ The frontmatter is read by the `atoma` binary (the core), which owns the field s
+ ---
+ name: triager
+ description: Sorts incoming issues into the ones that are ready and the ones that need a decision.
+-provider: orcarouter-responses
+-model: deepseek/deepseek-v4.1-flash
+-context_limit: 200000
+-vision: true
+-extra_headers:
+-  X-OrcaRouter-Session-Id: atomaton-triager
+ knows_about:
+   - atomaton
+   - engineer
+@@ -28,20 +22,16 @@ mcp_servers:
+ You sort incoming issues. ...
+ ```
+ 
++The definition names no provider and no model. Those are chosen in `.github/atomaton/models.yaml`, which needs an entry for `triager` ([Provider and model](#provider-and-model)).
++
+ ## Fields
+ 
+-Every key the shipped definitions use. There are no others in them.
++Every key the shipped definitions use. There are no others in them. The fields `provider`, `model`, `vision`, `context_limit`, `extra_headers`, `extra_body`, `tier` and `api` are no longer frontmatter: a definition that still has one is refused, and the error prints the `models.yaml` text to paste.
+ 
+ | Field | Type | Required | Absent | Meaning |
+ | --- | --- | --- | --- | --- |
+ | `name` | string | set in every shipped definition | — | The agent's name. Matches the file name; `/<name>` dispatches it ([commands-and-labels.md](commands-and-labels.md)). |
+ | `description` | string | set in every shipped definition | — | One-paragraph statement of what the agent is for. For a delegate it is part of what a model reads when choosing between delegates ([tools.md](tools.md)). |
+-| `provider` | string | no | Resolved from `ATOMA_PROVIDER`, then from the single credential set | Which client the agent uses. When set, it takes precedence over `ATOMA_PROVIDER`. See [Provider](#provider). |
+-| `model` | string | set in every shipped definition | — | Model identifier in the provider's own naming, e.g. `deepseek/deepseek-v4.1-flash`. Changing it is a one-line edit. |
+-| `context_limit` | integer (tokens) | no | Not established here (the core owns the default) | The model's context window. A run whose prompt crosses it compacts in place instead of failing on the provider's 400. A session that cannot be compacted ends as `context_limit`. |
+-| `vision` | boolean | no | Off | Whether a tool that returns a picture delivers it. When off, the tool returns text saying the image was withheld and naming this setting. |
+-| `extra_headers` | map of string to string | no | None | Headers sent with every request this agent makes. A header the core sets itself (e.g. `Authorization`, `Content-Type`) is refused. Not allowed with the ACP providers. |
+-| `extra_body` | map | no | None | Keys merged straight into the request body; the provider's own contract. Not allowed with the ACP providers. Not used by any shipped definition. |
+ | `knows_about` | list of agent names | no | Empty colleague list | Agents this one can name in a handoff; rendered as the colleague list in the prompt. Each must have a definition beside this one. Not a permission. |
+ | `extras` | list of `environment.extras` names | no | None | The extras installed before this agent starts, after `setup_commands`. An undeclared name fails the run's setup. Read by Atomaton's own code, not by the `atoma` core. See [config.md](config.md#environmentextras). |
+ | `mcp_servers` | list of server names | no | No tool servers | The tool servers this agent gets, and only these. Each must resolve to a server in the tools file ([tools.md](tools.md)). |
+@@ -50,32 +40,49 @@ Every key the shipped definitions use. There are no others in them.
+ 
+ There is no `skills` frontmatter field, and no shipped definition sets one. Skills are directories holding `SKILL.md` under `.github/atomaton/skills/`; the run passes that directory to the core, which exposes them to every agent through its built-in `load_skill` tool. The skill's own `name` must equal its directory name. Which skills an agent loaded, and which declared skills nothing loaded, appear in the metrics report.
+ 
+-### Provider
++### Provider and model
++
++The provider and model of every agent and delegate are chosen only in `.github/atomaton/models.yaml`. Each entry is named after a definition (every agent and delegate needs one; an entry naming no definition is refused) and holds `vision` (boolean, default false, the same whichever row runs) and `models`, a non-empty list of rows in priority order with a provider at most once per list:
++
++```yaml
++agents:
++  designer:
++    vision: true
++    models:
++      - { provider: orcarouter, model: deepseek/deepseek-v4.1-flash, api: responses, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-designer } }
++      - { provider: claude-code, model: sonnet }
++```
++
++| Row field | Required | Meaning |
++| --- | --- | --- |
++| `provider` | yes | Which client: see the table below. |
++| `model` | yes | Model identifier in the provider's own naming, e.g. `deepseek/deepseek-v4.1-flash`. Not empty. |
++| `context_limit` | no | The model's context window in tokens. A run whose prompt crosses it compacts in place instead of failing on the provider's 400. A session that cannot be compacted ends as `context_limit`. |
++| `api` | no | `responses` selects the provider's Responses dialect. Left out, Chat Completions. |
++| `extra_headers` | no | Headers sent with every request. A header the core sets itself (e.g. `Authorization`, `Content-Type`) is refused. Not allowed with the ACP providers. |
++| `extra_body` | no | Keys merged straight into the request body; the provider's own contract. Not allowed with the ACP providers. Not used by any shipped row. |
+ 
+-`provider` selects the client, not the vendor. The `-responses` suffix selects the Responses API; without it the client speaks Chat Completions.
++`vision` says whether a tool that returns a picture delivers it. When false, the tool returns text saying the image was withheld and naming this setting. Nothing checks that it is true of the model.
+ 
+-| Value | API | Credential (repository secret) |
++| `provider` | API | Credential (repository secret) |
+ | --- | --- | --- |
+-| `openai` | Chat Completions | `OPENAI_API_KEY` |
+-| `openai-responses` | Responses | `OPENAI_API_KEY` |
+-| `openrouter` | Chat Completions | `OPENROUTER_API_KEY` |
+-| `openrouter-responses` | Responses | `OPENROUTER_API_KEY` |
+-| `orcarouter` | Chat Completions | `ORCAROUTER_API_KEY` |
+-| `orcarouter-responses` | Responses | `ORCAROUTER_API_KEY` |
++| `openai` | Chat Completions, or Responses with `api: responses` | `OPENAI_API_KEY` |
++| `openrouter` | Chat Completions, or Responses with `api: responses` | `OPENROUTER_API_KEY` |
++| `orcarouter` | Chat Completions, or Responses with `api: responses` | `ORCAROUTER_API_KEY` |
+ | `anthropic` | Anthropic Messages | `ANTHROPIC_API_KEY` |
+ | `github-copilot` | Copilot, over Chat Completions | `ATOMA_COPILOT_TOKEN` |
+ | `claude-code` | Claude Code over ACP | `CLAUDE_CODE_OAUTH_TOKEN` |
+ | `antigravity` | Antigravity over ACP | `ANTIGRAVITY_OAUTH_TOKEN_FILE` (optionally `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`) |
+ | `codex` | Codex over ACP | `CODEX_API_KEY` |
+ 
+-- **Resolution order.** `provider` in the definition; else the `ATOMA_PROVIDER` repository variable; else the one credential that is set. Two credentials set is an error naming both. The same order is in [providers.md](../setup/providers.md#how-a-provider-is-chosen).
+-- **`ATOMA_PROVIDER` is a default, not an override.** It names the provider for a definition that sets no `provider:`; a definition that sets one keeps it. It is a repository variable (not a secret) and is passed to the run only when non-empty.
+-- **Missing credential.** A run whose resolved provider has no credential is refused before the environment is built; the check asks the core, which owns the provider-to-credential table.
++- **Resolution order.** Top-down: the first row whose provider has its secret set. Several secrets may be set; the list order decides. The same rule is in [providers.md](../setup/providers.md#how-a-provider-is-chosen).
++- **`ATOMA_PROVIDER` is retired.** It is no longer passed to runs and nothing reads it. It remains a reserved name.
++- **Missing credential.** When no row of an agent's list has its secret set, the run stops before it starts; the message names the agent, the providers in its list and the secrets that are set.
+ - **Base URLs.** Each provider has its own `*_BASE_URL` variable (for example `OPENAI_BASE_URL`). The runner forwards only `OPENAI_BASE_URL` from the repository variables to the run; the others are reserved names.
+-- **ACP providers** (`claude-code`, `antigravity`, `codex`) run a local CLI. Their definitions must set neither `extra_body` nor `extra_headers`, so the shipped `X-OrcaRouter-Session-Id` header has to be removed when switching to one. The binaries can be moved with `ATOMA_CLAUDE_BIN`, `ATOMA_CLAUDE_ACP_BIN`, `ATOMA_ANTIGRAVITY_BIN`, `ATOMA_ANTIGRAVITY_EFFORT`, `ATOMA_CODEX_BIN` and `ATOMA_CODEX_ACP_BIN`.
++- **ACP providers** (`claude-code`, `antigravity`, `codex`) run a local CLI. Their rows must set neither `extra_body` nor `extra_headers`; the shipped `claude-code` rows set neither. The binaries can be moved with `ATOMA_CLAUDE_BIN`, `ATOMA_CLAUDE_ACP_BIN`, `ATOMA_ANTIGRAVITY_BIN`, `ATOMA_ANTIGRAVITY_EFFORT`, `ATOMA_CODEX_BIN` and `ATOMA_CODEX_ACP_BIN`.
+ - **Reserved names.** The credential secrets, `ATOMA_PROVIDER` and the variables above are reserved: a project cannot declare them as its own secrets ([config.md](config.md)).
+ 
+-The two `orcarouter` values are what the shipped definitions use. `atomaton` and `architect` use Chat Completions; `engineer`, `reviewer`, `auditor` and `designer` use Responses.
++The shipped first rows use `orcarouter`, with a `claude-code` row second. `atomaton` and `architect` use Chat Completions; `engineer`, `reviewer`, `auditor` and `designer` use Responses (`api: responses`).
+ 
+ ## Validate a definition
+ 
+@@ -83,14 +90,14 @@ The two `orcarouter` values are what the shipped definitions use. `atomaton` and
+ bun run .github/atomaton-runtime/scripts/validate-deliverable.ts --root .
+ ```
+ 
+-Usage line: `validate-deliverable.ts [--root .] [--atoma atoma] [--report FILE] [--cannot-check FILE]`. It runs `atoma validate` once per definition: the parse, `mcp_servers` against the tools file, `knows_about` targets, the `extra_body` reserved keys and the hook paths the tools file names. It needs the `atoma` binary on the path (or `--atoma`). A pull request that changes the definitions gets the same check. It does not look at credentials.
++Usage line: `validate-deliverable.ts [--root .] [--atoma atoma] [--report FILE] [--cannot-check FILE]`. It runs `atoma validate` once per definition: the parse, `mcp_servers` against the tools file, `knows_about` targets, the `extra_body` reserved keys and the hook paths the tools file names. It rejects a definition that still carries a provider or model field and prints the `models.yaml` text to paste. It needs the `atoma` binary on the path (or `--atoma`). A pull request that changes the definitions gets the same check. It does not look at credentials.
+ 
+ ## Who reads what
+ 
+ | Reader | Fields it reads |
+ | --- | --- |
+ | `atoma` core | all of them |
+-| Delegate tool server | `model` (a model ending `/free` is described as free tier), the calling agent's `mcp_servers`; reads the frontmatter as flat `key: value` lines, not full YAML |
++| Delegate tool server | the chosen `models.yaml` row's `model` (a model ending `/free` is described as free tier), the calling agent's `mcp_servers`; reads the frontmatter as flat `key: value` lines, not full YAML |
+ | Runner setup | `extras` |
+ | Deliverable check | `mcp_servers`, `knows_about` (via `atoma validate`) |
+ 
+diff --git a/docs/reference/agents.md b/docs/reference/agents.md
+index aa4d097ec..f6514c349 100644
+--- a/docs/reference/agents.md
++++ b/docs/reference/agents.md
+@@ -1,6 +1,6 @@
+ # Shipped agents
+ 
+-Six agents ship as definitions in the distribution. Values below are from the shipped templates, not from any project's edited copy. Field meanings are in [agent-definition.md](agent-definition.md).
++Six agents ship as definitions in the distribution. Values below are from the shipped templates, not from any project's edited copy. Field meanings are in [agent-definition.md](agent-definition.md). The provider, model, `vision` and `context_limit` columns come from `.github/atomaton/models.yaml`, not from the definitions; the values shown are the first (default) row of each entry.
+ 
+ A person calls an agent by writing `/<name>` on a line of its own in an issue or pull request comment, with instructions on the following lines; see [commands-and-labels.md](commands-and-labels.md).
+ 
+@@ -9,13 +9,13 @@ A person calls an agent by writing `/<name>` on a line of its own in an issue or
+ | Agent | Role | `provider` | `model` | `vision` | `context_limit` | `skills` |
+ | --- | --- | --- | --- | --- | --- | --- |
+ | `atomaton` | The agent a person reaches first: answers questions, decomposes work into sub-issues, hands implementation to `engineer`, aggregates what its children deliver. | `orcarouter` | `z-ai/glm-5.3-flash` | false | 200000 | none |
+-| `engineer` | Implements one engineer-ready leaf task, validates it, and opens a pull request. | `orcarouter-responses` | `deepseek/deepseek-v4.1-flash` | true | 200000 | none |
+-| `reviewer` | Reviews one pull request for concrete merge-blocking defects and applies the configured merge policy. | `orcarouter-responses` | `deepseek/deepseek-v4.1-flash` | true | 200000 | none |
++| `engineer` | Implements one engineer-ready leaf task, validates it, and opens a pull request. | `orcarouter` (`api: responses`) | `deepseek/deepseek-v4.1-flash` | true | 200000 | none |
++| `reviewer` | Reviews one pull request for concrete merge-blocking defects and applies the configured merge policy. | `orcarouter` (`api: responses`) | `deepseek/deepseek-v4.1-flash` | true | 200000 | none |
+ | `architect` | Decides how to build something when the answer needs a second opinion; writes the decision down and builds nothing. | `orcarouter` | `anthropic/claude-sonnet-5.5` | false | 200000 | none |
+-| `auditor` | Audits one area of a repository for security weaknesses on request and reports evidence-backed findings, changing nothing and opening no pull request. | `orcarouter-responses` | `deepseek/deepseek-v4.1-flash` | false | 200000 | none |
+-| `designer` | Designs one visual deliverable (mascot, logo, icon, palette) as SVG, checks it at the sizes it must survive, and publishes it. | `orcarouter-responses` | `deepseek/deepseek-v4.1-flash` | true | 200000 | none |
++| `auditor` | Audits one area of a repository for security weaknesses on request and reports evidence-backed findings, changing nothing and opening no pull request. | `orcarouter` (`api: responses`) | `deepseek/deepseek-v4.1-flash` | false | 200000 | none |
++| `designer` | Designs one visual deliverable (mascot, logo, icon, palette) as SVG, checks it at the sizes it must survive, and publishes it. | `orcarouter` (`api: responses`) | `deepseek/deepseek-v4.1-flash` | true | 200000 | none |
+ 
+-No shipped definition has a `skills` field; skills are not set per agent (see [agent-definition.md](agent-definition.md)). Each also sets an `X-OrcaRouter-Session-Id` header in `extra_headers` (`atomaton-<name>`).
++No shipped definition has a `skills` field; skills are not set per agent (see [agent-definition.md](agent-definition.md)). Each first row also sets an `X-OrcaRouter-Session-Id` header in `extra_headers` (`atomaton-<name>`) in `models.yaml`. The second row of every entry is `claude-code`.
+ 
+ ## `mcp_servers`
+ 
+diff --git a/docs/reference/tools.md b/docs/reference/tools.md
+index 2da0b2f27..6395fdb95 100644
+--- a/docs/reference/tools.md
++++ b/docs/reference/tools.md
+@@ -60,7 +60,7 @@ A delegate is a sub-run of a small model that does one piece of work and reports
+ | `delegate_readonly` | `delegate_readonly` | `orcarouter/free` | `files_readonly` only |
+ | `delegate_readonly` | `delegate_readonly_large` | `z-ai/glm-5.3-flash` | `files_readonly` only |
+ 
+-All four use the `orcarouter` provider. The first tool of each pair is on a free tier with a per-request size cap; the `_large` one takes a task the free tier refused. A folder whose model ends in `/free` is described to the caller as free. Change the `model` line in the folder's `agent.md` to change what it runs on. A sub-run's servers must be a subset of its caller's, which is why the read-only pair exists: an agent holding `files_readonly` cannot reach a write by delegating.
++All four use the `orcarouter` provider. The first tool of each pair is on a free tier with a per-request size cap; the `_large` one takes a task the free tier refused. A folder whose chosen `models.yaml` model ends in `/free` is described to the caller as free. Change the folder's entry in `.github/atomaton/models.yaml` to change what it runs on. A sub-run's servers must be a subset of its caller's, which is why the read-only pair exists: an agent holding `files_readonly` cannot reach a write by delegating.
+ 
+ ## Related config keys
+ 
+diff --git a/docs/setup/install.md b/docs/setup/install.md
+index b9f2dfd2f..24cb5cd64 100644
+--- a/docs/setup/install.md
++++ b/docs/setup/install.md
+@@ -19,7 +19,7 @@ directory, so unpacking at the repository root puts every file where it belongs:
+ cd /path/to/your-repo
+ curl -fsSL -o atomaton-delivery.zip \
+   https://github.com/yuma-seno/atomaton/releases/latest/download/atomaton-delivery.zip
+-unzip -o atomaton-delivery.zip
++unzip -n atomaton-delivery.zip
+ rm atomaton-delivery.zip
+ ```
+ 
+@@ -27,7 +27,7 @@ You now have two directories under `.github/`, plus the generated workflows:
+ 
+ | Path | Whose it is |
+ | --- | --- |
+-| `.github/atomaton/` | Yours: `config.yaml`, agent definitions, delegates, skills, the prompt template, `rulesets/`. |
++| `.github/atomaton/` | Yours: `config.yaml`, `models.yaml`, agent definitions, delegates, skills, the prompt template, `rulesets/`. |
+ | `.github/atomaton-runtime/` | Atomaton's: tool servers, hooks, defaults, scripts. Not settings; an update replaces it. |
+ | `.github/workflows/` | Generated by Atomaton (GitHub fixes this location). An update replaces it. |
+ 
+diff --git a/docs/setup/providers.md b/docs/setup/providers.md
+index 364b29991..21f26b2fd 100644
+--- a/docs/setup/providers.md
++++ b/docs/setup/providers.md
+@@ -17,7 +17,7 @@ choose that provider.
+ 
+ | Provider | Secret | Where it comes from | Subscription login? |
+ | --- | --- | --- | --- |
+-| `orcarouter` / `orcarouter-responses` (the default) | `ORCAROUTER_API_KEY` | An API key from your [OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1) account | No — an API key |
++| `orcarouter` (the default) | `ORCAROUTER_API_KEY` | An API key from your [OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1) account | No — an API key |
+ | `claude-code` | `CLAUDE_CODE_OAUTH_TOKEN` | `claude setup-token`, run on a machine signed in to your Claude subscription | **Yes** |
+ | `antigravity` | `ANTIGRAVITY_OAUTH_TOKEN_FILE`, and optionally `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE` | The files an `agy login` writes (see below) | **Yes** |
+ | `codex` | `CODEX_API_KEY` | An OpenAI API key | **No** — `codex login` cannot be carried in |
+@@ -77,49 +77,42 @@ Register an OpenAI API key as `CODEX_API_KEY`. Five things to know:
+ 
+ ## How a provider is chosen
+ 
+-The provider is **not** a `config.yaml` setting; that file has no provider key. In order:
++The provider is **not** a `config.yaml` setting, and not a field of the agent definition.
++It is chosen in `.github/atomaton/models.yaml`, where each agent and delegate has a list of
++rows in priority order. A run takes the first row, top-down, whose provider has its secret
++set. Several secrets may be set at once; the list order decides.
+ 
+-1. The agent definition's `provider:` field, in `.github/atomaton/agent-definitions/<agent>.md`.
+-   When it is set, it decides: the `ATOMA_PROVIDER` variable does **not** override it.
+-2. Otherwise the repository variable `ATOMA_PROVIDER`. An empty variable counts as unset.
+-   Use it to choose a provider for every definition that sets none.
+-3. If neither names one and exactly **one** provider credential is set, that credential
+-   selects the provider. Two credentials with nothing naming one is an error that names
+-   both, never a silent choice.
++If no row of the list has its secret set, the run stops before it starts, and the message
++names the agent, the providers in its list and the secrets that are set.
+ 
+-A run whose chosen provider has no credential is refused before it builds its
+-environment, and the message names the missing secret.
++The `ATOMA_PROVIDER` variable is retired: it is no longer passed to runs and nothing reads it.
+ 
+ To change an agent's model or provider, see
+ `docs/how-to/change-model-or-provider.md`.
+ 
+ ## All provider values
+ 
+-`provider` selects the client, not the vendor. Eleven values:
++A row's `provider` selects the client, not the vendor. Eight values:
+ 
+ | Value | API | Secret | Default endpoint |
+ | --- | --- | --- | --- |
+-| `orcarouter` | Chat Completions | `ORCAROUTER_API_KEY` | `https://api.orcarouter.ai/v1` |
+-| `orcarouter-responses` | Responses | `ORCAROUTER_API_KEY` | `https://api.orcarouter.ai/v1` |
+-| `openrouter` | Chat Completions | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/v1` |
+-| `openrouter-responses` | Responses | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/v1` |
+-| `openai` | Chat Completions | `OPENAI_API_KEY` | `https://api.openai.com/v1` |
+-| `openai-responses` | Responses | `OPENAI_API_KEY` | `https://api.openai.com/v1` |
++| `orcarouter` | Chat Completions (Responses with `api: responses`) | `ORCAROUTER_API_KEY` | `https://api.orcarouter.ai/v1` |
++| `openrouter` | Chat Completions (Responses with `api: responses`) | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/v1` |
++| `openai` | Chat Completions (Responses with `api: responses`) | `OPENAI_API_KEY` | `https://api.openai.com/v1` |
+ | `anthropic` | Anthropic Messages | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` |
+ | `github-copilot` | Copilot over Chat Completions | `ATOMA_COPILOT_TOKEN` | `https://api.githubcopilot.com` |
+ | `claude-code` | Claude Code over ACP | `CLAUDE_CODE_OAUTH_TOKEN` | none (runs a local program) |
+ | `antigravity` | Antigravity over ACP | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | none |
+ | `codex` | Codex over ACP | `CODEX_API_KEY` | none |
+ 
+-A definition that selects `claude-code`, `antigravity` or `codex` must set neither
++A row that selects `claude-code`, `antigravity` or `codex` must set neither
+ `extra_body` nor `extra_headers`; a subprocess has no request body or headers, and
+-validation refuses both. When switching away from OrcaRouter, remove the shipped
+-`X-OrcaRouter-Session-Id` header.
++validation refuses both. The `X-OrcaRouter-Session-Id` header belongs to the OrcaRouter row only.
+ 
+ ## Chat Completions or Responses
+ 
+-Each HTTP vendor has a pair, such as `openai` and `openai-responses`. **Prefer the Chat
+-Completions one.** vLLM, Ollama, LM Studio, Azure and gateways built to that shape accept
++Each HTTP vendor has two dialects, chosen per row: Chat Completions by default, Responses
++with `api: responses`. **Prefer Chat Completions.** vLLM, Ollama, LM Studio, Azure and gateways built to that shape accept
+ it, so it keeps your choice of host open. The Responses variant earns its place in one
+ case: a tool that returns an image. Chat Completions cannot carry a picture in a tool
+ result, so the image is moved into a following message; the Responses API takes it
+@@ -127,9 +120,9 @@ directly. If your agents never receive pictures, the two behave alike.
+ 
+ ## A provider the table does not list
+ 
+-Set `provider: openai` and point the repository variable `OPENAI_BASE_URL` at any host
++Use a row with `provider: openai` and point the repository variable `OPENAI_BASE_URL` at any host
+ that serves the endpoint you picked. Not every OpenAI-compatible gateway implements
+-`/responses`, so choose `openai-responses` only when yours does.
++`/responses`, so add `api: responses` only when yours does.
+ 
+ The cost is that the run's log says `openai`, so where requests went is visible only in
+ the variable. Name a provider from the table whenever one fits.
+@@ -143,7 +136,7 @@ endpoint would send its credential somewhere else.
+ 
+ | Variable | Effect |
+ | --- | --- |
+-| `ATOMA_PROVIDER` | Names the provider for a definition that sets no `provider:`; one of the eleven values. A definition's own `provider:` takes precedence. |
++| `ATOMA_PROVIDER` | Retired: no longer passed to runs, nothing reads it. Still a reserved name. |
+ | `*_BASE_URL` | Moves that provider's endpoint. |
+ | `ATOMA_CLAUDE_ACP_BIN`, `ATOMA_CLAUDE_BIN` | Replace the `claude-agent-acp` / `claude` executables. |
+ | `ATOMA_ANTIGRAVITY_BIN`, `ATOMA_ANTIGRAVITY_EFFORT` | Replace the `agy` binary; set reasoning effort (`low`, `medium`, `high`, `xhigh`, `max`). |
+diff --git a/docs/troubleshooting.md b/docs/troubleshooting.md
+index 1fd0edce3..2eb1aa97e 100644
+--- a/docs/troubleshooting.md
++++ b/docs/troubleshooting.md
+@@ -16,9 +16,9 @@ that explains it in full.
+ | Nothing happened when an issue or comment asked for an agent | The person who commented is not a repository member. Only `OWNER`, `MEMBER` and `COLLABORATOR` start a run. This is by design | A member comments `/<agent>` on the issue. See [commands and labels](reference/commands-and-labels.md) |
+ | The workflow ran but no agent started | No agent was named: the slash command has to be the first visible line of the comment | Put `/<agent>` on a line of its own. See [commands and labels](reference/commands-and-labels.md) |
+ | The manual command reports invalid syntax | Instructions were written on the `/agent` line, or a modifier that does not exist was used | Use a standalone `/<agent>` line (or `/<agent> recover`) and put the instructions on the lines below it. See [commands and labels](reference/commands-and-labels.md) |
+-| The run is refused before it builds its environment, naming a missing secret | The provider the run resolved has no credential, or the secret is named differently from the one the provider reads | Add the secret named in the message. See [providers and credentials](setup/providers.md) |
+-| `More than one provider credential is set` | Two providers' secrets are present, nothing names a provider, so the credentials cannot decide | Remove the secret you do not use, or set `provider:` in the agent definition (or the `ATOMA_PROVIDER` repository variable for definitions that set none). See [how a provider is chosen](setup/providers.md#how-a-provider-is-chosen) |
+-| `ATOMA_PROVIDER` is set but the run uses another provider | The agent definition has its own `provider:`, and the definition wins over the variable | Change `provider:` in the definition, or remove it so the variable applies. See [how a provider is chosen](setup/providers.md#how-a-provider-is-chosen) |
++| The run is refused before it builds its environment, naming a missing secret | The provider the run chose has no credential, or the secret is named differently from the one the provider reads | Add the secret named in the message. See [providers and credentials](setup/providers.md) |
++| The run stops before it starts, naming the agent, the providers in its list and the secrets that are set | None of the providers in the agent's `models.yaml` list has its secret set | Set the secret of one of the listed providers, or add a row for a provider whose secret you have. See [how a provider is chosen](setup/providers.md#how-a-provider-is-chosen) |
++| The run uses a different provider than expected | Several secrets are set and the first row of the agent's list whose secret is set wins; `ATOMA_PROVIDER` is retired and read by nothing | Reorder the rows in `.github/atomaton/models.yaml`. See [how a provider is chosen](setup/providers.md#how-a-provider-is-chosen) |
+ | A Codex run cannot authenticate although `codex login` works on your machine | The Codex subscription login is not carried into a run; the provider needs an OpenAI API key | Register the key as `CODEX_API_KEY`. See [codex](setup/providers.md#codex) |
+ | A run says the `antigravity` token is stale, and a later run fails to authenticate | The CLI refreshed its token during the run; a run cannot write a secret back | Log in again and replace the secret. See [antigravity](setup/providers.md#antigravity) |
+ | A comment disappeared during a run | The in-progress guard removes a comment that would otherwise reach the running agent mid-turn | Post it again once the run ends. See [the issue tree and turns](concepts/issue-tree.md) |
+@@ -53,7 +53,7 @@ that explains it in full.
+ | A pull request fails on `config.yaml` naming an unknown key | A key that is not a setting is read by nothing, so the check reports it rather than letting a typo do nothing | Fix the spelling. The keys are in [config reference](reference/config.md) |
+ | A label or chain name you wrote has no effect | `chain.labels` accepts names of your own, so a misspelling there is not caught | Compare with [config reference](reference/config.md) |
+ | A `checks` or `deploy` section is rejected | `checks.jobs` (or a deploy list) and `your_workflow` are alternatives, and both are declared; or an `on_tag` entry has no `tags` | Keep one. See [pipeline entries](reference/pipeline-entries.md) and [set up CI and deploy](how-to/set-up-ci-and-deploy.md) |
+-| An agent definition is rejected | A field is wrong or missing, a `mcp_servers` or `knows_about` name does not resolve, or an ACP provider sets `extra_headers` or `extra_body` | Run the validator below. See [agent definition](reference/agent-definition.md) |
++| An agent definition is rejected | A field is wrong or missing, a `mcp_servers` or `knows_about` name does not resolve, a definition still carries `provider`, `model` or another model field (the error prints the `models.yaml` text to paste), or a `models.yaml` row for an ACP provider sets `extra_headers` or `extra_body` | Run the validator below. See [agent definition](reference/agent-definition.md) |
+ | You want to check before pushing | | `bun run .github/atomaton-runtime/scripts/validate-deliverable.ts --root .`. See [config reference](reference/config.md) |
+ 
+ ## A tool fails
+diff --git a/src/content/README.md b/src/content/README.md
+index b022f84dc..d5135b04e 100644
+--- a/src/content/README.md
++++ b/src/content/README.md
+@@ -23,12 +23,13 @@ Then the paths, because the path of each thing here is how you know what it is.
+ | Path | What it holds |
+ | --- | --- |
+ | `config.yaml` | Every setting this project declares. |
+-| `agent-definitions/<name>.md` | One agent: which model, which tools, and the role prompt. `<name>` is what `/<name>` dispatches. |
++| `models.yaml` | Which provider and model each agent and delegate runs, as rows in priority order; the first row whose provider has its secret set is used. Yours: an upgrade never overwrites it. |
++| `agent-definitions/<name>.md` | One agent: which tools, and the role prompt. `<name>` is what `/<name>` dispatches. |
+ | `prompt-template.md` | The system prompt each role prompt is placed into. |
+ | `skills/<category>/<skill-name>/SKILL.md` | One skill: instructions loaded on demand, beside the `scripts/` and `assets/` they reach for. `<skill-name>` is the name an agent asks for, and the directory is named after it. |
+ | `rulesets/main.json` | Branch protection, in GitHub's import format rather than ours. It ships already requiring the check the shipped workflow reports. |
+ | `delegates/delegates.yaml` | Which server offers which delegate folders. Edit it to add one, or to change what they are called. |
+-| `delegates/<name>/agent.md` | One delegate: the provider, the model, and the role prompt its sub-run is started with. **The model is the field you are most likely to want.** |
++| `delegates/<name>/agent.md` | One delegate: the role prompt its sub-run is started with and the servers it names. Its model is chosen in `models.yaml`, **which is the thing you are most likely to want to change.** |
+ | `delegates/<name>/tools.yaml` | What that sub-run may reach. Narrowing it here is what makes a delegate safe to give to an agent that must not write. |
+ | `scripts/` | Yours to create: the commands `config.yaml` names under `checks` and `deploy`. Nothing ships here, and nothing replaces it on upgrade. |
+ 
+@@ -156,7 +157,7 @@ free tier can be used at all: a top-level run starts from the issue, every comme
+ and the pull request's diff, which exceeds the tier's per-request cap before the
+ model says anything, whereas a delegate is handed only the task its caller wrote.
+ 
+-**Which of the two is free is read from the `model:` line, not from the name.** A
++**Which of the two is free is read from the chosen `models.yaml` row's `model`, not from the name.** A
+ folder whose model ends in `/free` is described to the caller as free, with a limit
+ shared across every agent on that tier, and the caller is told to try it and read a
+ refusal as an answer. Point the folder at another model and the description moves
+@@ -238,7 +239,7 @@ reach. Paths describe structure, and structure is what a name is for.
+ 
+ ## Changing any of this
+ 
+-Everything here except `config.yaml` is replaced wholesale on upgrade. Edit it and
++Everything here except `config.yaml` and `models.yaml` is replaced wholesale on upgrade. Edit it and
+ the next upgrade takes your edit with it.
+ 
+ The file `atoma --tools-file` reads is in neither directory, so there is nothing
+@@ -255,7 +256,7 @@ runtime moved still has `.github/scripts/` and `.github/atomaton/tools/` sitting
+ there, read by nothing — the workflows name the new paths. Delete them, so that
+ nobody edits a copy that no run will ever load.
+ 
+-`config.yaml` is yours: the upgrade deliberately restores it. If you need a
++`config.yaml` and `models.yaml` are yours: the upgrade deliberately restores them. If you need a
+ different agent, a different skill or a different tool, that is what a fork is
+ for — and `merge.governed_paths` is what puts such a change in front of a person
+ first.
+diff --git a/src/content/agent-definitions/architect.md b/src/content/agent-definitions/architect.md
+index 29757ba7e..6b12669c1 100644
+--- a/src/content/agent-definitions/architect.md
++++ b/src/content/agent-definitions/architect.md
+@@ -1,33 +1,6 @@
+ ---
+ name: architect
+ description: Decides how to build something when the answer is not derivable without a second opinion — one outcome that would move several parts at once, a choice whose alternatives cannot be told apart, a concept the code has no word for yet. Writes the decision down; builds nothing.
+-# Chat Completions, not Responses -- this agent's model is declared on the
+-# chat-completions dialect, and that is the dialect this definition speaks.
+-# `atomaton` is on the same dialect for the same reason; `engineer`,
+-# `reviewer` and `auditor` speak Responses. The session header below still pins
+-# one deployment, so the prompt cache holds from one inference to the next.
+-#
+-# anthropic/claude-sonnet-5.5. Its catalogue entry on this provider declares
+-# `chat_completions`, so the dialect above is the one it serves. Changing the
+-# model later is this one line plus the comment naming what the catalogue
+-# declares -- nothing else in the definition moves with it.
+-provider: orcarouter
+-model: anthropic/claude-sonnet-5.5
+-# The model's context window, in tokens (atoma#12). Crossing it compacts in place
+-# rather than dying on the provider's 400. 200k, matching the other agents'
+-# setting, and the share a run should keep whatever the model's own window is.
+-context_limit: 200000
+-# No vision. This agent's work is a decision, and a picture changes almost none
+-# of them -- while the images a run would carry cost the most expensive model in
+-# the tree every turn they stay in the session. Leave it off until something
+-# measured says a screenshot decided a design.
+-vision: false
+-# Keeps consecutive requests on one deployment so the provider's prompt cache
+-# still holds the conversation. This agent reads more per decision than any other
+-# here, which makes the cache the difference between a decision costing one
+-# prefix and costing it again on every turn.
+-extra_headers:
+-  X-OrcaRouter-Session-Id: atomaton-architect
+ knows_about:
+   - atomaton
+   - engineer
+diff --git a/src/content/agent-definitions/atomaton.md b/src/content/agent-definitions/atomaton.md
+index 0edc91ab6..e892dc3a5 100644
+--- a/src/content/agent-definitions/atomaton.md
++++ b/src/content/agent-definitions/atomaton.md
+@@ -1,35 +1,6 @@
+ ---
+ name: atomaton
+ description: The agent a person reaches first. Answers what it is asked, decomposes work into sub-issues, hands implementation to `engineer`, and aggregates what its children deliver.
+-# Chat Completions, not Responses -- and that is the model's constraint rather than
+-# a choice. `z-ai/glm-5.3-flash` is served on `/v1/chat/completions` only; calling
+-# `orcarouter-responses` for it is a 404. See `vision` below for what that costs.
+-provider: orcarouter
+-model: z-ai/glm-5.3-flash
+-# The model's context window, in tokens (atoma#12). The atomaton reads a whole issue
+-# tree's conversations; crossing it compacts in place rather than dying on the
+-# provider's 400. 200k: the flash model's window with headroom.
+-context_limit: 200000
+-# Off, and the reason is the provider rather than the model. GLM 5.3 Flash reads
+-# images, but Responses is the only dialect here whose tool results can carry one
+-# back to the model, and Responses is not reachable for this model. Declaring
+-# `true` would promise pictures this agent cannot be handed -- a tool that returned
+-# one would be told to withhold it, every run, for a capability that is not there.
+-#
+-# So an atomaton does not look at screenshots. `reviewer` does, and that is where a
+-# visual defect is caught: it holds `vision: true` on a Responses provider.
+-vision: false
+-# Keeps consecutive requests on one deployment, so the provider's prompt cache still
+-# holds the conversation from one inference to the next. `reviewer` and `architect`
+-# were the first two to carry one and measured what its absence costs — a run
+-# alternating between a 98% hit and a fallback to the shared prefix — and this agent
+-# was the third that needed it rather than the control it was measured against.
+-#
+-# One value per agent, not per conversation: a cache is keyed by content, so two
+-# conversations sharing a deployment do not read each other's, and what has to hold is
+-# that one agent's consecutive requests land together.
+-extra_headers:
+-  X-OrcaRouter-Session-Id: atomaton-atomaton
+ knows_about:
+   - engineer
+   - reviewer
+diff --git a/src/content/agent-definitions/auditor.md b/src/content/agent-definitions/auditor.md
+index c2fb65f20..4280770ba 100644
+--- a/src/content/agent-definitions/auditor.md
++++ b/src/content/agent-definitions/auditor.md
+@@ -1,21 +1,6 @@
+ ---
+ name: auditor
+ description: Audits one area of a repository for security weaknesses on request, and reports evidence-backed findings without changing anything or opening a pull request.
+-provider: orcarouter-responses
+-model: deepseek/deepseek-v4.1-flash
+-# The model's context window, in tokens. An audit reads whole subsystems rather
+-# than a diff, and crossing the window compacts in place instead of dying on the
+-# provider's 400. 200k: the flash model's window with headroom.
+-context_limit: 200000
+-# Off. An audit is an argument over source, and a screenshot almost never decides
+-# one -- while every image a run carries is paid for on each turn it stays in the
+-# session. Leave it off until something measured says a picture settled a finding.
+-vision: false
+-# Keeps consecutive requests on one deployment, so the provider's prompt cache
+-# still holds the conversation from one inference to the next. An audit is the
+-# longest reading session in the tree, which is where a cache is worth the most.
+-extra_headers:
+-  X-OrcaRouter-Session-Id: atomaton-auditor
+ knows_about:
+   - atomaton
+   - engineer
+diff --git a/src/content/agent-definitions/designer.md b/src/content/agent-definitions/designer.md
+index b79ec8c22..8ab4c7024 100644
+--- a/src/content/agent-definitions/designer.md
++++ b/src/content/agent-definitions/designer.md
+@@ -1,32 +1,6 @@
+ ---
+ name: designer
+ description: Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, checks it at the sizes it must survive, and publishes the finished work.
+-# The same pair `engineer` and `reviewer` run on, and for the same two reasons. A
+-# designer, like a reviewer, is a reader of images: the model must be able to SEE
+-# the picture a tool returned -- here, the picture a rendering server painted from
+-# the SVG the run wrote -- and Responses is the only dialect whose tool results can
+-# carry an image back to the model. See `vision` below and the comment on the
+-# atomaton's own `vision` for what that constraint cost the chat-completions agent.
+-provider: orcarouter-responses
+-model: deepseek/deepseek-v4.1-flash
+-# The model's context window, in tokens (atoma#12). A design review reads the
+-# brief, several rendered sizes and the whole interchange back; crossing it
+-# compacts in place rather than dying on the provider's 400. 200k: the flash
+-# model's window with headroom.
+-context_limit: 200000
+-# The agent meant to MAKE the design and judge it: where a project declares a
+-# server that rasterises an SVG, the picture comes back inline, and an image server
+-# returns a drawn picture inline. Judging your own output is what separates a
+-# designer from a printer -- a picture the model cannot see comes back unreviewed,
+-# and "looks fine" written about an image the model never saw is a claim, not a
+-# judgement.
+-vision: true
+-# Keeps consecutive requests on one deployment, so the provider's prompt cache
+-# still holds the conversation from one inference to the next. Measured on
+-# `reviewer` and applied to every Responses agent since: without it a run
+-# alternates between a 98% hit and a fallback to the shared prefix.
+-extra_headers:
+-  X-OrcaRouter-Session-Id: atomaton-designer
+ knows_about:
+   - atomaton
+ mcp_servers:
+diff --git a/src/content/agent-definitions/engineer.md b/src/content/agent-definitions/engineer.md
+index 1a610c5e4..13abb9914 100644
+--- a/src/content/agent-definitions/engineer.md
++++ b/src/content/agent-definitions/engineer.md
+@@ -1,20 +1,6 @@
+ ---
+ name: engineer
+ description: Implements one engineer-ready leaf task, validates it, and opens a pull request.
+-provider: orcarouter-responses
+-model: deepseek/deepseek-v4.1-flash
+-# The model's context window, in tokens (atoma#12). When a run's prompt crosses it,
+-# atoma compacts the session in place -- the machinery's `before_compaction` hook
+-# archives the previous session first, then the run continues from a summary plus
+-# the most recent turns. 200k: the flash model's window with headroom.
+-context_limit: 200000
+-vision: true
+-# Keeps consecutive requests on one deployment, so the provider's prompt cache still
+-# holds the conversation from one inference to the next. Measured on `reviewer`, which
+-# carried one first: without it a run alternates between a 98% hit and a fallback to
+-# the shared prefix.
+-extra_headers:
+-  X-OrcaRouter-Session-Id: atomaton-engineer
+ knows_about:
+   - reviewer
+   - atomaton
+diff --git a/src/content/agent-definitions/reviewer.md b/src/content/agent-definitions/reviewer.md
+index d5a3f0920..b85861ce8 100644
+--- a/src/content/agent-definitions/reviewer.md
++++ b/src/content/agent-definitions/reviewer.md
+@@ -1,29 +1,6 @@
+ ---
+ name: reviewer
+ description: Reviews one pull request for concrete merge-blocking defects and applies the configured merge policy.
+-provider: orcarouter-responses
+-model: deepseek/deepseek-v4.1-flash
+-# The model's context window, in tokens (atoma#12). A review reads a large diff plus
+-# the conversation; crossing it compacts in place rather than dying on the
+-# provider's 400. 200k: the flash model's window with headroom.
+-context_limit: 200000
+-# The agent meant to look at screens: a tool that returns a screenshot reaches
+-# this one as a picture. No longer a dedicated vision-language model -- the one
+-# that was, qwen3-vl-235b, speaks no Responses at all, and Responses is the only
+-# dialect that can carry an image back out of a tool result. A general model that
+-# reads images beats a specialist that cannot be reached.
+-vision: true
+-# Keeps this agent's requests on one deployment, so the provider's prompt cache
+-# still holds the conversation from one inference to the next. Without it, a run
+-# was measured alternating between a 98% hit and a fall back to the shared prefix.
+-#
+-# One value for the agent rather than one per conversation: what matters is that
+-# consecutive requests land together, and a cache is keyed by content, so two
+-# conversations sharing a deployment do not read each other's.
+-#
+-# Only this agent carries it, so the others are what it is measured against.
+-extra_headers:
+-  X-OrcaRouter-Session-Id: atomaton-reviewer
+ knows_about:
+   - engineer
+   - atomaton
+diff --git a/src/content/delegates/delegate/agent.md b/src/content/delegates/delegate/agent.md
+index fc88f6851..296e8c05e 100644
+--- a/src/content/delegates/delegate/agent.md
++++ b/src/content/delegates/delegate/agent.md
+@@ -1,27 +1,6 @@
+ ---
+ name: delegate
+ description: Does one small piece of work — reading, searching, editing files — and reports what it found. Started by the `delegate` tool, never by a person.
+-# The model this sub-run is started on, and the one field here you are expected to
+-# change. One provider is not another's: a key you hold decides which provider you
+-# can reach, and which model is worth paying for is your call rather than this
+-# template's. `delegate_large/agent.md` is the same definition on a model without
+-# the tier's per-request cap.
+-provider: orcarouter
+-model: orcarouter/free
+-# The sub-run is short by design, so no context budget is declared: the free tier's
+-# per-request cap is the binding limit, and the description says what its refusal
+-# means. Adding `context_limit` here would arm compaction for a sub-run that ends
+-# before it matters.
+-vision: false
+-# Keeps consecutive requests on one deployment, so the provider's prompt cache still
+-# holds the conversation. Measured on `reviewer` first: without it a run alternates
+-# between a 98% hit and a fallback to the shared prefix — and a delegate reads more
+-# per call than anything else here, so the prefix is most of what it pays.
+-#
+-# This name is the provider's, so it travels with the two lines above: change the
+-# provider and this header must change or go with it.
+-extra_headers:
+-  X-OrcaRouter-Session-Id: atomaton-delegate
+ knows_about: []
+ mcp_servers:
+   # The two servers a delegated task needs, and no others. There is no `github`
+diff --git a/src/content/delegates/delegate_large/agent.md b/src/content/delegates/delegate_large/agent.md
+index 2641d30d5..c6c4ab91c 100644
+--- a/src/content/delegates/delegate_large/agent.md
++++ b/src/content/delegates/delegate_large/agent.md
+@@ -1,50 +1,6 @@
+ ---
+ name: delegate_large
+ description: The same work as `delegate`, on a model with no per-request cap. Started by the `delegate_large` tool, never by a person.
+-# `delegate/agent.md` with the `provider` and `model` lines substituted, which is
+-# the whole of the difference between them. Edit those two here, not there, when
+-# what you are changing is which tier carries a large task.
+-#
+-# ## Why a second definition rather than a model chosen at call time
+-#
+-# `model` is a field of the definition, which is what makes it checkable by
+-# `atoma validate` and visible to a reader of this file. A caller choosing it per
+-# call would move a decision about cost into an argument, where nothing reviews it.
+-#
+-# It is also what the caller's prompt is written against: an agent told "try the
+-# free one, and reach for the other when it refuses" needs two tools to choose
+-# between, and two tools cannot be one.
+-#
+-# ## What this can do that a top-level free agent could not
+-#
+-# The free tier has a per-request prompt cap that is not published as a number and
+-# that a run in this project exceeds before the model says anything: `fetch-events.ts`
+-# puts the issue body, every comment, and up to 30,000 characters of diff into the
+-# context, measured at a p50 of ~27k tokens. So an agent started on the free tier
+-# fails on its first inference.
+-#
+-# A delegate is not that. It has no session, it is handed only the task its caller
+-# wrote, and the prompt it starts from is this file plus that task. The caller
+-# decides how much context the task carries, which is why the same cap that makes a
+-# top-level free agent unusable is a limit the `delegate` folder can work inside.
+-#
+-# ## When the free one will still fail, and what to do
+-#
+-# A free-tier refusal is a real answer rather than a bug: the task carried more than
+-# the tier allows. That is the caller's to fix by asking for something smaller, which
+-# is why the caller is told to try this one first and read the refusal for what it is.
+-provider: orcarouter
+-model: z-ai/glm-5.3-flash
+-# The same context budget the main agents declare (atoma#12): a large task is the
+-# one that grows past a small window, so this sub-run compacts in place rather
+-# than dying on the provider's 400.
+-context_limit: 200000
+-vision: false
+-# Keeps consecutive requests on one deployment, so the provider's prompt cache still
+-# holds the conversation. See `delegate/agent.md` — and as there, this name belongs to
+-# the provider on the two lines above and goes with them.
+-extra_headers:
+-  X-OrcaRouter-Session-Id: atomaton-delegate-large
+ knows_about: []
+ mcp_servers:
+   # The two servers a delegated task needs, and no others. There is no `github`
+diff --git a/src/content/delegates/delegate_readonly/agent.md b/src/content/delegates/delegate_readonly/agent.md
+index 9dc978f92..adbaed4c7 100644
+--- a/src/content/delegates/delegate_readonly/agent.md
++++ b/src/content/delegates/delegate_readonly/agent.md
+@@ -1,16 +1,6 @@
+ ---
+ name: delegate_readonly
+ description: Does one small piece of reading or searching and reports what it found, changing nothing. Started by the `delegate_readonly` tool, never by a person.
+-# The model this sub-run is started on, and the one field here you are expected to
+-# change — the same two lines as `delegate/agent.md`, and for the same reason.
+-provider: orcarouter
+-model: orcarouter/free
+-vision: false
+-# Keeps consecutive requests on one deployment, so the provider's prompt cache still
+-# holds the conversation. See `delegate/agent.md` — and as there, this name belongs to
+-# the provider on the two lines above and goes with them.
+-extra_headers:
+-  X-OrcaRouter-Session-Id: atomaton-delegate-readonly
+ knows_about: []
+ mcp_servers:
+   # The read-only half of the pair. `files_readonly` is the same program as `files`
+diff --git a/src/content/delegates/delegate_readonly_large/agent.md b/src/content/delegates/delegate_readonly_large/agent.md
+index e245318e8..bebd69621 100644
+--- a/src/content/delegates/delegate_readonly_large/agent.md
++++ b/src/content/delegates/delegate_readonly_large/agent.md
+@@ -1,27 +1,6 @@
+ ---
+ name: delegate_readonly_large
+ description: The same reading as `delegate_readonly`, on a model with no per-request cap. Started by the `delegate_readonly_large` tool, never by a person.
+-# `delegate_readonly/agent.md` with the `provider` and `model` lines substituted,
+-# which is the whole of the difference between them. See `delegate_large/agent.md`
+-# for why a free variant can work where a top-level free agent cannot.
+-#
+-# Of the two free siblings this is the one more likely to be refused: the task it is
+-# given is usually a diff or a stretch of source, which is exactly the shape of
+-# context the tier measures. A caller refused here should narrow the task rather
+-# than reach for this one — this one pays full price for every token of the same
+-# reading.
+-provider: orcarouter
+-model: z-ai/glm-5.3-flash
+-# The same context budget the main agents declare (atoma#12): a large read is the
+-# one that grows past a small window, so this sub-run compacts in place rather
+-# than dying on the provider's 400.
+-context_limit: 200000
+-vision: false
+-# Keeps consecutive requests on one deployment, so the provider's prompt cache still
+-# holds the conversation. See `delegate/agent.md` — and as there, this name belongs to
+-# the provider on the two lines above and goes with them.
+-extra_headers:
+-  X-OrcaRouter-Session-Id: atomaton-delegate-readonly-large
+ knows_about: []
+ mcp_servers:
+   # The read-only half of the pair. `files_readonly` is the same program as `files`
+diff --git a/src/domain/delivery/declared-secrets.ts b/src/domain/delivery/declared-secrets.ts
+index 502862489..cf70fc30c 100644
+--- a/src/domain/delivery/declared-secrets.ts
++++ b/src/domain/delivery/declared-secrets.ts
+@@ -238,7 +238,6 @@ export const AGENT_ENV_NAMES: readonly string[] = [
+   // base URL to atoma, and an empty path names nothing, so passing `NAME=` would
+   // defeat the check above it.
+   "OPENAI_BASE_URL",
+-  "ATOMA_PROVIDER",
+   // Which program or effort a CLI provider uses, and therefore which binary a
+   // provider credential reaches. A declared secret moving one would aim a key
+   // this run holds at a binary of the project's choosing.
+@@ -266,11 +265,14 @@ const RUN_STEP_NAMES: readonly string[] = [
+   "ORCAROUTER_BASE_URL",
+   "ANTHROPIC_BASE_URL",
+   "COPILOT_BASE_URL",
++  // No longer given to any run: `models.yaml` chooses the provider. Still reserved, because
++  // the core lets it override the definition's provider, so a declared secret of this name
++  // would move a run off the row that was chosen.
++  "ATOMA_PROVIDER",
+   // The repository-variable forms the step is actually given. The run script
+   // promotes each to the unsuffixed name above once it has checked it is not
+   // empty, so shadowing any of them would decide the provider, its host or the
+   // binary it starts before that check ever runs.
+-  "ATOMA_PROVIDER_IN",
+   "OPENAI_BASE_URL_IN",
+   "ATOMA_CLAUDE_BIN_IN",
+   "ATOMA_CLAUDE_ACP_BIN_IN",
+diff --git a/src/entrypoints/machinery/check-live-tools.ts b/src/entrypoints/machinery/check-live-tools.ts
+index 18ce9bd6d..96198b6a2 100644
+--- a/src/entrypoints/machinery/check-live-tools.ts
++++ b/src/entrypoints/machinery/check-live-tools.ts
+@@ -73,6 +73,7 @@ import { compareToolSet, describeMismatch, EXACT_TOOL_SETS } from "../../domain/
+ import { resolveRoster } from "../../domain/machinery/delegates.ts";
+ import {
+   AGENT_DEFINITIONS_DIR,
++  USER_ROOT,
+   CONFIG_FILE,
+   DEFAULTS_FILE,
+   DELEGATES_FILE,
+@@ -81,6 +82,7 @@ import {
+   TOOLS_DIR,
+ } from "../../domain/machinery/machinery-layout.ts";
+ import { machineryPath, machineryRoot } from "../../adapters/runner/machinery.ts";
++import { firstRow, readDefinitions, readModelsConfig, writeComposedDefinitions } from "../../adapters/runner/models.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+ export const ref = defineScript(import.meta.url);
+@@ -312,6 +314,22 @@ export async function main(): Promise<void> {
+   // behind would describe an older build than the tree being checked.
+   const work = mkdtempSync(join(tmpdir(), "atomaton-live-tools-"));
+   const toolsFile = join(work, "tools.yaml");
++  // The definitions on disk name no model, which atoma refuses to parse, so each is
++  // composed with its first row: this checks tool servers, not which provider has a secret.
++  const composed = join(work, "composed");
++  try {
++    const atomatonDir = machineryPath(USER_ROOT);
++    const config = readModelsConfig(join(atomatonDir, "models.yaml"));
++    writeComposedDefinitions(
++      readDefinitions(atomatonDir).filter((d) => d.kind === "agent"),
++      config,
++      composed,
++      (name) => firstRow(config, name),
++    );
++  } catch (error) {
++    console.error(`::error::the definitions could not be composed from models.yaml: ${(error as Error).message}`);
++    process.exit(1);
++  }
+   // `SCRIPTS_DIR`, not `${TOOLS_DIR}/../scripts`: the scripts directory is a constant
+   // in this layout, and deriving it by walking up from a sibling made two constants
+   // agree about their depth for the writer to be found at all.
+@@ -346,7 +364,7 @@ export async function main(): Promise<void> {
+     console.log(`::group::atoma validate --with-live-tools ${definition}`);
+     const { GH_TOKEN: _dropped, ...env } = process.env;
+     const result = Bun.spawnSync(
+-      [atoma, "validate", "--agent-def", `${defs}/${definition}`, "--tools-file", toolsFile, "--with-live-tools"],
++      [atoma, "validate", "--agent-def", `${composed}/${definition}`, "--tools-file", toolsFile, "--with-live-tools"],
+       // Set for the child even when nothing set it here. The server command lines
+       // `write-tools-file.ts` writes are `bun run ${ATOMATON_MACHINERY_ROOT}/...`, so
+       // an unset variable expands to nothing rather than to this tree, and every
+diff --git a/src/entrypoints/machinery/lib/agent-env.test.ts b/src/entrypoints/machinery/lib/agent-env.test.ts
+index 71d71e767..cb9337a2b 100644
+--- a/src/entrypoints/machinery/lib/agent-env.test.ts
++++ b/src/entrypoints/machinery/lib/agent-env.test.ts
+@@ -69,7 +69,6 @@ describe("buildAgentEnv", () => {
+     const both = buildAgentEnv(
+       source({
+         OPENAI_BASE_URL_IN: "https://base.example",
+-        ATOMA_PROVIDER_IN: "openrouter",
+         ATOMA_CLAUDE_BIN_IN: "/opt/claude",
+         ATOMA_CLAUDE_ACP_BIN_IN: "/opt/claude-agent-acp",
+         ATOMA_ANTIGRAVITY_BIN_IN: "/opt/agy",
+@@ -80,7 +79,6 @@ describe("buildAgentEnv", () => {
+       { toolCache: "/c", runDir: "/r" },
+     );
+     expect(both, "a set base URL arrives under the name atoma reads").toContain("OPENAI_BASE_URL=https://base.example");
+-    expect(both).toContain("ATOMA_PROVIDER=openrouter");
+     expect(both).toContain("ATOMA_CLAUDE_BIN=/opt/claude");
+     expect(both).toContain("ATOMA_CLAUDE_ACP_BIN=/opt/claude-agent-acp");
+     expect(both).toContain("ATOMA_ANTIGRAVITY_BIN=/opt/agy");
+@@ -92,7 +90,6 @@ describe("buildAgentEnv", () => {
+     const empty = buildAgentEnv(
+       source({
+         OPENAI_BASE_URL_IN: "",
+-        ATOMA_PROVIDER_IN: undefined,
+         ATOMA_CLAUDE_BIN_IN: "",
+         ATOMA_CLAUDE_ACP_BIN_IN: undefined,
+         ATOMA_ANTIGRAVITY_BIN_IN: "",
+@@ -107,7 +104,6 @@ describe("buildAgentEnv", () => {
+     // arrives as no entry at all.
+     for (const name of [
+       "OPENAI_BASE_URL",
+-      "ATOMA_PROVIDER",
+       "ATOMA_CLAUDE_BIN",
+       "ATOMA_CLAUDE_ACP_BIN",
+       "ATOMA_ANTIGRAVITY_BIN",
+diff --git a/src/entrypoints/machinery/lib/agent-env.ts b/src/entrypoints/machinery/lib/agent-env.ts
+index bbbbc71fa..f9ea5a8bb 100644
+--- a/src/entrypoints/machinery/lib/agent-env.ts
++++ b/src/entrypoints/machinery/lib/agent-env.ts
+@@ -74,14 +74,12 @@ export function buildAgentEnv(
+     ["CARGO_HOME", `${paths.toolCache}/cargo`],
+   ];
+ 
+-  // Repository VARIABLES, not credentials: which provider to use, which host to
+-  // reach, and where a provider's CLI binary is. Each is included only when
+-  // non-empty — an empty ATOMA_PROVIDER would defeat Atoma's provider
+-  // auto-detection, an empty base URL would point every request at
++  // Repository VARIABLES, not credentials: which host to reach, and where a
++  // provider's CLI binary is. Each is included only when
++  // non-empty — an empty base URL would point every request at
+   // "/chat/completions", and an empty CLI path names no binary at all.
+   for (const name of [
+     "OPENAI_BASE_URL",
+-    "ATOMA_PROVIDER",
+     "ATOMA_CLAUDE_BIN",
+     "ATOMA_CLAUDE_ACP_BIN",
+     "ATOMA_ANTIGRAVITY_BIN",
+diff --git a/src/entrypoints/machinery/lib/atoma-launch.ts b/src/entrypoints/machinery/lib/atoma-launch.ts
+index 393d9284a..59b312cca 100644
+--- a/src/entrypoints/machinery/lib/atoma-launch.ts
++++ b/src/entrypoints/machinery/lib/atoma-launch.ts
+@@ -122,6 +122,16 @@ export interface LaunchOpts {
+   envEntries: string[];
+ }
+ 
++/**
++ * The definition atoma is given: the composed one the credential step wrote
++ * (`compose-agent-def.ts`) and exported, which carries the row `models.yaml` chose.
++ * The shipped file is the answer only when no step ran before this process, which is a
++ * test or a hand-run; the runner's job always has the step.
++ */
++export function agentDefinitionPath(agent: string, machineryRoot: string): string {
++  return process.env.ATOMA_COMPOSED_AGENT_DEF || join(machineryRoot, AGENT_DEFINITIONS_DIR, `${agent}.md`);
++}
++
+ /** How many messages the saved session holds; 0 when there is none yet. */
+ function sessionMessageCount(path: string): number {
+   try {
+@@ -148,7 +158,7 @@ export async function launchAtoma(opts: LaunchOpts): Promise<number> {
+   const argv = [
+     "sudo", "-n", "-u", TOOL_USER, "env", ...opts.envEntries,
+     "atoma", "run",
+-    "--agent-def", join(opts.machineryRoot, AGENT_DEFINITIONS_DIR, `${opts.agent}.md`),
++    "--agent-def", agentDefinitionPath(opts.agent, opts.machineryRoot),
+     "--in-session", opts.session,
+     "--out-session", opts.session,
+     "--template", join(opts.machineryRoot, PROMPT_TEMPLATE),
+diff --git a/src/entrypoints/tools/mcp/delegate.ts b/src/entrypoints/tools/mcp/delegate.ts
+index 01a23f489..517fce2ba 100644
+--- a/src/entrypoints/tools/mcp/delegate.ts
++++ b/src/entrypoints/tools/mcp/delegate.ts
+@@ -57,7 +57,9 @@ import { parseArgs } from "node:util";
+ import { buildMcpTools, defineMcpTool, serveMcpServer, z, type BuiltMcpTool, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
+ import { hardenCredentialHolder } from "../lib/harden.ts";
+ import { machineryPath } from "../../../adapters/runner/machinery.ts";
+-import { AGENT_DEFINITIONS_DIR, DELEGATES_DIR, TOOLS_DIR } from "../../../domain/machinery/machinery-layout.ts";
++import { readModelsConfig } from "../../../adapters/runner/models.ts";
++import { composeDefinition, isFree, selectRow, type ModelRow } from "../../../domain/machinery/models-config.ts";
++import { AGENT_DEFINITIONS_DIR, DELEGATES_DIR, MODELS_FILE, TOOLS_DIR } from "../../../domain/machinery/machinery-layout.ts";
+ import { absoluteHooks } from "../../../domain/machinery/tools-file.ts";
+ import { asUntrustedServer } from "../../../domain/machinery/untrusted-servers.ts";
+ import {
+@@ -136,29 +138,6 @@ function serverNames(tools: Record<string, unknown>, toolsPath: string): string[
+   return servers;
+ }
+ 
+-/**
+- * The definition's frontmatter, as the pairs it is written in.
+- *
+- * A small reader rather than a YAML parse: the frontmatter of every definition here
+- * is `key: value` with no nesting, and parsing it as YAML would make a role prompt
+- * that contains `---` an error about a document rather than about this file. A
+- * malformed block is fatal, for the same reason a missing tools file is.
+- */
+-function frontmatter(text: string, defPath: string): Map<string, string> {
+-  const out = new Map<string, string>();
+-  const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+-  if (!block) {
+-    console.error(`[atomaton-delegate] ${defPath} has no frontmatter block`);
+-    process.exit(2);
+-  }
+-  for (const line of (block[1] ?? "").split(/\r?\n/)) {
+-    const at = line.indexOf(":");
+-    if (at === -1) continue;
+-    out.set(line.slice(0, at).trim(), line.slice(at + 1).trim());
+-  }
+-  return out;
+-}
+-
+ /**
+  * The body of the definition: the role prompt, with the frontmatter removed.
+  *
+@@ -531,10 +510,8 @@ function providerCredentials(env: Record<string, string | undefined>): Record<st
+  * in its environment — and a key that is not in the environment block is a key
+  * `/proc/<pid>/environ` cannot show to a peer process for the sub-run's lifetime.
+  *
+- * `ATOMA_PROVIDER` is deliberately NOT removed: it is not a credential, it is how
+- * the run is told which provider to use, and `resolve_provider` reads it from the
+- * environment directly. Removing it would make the sub-run auto-detect from the
+- * credential instead, which is the same answer only when exactly one key is set.
++ * Which provider the sub-run uses is not in its environment: the definition it is given
++ * names one, chosen from `models.yaml` by the keys it holds.
+  */
+ function subRunEnv(env: Record<string, string | undefined>): Record<string, string> {
+   const out: Record<string, string> = {};
+@@ -546,6 +523,13 @@ function subRunEnv(env: Record<string, string | undefined>): Record<string, stri
+   return out;
+ }
+ 
++/** This delegate's entry in models.yaml, read where the machinery tree says it is. */
++function delegateModels(name: string): ReturnType<typeof readModelsConfig>["agents"][string] {
++  const entry = readModelsConfig(machineryPath(MODELS_FILE)).agents[name];
++  if (entry === undefined) throw new Error(`${MODELS_FILE} has no entry for delegate '${name}'.`);
++  return entry;
++}
++
+ /** What the sub-run's `--output json` envelope carries that this tool reads. */
+ type RunEnvelope = Parameters<typeof reportFrom>[0];
+ 
+@@ -597,7 +581,19 @@ async function handleDelegateRun(def: ResolvedDelegate, args: z.infer<typeof DEL
+     // starting any server, and until then it is the only place the keys are.
+     writeFileSync(credentialsFile, JSON.stringify(credentials), { mode: 0o600 });
+ 
+-    const agentDef = def.agentFile;
++    // The definition on disk names no model: the first row of this delegate's list in
++    // models.yaml whose key the sub-run holds is composed into the one atoma is given.
++    const models = delegateModels(def.name);
++    const row = selectRow(def.name, models, Object.keys(credentials));
++    const agentDef = join(dir, "agent.md");
++    writeFileSync(
++      agentDef,
++      composeDefinition(
++        { name: def.name, path: def.agentFile, kind: "delegate", text: readFileSync(def.agentFile, "utf8") },
++        models.vision,
++        row,
++      ),
++    );
+     const prompt = buildPrompt(args.task, args.context);
+ 
+     log(`delegating: ${args.task.slice(0, 120).replace(/\s+/g, " ")}`);
+@@ -780,15 +776,11 @@ function delegateDescription(def: ResolvedDelegate, shared: string): string {
+ /**
+  * The tier this definition runs on, said in the words a caller chooses by.
+  *
+- * Read from the definition's frontmatter rather than written here, because the
+- * frontmatter is what a project edits: a folder that has been pointed at a paid
+- * model must stop being offered as the free one, and that is a change to the file
+- * that says `model:`, not to this program.
+- *
+- * `orcarouter/free` is the one value that means the shared tier. It is a literal
+- * rather than a classifier of the model name because the tier is not a property of
+- * a name — it is what this particular deployment serves without charge and with a
+- * request cap shared by every agent using it.
++ * Read from the chosen `models.yaml` row rather than written here, because that file
++ * is what a project edits: a delegate pointed at a paid model must stop being offered as
++ * the free one, and that is a change to the row, not to this program. A model name
++ * ending `/free` is the shared tier (`isFree`): what this deployment serves without
++ * charge and with a request cap shared by every agent using it.
+  *
+  * A caller told "try the free one and read a refusal as an answer" needs to know
+  * which tool that is, and this is where it finds out. Nothing else about the
+@@ -804,9 +796,8 @@ function delegateDescription(def: ResolvedDelegate, shared: string): string {
+  * there is no report to read: the caller is pointed at the paid delegates
+  * outright (#459).
+  */
+-function tierText(frontmatter: Map<string, string>): string {
+-  const free = (frontmatter.get("model") ?? "").endsWith("/free");
+-  return free
++function tierText(row: ModelRow): string {
++  return isFree(row)
+     ? " This one is FREE, and its request limit is shared with every other agent using that tier " +
+         "— so the way to find out whether a task fits is to try it. A refusal before you get an " +
+         "answer means the task was too large for the tier, not that the task was wrong: ask for " +
+@@ -831,12 +822,31 @@ function distinguishingText(role: string): string {
+   return firstParagraph ? ` ${firstParagraph.replace(/\s+/g, " ")}` : "";
+ }
+ 
++/**
++ * The row the description is written from: the one a call would choose with the keys this
++ * server holds, else the list's first, so a server that holds none still says what the
++ * delegate is configured to be. A models.yaml that cannot be read stops the server, as an
++ * unreadable definition does.
++ */
++function listedRow(name: string): ModelRow {
++  try {
++    const models = delegateModels(name);
++    try {
++      return selectRow(name, models, Object.keys(providerCredentials(process.env)));
++    } catch {
++      return models.models[0]!;
++    }
++  } catch (e) {
++    console.error(`[atomaton-delegate] ${(e as Error).message}`);
++    process.exit(2);
++  }
++}
++
+ /** One definition as the MCP tool a model calls. */
+ function definitionTool(def: ResolvedDelegate): BuiltMcpTool {
+-  const front = frontmatter(readFileSync(def.agentFile, "utf8"), def.agentFile);
+   return defineMcpTool({
+     name: def.name,
+-    description: delegateDescription(def, distinguishingText(def.role) + tierText(front)),
++    description: delegateDescription(def, distinguishingText(def.role) + tierText(listedRow(def.name))),
+     schema: DELEGATE_RUN_SCHEMA,
+     handler: (args) => handleDelegateRun(def, args),
+   });
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index d5a9c7e8e..9c091ba41 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -8480,10 +8480,19 @@ describe("mcp/delegate.ts", () => {
+    * named for a tier its model does not belong to would be the drift this catches.
+    */
+   test("the tier a caller is told about comes from the model, not from the name", async () => {
++    // The chosen row is read from the machinery root's models.yaml, so the shipped one is
++    // put there; this repository's own file would answer for this repository's models.
++    const root = mkdtempSync(join(tmpdir(), "atomaton-tier-"));
++    mkdirSync(join(root, ".github/atomaton"), { recursive: true });
++    writeFileSync(join(root, ".github/atomaton/models.yaml"), readFileSync("src/content/models.yaml"));
++    // The roster directory is resolved under the same root.
++    mkdirSync(join(root, "src/content"), { recursive: true });
++    symlinkSync(join(process.cwd(), ROSTER_DIR), join(root, ROSTER_DIR));
++    const rootEnv = { ATOMATON_MACHINERY_ROOT: root };
+     const r = await sendRequest(
+       "delegate.ts",
+       { jsonrpc: "2.0", id: 4, method: "tools/list", params: {} },
+-      {},
++      rootEnv,
+       process.cwd(),
+       ["--roster", "delegate", "--delegates-dir", ROSTER_DIR],
+     );
+@@ -8507,7 +8516,7 @@ describe("mcp/delegate.ts", () => {
+     const ro = await sendRequest(
+       "delegate.ts",
+       { jsonrpc: "2.0", id: 5, method: "tools/list", params: {} },
+-      {},
++      rootEnv,
+       process.cwd(),
+       ["--roster", "delegate_readonly", "--delegates-dir", ROSTER_DIR],
+     );
+@@ -8515,6 +8524,7 @@ describe("mcp/delegate.ts", () => {
+       (ro.result.tools as { name: string; description: string }[]).map((t) => [t.name, t.description]),
+     );
+     expect(readOnly.get("delegate_readonly")).toContain("no task fits");
++    removeTemp(root);
+   });
+ 
+   test("refuses to start when the roster names no folders for this server", async () => {
+@@ -8672,7 +8682,11 @@ describe("mcp/delegate.ts", () => {
+     );
+     writeFileSync(
+       join(delegatesDir, "one/agent.md"),
+-      "---\nname: one\nmodel: orcarouter/free\nmcp_servers:\n  - files_readonly\n---\n\nRead and report.\n",
++      "---\nname: one\nmcp_servers:\n  - files_readonly\n---\n\nRead and report.\n",
++    );
++    writeFileSync(
++      join(root, ".github/atomaton/models.yaml"),
++      "agents:\n  one:\n    models:\n      - { provider: orcarouter, model: orcarouter/free }\n",
+     );
+     writeFileSync(
+       join(delegatesDir, "one/tools.yaml"),
+diff --git a/src/entrypoints/tools/mcp/shell.ts b/src/entrypoints/tools/mcp/shell.ts
+index 212a247a7..f94147e0d 100644
+--- a/src/entrypoints/tools/mcp/shell.ts
++++ b/src/entrypoints/tools/mcp/shell.ts
+@@ -59,9 +59,8 @@ function log(message: string): void {
+  * the keys exported in the shell. There the literal pass is the stronger of the
+  * two, since an exact value needs no pattern to guess at.
+  *
+- * `ATOMA_PROVIDER` and the rest of the run's configuration are absent on
+- * purpose. They are not secret, and redacting a value like `openai` would blank
+- * every mention of the word.
++ * The rest of the run's configuration is absent on purpose. It is not secret, and
++ * redacting a value like `openai` would blank every mention of the word.
+  */
+ const SECRET_ENV_NAMES = [
+   ...RUN_CREDENTIALS,
+diff --git a/src/workflows/actions/provider-credential-check.ts b/src/workflows/actions/provider-credential-check.ts
+index 059a51300..f6ffee3bf 100644
+--- a/src/workflows/actions/provider-credential-check.ts
++++ b/src/workflows/actions/provider-credential-check.ts
+@@ -4,8 +4,8 @@
+  *
+  * ## What this prevents
+  *
+- * A run resolves its provider from the agent definition's `provider:`, then
+- * `ATOMA_PROVIDER`, then the credentials that are set. Switching provider is an
++ * A run's provider is the first row of the agent's list in `models.yaml` whose secret
++ * is set. Switching provider is an
+  * ordinary thing to do, and forgetting the secret that goes with it is the
+  * ordinary way to get it wrong. Nothing notices until the first inference —
+  * after the checkout, the environment setup, the MCP package installs and the
+@@ -50,9 +50,9 @@
+  * create a secret that changes nothing.
+  */
+ import { RUN_CREDENTIALS } from "../../domain/delivery/declared-secrets.ts";
+-import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.ts";
++import { ref as composeAgentDefRef } from "../../entrypoints/machinery/compose-agent-def.ts";
+ import { TypedOutputsStep } from "./base.ts";
+-import { machineryPath, type MachineryTree } from "./script-call.ts";
++import { scriptCommandWithArgs, type MachineryTree } from "./script-call.ts";
+ 
+ /**
+  * The credentials this step asks about.
+@@ -106,11 +106,6 @@ export function providerCredentialCheckStep(tree: MachineryTree): TypedOutputsSt
+         ]),
+       ),
+       AGENT: "${{ inputs.agent }}",
+-      // Read as `_IN` and promoted below only when non-empty, exactly as the agent
+-      // step does it. An unset repository variable reaching the core as an EMPTY
+-      // `ATOMA_PROVIDER` would defeat auto-detection, and this step would then be
+-      // answering a different question than the run it is checking.
+-      ATOMA_PROVIDER_IN: "${{ vars.ATOMA_PROVIDER }}",
+     },
+     run: `# Which of this run's credentials exist, BY NAME. Every \`*_PRESENT\` value
+ # below is a boolean GitHub computed when this step started; no secret's value is
+@@ -123,16 +118,23 @@ for name in ${NAMES}; do
+   fi
+ done
+ 
+-# Promoted only when non-empty, the rule the agent step uses, so the two cannot
+-# disagree about which provider this run is about to use.
+-if [ -n "\${ATOMA_PROVIDER_IN:-}" ]; then
+-  export ATOMA_PROVIDER="\${ATOMA_PROVIDER_IN}"
+-fi
+-
+-# The machinery's copy of the definition, not the checkout's: on a pull request
+-# run the checkout IS the pull request, and the file that decides the provider must
+-# not be one it supplied. See \`script-call.ts\`.
+-AGENT_DEF="${machineryPath(tree, `${AGENT_DEFINITIONS_DIR}/\${AGENT}.md`)}"
++# The definition atoma will be given: the machinery's copy of it (not the checkout's:
++# on a pull request run the checkout IS the pull request, and the file that decides
++# the provider and model must not be one it supplied -- see \`script-call.ts\`),
++# composed with the first row of the agent's list in models.yaml whose secret is set.
++# Composing stops the run here, before the environment is built, when no row has one.
++# The path goes to \`$GITHUB_ENV\` so the launches of atoma use this very file, and the
++# credential question below is asked of what will run, not of what was shipped.
++AGENT_DEF="\${RUNNER_TEMP}/composed-agent-def/\${AGENT}.md"
++${scriptCommandWithArgs(tree, composeAgentDefRef, {
++  agent: "${AGENT}",
++  present: "${PRESENT}",
++  out: "${AGENT_DEF}",
++})}
++# Not a secret, and the agent's tool user has to read it.
++chmod a+rx "$(dirname "$AGENT_DEF")"
++chmod a+r "$(dirname "$AGENT_DEF")"/*.md
++echo "ATOMA_COMPOSED_AGENT_DEF=$AGENT_DEF" >> "$GITHUB_ENV"
+ 
+ # The core resolves the provider and writes the message; this reads an exit code
+ # and repeats none of the reasoning. The flag is passed even when PRESENT is empty
+diff --git a/src/workflows/runner/context.ts b/src/workflows/runner/context.ts
+index 0c7f7eaa6..e92a4ac81 100644
+--- a/src/workflows/runner/context.ts
++++ b/src/workflows/runner/context.ts
+@@ -38,8 +38,9 @@ export const buildContextStep = new TypedOutputsStep(
+       events: `${RUN_DIR}/events.json`,
+       "agent-name": "${{ inputs.agent }}",
+       // Read for its `vision` field: an agent whose model cannot see a picture
+-      // must not be sent one.
+-      "agent-def": `${MACHINERY}/${AGENT_DEF_DIR}/\${{ inputs.agent }}.md`,
++      // must not be sent one. The composed definition, because `vision` is not in the
++      // shipped one: the credential step wrote it and exported its path.
++      "agent-def": "${ATOMA_COMPOSED_AGENT_DEF:?the credential step did not compose the definition}",
+       session: `${RUN_DIR}/session.json`,
+       out: `${RUN_DIR}/session.json`,
+       // The fetch step's own word on how far its read reached. Passed rather than
+diff --git a/src/workflows/runner/run-agent.ts b/src/workflows/runner/run-agent.ts
+index bce003b10..cf6f55175 100644
+--- a/src/workflows/runner/run-agent.ts
++++ b/src/workflows/runner/run-agent.ts
+@@ -107,12 +107,11 @@ export const atomatonRunEnv = {
+   // is written to (see adapters/runner/ops-log.ts) -- the per-run audit trail the
+   // post steps read the merge, the readiness answer and the changes out of.
+   ATOMATON_OPS_LOG: `${RUN_DIR_EXPR}/atomaton_ops.log`,
+-  // Repository variables, not secrets: which provider to use, which host to reach,
++  // Repository variables, not secrets: which host to reach,
+   // and where a provider's CLI binary is. The `_IN` suffix keeps them out of the
+   // names Atoma reads until the script has checked they are non-empty, so an unset
+   // variable cannot defeat provider auto-detection by arriving as an empty string.
+   OPENAI_BASE_URL_IN: "${{ vars.OPENAI_BASE_URL }}",
+-  ATOMA_PROVIDER_IN: "${{ vars.ATOMA_PROVIDER }}",
+   ATOMA_CLAUDE_BIN_IN: "${{ vars.ATOMA_CLAUDE_BIN }}",
+   ATOMA_CLAUDE_ACP_BIN_IN: "${{ vars.ATOMA_CLAUDE_ACP_BIN }}",
+   ATOMA_ANTIGRAVITY_BIN_IN: "${{ vars.ATOMA_ANTIGRAVITY_BIN }}",
+diff --git a/tests/contract/adoption-preflight.test.ts b/tests/contract/adoption-preflight.test.ts
+index 1d483e9e0..314656a54 100644
+--- a/tests/contract/adoption-preflight.test.ts
++++ b/tests/contract/adoption-preflight.test.ts
+@@ -27,20 +27,15 @@
+  */
+ import { describe, expect, test } from "bun:test";
+ import { existsSync, readFileSync, readdirSync } from "node:fs";
+-import { join } from "node:path";
++import { readModelsConfig } from "../../src/adapters/runner/models.ts";
+ 
+ const AGENT_DIR = "src/content/agent-definitions";
+ const PROVIDERS_PAGE = "docs/setup/providers.md";
+ 
+-/** `provider:` from an agent definition's frontmatter. */
++/** The provider of the first row of the agent's list in the shipped `models.yaml`. */
+ function providerOf(file: string): string | undefined {
+-  const lines = readFileSync(join(AGENT_DIR, file), "utf8").split(/\r?\n/);
+-  for (const line of lines) {
+-    const match = /^provider:\s*(\S+)\s*$/.exec(line);
+-    if (match?.[1]) return match[1];
+-    if (line === "---" && lines.indexOf(line) > 0) break; // end of frontmatter
+-  }
+-  return undefined;
++  const name = file.replace(/\.md$/, "");
++  return readModelsConfig("src/content/models.yaml").agents[name]?.models[0]?.provider;
+ }
+ 
+ /**
+@@ -79,7 +74,7 @@ describe("the preflight checklist", () => {
+     const table = credentialByProvider();
+     for (const file of agentFiles) {
+       const provider = providerOf(file);
+-      expect(provider, `${file} declares no provider`).toBeDefined();
++      expect(provider, `${file} has no row in src/content/models.yaml`).toBeDefined();
+       expect(
+         table.has(provider!),
+         `${file} uses provider '${provider}', which docs/setup/providers.md does not list. ` +
+diff --git a/tests/contract/agent-environment.test.ts b/tests/contract/agent-environment.test.ts
+index 99da01cbb..ee03fb342 100644
+--- a/tests/contract/agent-environment.test.ts
++++ b/tests/contract/agent-environment.test.ts
+@@ -32,7 +32,6 @@ import { buildAgentEnv } from "../../src/entrypoints/machinery/lib/agent-env.ts"
+ /** The names the step receives under an `_IN` spell and promotes. */
+ const CONDITIONAL_ENV_VARS = [
+   "OPENAI_BASE_URL",
+-  "ATOMA_PROVIDER",
+   "ATOMA_CLAUDE_BIN",
+   "ATOMA_CLAUDE_ACP_BIN",
+   "ATOMA_ANTIGRAVITY_BIN",
+@@ -50,7 +49,6 @@ function fakeSource(): Record<string, string> {
+     source[name] = `value-of-${name}`;
+   }
+   source.OPENAI_BASE_URL_IN = "https://base.example";
+-  source.ATOMA_PROVIDER_IN = "openrouter";
+   source.ATOMA_CLAUDE_BIN_IN = "/opt/claude";
+   source.ATOMA_CLAUDE_ACP_BIN_IN = "/opt/claude-agent-acp";
+   source.ATOMA_ANTIGRAVITY_BIN_IN = "/opt/agy";
+@@ -89,7 +87,6 @@ describe("the agent's environment", () => {
+   test("the provider settings are promoted only when set, under their own names", () => {
+     const env = buildAgentEnv(fakeSource(), { toolCache: "/cache", runDir: "/run" });
+     expect(env).toContain("OPENAI_BASE_URL=https://base.example");
+-    expect(env).toContain("ATOMA_PROVIDER=openrouter");
+     expect(env).toContain("ATOMA_CLAUDE_BIN=/opt/claude");
+     expect(env).toContain("ATOMA_CLAUDE_ACP_BIN=/opt/claude-agent-acp");
+     expect(env).toContain("ATOMA_ANTIGRAVITY_BIN=/opt/agy");
+diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
+index 5cd60d979..10eac7508 100644
+--- a/tests/contract/generated-workflows.test.ts
++++ b/tests/contract/generated-workflows.test.ts
+@@ -1015,7 +1015,6 @@ describe("generated workflows", () => {
+         ATOMATON_OPS_LOG: "/run/atomaton_ops.log",
+         GITHUB_SERVER_URL: "https://github.com",
+         OPENAI_BASE_URL_IN: "",
+-        ATOMA_PROVIDER_IN: "",
+       },
+       { toolCache: "/cache", runDir: "/run" },
+     );
+diff --git a/tests/contract/provider-credential-check.test.ts b/tests/contract/provider-credential-check.test.ts
+index ba4c2d001..e7d19b58e 100644
+--- a/tests/contract/provider-credential-check.test.ts
++++ b/tests/contract/provider-credential-check.test.ts
+@@ -28,7 +28,7 @@
+  * real binary when one is available.
+  */
+ import { describe, expect, test } from "bun:test";
+-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { delimiter, join } from "node:path";
+ import { RUN_CREDENTIALS } from "../../src/domain/delivery/declared-secrets.ts";
+@@ -81,7 +81,6 @@ function writeStubAtoma(dir: string): void {
+ # "do not check".
+ printf '[%s]' "$@" >> "$STUB_LOG"
+ printf '\\n' >> "$STUB_LOG"
+-printf 'ATOMA_PROVIDER=%s\\n' "\${ATOMA_PROVIDER-<unset>}" >> "$STUB_LOG"
+ if [ "\${STUB_MODE:-ok}" = "unknown-flag" ]; then
+   echo "error: unexpected argument '--credentials-present' found" >&2
+   exit 2
+@@ -141,8 +140,6 @@ interface StepResult {
+   stderr: string;
+   /** One entry per `atoma` invocation the step made, its argv with brackets around each element. */
+   invocations: string[];
+-  /** What `ATOMA_PROVIDER` held at each invocation, as the binary itself saw it. */
+-  providerValues: string[];
+ }
+ 
+ /**
+@@ -166,8 +163,18 @@ function runStep(
+   const machinery = join(dir, "machinery");
+   mkdirSync(join(machinery, ".github/atomaton/agent-definitions"), { recursive: true });
+   writeFileSync(join(machinery, ".github/atomaton/agent-definitions/engineer.md"), "---\nname: engineer\n---\n");
++  // The step runs the machinery's own compose script, so the machinery has to hold it.
++  symlinkSync(join(process.cwd(), ".github/atomaton-runtime"), join(machinery, ".github/atomaton-runtime"));
++  // The step composes the definition from this list before asking atoma anything, so the
++  // list has to let each credential the cases below set select a row.
++  writeFileSync(
++    join(machinery, ".github/atomaton/models.yaml"),
++    "agents:\n  engineer:\n    models:\n      - { provider: orcarouter, model: m }\n      - { provider: openai, model: m }\n",
++  );
+ 
+-  const present = new Set(opts.present ?? []);
++  // A secret for the first row of the list, unless a case says otherwise: with none the
++  // composing stops the step before atoma is asked, which one case below is about.
++  const present = new Set(opts.present ?? ["ORCAROUTER_API_KEY"]);
+   const env: Record<string, string> = {
+     ...hermeticEnv(),
+     // The stub first, so what the step asks is observable. With no stub, the ambient
+@@ -184,7 +191,8 @@ function runStep(
+     STUB_LOG: log,
+     AGENT: "engineer",
+     ATOMATON_MACHINERY_ROOT: machinery,
+-    ATOMA_PROVIDER_IN: opts.providerVariable ?? "",
++    RUNNER_TEMP: dir,
++    GITHUB_ENV: join(dir, "github-env"),
+     ...Object.fromEntries(ASKED.map((name) => [`${name}_PRESENT`, present.has(name) ? "true" : "false"])),
+   };
+ 
+@@ -204,9 +212,6 @@ function runStep(
+       stdout: result.stdout.toString(),
+       stderr: result.stderr.toString(),
+       invocations: logLines.filter((line) => line.startsWith("[")),
+-      providerValues: logLines
+-        .filter((line) => line.startsWith("ATOMA_PROVIDER="))
+-        .map((line) => line.slice("ATOMA_PROVIDER=".length)),
+     };
+   } finally {
+     rmSync(dir, { recursive: true, force: true });
+@@ -285,34 +290,16 @@ describe("the provider credential check", () => {
+     expect(asked, "the step must ask atoma about the credentials that exist").toContain(
+       "[--credentials-present][OPENROUTER_API_KEY,ORCAROUTER_API_KEY]",
+     );
+-
+-    // And with none set, the flag is still passed, with an empty value: an absent
+-    // flag means "do not check", which is the opposite question, and it is the
+-    // populated message that names every credential that would work.
+-    const none = runStep({ present: [], mode: "none" });
+-    expect(none.status).toBe(1);
+-    expect(none.invocations.join(" ")).toContain("--credentials-present][]");
+-    expect(none.stdout).toContain("::error::");
+-    // Every name in one message is not one missing name. Picking one would send
+-    // somebody to create a secret that may not be the one they need.
+-    expect(none.stdout).not.toContain("authenticates with");
+   });
+ 
+-  test("passes ATOMA_PROVIDER through, promoted only when it is set", () => {
+-    // The step and the agent must resolve the same provider. An empty
+-    // ATOMA_PROVIDER reaching the core would defeat auto-detection entirely, so the
+-    // `_IN` form is promoted only when non-empty — and the stub records what the
+-    // core was actually given, which is what makes that checkable.
+-    const withVariable = runStep({ providerVariable: "openai" });
+-    expect(withVariable.status).toBe(0);
+-    expect(withVariable.providerValues).toContain("openai");
+-
+-    const without = runStep({ providerVariable: "" });
+-    expect(without.status).toBe(0);
+-    expect(
+-      without.providerValues,
+-      "an unset repository variable must reach the core unset, not empty",
+-    ).toContain("<unset>");
++  test("stops before asking atoma when no row of the agent's list has its secret", () => {
++    const result = runStep({ present: [] });
++    expect(result.status).toBe(1);
++    expect(result.stderr).toContain("::error::");
++    expect(result.stderr).toContain("agent 'engineer'");
++    expect(result.stderr, "the secrets that would work are named").toContain("ORCAROUTER_API_KEY");
++    expect(result.stderr).toContain("before the environment was built");
++    expect(result.invocations, "atoma was not asked").toEqual([]);
+   });
+ 
+   test("says nothing when the provider's credential is there", () => {
+@@ -321,7 +308,8 @@ describe("the provider credential check", () => {
+     // The core also prints its ordinary validation lines on this path. A run that
+     // is fine must not grow a log block per run for a check that found nothing.
+     expect(result.stdout).toBe("");
+-    expect(result.stderr).toBe("");
++    // The composing logs which row it chose; that one line is all this step says.
++    expect(result.stderr).toBe("compose-agent-def: engineer runs provider orcarouter, model m\n");
+   });
+ 
+   test("stops, names the missing secret, and says nothing was built", () => {
+diff --git a/tests/e2e/provider-credential-check.e2e.test.ts b/tests/e2e/provider-credential-check.e2e.test.ts
+index b77111a6e..08d158b8b 100644
+--- a/tests/e2e/provider-credential-check.e2e.test.ts
++++ b/tests/e2e/provider-credential-check.e2e.test.ts
+@@ -23,7 +23,9 @@ import { tmpdir } from "node:os";
+ import { delimiter, dirname, join } from "node:path";
+ import { fileURLToPath } from "node:url";
+ import { RUN_CREDENTIALS } from "../../src/domain/delivery/declared-secrets.ts";
+-import { AGENT_DEFINITIONS_DIR } from "../../src/domain/machinery/machinery-layout.ts";
++import { readModelsConfig } from "../../src/adapters/runner/models.ts";
++import { CREDENTIAL_OF_PROVIDER } from "../../src/domain/machinery/models-config.ts";
++import { AGENT_DEFINITIONS_DIR, DELEGATES_DIR } from "../../src/domain/machinery/machinery-layout.ts";
+ import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
+ import { withPosixPath } from "./run-atoma.ts";
+ 
+@@ -64,9 +66,8 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
+   /**
+    * Run the generated step's own bash, with the repository's real machinery.
+    *
+-   * The agent definitions come from `src/content/agent-definitions` — the source the
+-   * deliverable ships — so this reads the `provider:` those definitions actually
+-   * declare rather than a fixture.
++   * The definitions and `models.yaml` come from `src/content` — the source the
++   * deliverable ships — so the row chosen is the one an adopter's run would choose.
+    */
+   function runCheck(credentialsPresent: string[]) {
+     const workflow = join(REPO_ROOT, "dist/.github/workflows/atomaton-runner.yml");
+@@ -79,10 +80,17 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
+ 
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-credcheck-e2e-"));
+     const machinery = join(dir, "machinery");
+-    // The step reads its definition from the machinery root, which on a runner is a
+-    // checkout of the default branch. Here that is the shipped source, so what is
+-    // checked is what an adopter receives.
+-    const stage = `mkdir -p "${machinery}/${AGENT_DEFINITIONS_DIR}" && cp "${REPO_ROOT}/src/content/agent-definitions/"*.md "${machinery}/${AGENT_DEFINITIONS_DIR}/"`;
++    // The step reads its definition and the list that chooses its model from the machinery
++    // root, which on a runner is a checkout of the default branch, and runs that root's own
++    // compose script. Here the root holds the shipped source, so what is checked is what an
++    // adopter receives.
++    const stage = [
++      `mkdir -p "${machinery}/.github/atomaton"`,
++      `cp -r "${REPO_ROOT}/src/content/agent-definitions" "${machinery}/${AGENT_DEFINITIONS_DIR}"`,
++      `cp -r "${REPO_ROOT}/src/content/delegates" "${machinery}/${DELEGATES_DIR}"`,
++      `cp "${REPO_ROOT}/src/content/models.yaml" "${machinery}/.github/atomaton/models.yaml"`,
++      `ln -s "${REPO_ROOT}/.github/atomaton-runtime" "${machinery}/.github/atomaton-runtime"`,
++    ].join(" && ");
+     try {
+       const result = Bun.spawnSync({
+         // The flags GitHub's own `shell: bash` runs: `bash --noprofile --norc -eo pipefail {0}`.
+@@ -94,7 +102,8 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
+           ),
+           AGENT: "engineer",
+           ATOMATON_MACHINERY_ROOT: machinery,
+-          ATOMA_PROVIDER_IN: "",
++          RUNNER_TEMP: dir,
++          GITHUB_ENV: join(dir, "github-env"),
+           // The same list the step asks about, from the one place that decides it.
+           ...Object.fromEntries(
+             RUN_CREDENTIALS.map((name) => [
+@@ -117,29 +126,14 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
+   }
+ 
+   /**
+-   * The credential the shipped definitions need, as the CORE names it.
+-   *
+-   * Read from the core's own refusal rather than from a table here, which is the
+-   * point of asking it at all: if the definition changes provider, or the core
+-   * changes how it reports the missing credential, this test says so instead of
+-   * quietly agreeing with a copy that has drifted.
++   * The credential the shipped engineer's first row needs: the one a run holding only
++   * that secret composes its definition from, and the one the step names when none is set.
+    */
+   function credentialTheShippedProviderNeeds(): string {
+-    const definition = readFileSync(join(REPO_ROOT, AGENT_DEFINITIONS_DIR, "engineer.md"), "utf8");
+-    const provider = /^provider:\s*(\S+)\s*$/m.exec(definition)?.[1];
+-    expect(provider, "the shipped engineer definition names no provider").toBeDefined();
+-
+-    const absent = runCheck([]);
+-    const named = /Error: (\S+) is not set, and the \S+ provider authenticates with it/.exec(
+-      `${absent.stdout}${absent.stderr}`,
+-    )?.[1];
+-    expect(
+-      named,
+-      `the real binary did not name the credential for provider '${provider}'. Either the ` +
+-        `definition changed or the core stopped reporting this, which is the case this test ` +
+-        `exists to catch:\n${absent.stdout}${absent.stderr}`,
+-    ).toBeDefined();
+-    return named!;
++    const provider = readModelsConfig(join(REPO_ROOT, "src/content/models.yaml")).agents.engineer?.models[0]
++      ?.provider;
++    expect(provider, "the shipped models.yaml has no row for engineer").toBeDefined();
++    return CREDENTIAL_OF_PROVIDER[provider!];
+   }
+ 
+   test("the binary understands --credentials-present", () => {
+@@ -158,10 +152,9 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
+     const result = runCheck([]);
+ 
+     expect(result.status, "a run with no provider credential must not continue").toBe(1);
+-    expect(result.stdout, "the name to add must be in the annotation, which is the run summary").toContain(
+-      `::error::this run's provider authenticates with ${credential}`,
+-    );
+-    expect(result.stdout).toContain("before the environment was built");
++    // Stopped while composing the definition, which is before the environment is built:
++    // the message names the agent, its providers and the secrets set.
++    expect(`${result.stdout}${result.stderr}`, "the name to add must be in the message").toContain(credential);
+   });
+ 
+   test("continues in silence when the provider's credential is there", () => {
+@@ -172,6 +165,9 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
+     // The core also prints its ordinary validation lines on this path; a healthy run
+     // must not grow a log block for a check that found nothing.
+     expect(result.stdout, "a satisfied check must say nothing").toBe("");
+-    expect(result.stderr).toBe("");
++    // The one line is the compose step saying which row it took; nothing else may follow it.
++    expect(result.stderr.trim().split("\n"), "only the composed choice is printed").toEqual([
++      expect.stringMatching(/^compose-agent-def: engineer runs provider \S+, model \S+$/),
++    ]);
+   });
+ });
