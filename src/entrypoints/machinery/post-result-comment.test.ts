@@ -1997,6 +1997,20 @@ describe("a closing message that was not a call", () => {
    * The machinery's mention is then the one call left, and the tag says `done` rather
    * than `handoff` because nothing was handed anywhere.
    */
+  test("the warning quotes what was refused and by which road", () => {
+    const body = buildCommentBody({
+      agent: "architect",
+      notify: "octocat",
+      runUrl: "http://example.com/run/1",
+      output: "Done.\n\n/atomaton",
+      endingInvalid: true,
+      endingProblem: "calls 2 things: `/atomaton`, `@alice`",
+      endingRoute: "asked-again-still-invalid",
+    });
+    expect(body).toContain("Refused because the message calls 2 things: `/atomaton`, `@alice`.");
+    expect(body).toContain("the second message still broke the rule");
+  });
+
   test("an unreadable call alone still reaches a person, and is not a hand-off", () => {
     const body = buildCommentBody({
       agent: "atomaton",

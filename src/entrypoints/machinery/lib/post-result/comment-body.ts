@@ -10,7 +10,7 @@ import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, NEXT_TAG, withoutTags } from "../../
 import { addresseeName, type Addressee } from "../../../../domain/work/addressee.ts";
 import { isMerged, type TargetState } from "../../../../domain/work/closed-target.ts";
 import { shouldMentionOnCompletion } from "../../../../domain/work/completion-mention.ts";
-import { NOT_ONE_CALL } from "../../../../domain/work/ending-calls.ts";
+import { ENDING_ROUTES, NOT_ONE_CALL, type EndingRoute } from "../../../../domain/work/ending-calls.ts";
 import { loopAbortLines, type LoopAbort } from "../../../../domain/work/loop-continuation.ts";
 import { escapedMentionNotice } from "../../../../domain/work/mention.ts";
 import { parkedParentLine, type ParentWait } from "../../../../domain/work/parked-parent.ts";
@@ -317,6 +317,10 @@ export function buildCommentBody(args: {
    * as text. See `PostResultCommentArgs["ending-invalid"]`.
    */
   endingInvalid?: boolean;
+  /** What was wrong with it, as `endingCallProblem` worded it; quoted under the warning. */
+  endingProblem?: string;
+  /** Which road the refusal came by; said under the warning. */
+  endingRoute?: EndingRoute;
   /**
    * Whether the closing message called a person, which is what silences the
    * machinery's own mention: somebody has already been handed the turn.
@@ -453,6 +457,8 @@ export function buildCommentBody(args: {
       "> [!WARNING]",
       `> This run's closing message ${NOT_ONE_CALL}, so none of its calls was made`,
       "> and nothing it named was started or notified. Below is what it wrote.",
+      ...(args.endingProblem ? [">", `> Refused because the message ${redact(args.endingProblem.replace(/\s+/g, " ").trim())}.`] : []),
+      ...(args.endingRoute ? [`> How it came to this: ${ENDING_ROUTES[args.endingRoute]}.`] : []),
       "",
     );
   } else if (args.salvaged === true) {
