@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { endingWalkReaders } from "../../adapters/github/thread.ts";
-import { handoverOf } from "../../domain/work/handover.ts";
 import { makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
 import { addedLabels, isLabelAdd, removedLabels } from "./testing/label-writes.ts";
 
@@ -209,6 +207,8 @@ describe("dispatch-agent.ts", () => {
     ]);
 
     expect(r.status).toBe(1);
+    expect(r.stderr).toContain("::error::Could not dispatch reviewer on pr #12: ");
+    expect(r.stderr).toContain("HTTP 403: Resource not accessible by integration");
     expect(r.ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/555"))).toBe(true);
     const notice = r.ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
     expect(notice.join(" ")).toContain("<!-- atomaton:handover=wrapped-up ask=900 run=42 -->");
@@ -244,48 +244,23 @@ describe("dispatch-agent.ts", () => {
     expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
   });
 
-  test("a refusal that outlasts the bound settles the handover and says how many tries", () => {
+  // #1600: a refusal that clears is not the end of the turn. Past the bound the ask is still
+  // on the thread, so the patrol collects it: the step warns and succeeds, and nothing is
+  // written. The permanent counterpart, which does settle and quote, is the 403 test above.
+  test("a transient refusal that outlasts the bound is left for the patrol, and nothing is posted", () => {
     const r = run([...HANDOFF, "--ask", "900", "--run-id", "42"], [
-      marker,
-      // The listing reads, as above: the ordering check and the settlement before the
-      // record exists, then the judgment's read with the record newest.
-      { match: ["api", "issues/12/comments", "--paginate"], attempt: 1, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
-      { match: ["api", "issues/12/comments", "--paginate"], attempt: 2, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
-      {
-        match: ["api", "issues/12/comments", "--paginate"],
-        attempt: 3,
-        stdout: JSON.stringify([
-          { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } },
-          { id: 777, body: "<!-- atomaton:handover=wrapped-up ask=900 run=42 -->\nAtomaton: the handover never completed.", user: { type: "Bot" } },
-        ]),
-      },
-      // And every read after it, which is what a 5xx costs: the notice reads the thread
-      // itself (#1052 — a lost answer cannot say "nothing is running" without it), and the
-      // label move judges the handover on its own read. The three above are the reads with
-      // a pinned answer; this is the one every read after them needs.
-      {
-        match: ["api", "issues/12/comments", "--paginate"],
-        stdout: JSON.stringify([
-          { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } },
-          { id: 777, body: "<!-- atomaton:handover=wrapped-up ask=900 run=42 -->\nAtomaton: the handover never completed.", user: { type: "Bot" } },
-        ]),
-      },
-      open,
+      ...openTarget,
       { match: ["label"] },
       { match: ["workflow", "run"], code: 1, stdout: "HTTP 503: Service Unavailable" },
     ]);
 
-    // The step still fails, and for the same reason as before: nothing was handed over.
-    expect(r.status).toBe(1);
+    expect(r.status).toBe(0);
+    expect(r.stderr).toContain("::notice::");
     expect(r.ghCalls.filter((call) => call[0] === "workflow")).toHaveLength(3);
-    const notice = r.ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
-    expect(notice.join(" ")).toContain("<!-- atomaton:handover=wrapped-up ask=900 run=42 -->");
-    expect(notice.join(" ")).toContain("tried 3 times");
-    expect(notice.join(" ")).toContain("> HTTP 503: Service Unavailable");
-    // And the thread's own reader agrees about whose the ball is: a handover that did not
-    // complete, so a person's — not a turn a run finished (#847, #938).
-    const body = notice[notice.indexOf("--body") + 1] ?? "";
-    expect(handoverOf([body], endingWalkReaders, 900)).toEqual({ state: "wrapped-up", ask: 900, run: 42 });
+    expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+    expect(r.ghCalls.some((call) => call.join(" ").includes("wrapped-up"))).toBe(false);
+    // The marker stays: it is the request the patrol re-dispatches.
+    expect(r.ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
   });
 
   /**
@@ -346,7 +321,7 @@ describe("a verdict that started nobody (#1230)", () => {
     "--verdict-passed", "true",
   ];
 
-  test("a request the thread has moved past fails the step, and the hold comes down", () => {
+  test("a request the thread has moved past leaves the step green, and the hold comes down", () => {
     const r = run([...VERDICT, "--claim-kind", "body"], [
       // Before `open`: its `["api", "issues"]` is a substring of every path here.
       { match: ["api", "--method", "DELETE"], stdout: "" },
@@ -356,10 +331,12 @@ describe("a verdict that started nobody (#1230)", () => {
       { match: ["workflow", "run"] },
     ]);
 
-    expect(r.status).toBe(1);
+    expect(r.status).toBe(0);
     expect(r.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
     expect(removed(r.ghCalls)).toBe(true);
     expect(r.stderr).toContain("no run was started (superseded)");
+    expect(r.stderr).toContain("::notice::");
+    expect(r.stderr).not.toContain("::error::");
   });
 
   test("a body that no longer asks for the agent posts the notice, fails the step, and drops the hold", () => {

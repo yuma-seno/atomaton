@@ -112,15 +112,21 @@ function comment(body: string): StopComment {
  * environment the runtime started with: setting it here would not reach a module this
  * process has already imported.
  */
-function stopRequestedSince(rules: unknown[]): { found: boolean; calls: string[][] } {
+function stopRequestedSince(
+  rules: unknown[],
+  polls = 1,
+): { found: boolean; calls: string[][] } {
   const dir = mkdtempSync(join(tmpdir(), "watch-for-stop-"));
   const log = join(dir, "gh-calls.jsonl");
   try {
     const script = `
       const { stopRequestedSince } = await import(${JSON.stringify(WATCH)});
-      process.stdout.write(JSON.stringify(
-        stopRequestedSince("o/r", "7", new Date("2026-09-06T12:00:00Z")),
-      ));
+      const memory = {};
+      let found = false;
+      for (let i = 0; i < ${polls}; i++) {
+        found = stopRequestedSince("o/r", "7", new Date("2026-09-06T12:00:00Z"), memory);
+      }
+      process.stdout.write(JSON.stringify(found));
     `;
     const proc = Bun.spawnSync({
       cmd: [process.execPath, "-e", script],
@@ -155,29 +161,64 @@ describe("stopRequestedSince", () => {
    * gained a hundred-plus comments during a run — which is the issue a person is most
    * likely to want stopped — took `/stop` and kept going to its time limit.
    */
+  const http = (status: string, headers: string[], body = "") =>
+    `HTTP/2.0 ${status}\r\n${headers.join("\r\n")}\r\n\r\n${body}`;
+
+  /**
+   * The failure this exists for: `?since=` narrows the read to the delta but does not
+   * shrink it to one page, and a run was open to a stop only on page one. An issue that
+   * gained a hundred-plus comments during a run — which is the issue a person is most
+   * likely to want stopped — took `/stop` and kept going to its time limit.
+   */
   test("finds a stop written on the second page of the delta", () => {
     const firstPage = Array.from({ length: 100 }, (_, i) => comment(`comment ${i}`));
     const secondPage = [{ body: REQUEST, created_at: "2026-09-06T12:00:30Z" }];
     const { found, calls } = stopRequestedSince([
-      { match: [DELTA], stdout: JSON.stringify(firstPage) + JSON.stringify(secondPage) },
+      { match: [DELTA, "--paginate"], stdout: JSON.stringify(firstPage) + JSON.stringify(secondPage) },
+      { match: [DELTA], stdout: http("200 OK", ['Etag: W/"p1"'], JSON.stringify(firstPage)) },
     ]);
 
     expect(found).toBe(true);
-    // And the request itself asks for every page, a hundred at a time: one page it never
-    // asked for is a page it cannot read.
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toContain("--paginate");
-    expect(calls[0]?.some((arg) => arg.includes("per_page=100") && arg.includes("since="))).toBe(true);
+    // A full first page falls back to reading every page, a hundred at a time.
+    const paginated = calls.find((c) => c.includes("--paginate"));
+    expect(paginated?.some((arg) => arg.includes("per_page=100") && arg.includes("since="))).toBe(true);
   });
 
   test("a second page with no stop on it is not a stop", () => {
     const firstPage = Array.from({ length: 100 }, (_, i) => comment(`comment ${i}`));
     const secondPage = [comment("still working on it")];
     const { found } = stopRequestedSince([
-      { match: [DELTA], stdout: JSON.stringify(firstPage) + JSON.stringify(secondPage) },
+      { match: [DELTA, "--paginate"], stdout: JSON.stringify(firstPage) + JSON.stringify(secondPage) },
+      { match: [DELTA], stdout: http("200 OK", ['Etag: W/"p1"'], JSON.stringify(firstPage)) },
     ]);
 
     expect(found).toBe(false);
+  });
+
+  test("a stop on a short first page is found from one request", () => {
+    const { found, calls } = stopRequestedSince([
+      { match: [DELTA], stdout: http("200 OK", ['Etag: W/"a"'], JSON.stringify([{ body: REQUEST, created_at: "2026-09-06T12:00:30Z" }])) },
+    ]);
+
+    expect(found).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+
+  // An unchanged thread is the common poll. It must send the last ETag back and treat
+  // the 304 as "no stop" without reading a body.
+  test("the second poll sends the ETag and a 304 is not a stop", () => {
+    const { found, calls } = stopRequestedSince(
+      [
+        { match: [DELTA, 'If-None-Match: W/"a"'], code: 1, stdout: http("304 Not Modified", ['Etag: W/"a"']) },
+        { match: [DELTA], stdout: http("200 OK", ['Etag: W/"a"'], JSON.stringify([comment("working")])) },
+      ],
+      2,
+    );
+
+    expect(found).toBe(false);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).not.toContain('If-None-Match: W/"a"');
+    expect(calls[1]).toContain('If-None-Match: W/"a"');
   });
 
   // The watcher never fails the step: a poll that cannot answer is "no stop yet", and

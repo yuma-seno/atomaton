@@ -39,6 +39,14 @@
  * never code: nothing under `--root` is executed, and the atoma binary is
  * downloaded by the workflow rather than taken from the tree being checked.
  *
+ * ## Which atoma
+ *
+ * `--atoma` (default: `atoma` on PATH) is used only when its `--version` is the one this
+ * release pins (`ATOMA_DEFAULT_VERSION`). Otherwise the pinned release binary is downloaded
+ * to a temp directory, with the retries `installAtomaCliStep` uses, and that one validates:
+ * a PATH atoma older than the release rejects flags such as `--skills-dir`. A download that
+ * fails is exit 2, never a pass.
+ *
  * ## Whose rules judge it
  *
  * The rules that can differ between releases — which keys exist, which values each
@@ -72,7 +80,7 @@
  *
  *   0  the deliverable is consistent
  *   1  problems found — they are printed, and written to `--report` if given
- *   2  the check could not be performed (no such root, atoma would not run)
+ *   2  the check could not be performed (no such root, atoma would not run, the pinned atoma could not be downloaded)
  *
  * Both files are written on every path, exit 2 included: `--report` empty means "no problem
  * list was produced" and `--cannot-check` empty means "the check ran" (#1185). Only an ABSENT
@@ -87,7 +95,7 @@
  * .github/scripts/validate-deliverable.ts` — it is the same check the pull request is
  * judged by.
  */
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -95,6 +103,7 @@ import { readConfigFile } from "../../adapters/runner/config.ts";
 import { agentNamesIn, workflowFilesIn } from "../../adapters/runner/deliverable-facts.ts";
 import { DEPLOYED_CONFIG_DECLARATION, configProblems } from "../../domain/delivery/deliverable-integrity.ts";
 import { readConfigDeclaration, type ConfigDeclaration } from "../../domain/delivery/declared-config.ts";
+import { ATOMA_DEFAULT_VERSION } from "../../domain/machinery/atoma-pin.ts";
 import { releaseFiles } from "./lib/release-files.ts";
 import { withEditableSource } from "../../domain/machinery/generated-file-hint.ts";
 import { definitionProblems, ModelsConfigError } from "../../domain/machinery/models-config.ts";
@@ -105,7 +114,7 @@ import { defineScript } from "./lib/script-ref.ts";
 export interface ValidateDeliverableArgs {
   /** Tree whose `.github/` is validated. Defaults to the working directory. */
   root?: string;
-  /** The atoma binary. Defaults to `atoma` on PATH. */
+  /** The atoma binary, used only if it is the pinned version. Defaults to `atoma` on PATH. */
   atoma?: string;
   /** File to write the problems into, one per line. Written empty when there are none. */
   report?: string;
@@ -120,7 +129,7 @@ export interface ValidateDeliverableArgs {
 export const ref = defineScript<ValidateDeliverableArgs>(import.meta.url);
 
 /** Raised for the conditions that mean "not checked" rather than "not consistent". */
-class CannotCheck extends Error {}
+export class CannotCheck extends Error {}
 
 /**
  * The `✗ ...` lines `atoma validate` writes when it fails.
@@ -345,17 +354,70 @@ export function declarationFor(
   return fetch(claimed.version);
 }
 
+/** One download attempt's outcome: curl's exit status and the HTTP status it printed ("000" if none). */
+export interface DownloadAttempt {
+  exit: number;
+  status: string;
+}
+
+/** Waits between the four attempts, as in `installAtomaCliStep`. */
+const RETRY_WAITS_SECONDS = [15, 60, 180] as const;
+
+function curlAttempt(url: string, dest: string): DownloadAttempt {
+  const proc = Bun.spawnSync({
+    cmd: ["curl", "-sSL", "--connect-timeout", "20", "--max-time", "120", "-o", dest, "-w", "%{http_code}", url],
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  return { exit: proc.exitCode ?? 1, status: proc.stdout.toString("utf8").trim() || "000" };
+}
+
+/**
+ * Download the pinned atoma to `dest`, with the retry policy `installAtomaCliStep` documents
+ * (618 and a connection that never completed are asked again; a 4xx other than 408/429 is
+ * final; an attempt is good only when curl exits 0 and the answer is 200).
+ *
+ * `attempt` and `sleep` are parameters so the policy is testable without a network.
+ */
+export function downloadAtoma(
+  tag: string,
+  dest: string,
+  attempt: (url: string, dest: string) => DownloadAttempt = curlAttempt,
+  sleep: (seconds: number) => void = (seconds) => Bun.sleepSync(seconds * 1000),
+): { ok: true } | { why: string } {
+  const url = `https://github.com/yuma-seno/atoma/releases/download/${tag}/atoma-linux-x86_64`;
+  for (let n = 0; ; n++) {
+    const { exit, status } = attempt(url, dest);
+    if (exit === 0 && status === "200") {
+      chmodSync(dest, 0o755);
+      return { ok: true };
+    }
+    const reason = exit === 0 ? `${url} answered ${status}` : `curl exited ${exit} after answering ${status}`;
+    if (/^4/.test(status) && status !== "408" && status !== "429") {
+      return { why: `${reason}, and no retry changes a ${status}` };
+    }
+    if (n >= RETRY_WAITS_SECONDS.length) return { why: `${reason} on all ${RETRY_WAITS_SECONDS.length + 1} attempts` };
+    sleep(RETRY_WAITS_SECONDS[n]!);
+  }
+}
+
+/** `atoma --version` prints "atoma 0.12.0"; the pin is "v0.12.0". Null when it cannot be read. */
+function atomaVersion(atoma: string): string | null {
+  try {
+    const proc = Bun.spawnSync({ cmd: [atoma, "--version"], stdout: "pipe", stderr: "pipe" });
+    if (proc.exitCode !== 0) return null;
+    return proc.stdout.toString("utf8").trim().split(/\s+/).pop() ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The problems between `models.yaml` and the definitions, pushed onto `problems`, and the
  * agent definitions written composed into `composedDir` (their names, sorted).
  * A definition with no entry is not composed: it is already reported.
  */
-function composeForValidation(atomaDir: string, composedDir: string, problems: string[]): string[] {
-  const modelsFile = join(atomaDir, "models.yaml");
-  if (!existsSync(modelsFile)) {
-    problems.push(`${modelsFile} is missing. It says which provider and model each agent runs.`);
-    return [];
-  }
+function composeForValidation(modelsFile: string, atomaDir: string, composedDir: string, problems: string[]): string[] {
   try {
     const config = readModelsConfig(modelsFile);
     const definitions = readDefinitions(atomaDir);
@@ -370,8 +432,52 @@ function composeForValidation(atomaDir: string, composedDir: string, problems: s
   }
 }
 
-function collect(root: string, atoma: string): string[] {
+/**
+ * Which definitions are validated, and from where. A tree with no `models.yaml` is the one
+ * before the migration: its definitions still name their model, so they are validated as
+ * they are and nothing is reported missing. With one, they are validated composed.
+ */
+export function definitionsToValidate(
+  atomaDir: string,
+  rawNames: string[],
+  problems: string[],
+): { dir: string; names: string[] } {
+  const modelsFile = join(atomaDir, "models.yaml");
+  if (!existsSync(modelsFile)) return { dir: join(atomaDir, "agent-definitions"), names: rawNames };
+  const dir = join(mkdtempSync(join(tmpdir(), "validate-deliverable-composed-")), "agent-definitions");
+  return { dir, names: composeForValidation(modelsFile, atomaDir, dir, problems) };
+}
+
+/**
+ * The atoma to validate with: `atoma` itself when it is the pinned version, otherwise the
+ * pinned release downloaded to a temp directory (no sudo, nothing installed).
+ *
+ * A release's validator must run the atoma its own workflows pin, not whichever one the
+ * runner has on PATH: an older one rejects flags this script passes (`--skills-dir`).
+ * Failure to obtain it is "cannot check", never a pass (#1185).
+ */
+export function pinnedAtoma(
+  atoma: string,
+  pinned: string = ATOMA_DEFAULT_VERSION,
+  download: (tag: string, dest: string) => { ok: true } | { why: string } = downloadAtoma,
+): { bin: string } | { why: string } {
+  if (atomaVersion(atoma) === pinned.replace(/^v/, "")) return { bin: atoma };
+  const dir = mkdtempSync(join(tmpdir(), "atomaton-atoma-"));
+  const dest = join(dir, "atoma");
+  const got = download(pinned, dest);
+  if ("why" in got) return { why: `could not obtain atoma ${pinned}: ${got.why}` };
+  return { bin: dest };
+}
+
+export function collect(
+  root: string,
+  requestedAtoma: string,
+  download?: (tag: string, dest: string) => { ok: true } | { why: string },
+): string[] {
   if (!existsSync(root)) throw new CannotCheck(`--root ${root} does not exist`);
+  const pinned = pinnedAtoma(requestedAtoma, ATOMA_DEFAULT_VERSION, download);
+  if ("why" in pinned) throw new CannotCheck(pinned.why);
+  const atoma = pinned.bin;
 
   // Which release the tree is, and therefore whose rules judge it — first, because
   // every problem below is an answer those rules give, and rules that cannot be
@@ -441,8 +547,10 @@ function collect(root: string, atoma: string): string[] {
   // `models.yaml` first: a definition names no model, and atoma refuses to parse one that
   // does not, so each is validated as composed with its first row. Which provider has a
   // secret is a question for a run, not for a pull request.
-  const composedDir = join(mkdtempSync(join(tmpdir(), "validate-deliverable-composed-")), "agent-definitions");
-  const composed = composeForValidation(atomaDir, composedDir, problems);
+  //
+  // A tree with no `models.yaml` is the one before the migration: its definitions still
+  // name their model, so they are validated as they are.
+  const { dir: definitionDir, names: definitionNames } = definitionsToValidate(atomaDir, names, problems);
   if (names.length > 0) {
     let toolsFile: string;
     try {
@@ -457,14 +565,14 @@ function collect(root: string, atoma: string): string[] {
     const skillsDir = join(atomaDir, "skills");
     if (existsSync(skillsDir)) {
       problems.push(
-        ...validateAgentDefinition(atoma, join(composedDir, `${composed[0] ?? names[0]}.md`), toolsFile, "skills", [
+        ...validateAgentDefinition(atoma, join(definitionDir, `${definitionNames[0] ?? names[0]}.md`), toolsFile, "skills", [
           "--skills-dir",
           skillsDir,
         ]),
       );
     }
-    for (const name of composed) {
-      problems.push(...validateAgentDefinition(atoma, join(composedDir, `${name}.md`), toolsFile, `${name}.md`));
+    for (const name of definitionNames) {
+      problems.push(...validateAgentDefinition(atoma, join(definitionDir, `${name}.md`), toolsFile, `${name}.md`));
     }
   }
 

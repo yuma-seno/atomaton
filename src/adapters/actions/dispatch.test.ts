@@ -741,8 +741,12 @@ describe("the refused hand-off (#194)", () => {
     target: number;
     /** The target's state; `closed` is refused before the marker goes out. */
     state: "open" | "closed";
+    /** The target is a pull request; `merged` says it landed. */
+    pullRequest?: { merged: boolean };
     /** The dispatch call itself fails after the marker is up. */
     workflowFails?: boolean;
+    /** The read of the target's state fails with this text, before anything is posted. */
+    stateFails?: string;
     /** The listing never shows the marker, so the ordering check stands down. */
     markerNeverVisible?: boolean;
     withIdentity?: boolean;
@@ -794,7 +798,17 @@ console.log(outcome);
           ? []
           : [...(opts.thread ?? []), { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }],
       ),
-      { match: ["api", `repos/owner/repo/issues/${opts.target}`], stdout: JSON.stringify({ state: opts.state }) },
+      {
+        match: ["api", `repos/owner/repo/issues/${opts.target}`],
+        ...(opts.stateFails === undefined
+          ? {
+              stdout: JSON.stringify({
+                state: opts.state,
+                ...(opts.pullRequest ? { pull_request: { merged_at: opts.pullRequest.merged ? "2026-12-18T10:06:44Z" : null } } : {}),
+              }),
+            }
+          : { code: 1, stdout: opts.stateFails }),
+      } as FakeGhRule,
       ...(opts.beforeDispatch ?? []),
       {
         match: ["workflow", "run", "atomaton-runner.yml"],
@@ -831,6 +845,15 @@ console.log(outcome);
     expect(ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
   });
 
+  test("a merged or closed pull request target is refused without any comment (#1688)", () => {
+    for (const merged of [true, false]) {
+      const { outcome, ghCalls } = runHandoff({ target: 400, state: "closed", pullRequest: { merged }, withIdentity: true });
+      expect(outcome).toBe("refused-closed");
+      expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+      expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    }
+  });
+
   test("without the chain identity the refusal stays a plain notice", () => {
     const { outcome, ghCalls } = runHandoff({ target: 400, state: "closed" });
     expect(outcome).toBe("refused-closed");
@@ -859,14 +882,62 @@ console.log(outcome);
       workflowFails: true,
       beforeDispatch: [lostAnswer],
     });
-    expect(outcome).toBe("failed");
+    // A refusal that may have started a run is a transient one, so it is left for the patrol:
+    // nothing tells a person to start the work by hand over a run that may be on its way.
+    expect(outcome).toBe("deferred");
+    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+  });
+
+  /**
+   * #1591: GitHub answered a rate limit, in this wording, as an HTTP 403 — the status that is
+   * otherwise a permission. The ask is still on the thread, so nothing is written, the turn is
+   * not ended, and the patrol re-dispatches it.
+   */
+  const RATE_LIMITED = "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)";
+
+  test("a state read refused by a rate limit leaves the ask and writes nothing", () => {
+    const { outcome, ghCalls, ops } = runHandoff({
+      target: 400,
+      state: "open",
+      withIdentity: true,
+      stateFails: RATE_LIMITED,
+    });
+    expect(outcome).toBe("deferred");
+    // No refusal notice, no `ended=refused`, no request taken down, no marker, no dispatch.
+    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+    expect(ghCalls.some((call) => call.includes("POST") || call.includes("DELETE"))).toBe(false);
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    expect(ops).toEqual([expect.objectContaining({ op: "dispatch-deferred", number: 400, cause: expect.stringContaining("rate limit") })]);
+  });
+
+  test("a start refused by the same rate limit keeps the marker and settles nothing", () => {
+    const { outcome, ghCalls, ops } = runHandoff({
+      target: 400,
+      state: "open",
+      withIdentity: true,
+      beforeDispatch: [{ match: ["workflow", "run"], code: 1, stdout: RATE_LIMITED }],
+    });
+    expect(outcome).toBe("deferred");
+    expect(ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
+    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+    expect(ops.filter((entry) => entry.op === "dispatch-deferred")).toHaveLength(1);
+  });
+
+  test("a rate limit is not deferred by a dispatch that holds no ask for the patrol to collect", () => {
+    const { outcome } = runHandoff({ target: 400, state: "open", stateFails: RATE_LIMITED });
+    expect(outcome).toBe("refused-closed");
+  });
+
+  test("a 404 on the state read still ends the turn as refused", () => {
+    const { outcome, ghCalls } = runHandoff({
+      target: 400,
+      state: "open",
+      withIdentity: true,
+      stateFails: "gh: Not Found (HTTP 404)",
+    });
+    expect(outcome).toBe("refused-closed");
     const notice = (ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? []).join(" ");
-    expect(notice).toContain("may have been started");
-    expect(notice).not.toContain("was not started");
-    expect(notice).not.toContain("Nothing will retry");
-    // The thread was read at the notice, and its answer is what the advice is made of.
-    expect(notice).toContain("shows a claim yet");
-    expect(ghCalls.some((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toBe(true);
+    expect(notice).toContain("atomaton:ended=refused answers=900 run=42");
   });
 
   test("a rejected dispatch takes its phantom marker back and settles the handover", () => {
@@ -945,6 +1016,19 @@ console.log(outcome);
    * A permission is not a throttle: the same call would be refused again, so it is not
    * made again, and the person is told sooner with the cause (#938).
    */
+  test("a 404 from the start call is settled, with GitHub's own text quoted", () => {
+    const { outcome, ghCalls } = runHandoff({
+      target: 400,
+      state: "open",
+      withIdentity: true,
+      beforeDispatch: [{ match: ["workflow", "run"], code: 1, stdout: "HTTP 404: workflow not found" }],
+    });
+    expect(outcome).toBe("failed");
+    const notice = (ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? []).join(" ");
+    expect(notice).toContain("atomaton:handover=wrapped-up ask=900 run=42");
+    expect(notice).toContain("> HTTP 404: workflow not found");
+  });
+
   test("a permanent refusal is not retried", () => {
     const { outcome, ghCalls, ops } = runHandoff({
       target: 400,

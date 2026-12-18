@@ -39,6 +39,7 @@ import {
   type MergeVerdict,
   type StackedMerge,
 } from "../../domain/delivery/merge-readiness.ts";
+import { validationHoldStale } from "../../domain/work/stale-lock.ts";
 import type { MergeStanding } from "../../domain/work/thread-standing.ts";
 import {
   standingVerdicts,
@@ -410,21 +411,6 @@ export function stackedMergeOf(repo: string, body: string, baseRefName: string):
 }
 
 /**
- * How long a validation hold on the pull request still counts as a validation in flight.
- *
- * The hold is the only trace a validation leaves between the dispatch and its first
- * effect: it runs at the default branch, so it appears neither in `actions/runs?head_sha=`
- * — the CI run it starts has not been started yet — nor among the head's check runs, which
- * it writes when it concludes. That window is the workflow's own start-up, checkout and
- * install included, plus whatever queue it waited in.
- *
- * Twenty minutes is past both and short of a shift. A hold older than this with nothing at
- * all on the head stands for a dispatch that went nowhere, and there a re-dispatch is the
- * recovery rather than a duplicate.
- */
-const VALIDATION_IN_FLIGHT_MS = 20 * 60_000;
-
-/**
  * Whether a validation of this pull request has been dispatched and not yet concluded.
  *
  * Read from the hold markers on the pull request (#965): the machinery's own statement
@@ -448,6 +434,19 @@ function readValidationInFlight(repo: string, number: number): boolean {
     log(`WARN could not read the thread on #${number} to see whether a validation is in flight: ${e}`);
     return false;
   }
+  const newest = newestValidationHoldAt(comments);
+  return newest !== undefined && !validationHoldStale(newest, Date.now());
+}
+
+/**
+ * When the machinery last wrote a validation hold on this thread, in epoch milliseconds, and
+ * `undefined` when it never did.
+ *
+ * The MARKER, not the wording, and the machinery's comments only: a person quoting one in
+ * prose has not dispatched anything. Shared with the patrol, which asks the same question of
+ * the same thread before it starts a validation again.
+ */
+export function newestValidationHoldAt(comments: readonly Comment[]): number | undefined {
   let newest: number | undefined;
   for (const comment of comments) {
     if (actorOfUserType(comment.user?.type) === "person") continue;
@@ -456,7 +455,7 @@ function readValidationInFlight(repo: string, number: number): boolean {
     if (!Number.isFinite(written)) continue;
     if (newest === undefined || written > newest) newest = written;
   }
-  return newest !== undefined && Date.now() - newest < VALIDATION_IN_FLIGHT_MS;
+  return newest;
 }
 
 /**

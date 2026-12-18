@@ -105,7 +105,7 @@ function saveOrWhy(sessionPath: string, target: string, commitMessage: string): 
 function postNotice(repo: string, number: string, body: string): void {
   const commentId = commentOnWithId(repo, number, body);
   if (commentId === null) {
-    throw new Error(`could not post the notice that this run's session was not saved on #${number}`);
+    throw new Error(`could not post the notice that this run's session was not saved on #${number}: the comments API failed. The session is not saved and the thread has no record of it`);
   }
   for (let attempt = 0; ; attempt++) {
     const read = ghRead("api", `repos/${repo}/issues/comments/${commentId}`, "--jq", ".body");
@@ -115,7 +115,7 @@ function postNotice(repo: string, number: string, body: string): void {
     Bun.sleepSync(delay);
   }
   throw new Error(
-    `the notice that this run's session was not saved (comment ${commentId} on #${number}) never read back`,
+    `the notice that this run's session was not saved (comment ${commentId} on #${number}) did not read back after ${READ_DELAYS_MS.length + 1} reads. Check whether the comment exists; the session is not saved`,
   );
 }
 
@@ -148,7 +148,7 @@ function main(): void {
 
   console.log(`::warning::Failed to save the session to atomaton-data:${target}: ${why}`);
   postNotice(process.env.GITHUB_REPOSITORY ?? "", values.number, unsavedSessionNotice({ target, why, runId }));
-  console.error(`Session not saved; the node's thread carries a notice saying so: atomaton-data:${target}`);
+  console.log(`info: session not saved (see the ::warning:: above); the thread carries a notice saying so: atomaton-data:${target}`);
 }
 
 if (import.meta.main) main();

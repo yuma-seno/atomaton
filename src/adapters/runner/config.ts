@@ -8,7 +8,8 @@
  */
 import { readFileSync } from "node:fs";
 import { DEFAULT_GOVERNED_PATHS } from "../../domain/delivery/merge-readiness.ts";
-import { resolveChecks } from "../../domain/delivery/check-jobs.ts";
+import { type CheckExtras, resolveChecks } from "../../domain/delivery/check-jobs.ts";
+import { resolveExtras } from "../../domain/delivery/environment-extras.ts";
 import { DEFAULT_CHECK_WAIT_MINUTES, WAIT_MARGIN_MINUTES, waitFor } from "../../domain/delivery/wave-plan.ts";
 import { type DeclaredJobsResolution, resolveDeclaredJobs } from "../../domain/delivery/declared-jobs.ts";
 import { configProblems, isRecord } from "../../domain/delivery/deliverable-integrity.ts";
@@ -26,6 +27,7 @@ import {
   isNewReleaseMode,
   isNewReleaseScope,
   isPatrolMode,
+  DEFAULT_DEFER_BELOW,
 } from "../../domain/delivery/declared-config.ts";
 import { resolveAgentIssueLauncher, type AgentIssueSetting } from "../../domain/work/filed-issue.ts";
 import { AGENT_DEFINITIONS_DIR, CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
@@ -393,19 +395,25 @@ export function getBaseBranch(fallback = ""): string {
 // server then loads -- so the cache would never hit and nothing would say why.
 export const DEFAULT_RERANKER = "onnx-community/bge-reranker-v2-m3-ONNX";
 
+/** The value of `reranker_model` that turns reranking off. */
+export const NO_RERANKER = "none";
+
 /**
  * The cross encoder issue search ranks with.
  *
  * Configurable because the default was picked by measuring one repository, and
  * a repository in another language — or one that would rather not download 600MB
- * on the first search — should be able to say so.
+ * on the first search — should be able to say so. The word `none` is that answer:
+ * no model, so nothing is downloaded and a search is ordered by the first stage alone.
+ * A missing config.yaml throws here, as it does for any other reader of `loadConfig`.
  */
-export function getRerankerModel(): string {
+export function getRerankerModel(): string | undefined {
   // Narrowed here rather than in `AtomatonConfig`, which passes a server entry through
   // untyped so the schema and the interface agree about what a known key is. This is
   // the one reader of the one reserved key, so the cast lives with it.
   const settings = loadConfig().tools?.servers?.search?.settings as { reranker_model?: string } | undefined;
-  return settings?.reranker_model?.trim() || DEFAULT_RERANKER;
+  const model = settings?.reranker_model?.trim() || DEFAULT_RERANKER;
+  return model.toLowerCase() === NO_RERANKER ? undefined : model;
 }
 
 /** The orphan branch documents are published onto, and its default. */
@@ -498,8 +506,13 @@ export function getMergeGates(): MergeGatesResolution {
  * Empty means this project runs nothing through `atomaton-check.yml`, which is the
  * normal state for a repository pointing `checks.your_workflow` at its own workflow.
  */
-export function getChecks(defaultRunner?: readonly string[]): DeclaredJobsResolution {
+export function getChecks(defaultRunner?: readonly string[]): DeclaredJobsResolution<CheckExtras> {
   return resolveChecks(loadConfig().checks, undefined, defaultRunner);
+}
+
+/** `environment.extras`, or the problems that made it unreadable. */
+export function getExtras(): ReturnType<typeof resolveExtras> {
+  return resolveExtras(loadConfig().environment?.extras);
 }
 
 /**
@@ -620,3 +633,9 @@ export function getReloadLimit(): unknown {
 // What they were guarding against survives in `config-paths.test.ts`: the warning they
 // produced named `checks.runs_on`, a key that has never existed, because the message was
 // assembled where it was used and could not notice that the reader had moved.
+
+/** The remaining-quota level below which deferrable work is skipped: `api_quota.defer_below`, default 200. */
+export function getDeferBelow(): number {
+  const value = loadConfig().api_quota?.defer_below;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : DEFAULT_DEFER_BELOW;
+}

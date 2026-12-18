@@ -723,6 +723,7 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () => 
     expect(bodies).toHaveLength(2);
     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
     expect(moved(r)).toContain("atomaton/waiting-for-person");
+    expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
   });
 });
 

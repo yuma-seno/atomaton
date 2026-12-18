@@ -1,5 +1,7 @@
 # Atomaton
 
+<img alt="atomaton logo" src="assets/logo.svg" width="72" align="right">
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/feature-dark-1280.png">
   <img alt="atomaton — an issue tree on one page" src="assets/feature-light-1280.png">

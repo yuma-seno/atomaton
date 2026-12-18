@@ -148,7 +148,7 @@ import {
   failureBrief,
   handsToPerson,
 } from "../../domain/work/pr-validation.ts";
-import { dispatchWorkflow, gh, ghRead } from "../../adapters/github/gh.ts";
+import { dispatchWorkflowRetrying, gh, ghRead } from "../../adapters/github/gh.ts";
 import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
 import { readBranchRules } from "../../adapters/github/branch-rules.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
@@ -1055,7 +1055,7 @@ function runCiAndWait(
     log(`CI run ${existing.id} is already ${existing.status} for ${headSha.slice(0, 7)}; waiting for it`);
     notifyCiWaiting(repo, number, askedByPerson, runUrlFor(existing.id));
   } else {
-    // `dispatchWorkflow` rather than a `gh workflow run` built here. This is the sixth
+    // `dispatchWorkflowRetrying` rather than a `gh workflow run` built here. This is the sixth
     // stand-in for the same hole — GitHub starts no workflow run for an event its own
     // token triggered — and the only one that cannot live in `adapters/actions/dispatch-targets.ts`,
     // because it has to RECOGNISE the run it started (see `pickDispatchedRun`: `gh
@@ -1078,7 +1078,14 @@ function runCiAndWait(
     }
     // Fatal here, unlike everywhere else that dispatch is best-effort: this function's
     // whole purpose is the verdict CI gives, and there is none without a run.
-    if (!dispatchWorkflow(`validate-pull-request: CI for ${branch}`, workflow, dispatch.args, log)) {
+    //
+    // Retried like the agent hand-off is, because a rate limit that refuses this one call
+    // leaves the pull request holding for a CI run nobody started. What outlasts the retries
+    // exits red with the refusal in the log as GitHub sent it, and the hold is left standing
+    // on purpose: the patrol (`patrol-turns.ts`) is what starts the validation again.
+    const started = dispatchWorkflowRetrying(`validate-pull-request: CI for ${branch}`, workflow, dispatch.args, { log });
+    if (!started.started) {
+      log(`::error::CI was not started for ${branch} after ${started.attempts} attempt(s): ${started.cause}`);
       process.exit(1);
     }
   }

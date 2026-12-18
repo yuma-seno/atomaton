@@ -6,7 +6,77 @@ import { parseArgs } from "util";
 import { mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 
+// src/domain/delivery/api-usage.ts
+var VALUE_FLAGS = new Set([
+  "-X",
+  "--method",
+  "-f",
+  "--raw-field",
+  "-F",
+  "--field",
+  "-H",
+  "--header",
+  "-q",
+  "--jq",
+  "-t",
+  "--template",
+  "--input",
+  "-R",
+  "--repo",
+  "--cache",
+  "--hostname"
+]);
+function endpointKey(args) {
+  const positional = [];
+  for (let i = 0;i < args.length; i++) {
+    const arg = args[i];
+    if (arg.startsWith("-")) {
+      if (VALUE_FLAGS.has(arg))
+        i++;
+      continue;
+    }
+    positional.push(arg);
+  }
+  if (positional[0] !== "api")
+    return positional.slice(0, 2).join(" ") || "(none)";
+  const path = (positional[1] ?? "(none)").split(/[?#]/)[0].replace(/^\//, "");
+  return `api ${path.replace(/^repos\/[^/]+\/[^/]+/, "repos/:repo").replace(/\/\d+(?=\/|$)/g, "/:n")}`;
+}
+
+class CallCounter {
+  counts = new Map;
+  record(args) {
+    const key = endpointKey(args);
+    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
+  }
+  get total() {
+    let sum = 0;
+    for (const n of this.counts.values())
+      sum += n;
+    return sum;
+  }
+  summary() {
+    if (this.total === 0)
+      return "";
+    const rows = [...this.counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    return `[gh-calls] total=${this.total} ${rows.map(([key, n]) => `${key}=${n}`).join(" ")}`;
+  }
+}
+
 // src/adapters/github/gh.ts
+var calls = new CallCounter;
+var exitHookRegistered = false;
+function countCall(args) {
+  if (!exitHookRegistered) {
+    exitHookRegistered = true;
+    process.on("exit", () => {
+      const line = calls.summary();
+      if (line !== "")
+        console.error(line);
+    });
+  }
+  calls.record(args);
+}
 function run(cmd, env) {
   const proc = Bun.spawnSync({
     cmd,
@@ -38,6 +108,7 @@ function refuseDispatch(args) {
 }
 function runGh(args, env) {
   refuseDispatch(args);
+  countCall(args);
   return run([...ghCommand(), ...args], env);
 }
 function ghRead(...args) {
@@ -93,6 +164,7 @@ import { fileURLToPath } from "url";
 var USER_ROOT = ".github/atomaton";
 var RUNTIME_ROOT = ".github/atomaton-runtime";
 var CONFIG_FILE = `${USER_ROOT}/config.yaml`;
+var MODELS_FILE = `${USER_ROOT}/models.yaml`;
 var AGENT_DEFINITIONS_DIR = `${USER_ROOT}/agent-definitions`;
 var PROMPT_TEMPLATE = `${USER_ROOT}/prompt-template.md`;
 var SKILLS_DIR = `${USER_ROOT}/skills`;
@@ -863,7 +935,7 @@ ${issueNode(node, page, true)}
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(meta.repo)} \u2014 issue trees</title>
-${FAVICON_LINK}
+${faviconLink(meta.logoSvg)}
 <style>${CSS}</style>
 </head>
 <body data-build="${runNumber}-${now}">
@@ -977,7 +1049,9 @@ ${trees}
 </html>
 `;
 }
-var FAVICON_LINK = `<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiI+PHN0eWxlPiAuaW5rIHsgc3Ryb2tlOiAjMTUxOTFGIH0gQG1lZGlhIChwcmVmZXJzLWNvbG9yLXNjaGVtZTogZGFyaykgeyAuaW5rIHsgc3Ryb2tlOiAjRjdGN0Y1IH0gfSA8L3N0eWxlPjxnIGNsYXNzPSJpbmsiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iMTciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PGNpcmNsZSBjeD0iNDcuMjUiIGN5PSI0OCIgcj0iMjcuNSIvPjxwYXRoIGQ9Ik03NC43NSAxMiBWODQiIHN0cm9rZS1saW5lY2FwPSJidXR0Ii8+PC9nPjwvc3ZnPg==">`;
+function faviconLink(logoSvg) {
+  return `<link rel="icon" href="data:image/svg+xml;base64,${Buffer.from(logoSvg.trim()).toString("base64")}">`;
+}
 var CSS = String.raw`
   :root{
     --ground:#F6F7F9; --paper:#FFFFFF; --line:#E5E8ED; --line-soft:#EEF0F3;
@@ -1359,6 +1433,10 @@ function renderDashboardData(issues, meta, generatedAt) {
   };
 }
 
+// assets/logo.svg
+var logo_default = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><style> .ink { stroke: #15191F } @media (prefers-color-scheme: dark) { .ink { stroke: #F7F7F5 } } </style><g class="ink" fill="none" stroke-width="17" stroke-linecap="round"><circle cx="47.25" cy="48" r="27.5"/><path d="M74.75 12 V84" stroke-linecap="butt"/></g></svg>
+`;
+
 // src/entrypoints/machinery/write-issue-tree-dashboard.ts
 var ref = defineScript(import.meta.url);
 var BRANCH = "atomaton-dashboard";
@@ -1600,6 +1678,7 @@ async function main() {
   const issues = collectIssues(coords);
   const meta = {
     repo,
+    logoSvg: logo_default,
     generatedAtUtc: utcClock(now),
     runNumber
   };

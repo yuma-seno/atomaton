@@ -41,6 +41,10 @@ import type { GithubEvent } from "./fetch-events.ts";
 import type { Session, SessionMessage, SessionMessageMetadata } from "../../domain/work/session.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { contentWithImages, type ContentBlock } from "../../adapters/github/issue-images.ts";
+import { budgetChars, fitToBudget, omissionNote } from "./lib/rebuild-budget.ts";
+
+/** Pictures in a rebuilt conversation, newest first, across every message. */
+const REBUILD_MAX_IMAGES = 8;
 
 export interface ReconcileGithubSessionArgs {
   events: string;
@@ -254,10 +258,17 @@ export function agentReadsImages(agentDefPath: string | undefined): boolean {
   return /^vision:\s*true\s*$/m.test(readFileSync(agentDefPath, "utf8"));
 }
 
-function eventToUserMessage(event: GithubEvent, vision: boolean): GithubEventMessage {
+/** The definition's `context_limit`, in tokens; undefined when it cannot be read. */
+export function contextLimitOf(agentDefPath: string | undefined): number | undefined {
+  if (!agentDefPath || !existsSync(agentDefPath)) return undefined;
+  const n = /^context_limit:\s*(\d+)\s*$/m.exec(readFileSync(agentDefPath, "utf8"))?.[1];
+  return n === undefined ? undefined : Number(n);
+}
+
+function eventToUserMessage(event: GithubEvent, content: string | ContentBlock[]): GithubEventMessage {
   return {
     role: "user",
-    content: vision ? contentWithImages(event.content) : event.content,
+    content,
     atoma_metadata: {
       source: "github",
       layer: GITHUB_CONTEXT_LAYER,
@@ -297,6 +308,21 @@ export interface ReconcileOptions {
    * from GitHub; see `mergeGithubContext`.
    */
   complete?: boolean;
+  /**
+   * The model's window in tokens. Given, a conversation being REBUILT is held to a
+   * third of it (`lib/rebuild-budget.ts`); a saved one is never cut here.
+   */
+  contextLimit?: number;
+  /** `owner/name`, for the links in the omission note. */
+  repo?: string;
+  /** Test seam: how a body's pictures are fetched. */
+  imageContent?: typeof contentWithImages;
+}
+
+/** The thread's own number, from the opening event's `Issue #N:` / `Pull request #N` line. */
+function threadNumberOf(event: GithubEvent | undefined): number | undefined {
+  const n = /#(\d+)/.exec(event?.content.split("\n", 1)[0] ?? "")?.[1];
+  return n === undefined ? undefined : Number(n);
 }
 
 export function reconcileGithubSession(
@@ -309,7 +335,40 @@ export function reconcileGithubSession(
   const filteredEvents = filterEventsForAgent(events, agentName, ownCommentIds);
   const currentHash = snapshotHashForEvents(filteredEvents);
   const previousHash = previousSnapshotHash(session);
-  const contextMessages = filteredEvents.map((event) => eventToUserMessage(event, options.vision ?? false));
+  const persisted = session.metadata?.github_context?.version === 1;
+  const rebuilding = !persisted;
+
+  // What the model is shown: everything for a saved conversation (minus what an earlier
+  // rebuild left out, so it is not appended as new), and a bounded set for a rebuilt one.
+  let shown = filteredEvents;
+  let omittedKeys = session.metadata?.github_context?.omitted_event_keys ?? [];
+  let omittedNote = session.metadata?.github_context?.omitted_note;
+  if (rebuilding && options.contextLimit !== undefined) {
+    const { kept, omitted } = fitToBudget(filteredEvents, budgetChars(options.contextLimit));
+    shown = kept;
+    omittedKeys = omitted.map(githubEventKeyFromEvent);
+    omittedNote = omitted.length > 0 ? omissionNote(omitted, options.repo, threadNumberOf(filteredEvents[0])) : undefined;
+  } else if (omittedKeys.length > 0) {
+    const gone = new Set(omittedKeys);
+    shown = filteredEvents.filter((event) => !gone.has(githubEventKeyFromEvent(event)));
+  }
+
+  // Pictures newest first, so the quota goes to the latest ones.
+  const fetchImages = options.imageContent ?? contentWithImages;
+  const contents = new Map<GithubEvent, string | ContentBlock[]>();
+  let imagesLeft = REBUILD_MAX_IMAGES;
+  const newestFirst = [...shown].sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+  for (const event of newestFirst) {
+    const text = event === shown[0] && omittedNote !== undefined ? `${event.content}\n\n${omittedNote}` : event.content;
+    if (!options.vision || (rebuilding && imagesLeft <= 0)) {
+      contents.set(event, text);
+      continue;
+    }
+    const content = fetchImages(text, rebuilding ? imagesLeft : undefined);
+    if (rebuilding && Array.isArray(content)) imagesLeft -= content.length - 1;
+    contents.set(event, content);
+  }
+  const contextMessages = shown.map((event) => eventToUserMessage(event, contents.get(event)!));
   const fetchedEventKeys = new Set(events.map(githubEventKeyFromEvent));
 
   let changedCount: number;
@@ -326,6 +385,7 @@ export function reconcileGithubSession(
       snapshot_hash: currentHash,
       event_count: filteredEvents.length,
       agent: agentName,
+      ...(omittedKeys.length > 0 ? { omitted_event_keys: omittedKeys, omitted_note: omittedNote } : {}),
     },
   };
 
@@ -367,6 +427,8 @@ function main(): void {
     values["agent-name"],
     {
       vision: agentReadsImages(values["agent-def"]),
+      contextLimit: contextLimitOf(values["agent-def"]),
+      repo: process.env.GITHUB_REPOSITORY,
       complete: values["context-complete"] === "true",
     },
   );

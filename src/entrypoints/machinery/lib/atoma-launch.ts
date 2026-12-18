@@ -48,7 +48,7 @@
  * at all.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { closeSync, openSync, writeSync } from "node:fs";
+import { closeSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import {
   AGENT_DEFINITIONS_DIR,
@@ -56,6 +56,7 @@ import {
   SKILLS_DIR,
   TOOL_USER,
 } from "../../../domain/machinery/machinery-layout.ts";
+import { lastAssistantMessage, lastTurnText, parseSession } from "../../../domain/work/session.ts";
 
 /**
  * How far past its own budget atoma may run before this ends it.
@@ -107,7 +108,11 @@ export interface LaunchOpts {
   stopFile: string;
   /** In-session and out-session are the same file, as the runner has always passed them. */
   session: string;
-  /** Where atoma's stdout lands — this run's report. */
+  /**
+   * This run's report, rebuilt from the saved session once atoma has exited: the last
+   * assistant message of this turn. atoma's stdout is not used for it — it can carry
+   * earlier turns' text, and nothing in it marks where this turn begins.
+   */
   outFile: string;
   /** Where atoma's stderr lands — the run log. Appended to on a second turn. */
   logsFile: string;
@@ -127,8 +132,29 @@ export function agentDefinitionPath(agent: string, machineryRoot: string): strin
   return process.env.ATOMA_COMPOSED_AGENT_DEF || join(machineryRoot, AGENT_DEFINITIONS_DIR, `${agent}.md`);
 }
 
+/** How many messages the saved session holds; 0 when there is none yet. */
+function sessionMessageCount(path: string): number {
+  try {
+    return parseSession(readFileSync(path, "utf8"))?.messages?.length ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** The body of the saved session's last assistant message; undefined when there is none. */
+function sessionLastReply(path: string): string | undefined {
+  try {
+    const content = lastAssistantMessage(parseSession(readFileSync(path, "utf8")))?.content;
+    return typeof content === "string" ? content : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** One run of atoma. Returns its exit code and writes nothing to stdout. */
 export async function launchAtoma(opts: LaunchOpts): Promise<number> {
+  const boundary = sessionMessageCount(opts.session);
+  const previousReply = sessionLastReply(opts.session);
   const argv = [
     "sudo", "-n", "-u", TOOL_USER, "env", ...opts.envEntries,
     "atoma", "run",
@@ -143,10 +169,9 @@ export async function launchAtoma(opts: LaunchOpts): Promise<number> {
     "--credentials-file", opts.credentialsFile,
     "--tools-file", opts.toolsFile,
   ];
-  return runBounded(argv, {
+  const status = await runBounded(argv, {
     ceilingSecs: launchCeilingSecs(opts.budgetSecs),
     killGraceSecs: KILL_GRACE_SECS,
-    outFile: opts.outFile,
     logsFile: opts.logsFile,
     appendLogs: opts.appendLogs,
     // The step's own log. stderr rather than stdout because this script prints
@@ -157,6 +182,14 @@ export async function launchAtoma(opts: LaunchOpts): Promise<number> {
     },
     stop: stopProcess,
   });
+  let text = "";
+  try {
+    text = lastTurnText(parseSession(readFileSync(opts.session, "utf8")), boundary, previousReply) ?? "";
+  } catch {
+    // No readable session: nothing to report, which is what an empty file says.
+  }
+  writeFileSync(opts.outFile, text);
+  return status;
 }
 
 /** Where one child's output goes, and how long it may take. */
@@ -165,8 +198,8 @@ export interface Bounds {
   ceilingSecs: number;
   /** How long to wait after SIGTERM before SIGKILL. */
   killGraceSecs: number;
-  /** The child's stdout, rewritten by every run. */
-  outFile: string;
+  /** The child's stdout, rewritten by every run; without one it goes to `logsFile`. */
+  outFile?: string;
   /** The child's stderr; the earlier turn's text stays when `appendLogs` is set. */
   logsFile: string;
   appendLogs: boolean;
@@ -186,12 +219,12 @@ export async function runBounded(argv: string[], bounds: Bounds): Promise<number
   // Opened once, not appended per chunk: a write per syscall is also how the
   // append/overwrite rule stays exactly what it was — `outFile` is this run's, and
   // `logsFile` keeps the earlier turn's only when the caller says so.
-  const outFd = openSync(bounds.outFile, "w");
   const logsFd = openSync(bounds.logsFile, bounds.appendLogs ? "a" : "w");
+  const outFd = bounds.outFile === undefined ? logsFd : openSync(bounds.outFile, "w");
   try {
     return await watchChild(argv, bounds, outFd, logsFd);
   } finally {
-    closeSync(outFd);
+    if (outFd !== logsFd) closeSync(outFd);
     closeSync(logsFd);
   }
 }

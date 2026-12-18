@@ -24,7 +24,8 @@
  * directory as one problem instead of failing everything measured against it. A reader
  * needs no such policy: it starts nothing either way, which is what it did before.
  */
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { frontmatterListIn } from "../../domain/machinery/delegates.ts";
 import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.ts";
 import { addresseeName, resolver, type AddresseeResolver, type Resolution } from "../../domain/work/addressee.ts";
 import { machineryPath } from "./machinery.ts";
@@ -99,4 +100,15 @@ export function unknownAddresseeMessage(resolution: { readonly name: string; rea
     `the name would be written where a dispatch is read from, and the reader would skip it because it can ` +
     `start nothing. Agents that do have a definition: ${resolution.known.join(", ")}.`
   );
+}
+
+/**
+ * The `environment.extras` names an agent's definition asks for, from its `extras` list.
+ *
+ * Throws when the definition cannot be read: the run was started for this agent, so a
+ * missing file is a broken run, and carrying on with no extras would start it without
+ * the software it was defined to need.
+ */
+export function agentExtras(agent: string, defDir: string = agentDefinitionsDir()): string[] {
+  return frontmatterListIn(readFileSync(`${defDir}/${agent}.md`, "utf8"), "extras");
 }

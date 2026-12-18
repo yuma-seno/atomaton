@@ -55,6 +55,7 @@ import {
 import { getRerankerModel } from "../../../adapters/runner/config.ts";
 import { MODEL_CACHE_DIR } from "../../../domain/machinery/model-cache.ts";
 import { readFileSync } from "node:fs";
+import { deferReason } from "../../../adapters/github/quota-gate.ts";
 import { gitRun } from "../../../adapters/github/gh.ts";
 import {
   INDEX_BRANCH,
@@ -63,7 +64,7 @@ import {
   fetchIssues,
   mergeIssues,
   newestTimestamp,
-  sweepDue,
+  planIndexLoad,
   sweepIssues,
   withDerived,
   type IndexedIssue,
@@ -194,15 +195,23 @@ function loadIndex(): IssueIndex {
     }
   }
 
-  const since = previous?.updatedThrough;
-  const fresh = fetchIssues(REPO, since);
-
   // The backstop for the `?since=` cursor, which can skip an issue GitHub's listing
   // had not caught up with. Run at most once a day: it lists every issue's metadata,
   // which is cheap, and re-fetches only the ones the index is missing or has stale.
   // See `sweepIssues` for why the cursor cannot be trusted to find them itself.
+  // A low API quota defers it and the full build (`planIndexLoad`).
   const now = new Date();
-  const sweep = previous !== undefined && sweepDue(previous.lastSweep, now);
+  const plan = planIndexLoad(previous, now, deferReason);
+  if (plan.deferred !== undefined) log(plan.deferred);
+  if (plan.kind === "empty") {
+    // Nothing to search and nothing saved: the build runs on a later search.
+    return withDerived({ version: INDEX_VERSION, updatedThrough: "1970-01-01T00:00:00Z", issues: [] });
+  }
+
+  const since = previous?.updatedThrough;
+  const fresh = fetchIssues(REPO, since);
+
+  const sweep = plan.sweep;
   const swept = sweep && previous ? sweepIssues(REPO, previous.issues) : undefined;
   if (sweep) log(`sweep: ${swept!.length} issues after listing every one`);
 
@@ -261,9 +270,10 @@ type Reranker = { score(query: string, documents: string[]): Promise<number[]> }
  * It also makes two concurrent first searches share one load rather than starting
  * two, which the resolved-value form did not.
  */
-let loading: Promise<Reranker> | undefined;
+let loading: Promise<Reranker | undefined> | undefined;
 
-function loadReranker(): Promise<Reranker> {
+/** Resolves to `undefined` when the repository configured no reranker: nothing is loaded, nothing waited on. */
+function loadReranker(): Promise<Reranker | undefined> {
   if (loading) return loading;
   loading = loadRerankerOnce();
   // A failed load must not be remembered as a failure forever: the next search
@@ -304,7 +314,12 @@ function cacheDirectory(): string {
   return `${base}/${MODEL_CACHE_DIR}`;
 }
 
-async function loadRerankerOnce(): Promise<Reranker> {
+async function loadRerankerOnce(): Promise<Reranker | undefined> {
+  // Asked before the import below, which is the heavy part: a repository that turned
+  // reranking off must not pay for it, and a test that runs this server must not
+  // depend on the network or the cache to find out whether it would have worked.
+  const model = getRerankerModel();
+  if (model === undefined) return undefined;
   // Imported here rather than at module scope, and that is not a micro-optimisation.
   // At module scope it ran before the server answered anything, so starting this
   // server at all cost minutes: the MCP test suite went from 42s to 3m28s and still
@@ -320,7 +335,6 @@ async function loadRerankerOnce(): Promise<Reranker> {
   );
   transformersEnv.cacheDir = cacheDirectory();
   log(`model cache: ${transformersEnv.cacheDir}`);
-  const model = getRerankerModel();
   const started = Date.now();
   const tokenizer = await AutoTokenizer.from_pretrained(model);
   const cross = await AutoModelForSequenceClassification.from_pretrained(model, { dtype: "q8" });
@@ -398,8 +412,9 @@ async function searchIssues(a: z.infer<typeof SEARCH_SCHEMA>): Promise<string> {
 
   let ordered = candidates;
   try {
-    const scores = await (await loadReranker()).score(a.query, documents);
-    ordered = candidates
+    const reranker = await loadReranker();
+    const scores = reranker ? await reranker.score(a.query, documents) : undefined;
+    if (scores) ordered = candidates
       .map((match, i) => [match, scores[i] ?? 0] as const)
       .sort((x, y) => y[1] - x[1])
       .map(([match]) => match);
@@ -544,8 +559,9 @@ async function searchCode(a: z.infer<typeof CODE_SCHEMA>): Promise<string> {
   let ordered = candidates;
   try {
     const documents = candidates.map((match) => codeDocumentFor(passages[match.passage]!));
-    const scores = await (await loadReranker()).score(a.query, documents);
-    ordered = candidates
+    const reranker = await loadReranker();
+    const scores = reranker ? await reranker.score(a.query, documents) : undefined;
+    if (scores) ordered = candidates
       .map((match, i) => [match, scores[i] ?? 0] as const)
       .sort((x, y) => y[1] - x[1])
       .map(([match]) => match);

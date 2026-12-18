@@ -189,8 +189,8 @@ describe("tools.yaml is valid YAML with the shape atoma expects", () => {
       for (const key of Object.keys(entry?.env ?? {})) {
         expect(
           entry?.env?.[key],
-          `${name}'s ${key} must expand against its own name, not another's`,
-        ).toBe(`\${${key}}`);
+          `${name}'s ${key} must expand against its own name, not another's, with an empty default: a bare \${NAME} warns on every run for each provider the run does not use, and delegate.ts treats "" as absent`,
+        ).toBe(`\${${key}:-}`);
       }
     }
   });

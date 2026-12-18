@@ -39,7 +39,8 @@ const PARSES_YAML: Readonly<Record<string, string>> = {
   "adapters/runner/config.ts": "config.yaml, through the boundary every other reader goes through",
   "domain/machinery/shipped-servers.ts": "the shipped defaults.yaml",
   "domain/machinery/declared-repositories.ts": "the `repositories:` section of the shipped defaults.yaml",
-  "domain/machinery/delegates.ts": "the delegates roster, and the tools file it resolves against",
+  "domain/machinery/models-config.ts": "models.yaml and the front matter of the agent definitions, formats this module owns",
+  "domain/machinery/delegates.ts":"the delegates roster, and the tools file it resolves against",
   "entrypoints/machinery/check-live-tools.ts": "the generated tools file",
   "entrypoints/tools/mcp/delegate.ts": "the generated tools file",
 };

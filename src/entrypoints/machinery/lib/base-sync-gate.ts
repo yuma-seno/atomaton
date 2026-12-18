@@ -28,6 +28,7 @@ import type { AncestorSync } from "../../../adapters/github/ancestor-sync.ts";
 import { readBaseSyncHolds, writeBaseSyncHold } from "../../../adapters/github/base-sync-hold.ts";
 import { withLLMContext } from "../../../adapters/github/tags.ts";
 import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
+import type { ThreadStanding } from "../../../domain/work/thread-standing.ts";
 
 /**
  * The agent asked to resolve a conflicted ancestor branch. Named here because the request
@@ -35,6 +36,23 @@ import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
  * project that ships the default roster.
  */
 export const RESOLVER_AGENT = "engineer";
+
+/**
+ * Is a resolution request or a run already on its way on a node? undefined when nobody can tell.
+ *
+ * Only an unclaimed request (a dispatch nobody has taken yet) or a live claim counts. The
+ * machinery's turn while it waits for a validation verdict is also `holder === "machine"`,
+ * but it holds nothing a resolution would collide with, and it does not expire while work
+ * is open below the node — counting it meant a conflicted ancestor was never asked.
+ */
+export function inFlightFrom(standing: ThreadStanding): boolean | undefined {
+  if (!standing.readable) return undefined;
+  if (standing.holder === "person") return false;
+  if (standing.holder === "machine") return standing.newestTurnEvent?.id !== standing.machineryHold;
+  const claim = standing.runLiveness?.claim;
+  if (claim === undefined || !claim.read) return undefined;
+  return !claim.finished;
+}
 
 /** What the run being gated is. */
 export interface GateRun {
@@ -46,6 +64,8 @@ export interface GateRun {
   /** The ask comment this run took up, or 0 for a body-started run. */
   readonly ask: number;
   readonly runId: number;
+  /** The pull request this run is on when it is a `pr` run; `issue` is then the issue it delivers. */
+  readonly pr?: number;
 }
 
 /** Everything the gate does to the outside world. */
@@ -100,7 +120,7 @@ export function gateRun(fx: GateEffects, run: GateRun): GateResult {
   const inFlight = fx.inFlight(at);
 
   if (!asked) {
-    const record = writeBaseSyncHold({ on: at, agent: run.agent, by: run.dispatchedBy });
+    const record = writeBaseSyncHold({ on: at, agent: run.agent, by: run.dispatchedBy, pr: run.pr ?? 0 });
     const note = endingOn(
       run,
       "waiting",

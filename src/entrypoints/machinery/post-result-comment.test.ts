@@ -24,7 +24,7 @@ import {
 import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
 import type { Session } from "../../domain/work/session.ts";
-import { logExcerpt } from "./lib/failure-notice.ts";
+import { type FailureCause, failureCause, failureLines, logExcerpt } from "./lib/failure-notice.ts";
 import { parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
 
 /**
@@ -920,6 +920,59 @@ describe("post-result-comment.ts main", () => {
     }
   });
 
+  describe("a run cut short shows only what this run said", () => {
+    const run = (stdout: string, session: unknown, extra: string[] = []) => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
+      try {
+        writeFileSync(join(dir, "atomaton_output.txt"), stdout);
+        if (session !== undefined) writeFileSync(join(dir, "session.json"), JSON.stringify(session));
+        const r = runWithFakeGh(
+          scriptPath("post-result-comment.ts"),
+          [
+            "--number", "610", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
+            "--ended-because", "failed", "--run-url", "http://example.com/run/1",
+            "--output", join(dir, "atomaton_output.txt"),
+            ...(session === undefined ? [] : ["--session", join(dir, "session.json"), "--messages-before", "2"]),
+            ...extra,
+          ],
+          { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
+        );
+        expect(r.status).toBe(0);
+        return r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+    const earlier = [
+      { role: "user", content: "earlier" },
+      { role: "assistant", content: "EARLIER-RUN-REPORT" },
+      { role: "user", content: "this run" },
+    ];
+
+    test("stdout holding earlier runs' reports is not shown", () => {
+      const body = run("EARLIER-RUN-REPORT and more", {
+        messages: [...earlier, { role: "assistant", content: "THIS-RUN-FRAGMENT" }],
+      });
+      expect(body).toContain("THIS-RUN-FRAGMENT");
+      expect(body).not.toContain("EARLIER-RUN-REPORT");
+    });
+
+    test("a fragment past the limit keeps its end and says it was cut", () => {
+      const body = run("", {
+        messages: [...earlier, { role: "assistant", content: `HEAD${"x".repeat(5000)}TAIL` }],
+      });
+      expect(body).toContain("TAIL");
+      expect(body).not.toContain("HEAD");
+      expect(body).toContain("beginning is omitted");
+    });
+
+    test("no session means the run said nothing", () => {
+      const body = run("EARLIER-RUN-REPORT", undefined);
+      expect(body).not.toContain("EARLIER-RUN-REPORT");
+      expect(body).toContain("ended before it said anything at all");
+    });
+  });
+
   test("posts for a stopped run that said nothing, rather than skipping with it", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     try {
@@ -1694,7 +1747,7 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
           { role: "tool", tool_call_id: "c2", content: "ok" },
         ],
       }));
-      writeFileSync(join(dir, "atomaton_logs.txt"), "starting up\nWARN: Session exceeded its context limit (200430 of 200000 tokens)\n");
+      writeFileSync(join(dir, "atomaton_logs.txt"), "starting up\nATOMA_LLM_ERROR: label=x code=400 type=invalid_request Session exceeded its context limit (200430 of 200000 tokens)\n");
       const r = runWithFakeGh(
         scriptPath("post-result-comment.ts"),
         [
@@ -1726,12 +1779,14 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
   test("labels whatever text it left as a fragment rather than a report", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     try {
-      writeFileSync(join(dir, "atomaton_output.txt"), "I checked the config and found 13 keys.");
+      writeFileSync(join(dir, "atomaton_output.txt"), "");
+      writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [{ role: "user", content: "go" }, { role: "assistant", content: "I checked the config and found 13 keys." }] }));
       const r = runWithFakeGh(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "12", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
           "--ended-because", "failed", "--reported", "true",
+          "--session", join(dir, "session.json"), "--messages-before", "1",
           "--run-url", "http://example.com/run/1",
           "--output", join(dir, "atomaton_output.txt"),
         ],
@@ -1942,6 +1997,20 @@ describe("a closing message that was not a call", () => {
    * The machinery's mention is then the one call left, and the tag says `done` rather
    * than `handoff` because nothing was handed anywhere.
    */
+  test("the warning quotes what was refused and by which road", () => {
+    const body = buildCommentBody({
+      agent: "architect",
+      notify: "octocat",
+      runUrl: "http://example.com/run/1",
+      output: "Done.\n\n/atomaton",
+      endingInvalid: true,
+      endingProblem: "calls 2 things: `/atomaton`, `@alice`",
+      endingRoute: "asked-again-still-invalid",
+    });
+    expect(body).toContain("Refused because the message calls 2 things: `/atomaton`, `@alice`.");
+    expect(body).toContain("the second message still broke the rule");
+  });
+
   test("an unreadable call alone still reaches a person, and is not a hand-off", () => {
     const body = buildCommentBody({
       agent: "atomaton",
@@ -2175,18 +2244,40 @@ describe("the log excerpt a failure notice carries", () => {
    * stopped, so the head of the matching set is the least likely part to answer.
    */
   test("keeps the end of the matching set, where the reason is", () => {
-    const log = ["error: connecting", "reading files", "error: still reading", "WARN: gave up"].join("\n");
-    expect(logExcerpt(log)).toBe("error: connecting\nerror: still reading\nWARN: gave up");
+    const log = ["error: connecting", "reading files", "error: still reading", "ERROR: gave up"].join("\n");
+    expect(logExcerpt(log)).toBe("error: connecting\nerror: still reading\nERROR: gave up");
   });
 
-  /**
-   * #441's only explanation was two WARN lines about a context budget, and an excerpt
-   * keyed to errors alone was empty in exactly the case it was needed.
-   */
-  test("a warning counts as something that might say what went wrong", () => {
-    expect(logExcerpt("starting\nWARN: Session exceeded its context limit (200430 of 200000 tokens)")).toContain(
-      "Session exceeded its context limit",
-    );
+  /** Harmless warnings must not push the cause out of the five lines. */
+  test("a warning is not what an excerpt is made of", () => {
+    const log = ["ERROR: the cause", ...Array.from({ length: 8 }, (_, i) => `WARN: harmless ${i}`)].join("\n");
+    expect(logExcerpt(log)).toBe("ERROR: the cause");
+  });
+
+  test("the recorded inference error is the excerpt, whatever else the log says", () => {
+    const log = [
+      "ATOMA_LLM_ERROR: label=x code=401 type=authentication_error bad key",
+      ...Array.from({ length: 8 }, (_, i) => `error: noise ${i}`),
+    ].join("\n");
+    expect(logExcerpt(log)).toBe("ATOMA_LLM_ERROR: label=x code=401 type=authentication_error bad key");
+  });
+
+  describe("the kind of failure, from the record", () => {
+    const cases: [string, string, FailureCause][] = [
+      ["auth", "ATOMA_LLM_ERROR: label=x code=401 type=authentication_error invalid x-api-key", "auth"],
+      ["provider", "ATOMA_LLM_ERROR: label=x code=500 type=api_error upstream down", "provider"],
+      ["context_limit", "ATOMA_LLM_ERROR: label=x code=400 type=invalid_request Prompt is too long", "context_limit"],
+      ["tool", "ERROR: MCP server closed connection", "tool"],
+      ["cancelled", "received SIGTERM", "cancelled"],
+      ["unknown", "WARN: something odd", "unknown"],
+    ];
+    for (const [name, log, cause] of cases) {
+      test(`${name}: the opening sentence names it`, () => {
+        expect(failureCause(log)).toBe(cause);
+        const lines = failureLines({ agent: "engineer", excerpt: "", cause: failureCause(log) });
+        expect(lines[0]).toContain("did not finish:");
+      });
+    }
   });
 
   /**
@@ -2404,8 +2495,9 @@ describe("post-result-comment.ts on a hard crash", () => {
   test("labels whatever text the crashed run left as a fragment", () => {
     const dir = crashDir();
     try {
-      writeFileSync(join(dir, "atomaton_output.txt"), "I read the config and found 13 keys.");
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+      writeFileSync(join(dir, "atomaton_output.txt"), "");
+      writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [{ role: "user", content: "go" }, { role: "assistant", content: "I checked the config and found 13 keys." }] }));
+      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir, ["--messages-before", "1"]), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: crashRules(),

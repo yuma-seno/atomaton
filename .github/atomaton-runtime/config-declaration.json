@@ -1,11 +1,12 @@
 {
-  "version": "v0.45.1",
+  "version": "v0.45.6",
   "schema": {
     "children": {
       "base_branch": null,
       "environment": {
         "children": {
           "setup_commands": null,
+          "extras": null,
           "max_reloads": null
         }
       },
@@ -53,6 +54,11 @@
       "patrol": {
         "children": {
           "mode": null
+        }
+      },
+      "api_quota": {
+        "children": {
+          "defer_below": null
         }
       },
       "agents": {
@@ -149,7 +155,8 @@
       "commands",
       "secrets",
       "wave",
-      "timeout_minutes"
+      "timeout_minutes",
+      "extras"
     ],
     "deploy": {
       "on_merge": [

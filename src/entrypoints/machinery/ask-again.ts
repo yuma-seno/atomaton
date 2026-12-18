@@ -95,6 +95,7 @@ async function main(): Promise<void> {
   const output = join(runDir, "atomaton_output.txt");
   const outputAgain = join(runDir, "atomaton_output_again.txt");
   const problemFile = join(runDir, "ending-problem.txt");
+  const routeFile = join(runDir, "ending-route.txt");
   const peopleFile = join(runDir, "callees.json");
   const stopFile = values["stop-file"]!;
   const root = machineryRoot() ?? ".";
@@ -157,6 +158,7 @@ async function main(): Promise<void> {
     if (readFileSync(problemFile, "utf8").length > 0) {
       console.error(`::warning::the closing message still ${NOT_ONE_CALL}; nothing it calls will be started`);
       endingInvalid = true;
+      writeFileSync(routeFile, "asked-again-still-invalid");
     }
   } else if (existsSync(stopFile)) {
     // The person stopped while the machinery was asking again. That outranks the
@@ -173,7 +175,10 @@ async function main(): Promise<void> {
     // first run's ending is the one this run actually had, so put the session
     // back as it was. An ending that broke the rule keeps its calls refused.
     copyFileSync(sessionBefore, session);
-    if (reask === "ending") endingInvalid = true;
+    if (reask === "ending") {
+      endingInvalid = true;
+      writeFileSync(routeFile, "asked-again-failed");
+    }
     rmSync(outputAgain, { force: true });
   }
 

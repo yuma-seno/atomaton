@@ -17,7 +17,7 @@ import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { conclusionComment } from "../../../../../domain/work/close-request.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
-import { withoutTags } from "../../../../../adapters/github/tags.ts";
+import { WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
 import { endingIdentity } from "../../../lib/turn-identity.ts";
 import { actorOfIsBot } from "../../../../../adapters/github/actor.ts";
 import type { GhIssueAuthor } from "../../../../../adapters/github/wire-types.ts";
@@ -35,7 +35,7 @@ import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts"
 import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
 import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
 import type { ReportingRun } from "../../../../../domain/work/filed-issue.ts";
-import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
+import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
 /**
@@ -247,7 +247,7 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom
  * no tree. Refusing there and creating here is the same behaviour with the destination
  * named.
  */
-export async function createRootIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Promise<string> {
+export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>): Promise<string> {
   const title = a.title;
   const labels = a.labels ?? [];
 
@@ -290,7 +290,11 @@ export async function createRootIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Pro
     return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true });
   }
 
-  const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", body];
+  // The tag is how the close of this issue finds the one waiting for it
+  // (`resume-waiting-issue.ts`). Written only when asked for, so a call without the
+  // argument files a body byte-identical to before.
+  const filedBody = a.waiting_issue === undefined ? body : `${body}\n\n${WAITING_ISSUE_TAG.write(a.waiting_issue)}`;
+  const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", filedBody];
   for (const l of labels) cmd.push("--label", l);
 
   const { code, stdout, stderr } = gh(...cmd);

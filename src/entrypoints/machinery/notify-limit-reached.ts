@@ -151,8 +151,9 @@ async function main(): Promise<void> {
       anchor: { newest: endingId > 0 ? endingId : askId, ask: askId, ...(runId > 0 ? { run: runId } : {}) },
     });
     if (!verdict.stands) {
-      console.error(`the limit notice on #${values.number} stands down: ${verdict.why}`);
-      console.error("something newer holds the turn, and its flow will speak for the run");
+      console.log(
+        `info: no limit notice posted on #${values.number}: ${verdict.why}. A new run holds the turn and will speak for this one.`,
+      );
       return;
     }
   }
@@ -172,9 +173,15 @@ async function main(): Promise<void> {
   // "ran out of time" for everything else — including the context window, whose way out
   // is a larger `context_limit` or a smaller task rather than waiting less.
   const stopped = howItWasCutShort(values["ended-because"]);
+  // A full window is not cured by the same command again: the saved conversation is what
+  // filled it, and `recover` rebuilds it from the thread within a budget.
+  const recover =
+    values["ended-because"] === "context_limit"
+      ? ` If it stops the same way again, comment \`/${values.agent} recover\` to rebuild the conversation from the thread within a budget.`
+      : "";
   const notice = values.notify
-    ? `@${values.notify} Atomaton: \`${values.agent}\` ${stopped}. Review the issue and comment \`/${values.agent}\` to retry.`
-    : `Atomaton: \`${values.agent}\` ${stopped}. Comment \`/${values.agent}\` to retry.`;
+    ? `@${values.notify} Atomaton: \`${values.agent}\` ${stopped}. Review the issue and comment \`/${values.agent}\` to retry.${recover}`
+    : `Atomaton: \`${values.agent}\` ${stopped}. Comment \`/${values.agent}\` to retry.${recover}`;
 
   // Not a turn comment, deliberately: on this path `post-result-comment` has already
   // posted the run's report and written the ending (`limit`), and that is what answers

@@ -72,6 +72,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { ENDING_ROUTES, type EndingRoute } from "../../domain/work/ending-calls.ts";
 import { readEndingComment } from "../../adapters/github/ending-comment.ts";
 import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
 import { loopAbortFromSession } from "../../domain/work/loop-continuation.ts";
@@ -82,7 +83,7 @@ import { calledHumans } from "../../domain/work/ending-calls.ts";
 import { redact } from "../../shared/redaction.ts";
 import { readCalleesFile } from "./lib/callees.ts";
 import { directiveOf } from "./lib/directive.ts";
-import { logExcerptFrom } from "./lib/failure-notice.ts";
+import { failureCauseFrom, logExcerptFrom } from "./lib/failure-notice.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -90,7 +91,7 @@ import { postCommentVerified } from "./lib/posted-comment.ts";
 import { cutShort, howItWasCutShort, reachedLimit } from "./lib/post-result/ending.ts";
 import { buildCommentBody, makesCompletionMention, endingHere } from "./lib/post-result/comment-body.ts";
 import { appendFooter } from "./lib/post-result/footer.ts";
-import { lastAgentText, nodeFacts, readSession, tokenUsageLine } from "./lib/post-result/run-facts.ts";
+import { SALVAGE_LIMIT, lastAgentText, nodeFacts, readSession, tailOf, tokenUsageLine } from "./lib/post-result/run-facts.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { endingFromStanding } from "../../domain/work/turn-standing.ts";
 import { ownHold } from "../../domain/work/thread-standing.ts";
@@ -158,6 +159,9 @@ export interface PostResultCommentArgs {
    * one call it still can. See `domain/work/ending-calls.ts`.
    */
   "ending-invalid"?: string;
+  /** Files `decide-reask.ts` / `ask-again.ts` leave: what was wrong, and by which road. Quoted in the warning. */
+  "ending-problem-file"?: string;
+  "ending-route-file"?: string;
   /**
    * The people the run was told it may call, written by `read-callees.ts` before the
    * run started (`lib/callees.ts`).
@@ -212,6 +216,16 @@ export const ref = defineScript<PostResultCommentArgs>(import.meta.url);
  * a `sudo` it was refused, an ending it could not read), or atoma's own exit was a
  * failure and the flag was never written, which is the conservative direction.
  */
+/** A file's text, or `undefined` when the flag is absent, the file missing or empty. */
+function readTrimmed(path: string | undefined): string | undefined {
+  if (path === undefined || !existsSync(path)) return undefined;
+  return readFileSync(path, "utf8").trim() || undefined;
+}
+
+function endingRoute(word: string | undefined): EndingRoute | undefined {
+  return word !== undefined && word in ENDING_ROUTES ? (word as EndingRoute) : undefined;
+}
+
 function colourForStepFailure(stepFailed: boolean, atomaFailed: boolean, note?: string): void {
   if (!stepFailed || atomaFailed) return;
   console.error(note ?? "The machinery failed, not the agent; the notice healed the thread, but the run stays red.");
@@ -236,6 +250,8 @@ async function main(): Promise<void> {
       "logs-file": { type: "string" },
       "ending-comment": { type: "string" },
       "ending-invalid": { type: "string" },
+      "ending-problem-file": { type: "string" },
+      "ending-route-file": { type: "string" },
       "people-file": { type: "string" },
       ask: { type: "string" },
       "run-id": { type: "string" },
@@ -312,10 +328,15 @@ async function main(): Promise<void> {
   const endedEarly = cutShort(endedBecause);
   const failed = endedBecause === "failed";
 
-  if (!output.trim() && endedEarly) {
+  // A run cut short has no report of its own. atoma's stdout is not read for it: on a
+  // failure it can hold more than this run said (a whole accumulated session's prose
+  // was published as "the last thing it said"), and nothing here can tell which part
+  // is this run's. Only the session, from this run's boundary on, can.
+  if (endedEarly) {
+    output = "";
     const last = lastAgentText(values.session, Number(values["messages-before"]));
     if (last !== undefined) {
-      output = redact(last);
+      output = tailOf(redact(last), SALVAGE_LIMIT);
       salvaged = true;
       console.error("salvaged the agent's last message from the session (cut short)");
     }
@@ -354,6 +375,7 @@ async function main(): Promise<void> {
       // (#441), so `output` stays empty rather than gaining a placeholder under it.
       // The same arm answers a hard crash now — the step failed, no ending was recorded,
       // and this is the only writer left to say so.
+      wroteNothing = true;
       console.error("the run failed with nothing to report -- posting the failure notice rather than nothing.");
     } else if (endedEarly) {
       // It is wrong for a run that was cut short, and this is the common shape
@@ -384,12 +406,6 @@ async function main(): Promise<void> {
       );
     }
   }
-
-  // A failed run reached no closing judgement of its own, so whatever text it left is
-  // a fragment of the work rather than a conclusion -- the warning a salvage gets.
-  // Without it the comment would present the last thing said before the failure as a
-  // result, which is the false claim `salvaged` exists to prevent.
-  if (failed && !salvaged && output.trim() !== "") salvaged = true;
 
   // Checked on the way out for the same reason it is redacted on the way out:
   // this text is whatever the agent decided to write, and a comment is the one
@@ -578,11 +594,10 @@ async function main(): Promise<void> {
       anchor: { newest: hold ?? askId, ask: askId, ...(runId > 0 ? { run: runId } : {}) },
     });
     if (!verdict.stands) {
-      // An annotation, not a bare log line: a stand-down posts nothing, so the only way
-      // anyone learns why the run's ending never appeared is this reason — and the run's
-      // log is not where the person reading the pull request can see it (#1270).
+      // A plain log line, not a warning: standing down is the design (#998), and a yellow
+      // annotation reads as a fault. The reason is still the only account of why no ending appeared.
       console.error(
-        `::warning::the result comment on #${values.number} stands down: ${verdict.why}; ` +
+        `the result comment on #${values.number} stands down: ${verdict.why}; ` +
           "the run's ending was not posted, and the flow that owns the turn will speak for it",
       );
       // `stood_down` rather than leaving every output empty (#1318): "this comment was
@@ -607,6 +622,8 @@ async function main(): Promise<void> {
     salvaged,
     wroteNothing,
     endingInvalid,
+    endingProblem: endingInvalid ? readTrimmed(values["ending-problem-file"]) : undefined,
+    endingRoute: endingInvalid ? endingRoute(readTrimmed(values["ending-route-file"])) : undefined,
     runUrl: values["run-url"],
     ask: values.ask,
     "run-id": values["run-id"],
@@ -631,6 +648,7 @@ async function main(): Promise<void> {
     // log is this file's input, not the body's: the same separation as the output,
     // the tokens and the session.
     excerpt: failed ? logExcerptFrom(values["logs-file"]) : undefined,
+    cause: failed ? failureCauseFrom(values["logs-file"]) : undefined,
     // Read from the session, and from the last run entry only, for the same reason the
     // excerpt is read from the log: the fact is there. Not gated on `endedBecause` --
     // a tool-loop abort is recorded as `failed` with the verdict beside it, so the word

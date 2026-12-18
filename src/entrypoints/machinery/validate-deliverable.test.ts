@@ -7,13 +7,18 @@
  * are tested in `domain/deliverable-integrity.test.ts`.
  */
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, statSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
+  CannotCheck,
   DECLARATION_IN_RELEASE,
+  collect,
+  downloadAtoma,
+  pinnedAtoma,
   declarationFor,
   declarationFromRelease,
+  definitionsToValidate,
   treeVersion,
   validateAgentDefinition,
   validatorProblems,
@@ -217,5 +222,107 @@ describe("validateAgentDefinition with a skills tree", () => {
     expect(found).toHaveLength(1);
     expect(found[0]).toContain("skills:");
     expect(found[0]).toContain("Skill name bad");
+  });
+});
+
+describe("the atoma that validates", () => {
+  function atomaPrinting(version: string): string {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-stub-atoma-"));
+    MADE.push(dir);
+    const bin = join(dir, "atoma");
+    writeFileSync(bin, `#!/bin/sh\necho "atoma ${version}"\n`);
+    chmodSync(bin, 0o755);
+    return bin;
+  }
+  const never = () => {
+    throw new Error("must not download");
+  };
+
+  test("a PATH atoma of the pinned version is used and nothing is downloaded", () => {
+    const bin = atomaPrinting("0.12.0");
+    expect(pinnedAtoma(bin, "v0.12.0", never)).toEqual({ bin });
+  });
+
+  test("a PATH atoma of another version is replaced by the pinned download", () => {
+    const old = atomaPrinting("0.11.1");
+    let asked = "";
+    const got = pinnedAtoma(old, "v0.12.0", (tag, dest) => {
+      asked = tag;
+      writeFileSync(dest, "#!/bin/sh\n");
+      return { ok: true };
+    });
+    expect(asked).toBe("v0.12.0");
+    expect("bin" in got && got.bin).not.toBe(old);
+  });
+
+  test("a download that fails ends the check as cannot-check, never a pass", () => {
+    const root = tree(JSON.stringify({ version: "v0.0.1" }));
+    const old = atomaPrinting("0.11.1");
+    expect(() => collect(root, old, () => ({ why: "connection refused" }))).toThrow(CannotCheck);
+    expect(() => collect(root, old, () => ({ why: "connection refused" }))).toThrow(/could not obtain atoma .*connection refused/);
+  });
+});
+
+describe("downloadAtoma retry policy", () => {
+  const answering = (...answers: { exit: number; status: string }[]) => {
+    let i = 0;
+    return () => answers[i++]!;
+  };
+
+  test("618 and a connection that never completed are asked again, with 15/60/180s waits", () => {
+    const waits: number[] = [];
+    const got = downloadAtoma("v1", "/nonexistent", answering({ exit: 0, status: "618" }, { exit: 7, status: "000" }, { exit: 0, status: "618" }, { exit: 0, status: "618" }), (s) => waits.push(s));
+    expect(waits).toEqual([15, 60, 180]);
+    expect("why" in got && got.why).toContain("on all 4 attempts");
+  });
+
+  test("a 404 stops at once", () => {
+    const waits: number[] = [];
+    const got = downloadAtoma("v1", "/nonexistent", answering({ exit: 0, status: "404" }), (s) => waits.push(s));
+    expect(waits).toEqual([]);
+    expect("why" in got && got.why).toContain("no retry changes a 404");
+  });
+
+  test("a 200 with a failed transfer is not a success", () => {
+    const got = downloadAtoma("v1", "/nonexistent", answering({ exit: 18, status: "200" }, { exit: 0, status: "404" }), () => {});
+    expect("why" in got).toBe(true);
+  });
+
+  test("curl exit 0 and 200 succeeds and makes the file executable", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-dl-"));
+    MADE.push(dir);
+    const dest = join(dir, "atoma");
+    writeFileSync(dest, "x");
+    expect(downloadAtoma("v1", dest, answering({ exit: 0, status: "200" }), () => {})).toEqual({ ok: true });
+    expect(statSync(dest).mode & 0o111).toBeTruthy();
+  });
+});
+
+describe("definitionsToValidate", () => {
+  const tree = (withModels: boolean): string => {
+    const dir = mkdtempSync(join(tmpdir(), "defs-to-validate-"));
+    mkdirSync(join(dir, "agent-definitions"), { recursive: true });
+    writeFileSync(join(dir, "agent-definitions", "a.md"), "---\nname: a\ndescription: d\nprovider: openai\nmodel: m\n---\nbody\n");
+    if (withModels) writeFileSync(join(dir, "models.yaml"), "agents:\n  a:\n    models: [{ provider: openai, model: m }]\n");
+    return dir;
+  };
+
+  test("a tree with no models.yaml is validated raw, with nothing reported", () => {
+    const dir = tree(false);
+    const problems: string[] = [];
+    expect(definitionsToValidate(dir, ["a"], problems)).toEqual({ dir: join(dir, "agent-definitions"), names: ["a"] });
+    expect(problems).toEqual([]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("a tree with models.yaml is validated composed, from another directory", () => {
+    const dir = tree(true);
+    const problems: string[] = [];
+    const found = definitionsToValidate(dir, ["a"], problems);
+    expect(found.names).toEqual(["a"]);
+    expect(found.dir).not.toBe(join(dir, "agent-definitions"));
+    expect(readFileSync(join(found.dir, "a.md"), "utf8")).toContain("model: m");
+    expect(problems.join()).toContain("still sets");
+    rmSync(dir, { recursive: true, force: true });
   });
 });

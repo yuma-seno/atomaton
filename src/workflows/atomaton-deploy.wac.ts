@@ -20,7 +20,7 @@ import { WORKTREE_MACHINERY, scriptCommandWithArgs, scriptFile } from "./actions
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { renameSecretSlots } from "./actions/secret-slots.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
-import { environmentSetupStep } from "./actions/environment-setup.ts";
+import { environmentSetupSteps } from "./actions/environment-setup.ts";
 import { ref as dispatchNewTagsRef, TAGS_BEFORE_VAR } from "../entrypoints/machinery/dispatch-new-tags.ts";
 import { ref as planDeployRef } from "../entrypoints/machinery/plan-deploy.ts";
 
@@ -317,7 +317,7 @@ function deploySteps(): readonly unknown[] {
       with: { ref: "${{ matrix.ref }}" },
     }),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(WORKTREE_MACHINERY),
+    ...environmentSetupSteps(WORKTREE_MACHINERY),
     runStep,
   ];
 }

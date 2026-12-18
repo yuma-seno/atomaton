@@ -190,8 +190,9 @@ describe("the agent step's exit, and the flag that says whose failure it was", (
     const arm = code.indexOf('if [ "$EXIT_CODE" != "0" ] && [ "$EXIT_CODE" != "2" ]');
     const write = code.indexOf('echo "atoma_failed=true" >> "$GITHUB_OUTPUT"');
     for (const [at, what] of [
-      [code.indexOf('[ "$EXIT_CODE" = "0" ]'), "the success arm"],
-      [code.indexOf('[ "$EXIT_CODE" = "2" ]'), "the soft-stop arm"],
+      // Every exit reaches read-run-ending, which writes an ending for 0 and 2 and, for
+      // a failure, only when the log says the prompt was too long.
+      [code.indexOf('if [ -n "$EXIT_CODE" ]'), "the ending read, for every exit"],
       [arm, "the unhandled-failure arm"],
       [write, "the atoma_failed write"],
     ] as const) {
@@ -322,6 +323,13 @@ describe("the ancestor-branch gate", () => {
     const gate = indexOf("Bring the ancestor branches up to the base");
     expect(gate).toBeGreaterThan(indexOf("Resolve the issue's branch"));
     expect(gate).toBeLessThan(indexOf("Check out the branch this run starts from"));
+  });
+
+  test("runs for a pull request too, and is told the run's type so it can find the issue the pull request delivers", () => {
+    const gate = steps()[indexOf("Bring the ancestor branches up to the base")]! as Step & { run?: string };
+    expect(gate.if).toContain("inputs.type == 'pr'");
+    expect(gate.run).toContain("--issue");
+    expect(gate.run).toContain("--type");
   });
 
   test("a held run claims no turn and starts no agent", () => {
