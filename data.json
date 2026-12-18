@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T07:41:11.762Z",
-  "runNumber": "2623",
+  "generatedAt": "2026-12-18T07:41:34.413Z",
+  "runNumber": "2625",
   "issues": [
     {
       "number": 1634,
@@ -388,7 +388,7 @@
         "done": 3,
         "total": 4
       },
-      "updatedAt": "2026-12-18T07:39:41Z",
+      "updatedAt": "2026-12-18T07:41:33Z",
       "prs": []
     },
     {
@@ -402,14 +402,14 @@
           "number": 1666,
           "title": "guard-comment-during-run.ts の文面を平易にする",
           "url": "https://github.com/yuma-seno/atomaton/issues/1666",
-          "state": "running",
+          "state": "done",
           "parent": 1656,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T07:39:54Z",
+          "updatedAt": "2026-12-18T07:41:31Z",
           "prs": [
             {
               "number": 1669,
@@ -534,10 +534,10 @@
         }
       ],
       "progress": {
-        "done": 5,
+        "done": 6,
         "total": 6
       },
-      "updatedAt": "2026-12-18T06:26:30Z",
+      "updatedAt": "2026-12-18T07:41:24Z",
       "prs": []
     },
     {
