@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:09:42.835Z",
-  "runNumber": "2575",
+  "generatedAt": "2026-12-18T05:10:30.292Z",
+  "runNumber": "2576",
   "issues": [
     {
       "number": 1401,
@@ -242,6 +242,20 @@
       ]
     },
     {
+      "number": 1654,
+      "title": "PR の reviewer→engineer 差し戻しを巡回が拾わない（#1639。#1611・#1612 の後も残る経路）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1654",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:10:29Z",
+      "prs": []
+    },
+    {
       "number": 1655,
       "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1655",
@@ -372,20 +386,6 @@
       ]
     },
     {
-      "number": 1654,
-      "title": "PR の reviewer→engineer 差し戻しを巡回が拾わない（#1639。#1611・#1612 の後も残る経路）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1654",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T05:07:46Z",
-      "prs": []
-    },
-    {
       "number": 1646,
       "title": "GitHub App のインストール単位の API 制限（5,000/時）に届く消費の内訳を調べて減らす",
       "url": "https://github.com/yuma-seno/atomaton/issues/1646",
@@ -412,7 +412,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-18T05:09:40Z"
+              "updatedAt": "2026-12-18T05:10:17Z"
             }
           ]
         },
