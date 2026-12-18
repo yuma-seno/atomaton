@@ -31,11 +31,6 @@ function fakeGhSeam(): Record<string, string> {
     ATOMATON_FAKE_GH: FAKE_GH_IMPL,
     GH_TOKEN: "fake-gh-must-be-used",
     GITHUB_TOKEN: "fake-gh-must-be-used",
-    // `create_pr` retries a refused validation dispatch (see `pr-write.ts`). The seam
-    // removes the wait so a fixture that refuses every attempt answers in milliseconds
-    // rather than holding the suite for the backoff; the number of attempts is unchanged,
-    // and `create_pr`'s own retry test counts them.
-    ATOMATON_PR_DISPATCH_RETRY_MS: "0",
   };
 }
 
@@ -699,7 +694,7 @@ describe("mcp/github.ts", () => {
     } finally {
       removeTemp(root);
     }
-  });
+  }, 60_000);
 
   /**
    * #1065: a branch that was never published has no remote tip to be compared against,
@@ -727,7 +722,7 @@ describe("mcp/github.ts", () => {
     } finally {
       removeTemp(root);
     }
-  });
+  }, 60_000);
 
   test("create_pr rejects an unsynchronized HEAD without pushing", async () => {
     const { root, seed, work } = makeRemoteBranchFixture();
@@ -752,7 +747,7 @@ describe("mcp/github.ts", () => {
     } finally {
       removeTemp(root);
     }
-  });
+  }, 60_000);
 
   /**
    * The base is the tree's, not the caller's. A sub-issue's pull request targets its
@@ -1028,7 +1023,7 @@ describe("mcp/github.ts", () => {
    * CI and no agent behind it. So it asks again, and here the second ask is the one that
    * lands.
    */
-  test("create_pr retries a refused validation dispatch before it gives up", async () => {
+  test("create_pr's validation dispatch is retried by dispatchPrValidation before it gives up", async () => {
     const { root, seed, work } = makeRemoteBranchFixture();
     const dir = mkdtempSync(join(tmpdir(), "atomaton-pr-dispatch-retry-"));
     const log = join(dir, "gh.log");
@@ -1803,6 +1798,45 @@ describe("mcp/github.ts", () => {
    * `parse-pr-metadata.ts` and `issue-links.ts` prefer, and the origin-agent tag is
    * where a rejected review is routed back to.
    */
+  describe("mark_ready_for_review", () => {
+    test("takes the named pull request out of draft and records the op", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-mark-ready-"));
+      try {
+        const r = await sendRequest(
+          "github.ts",
+          { jsonrpc: "2.0", id: 63, method: "tools/call", params: { name: "mark_ready_for_review", arguments: { pull_number: 770 } } },
+          {
+            TYPE: "pr",
+            NUMBER: "770",
+            ...fakeGhSeam(),
+            ATOMATON_OPS_LOG: join(dir, "ops.log"),
+            FAKE_GH_LOG: join(dir, "gh.log"),
+            FAKE_GH_RESPONSES: JSON.stringify([{ match: ["pr", "ready"], stdout: "" }]),
+          },
+        );
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        expect(JSON.parse(r.result.content[0].text)).toEqual({ number: 770, draft: false });
+        const argv = readFileSync(join(dir, "gh.log"), "utf8").trim().split("\n")
+          .map((line) => JSON.parse(line) as string[])
+          .find((a) => a.includes("pr") && a.includes("ready"));
+        expect(argv).toContain("770");
+        expect(opsLog(dir)).toContainEqual(expect.objectContaining({ op: "mark_ready_for_review", number: 770 }));
+      } finally {
+        removeTemp(dir);
+      }
+    });
+
+    test("refuses a call that names no pull request", async () => {
+      const r = await sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 64, method: "tools/call", params: { name: "mark_ready_for_review", arguments: {} } },
+        { TYPE: "pr", NUMBER: "770", ...fakeGhSeam() },
+      );
+      expect(r.result.isError).toBe(true);
+      expect(r.result.content[0].text).toContain("pull_number");
+    });
+  });
+
   describe("update_pr", () => {
     /** The words a run rewrites the body with. */
     const NEW_TEXT = "## 変えたところ（2か所、どれもコメント）\n\n`delegateToolName` と `DelegateToolSet.tools` を削りました。";
@@ -2036,7 +2070,7 @@ describe("mcp/github.ts", () => {
           jsonrpc: "2.0",
           id: 9,
           method: "tools/call",
-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "" } },
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "", draft: true } },
         },
         env,
         work,
@@ -2051,6 +2085,8 @@ describe("mcp/github.ts", () => {
         .map((line) => JSON.parse(line) as string[])
         .find((argv) => argv.includes("pr") && argv.includes("create"));
       expect(created).toContain("atomaton/issue-1");
+      // `draft: true` reaches GitHub as `--draft`.
+      expect(created).toContain("--draft");
     } finally {
       removeTemp(root);
       removeTemp(dir);
@@ -3750,6 +3786,38 @@ describe("mcp/github.ts", () => {
       }
     });
 
+    test("`waiting_issue` is written into the new issue's body as a tag, and its absence leaves the body alone", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-root-waiting-"));
+      const configDir = makeConfigDir({ agents: { on_agent_issue: "off" } });
+      const bodyOfFiling = async (args: Record<string, unknown>): Promise<string> => {
+        const log = join(dir, `gh-${Object.keys(args).length}.log`);
+        const r = await sendRequest(
+          "github.ts",
+          { jsonrpc: "2.0", id: 52, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "A defect", body: "It fails.", ...args } } },
+          {
+            ...fakeGhSeam(),
+            NUMBER: "21",
+            ATOMATON_MACHINERY_ROOT: configDir,
+            FAKE_GH_LOG: log,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              { match: ["issue", "list"], stdout: "[]" },
+              { match: ["issue", "create"], stdout: "https://github.com/owner/repo/issues/13" },
+            ]),
+          },
+        );
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        const create = callsIn(log).find((argv) => argv[0] === "issue" && argv[1] === "create")!;
+        return create[create.indexOf("--body") + 1]!;
+      };
+      try {
+        expect(await bodyOfFiling({ waiting_issue: 7 })).toContain("<!-- atomaton:waiting-issue=7 -->");
+        expect(await bodyOfFiling({})).toBe("It fails.");
+      } finally {
+        removeTemp(dir);
+        removeTemp(configDir);
+      }
+    });
+
     test("a configured agent is started on the new issue, told where it came from", async () => {
       const dir = mkdtempSync(join(tmpdir(), "atomaton-root-start-"));
       const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
@@ -5113,6 +5181,15 @@ describe("mcp/github.ts", () => {
         const text: string = r.result.content[0].text;
         expect(text).toContain("lines 1-3 of 3");
         expect(text).not.toContain("not shown");
+      });
+
+      test("get_job_log strips terminal escape sequences", async () => {
+        const r = await call("get_job_log", { job_id: 5 }, [
+          { match: ["actions/jobs/5/logs"], stdout: "2024-01-01T00:00:00.0000000Z \x1b[31merror\x1b[0m: bad\nplain" },
+        ]);
+        const text: string = r.result.content[0].text;
+        expect(text).toContain("error: bad");
+        expect(text).not.toContain("\x1b");
       });
 
       test("an API error comes back as a tool error carrying GitHub's reason", async () => {
@@ -9959,11 +10036,15 @@ describe("mcp/search.ts", () => {
     args: Record<string, unknown>,
     timeoutMs = 15000,
   ): Promise<{ stdout: string; stderr: string }> {
-    return new Promise((resolve, reject) => {
+    // Reranking is off unless a test says otherwise. These tests are about the index and
+    // its errors, and a server that loads the 544MB model on start answers when the
+    // network and the cache allow it: the same test passed or hit its limit by machine.
+    const configDir = makeConfigDir({ tools: { servers: { search: { settings: { reranker_model: "none" } } } } });
+    return new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
       const child = spawn(
         "bun",
         ["run", `${SCRIPTS_DIR}/search.ts`],
-        { env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env }, cwd },
+        { env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ATOMATON_MACHINERY_ROOT: configDir, ...env }, cwd },
       );
       let stdout = "";
       let stderr = "";
@@ -10001,7 +10082,7 @@ describe("mcp/search.ts", () => {
           params: { name: tool, arguments: args },
         }) + "\n",
       );
-    });
+    }).finally(() => removeTemp(configDir));
   }
 
   /** The `tools/call` answer as the caller receives it: the flag, and the text. */
@@ -10062,6 +10143,7 @@ describe("mcp/search.ts", () => {
         removeTemp(root);
       }
     },
+    60_000,
   );
 
   test.skipIf(RUNS_AS_ROOT)(
@@ -10085,6 +10167,7 @@ describe("mcp/search.ts", () => {
         removeTemp(root);
       }
     },
+    60_000,
   );
 
   /**
@@ -10193,6 +10276,29 @@ describe("mcp/search.ts", () => {
       expect(answer.isError, answer.text).toBeFalsy();
       expect(answer.text, "a search that ran says what it found").toContain("branch.ts");
       expect(answer.text).not.toContain("nothing was searched");
+    } finally {
+      removeTemp(root);
+    }
+  }, 60_000);
+
+  /**
+   * `reranker_model: none` is how a repository says it wants no 544MB download. The
+   * server then never starts a load -- the load's first log line is the cache directory
+   * -- and a search is a result, not a "reranking failed" warning.
+   */
+  test("a repository with no reranker configured never loads one", async () => {
+    const { root, work } = searchIndexFixture();
+    const query = "how does a run decide the base branch for a stacked pull request";
+    try {
+      writeFileSync(join(work, "branch.ts"), `/** ${query} */\nexport const stackedPrBase = "atomaton";\n`);
+      git(work, "add", "branch.ts");
+      git(work, "-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "-m", "fixture");
+
+      const { stdout, stderr } = await searchCall(work, {}, "search_code", { query });
+
+      expect(callResult(stdout).text, "the search still answers").toContain("branch.ts");
+      expect(stderr, "a load that started would have logged where it caches").not.toContain("model cache:");
+      expect(stdout, "nothing failed to rerank, because nothing tried").not.toContain("reranking failed");
     } finally {
       removeTemp(root);
     }

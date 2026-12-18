@@ -93,6 +93,10 @@ describe("issuesForPr", () => {
     }))).toEqual([9, 12, 13, 14]);
   });
 
+  test("`Part of #N`, which create_pr writes, links the issue", () => {
+    expect(issuesForPr(pr({ number: 1, headRefName: "feature", body: "Part of #21" }))).toEqual([21]);
+  });
+
   test("a bare #mention without a keyword links nothing", () => {
     expect(issuesForPr(pr({ number: 1, headRefName: "main", body: "see also #12" }))).toEqual([]);
   });
@@ -337,5 +341,22 @@ describe("the page a close writes", () => {
   test("--run-number is still what a run's own step puts on the page", () => {
     const result = page(["--stdout", "--run-number", "42"]);
     expect(result.stdout).toContain("run #42");
+  });
+
+  test("--stdout --json prints data.json, with the closed node done", () => {
+    const result = page(["--stdout", "--json", "--run-number", "42"]);
+    expect(result.status).toBe(0);
+    const data = JSON.parse(result.stdout);
+    expect(data.schemaVersion).toBe(1);
+    expect(data.runNumber).toBe("42");
+    const numbers: Record<number, string> = {};
+    const walk = (nodes: { number: number; state: string; children: unknown[] }[]): void => {
+      for (const n of nodes) {
+        numbers[n.number] = n.state;
+        walk(n.children as typeof nodes);
+      }
+    };
+    walk(data.issues);
+    expect(numbers[7]).toBe("done");
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { CHECKS } from "./check-jobs.ts";
 import { DEFAULT_RUNNER, resolveDeclaredJobs, type DeclaredJobsRules } from "./declared-jobs.ts";
 
 const CHECKED: DeclaredJobsRules = {
@@ -304,5 +305,17 @@ describe("the wave and the ceiling", () => {
     );
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("GitHub stops a job at six hours");
+  });
+});
+
+describe("the runner an entry without runs_on gets", () => {
+  test("an explicit runs_on wins over the default handed in, which wins over hosted", () => {
+    const rules = { ...CHECKS, keys: undefined } as DeclaredJobsRules;
+    const entry = (extra: object) => ({ jobs: [{ name: "a", commands: ["true"], ...extra }] });
+    const run = (section: unknown, defaultRunner?: readonly string[]) =>
+      resolveDeclaredJobs((section as { jobs: unknown }).jobs, { ...rules, defaultRunner }).jobs[0]?.runsOn;
+    expect(run(entry({}))).toEqual([DEFAULT_RUNNER]);
+    expect(run(entry({}), ["self-hosted", "linux"])).toEqual(["self-hosted", "linux"]);
+    expect(run(entry({ runs_on: "macos-latest" }), ["self-hosted", "linux"])).toEqual(["macos-latest"]);
   });
 });

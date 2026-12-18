@@ -671,9 +671,8 @@ describe("generated workflows", () => {
    * check it replaces (#1373).
    *
    * The three properties each are a way for the exemption to be given to the wrong
-   * pull request. The comparison is read out of the pull request's HISTORY — the commit
-   * carrying `Atomaton-Overwrite:` wrote that tree, and the follow-up commits on top
-   * must not turn it red — so that checkout is a full clone while every other data
+   * pull request. The comparison reads the merge base the branch was cut at out of the
+   * pull request's HISTORY, so that checkout is a full clone while every other data
    * checkout stays shallow. It is a step of its own, before the deliverable check,
    * because a refusal has to reach the verdict script as a red verdict rather than as a
    * dead job. And the two files it writes are the ones the verdict reads: the exemption
@@ -692,7 +691,7 @@ describe("generated workflows", () => {
     );
     expect(
       head?.with?.["fetch-depth"],
-      "the overwrite commit is found in the history, so this checkout is not shallow",
+      "the merge base is read from the history, so this checkout is not shallow",
     ).toBe(0);
     expect(argument(check, "--base"), "the commits the base carries are not the branch's").toBe(".");
     // The release the branch was cut from is a fact about the pull request, so the step is
@@ -1006,8 +1005,6 @@ describe("generated workflows", () => {
         ...Object.fromEntries(
           [...read].filter((name) => !NOT_PASSED.has(name)).map((name) => [name, `value-of-${name}`]),
         ),
-        // A repository variable reaches the agent as `<NAME>_IN` (see `buildAgentEnv`).
-        ATOMA_PROVIDER_IN: "value-of-ATOMA_PROVIDER",
         HOME: "/home/runner",
         PATH: "/usr/bin",
         AGENT: "engineer",
@@ -1018,6 +1015,7 @@ describe("generated workflows", () => {
         ATOMATON_OPS_LOG: "/run/atomaton_ops.log",
         GITHUB_SERVER_URL: "https://github.com",
         OPENAI_BASE_URL_IN: "",
+        ATOMA_PROVIDER_IN: "",
       },
       { toolCache: "/cache", runDir: "/run" },
     );
@@ -1733,8 +1731,10 @@ describe("generated workflows", () => {
    *
    * `runs-on` accepts no expression that can read a file, so the value has to be a
    * job output before the real job starts — which is why a job goes first, and why it
-   * is pinned to `ubuntu-latest`: it is the job that finds out what the configured
-   * runner is, so it cannot itself be on it.
+   * is pinned to `ubuntu-latest` (`CONFIG_READER_RUNS_ON`; this is the one intended
+   * exception to `runsOn()`, and it exists only because the job reads the config): it is
+   * the job that finds out what the configured runner is, so it cannot itself be on it.
+   * Entries that declare no `runs_on` take the `ATOMATON_RUNS_ON` variable instead.
    */
   test("every job that runs a project's commands takes its runner from configuration", () => {
     for (const [file, workJobs, planJob] of [

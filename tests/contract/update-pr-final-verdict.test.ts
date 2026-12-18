@@ -53,9 +53,11 @@ function reportFor(checks: ReturnType<typeof checksVerdict>): UpdateReport {
     plan,
     overwritten: [".github/atomaton/config.yaml"],
     removed: [],
-    leftovers: [],
+    abandoned: [],
+    modified: [],
     checks,
     definitionsDiff: "",
+    configProblems: [],
   };
 }
 

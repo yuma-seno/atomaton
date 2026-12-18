@@ -8,7 +8,7 @@
  * is a release's, byte for byte: the definitions in that tree are the release's, and the
  * validator on the default branch is the older release and cannot read them. What the
  * waiver does not look at is anything the pull request writes into `.github/atomaton/`
- * AFTER the overwrite commit — which is the whole of what the follow-up issue #1374 opens
+ * AFTER the update itself — which is the whole of what the follow-up issue #1374 opens
  * is for. The second stage is what looks, and it looks by running the release's own
  * verifier against the tree.
  *
@@ -173,15 +173,22 @@ describe("the second stage of an update pull request's validation", () => {
   });
 
   /**
-   * Criterion 1's other half, and the one the first draft of this change got wrong: a job
-   * that runs a machinery script runs it from ITS OWN checkout — `WORKTREE_MACHINERY` is `.`
-   * — so a job whose only checkout is the pull request's, under `pr-head/`, has no script at
-   * all and fails with "module not found" before the release's verifier is ever asked.
-   *
-   * Asserted for every job in the workflow rather than for this one, because the same mistake
-   * is available to any job that runs a script, and a green undo is what it produces: the
-   * step fails, the fallback in the shell writes a problem, and the verdict is red for a
-   * reason that reads like a defect in the release.
+   * Criterion 1's other half: the first stage reads the merge base the branch was cut at out
+   * of the pull request's clone, so the clone needs the history.
+   */
+  test("the first stage's checkout carries the history its merge-base read needs", () => {
+    const machinery = job("machinery");
+    const head = (machinery.steps ?? []).find(
+      (step) => step.uses?.startsWith("actions/checkout@") && step.with?.path !== undefined,
+    );
+    expect(head, "the pull request's tree is checked out").toBeDefined();
+    expect(head?.with?.["fetch-depth"], "with the commits the merge base is in").toBe(0);
+  });
+
+  /**
+   * The default branch's checkout is what the runner is run from, in every job that runs a
+   * machinery script. A job whose only checkout is the pull request's, under `pr-head/`, has
+   * no script at all and fails with "module not found" before the verifier is ever asked.
    */
   test("every job that runs a machinery script has the default branch checked out for it", () => {
     const jobs = Object.entries(load("atomaton-validate-pr.yml").jobs ?? {});
@@ -197,57 +204,52 @@ describe("the second stage of an update pull request's validation", () => {
     }
   });
 
-  /**
-   * The commit the first stage proved, published for the stage that has to run its bytes.
-   *
-   * The branch's head is not that commit — the follow-up commits sit on top of it — so a
-   * stage without it can only run the head's copy of the verifier, which is the pull
-   * request's own program judging the pull request.
-   */
-  test("the proved commit is published by the job that resolved it, and reaches the stage", () => {
-    const tighten = job("machinery");
-    expect(tighten.outputs?.overwrite, "resolved by the first stage and published").toBe(
-      "${{ steps.entry.outputs.overwrite }}",
-    );
-    const definitions = stepRunning(job("definitions").steps ?? [], SECOND_STAGE);
-    expect(argument(definitions, "--overwrite"), "and handed to the runner as the commit to run").toBe(
-      "${{ needs.machinery.outputs.overwrite }}",
-    );
-  });
-
-  /**
-   * The runner reads the commit's objects out of the pull request's clone, so that clone needs
-   * its history: the overwrite commit is an ancestor of the head, not the head.
-   */
-  test("the pull request's clone carries the history the extraction reads", () => {
-    const definitions = job("definitions");
-    const head = (definitions.steps ?? []).find(
-      (step) => step.uses?.startsWith("actions/checkout@") && step.with?.path !== undefined,
-    );
-    expect(head?.with?.["fetch-depth"], "the overwrite commit is reachable from the head, not the head").toBe(0);
-  });
-
-  /**
-   * The job's budget covers the steps it actually runs, one of which installs the atoma CLI
-   * and documents a worst case of about twelve minutes. A budget below that turns a network
-   * hiccup into a red update pull request — safe, since the verdict reads a timeout as "did
-   * not complete", but red for a reason nobody in the pull request caused.
-   */
+  /** A budget below the install step's worst case turns a network hiccup into a red update. */
   test("its budget is sized for its own install step", () => {
     expect(job("definitions")["timeout-minutes"]).toBeGreaterThanOrEqual(30);
   });
 
   /**
-   * Criterion 1's other half: the first stage has to be able to read the commit that wrote
-   * the tree, and it is found by its trailer — so the clone needs the history.
+   * The point of extracting the release (#1474): nothing in the first or second stage executes
+   * anything from the pull request's tree. `pr-head` is the tree under judgement, so it may be
+   * named only as the value of a data option such as `--root`; a command, an interpreter's
+   * script argument, a `cd` into it or an action under it would each run the pull request's
+   * own code, in the job that holds the release download or the one that judges the tree.
    */
-  test("the first stage's checkout carries the history its trailer search needs", () => {
-    const machinery = job("machinery");
-    const head = (machinery.steps ?? []).find(
-      (step) => step.uses?.startsWith("actions/checkout@") && step.with?.path !== undefined,
-    );
-    expect(head, "the pull request's tree is checked out").toBeDefined();
-    expect(head?.with?.["fetch-depth"], "with the commits the overwrite trailer is in").toBe(0);
+  test("no step of the first or second stage executes anything from the pull request's tree", () => {
+    const HEAD = "pr-head";
+    const underHead = (token: string) => new RegExp(`(^|/)${HEAD}(/|$)`).test(token);
+    for (const name of ["machinery", "definitions"]) {
+      for (const step of job(name).steps ?? []) {
+        expect(step.uses ?? "", `${name}: "${step.name}" is an action taken from ${HEAD}`).not.toContain(HEAD);
+        const tokens = (step.run ?? "")
+          .split(/\s+/)
+          .map((token) => token.replace(/^["']|["']$/g, ""))
+          .filter(Boolean);
+        tokens.forEach((token, index) => {
+          if (!underHead(token)) return;
+          expect(
+            token === HEAD && /^--[a-z-]+$/.test(tokens[index - 1] ?? ""),
+            `${name}: "${step.name}" uses ${token} other than as an option's value`,
+          ).toBe(true);
+        });
+      }
+    }
+  });
+
+  /** The positive half: the program run against `pr-head` is the one received as an artifact. */
+  test("the stage runs the release's program from the artifact it received", () => {
+    const steps = job("definitions").steps ?? [];
+    const download = steps.findIndex((step) => step.uses?.startsWith("actions/download-artifact@"));
+    const run = steps.findIndex((step) => (step.run ?? "").includes(SECOND_STAGE));
+    expect(download, "the release's program is received").toBeGreaterThanOrEqual(0);
+    expect(download, "before the stage that runs it").toBeLessThan(run);
+    expect(steps[download]?.with?.name).toBe("atomaton-release-verifier");
+    expect(argument(steps[run], "--release-dir")).toBe("${RUNNER_TEMP}/atomaton-release-verifier");
+    expect(argument(steps[run], "--root"), "the tree under judgement is data").toBe("pr-head");
+
+    const upload = (job("machinery").steps ?? []).find((step) => step.uses?.startsWith("actions/upload-artifact@"));
+    expect(upload?.with?.name, "uploaded by the job that holds the download").toBe("atomaton-release-verifier");
   });
 
   /**

@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { endingWalkReaders } from "../../adapters/github/thread.ts";
-import { handoverOf } from "../../domain/work/handover.ts";
 import { makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
 import { addedLabels, isLabelAdd, removedLabels } from "./testing/label-writes.ts";
 
@@ -244,48 +242,23 @@ describe("dispatch-agent.ts", () => {
     expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
   });
 
-  test("a refusal that outlasts the bound settles the handover and says how many tries", () => {
+  // #1600: a refusal that clears is not the end of the turn. Past the bound the ask is still
+  // on the thread, so the patrol collects it: the step warns and succeeds, and nothing is
+  // written. The permanent counterpart, which does settle and quote, is the 403 test above.
+  test("a transient refusal that outlasts the bound is left for the patrol, and nothing is posted", () => {
     const r = run([...HANDOFF, "--ask", "900", "--run-id", "42"], [
-      marker,
-      // The listing reads, as above: the ordering check and the settlement before the
-      // record exists, then the judgment's read with the record newest.
-      { match: ["api", "issues/12/comments", "--paginate"], attempt: 1, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
-      { match: ["api", "issues/12/comments", "--paginate"], attempt: 2, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
-      {
-        match: ["api", "issues/12/comments", "--paginate"],
-        attempt: 3,
-        stdout: JSON.stringify([
-          { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } },
-          { id: 777, body: "<!-- atomaton:handover=wrapped-up ask=900 run=42 -->\nAtomaton: the handover never completed.", user: { type: "Bot" } },
-        ]),
-      },
-      // And every read after it, which is what a 5xx costs: the notice reads the thread
-      // itself (#1052 — a lost answer cannot say "nothing is running" without it), and the
-      // label move judges the handover on its own read. The three above are the reads with
-      // a pinned answer; this is the one every read after them needs.
-      {
-        match: ["api", "issues/12/comments", "--paginate"],
-        stdout: JSON.stringify([
-          { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } },
-          { id: 777, body: "<!-- atomaton:handover=wrapped-up ask=900 run=42 -->\nAtomaton: the handover never completed.", user: { type: "Bot" } },
-        ]),
-      },
-      open,
+      ...openTarget,
       { match: ["label"] },
       { match: ["workflow", "run"], code: 1, stdout: "HTTP 503: Service Unavailable" },
     ]);
 
-    // The step still fails, and for the same reason as before: nothing was handed over.
-    expect(r.status).toBe(1);
+    expect(r.status).toBe(0);
+    expect(r.stderr).toContain("::warning::");
     expect(r.ghCalls.filter((call) => call[0] === "workflow")).toHaveLength(3);
-    const notice = r.ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
-    expect(notice.join(" ")).toContain("<!-- atomaton:handover=wrapped-up ask=900 run=42 -->");
-    expect(notice.join(" ")).toContain("tried 3 times");
-    expect(notice.join(" ")).toContain("> HTTP 503: Service Unavailable");
-    // And the thread's own reader agrees about whose the ball is: a handover that did not
-    // complete, so a person's — not a turn a run finished (#847, #938).
-    const body = notice[notice.indexOf("--body") + 1] ?? "";
-    expect(handoverOf([body], endingWalkReaders, 900)).toEqual({ state: "wrapped-up", ask: 900, run: 42 });
+    expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+    expect(r.ghCalls.some((call) => call.join(" ").includes("wrapped-up"))).toBe(false);
+    // The marker stays: it is the request the patrol re-dispatches.
+    expect(r.ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
   });
 
   /**
@@ -579,4 +552,86 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
     },
     20_000,
   );
+});
+
+/**
+ * #1551: the machinery closes a sub-issue when its work is delivered, and the hand-off
+ * that follows was aimed at that closed node and refused, so the parent never heard.
+ * A closed sub-issue's hand-off starts its agent on the parent; an open sub-issue's and a
+ * root issue's stay where they were.
+ */
+describe("dispatch-agent.ts --to-parent (#1551)", () => {
+  const parentOf = (parent: number | null): FakeGhRule => ({
+    match: ["graphql", "parent{number}"],
+    stdout: JSON.stringify({ data: { repository: { issue: { parent: parent === null ? null : { number: parent } } } } }),
+  });
+  const node = (n: number, state: "open" | "closed"): FakeGhRule[] => [
+    { match: ["api", `issues/${n}/comments`, "POST"], stdout: "555" },
+    { match: ["api", `issues/${n}/comments`], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" } }]) },
+    { match: ["api", `issues/${n}`], stdout: JSON.stringify({ state, labels: [] }) },
+  ];
+  const args = (n: number) => [
+    "--agent", "atomaton", "--number", String(n), "--type", "issue", "--to-parent", "true",
+    "--ask", "900", "--fulfils", "900", "--run-id", "42", "--context", "the engineer handed off",
+  ];
+  function runHandoff(n: number, rules: FakeGhRule[]) {
+    const configDir = makeConfigDir({});
+    try {
+      return runWithFakeGh(scriptPath("dispatch-agent.ts"), args(n), {
+        cwd: configDir,
+        rules,
+        env: { GITHUB_REPOSITORY: "owner/repo" },
+      });
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  }
+  const fields = (calls: string[][]): string => (calls.find((call) => call[0] === "workflow") ?? []).join(" ");
+
+  test("a closed sub-issue's hand-off reaches its open parent", () => {
+    const r = runHandoff(228, [parentOf(223), ...node(223, "open"), ...node(228, "closed"), { match: ["workflow", "run"] }]);
+    expect(r.status).toBe(0);
+    expect(fields(r.ghCalls)).toContain("number=223");
+    expect(fields(r.ghCalls)).not.toContain("number=228");
+    // The request the marker would name lives on the child's thread, not the parent's.
+    const post = r.ghCalls.find((call) => call.includes("POST")) ?? [];
+    expect(post.join(" ")).toContain("issues/223/comments");
+    expect(post.join(" ")).not.toContain("atomaton:dispatches");
+  });
+
+  test("a closed parent is still refused, on the parent, carrying the chain identity", () => {
+    const r = runHandoff(228, [
+      parentOf(223),
+      ...node(223, "closed"),
+      ...node(228, "closed"),
+      { match: ["issue", "comment"] },
+      { match: ["api", "labels"] },
+      { match: ["label"] },
+      { match: ["workflow", "run"] },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    const notice = r.ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+    expect(notice.join(" ")).toContain("223");
+    expect(notice.join(" ")).toContain("<!-- atomaton:ended=refused answers=900 run=42 -->");
+  });
+
+  test("an open sub-issue's hand-off stays on the sub-issue", () => {
+    const r = runHandoff(228, [parentOf(223), ...node(223, "open"), ...node(228, "open"), { match: ["workflow", "run"] }]);
+    expect(r.status).toBe(0);
+    expect(fields(r.ghCalls)).toContain("number=228");
+    expect(fields(r.ghCalls)).not.toContain("number=223");
+  });
+
+  test("a closed root issue's hand-off stays on the issue and is refused there", () => {
+    const r = runHandoff(228, [parentOf(null), ...node(228, "closed"), { match: ["issue", "comment"] }, { match: ["api", "labels"] }, { match: ["label"] }, { match: ["workflow", "run"] }]);
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+  });
+
+  test("a root issue's hand-off stays on the issue", () => {
+    const r = runHandoff(228, [parentOf(null), ...node(228, "open"), { match: ["workflow", "run"] }]);
+    expect(r.status).toBe(0);
+    expect(fields(r.ghCalls)).toContain("number=228");
+  });
 });

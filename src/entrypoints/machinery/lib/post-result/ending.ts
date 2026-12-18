@@ -11,7 +11,7 @@
  * interrupted, and who holds it now. Both halves have a reader — the thread's shaping
  * folds `handoff` and `waiting` into its events, and `/resume` resumes the `stopped` ones
  * and nothing else — and the three layers are held against each other in one table in
- * `docs/glossary.md`.
+ * `docs/reference/glossary.md`.
  */
 import type { TurnEnding } from "../../../../domain/work/turn.ts";
 
@@ -23,7 +23,7 @@ import type { TurnEnding } from "../../../../domain/work/turn.ts";
  * — `stopped`, `limit` and `done` leave the node with nobody working on it, `handoff`
  * says a named agent holds it, `waiting` says the machinery does, and `refused` says
  * the successor the ending promised will not come. The endings under each are in
- * `docs/glossary.md`'s table.
+ * `docs/reference/glossary.md`'s table.
  *
  * `stopped` is the only value with a reader — `lastEnding` compares against it —
  * so the rest collapse to "not interrupted". Kept as its own function so the

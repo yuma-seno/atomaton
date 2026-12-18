@@ -424,12 +424,15 @@ export function commentBodies(repo: string, number: string | number): string[] {
  * Throws when the read fails, for the same reason `readThread` does.
  */
 function readComments(repo: string, number: string | number, excludeCommentId?: string | number): ShapedThread<DatedEntry> {
+  return shapedThread(listEntries(repo, number, excludeCommentId), readers);
+}
+
+/** The node's comments as the walk reads them, before any is shaped away. */
+function listEntries(repo: string, number: string | number, excludeCommentId?: string | number): DatedEntry[] {
   const excluded = String(excludeCommentId ?? "").trim();
-  const comments: DatedEntry[] = listComments(repo, number)
+  return listComments(repo, number)
     .filter((comment) => String(comment.id) !== excluded)
     .map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
-
-  return shapedThread(comments, readers);
 }
 
 /**
@@ -443,11 +446,16 @@ function readComments(repo: string, number: string | number, excludeCommentId?: 
  * of a race or whether to start a run, so an answer nobody could determine must not be
  * the one that lets work through.
  */
-function readThread(repo: string, number: string | number, excludeCommentId?: string | number): { body: string; shaped: ShapedThread<DatedEntry> } {
+function readThread(
+  repo: string,
+  number: string | number,
+  excludeCommentId?: string | number,
+): { body: string; entries: DatedEntry[]; shaped: ShapedThread<DatedEntry> } {
   const issue = ghRead("api", `repos/${repo}/issues/${number}`, "--jq", ".body");
   mustSucceed(issue, `read #${number}`);
 
-  return { body: issue.stdout ?? "", shaped: readComments(repo, number, excludeCommentId) };
+  const entries = listEntries(repo, number, excludeCommentId);
+  return { body: issue.stdout ?? "", entries, shaped: shapedThread(entries, readers) };
 }
 
 /**
@@ -1180,8 +1188,13 @@ export function readThreadRequest(repo: string, number: string | number): Thread
 
 /** One read, one walk: the two answers `latestRequestOn` and `readThreadRequest` return. */
 function requestRead(repo: string, number: string | number, forAgent: TurnReaders): ThreadRequestRead {
-  const { body, shaped } = readThread(repo, number);
-  return { newest: latestRequest(body, shaped.comments, forAgent), hold: holdHealed(repo, number, shaped) };
+  const { body, entries, shaped } = readThread(repo, number);
+  const hold = holdHealed(repo, number, shaped);
+  // A hold healed to `free` is a lock whose run is dead. The guard keeps a person's command
+  // written under it, so the request is read from the thread with nothing dropped: shaped
+  // as it stood, the command was gone and a verdict dispatched nobody for it (#1537).
+  const released = hold.kind === "free" && threadHold(shaped.events, shaped.openClaim).kind !== "free";
+  return { newest: latestRequest(body, released ? entries : shaped.comments, forAgent, released), hold };
 }
 
 /**

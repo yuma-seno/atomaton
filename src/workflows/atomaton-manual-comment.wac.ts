@@ -1,3 +1,4 @@
+import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { IssueCommentCreatedEvent } from "@octokit/webhooks-types";
 import { Condition, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
@@ -412,7 +413,7 @@ export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
   startJob(
     "parse",
     {
-      "runs-on": "ubuntu-latest",
+      "runs-on": runsOn("default"),
       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
       // Broader than PARSE_ALLOWED on purpose: this job now also needs to
       // run for ANY human comment (regardless of association) so guardStep

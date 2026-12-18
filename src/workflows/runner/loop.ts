@@ -105,7 +105,7 @@ export const loopControlStep = new TypedOutputsStep(
 // It was two decisions taken two ways. This step asked the domain;
 // `DISPATCH_NEXT_GUARD`, thirty lines down, computed "does the chain continue" from four
 // of the same six signals as a four-term expression, in the syntax
-// `docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md` forbids, beside the
+// `docs/concepts/how-it-works.md` forbids, beside the
 // paragraph forbidding it.
 //
 // `always()`, because the dispatch, the arm and the limit's notice all hang off it, and
@@ -229,6 +229,9 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
   run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, dispatchAgentRef, {
     agent: "\${DIRECTIVE}",
     number: "\${NUMBER}",
+    // A sub-issue the machinery already closed continues on its parent, since a hand-off
+    // aimed at a closed node is refused (#1551); an open node keeps its own hand-off.
+    "to-parent": "true",
     type: "\${TYPE}",
     notify: "\${NOTIFY}",
     context: "the agent on \${TYPE} #\${NUMBER} handed off to \${DIRECTIVE}",

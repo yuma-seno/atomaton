@@ -10,17 +10,18 @@
  * requests and the people in both, renders the page the approved design
  * (`designs/1399/v6/dashboard-v6.html` on `business-docs`) specifies, and pushes it
  * to the root of the orphan `atomaton-dashboard` branch — `index.html`, so Pages needs
- * nothing more than "branch: atomaton-dashboard / root".
+ * nothing more than "branch: atomaton-dashboard / root". `data.json` goes in the same
+ * commit, built from the same issues (schema: `docs/concepts/issue-tree.md`).
  *
  * Usage:
- *   write-issue-tree-dashboard.ts [--repo OWNER/REPO] [--run-number N] [--stdout]
+ *   write-issue-tree-dashboard.ts [--repo OWNER/REPO] [--run-number N] [--stdout] [--json]
  *
  * `--run-number` is the run whose start or end writes the page, and a caller that is
  * not a run leaves it off: the header then carries no run number at all (see
  * `WriteDashboardArgs`).
  *
  * `--stdout` prints the page instead of pushing it, which is how to look at it
- * without touching the branch.
+ * without touching the branch; with `--json` it prints `data.json` instead.
  *
  * ## A dashboard must never be the thing that breaks the run
  *
@@ -58,6 +59,8 @@ import type {
   PrData,
 } from "../../domain/record/issue-tree-dashboard.ts";
 import { renderDashboard } from "../../domain/record/issue-tree-dashboard.ts";
+import { renderDashboardData } from "../../domain/record/issue-tree-dashboard-data.ts";
+import LOGO_SVG from "../../../assets/logo.svg" with { type: "text" };
 
 export interface WriteDashboardArgs {
   /**
@@ -78,6 +81,8 @@ export const ref = defineScript<WriteDashboardArgs>(import.meta.url);
 const BRANCH = "atomaton-dashboard";
 /** The page's name on that branch, at the root so Pages can serve the branch as-is. */
 const PAGE_PATH = "index.html";
+/** The same tree as data, beside the page, written from the same collected issues. */
+const DATA_PATH = "data.json";
 
 /** How many closed issues are worth fetching, newest first. The page filters them. */
 const CLOSED_CEILING = 400;
@@ -239,7 +244,7 @@ export function issuesForPr(pr: PrNode): number[] {
   const found = new Set<number>();
   const branch = /(?:^|\/)issue-(\d+)(?:$|-)/.exec(pr.headRefName);
   if (branch) found.add(Number(branch[1]));
-  for (const m of pr.body.matchAll(/(?:close[sd]?|fix(?:e[sd]?)?|resolve[sd]?)\s+#(\d+)/gi)) {
+  for (const m of pr.body.matchAll(/(?:close[sd]?|fix(?:e[sd]?)?|resolve[sd]?|part\s+of)\s+#(\d+)/gi)) {
     found.add(Number(m[1]));
   }
   return [...found];
@@ -345,13 +350,13 @@ function log(message: string): void {
 }
 
 /** The orphan-branch write, modelled on `lib/atomaton-data.ts`'s saveSession. */
-function pushPage(html: string, message: string): string | undefined {
+function pushPage(files: Record<string, string>, message: string): string | undefined {
   const worktreeDir = mkdtempSync(`${tmpdir()}/atomaton-dashboard-wt-`);
   /** Every command in the worktree, via `-C` so nothing here depends on the caller's cwd. */
   const inTree = (...args: string[]): RunResult => gitRun("-C", worktreeDir, ...args);
   const writeAndCommit = (): string | undefined => {
-    writeFileSync(`${worktreeDir}/${PAGE_PATH}`, html);
-    inTree("add", PAGE_PATH);
+    for (const [path, content] of Object.entries(files)) writeFileSync(`${worktreeDir}/${path}`, content);
+    inTree("add", ...Object.keys(files));
     // An unchanged page is the normal case for a quiet repository — success, the
     // way `lib/atomaton-data.ts` reads it, not a warning.
     if (inTree("diff", "--cached", "--quiet").code === 0) return undefined;
@@ -410,6 +415,7 @@ async function main(): Promise<void> {
       repo: { type: "string" },
       "run-number": { type: "string" },
       stdout: { type: "boolean", default: false },
+      json: { type: "boolean", default: false },
     },
   });
   const repo = values.repo ?? process.env.GITHUB_REPOSITORY ?? "";
@@ -420,12 +426,14 @@ async function main(): Promise<void> {
   const issues = collectIssues(coords);
   const meta: DashboardMeta = {
     repo,
+    logoSvg: LOGO_SVG,
     generatedAtUtc: utcClock(now),
     runNumber,
   };
   const html = renderDashboard(issues, meta, now);
+  const data = `${JSON.stringify(renderDashboardData(issues, meta, new Date(now).toISOString()), null, 2)}\n`;
   if (values.stdout) {
-    console.log(html);
+    console.log(values.json ? data : html);
     return;
   }
   // The commit says which run wrote the page, and a writer that is not a run says
@@ -433,13 +441,13 @@ async function main(): Promise<void> {
   const message = runNumber === undefined
     ? `dashboard: between runs (${issues.length} issues)`
     : `dashboard: after run ${runNumber} (${issues.length} issues)`;
-  const why = pushPage(html, message);
+  const why = pushPage({ [PAGE_PATH]: html, [DATA_PATH]: data }, message);
   if (why) {
     // A dashboard is never the thing that breaks a run — see the module comment.
     console.log(`::warning::Issue tree dashboard not written: ${why}`);
     log(`not written: ${why}`);
   } else {
-    log(`wrote ${PAGE_PATH} to ${BRANCH} (${issues.length} issues)`);
+    log(`wrote ${PAGE_PATH} and ${DATA_PATH} to ${BRANCH} (${issues.length} issues)`);
   }
 }
 

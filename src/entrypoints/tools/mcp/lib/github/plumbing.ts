@@ -301,6 +301,25 @@ export const ISSUE_ARGS_SCHEMA = z.object({
   labels: stringArray("Existing repository label names to apply. Defaults to no extra labels.").optional(),
 });
 
+/**
+ * `create_root_issue`'s arguments: the shared ones, plus the one only it takes.
+ *
+ * Separate from `ISSUE_ARGS_SCHEMA` because a child is linked under its parent and has no
+ * use for a second edge to an issue that waits for it.
+ */
+export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
+  waiting_issue: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe(
+      "Number of an issue that is waiting for this one. When this issue is closed as completed, the " +
+        "machinery comments on that issue and starts an agent on it again; closed as not planned, " +
+        "nothing is started. Omit it when nothing waits.",
+    ),
+});
+
 export const LIST_ISSUES_SCHEMA = z.object({
   state: z.enum(["open", "closed", "all"]).optional().describe("Issue state filter. Defaults to 'open'."),
   labels: stringArray("Return only issues matching these repository labels.").optional(),
@@ -317,6 +336,14 @@ export const CREATE_PR_SCHEMA = z.object({
   // the call itself, and a pull request nobody had chosen for was the common outcome.
   // The argument is not split into a name plus a flag: one value is what the body line,
   // the dispatch and the label all read.
+  draft: z
+    .boolean()
+    .optional()
+    .describe(
+      "Open the pull request as a draft. A draft cannot be merged (`check_merge_readiness` reports `draft`) " +
+        "but is validated and handed to the named agent exactly like any other, red included. Use it to put " +
+        "a first stage up for review before the work is finished, then call `mark_ready_for_review`.",
+    ),
   reviewer: z
     .string()
     .describe(
@@ -327,6 +354,12 @@ export const CREATE_PR_SCHEMA = z.object({
         "waiting for a person once CI is green. A name with no agent definition under " +
         "`.github/atomaton/agent-definitions` is refused, and the error lists the agents that have one.",
     ),
+});
+
+export const MARK_READY_FOR_REVIEW_SCHEMA = z.object({
+  [PR_NUMBER_ARG]: positiveInt(
+    "Positive pull request number, without a leading '#'. Required: the target is never inferred from this run.",
+  ),
 });
 
 /**

@@ -116,6 +116,8 @@ export interface DeclaredJobsRules<Extra extends object = Record<never, never>> 
    * key gets the behaviour it had.
    */
   readonly defaultTimeoutMinutes: number;
+  /** The labels an entry without its own `runs_on` gets; the hosted default when absent. */
+  readonly defaultRunner?: readonly string[];
   /** Present only for a list with keys of its own. */
   readonly extra?: ExtraKeys<Extra>;
   /**
@@ -236,7 +238,9 @@ export function resolveDeclaredJobs<Extra extends object = Record<never, never>>
     );
     if (timeoutMinutes === null) return;
 
-    const runner = resolveRunsOn(entry.runs_on);
+    // Precedence: the entry's own `runs_on`, then the repository variable's value
+    // (handed in by the caller, because this tree reads no environment), then hosted.
+    const runner = resolveRunsOn(entry.runs_on ?? rules.defaultRunner);
     for (const problem of runner.problems) problems.push(`${where}: ${problem}`);
 
     seen.add(name);

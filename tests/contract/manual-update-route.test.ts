@@ -5,7 +5,7 @@
  *
  * ## The failure this exists for
  *
- * `docs/runtime/tasks/move-to-a-newer-release.md` said taking a release by hand was
+ * `docs/setup/update.md` said taking a release by hand was
  * "equivalent" to the workflow, and printed: download, `unzip -o`, `git diff`, and a
  * `git checkout -- .github/atomaton/config.yaml` for the rest. That was not the
  * workflow. `unzip -o` overwrites every path the archive holds, so an edit of the
@@ -74,7 +74,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { handProcedureCommands, noticeBody } from "../../src/entrypoints/machinery/notify-new-release.ts";
 
-const DOC = "docs/runtime/tasks/move-to-a-newer-release.md";
+const DOC = "docs/setup/update.md";
 const doc = readFileSync(DOC, "utf8");
 
 /** The page's by-hand appendix, from its heading to the end of the file. */
@@ -137,9 +137,14 @@ describe("the by-hand upgrade route", () => {
     expect(extract, "the definitions are not extracted over").not.toContain(".github/atomaton/");
     expect(joined, "the definitions are merged, not overwritten").toContain("git merge-file");
     expect(joined, "against the release the tree came from, with the update's marker labels").toContain(
-      '-L ours -L base -L theirs "$p" "$d/$p" "$n/$p"',
+      'git merge-file -p -L ours -L base -L theirs "$p" "$d/$p" "$n/$p" > "$t"',
     );
-    expect(appendix, "the page says what the markers are and who resolves them").toContain("conflict markers");
+    expect(joined, "a conflicted file is never written: the merge goes to a temp file and is copied in only on success").toContain(
+      'then cp "$t" "$p"; else echo "conflict, left as yours: $p"',
+    );
+    expect(joined, "no merge writes into the tree's own file").not.toMatch(/git merge-file -L/);
+    expect(appendix, "the page says what a conflict leaves and who resolves it").toContain("conflict, left as yours");
+    expect(appendix, "and no longer tells the reader to search for markers").not.toContain("<<<<<<<");
   });
 
   /**

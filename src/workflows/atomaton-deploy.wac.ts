@@ -1,3 +1,4 @@
+import { CONFIG_READER_RUNS_ON, PLAN_RUNS_ON_ENV, runsOn } from "./actions/runs-on.ts";
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
@@ -19,7 +20,7 @@ import { WORKTREE_MACHINERY, scriptCommandWithArgs, scriptFile } from "./actions
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { renameSecretSlots } from "./actions/secret-slots.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
-import { environmentSetupStep } from "./actions/environment-setup.ts";
+import { environmentSetupSteps } from "./actions/environment-setup.ts";
 import { ref as dispatchNewTagsRef, TAGS_BEFORE_VAR } from "../entrypoints/machinery/dispatch-new-tags.ts";
 import { ref as planDeployRef } from "../entrypoints/machinery/plan-deploy.ts";
 
@@ -173,7 +174,7 @@ function deployWaveFallback(): string {
 const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_minutes" | "wait_attempts", string>>(
   PLAN_JOB,
   {
-    "runs-on": "ubuntu-latest",
+    "runs-on": CONFIG_READER_RUNS_ON,
     "timeout-minutes": 5,
     permissions: { contents: "read" },
     outputs: {
@@ -213,6 +214,7 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_m
         // the ref the run was started at, which is what a person picking a branch in
         // the Actions tab is choosing.
         ATOMATON_DEPLOY_REF: "${{ inputs.ref || github.ref }}",
+        ATOMATON_RUNS_ON: PLAN_RUNS_ON_ENV,
         ATOMATON_DEPLOY_TRIGGER: "${{ inputs.trigger }}",
         ATOMATON_DEPLOY_TARGET_INPUT: "${{ inputs.target }}",
         ATOMATON_DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}",
@@ -315,7 +317,7 @@ function deploySteps(): readonly unknown[] {
       with: { ref: "${{ matrix.ref }}" },
     }),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(WORKTREE_MACHINERY),
+    ...environmentSetupSteps(WORKTREE_MACHINERY),
     runStep,
   ];
 }
@@ -430,7 +432,7 @@ const dispatchNewTagsJob = new DefinedJob(
   {
     needs: [planJob, ...deployWaveJobs],
     if: deployWavesSucceeded(),
-    "runs-on": "ubuntu-latest",
+    "runs-on": runsOn("default"),
     // Exactly what the deployment the wait is for may last. This job only polls, so it
     // needs nothing beyond that — but a wait shorter than the thing it waits for reports
     // a timeout as a publish failure.

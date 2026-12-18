@@ -31,6 +31,7 @@
  * Usage:
  *   plan-checks.ts
  */
+import { runnerFromVariable } from "../../domain/delivery/runner-label.ts";
 import { getChecks } from "../../adapters/runner/config.ts";
 import { CHECK_SPLITS, NO_CHECKS } from "../../domain/delivery/check-jobs.ts";
 import { publishWaves } from "./lib/publish-matrix.ts";
@@ -39,7 +40,7 @@ import { defineScript } from "./lib/script-ref.ts";
 export const ref = defineScript(import.meta.url);
 
 export function main(): void {
-  const { jobs, problems } = getChecks();
+  const { jobs, problems } = getChecks(runnerFromVariable(process.env.ATOMATON_RUNS_ON));
   if (problems.length > 0) {
     for (const problem of problems) console.error(`::error::${problem}`);
     console.error("::error::`checks` could not be read, so none of its entries ran.");

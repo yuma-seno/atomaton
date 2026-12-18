@@ -22,7 +22,7 @@ import { overwrittenByTheUpdate, overwriteTrail } from "./overwritten-paths.ts";
  * overwrite commit in the whole log.
  */
 const MADE: string[] = [];
-function history(options: { adopter?: boolean; message?: string } = {}): string {
+function history(options: { adopter?: boolean | "definitions-only"; message?: string } = {}): string {
   const root = overwriteHistory(options);
   MADE.push(root);
   return root;
@@ -49,6 +49,20 @@ describe("the overwrite commit, read from the history", () => {
    * read. Guessing the release it came from would compare the tree against a release it
    * may never have been on, and the issue would name paths that were never replaced.
    */
+  test("the paths the push refused are read back from the trailers, one per line", () => {
+    const refused = [".github/workflows/a.yml", ".github/workflows/b c.yml"];
+    const message = `Overwrite\n\nAtomaton-Overwrite: v0.2.0\nAtomaton-From: v0.1.0\n${refused.map((path) => `Atomaton-Refused: ${path}`).join("\n")}\n`;
+    const read = overwriteTrail(history({ message }));
+    if ("why" in read) throw new Error(read.why);
+    expect(read.trail.refused).toEqual(refused);
+  });
+
+  test("a commit with no refusal reads none", () => {
+    const read = overwriteTrail(history());
+    if ("why" in read) throw new Error(read.why);
+    expect(read.trail.refused).toEqual([]);
+  });
+
   test("a commit with no trailers is refused, naming the one that is missing", () => {
     const read = overwriteTrail(history({ message: "Overwrite the delivery tree" }));
     if (!("why" in read)) throw new Error("an untrailered overwrite was read as one");
@@ -92,34 +106,11 @@ describe("the paths the overwrite replaced", () => {
   });
 
   /**
-   * A path this repository deleted and the new release still ships: the overwrite put the
-   * release's copy back, so the follow-up has to remove it again rather than write
-   * anything. This and the case below are both "no copy in the parent tree", and the
-   * release's own change is what tells them apart.
+   * Definitions are merged on their own branch and never written by the update branch, so
+   * a definition that differs from the stock release was not overwritten.
    */
-  test("a path this repository deleted, which the release still ships, is named as a deletion", () => {
-    expect(byPath.get(".github/atomaton/kept.md")).toEqual({
-      path: ".github/atomaton/kept.md",
-      upstream: "unchanged",
-      inParentTree: false,
-    });
-  });
-
-  /** A path both sides removed: nothing to restore, and named for completeness. */
-  test("a path the release dropped, which this repository had already removed, is named", () => {
-    expect(byPath.get(".github/atomaton/gone.md")).toEqual({
-      path: ".github/atomaton/gone.md",
-      upstream: "deleted",
-      inParentTree: false,
-    });
-  });
-
-  test("a file of this repository's where the release adds one is named", () => {
-    expect(byPath.get(".github/atomaton/added.md")).toEqual({
-      path: ".github/atomaton/added.md",
-      upstream: "added",
-      inParentTree: true,
-    });
+  test("definition paths this repository changed are not named", () => {
+    expect([...byPath.keys()].filter((path) => path.startsWith(".github/atomaton/"))).toEqual([]);
   });
 
   /**
@@ -128,7 +119,14 @@ describe("the paths the overwrite replaced", () => {
    */
   test("a path this repository left alone is not in the list", () => {
     expect(byPath.has(RELEASE_MANIFEST)).toBe(false);
-    expect(read.differences).toHaveLength(4);
+    expect(read.differences).toHaveLength(1);
+  });
+
+  /** The false positive: every customised repository's definitions differ from the release. */
+  test("a tree edited only in its definitions names nothing", () => {
+    const result = overwrittenByTheUpdate({ root: history({ adopter: "definitions-only" }), release: releases });
+    if ("why" in result) throw new Error(result.why);
+    expect(result.differences).toEqual([]);
   });
 
   /** A release asset that says it is another version is not an answer about this one. */

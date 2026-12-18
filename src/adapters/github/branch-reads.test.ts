@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hermeticEnv, importable, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
@@ -197,11 +197,17 @@ describe("readRemoteDefaultBranch", () => {
   });
 });
 
-/** What `parentIssueOf` reads: #1 is a sub-issue of #12. */
-const SUB_ISSUE: FakeGhRule = {
-  match: ["graphql"],
-  stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }),
-};
+/** What `parentIssueOf` answers for `issue`; `parent` null is a root. `num=1` would also match #12, hence the exclusions. */
+function parentOf(issue: number, parent: number | null, notMatch: string[] = []): FakeGhRule {
+  return {
+    match: ["graphql", `num=${issue}`],
+    notMatch,
+    stdout: JSON.stringify({ data: { repository: { issue: { parent: parent === null ? null : { number: parent } } } } }),
+  };
+}
+
+/** #1 is a sub-issue of #12, which is a root. */
+const SUB_ISSUE: FakeGhRule[] = [parentOf(1, 12, ["num=12"]), parentOf(12, null)];
 
 /**
  * The pull requests GitHub answers for `branch`, as the two fields the walk reads.
@@ -293,7 +299,7 @@ describe("branch-placement.ts creation path", () => {
     try {
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
       const { value, ghCalls } = run<{ base: string }>(body, work, {
-        rules: [SUB_ISSUE, ownsBranches(12), noPullRequestsFrom("atomaton/issue-12"), { match: ["api", "git/refs"], stdout: "" }],
+        rules: [...SUB_ISSUE, ownsBranches(12), noPullRequestsFrom("atomaton/issue-12"), { match: ["api", "git/refs"], stdout: "" }],
       });
       // The fetch after the creation fails, because the fake `gh` created nothing on
       // the remote -- so the base falls back. What is asserted is that the creation
@@ -327,7 +333,7 @@ describe("branch-placement.ts creation path", () => {
 
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
       const { ghCalls } = run<{ base: string }>(body, work, {
-        rules: [SUB_ISSUE, ownsBranches(12), noPullRequestsFrom("atomaton/issue-12"), { match: ["api", "git/refs"], stdout: "" }],
+        rules: [...SUB_ISSUE, ownsBranches(12), noPullRequestsFrom("atomaton/issue-12"), { match: ["api", "git/refs"], stdout: "" }],
       });
       // The fake `gh` creates nothing on the remote, so the fetch after the creation
       // still falls back — as in the test above. What is asserted is the commit the
@@ -345,7 +351,7 @@ describe("branch-placement.ts creation path", () => {
     try {
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
       const { value, ghCalls } = run<{ base: string }>(body, repo, {
-        rules: [SUB_ISSUE, ownsBranches(12), noPullRequestsFrom("atomaton/issue-12"), { match: ["api", "git/refs"], stdout: "" }],
+        rules: [...SUB_ISSUE, ownsBranches(12), noPullRequestsFrom("atomaton/issue-12"), { match: ["api", "git/refs"], stdout: "" }],
       });
       // Cut from the base instead — the pre-stacking behaviour — and, crucially, the
       // parent's branch is not created at a commit this run happens to be on.
@@ -374,7 +380,7 @@ describe("branch-placement.ts creation path", () => {
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
       const { value, ghCalls } = run<{ base: string }>(body, work, {
         rules: [
-          SUB_ISSUE,
+          ...SUB_ISSUE,
           // Deleted at its merge, so the issue owns no branch and the walk starts at its
           // first name.
           ownsBranches(12),
@@ -407,7 +413,7 @@ describe("branch-placement.ts creation path", () => {
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
       const { value, ghCalls } = run<{ base: string }>(body, work, {
         rules: [
-          SUB_ISSUE,
+          ...SUB_ISSUE,
           ownsBranches(12, ["atomaton/issue-12"]),
           pullRequestsFrom("atomaton/issue-12", [{ base: "atomaton/issue-290", head: tip }]),
           noPullRequestsFrom("atomaton/issue-290"),
@@ -431,7 +437,7 @@ describe("branch-placement.ts creation path", () => {
     try {
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
       const { value, ghCalls } = run<{ base: string }>(body, work, {
-        rules: [SUB_ISSUE, ownsBranches(12, ["atomaton/issue-12"]), noPullRequestsFrom("atomaton/issue-12"), { match: ["api", "git/refs"], stdout: "" }],
+        rules: [...SUB_ISSUE, ownsBranches(12, ["atomaton/issue-12"]), noPullRequestsFrom("atomaton/issue-12"), { match: ["api", "git/refs"], stdout: "" }],
       });
       expect(value.base).toBe("atomaton/issue-12");
       expect(createsBranch(ghCalls)).toBe(false);
@@ -451,7 +457,7 @@ describe("branch-placement.ts creation path", () => {
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
       const { value, ghCalls } = run<{ base: string }>(body, work, {
         rules: [
-          SUB_ISSUE,
+          ...SUB_ISSUE,
           ownsBranches(12),
           pullRequestsFrom("atomaton/issue-12", [{ base: "main", head: "a1b2c3" }]),
         ],
@@ -474,7 +480,7 @@ describe("branch-placement.ts creation path", () => {
     try {
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
       const { value, ghCalls } = run<{ base: string }>(body, work, {
-        rules: [SUB_ISSUE, ownsBranches(12), { match: ["api", "git/refs"], stdout: "" }],
+        rules: [...SUB_ISSUE, ownsBranches(12), { match: ["api", "git/refs"], stdout: "" }],
       });
       expect(value.base).toBe("");
       expect(createsBranch(ghCalls)).toBe(false);
@@ -497,12 +503,98 @@ describe("branch-placement.ts creation path", () => {
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
       const { value, ghCalls } = run<{ base: string }>(body, work, {
         rules: [
-          SUB_ISSUE,
+          ...SUB_ISSUE,
           ownsBranches(12),
           pullRequestsFrom("atomaton/issue-12", [{ base: "atomaton/issue-11", head: "a1b2c3" }]),
           // `atomaton/issue-11` is gone, and nothing has landed from it: the work's place
           // above the parent is unknown.
           noPullRequestsFrom("atomaton/issue-11"),
+          { match: ["api", "git/refs"], stdout: "" },
+        ],
+      });
+      expect(value.base).toBe("");
+      expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  /**
+   * #1513. #12 never committed and is itself a sub-issue of #13, so its branch is
+   * created where its own first commit would be cut from: #13's branch. Created at the
+   * base's tip, the child would be cut without the work #13 already holds.
+   */
+  test("a parent that never committed is created from its own parent's branch", () => {
+    const { root, seed, work } = makeRemote(["atomaton/issue-13"]);
+    try {
+      writeFileSync(join(seed, "value.txt"), "two\n");
+      git(seed, "commit", "-am", "the grandparent's work");
+      git(seed, "push", "origin", "HEAD:atomaton/issue-13");
+      const grandparentTip = git(seed, "rev-parse", "HEAD");
+      const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
+      const { ghCalls } = run<{ base: string }>(body, work, {
+        rules: [
+          parentOf(1, 12, ["num=12", "num=13"]),
+          parentOf(12, 13),
+          parentOf(13, null),
+          ownsBranches(12),
+          noPullRequestsFrom("atomaton/issue-12"),
+          ownsBranches(13, ["atomaton/issue-13"]),
+          noPullRequestsFrom("atomaton/issue-13"),
+          { match: ["api", "git/refs"], stdout: "" },
+        ],
+      });
+      expect(createdBranchSha(ghCalls)).toBe(grandparentTip);
+      expect(ghCalls.some((argv) => argv.includes("ref=refs/heads/atomaton/issue-12"))).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  /**
+   * Neither #12 nor #13 has a branch, and #13 is the root. The climb ends there: #13's
+   * branch is created from the base's tip. (The fake `gh` creates nothing on the remote,
+   * so the fetch that follows fails and #12's own creation is not reached here.)
+   */
+  test("with no branch above either, the topmost missing branch is created from the base's tip", () => {
+    const { root, seed, work } = makeRemote();
+    try {
+      const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
+      const { value, ghCalls } = run<{ base: string }>(body, work, {
+        rules: [
+          parentOf(1, 12, ["num=12", "num=13"]),
+          parentOf(12, 13),
+          parentOf(13, null),
+          ownsBranches(12),
+          noPullRequestsFrom("atomaton/issue-12"),
+          ownsBranches(13),
+          noPullRequestsFrom("atomaton/issue-13"),
+          { match: ["api", "git/refs"], stdout: "" },
+        ],
+      });
+      expect(createdBranchSha(ghCalls)).toBe(git(seed, "rev-parse", "main"));
+      expect(ghCalls.some((argv) => argv.includes("ref=refs/heads/atomaton/issue-13"))).toBe(true);
+      expect(value.base).toBe("");
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  /**
+   * #12's parent cannot be read, so where #12's own commit would be cut from is
+   * unknown. Creating #12's branch at the base's tip would leave that guess as a branch
+   * every later sibling stacks on.
+   */
+  test("a grandparent that cannot be read does not create the parent branch", () => {
+    const { root, work } = makeRemote();
+    try {
+      const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
+      const { value, ghCalls } = run<{ base: string }>(body, work, {
+        rules: [
+          parentOf(1, 12, ["num=12"]),
+          { match: ["graphql", "num=12"], code: 1, stdout: "" },
+          ownsBranches(12),
+          noPullRequestsFrom("atomaton/issue-12"),
           { match: ["api", "git/refs"], stdout: "" },
         ],
       });
@@ -522,7 +614,7 @@ describe("branch-placement.ts creation path", () => {
     const { root, repo } = makeRepoWithUnreachableOrigin();
     try {
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedPrBase("o/r") ?? null }));`;
-      const { value } = run<{ base: string | null; threw?: string }>(body, repo, { rules: [SUB_ISSUE, ownsBranches(12)], env: { TYPE: "issue", NUMBER: "1" } });
+      const { value } = run<{ base: string | null; threw?: string }>(body, repo, { rules: [...SUB_ISSUE, ownsBranches(12)], env: { TYPE: "issue", NUMBER: "1" } });
       const threw = (value as { threw?: string }).threw ?? "";
       expect(threw).toContain("cannot tell where #12's work lives".replace("cannot", "Cannot"));
       expect(threw).toContain("could not read 'atomaton/issue-12' from origin");
@@ -542,7 +634,7 @@ describe("branch-placement.ts creation path", () => {
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedPrBase("o/r") ?? null }));`;
       const { value } = run<{ base: string | null }>(body, work, {
         rules: [
-          SUB_ISSUE,
+          ...SUB_ISSUE,
           ownsBranches(12),
           pullRequestsFrom("atomaton/issue-12", [{ base: "atomaton/issue-290", head: "a1b2c3" }]),
           noPullRequestsFrom("atomaton/issue-290"),
@@ -581,7 +673,7 @@ describe("a parent that owns a second branch", () => {
     return {
       ...remote,
       rules: [
-        SUB_ISSUE,
+        ...SUB_ISSUE,
         ownsBranches(12, ["atomaton/issue-12", "atomaton/issue-12-2"]),
         noPullRequestsFrom("atomaton/issue-12-2"),
         {
@@ -659,7 +751,7 @@ describe("a parent that owns a second branch", () => {
       const body = `process.stdout.write(JSON.stringify({ delivery: delivery.readBranchDelivery("o/r", 1) }));`;
       const { value } = run<{ delivery: { known: true; destination?: string; undelivered: string[] } }>(body, work, {
         rules: [
-          SUB_ISSUE,
+          ...SUB_ISSUE,
           branchList(12, [{ name: "atomaton/issue-12-2", tip: "b2b2b2" }]),
           noPullRequestsFrom("atomaton/issue-12-2"),
           // The deleted branch's work went to the base branch.
@@ -687,7 +779,7 @@ describe("a parent that owns a second branch", () => {
       const body = `process.stdout.write(JSON.stringify({ delivery: delivery.readBranchDelivery("o/r", 1) }));`;
       const { value } = run<{ delivery: { known: true; destination?: string; undelivered: string[] } }>(body, work, {
         rules: [
-          SUB_ISSUE,
+          ...SUB_ISSUE,
           branchList(12, [{ name: "atomaton/issue-12-2", tip: "b2b2b2" }]),
           noPullRequestsFrom("atomaton/issue-12-2"),
           { ...pullRequestsFrom("atomaton/issue-12", [{ base: "atomaton/issue-11", head: "a1a1a1" }]), notMatch: ["issue-12-2"] },
@@ -722,7 +814,7 @@ describe("a parent that owns a second branch", () => {
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
       const { value, ghCalls } = run<{ base: string }>(body, work, {
         rules: [
-          SUB_ISSUE,
+          ...SUB_ISSUE,
           ownsBranches(12, ["atomaton/issue-12-2"]),
           // Merged, and the branch outlived the merge.
           pullRequestsFrom("atomaton/issue-12-2", [{ base: "atomaton/issue-290", head: tip }]),
@@ -734,6 +826,126 @@ describe("a parent that owns a second branch", () => {
       });
       expect(value.base).toBe("atomaton/issue-290");
       expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+});
+
+describe("branch-placement.ts startOf", () => {
+  const startOfIssue1 = `process.stdout.write(JSON.stringify(placement.startOf(placement.cutPlanOf("o/r", 1))));`;
+  const NO_CREATE: FakeGhRule = { match: ["api", "git/refs"], stdout: "" };
+
+  test("a parent with a branch is the start", () => {
+    const { root, work } = makeRemote(["atomaton/issue-12"]);
+    try {
+      const { value, ghCalls } = run<unknown>(startOfIssue1, work, {
+        rules: [...SUB_ISSUE, ownsBranches(12, ["atomaton/issue-12"]), noPullRequestsFrom("atomaton/issue-12"), NO_CREATE],
+      });
+      expect(value).toEqual({ kind: "branch", name: "atomaton/issue-12" });
+      expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  test("a parent that never committed starts at its own parent's branch", () => {
+    const { root, work } = makeRemote(["atomaton/issue-13"]);
+    try {
+      const { value, ghCalls } = run<unknown>(startOfIssue1, work, {
+        rules: [
+          parentOf(1, 12, ["num=12", "num=13"]),
+          parentOf(12, 13),
+          parentOf(13, null),
+          ownsBranches(12),
+          noPullRequestsFrom("atomaton/issue-12"),
+          ownsBranches(13, ["atomaton/issue-13"]),
+          noPullRequestsFrom("atomaton/issue-13"),
+          NO_CREATE,
+        ],
+      });
+      expect(value).toEqual({ kind: "branch", name: "atomaton/issue-13" });
+      expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  test("a root starts at the base", () => {
+    const { root, work } = makeRemote();
+    try {
+      const { value, ghCalls } = run<unknown>(startOfIssue1, work, { rules: [parentOf(1, null), NO_CREATE] });
+      expect(value).toEqual({ kind: "base" });
+      expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  test("a parent whose work reached the base starts at the base", () => {
+    const { root, work } = makeRemote();
+    try {
+      const { value, ghCalls } = run<unknown>(startOfIssue1, work, {
+        rules: [...SUB_ISSUE, ownsBranches(12), pullRequestsFrom("atomaton/issue-12", [{ base: "main", head: "a1b2c3" }]), NO_CREATE],
+      });
+      expect(value).toEqual({ kind: "base" });
+      expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  test("an unreadable parent is unknown", () => {
+    const { root, work } = makeRemote();
+    try {
+      const { value, ghCalls } = run<{ kind: string }>(startOfIssue1, work, {
+        rules: [{ match: ["graphql", "num=1"], code: 1, stdout: "" }, NO_CREATE],
+      });
+      expect(value.kind).toBe("unknown");
+      expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+});
+
+/**
+ * #1483. A run that starts detached on its parent's tip works on the parent's tree, so the
+ * branch cut at commit time carries its edits over without a conflict — even though `main`
+ * has since changed the same file.
+ */
+describe("branchForCommit after a detached start on the parent's tip", () => {
+  test("cuts atomaton/issue-N on the parent, keeping an edit to a file main and the parent differ on", () => {
+    const { root, seed, work } = makeRemote(["atomaton/issue-12"]);
+    try {
+      git(seed, "checkout", "atomaton/issue-12");
+      writeFileSync(join(seed, "value.txt"), "parent\n");
+      git(seed, "commit", "-am", "the parent's change");
+      git(seed, "push", "origin", "atomaton/issue-12");
+      const parentTip = git(seed, "rev-parse", "HEAD");
+      git(seed, "checkout", "main");
+      writeFileSync(join(seed, "value.txt"), "main\n");
+      git(seed, "commit", "-am", "main moved on");
+      git(seed, "push", "origin", "main");
+
+      git(work, "config", "user.name", "Atomaton Test");
+      git(work, "config", "user.email", "atomaton@example.com");
+      git(work, "fetch", "origin");
+      git(work, "checkout", "--detach", "refs/remotes/origin/atomaton/issue-12");
+      writeFileSync(join(work, "value.txt"), "child\n");
+
+      const body = `process.stdout.write(JSON.stringify({ branch: placement.branchForCommit("o/r") }));`;
+      const { value } = run<{ branch: string; threw?: string }>(body, work, {
+        rules: [...SUB_ISSUE, ownsBranches(12, ["atomaton/issue-12"]), noPullRequestsFrom("atomaton/issue-12"), branchList(1, [], ["issue-12"])],
+        env: { TYPE: "issue", NUMBER: "1" },
+      });
+
+      expect(value.threw).toBeUndefined();
+      expect(value.branch).toBe("atomaton/issue-1");
+      expect(git(work, "rev-parse", "--abbrev-ref", "HEAD")).toBe("atomaton/issue-1");
+      expect(git(work, "rev-parse", "HEAD")).toBe(parentTip);
+      expect(git(work, "status", "--porcelain")).toBe("M value.txt");
+      expect(readFileSync(join(work, "value.txt"), "utf8")).toBe("child\n");
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 5 });
     }

@@ -28,7 +28,7 @@
  * real binary when one is available.
  */
 import { describe, expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { RUN_CREDENTIALS } from "../../src/domain/delivery/declared-secrets.ts";
@@ -166,14 +166,6 @@ function runStep(
   const machinery = join(dir, "machinery");
   mkdirSync(join(machinery, ".github/atomaton/agent-definitions"), { recursive: true });
   writeFileSync(join(machinery, ".github/atomaton/agent-definitions/engineer.md"), "---\nname: engineer\n---\n");
-  // The step composes the definition before asking about it, with the built script the
-  // runner runs; the shipped table and the project's config are what it reads.
-  const runtime = join(machinery, ".github/atomaton-runtime");
-  mkdirSync(join(runtime, "scripts"), { recursive: true });
-  for (const file of ["scripts/compose-agent-def.ts", "providers.yaml"]) {
-    copyFileSync(join("dist/.github/atomaton-runtime", file), join(runtime, file));
-  }
-  writeFileSync(join(machinery, ".github/atomaton/config.yaml"), "");
 
   const present = new Set(opts.present ?? []);
   const env: Record<string, string> = {
@@ -192,8 +184,6 @@ function runStep(
     STUB_LOG: log,
     AGENT: "engineer",
     ATOMATON_MACHINERY_ROOT: machinery,
-    RUNNER_TEMP: dir,
-    GITHUB_ENV: join(dir, "github-env"),
     ATOMA_PROVIDER_IN: opts.providerVariable ?? "",
     ...Object.fromEntries(ASKED.map((name) => [`${name}_PRESENT`, present.has(name) ? "true" : "false"])),
   };
@@ -329,10 +319,9 @@ describe("the provider credential check", () => {
     const result = runStep({ present: ["ORCAROUTER_API_KEY"] });
     expect(result.status).toBe(0);
     // The core also prints its ordinary validation lines on this path. A run that
-    // is fine must not grow a log block per run for a check that found nothing --
-    // beyond the one line saying which provider and model it composed.
+    // is fine must not grow a log block per run for a check that found nothing.
     expect(result.stdout).toBe("");
-    expect(result.stderr.trim().split("\n")).toEqual([expect.stringMatching(/^compose-agent-def: engineer runs provider /)]);
+    expect(result.stderr).toBe("");
   });
 
   test("stops, names the missing secret, and says nothing was built", () => {

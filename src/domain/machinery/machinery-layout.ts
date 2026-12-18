@@ -85,6 +85,15 @@ export const RUNTIME_ROOT = ".github/atomaton-runtime";
  */
 export const CONFIG_FILE = `${USER_ROOT}/config.yaml`;
 
+/**
+ * Which provider and model each agent runs, for the agent definitions and the delegates.
+ *
+ * Under [`USER_ROOT`]: it is the project's, installed once from the shipped copy and never
+ * overwritten by an upgrade. Read by `models-config.ts`, from the machinery tree like every
+ * file that decides what a run may do.
+ */
+export const MODELS_FILE = `${USER_ROOT}/models.yaml`;
+
 /** Agent definitions: one file per agent, frontmatter plus the role prompt. */
 export const AGENT_DEFINITIONS_DIR = `${USER_ROOT}/agent-definitions`;
 
@@ -144,17 +153,6 @@ export const TOOLS_DIR = `${RUNTIME_ROOT}/tools`;
  * one field by field; a name that is not here is added.
  */
 export const DEFAULTS_FILE = `${RUNTIME_ROOT}/defaults.yaml`;
-
-/**
- * Which model each provider runs for each tier, and the provider's own request fields.
- *
- * Under [`RUNTIME_ROOT`] and not under [`USER_ROOT`] on purpose: an upgrade replaces the
- * runtime root and only shows a diff of the user root, so a table placed in the user root
- * would stay at the release it was first adopted from. A project's changes to it belong
- * in `config.yaml`, the way an override of `defaults.yaml` does. Read by
- * `provider-models.ts`.
- */
-export const PROVIDERS_FILE = `${RUNTIME_ROOT}/providers.yaml`;
 
 /**
  * The delegate definitions, their tools files, and the roster that names them.
@@ -294,7 +292,7 @@ export const MACHINERY_ROOT_VAR = "ATOMATON_MACHINERY_ROOT";
  * A different uid from `UNTRUSTED_USER` below, so a shell command cannot read the
  * environment block of a server that holds a key. And not in sudoers, except for
  * one downward rule: this user may run a command as the untrusted user, and as
- * nobody else. See `docs/tools/boundaries.md` for what the split closes and what
+ * nobody else. See `docs/concepts/security.md` for what the split closes and what
  * it deliberately leaves open.
  */
 export const TOOL_USER = "atomaton-tools";
@@ -315,7 +313,7 @@ export const UNTRUSTED_USER = "atomaton-untrusted";
  *
  * The deployed layout above is a published interface: an adopter's tree is replaced
  * by position, so a path there is one this repository may not move on a whim. The
- * source layout is not — it is ours, and `docs/template/architecture.md` sorts it by layer.
+ * source layout is not — it is ours, and `docs/contributing/architecture.md` sorts it by layer.
  * The two were the same name for as long as `src/atomaton/` deployed to
  * `.github/atomaton/`, and `build-dist.ts` derived one from the other by slicing the
  * string.
@@ -340,7 +338,6 @@ export const BUILT_FROM: ReadonlyArray<readonly [deployed: string, source: strin
   [SCRIPTS_DIR, "entrypoints/machinery"],
   [TOOLS_DIR, "entrypoints/tools"],
   [DEFAULTS_FILE, "entrypoints/defaults.yaml"],
-  [PROVIDERS_FILE, "entrypoints/providers.yaml"],
 ];
 
 /** Where `deployed` is built from, relative to `src/`. */

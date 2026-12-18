@@ -50,9 +50,9 @@
  * create a secret that changes nothing.
  */
 import { RUN_CREDENTIALS } from "../../domain/delivery/declared-secrets.ts";
-import { ref as composeAgentDefRef } from "../../entrypoints/machinery/compose-agent-def.ts";
+import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.ts";
 import { TypedOutputsStep } from "./base.ts";
-import { scriptCommandWithArgs, type MachineryTree } from "./script-call.ts";
+import { machineryPath, type MachineryTree } from "./script-call.ts";
 
 /**
  * The credentials this step asks about.
@@ -71,7 +71,7 @@ const NAMES = PROVIDER_CREDENTIALS.join(" ");
  * The step.
  *
  * Placement is load bearing in two directions and neither is visible from this
- * file: it must run BEFORE `environmentSetupStep()` — that build is the cost being
+ * file: it must run BEFORE `environmentSetupSteps()` — that build is the cost being
  * avoided — and AFTER "Install Atoma CLI", which is the binary that answers. See
  * the call site in `atomaton-runner.wac.ts`.
  *
@@ -129,23 +129,10 @@ if [ -n "\${ATOMA_PROVIDER_IN:-}" ]; then
   export ATOMA_PROVIDER="\${ATOMA_PROVIDER_IN}"
 fi
 
-# The definition atoma will be given: the machinery's copy of it (not the checkout's:
-# on a pull request run the checkout IS the pull request, and the file that decides
-# the provider and model must not be one it supplied -- see \`script-call.ts\`),
-# composed with the provider table and the project's overrides. Composing stops the
-# run here, before the environment is built, when no model can be chosen. The path
-# goes to \`$GITHUB_ENV\` so the launches of atoma use this very file, and the
-# credential question below is asked of what will run, not of what was shipped.
-AGENT_DEF="\${RUNNER_TEMP}/composed-agent-def/\${AGENT}.md"
-${scriptCommandWithArgs(tree, composeAgentDefRef, {
-  agent: "${AGENT}",
-  present: "${PRESENT}",
-  out: "${AGENT_DEF}",
-})}
-# Not a secret, and the agent's tool user has to read it.
-chmod a+rx "$(dirname "$AGENT_DEF")"
-chmod a+r "$AGENT_DEF"
-echo "ATOMA_COMPOSED_AGENT_DEF=$AGENT_DEF" >> "$GITHUB_ENV"
+# The machinery's copy of the definition, not the checkout's: on a pull request
+# run the checkout IS the pull request, and the file that decides the provider must
+# not be one it supplied. See \`script-call.ts\`.
+AGENT_DEF="${machineryPath(tree, `${AGENT_DEFINITIONS_DIR}/\${AGENT}.md`)}"
 
 # The core resolves the provider and writes the message; this reads an exit code
 # and repeats none of the reasoning. The flag is passed even when PRESENT is empty

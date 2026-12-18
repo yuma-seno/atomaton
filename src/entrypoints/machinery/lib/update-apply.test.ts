@@ -311,3 +311,31 @@ describe("what it refuses", () => {
     }
   });
 });
+
+describe("abandoned paths", () => {
+  test("are removed with the plan's own deletions, and reported in `removed`", () => {
+    const dir = treeOf(new Map([...BASE, [".github/workflows/old.yml", "old\n"]]));
+    try {
+      const plan = planUpdate("v1", "v2", BASE, TARGET, BASE);
+      const applied = applyPlan(dir, plan, TARGET, [".github/workflows/old.yml"]);
+      if (!("result" in applied)) throw new Error(applied.why);
+      expect(onDisk(dir, ".github/workflows/old.yml")).toBeNull();
+      expect(applied.result.removed).toContain(".github/workflows/old.yml");
+      expect(applied.result.removed).toContain("atomaton/dropped.md");
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  test("an abandoned path that escapes the tree refuses the whole plan before anything is removed", () => {
+    const dir = treeOf(BASE);
+    try {
+      const plan = planUpdate("v1", "v2", BASE, TARGET, BASE);
+      const applied = applyPlan(dir, plan, TARGET, ["../outside.yml"]);
+      expect("why" in applied).toBe(true);
+      expect(onDisk(dir, "atomaton/dropped.md")).toBe("dropped: one\n");
+    } finally {
+      cleanup(dir);
+    }
+  });
+});

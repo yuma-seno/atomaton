@@ -20,7 +20,7 @@
  * runtime and the workflows — is the release's, and an upgrade replaces it (a
  * reverted fix is the intent); the definitions — the config, the agent definitions,
  * the delegates, the skills, the prompt template — are the project's own, and
- * replacing them loses words no release ever wrote (`docs/runtime/update-boundary.md`).
+ * replacing them loses words no release ever wrote (`docs/setup/update.md`).
  * So this run writes the machinery onto the update branch and touches no definition.
  * What the release changed in the definitions is shown in the pull request's body, as
  * a diff computed from the two release archives alone (`lib/definition-diff.ts`), and
@@ -115,6 +115,9 @@ import { commentBodies } from "../../adapters/github/thread.ts";
 import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { readConfigText } from "../../adapters/runner/config.ts";
+import { refusedAbandonedPaths } from "../../domain/machinery/refused-paths.ts";
+import { REFUSED_TRAILER } from "./lib/git-read.ts";
+import { classifyLeftovers } from "../../domain/machinery/abandoned-files.ts";
 import { leftoversOf, planUpdate, restrictPlan, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
 import {
   checksVerdict,
@@ -122,7 +125,10 @@ import {
   type ChecksVerdict,
   type ReleaseConfig,
 } from "../../domain/machinery/final-verdict.ts";
-import { CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
+import { AGENT_DEFINITIONS_DIR, CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
+import { configProblems } from "../../domain/delivery/deliverable-integrity.ts";
+import { agentNamesIn } from "../../adapters/runner/deliverable-facts.ts";
+import { declarationFromRelease } from "./validate-deliverable.ts";
 import { isOverwrittenByUpdate } from "../../domain/machinery/machinery-code.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { prOnHead } from "./lib/open-pull-request.ts";
@@ -140,7 +146,9 @@ import {
   latestReleaseTag,
   readLocalManifest,
   readTreeFiles,
+  type ReleaseFiles,
   releaseFiles,
+  releaseHistory,
   treePaths,
 } from "./lib/release-files.ts";
 
@@ -189,12 +197,16 @@ export interface UpdateReport {
   readonly overwritten: readonly string[];
   /** Paths it removed: what only the release the tree came from shipped. */
   readonly removed: readonly string[];
-  /** Paths the target no longer ships — reported, never acted on. */
-  readonly leftovers: readonly string[];
+  /** Paths the target no longer ships that an earlier release shipped with this very content: removed (and in `removed`). */
+  readonly abandoned: readonly string[];
+  /** Paths an earlier release shipped, now with other content: left in place, for a person. */
+  readonly modified: readonly string[];
   /** Which CI the final judgement rests on. See `domain/machinery/final-verdict.ts`. */
   readonly checks: ChecksVerdict;
   /** The definitions' change from the old release to the new one, as a diff; "" when there is none. */
   readonly definitionsDiff: string;
+  /** What the target release's rules find wrong in this tree's `config.yaml`; empty when nothing. */
+  readonly configProblems: readonly string[];
 }
 
 /** How many of a list a report renders before it counts the rest. */
@@ -238,17 +250,29 @@ export function updateBody(report: UpdateReport): string {
     "",
   ];
 
-  if (report.leftovers.length > 0) {
-    lines.push(
-      "## Files upstream no longer ships",
+  if (report.abandoned.length > 0 || report.modified.length > 0) {
+    const listed = (paths: readonly string[], reason: string): string[] => [
+      "| path | why |",
+      "| --- | --- |",
+      ...paths.slice(0, MAX_LISTED).map((path) => `| \`${path}\` | ${reason} |`),
+      ...(paths.length > MAX_LISTED ? [`| …and ${paths.length - MAX_LISTED} more | |`] : []),
       "",
-      "Reported only — the manifest cannot tell these from files the adopter wrote,",
-      "so nothing here deletes them on a guess:",
-      "",
-      ...report.leftovers.slice(0, MAX_LISTED).map((path) => `- \`${path}\``),
-      ...(report.leftovers.length > MAX_LISTED ? [`- …and ${report.leftovers.length - MAX_LISTED} more`] : []),
-      "",
-    );
+    ];
+    lines.push("## このリリースから配られなくなったファイル", "");
+    if (report.abandoned.length > 0) {
+      lines.push(
+        "Removed by this pull request (counted in the plan above): an earlier release shipped each with exactly this content.",
+        "",
+        ...listed(report.abandoned, "unedited copy of a past release's file"),
+      );
+    }
+    if (report.modified.length > 0) {
+      lines.push(
+        "Not removed — for a person to decide (the follow-up issue lists them under 「ここを消してください」): an earlier release shipped each, but the content here differs from every release's.",
+        "",
+        ...listed(report.modified, "content matches no release that shipped it; possibly edited"),
+      );
+    }
   }
 
   if (differences > 0) {
@@ -267,6 +291,7 @@ export function updateBody(report: UpdateReport): string {
   }
 
   lines.push(...definitionsSection(plan, report.definitionsDiff));
+  lines.push(...configProblemsSection(plan, report.configProblems));
 
   lines.push(
     "## What happens next",
@@ -308,6 +333,59 @@ function definitionsSection(plan: UpdatePlan, diff: string): string[] {
   const longest = Math.max(2, ...[...diff.matchAll(/`+/g)].map((run) => run[0].length));
   const fence = "`".repeat(longest + 1);
   return [DEFINITIONS_HEADING, "", intro, "", `${fence}diff`, diff.trimEnd(), fence, ""];
+}
+
+export const CONFIG_PROBLEMS_HEADING = "## config.yaml の警告";
+
+/**
+ * What the target release's rules find wrong in this tree's `config.yaml`: a key the release
+ * no longer reads, a value outside a closed set.
+ *
+ * Absent when there is none — unlike the definitions' diff, a warning with nothing to say
+ * is noise. `config.yaml` is the project's own and is never rewritten here, so this section
+ * is the only place the update tells its owner a setting went stale; the pull request's
+ * check says the same later, but only once someone has already adopted the release.
+ */
+function configProblemsSection(plan: UpdatePlan, problems: readonly string[]): string[] {
+  if (problems.length === 0) return [];
+  return [
+    CONFIG_PROBLEMS_HEADING,
+    "",
+    `\`${CONFIG_FILE}\` is not changed by this pull request. Read by ${plan.target}'s rules it has ` +
+      `${problems.length} problem(s); fix them in the same change that adopts ${plan.target}'s definitions:`,
+    "",
+    ...problems.map((problem) => `- ${problem}`),
+    "",
+  ];
+}
+
+/**
+ * Judge the tree's `config.yaml` by the target release's own declaration.
+ *
+ * Only the config's own rules: workflow names are left out (the tree's workflows are the
+ * ones this update is replacing). A release whose declaration cannot be read, or a config
+ * that cannot be parsed, yields no warning and a log line — the pull request's check
+ * reports those.
+ */
+function configProblemsOf(targetTag: string, target: ReleaseFiles): string[] {
+  const judged = declarationFromRelease(targetTag, target);
+  if ("why" in judged) {
+    log(`WARN config.yaml not checked against ${targetTag}: ${judged.why}`);
+    return [];
+  }
+  const text = readTreeFiles([CONFIG_FILE]).get(CONFIG_FILE);
+  if (text === undefined) return [];
+  const read = readConfigText(text, CONFIG_FILE);
+  if (read.status !== "read" || read.config === undefined) {
+    log(`WARN config.yaml not checked against ${targetTag}: it could not be read as YAML`);
+    return [];
+  }
+  return configProblems({
+    config: read.config,
+    agentNames: agentNamesIn(machineryPath(AGENT_DEFINITIONS_DIR)),
+    workflowFiles: [],
+    declaration: judged.declaration,
+  });
 }
 
 /**
@@ -686,6 +764,7 @@ function main(): void {
     isOverwrittenByUpdate,
   );
   const definitionsDiff = definitionDiff(baseRelease.files.files, targetRelease.files.files);
+  const configProblemList = configProblemsOf(targetTag, targetRelease.files);
   // No proposal AND no local difference: with a difference the overwrite has something
   // to say even where it would write the same bytes.
   if (
@@ -722,7 +801,14 @@ function main(): void {
     return;
   }
 
+  // Leftovers are sorted by the past: what a release once shipped and the tree still holds
+  // unedited is removed with the rest; the paths are `.github/` ones, workflows included.
   const leftovers = leftoversOf(targetRelease.files.manifest, treePaths());
+  const { abandoned, modified } = classifyLeftovers(
+    leftovers,
+    leftovers.length === 0 ? [] : releaseHistory(targetTag),
+    readTreeFiles(leftovers),
+  );
   const notice = findOpenNotice(repo);
   // The machinery, and only the machinery. Handing `applyPlan` the whole release would
   // write the definitions over this tree's own, so both sides of the apply are the overwrite class: the plan that
@@ -731,6 +817,7 @@ function main(): void {
     machineryPath("."),
     plan,
     new Map([...targetRelease.files.files].filter(([path]) => isOverwrittenByUpdate(path))),
+    abandoned,
   );
   if ("why" in applied) {
     console.error(`::error::the plan could not be applied: ${applied.why}. The tree is left as it was before this run.`);
@@ -757,24 +844,28 @@ function main(): void {
     console.error(`::error::${staged.fail}. The tree holds the applied plan but nothing has been committed.`);
     process.exit(1);
   }
-  const committed = gitOrFail(
-    ["-c", `user.name=${COMMIT_NAME}`, "-c", `user.email=${COMMIT_EMAIL}`, "commit",
-      "-m", updateTitle(targetTag), "-m",
-      [
-        `The delivery tree, overwritten by the update machinery from ${plan.base}: ` +
-          `${overwritten.length} path(s) written, ${removed.length} removed. The definitions are not touched.`,
-        "",
-        // The two trailers the first-stage check reads back: which release this tree
-        // became, and which one it came from. They are one paragraph of their own, so
-        // git reads them as trailers, and the pair is what picks an overwrite commit
-        // out of a branch's history — with `Atomaton-From` naming the release whose
-        // asset the local differences are recomputed against.
-        `Atomaton-Overwrite: ${targetTag}`,
-        `Atomaton-From: ${plan.base}`,
-      ].join("\n"),
-    ],
-    "commit the applied plan",
-  );
+  // Built once for the commit and again for the amend that drops refused deletions, so
+  // the two cannot disagree about what the message carries.
+  const commitArgs = (refused: readonly string[], amend: boolean): string[] => [
+    "-c", `user.name=${COMMIT_NAME}`, "-c", `user.email=${COMMIT_EMAIL}`, "commit",
+    ...(amend ? ["--amend"] : []),
+    "-m", updateTitle(targetTag), "-m",
+    [
+      `The delivery tree, overwritten by the update machinery from ${plan.base}: ` +
+        `${overwritten.length} path(s) written, ${removed.length - refused.length} removed. The definitions are not touched.`,
+      "",
+      // The trailers the first-stage check reads back: which release this tree
+      // became, and which one it came from. They are one paragraph of their own, so
+      // git reads them as trailers, and the pair is what picks an overwrite commit
+      // out of a branch's history — with `Atomaton-From` naming the release whose
+      // asset the local differences are recomputed against. `Atomaton-Refused` is how
+      // the follow-up issue, filed by another process, learns what the push refused.
+      `Atomaton-Overwrite: ${targetTag}`,
+      `Atomaton-From: ${plan.base}`,
+      ...refused.map((path) => `${REFUSED_TRAILER}: ${path}`),
+    ].join("\n"),
+  ];
+  const committed = gitOrFail(commitArgs([], false), "commit the applied plan");
   if ("fail" in committed) {
     console.error(`::error::${committed.fail}. The tree holds the applied plan but nothing has been committed.`);
     process.exit(1);
@@ -791,8 +882,22 @@ function main(): void {
     console.error(`::error::${remote.fail}. Nothing was pushed; the commit exists locally as ${branch}.`);
     process.exit(1);
   }
+  // Abandoned deletions the token's scope refused; they stay on the branch.
+  let refused: string[] = [];
   if (remote.tree === null) {
-    const pushed = pushBranch(branch, token);
+    let pushed = pushBranch(branch, token);
+    if ("fail" in pushed) {
+      // The push is all-or-nothing, so one refused deletion keeps the whole branch from
+      // validation. Only a refusal naming an abandoned path is retried, without those
+      // paths; any other failure is red as before.
+      refused = refusedAbandonedPaths(pushed.fail, abandoned);
+      if (refused.length > 0) {
+        log(`the push refused the deletion of ${refused.join(", ")}; keeping them and pushing again`);
+        const restored = gitOrFail(["checkout", "HEAD^", "--", ...refused], "restore the refused paths");
+        const amended = "fail" in restored ? restored : gitOrFail(commitArgs(refused, true), "amend the overwrite commit");
+        pushed = "fail" in amended ? amended : pushBranch(branch, token);
+      }
+    }
     if ("fail" in pushed) {
       console.error(`::error::${pushed.fail}. The commit exists locally as ${branch}; nothing has been opened upstream.`);
       process.exit(1);
@@ -836,7 +941,16 @@ function main(): void {
     process.exit(1);
   }
 
-  const report: UpdateReport = { plan, overwritten, removed, leftovers, checks, definitionsDiff };
+  const report: UpdateReport = {
+    plan,
+    overwritten,
+    removed: removed.filter((path) => !refused.includes(path)),
+    abandoned: abandoned.filter((path) => !refused.includes(path)),
+    modified,
+    checks,
+    definitionsDiff,
+    configProblems: configProblemList,
+  };
   // Asked AGAIN here, and not carried down from the top: that answer was from before the
   // tree was applied, committed and pushed, and two runs for one release is this script's
   // ordinary case (see the push above) -- the other one can have opened this branch's

@@ -55,12 +55,9 @@ import { dirname, join } from "node:path";
 import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { buildMcpTools, defineMcpTool, serveMcpServer, z, type BuiltMcpTool, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
-import { readConfigFile } from "../../../adapters/runner/config.ts";
-import { parseModelOverrides, parseProviderTable } from "../../../domain/machinery/provider-models.ts";
-import { subRunArgv, writeComposedDelegate } from "./lib/compose-delegate.ts";
 import { hardenCredentialHolder } from "../lib/harden.ts";
 import { machineryPath } from "../../../adapters/runner/machinery.ts";
-import { AGENT_DEFINITIONS_DIR, CONFIG_FILE, DELEGATES_DIR, PROVIDERS_FILE, TOOLS_DIR } from "../../../domain/machinery/machinery-layout.ts";
+import { AGENT_DEFINITIONS_DIR, DELEGATES_DIR, TOOLS_DIR } from "../../../domain/machinery/machinery-layout.ts";
 import { absoluteHooks } from "../../../domain/machinery/tools-file.ts";
 import { asUntrustedServer } from "../../../domain/machinery/untrusted-servers.ts";
 import {
@@ -321,7 +318,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * ## Why they are under `.github/atomaton/` rather than the runtime root
  *
  * They were under the runtime root, beside this script, and that was wrong too —
- * for the reason `docs/runtime/boundaries.md` gives. `.github/atomaton-runtime/` is
+ * for the reason `docs/setup/update.md` gives. `.github/atomaton-runtime/` is
  * a build output: an upgrade replaces it wholesale. A `model:` line is the single
  * thing a project most wants to change about a delegate, and it was in a file that
  * the next release overwrote.
@@ -436,7 +433,7 @@ const DEFAULTS: ResolvedDelegate[] = MINE.map((def) => {
  *
  * Ten minutes, and the number is a budget rather than a preference. The outer run
  * is blocked for the whole of it and its own time limit is checked only at
- * iteration boundaries — see `docs/tools/reference.md` and the note in
+ * iteration boundaries — see `docs/reference/tools.md` and the note in
  * `atomaton-runner.wac.ts` — so a sub-run that runs long is time the outer run
  * cannot get back. Ten minutes is enough for reading and one command, and small
  * enough that an outer run with a normal budget survives it.
@@ -552,20 +549,6 @@ function subRunEnv(env: Record<string, string | undefined>): Record<string, stri
 /** What the sub-run's `--output json` envelope carries that this tool reads. */
 type RunEnvelope = Parameters<typeof reportFrom>[0];
 
-/**
- * The provider table and the project's `models:` overrides, read from the machinery
- * tree at the call (the same files `compose-agent-def.ts` reads for a top-level run).
- */
-function composeInputs(): { table: ReturnType<typeof parseProviderTable>; overrides: ReturnType<typeof parseModelOverrides> } {
-  const read = readConfigFile(machineryPath(CONFIG_FILE));
-  if (read.status === "broken") throw new Error(`${read.path}: ${read.reason}`);
-  const section = read.status === "read" ? (read.config as { models?: unknown } | null)?.models : undefined;
-  return {
-    table: parseProviderTable(readFileSync(machineryPath(PROVIDERS_FILE), "utf8"), PROVIDERS_FILE),
-    overrides: parseModelOverrides(section, `${CONFIG_FILE} models`),
-  };
-}
-
 async function handleDelegateRun(def: ResolvedDelegate, args: z.infer<typeof DELEGATE_RUN_SCHEMA>): Promise<McpToolResult> {
   // Before anything starts, and at the call rather than at startup: what this run holds
   // is read here, from the definition the runner started it with, and compared with the
@@ -614,20 +597,26 @@ async function handleDelegateRun(def: ResolvedDelegate, args: z.infer<typeof DEL
     // starting any server, and until then it is the only place the keys are.
     writeFileSync(credentialsFile, JSON.stringify(credentials), { mode: 0o600 });
 
-    const agentDef = writeComposedDelegate({
-      name: def.name,
-      agentFile: def.agentFile,
-      dir,
-      credentials: Object.keys(credentials),
-      atomaProvider: process.env.ATOMA_PROVIDER?.trim() || undefined,
-      ...composeInputs(),
-    });
+    const agentDef = def.agentFile;
     const prompt = buildPrompt(args.task, args.context);
 
     log(`delegating: ${args.task.slice(0, 120).replace(/\s+/g, " ")}`);
 
     const child = Bun.spawn(
-      subRunArgv({ agentDef, credentialsFile, toolsFile, maxRuntimeSecs: SUB_RUN_MAX_RUNTIME_SECS }),
+      [
+        "atoma",
+        "run",
+        "--agent-def",
+        agentDef,
+        "--credentials-file",
+        credentialsFile,
+        "--tools-file",
+        toolsFile,
+        "--max-runtime-secs",
+        String(SUB_RUN_MAX_RUNTIME_SECS),
+        "--output",
+        "json",
+      ],
       {
         cwd: process.cwd(),
         env: subRunEnv(process.env),
@@ -816,7 +805,7 @@ function delegateDescription(def: ResolvedDelegate, shared: string): string {
  * outright (#459).
  */
 function tierText(frontmatter: Map<string, string>): string {
-  const free = frontmatter.get("tier") === "free" || (frontmatter.get("model") ?? "").endsWith("/free");
+  const free = (frontmatter.get("model") ?? "").endsWith("/free");
   return free
     ? " This one is FREE, and its request limit is shared with every other agent using that tier " +
         "— so the way to find out whether a task fits is to try it. A refusal before you get an " +

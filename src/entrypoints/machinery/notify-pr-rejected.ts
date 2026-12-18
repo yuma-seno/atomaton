@@ -56,7 +56,7 @@
  * rejecting an outside contribution fires the same event with the same body.
  * Without the head-repository test, two forged tags in that body would write a
  * notice on a number the contributor chose. The rule is the one
- * `docs/work/boundaries.md` states: an agent only starts when a repository
+ * `docs/concepts/security.md` states: an agent only starts when a repository
  * member triggered it -- and a notice that names one is written under the same
  * gate, so the fork's close writes nothing at all.
  *

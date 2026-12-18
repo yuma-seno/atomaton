@@ -377,7 +377,7 @@ function settleHandoverNeverTaken(args: {
     // Nothing was asked for before this run began: a run started by a node's body, whose
     // ask is minted only at the claim that never happened, or a run of a comment that
     // asked for nothing. Neither can be told from a no-op from outside, and both are the
-    // inside writer's ground — the asymmetry `docs/work/how-it-works/how-a-run-ends.md`
+    // inside writer's ground — the asymmetry `docs/concepts/how-it-works.md`
     // names.
     console.error(
       `reconcile-run-ending: no request was placed on #${number} before run ${watchRunId} started; nothing to settle`,

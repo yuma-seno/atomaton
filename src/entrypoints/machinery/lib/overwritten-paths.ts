@@ -25,10 +25,12 @@
  * Nothing here writes to the tree, and nothing under it is executed.
  */
 import { RELEASE_MANIFEST } from "../../../domain/machinery/machinery-layout.ts";
-import { planUpdate } from "../../../domain/machinery/update-plan.ts";
+import { classifyLeftovers, type ReleaseHistoryEntry } from "../../../domain/machinery/abandoned-files.ts";
+import { isOverwrittenByUpdate } from "../../../domain/machinery/machinery-code.ts";
+import { leftoversOf, planUpdate, restrictPlan } from "../../../domain/machinery/update-plan.ts";
 import type { OverwrittenPath } from "../../../domain/machinery/update-follow-up.ts";
-import { FROM_TRAILER, OVERWRITE_TRAILER, git, gitOrFail, trailerOf } from "./git-read.ts";
-import { releaseFiles, type ReleaseFiles, type ReleaseLookup } from "./release-files.ts";
+import { FROM_TRAILER, OVERWRITE_TRAILER, REFUSED_TRAILER, git, gitOrFail, trailerOf, trailersOf } from "./git-read.ts";
+import { releaseFiles, releaseHistory, type ReleaseFiles, type ReleaseLookup } from "./release-files.ts";
 
 function log(message: string): void {
   console.error(`[overwritten-paths] ${message}`);
@@ -43,6 +45,8 @@ export interface OverwriteTrail {
   readonly tag: string;
   /** The release the tree came from: what the parent tree is compared with. */
   readonly from: string;
+  /** Abandoned paths whose deletion the push refused, so the commit keeps them. */
+  readonly refused: readonly string[];
 }
 
 /**
@@ -98,7 +102,7 @@ export function overwriteTrail(root: string): { trail: OverwriteTrail } | { why:
   const parentCommit = parent.stdout.trim();
   if (parentCommit === "") return { why: `${commit.slice(0, 12)} has no parent, so there is no tree it replaced` };
 
-  return { trail: { commit, parent: parentCommit, tag, from } };
+  return { trail: { commit, parent: parentCommit, tag, from, refused: trailersOf(root, commit, REFUSED_TRAILER) } };
 }
 
 /**
@@ -171,8 +175,8 @@ export interface OverwrittenPathsInput {
  * The paths this update replaced, each with what the release did to it and whether the
  * tree held a copy of its own.
  *
- * The list is `planUpdate`'s `localDifferences` — the same answer the update run applied —
- * with `inParentTree` added from the parent commit. Both halves are needed by the issue
+ * The list is `planUpdate`'s `localDifferences`, restricted to the paths the update
+ * writes (`isOverwrittenByUpdate`) — the same answer the update run applied — with `inParentTree` added from the parent commit. Both halves are needed by the issue
  * this feeds: a path this repository edited is written back, and a path it deleted is
  * removed again, and telling those apart from the release's own change is not possible.
  */
@@ -187,11 +191,17 @@ export function overwrittenPaths(
   const target = releaseAt(lookup, trail.tag);
   if ("why" in target) return target;
 
-  const paths = [...new Set([...base.files.keys(), ...target.files.keys()])].sort();
+  const paths = [...new Set([...base.files.keys(), ...target.files.keys()])].filter(isOverwrittenByUpdate).sort();
   const ours = treeContents(input.root, trail.parent, paths);
   if ("why" in ours) return ours;
 
-  const plan = planUpdate(trail.from, trail.tag, base.files, target.files, ours);
+  // Restricted the way the update run restricts its own plan: definitions are never
+  // written by the update branch, so a definition that differs from the stock release
+  // (every customised repository's does) was not overwritten and must not be listed.
+  const plan = restrictPlan(
+    planUpdate(trail.from, trail.tag, base.files, target.files, ours),
+    isOverwrittenByUpdate,
+  );
   return {
     differences: plan.localDifferences.map((entry) => ({
       path: entry.path,
@@ -210,4 +220,33 @@ export function overwrittenByTheUpdate(
   const differences = overwrittenPaths({ root: input.root, trail: read.trail, ...(input.release ? { release: input.release } : {}) });
   if ("why" in differences) return differences;
   return { trail: read.trail, differences: differences.differences };
+}
+
+/**
+ * The paths the update left in place because the release no longer ships them and their
+ * content matches no release that ever did: the ones a person has to delete.
+ *
+ * Read from the branch's head, not from the overwrite's parent. What the update removed
+ * is gone from the head, so what is left of the leftovers there is exactly what it did
+ * not remove, and a restoring commit that deletes one on the branch settles it. Any
+ * release that cannot be read leaves a path `modified` rather than `abandoned`
+ * (`classifyLeftovers`), which is the safe direction here: a path listed for a person
+ * and never deleted.
+ */
+export function modifiedLeftovers(input: {
+  readonly root: string;
+  readonly trail: OverwriteTrail;
+  readonly release?: ReleaseLookup;
+  readonly history?: (target: string) => ReleaseHistoryEntry[];
+}): { modified: readonly string[] } | { why: string } {
+  const target = releaseAt(input.release ?? downloadRelease, input.trail.tag);
+  if ("why" in target) return target;
+  const listed = gitOrFail(input.root, ["ls-tree", "-r", "--name-only", "HEAD", ".github"], "list the head tree's .github files");
+  if ("why" in listed) return listed;
+  const leftovers = leftoversOf(target.manifest, listed.stdout.split("\n").filter((line) => line !== ""));
+  if (leftovers.length === 0) return { modified: [] };
+  const contents = treeContents(input.root, "HEAD", leftovers);
+  if ("why" in contents) return contents;
+  const history = (input.history ?? releaseHistory)(input.trail.tag);
+  return { modified: classifyLeftovers(leftovers, history, contents).modified };
 }

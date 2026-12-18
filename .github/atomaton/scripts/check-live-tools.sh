@@ -118,9 +118,9 @@ cd "$REPO_ROOT"
 # atoma v0.1.37 -- so a check on an older binary would report a clean pass having
 # asked nothing. Read rather than written twice so raising the pin cannot leave
 # this silently checking a different binary than an agent runs under.
-VERSION="$(grep -o 'ATOMA_DEFAULT_VERSION = "[^"]*"' src/workflows/actions/atoma-cli.ts | head -1 | sed 's/.*"\(.*\)"/\1/')"
+VERSION="$(grep -o 'ATOMA_DEFAULT_VERSION = "[^"]*"' src/domain/machinery/atoma-pin.ts | head -1 | sed 's/.*"\(.*\)"/\1/')"
 if [ -z "$VERSION" ]; then
-  echo "::error::could not read ATOMA_DEFAULT_VERSION from src/workflows/actions/atoma-cli.ts"
+  echo "::error::could not read ATOMA_DEFAULT_VERSION from src/domain/machinery/atoma-pin.ts"
   exit 1
 fi
 

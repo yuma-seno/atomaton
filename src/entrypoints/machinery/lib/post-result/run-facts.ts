@@ -205,3 +205,15 @@ export function lastAgentText(sessionPath: string | undefined, from?: number): s
   }
   return undefined;
 }
+
+/** What a salvaged fragment may show: a fragment is not a conclusion, so more of it is not more use. */
+export const SALVAGE_LIMIT = 2000;
+
+/**
+ * The end of `text`, at most `limit` characters. The end is kept because the words just
+ * before the stop say best how far the run got; a cut is said outright.
+ */
+export function tailOf(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  return `_(The beginning is omitted; the whole of it is in the saved session.)_\n\n…${text.slice(-limit)}`;
+}

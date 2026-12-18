@@ -6,7 +6,7 @@
  * ## What this is for
  *
  * An adopted tree is a copy, and nothing tells its owner a copy is stale. The
- * documented upgrade (`docs/runtime/tasks/move-to-a-newer-release.md`) starts with
+ * documented upgrade (`docs/setup/update.md`) starts with
  * `gh release download` — so the barrier is not the diff, it is not knowing there
  * is anything to download. This is the announcement.
  *
@@ -106,12 +106,12 @@ export interface NotifyNewReleaseArgs {
 export const ref = defineScript<NotifyNewReleaseArgs>(import.meta.url);
 
 /** Where the recipe the notice points at lives, as an adopter can reach it. */
-const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/runtime/tasks/move-to-a-newer-release.md`;
+const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/setup/update.md`;
 
 /**
  * The by-hand procedure, as the one place it is written.
  *
- * `docs/runtime/tasks/move-to-a-newer-release.md` prints this block and so does the
+ * `docs/setup/update.md` prints this block and so does the
  * notice below, and `tests/contract/manual-update-route.test.ts` fails when the two
  * drift apart. They had: the page's copy carried a `git checkout` line the notice's
  * did not, and their comments disagreed about which root to run at.
@@ -121,7 +121,7 @@ const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/ru
  * reported, with its copy of each path still in the commit. The definitions go further
  * than the update does: the update leaves them alone and shows the release's change in
  * the pull request, while by hand they are merged three ways, `git merge-file` against
- * the release the tree came from, with markers where the two sides disagree.
+ * the release the tree came from, written only when clean: a file both sides changed on the same lines stays yours and is named.
  *
  * The comparison is against the release the tree CAME FROM, not against the new one,
  * and that is the half a reader would get wrong: a path the release changed and this
@@ -160,7 +160,7 @@ export function handProcedureCommands(tag: string): string[] {
     `unzip -o ${ASSET_NAME} '.github/atomaton-runtime/*' '.github/workflows/*' .github/atomaton-release.json   # run at the repository root`,
     "",
     "# Every path of the release, by what it is. A definition is merged three ways against the",
-    "# release this tree came from; markers are left where the two sides disagree. A machinery",
+    "# release this tree came from; a definition both sides changed on the same lines is not written, and is named. A machinery",
     "# path this tree had written itself is named: the extract replaced it.",
     "jq -r '.files[]' .github/atomaton-release.json | while IFS= read -r p; do",
     '  case "$p" in',
@@ -171,7 +171,7 @@ export function handProcedureCommands(tag: string): string[] {
     '      elif ! git show "HEAD:$p" > /dev/null 2>&1; then',
     '        cmp -s "$d/$p" "$n/$p" || echo "deleted here, changed in the release: $p"',
     '      elif git show "HEAD:$p" | cmp -s - "$d/$p"; then cp "$n/$p" "$p"',
-    '      else git merge-file -L ours -L base -L theirs "$p" "$d/$p" "$n/$p" || echo "conflict, markers in the file: $p"',
+    '      else t=$(mktemp); if git merge-file -p -L ours -L base -L theirs "$p" "$d/$p" "$n/$p" > "$t"; then cp "$t" "$p"; else echo "conflict, left as yours: $p"; fi; rm -f "$t"',
     "      fi ;;",
     "    *)",
     '      if [ ! -f "$d/$p" ]; then',
@@ -467,7 +467,7 @@ export function noticeBody(input: NoticeInput): string {
     "**Or by hand.** This is the update's machinery route, run yourself, with your definitions",
     "merged three ways against the release your tree came from. The machinery paths this tree had written itself are the ones the overwrite",
     "replaced, and your copy of each is still in the commit, so nothing is lost — what is missing",
-    "is the decision, per path, and the resolution of any definition the merge left markers in.",
+    "is the decision, per path, and the resolution of any definition the merge could not do.",
     "What by hand does not give you is the pull request, the checks run on it, the record",
     "of what was decided, and the follow-up issue that names the replaced paths for you — the",
     "section below is the paths upstream stopped shipping, which this route does not delete either:",

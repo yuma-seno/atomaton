@@ -34,6 +34,8 @@ import { resolveDeployJobs } from "../../src/domain/delivery/deploy-jobs.ts";
 
 const CHECK = ".github/atomaton/scripts/check-live-tools.sh";
 const RELEASE = ".github/atomaton/scripts/publish-release.sh";
+// The page about this repository's own source.
+const ARCHITECTURE_PAGES = ["docs/contributing/architecture.md"];
 const DELIVERABLE_VALIDATOR = "src/entrypoints/machinery/validate-deliverable.ts";
 
 function body(path: string): string {
@@ -66,13 +68,13 @@ describe("the live tool check", () => {
    * `--with-live-tools` only exists from atoma v0.1.37, and the checks are the
    * BINARY's rather than this repository's — so a check run against an older or
    * other binary answers a different question while looking identical. The pin is
-   * read from `actions/atoma-cli.ts` rather than repeated, so raising it cannot
+   * read from `domain/machinery/atoma-pin.ts` rather than repeated, so raising it cannot
    * leave this quietly checking something else.
    */
   test("the version is read from the pin, not written a second time", () => {
     const source = body(CHECK);
     expect(source, "the pin is the single declaration of which binary runs").toContain("ATOMA_DEFAULT_VERSION");
-    expect(source).toContain("src/workflows/actions/atoma-cli.ts");
+    expect(source).toContain("src/domain/machinery/atoma-pin.ts");
     // The download URL is built from what was read, so there is no tag literal to
     // drift away from the pin.
     expect(source).toContain("releases/download/${VERSION}/atoma-linux-x86_64");
@@ -179,12 +181,14 @@ describe("where it is wired", () => {
    * they do read.
    */
   test("the page about this repository's source says whose release starts the servers", () => {
-    const guide = body("docs/template/architecture.md");
-    expect(guide).toContain("Atomaton's release starts the servers it would ship");
-    expect(
-      guide.includes("**A release starts the servers it would ship"),
-      "an unqualified 'a release' reads as the reader's own",
-    ).toBe(false);
+    for (const path of ARCHITECTURE_PAGES) {
+      const guide = body(path);
+      expect(guide, path).toContain("Atomaton's release starts the servers it would ship");
+      expect(
+        guide.includes("**A release starts the servers it would ship"),
+        `${path}: an unqualified 'a release' reads as the reader's own`,
+      ).toBe(false);
+    }
   });
 
   /**
@@ -192,7 +196,7 @@ describe("where it is wired", () => {
    *
    * `docs/` is being split into a tree, and the qualified sentence above will move
    * pages more than once. A test that names the page it is on guards the page; what
-   * needs guarding is the claim, wherever an adopter meets it. `template/architecture.md`
+   * needs guarding is the claim, wherever an adopter meets it. `architecture.md`
    * is the one page that is explicitly about this repository's own source, so it is
    * the one place an unqualified statement would be read as ours.
    */
@@ -209,7 +213,7 @@ describe("where it is wired", () => {
     expect(pages.length, "there are pages to check").toBeGreaterThan(5);
 
     const claiming = pages
-      .filter((page) => page !== "docs/template/architecture.md")
+      .filter((page) => !ARCHITECTURE_PAGES.includes(page))
       .filter((page) => /(?<!Atomaton's )release starts the servers/.test(body(page)));
     expect(
       claiming,

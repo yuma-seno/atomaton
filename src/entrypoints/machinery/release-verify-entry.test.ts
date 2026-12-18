@@ -9,12 +9,12 @@
  * and running nothing looks exactly like finding nothing wrong.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RELEASE_MANIFEST, RUNTIME_ROOT } from "../../domain/machinery/machinery-layout.ts";
 import type { ReleaseFiles } from "./lib/release-files.ts";
-import { verificationEntry } from "./release-verify-entry.ts";
+import { extractRelease, verificationEntry } from "./release-verify-entry.ts";
 
 const ENTRY = `${RUNTIME_ROOT}/scripts/validate-deliverable.ts`;
 
@@ -29,7 +29,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-/** A tree claiming `version`, as the overwrite commit leaves it. */
+/** A tree claiming `version`, as an update leaves it. */
 function tree(version = "v2.0.0"): void {
   writeFileSync(join(root, RELEASE_MANIFEST), `${JSON.stringify({ version, files: [RELEASE_MANIFEST] })}\n`);
 }
@@ -50,7 +50,7 @@ function release(named: string | undefined, carries: string[] = named === undefi
 describe("the verification entry a release appoints", () => {
   test("the release's own field is the answer", () => {
     tree();
-    expect(verificationEntry(root, release(ENTRY))).toEqual({ entry: ENTRY });
+    expect(verificationEntry(root, release(ENTRY))).toMatchObject({ entry: ENTRY });
   });
 
   /**
@@ -65,7 +65,7 @@ describe("the verification entry a release appoints", () => {
       join(root, RELEASE_MANIFEST),
       `${JSON.stringify({ version: "v2.0.0", verify: decoy, files: [RELEASE_MANIFEST, decoy] })}\n`,
     );
-    expect(verificationEntry(root, release(ENTRY))).toEqual({ entry: ENTRY });
+    expect(verificationEntry(root, release(ENTRY))).toMatchObject({ entry: ENTRY });
   });
 
   test("a release published before the field existed is a refusal, not an empty path", () => {
@@ -119,5 +119,35 @@ describe("the verification entry a release appoints", () => {
       return release(ENTRY)(tag);
     });
     expect(asked).toEqual(["v9.9.9"]);
+  });
+});
+
+describe("the release extracted for the job that runs it", () => {
+  const files = (paths: Record<string, string>): ReleaseFiles => ({
+    manifest: { version: "v2.0.0", files: Object.keys(paths) },
+    files: new Map(Object.entries(paths)),
+  });
+
+  test("the runtime root and the manifest are written, and nothing else the release ships", () => {
+    const out = join(root, "out");
+    extractRelease(
+      files({
+        [ENTRY]: "// entry\n",
+        [RELEASE_MANIFEST]: "{}\n",
+        ".github/atomaton/config.yaml": "not code\n",
+        ".github/workflows/atomaton-check.yml": "name: x\n",
+      }),
+      out,
+    );
+    expect(readFileSync(join(out, ENTRY), "utf8")).toBe("// entry\n");
+    expect(existsSync(join(out, RELEASE_MANIFEST))).toBe(true);
+    expect(existsSync(join(out, ".github/atomaton/config.yaml"))).toBe(false);
+    expect(existsSync(join(out, ".github/workflows"))).toBe(false);
+  });
+
+  test("a listed path that climbs out of the directory is not written", () => {
+    const out = join(root, "out");
+    extractRelease(files({ [`${RUNTIME_ROOT}/../../../escaped.txt`]: "x" }), out);
+    expect(existsSync(join(root, "escaped.txt"))).toBe(false);
   });
 });

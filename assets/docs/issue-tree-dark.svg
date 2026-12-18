@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" role="img">
+<title>Issue tree dashboard: a parent issue with child issues and pull requests under it, each with a state</title>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#e8eaee"/></marker></defs>
+<rect width="1000" height="600" fill="#0d1117"/>
+<rect x="20" y="20" width="960" height="560" rx="14" fill="#161b22" stroke="#4a5262" stroke-width="2"/>
+<text x="48" y="66" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="26" font-weight="700" fill="#e8eaee">Issue tree</text>
+<circle cx="520" cy="58" r="7" fill="#f0b429"/>
+<text x="536" y="65" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#a3a9b5">needs you</text>
+<circle cx="663" cy="58" r="7" fill="#7db0ff"/>
+<text x="679" y="65" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#a3a9b5">running</text>
+<circle cx="784" cy="58" r="7" fill="#a3a9b5"/>
+<text x="800" y="65" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#a3a9b5">open</text>
+<circle cx="872" cy="58" r="7" fill="#4ade80"/>
+<text x="888" y="65" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#a3a9b5">done</text>
+<path d="M20 90 H980" stroke="#4a5262" stroke-width="2"/>
+<circle cx="59" cy="131" r="9" fill="#7db0ff"/>
+<text x="82" y="138" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" fill="#a3a9b5">#40</text>
+<text x="132" y="139" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#e8eaee">Add search to the docs</text>
+<text x="840" y="138" text-anchor="end" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#7db0ff">running</text>
+<text x="955" y="138" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="18" fill="#a3a9b5">atomaton</text>
+<path d="M70 162 V193 H86" fill="none" stroke="#4a5262" stroke-width="2"/>
+<circle cx="103" cy="193" r="9" fill="#4ade80"/>
+<text x="126" y="200" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" fill="#a3a9b5">#41</text>
+<text x="176" y="201" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#e8eaee">Design the page layout</text>
+<text x="840" y="200" text-anchor="end" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#4ade80">done</text>
+<text x="955" y="200" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="18" fill="#a3a9b5">architect</text>
+<path d="M70 224 V255 H86" fill="none" stroke="#4a5262" stroke-width="2"/>
+<circle cx="103" cy="255" r="9" fill="#7db0ff"/>
+<text x="126" y="262" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" fill="#a3a9b5">#42</text>
+<text x="176" y="263" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#e8eaee">Build the search index</text>
+<text x="840" y="262" text-anchor="end" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#7db0ff">running</text>
+<text x="955" y="262" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="18" fill="#a3a9b5">engineer</text>
+<path d="M114 286 V317 H130" fill="none" stroke="#4a5262" stroke-width="2"/>
+<rect x="136" y="305" width="22" height="24" rx="5" fill="none" stroke="#a3a9b5" stroke-width="3"/>
+<text x="170" y="324" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" fill="#a3a9b5">PR #45</text>
+<text x="256" y="325" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="400" fill="#e8eaee">Search index</text>
+<text x="840" y="324" text-anchor="end" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#a3a9b5">open</text>
+<path d="M70 348 V379 H86" fill="none" stroke="#4a5262" stroke-width="2"/>
+<circle cx="103" cy="379" r="9" fill="#f0b429"/>
+<text x="126" y="386" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" fill="#a3a9b5">#43</text>
+<text x="176" y="387" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#e8eaee">Write the how-to page</text>
+<text x="840" y="386" text-anchor="end" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#f0b429">needs you</text>
+<text x="955" y="386" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="18" fill="#a3a9b5">engineer</text>
+<path d="M114 410 V441 H130" fill="none" stroke="#4a5262" stroke-width="2"/>
+<rect x="136" y="429" width="22" height="24" rx="5" fill="none" stroke="#f0b429" stroke-width="3"/>
+<text x="170" y="448" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" fill="#a3a9b5">PR #46</text>
+<text x="256" y="449" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="400" fill="#e8eaee">How-to page</text>
+<text x="840" y="448" text-anchor="end" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#f0b429">review</text>
+<text x="48" y="552" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" fill="#a3a9b5">Illustrative example. Circles are issues, squares are pull requests.</text>
+</svg>

@@ -1,3 +1,4 @@
+import { runsOn } from "./actions/runs-on.ts";
 import { Workflow, NormalJob } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
@@ -15,7 +16,7 @@ import { defineCallableWorkflow } from "./actions/reusable-workflow.ts";
 import { EXPORTED_MACHINERY, machineryPath, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { CacheAction } from "./actions/cache.ts";
-import { environmentSetupStep } from "./actions/environment-setup.ts";
+import { environmentSetupSteps } from "./actions/environment-setup.ts";
 import { providerCredentialCheckStep } from "./actions/provider-credential-check.ts";
 import { MODEL_CACHE_DIR } from "../domain/machinery/model-cache.ts";
 import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
@@ -30,7 +31,7 @@ import { ref as checkoutPrBranchRef } from "../entrypoints/machinery/checkout-pr
 import { ref as cloneDeclaredRepositoriesRef } from "../entrypoints/machinery/clone-declared-repositories.ts";
 import { NODE_TYPES } from "../domain/work/node-type.ts";
 import { SESSION_MODES } from "../domain/work/comment-command.ts";
-import { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep } from "./runner/branch.ts";
+import { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep, syncAncestorBranchesStep, wakeHeldChildrenStep } from "./runner/branch.ts";
 import {
   buildContextStep,
   injectCalleesStep,
@@ -136,8 +137,25 @@ import { runAgentStep, startStopWatcherStep } from "./runner/run-agent.ts";
 // the single, complete, top-to-bottom picture of what this job does, not
 // just a name-list requiring you to hunt down each step's own declaration.
 
+/** What the run job's steps call by name. A hosted runner has all of them; a custom image may not. */
+export const REQUIRED_TOOLS = ["sudo", "useradd", "visudo", "setfacl", "git", "gh", "jq", "curl", "node", "npm", "pip3"] as const;
+
+const preflightToolsStep = new TypedOutputsStep({
+  name: "Check the runner image has the tools this run needs",
+  shell: "bash",
+  run: `missing=""
+for tool in ${REQUIRED_TOOLS.join(" ")}; do
+  command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
+done
+if [ -n "$missing" ]; then
+  echo "::error::this runner image lacks:$missing. Put them in the image (a self-hosted runner's image is not set up by this workflow), then run again."
+  exit 1
+fi
+`,
+});
+
 const runJob = new NormalJob("run", {
-  "runs-on": "ubuntu-latest",
+  "runs-on": runsOn("agent"),
   "timeout-minutes": JOB_TIMEOUT_MINUTES,
   concurrency: {
     group: "atomaton-${{ inputs.type }}-${{ inputs.number }}",
@@ -154,7 +172,11 @@ const runJob = new NormalJob("run", {
   // there is one source: the move step writes it, and the three steps before that
   // one (validate, make the run directory, checkout) do not read it.
 }).addSteps([
-  // First, before the checkout: nothing should run at all on an input this job
+  // Before everything: a self-hosted image is the one machine nothing here installs
+  // onto, so a missing tool is named here, all of them at once, rather than as the
+  // first of several failures later in the run.
+  preflightToolsStep,
+  // Next, before the checkout: nothing should run at all on an input this job
   // is going to splice into shell text.
   validateInputsStep,
   // Second, and before anything slow. This is the clock the agent's budget is
@@ -204,6 +226,7 @@ echo "this run's files: ${RUN_DIR}"
   // Deciding by what a run does rather than by which agent it is: agents are the
   // adopter's to rename, edit and add to, so nothing may key off an agent's name.
   resolveIssueBranchStep,
+  syncAncestorBranchesStep,
   new TypedOutputsStep({
     name: "Check out the branch this run starts from",
     if: "inputs.type == 'issue'",
@@ -214,6 +237,7 @@ echo "this run's files: ${RUN_DIR}"
     // whether there was one to resume.
     env: {
       BRANCH_NAME: resolveIssueBranchStep.outputs.branch,
+      STACK_BRANCH: resolveIssueBranchStep.outputs.stack,
       BASE_BRANCH: resolveIssueBranchStep.outputs.base,
     },
     // Resuming sets BRANCH; starting from the base deliberately does not. BRANCH
@@ -256,6 +280,86 @@ echo "this run's files: ${RUN_DIR}"
     // (#301).
     run: scriptCommand(EXPORTED_MACHINERY, checkoutPrBranchRef),
   }),
+  // ── The Atoma CLI moved here, to be before the environment setup ────────────
+  //
+  // Both steps used to sit well below, after environment setup. They are here now
+  // because the credential check below needs the binary, and the check has to run
+  // BEFORE environment setup: that setup -- `bun install` and whatever else a
+  // project declared -- is the cost a run spends before it finds out its provider
+  // has no credential.
+  //
+  // What the move costs: on `atoma_version: source` the CLI is built with `cargo`,
+  // and an adopter whose `environment.setup_commands` installs Rust would now be
+  // building before that install. GitHub's own images carry a toolchain, which is
+  // what `source` has always rested on.
+  checkoutAtomaSourceStep,
+  installAtomaCli,
+  // Before the setup, and before anything a run's provider would be needed by.
+  // The one thing this costs when it is wrong is a dispatch, and the one it costs
+  // when it is absent is a whole runner: see the module comment.
+  providerCredentialCheckStep(EXPORTED_MACHINERY),
+  // Claim, label and dashboard come before the heavy installs below. None of these
+  // scripts needs `bun install`, the MCP packages or `setup_commands` (they are
+  // bundled and import only `node:` modules), and the label is what a person
+  // watches for: putting it behind the installs made it late by their whole cost.
+  notifyStep,
+  fetchEventsStep,
+  restoreSessionStep,
+  // Before the step that creates the tool user, and that is fine: the ACL pass
+  // there is `-R`, so it reaches what this already unpacked. Putting it after would
+  // work too -- what would NOT work is a `-d`-only ACL, which never touches a file
+  // that already exists. See the comment beside those setfacl lines.
+  restoreWorkspaceStep,
+  buildContextStep,
+  claimTurnStep,
+  readCalleesStep,
+  injectCalleesStep,
+  injectDispatcherStep,
+  new TypedOutputsStep({
+    // Added BEFORE the agent actually runs (not after) so it's visible to a
+    // human for the entire duration of the run, not just flickered on/off
+    // afterwards. Applies to both issues and PRs: GitHub treats every PR as an
+    // issue, and the label write goes through the issues endpoints for exactly
+    // that reason (`lib/turn-labels.ts`, #1154). Gated on the same condition as
+    // "Run agent" so the label isn't
+    // added for no-op runs that will be skipped entirely (`hasTurn` is false
+    // only when there is nothing new AND the run is neither a reload nor one
+    // the machinery dispatched with an ask: #1038 made `hasTurn` open for
+    // `inputs.ask != ''`, which covers nearly every machinery dispatch).
+    name: "Add atomaton/in-progress label (the turn is with a run)",
+    // `always()`, with the answer in the script: it moves the labels for a run that
+    // names a claim and moves nothing for one that does not (#1122 group 3). The claim
+    // step's output is the run's identity here, not the label move's trigger — a run that
+    // took no turn has no turn to label, and that is what an empty `ASK` says.
+    if: "always()",
+    shell: "bash",
+    env: {
+      GH_TOKEN: "${{ github.token }}",
+      NUMBER: "${{ inputs.number }}",
+      ASK: claimTurnStep.outputs.ask,
+    },
+    // One call moves both labels, because they are complements: the
+    // waiting-for-person label comes off (the person's turn ended) and the
+    // in-progress guard goes on (#223).
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { act: "taking", number: "\${NUMBER}", ask: "\${ASK}" })}
+`,
+  }),
+  // The start-of-run half of the dashboard (#1307): the turn is claimed, so the
+  // tree is about to change, and the page shows it before the agent does anything.
+  // Gated like "Run agent" - a no-op run (nothing to do, nothing claimed) has no
+  // start to show, and the end-of-run step covers the only state it moves.
+  new TypedOutputsStep({
+    name: "Write the issue tree dashboard (run start)",
+    if: `${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
+    shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, writeIssueTreeDashboardRef, {
+      "run-number": "${{ github.run_number }}",
+    })}\n`,
+  }),
+  // Everything from here to the tool user is the heavy setup the agent needs but the
+  // claim and the label do not: it runs after them.
+  //
   // MCP サーバーパッケージのキャッシュ + グローバルインストール
   // npm のダウンロードキャッシュを保存し、`npm install -g` を高速化
   new CacheAction({
@@ -444,25 +548,7 @@ fi
   // into a single self-contained file, so the deployed `.github/atomaton/tools/scripts/**`
   // needs no package.json/node_modules/bun install at all.
   //
-  // ── The Atoma CLI moved here, to be before the environment setup ────────────
-  //
-  // Both steps used to sit well below, after environment setup. They are here now
-  // because the credential check below needs the binary, and the check has to run
-  // BEFORE environment setup: that setup -- `bun install` and whatever else a
-  // project declared -- is the cost a run spends before it finds out its provider
-  // has no credential.
-  //
-  // What the move costs: on `atoma_version: source` the CLI is built with `cargo`,
-  // and an adopter whose `environment.setup_commands` installs Rust would now be
-  // building before that install. GitHub's own images carry a toolchain, which is
-  // what `source` has always rested on.
-  checkoutAtomaSourceStep,
-  installAtomaCli,
-  // Before the setup, and before anything a run's provider would be needed by.
-  // The one thing this costs when it is wrong is a dispatch, and the one it costs
-  // when it is absent is a whole runner: see the module comment.
-  providerCredentialCheckStep(EXPORTED_MACHINERY),
-  environmentSetupStep(EXPORTED_MACHINERY),
+  ...environmentSetupSteps(EXPORTED_MACHINERY, { agent: "${{ inputs.agent }}" }),
   // The repositories `defaults.yaml` declares, cloned before the agent starts.
   //
   // The list is read from the MACHINERY tree and not from this job's checkout --
@@ -487,61 +573,6 @@ fi
     run: `git config user.name "atomaton-\${{ inputs.agent }}"
 git config user.email "atomaton-\${{ inputs.agent }}@users.noreply.github.com"
 `,
-  }),
-  notifyStep,
-  fetchEventsStep,
-  restoreSessionStep,
-  // Before the step that creates the tool user, and that is fine: the ACL pass
-  // there is `-R`, so it reaches what this already unpacked. Putting it after would
-  // work too -- what would NOT work is a `-d`-only ACL, which never touches a file
-  // that already exists. See the comment beside those setfacl lines.
-  restoreWorkspaceStep,
-  buildContextStep,
-  claimTurnStep,
-  readCalleesStep,
-  injectCalleesStep,
-  injectDispatcherStep,
-  new TypedOutputsStep({
-    // Added BEFORE the agent actually runs (not after) so it's visible to a
-    // human for the entire duration of the run, not just flickered on/off
-    // afterwards. Applies to both issues and PRs: GitHub treats every PR as an
-    // issue, and the label write goes through the issues endpoints for exactly
-    // that reason (`lib/turn-labels.ts`, #1154). Gated on the same condition as
-    // "Run agent" so the label isn't
-    // added for no-op runs that will be skipped entirely (`hasTurn` is false
-    // only when there is nothing new AND the run is neither a reload nor one
-    // the machinery dispatched with an ask: #1038 made `hasTurn` open for
-    // `inputs.ask != ''`, which covers nearly every machinery dispatch).
-    name: "Add atomaton/in-progress label (the turn is with a run)",
-    // `always()`, with the answer in the script: it moves the labels for a run that
-    // names a claim and moves nothing for one that does not (#1122 group 3). The claim
-    // step's output is the run's identity here, not the label move's trigger — a run that
-    // took no turn has no turn to label, and that is what an empty `ASK` says.
-    if: "always()",
-    shell: "bash",
-    env: {
-      GH_TOKEN: "${{ github.token }}",
-      NUMBER: "${{ inputs.number }}",
-      ASK: claimTurnStep.outputs.ask,
-    },
-    // One call moves both labels, because they are complements: the
-    // waiting-for-person label comes off (the person's turn ended) and the
-    // in-progress guard goes on (#223).
-    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { act: "taking", number: "\${NUMBER}", ask: "\${ASK}" })}
-`,
-  }),
-  // The start-of-run half of the dashboard (#1307): the turn is claimed, so the
-  // tree is about to change, and the page shows it before the agent does anything.
-  // Gated like "Run agent" - a no-op run (nothing to do, nothing claimed) has no
-  // start to show, and the end-of-run step covers the only state it moves.
-  new TypedOutputsStep({
-    name: "Write the issue tree dashboard (run start)",
-    if: `${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
-    shell: "bash",
-    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
-    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, writeIssueTreeDashboardRef, {
-      "run-number": "${{ github.run_number }}",
-    })}\n`,
   }),
   // Put every tool server on one OS user that cannot become root.
   //
@@ -638,7 +669,7 @@ done
 #
 # Both users: the shell writes the work, and every trusted server reads and
 # changes it at the same paths. The separation is of environment blocks, not of
-# the filesystem -- see docs/tools/boundaries.md.
+# the filesystem -- see docs/concepts/security.md.
 sudo setfacl -R -m "u:${TOOL_USER}:rwX" "$GITHUB_WORKSPACE"
 sudo setfacl -R -m "u:${UNTRUSTED_USER}:rwX" "$GITHUB_WORKSPACE"
 sudo setfacl -R -d -m "u:${TOOL_USER}:rwX" "$GITHUB_WORKSPACE"
@@ -932,6 +963,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     })}\n`,
   }),
   dispatchNextAgentStep,
+  wakeHeldChildrenStep,
   armChecksWaitStep,
   expireChecksWaitStep,
   loopLimitCommentStep,

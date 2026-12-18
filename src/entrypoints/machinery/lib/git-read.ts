@@ -23,6 +23,12 @@ export const OVERWRITE_TRAILER = "Atomaton-Overwrite";
  */
 export const FROM_TRAILER = "Atomaton-From";
 
+/**
+ * One line per path the push refused to delete for want of permission, on the same
+ * commit. Absent when no deletion was refused.
+ */
+export const REFUSED_TRAILER = "Atomaton-Refused";
+
 export interface GitRun {
   readonly code: number;
   readonly bytes: Buffer;
@@ -57,6 +63,11 @@ export function gitOrFail(root: string, args: readonly string[], what: string): 
  * that merely mentions the trailer in prose is not mistaken for one that carries it.
  */
 export function trailerOf(root: string, commit: string, key: string): string {
+  return trailersOf(root, commit, key).join("\n");
+}
+
+/** Every value of the trailer `key` on `commit`, one per line it appears on. */
+export function trailersOf(root: string, commit: string, key: string): string[] {
   const read = git(root, ["log", "-1", `--format=%(trailers:key=${key},valueonly)`, commit]);
-  return read.code === 0 ? read.text.trim() : "";
+  return read.code === 0 ? read.text.split("\n").map((line) => line.trim()).filter((line) => line !== "") : [];
 }

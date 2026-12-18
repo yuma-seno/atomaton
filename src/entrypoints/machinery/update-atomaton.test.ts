@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { crc32 } from "node:zlib";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
@@ -12,6 +12,7 @@ import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { ASSET_NAME } from "./notify-new-release.ts";
 import { removeTemp, runWithFakeGh, scriptPath, hermeticEnv, commentWrites, type FakeGhRule } from "./testing/harness.ts";
 import { declinedUpdateMarker } from "./lib/declined-update.ts";
+import { configDeclaration } from "../../domain/delivery/deliverable-integrity.ts";
 
 /**
  * The update, end to end against a real git repository and a fake `gh`.
@@ -656,17 +657,54 @@ describe("a clean update continued", () => {
     expect(comment).toContain("#9");
   });
 
-  test("the pull request body reports the plan, and the leftovers it did not touch", () => {
+  test("a path only an older release shipped is removed when unedited, listed when edited, and ignored when never shipped", () => {
+    const OLD_SAME = ".github/workflows/old-same.yml";
+    const OLD_EDITED = ".github/workflows/old-edited.yml";
+    const THEIRS = ".github/workflows/theirs.yml";
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    for (const [path, content] of [[OLD_SAME, "old: one\n"], [OLD_EDITED, "old: edited\n"], [THEIRS, "mine\n"]] as const) {
+      writeFileSync(join(dir, path), content);
+    }
+    gitIn(dir, ["add", "-A"]);
+    gitIn(dir, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "adopter files"]);
+    const oldRelease: Tree = { [OLD_SAME]: "old: one\n", [OLD_EDITED]: "old: one\n" };
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
+      { match: [`repos/${UPSTREAM_REPO}/releases`, "--paginate"], stdout: "v0.0.9\nv0.1.0\nv0.2.0\n" },
+      { match: ["v0.0.9", "release", "download", "-D"], writes: [{ name: ASSET_NAME, from: zipOf("v0.0.9.zip", "v0.0.9", oldRelease) }] },
+    ]);
+    expect(r.status).toBe(0);
+    expect(existsSync(join(dir, OLD_SAME)), "unedited since an older release shipped it").toBe(false);
+    expect(existsSync(join(dir, OLD_EDITED))).toBe(true);
+    expect(existsSync(join(dir, THEIRS))).toBe(true);
+    const create = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
+    const body = create[create.indexOf("--body") + 1] ?? "";
+    expect(body).toContain(`\`${OLD_EDITED}\``);
+    expect(body).not.toContain(THEIRS);
+    expect(body.match(/このリリースから配られなくなったファイル/g), "one section, whatever it lists").toHaveLength(1);
+    expect(body).toContain(`| \`${OLD_SAME}\` |`);
+  });
+
+  test("a release whose archive cannot be read never makes a path removable", () => {
+    const OLD_SAME = ".github/workflows/old-same.yml";
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    writeFileSync(join(dir, OLD_SAME), "old: one\n");
+    gitIn(dir, ["add", "-A"]);
+    gitIn(dir, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "adopter files"]);
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
+      { match: [`repos/${UPSTREAM_REPO}/releases`, "--paginate"], stdout: "v0.0.9\nv0.1.0\nv0.2.0\n" },
+      { match: ["v0.0.9", "release", "download", "-D"], code: 1, stdout: "no such asset" },
+    ]);
+    expect(r.status).toBe(0);
+    expect(existsSync(join(dir, OLD_SAME))).toBe(true);
+  });
+
+  test("a tree with nothing the release dropped has no such section", () => {
     const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
     expect(r.status).toBe(0);
-    const body = (r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [])[
-      (r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? []).indexOf("--body") + 1
-    ] ?? "";
-    expect(body, "a tree with no local difference loses nothing").toContain(
-      "Nothing of this repository's stood in the way",
-    );
-    expect(body).toContain(`\`${GONE}\``);
+    const create = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
+    const body = create[create.indexOf("--body") + 1] ?? "";
+    expect(body).not.toContain("このリリースから配られなくなったファイル");
   });
 });
 
@@ -819,6 +857,54 @@ describe("the overwrite commit", () => {
     ).stdout;
     expect(trailers).toContain("Atomaton-Overwrite: v0.2.0");
     expect(trailers).toContain("Atomaton-From: v0.1.0");
+  });
+});
+
+/**
+ * A push that refuses the deletion of an abandoned workflow, as GitHub does for a token
+ * without the `workflow` scope. The wording is an assumption (see `refused-paths.ts`);
+ * the stub remote is a `pre-receive` hook that says it for a tree lacking the path.
+ */
+describe("a push that refuses an abandoned deletion", () => {
+  const BRANCH = updateBranchFor("v0.2.0");
+
+  function refuseDeletionOf(bare: string, path: string): void {
+    const hook = join(bare, "hooks", "pre-receive");
+    mkdirSync(dirname(hook), { recursive: true });
+    writeFileSync(
+      hook,
+      `#!/bin/sh\nwhile read old new ref; do\n  if ! git cat-file -e "$new:${path}" 2>/dev/null; then\n` +
+        `    echo "refusing to allow a Personal Access Token to create or update workflow \\\`${path}\\\` without \\\`workflow\\\` scope" >&2\n    exit 1\n  fi\ndone\n`,
+    );
+    chmodSync(hook, 0o755);
+  }
+
+  test("the file stays, the commit names it, and the branch is pushed", () => {
+    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
+    refuseDeletionOf(bare, GONE);
+    // v0.1.0 shipped `GONE` unedited, which is what makes it abandoned rather than modified.
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
+      { match: [`repos/${UPSTREAM_REPO}/releases`, "--paginate"], stdout: "v0.1.0\nv0.2.0\n" },
+    ]);
+    expect(r.status, r.stderr).toBe(0);
+
+    const tip = pushedTip(bare, BRANCH);
+    expect(tip).not.toBeNull();
+    const show = (args: string[]) => spawnSync("git", ["--git-dir", bare, ...args], { encoding: "utf8", env: hermeticEnv() });
+    expect(show(["cat-file", "-e", `${BRANCH}:${GONE}`]).status, "the refused file is kept").toBe(0);
+    expect(show(["log", "-1", "--format=%(trailers)", BRANCH]).stdout).toContain(`Atomaton-Refused: ${GONE}`);
+    expect(show(["rev-list", "--count", `${BRANCH}`, "^main"]).stdout.trim(), "one commit, amended").toBe("1");
+  });
+
+  test("a failure that names no abandoned path is still red", () => {
+    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
+    mkdirSync(join(bare, "hooks"), { recursive: true });
+    const hook = join(bare, "hooks", "pre-receive");
+    writeFileSync(hook, "#!/bin/sh\necho 'rejected for another reason' >&2\nexit 1\n");
+    chmodSync(hook, 0o755);
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
+    expect(r.status).not.toBe(0);
+    expect(pushedTip(bare, BRANCH)).toBeNull();
   });
 });
 
@@ -1206,5 +1292,41 @@ describe("the definitions a release brings", () => {
     expect(body).toContain("## 定義の差分");
     expect(body).toContain("does not change the definitions");
     expect(body).not.toContain("```diff");
+  });
+});
+
+describe("the config.yaml warnings in the pull request body", () => {
+  const DECLARATION = ".github/atomaton-runtime/config-declaration.json";
+  const WITH_DECLARATION: Tree = { ...TARGET_FILES, [DECLARATION]: JSON.stringify(configDeclaration("v0.2.0")) };
+  const CLEAN = "agents:\n  on_config_finding: engineer\n  on_agent_issue: engineer\n";
+  const STALE = `${CLEAN}  on_update_conflict: engineer\nupdate:\n  on_new_release: pr-agent\n`;
+
+  /** An update of a tree whose config.yaml is `config`, and the body of the pull request it opens. */
+  function bodyFor(config: string): { body: string; before: string; dir: string } {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0", config);
+    const agent = join(dir, ".github/atomaton/agent-definitions/engineer.md");
+    mkdirSync(dirname(agent), { recursive: true });
+    writeFileSync(agent, "---\n---\n");
+    gitIn(dir, ["add", "-A"]);
+    gitIn(dir, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "agent"]);
+    const before = readFileSync(join(dir, ".github/atomaton/config.yaml"), "utf8");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { target: WITH_DECLARATION });
+    expect(r.status, r.stderr).toBe(0);
+    return { body: createdBody(r.ghCalls), before, dir };
+  }
+
+  test("name a retired key and a value outside the closed set, and leave config.yaml alone", () => {
+    const { body, before, dir } = bodyFor(STALE);
+    const section = body.slice(body.indexOf("## config.yaml の警告"));
+    expect(section).toContain("agents.on_update_conflict");
+    expect(section).toContain("update.on_new_release");
+    expect(section).toContain("pr-agent");
+    expect(readFileSync(join(dir, ".github/atomaton/config.yaml"), "utf8")).toBe(before);
+  });
+
+  test("are absent when the config has nothing the release rejects", () => {
+    const { body } = bodyFor(CLEAN);
+    expect(body).not.toContain("config.yaml の警告");
+    expect(body).toContain("## 定義の差分");
   });
 });

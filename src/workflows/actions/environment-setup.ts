@@ -55,6 +55,14 @@
  * environment nobody configured, and that failure reads as the project's rather
  * than the machinery's.
  *
+ * ## Extras
+ *
+ * `environment.extras` are named additions a job opts into, so a heavy install does
+ * not make every job heavy. The job's selection is a plan step, then a cache step keyed
+ * by the selected commands' hash, then the setup itself: the plan comes first because
+ * the key is a hash of config the workflow expression language cannot read. A job that
+ * selects nothing gets an empty key, and the cache step is skipped.
+ *
  * ## No credentials
  *
  * Setup runs before any secret enters the environment, in every one of them. That
@@ -62,22 +70,58 @@
  * `atomaton-runner.wac.ts` -- and it falls out of step order in the others: the
  * slot-renaming shell that exports a check's credentials runs after this step.
  */
+import { Step } from "@github-actions-workflow-ts/lib";
+import { CacheAction } from "./cache.ts";
 import { TypedOutputsStep } from "./base.ts";
 import { scriptCommand, type MachineryTree } from "./script-call.ts";
+import { ref as planEnvironmentExtrasRef } from "../../entrypoints/machinery/plan-environment-extras.ts";
 import { ref as runEnvironmentSetupRef } from "../../entrypoints/machinery/run-environment-setup.ts";
 
+/** What a job asks of `environment.extras`. Neither is the same as naming none: see below. */
+export interface ExtrasSelection {
+  /** An expression yielding a JSON array of extras names — a check entry's `extras`. */
+  readonly names?: string;
+  /** The agent whose definition's `extras` are installed — the runner's own agent. */
+  readonly agent?: string;
+}
+
+const PLAN_STEP_ID = "environment-extras";
+
 /**
- * Runs `environment.setup_commands`, and says so plainly when there are none.
+ * The steps that make the declared environment exist: plan the selected extras, restore
+ * their cache, run `environment.setup_commands` then the extras' commands.
  *
  * `tree` is the machinery this job reads — decided at the call site, where the
- * checkout is visible, rather than here.
+ * checkout is visible, rather than here. A job that selects no extras (deployment, a
+ * check entry without `extras`) runs `setup_commands` alone.
  *
- * A fresh instance per call: a step object belongs to the job it is added to.
+ * Fresh instances per call: a step object belongs to the job it is added to, and the plan
+ * step's id is fixed, so a job includes this once.
  */
-export function environmentSetupStep(tree: MachineryTree): TypedOutputsStep {
-  return new TypedOutputsStep({
+export function environmentSetupSteps(tree: MachineryTree, selection: ExtrasSelection = {}): Step[] {
+  const plan = new TypedOutputsStep<"names" | "cache-paths" | "cache-key">(
+    {
+      name: "Plan the environment extras",
+      id: PLAN_STEP_ID,
+      shell: "bash",
+      env: {
+        ATOMATON_EXTRAS: selection.names ?? "[]",
+        ATOMATON_EXTRAS_AGENT: selection.agent ?? "",
+      },
+      run: `${scriptCommand(tree, planEnvironmentExtrasRef)}\n`,
+    },
+    ["names", "cache-paths", "cache-key"],
+  );
+  const cache = new CacheAction({
+    name: "Restore the environment extras' cache",
+    if: `${plan.rawOutputs["cache-key"]} != ''`,
+    with: { path: plan.outputs["cache-paths"], key: plan.outputs["cache-key"] },
+  });
+  const setup = new TypedOutputsStep<"names">({
     name: "Run configured environment setup",
     shell: "bash",
+    env: { ATOMATON_EXTRAS: plan.outputs.names },
     run: `${scriptCommand(tree, runEnvironmentSetupRef)}\n`,
   });
+  return [plan, cache, setup];
 }

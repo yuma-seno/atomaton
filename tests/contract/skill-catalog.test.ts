@@ -183,14 +183,18 @@ describe("this repository's own skill tree", () => {
 
   test("no skill sits in a loose file the loader ignores", () => {
     const loose: string[] = [];
-    const walk = (directory: string): void => {
-      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    // Inside a skill's directory (this one or an ancestor holds a SKILL.md) a `.md` is a
+    // resource of that skill -- a schema, a NOTICE -- not a skill the loader missed.
+    const walk = (directory: string, insideSkill: boolean): void => {
+      const entries = readdirSync(directory, { withFileTypes: true });
+      const owned = insideSkill || entries.some((entry) => entry.isFile() && entry.name === SKILL_FILE);
+      for (const entry of entries) {
         const path = join(directory, entry.name);
-        if (entry.isDirectory()) walk(path);
-        else if (entry.isFile() && entry.name.endsWith(".md") && entry.name !== SKILL_FILE) loose.push(path);
+        if (entry.isDirectory()) walk(path, owned);
+        else if (!owned && entry.isFile() && entry.name.endsWith(".md")) loose.push(path);
       }
     };
-    walk(OWN_SKILLS);
+    walk(OWN_SKILLS, false);
     expect(loose, "a loose .md is a skill no run loads; move it to <name>/SKILL.md").toEqual([]);
   });
 

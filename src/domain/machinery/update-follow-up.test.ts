@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   FOLLOW_UP_MARKER_PREFIX,
   followUpBody,
+  followUpBranchOf,
+  isUpdateBranch,
   followUpMarker,
   followUpTitle,
   followUpTitleQuery,
@@ -12,7 +14,11 @@ import {
 const OVERWRITE = "9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a69780001";
 const PARENT = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d";
 
-function request(differences: readonly OverwrittenPath[]): FollowUpRequest {
+function request(
+  differences: readonly OverwrittenPath[],
+  modified: readonly string[] = [],
+  refused: readonly string[] = [],
+): FollowUpRequest {
   return {
     pullRequest: 1401,
     branch: "atomaton/update-v0.43.0",
@@ -21,6 +27,8 @@ function request(differences: readonly OverwrittenPath[]): FollowUpRequest {
     overwriteCommit: OVERWRITE,
     parentCommit: PARENT,
     differences,
+    modified,
+    refused,
   };
 }
 
@@ -121,5 +129,80 @@ describe("what the issue tells whoever restores it", () => {
   test("a path the release dropped is named as one to keep, not to restore over", () => {
     const kept = followUpBody(request([{ path: "old/skill.md", upstream: "deleted", inParentTree: true }]));
     expect(kept).toContain("| `old/skill.md` | dropped it | `1a2b3c4d5e6f:old/skill.md` | keep it — v0.43.0 no longer ships this path |");
+  });
+});
+
+describe("the branch a follow-up issue names", () => {
+  test("the body written for a branch gives that branch back", () => {
+    expect(followUpBranchOf(followUpBody(request([EDITED])))).toBe("atomaton/update-v0.43.0");
+  });
+
+  test("a body without the marker, or naming a branch that is not an update's, names none", () => {
+    expect(followUpBranchOf("hello")).toBe("");
+    expect(followUpBranchOf(`text\n${followUpMarker("atomaton/update-v1", "v1")}`)).toBe("");
+    expect(followUpBranchOf(followUpMarker("main", "v1"))).toBe("");
+    expect(followUpBranchOf(followUpMarker("atomaton/issue-7", "v1"))).toBe("");
+    expect(followUpBranchOf(`${FOLLOW_UP_MARKER_PREFIX}atomaton/update-v1`)).toBe("");
+    expect(followUpBranchOf(followUpMarker("atomaton/update-v1 x", "v1"))).toBe("");
+  });
+
+  test("update branches are told by their prefix", () => {
+    expect(isUpdateBranch("atomaton/update-v0.43.0")).toBe(true);
+    expect(isUpdateBranch("atomaton/issue-1")).toBe(false);
+  });
+});
+
+describe("the paths left for a person to delete", () => {
+  test("they are named once, under one heading, with the reason they were not deleted", () => {
+    const body = followUpBody(request([EDITED], [".github/atomaton/old-a.md", ".github/atomaton/old-b.md"]));
+    expect(body.match(/ここを消してください/g)).toHaveLength(1);
+    expect(body).toContain("- `.github/atomaton/old-a.md`");
+    expect(body).toContain("- `.github/atomaton/old-b.md`");
+    expect(body).toContain("matches no release that ever shipped them");
+    expect(body).toContain("git rm <path>");
+  });
+
+  test("with none left, the section is absent", () => {
+    expect(followUpBody(request([EDITED]))).not.toContain("ここを消してください");
+  });
+
+  test("an update that replaced nothing still renders the deletions, without an empty overwrite table", () => {
+    const body = followUpBody(request([], [".github/atomaton/old-a.md"]));
+    expect(body).toContain("ここを消してください");
+    expect(body).not.toContain("## What was overwritten");
+  });
+});
+
+/** A deletion the push refused for want of the `workflow` scope, handed back with the reason. */
+describe("the paths the update could not delete for want of permission", () => {
+  const GONE = ".github/workflows/atomaton-gone.yml";
+  const EDITED_LEFTOVER = ".github/atomaton/old.md";
+  const DELETE_SECTION = "## Delete these (ここを消してください)";
+
+  test("a refused path alone opens the section, with the reason", () => {
+    const body = followUpBody(request([], [], [GONE]));
+    expect(body).toContain(DELETE_SECTION);
+    expect(body).toContain(`- \`${GONE}\` — 権限`);
+    expect(body).toContain("`workflow` scope");
+    expect(body).toContain("carries the restored paths and the deletions above");
+  });
+
+  test("refused and modified paths share one section", () => {
+    const body = followUpBody(request([], [EDITED_LEFTOVER], [GONE]));
+    expect(body.split(DELETE_SECTION)).toHaveLength(2);
+    expect(body).toContain(`- \`${EDITED_LEFTOVER}\`\n`);
+    expect(body).toContain(`- \`${GONE}\` — 権限`);
+  });
+
+  test("a path both refused and modified is listed once, without the reason", () => {
+    const body = followUpBody(request([], [GONE], [GONE]));
+    expect(body.split(`\`${GONE}\``)).toHaveLength(2);
+    expect(body).not.toContain("権限");
+  });
+
+  test("no refusal leaves the body as it was", () => {
+    const body = followUpBody(request([EDITED], [EDITED_LEFTOVER]));
+    expect(body).not.toContain("権限");
+    expect(followUpBody(request([EDITED]))).not.toContain(DELETE_SECTION);
   });
 });

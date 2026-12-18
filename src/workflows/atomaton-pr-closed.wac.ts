@@ -1,3 +1,4 @@
+import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { PullRequestClosedEvent } from "@octokit/webhooks-types";
 import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
@@ -96,7 +97,7 @@ const parseMetadataStep = new TypedOutputsStep(
 const parseJob = new DefinedJob(
   "parse",
   {
-    "runs-on": "ubuntu-latest",
+    "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     // No `merged` gate, where it had one: the rejection side reads this number
     // too, so `parse` runs for both outcomes of `closed`. The merge-side jobs
@@ -140,7 +141,7 @@ echo "parent_issue=\${PARENT}" >> "$GITHUB_OUTPUT"
 const resolveParentJob = new DefinedJob(
   "resolve-parent",
   {
-    "runs-on": "ubuntu-latest",
+    "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     if: JobCondition.isNot(parseJob.rawOutputs.parent_issue, ""),
     needs: [parseJob],
@@ -204,7 +205,7 @@ const reinvokeStep = new TypedOutputsStep(
 const reinvokeJob = new DefinedJob(
   "reinvoke-origin-agent",
   {
-    "runs-on": "ubuntu-latest",
+    "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     // A merge test of its own, not the one `needs: parse` used to lend it.
     if: JobCondition.is(githubEventRaw<PullRequestClosedEvent>((e) => e.pull_request.merged), true),
@@ -275,7 +276,7 @@ const rejectedStep = new TypedOutputsStep({
 const notifyRejectedJob = new DefinedJob(
   "notify-rejected",
   {
-    "runs-on": "ubuntu-latest",
+    "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     // Only the close that merged nothing, and only for this repository's own
     // pull requests. The second test is the trust boundary, and it exists
@@ -287,7 +288,7 @@ const notifyRejectedJob = new DefinedJob(
     // an outside contribution fires the same event with the same body. Without
     // the head-repository test, two forged tags in that body would start an
     // agent on a number the contributor chose -- the boundary
-    // `docs/work/boundaries.md` states: an agent only starts when a repository
+    // `docs/concepts/security.md` states: an agent only starts when a repository
     // member triggered it.
     //
     // The test is the HEAD REPOSITORY, not `author_association`: an agent's
@@ -355,7 +356,7 @@ const stopOnPrCloseStep = new TypedOutputsStep(
 const stopRunJob = new DefinedJob(
   "stop-run",
   {
-    "runs-on": "ubuntu-latest",
+    "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     // No `if`, and no `needs`: both outcomes of `closed` can leave a run working, and the
     // job reads nothing the jobs above it produce.
@@ -392,7 +393,7 @@ const stripTurnLabelsStep = new TypedOutputsStep(
 const stripTurnLabelsJob = new DefinedJob(
   "strip-turn-labels",
   {
-    "runs-on": "ubuntu-latest",
+    "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     // No `if`, and no `needs`: both outcomes of `closed` carry the labels off,
     // whoever closed it, and the job reads nothing the jobs above produce.
@@ -419,7 +420,7 @@ export const atomatonPrClosed = new Workflow("atomaton-pr-closed", {
   new DefinedJob(
     "notify-parent",
     {
-      "runs-on": "ubuntu-latest",
+      "runs-on": runsOn("default"),
       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
       // The merge gate is written here now, where it used to be inherited from
       // `parse` through `needs`: parse runs for both outcomes of `closed`, and
@@ -463,7 +464,7 @@ PR #\${PR_NUMBER} merged: \${PR_TITLE} (\${PR_URL})"
   new DefinedJob(
     "aggregate-sub-issues",
     {
-      "runs-on": "ubuntu-latest",
+      "runs-on": runsOn("default"),
       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
       // Not when the judgement was dispatched: it re-invokes the parent itself once
       // the sub-issue is closed, and aggregating here would start the parent on a

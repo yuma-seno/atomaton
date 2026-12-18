@@ -63,12 +63,13 @@ export interface Finding {
 /**
  * The names that start a run, and so may only be called from the stand-ins.
  *
- * Two functions and not one: `dispatchWorkflow` answers "did it take" and
+ * Three functions and not one: `dispatchWorkflow` answers "did it take",
  * `dispatchWorkflowAttempt` also answers "and what did `gh` say", which is what the
- * retry in `dispatchRunner` classifies and quotes (#938). Naming only the first here
- * would have made the second a way around the rule this file exists to state.
+ * retry in `dispatchRunner` classifies and quotes (#938), and `dispatchWorkflowRetrying` is
+ * that retry made shareable. Naming only the first here would have made the others a way
+ * around the rule this file exists to state.
  */
-const DISPATCH_FUNCTIONS: readonly string[] = ["dispatchWorkflow", "dispatchWorkflowAttempt"];
+const DISPATCH_FUNCTIONS: readonly string[] = ["dispatchWorkflow", "dispatchWorkflowAttempt", "dispatchWorkflowRetrying"];
 
 /**
  * Every name that hands the dispatch interface on, and the one place it is listed.

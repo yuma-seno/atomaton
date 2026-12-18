@@ -43,6 +43,7 @@ import { CHECKS, resolveChecks } from "./check-jobs.ts";
 import { AGENT_ISSUE_OFF } from "../../domain/work/filed-issue.ts";
 import { resolveDeclaredSecrets, TOOL_SECRETS } from "./declared-secrets.ts";
 import { DECLARED_JOB_KEYS } from "./declared-jobs.ts";
+import { resolveExtras } from "./environment-extras.ts";
 import type { DeclaredJobsRules } from "./declared-jobs.ts";
 import { CONDITION_KEYS, GATE_KEYS, resolveMergeGates } from "./merge-gates.ts";
 import { DEPLOY_ARMS, resolveDeployJobs } from "./deploy-jobs.ts";
@@ -63,7 +64,6 @@ import {
   PATROL_MODES,
 } from "./declared-config.ts";
 import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW } from "./shipped-workflows.ts";
-import { parseModelOverrides, ProviderModelsError } from "../machinery/provider-models.ts";
 
 /**
  * The `agents` keys every config.yaml must set, and the one value each may take
@@ -96,7 +96,7 @@ const REQUIRED_AGENT_KEYS: readonly RequiredAgentKey[] = [
 const CONFIG_SCHEMA: ConfigSchema = {
   children: {
     base_branch: null,
-    environment: { children: { setup_commands: null, max_reloads: null } },
+    environment: { children: { setup_commands: null, extras: null, max_reloads: null } },
     checks: {
       children: {
         // `null` here says only that this file does not describe the list's interior.
@@ -144,8 +144,6 @@ const CONFIG_SCHEMA: ConfigSchema = {
     // misspelled one would silently start nobody -- the failure this whole module
     // is about. `REQUIRED_AGENT_KEYS` below is what makes an absent one a problem.
     agents: { children: { on_config_finding: null, on_agent_issue: null } },
-    // The interior is `parseModelOverrides`'s, run by `configProblems` below.
-    models: null,
     // `watch` and `servers` are the two levels the compiler cannot see inside:
     // `Record<string, …>` names no keys to check, so what may be in them is written
     // here by hand -- and for `servers` the reason is the core's: every key inside a
@@ -412,13 +410,18 @@ export function configProblems(facts: DeliverableFacts): string[] {
   // existed and nothing called it, so a `secrets:` typo or an empty `commands:`
   // reached the default branch and failed there, where the message belongs to a job
   // nobody was reading.
-  problems.push(...resolveChecks(config.checks, declaration.entryKeys.checks).problems);
-
-  try {
-    parseModelOverrides(config.models);
-  } catch (error) {
-    if (!(error instanceof ProviderModelsError)) throw error;
-    problems.push(...error.problems.map((problem) => `\`models\`: ${problem}`));
+  const checks = resolveChecks(config.checks, declaration.entryKeys.checks);
+  problems.push(...checks.problems);
+  const environment = isRecord(config.environment) ? config.environment : {};
+  const declaredExtras = resolveExtras(environment.extras);
+  problems.push(...declaredExtras.problems);
+  // A check naming an extra nobody declared would fail at run time, on the default branch.
+  for (const job of checks.jobs) {
+    for (const name of (job as { extras?: readonly string[] }).extras ?? []) {
+      if (!Object.hasOwn(declaredExtras.extras, name)) {
+        problems.push(`\`checks.jobs\` entry '${job.name}' names extra '${name}', which \`environment.extras\` does not declare.`);
+      }
+    }
   }
 
   const tools = isRecord(config.tools) ? config.tools : {};

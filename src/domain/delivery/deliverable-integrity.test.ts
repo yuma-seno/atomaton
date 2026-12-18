@@ -313,13 +313,3 @@ describe("names that have to resolve to a file", () => {
     expect(problemsFor({ ...SOUND, update: {} })).toEqual([]);
   });
 });
-
-describe("the models section of config.yaml", () => {
-  const withModels = (models: unknown) => problemsFor({ ...SOUND, models });
-  test("a tier and an agent override are accepted", () => {
-    expect(withModels({ tiers: { fast: "a/b" }, agents: { engineer: { tier: "deep" } } }).filter((p) => p.includes("models"))).toEqual([]);
-  });
-  test("an unknown tier is reported against models", () => {
-    expect(withModels({ tiers: { huge: "a/b" } }).some((p) => p.startsWith("`models`:"))).toBe(true);
-  });
-});

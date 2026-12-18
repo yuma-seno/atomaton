@@ -9,6 +9,7 @@ import { TOOL_USER } from "../../domain/machinery/machinery-layout.ts";
 import { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs } from "../actions/script-call.ts";
 import { ref as resolveRerankerRef } from "../../entrypoints/machinery/resolve-reranker.ts";
 import { runCredentialEnv, secretNamesStep, secretSlotEnv } from "../actions/secret-slots.ts";
+import { syncAncestorBranchesStep } from "./branch.ts";
 import { ref as claimTurnRef } from "../../entrypoints/machinery/claim-turn.ts";
 import { ref as writeCredentialsFileRef } from "../../entrypoints/machinery/write-credentials-file.ts";
 import { buildContextStep } from "./context.ts";
@@ -147,7 +148,8 @@ export const claimTurnStep = new TypedOutputsStep(
   {
     name: "Claim the turn",
     id: "claim",
-    if: hasTurn,
+    // A run held on an ancestor branch takes no turn: its hold is already on the thread.
+    if: `${hasTurn} && ${syncAncestorBranchesStep.rawOutputs.held} != 'true'`,
     shell: "bash",
     env: {
       GH_TOKEN: "${{ github.token }}",

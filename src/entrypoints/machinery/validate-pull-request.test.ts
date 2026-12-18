@@ -845,12 +845,12 @@ describe("notifyCiWaiting, through the whole script", () => {
   }, WAIT);
 
   /**
-   * The follow-up (#1374): the first-stage exemption is the moment the overwrite commit is
+   * The follow-up (#1374): the first-stage exemption is the moment the head's machinery is
    * known to be the release's, and it is where the replaced paths are read back.
    *
    * What this pins is the wiring rather than the filing — the release download is a
    * network seam, and `lib/update-follow-up.test.ts` covers the whole path with it
-   * injected. Here the tree is a real checkout whose history carries no overwrite commit,
+   * injected. Here the tree is a real checkout whose history carries no update commit,
    * so the recomputation refuses: no issue reaches `gh`, and the run still ends green,
    * because a follow-up that could not be established is not a CI verdict.
    */
@@ -1637,6 +1637,30 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.out.summary).not.toContain("Comment /");
     expect(v.comments.length).toBe(1);
     expect(v.comments[0]).toContain("CI concluded failure");
+  }, WAIT);
+
+  /**
+   * #1537: an earlier run ended `waiting` (it left CI to run), which keeps its claim open, and
+   * that run is long finished. The guard keeps a person's `/engineer` written under that dead
+   * lock, and the hold reads as free — but the request was read from the thread shaped as if
+   * the lock were live, which had dropped the command, so a red verdict dispatched nobody and
+   * took the command down as one that would never be run.
+   */
+  test("a red verdict dispatches a command written under a dead lock", () => {
+    const v = runValidation({
+      ...redVerdict,
+      ask: 20,
+      thread: [
+        { id: 10, body: "/engineer", user: { type: "User" } },
+        { id: 11, body: "<!-- atomaton:took=10 run=4 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } },
+        { id: 12, body: "<!-- atomaton:ended=waiting answers=10 run=4 -->\nAtomaton: engineer finished.", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
+        { id: 20, body: "/engineer", user: { type: "User" } },
+      ],
+      agents: ["engineer"],
+      extraRules: [{ match: ["api", "repos/o/r/actions/runs/4"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) }],
+    });
+    expect(v.out.next_agent).toBe("engineer");
+    expect(v.out.next_claim_id).toBe("20");
   }, WAIT);
 
   /**

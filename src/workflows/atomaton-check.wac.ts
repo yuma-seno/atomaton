@@ -1,3 +1,4 @@
+import { CONFIG_READER_RUNS_ON, PLAN_RUNS_ON_ENV, runsOn } from "./actions/runs-on.ts";
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
@@ -17,7 +18,7 @@ import { renameSecretSlots } from "./actions/secret-slots.ts";
 import { PR_TREE_VAR } from "../domain/delivery/declared-secrets.ts";
 import { CHECK_JOB_NAME } from "../domain/delivery/required-check.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
-import { environmentSetupStep } from "./actions/environment-setup.ts";
+import { environmentSetupSteps } from "./actions/environment-setup.ts";
 import { ref as checkLiveToolsRef } from "../entrypoints/machinery/check-live-tools.ts";
 import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
 import { ref as checkVerdictRef } from "../entrypoints/machinery/check-verdict.ts";
@@ -223,7 +224,7 @@ const planStep = new TypedOutputsStep(
     name: "Read `checks`",
     id: PLAN_STEP_ID,
     shell: "bash",
-    env: { [PR_HEAD_VAR]: PR_HEAD_REF },
+    env: { [PR_HEAD_VAR]: PR_HEAD_REF, ATOMATON_RUNS_ON: PLAN_RUNS_ON_ENV },
     run:
       scriptArrivalRun(WORKTREE_MACHINERY, planChecksRef, {
         prHeadVar: PR_HEAD_VAR,
@@ -253,7 +254,7 @@ const planStep = new TypedOutputsStep(
 const planChecksJob = new DefinedJob<Record<CheckWaveOutput | "degraded", string>>(
   PLAN_JOB,
   {
-    "runs-on": "ubuntu-latest",
+    "runs-on": CONFIG_READER_RUNS_ON,
     "timeout-minutes": 5,
     permissions: { contents: "read" },
     outputs: {
@@ -286,6 +287,9 @@ const CHECK_ENV = {
   [COMMANDS_VAR]: "${{ toJSON(matrix.commands) }}",
   GH_TOKEN: "${{ github.token }}",
 };
+
+/** The `environment.extras` this entry's `extras` names, and only those. */
+const CHECK_EXTRAS = { names: "${{ toJSON(matrix.extras) }}" } as const;
 
 /**
  * An entry that named no secret, and a step with nowhere to put one.
@@ -341,7 +345,7 @@ function plainCheckSteps(): readonly unknown[] {
     // site, so this job cannot read a script out of the tree it is judging.
     ...machinerySteps(),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(EXPORTED_MACHINERY),
+    ...environmentSetupSteps(EXPORTED_MACHINERY, CHECK_EXTRAS),
     runWithoutCredentials(),
   ];
 }
@@ -359,7 +363,7 @@ function credentialledCheckSteps(): readonly unknown[] {
     defaultBranchCheckout("Checkout the default branch, whose commands these are"),
     dataCheckout("Checkout the pull request, as data", { ref: PR_HEAD_REF, path: PR_TREE_DIR }),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(WORKTREE_MACHINERY),
+    ...environmentSetupSteps(WORKTREE_MACHINERY, CHECK_EXTRAS),
     runCredentialledChecks(),
   ];
 }
@@ -431,7 +435,7 @@ function waveJobAt(slot: number, kind: CheckKind): DefinedJob {
 const toolsJob = new DefinedJob<{ degraded: string }>(
   TOOLS_JOB_NAME,
   {
-    "runs-on": "ubuntu-latest",
+    "runs-on": runsOn("default"),
     "timeout-minutes": 30,
     permissions: { contents: "read" },
     outputs: { degraded: `\${{ steps.${TOOLS_CHECK_STEP_ID}.outputs.degraded }}` },
@@ -440,7 +444,7 @@ const toolsJob = new DefinedJob<{ degraded: string }>(
     new ActionsCheckoutV4({ name: "Checkout the pull request, as the tree under test", with: { ref: PR_HEAD_REF } }),
     ...machinerySteps(),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(EXPORTED_MACHINERY),
+    ...environmentSetupSteps(EXPORTED_MACHINERY),
     installAtomaCliStep(ATOMA_DEFAULT_VERSION),
     new TypedOutputsStep<"degraded">(
       {
@@ -557,7 +561,7 @@ export const checkResultJob = new DefinedJob(
     // would call a malformed `checks` a pass.
     needs: [planChecksJob, ...waveJobs, toolsJob],
     if: JobCondition.always(),
-    "runs-on": "ubuntu-latest",
+    "runs-on": runsOn("default"),
     "timeout-minutes": 5,
     permissions: { contents: "read" },
   },

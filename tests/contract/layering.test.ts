@@ -1,7 +1,7 @@
 /**
  * layering.test.ts — the arrows point inward, and nothing says so but this.
  *
- * `docs/template/architecture.md` sorts `src/` into layers and states the rule. Nothing
+ * `docs/contributing/architecture.md` sorts `src/` into layers and states the rule. Nothing
  * enforced it: `package.json`'s lint is `tsc` and `synth`, and none of the other
  * contract tests reads an import. A layout with no ratchet is a layout that holds
  * until the first change made in a hurry.
@@ -32,7 +32,7 @@ const SRC = join(process.cwd(), "src");
  *
  * Every top-level directory under `src/` is declared here or pinned as data
  * (`content/` — a test below holds that label in place), so a new one is a layer
- * decision made here first, alongside `docs/template/architecture.md`. The two
+ * decision made here first, alongside `docs/contributing/architecture.md`. The two
  * files at `src/`'s root are the `synth` drivers, outside every layer, and are
  * pinned by name the same way.
  *
@@ -105,12 +105,21 @@ function named(file: string): string {
   return relative(SRC, file).split(sep).join("/");
 }
 
-/** Every relative specifier in `file`, resolved to its path under `src/`. */
+/**
+ * Every relative specifier in `file`, resolved to its path under `src/`.
+ *
+ * An entrypoint's `assets/*.svg` import is skipped: it is data imported as text so the
+ * bundle carries it, not a layer. The domain gets no such allowance and cannot reach
+ * outside `src/`.
+ */
 function importsOf(file: string): string[] {
   const text = readFileSync(file, "utf8");
   const found: string[] = [];
   for (const [, specifier] of text.matchAll(/from\s+"(\.[^"]+)"/g)) {
-    if (specifier !== undefined) found.push(named(resolve(dirname(file), specifier)));
+    if (specifier === undefined) continue;
+    const target = named(resolve(dirname(file), specifier));
+    if (/^(\.\.\/)+assets\/[^/]+\.svg$/.test(target) && named(file).startsWith("entrypoints/")) continue;
+    found.push(target);
   }
   return found;
 }

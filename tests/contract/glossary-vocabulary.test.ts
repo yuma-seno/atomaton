@@ -17,7 +17,7 @@
  * explanation of why `spent` and `looped` share a tag may be rewritten by whoever
  * measures something new, and the release that teaches it differently will not fail
  * here. Adding a variant of `Ending` or `TurnEvent` fails to compile until the list
- * below carries it, and then fails to run until `docs/glossary.md` has a row for it.
+ * below carries it, and then fails to run until `docs/reference/glossary.md` has a row for it.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -60,7 +60,7 @@ const everyEventListed: Exclude<TurnEvent, (typeof EVENTS)[number]> extends neve
   ? true
   : ["unlisted TurnEvent — add it here and to the table", Exclude<TurnEvent, (typeof EVENTS)[number]>] = true;
 
-const GLOSSARY = readFileSync("docs/glossary.md", "utf8");
+const GLOSSARY = readFileSync("docs/reference/glossary.md", "utf8");
 
 /** The table's own rows: the lines of `|` cells inside the correspondence section. */
 const ROWS = (
@@ -87,7 +87,7 @@ function countWord(count: number): string {
   return COUNT_WORDS[count] ?? String(count);
 }
 
-describe("the correspondence table in docs/glossary.md", () => {
+describe("the correspondence table in docs/reference/glossary.md", () => {
   test("an Ending is on it", () => {
     expect(ROWS.length).toBeGreaterThan(0);
     for (const ending of ENDINGS) expect(column(3)).toContain(`\`${ending}\``);

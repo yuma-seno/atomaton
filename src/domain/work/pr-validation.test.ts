@@ -72,6 +72,20 @@ describe("decideValidationOutcome", () => {
     expect(outcome.next && addresseeName(outcome.next.agent)).toBe("engineer");
   });
 
+  // A draft opened with the failing tests alone is red on purpose and is meant for the
+  // reviewer. The verdict never looks at draft state, so red goes to the named reviewer
+  // and the opener (the engineer) is not dispatched, draft or not.
+  test("a red verdict goes to the named reviewer and not back to the engineer", () => {
+    const outcome = decideValidationOutcome({
+      conclusion: "failure",
+      reviewerRequest: requested("reviewer"),
+      engineerAgent: addressed("engineer"),
+      hold: { kind: "free" },
+    });
+    expect(outcome.verdict).toBe("failed");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+  });
+
   // The dispatch context is the brief the run starts with, so a line addressed to
   // a person there is read by the agent instead.
   test("a dispatched red verdict's brief invites nobody", () => {
@@ -235,6 +249,25 @@ describe("a red verdict meets the same gate as a green one", () => {
       // The failure comment still names who a person can ask for the fix.
       expect(outcome.summary, hold.kind).toContain("/engineer");
     }
+  });
+
+  // #1539: "Nobody was dispatched" alone left a person guessing which condition stopped it.
+  test("the failure comment says which condition stopped the dispatch, in one line", () => {
+    const reasons: Record<string, string> = {
+      "in-flight": "a run already holds this pull request",
+      chain: "handed the work to another agent",
+      "with-person": "handed the turn back to a person",
+      unreadable: "could not be read",
+    };
+    for (const [kind, reason] of Object.entries(reasons)) {
+      const { summary, handOver } = decide("failure", { kind } as ThreadHold);
+      expect(summary, kind).toContain(`Nobody was dispatched to fix it. Why: `);
+      expect(summary, kind).toContain(reason);
+      expect(handOver?.clause, kind).toContain(reason);
+      expect(summary, kind).not.toContain("\n");
+    }
+    const noName = decideValidationOutcome({ conclusion: "failure", engineerAgent: addressed("engineer"), hold: free });
+    expect(noName.summary).toContain("the thread names no agent to start");
   });
 
   test("a parked turn is collected on red as it is on green", () => {

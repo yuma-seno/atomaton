@@ -135,7 +135,7 @@ export type ChainLabelName = (typeof CHAIN_LABELS)[number];
  * each, so two callers cannot disagree about what an absent setting means.
  *
  * The reasons are in `docs/` rather than here, one entry per key, indexed by
- * `docs/config/reference.md`. They used to be in both, and a reason written twice
+ * `docs/reference/config.md`. They used to be in both, and a reason written twice
  * is a reason that will disagree with itself.
  */
 export interface AtomatonConfig {
@@ -145,6 +145,12 @@ export interface AtomatonConfig {
   /** What has to be installed before checks, deployments and agent runs. */
   environment?: {
     setup_commands?: string[];
+    /**
+     * Named additions to the environment: `commands` run after `setup_commands` on a
+     * job that names the extra, and `cache` paths are restored and saved around them.
+     * Validated by `resolveExtras`.
+     */
+    extras?: unknown;
     /** Bounds environment rebuilds. The refusal goes to the agent, which carries on. */
     max_reloads?: unknown;
   };
@@ -242,7 +248,7 @@ export interface AtomatonConfig {
   /**
    * The scheduled pass that finds a turn nobody is taking up, and starts it.
    *
-   * `on` (default) or `off`. See `docs/work/reference.md` for what the pass looks at
+   * `on` (default) or `off`. See `docs/reference/config.md` for what the pass looks at
    * and what it leaves alone; this is the switch, and the only thing a project decides
    * about it.
    */
@@ -297,15 +303,6 @@ export interface AtomatonConfig {
      */
     on_agent_issue?: string;
   };
-
-  /**
-   * Which model an agent runs, where `providers.yaml` and the definition's `tier:` are not
-   * what a project wants: `tiers` replaces a tier's model for every agent, `agents.<name>`
-   * moves one agent to another tier or names its model. Read and checked by
-   * `parseModelOverrides` (`domain/machinery/provider-models.ts`), which is why the
-   * interface leaves the interior `unknown`.
-   */
-  models?: unknown;
 
   /**
    * What an agent can reach beyond what Atomaton ships, and under what extra watch.
