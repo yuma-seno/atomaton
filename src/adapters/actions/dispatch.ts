@@ -30,7 +30,9 @@ import { dispatchWorkflowRetrying, gh } from "../../adapters/github/gh.ts";
 import { dispatchableWorkflow, RUNNER_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { logDispatch, logOp } from "../../adapters/runner/ops-log.ts";
 import { nodeNumber } from "../runner/run-node.ts";
-import { readTargetState } from "../../adapters/github/target-state.ts";
+import { readStartChain } from "../../adapters/github/start-chain.ts";
+import { startBlocker, type StartBlock } from "../../domain/work/start-blocker.ts";
+import { actorOfUserType } from "../../adapters/github/actor.ts";
 import {
   checkDispatchMarker,
   endingWalkReaders,
@@ -46,7 +48,7 @@ import {
 import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
 import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
-import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, mayStartWorkOn, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
+import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
 import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
@@ -481,14 +483,31 @@ export type DispatchOutcome =
  * asked for the run -- see `adapters/github/notify.ts`, which settles that question for every path
  * that starts one.
  */
-function refuseClosedTarget(d: RunnerDispatch, state: TargetState): "refused-closed" {
+function refuseClosedTarget(
+  d: RunnerDispatch,
+  state: TargetState,
+  blocker: Extract<StartBlock, { kind: "blocked" }> | undefined,
+  commandedByPerson: boolean,
+): "refused-closed" {
   const log = d.log ?? ((message: string) => console.error(message));
+  // A start the machinery began says nothing on the thread: nobody is waiting for it, and
+  // a notice about a parent or a stop is noise a person did not ask for. A hand-off's
+  // ending rides in the notice, so one that names an ending still posts (#194). What
+  // stays is the log and the take-down below, which keeps the patrol from re-asking.
+  if (!commandedByPerson && d.refusalEnding === undefined) {
+    log(`${d.context}: refused to dispatch onto #${d.number} (${describeBlock(blocker, state)}); no notice posted`);
+    closeAskOf(d, {
+      kind: "never-run",
+      reason: "Nothing is started while the issue, or an issue above it, is closed or stopped, so this command was never going to run.",
+    });
+    return "refused-closed";
+  }
   // A pull request that is closed gets no comment at all (#1688): a merged one cannot
   // be resumed, so the notice gives a person nothing to do, and an unmerged one was
   // already announced on the parent issue by `atomaton-pr-closed`. A comment landing on
   // a PR after it closed reads as the agent acting on its own. The ending that would
   // have ridden in the same comment goes with it; the request's take-down below stays.
-  if (state.known && state.kind === "pr") {
+  if (state.known && state.kind === "pr" && (blocker === undefined || blocker.node === Number(d.number))) {
     log(`${d.context}: refused to dispatch onto #${d.number} (pull request, not open); no notice posted`);
   } else {
     const body = [
@@ -498,6 +517,7 @@ function refuseClosedTarget(d: RunnerDispatch, state: TargetState): "refused-clo
         number: Number(d.number),
         context: d.context,
         state,
+        ...(blocker === undefined ? {} : { blocker: { node: blocker.node, reason: blocker.reason } }),
         notify: d.notify ?? "",
       }),
     ].join("\n");
@@ -523,6 +543,31 @@ function refuseClosedTarget(d: RunnerDispatch, state: TargetState): "refused-clo
     reason: "Nothing is started on a closed issue or pull request, so this command was never going to run.",
   });
   return "refused-closed";
+}
+
+function describeBlock(blocker: Extract<StartBlock, { kind: "blocked" }> | undefined, state: TargetState): string {
+  if (blocker !== undefined) return `#${blocker.node} is ${blocker.reason}`;
+  return state.known ? "not open" : `state not readable: ${state.why}`;
+}
+
+/**
+ * When the person's command that started this dispatch was written, in epoch
+ * milliseconds; `undefined` when the machinery started it.
+ *
+ * The request the dispatch answers or went out for, when a person wrote it. A stop older
+ * than that command was withdrawn by it; a start with no such command is held by any
+ * stop that stands.
+ */
+function personCommandAt(d: RunnerDispatch): number | undefined {
+  const id = askIdOf(d) ?? d.fulfils;
+  if (id === undefined) return undefined;
+  try {
+    const found = listComments(d.repo ?? "{owner}/{repo}", d.number).find((comment) => comment.id === id);
+    if (found === undefined || actorOfUserType(found.user?.type) !== "person") return undefined;
+    return Date.parse(found.created_at ?? "");
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -1460,11 +1505,23 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
     return "failed";
   }
 
-  const state = readTargetState(d.number, d.repo);
-  // A state that could not be read is not a closed target: a rate limit here is the same
-  // answer the start call would get, and `refuseClosedTarget` would end the turn over it.
-  if (!state.known && defers(d, state.why)) return deferDispatch(d, state.why);
-  if (!mayStartWorkOn(state)) return refuseClosedTarget(d, state);
+  const target = Number(d.number);
+  const commandedAt = personCommandAt(d);
+  const chain = readStartChain(d.repo ?? "{owner}/{repo}", target);
+  const verdict = startBlocker(chain, commandedAt ?? Number.NEGATIVE_INFINITY);
+  const commandedByPerson = commandedAt !== undefined;
+  if (verdict.kind === "unreadable") {
+    // A state that could not be read is not a closed target: a rate limit here is the same
+    // answer the start call would get, and a refusal would end the turn over it. A
+    // caller that cannot be deferred is stopped only by its own node being unreadable.
+    if (defers(d, verdict.why)) return deferDispatch(d, verdict.why);
+    if (verdict.of === "state" && verdict.node === target) return refuseClosedTarget(d, { known: false, why: verdict.why }, undefined, commandedByPerson);
+  } else if (verdict.kind === "blocked") {
+    const node = chain.find((entry) => entry.number === verdict.node);
+    const kind = node?.read ? node.kind : "issue";
+    const state: TargetState = { known: true, kind, state: verdict.reason === "merged" ? "done" : "abandoned" };
+    return refuseClosedTarget(d, state, verdict, commandedByPerson);
+  }
 
   // The marker goes out before the check, so the check has something to be ordered
   // against. A dispatch that answers a request posts no marker — the request it would

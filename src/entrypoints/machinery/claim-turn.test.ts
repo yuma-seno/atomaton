@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claimCommentBody, claimOnMarkerBody, raceOutcome } from "./claim-turn.ts";
 import { readers } from "../../adapters/github/thread.ts";
-import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
+import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
 import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /**
@@ -281,6 +281,63 @@ describe("claim-turn.ts on a dispatch marker", () => {
     expect(lastBody).not.toContain("atomaton:took");
     expect(r.ghCalls.some((c) => c.includes("POST"))).toBe(false);
     expect(r.ghCalls.some((c) => c[0] === "issue" && c[1] === "comment")).toBe(false);
+  });
+
+  /**
+   * The chain #5 → #4 → #3, with one event landing between the dispatch and the claim.
+   * `ask` is written at 10:00; a stop at 10:05 is newer than it, one at 09:00 is not.
+   */
+  describe("an event on the node or an ancestor between the dispatch and the claim", () => {
+    const STOP = (at: string) => ({
+      id: 70,
+      body: `${STOP_TAG.write("requested")}\nAtomaton: stop requested.`,
+      user: { type: "Bot" },
+      created_at: at,
+    });
+
+    function chainRun(event: { closed?: number; stop?: { node: number; at: string } }) {
+      const claimed = claimOnMarkerBody(MARKER, { ask: 55, run: 7 });
+      const stateOf = (n: number) =>
+        JSON.stringify({ state: event.closed === n ? "closed" : "open", labels: [] });
+      const threadOf = (n: number) => JSON.stringify(event.stop?.node === n ? [{ id: 55, body: claimed, user: { type: "Bot" } }, STOP(event.stop.at)] : []);
+      return run([
+        { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
+        { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
+        { match: ["api", "issues/comments/55", "--jq"], stdout: "2026-12-18T10:00:00Z" },
+        { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
+        { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
+        { match: ["api", "issues/5/comments", "--paginate"], stdout: threadOf(5) },
+        { match: ["api", "issues/4/comments", "--paginate"], stdout: threadOf(4) },
+        { match: ["api", "issues/3/comments", "--paginate"], stdout: threadOf(3) },
+        { match: ["api", "graphql", "num=5"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 4 } } } } }) },
+        { match: ["api", "graphql", "num=4"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
+        { match: ["api", "graphql", "num=3"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+        ...[5, 4, 3].map((n) => ({ match: ["api", `repos/owner/repo/issues/${n}`], notMatch: ["comments", "PATCH", "--jq"], stdout: stateOf(n) })),
+      ]);
+    }
+
+    const noAgentNoComment = (r: ReturnType<typeof chainRun>) => {
+      expect(r.status).toBe(0);
+      expect(r.output).toContain("claimed=false");
+      expect(r.ghCalls.some((c) => c.includes("POST"))).toBe(false);
+      expect(r.ghCalls.some((c) => c[0] === "issue" && c[1] === "comment")).toBe(false);
+      // The claim comes back off the marker: the patrol would otherwise see it held.
+      const last = r.ghCalls.filter((c) => c.includes("PATCH")).at(-1) ?? [];
+      expect(last[last.indexOf("-f") + 1] ?? "").not.toContain("atomaton:took");
+    };
+
+    for (const [name, node] of [["itself", 5], ["its parent", 4], ["its grandparent", 3]] as const) {
+      test(`${name} closed: the claim is released and nothing is posted`, () => {
+        noAgentNoComment(chainRun({ closed: node }));
+      });
+      test(`${name} stopped after the ask: the claim is released and nothing is posted`, () => {
+        noAgentNoComment(chainRun({ stop: { node, at: "2026-12-18T10:05:00Z" } }));
+      });
+      test(`${name} stopped before the ask: the run goes on`, () => {
+        const r = chainRun({ stop: { node, at: "2026-12-18T09:00:00Z" } });
+        expect(r.output).toContain("claimed=true");
+      });
+    }
   });
 
   test("backs off without touching a marker another run already claimed", () => {
