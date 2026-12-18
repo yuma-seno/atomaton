@@ -45,10 +45,11 @@ Run the same test several times on the pull request commit and several times on
 the commit where the branch diverged, then compare.
 
 - Fails only on the pull request commit: the change broke it. Fix the change.
-- Fails on both: it was already unreliable. Re-run CI; when every test then
-  passes, the pull request may merge.
+- Fails on both: it was already unreliable. The pull request does not merge
+  while any test fails, and a re-run that happens to pass does not change
+  that. Fix the unreliable test itself first (see below), then continue.
 
-Never quarantine (skip) a test to get past it.
+Never quarantine (skip) a test to get past it, and never ignore it.
 
 ## Fixing a flaky test
 
