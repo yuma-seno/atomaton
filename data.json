@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T08:43:51.694Z",
-  "runNumber": "1338",
+  "generatedAt": "2026-12-18T08:45:04.607Z",
+  "runNumber": "2632",
   "issues": [
     {
       "number": 1646,
@@ -353,6 +353,20 @@
       ]
     },
     {
+      "number": 1680,
+      "title": "atomaton-hub だけ Atomaton PR Entry が startup_failure になり、PR のチェックが自動で起動しない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1680",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T08:45:03Z",
+      "prs": []
+    },
+    {
       "number": 1634,
       "title": "engineer が「Prompt is too long」で止まり、recover でも復帰できない（atomaton-hub #57）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1634",
@@ -400,20 +414,6 @@
           "updatedAt": "2026-12-18T07:24:22Z"
         }
       ]
-    },
-    {
-      "number": 1680,
-      "title": "atomaton-hub だけ Atomaton PR Entry が startup_failure になり、PR のチェックが自動で起動しない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1680",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T08:43:46Z",
-      "prs": []
     },
     {
       "number": 1571,
