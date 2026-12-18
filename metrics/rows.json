@@ -60917,8 +60917,8 @@
   {
     "path": "sessions/issue-1626/reviewer.json",
     "agent": "reviewer",
-    "messages": 28,
-    "calls": 8,
+    "messages": 32,
+    "calls": 9,
     "failed": 0,
     "refused": 0,
     "skills": [],
@@ -60929,7 +60929,7 @@
       "grep": 2,
       "get_pr": 1,
       "get_pr_diff": 1,
-      "check_merge_readiness": 1,
+      "check_merge_readiness": 2,
       "read": 1
     },
     "acts": {},
@@ -60970,6 +60970,21 @@
             "check_merge_readiness": 1,
             "get_pr": 1,
             "get_pr_diff": 1
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-18T02:58:38Z",
+        "ended": "2026-12-18T02:58:48Z",
+        "seconds": 10,
+        "ended_because": "completed",
+        "messages": 32,
+        "compactions": 0,
+        "iterations": 4,
+        "server_calls": {
+          "github": {
+            "check_merge_readiness": 1
           }
         },
         "loop_recoveries": 0
