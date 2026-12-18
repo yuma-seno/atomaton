@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T02:10:56.497Z",
-  "runNumber": "2526",
+  "generatedAt": "2026-12-18T02:12:48.063Z",
+  "runNumber": "2527",
   "issues": [
     {
       "number": 1553,
@@ -78,20 +78,6 @@
       ]
     },
     {
-      "number": 1395,
-      "title": "開発の流れについて具体的な内容を用意したい",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T02:10:28Z",
-      "prs": []
-    },
-    {
       "number": 1626,
       "title": "エージェントの返事コメントが、過去の返事を全部含んだまま長くなっていく（#1395 で 3.5k→21k 文字）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1626",
@@ -102,7 +88,64 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T02:10:23Z",
+      "updatedAt": "2026-12-18T02:12:47Z",
+      "prs": []
+    },
+    {
+      "number": 1395,
+      "title": "開発の流れについて具体的な内容を用意したい",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1629,
+          "title": "project-bootstrap スキルを追加し、atomaton 定義から指す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1629",
+          "state": "open",
+          "parent": 1395,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T02:12:09Z",
+          "prs": []
+        },
+        {
+          "number": 1628,
+          "title": "赤の段階をドラフトPRでレビューできる流れを作る(create_pr draft 引数・mark_ready_for_review・検証の行き先)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1628",
+          "state": "open",
+          "parent": 1395,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T02:12:03Z",
+          "prs": []
+        },
+        {
+          "number": 1627,
+          "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1627",
+          "state": "open",
+          "parent": 1395,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T02:11:57Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 3
+      },
+      "updatedAt": "2026-12-18T02:12:13Z",
       "prs": []
     },
     {
@@ -116,16 +159,16 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T01:54:14Z",
+      "updatedAt": "2026-12-18T02:11:29Z",
       "prs": [
         {
           "number": 1625,
           "title": "Run claim, in-progress label and dashboard before the heavy setup (#1444)",
           "url": "https://github.com/yuma-seno/atomaton/pull/1625",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T02:10:20Z"
+          "updatedAt": "2026-12-18T02:11:46Z"
         }
       ]
     },
@@ -282,7 +325,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-18T02:10:54Z"
+              "updatedAt": "2026-12-18T02:12:27Z"
             }
           ]
         },
@@ -11233,78 +11276,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-25T19:02:18Z"
-        }
-      ]
-    },
-    {
-      "number": 600,
-      "title": "Move this repository's own two loose skills under SKILL.md when the v0.5.0 loader arrives",
-      "url": "https://github.com/yuma-seno/atomaton/issues/600",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-23T17:20:35Z",
-      "prs": [
-        {
-          "number": 602,
-          "title": "Move this repository's own two skills to the SKILL.md layout, and pin atoma v0.5.0",
-          "url": "https://github.com/yuma-seno/atomaton/pull/602",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-23T17:19:02Z"
-        }
-      ]
-    },
-    {
-      "number": 597,
-      "title": "Move the shipped skills to the SKILL.md folder layout before the loader that retires loose files ships",
-      "url": "https://github.com/yuma-seno/atomaton/issues/597",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-23T15:57:02Z",
-      "prs": [
-        {
-          "number": 598,
-          "title": "Move the shipped skills to the SKILL.md folder layout",
-          "url": "https://github.com/yuma-seno/atomaton/pull/598",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-23T14:42:52Z"
-        }
-      ]
-    },
-    {
-      "number": 594,
-      "title": "docs: add the page for building and publishing when a tag appears",
-      "url": "https://github.com/yuma-seno/atomaton/issues/594",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-23T05:19:38Z",
-      "prs": [
-        {
-          "number": 596,
-          "title": "docs: add the page for building and publishing when a tag appears",
-          "url": "https://github.com/yuma-seno/atomaton/pull/596",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-23T05:19:02Z"
         }
       ]
     }
