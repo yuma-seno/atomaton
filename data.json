@@ -1,23 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T11:01:16.872Z",
-  "runNumber": "2655",
+  "generatedAt": "2026-12-18T11:03:30.615Z",
+  "runNumber": "1350",
   "issues": [
-    {
-      "number": 1690,
-      "title": "エージェント起動の直前に、自分・親・祖父母が閉じた／止まった場合の競合を全入口で防ぐ",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1690",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T11:01:05Z",
-      "prs": []
-    },
     {
       "number": 1646,
       "title": "GitHub App のインストール単位の API 制限（5,000/時）に届く消費の内訳を調べて減らす",
@@ -362,6 +348,20 @@
       "prs": []
     },
     {
+      "number": 1690,
+      "title": "エージェント起動の直前に、自分・親・祖父母が閉じた／止まった場合の競合を全入口で防ぐ",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1690",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T11:03:29Z",
+      "prs": []
+    },
+    {
       "number": 1682,
       "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1682",
@@ -406,16 +406,16 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-18T10:44:34Z",
+      "updatedAt": "2026-12-18T11:03:14Z",
       "prs": [
         {
           "number": 1692,
           "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（#1682 経路 B）",
           "url": "https://github.com/yuma-seno/atomaton/pull/1692",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T11:01:13Z"
+          "updatedAt": "2026-12-18T11:03:36Z"
         }
       ]
     },
@@ -483,7 +483,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T10:32:17Z",
+      "updatedAt": "2026-12-18T11:02:11Z",
       "prs": []
     },
     {
