@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T15:08:38.268Z",
+  "generatedAt": "2026-12-18T15:13:34.485Z",
   "runNumber": "2677",
   "issues": [
     {
@@ -37,8 +37,8 @@
                   "url": "https://github.com/yuma-seno/atomaton/pull/1601",
                   "state": "OPEN",
                   "draft": false,
-                  "checks": "FAILURE",
-                  "updatedAt": "2026-12-18T15:08:36Z"
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-18T15:13:32Z"
                 }
               ]
             },
@@ -469,8 +469,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T15:07:25Z",
-      "prs": []
+      "updatedAt": "2026-12-18T15:13:29Z",
+      "prs": [
+        {
+          "number": 1706,
+          "title": "Decide children by the sub-issue link alone (#1703)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1706",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T15:11:39Z"
+        }
+      ]
     },
     {
       "number": 1700,
