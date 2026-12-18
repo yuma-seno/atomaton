@@ -3538,8 +3538,8 @@ describe("mcp/github.ts", () => {
    * reasons `create_sub_issue` refuses on a pull request run.
    *
    * `label create` and `addSubIssue` are asserted absent from the argv actually issued,
-   * not merely from the result: the label is what `countOpenSiblings` counts, so a root
-   * issue wearing it corrupts the aggregation of a parent it does not have.
+   * not merely from the result: the label is the display marker of a sub-issue, so a root
+   * issue wearing it shows as a child of a parent it does not have.
    */
   for (const [runType, article] of [["issue", "an"], ["pr", "a"]] as const) {
     test(`create_root_issue creates an unlabelled, unlinked issue on ${article} ${runType} run`, async () => {
@@ -3582,8 +3582,8 @@ describe("mcp/github.ts", () => {
   }
 
   // The acceptance criterion holds for every input, not just the default one: a caller
-  // who names the sub-issue label on a root issue would otherwise get an issue that
-  // `countOpenSiblings` counts among a parent's children with no edge to that parent.
+  // who names the sub-issue label on a root issue would otherwise get an issue
+  // marked as a parent's child with no edge to that parent.
   test("create_root_issue refuses the sub-issue label", async () => {
     const r = await sendRequest(
       "github.ts",
@@ -7655,7 +7655,7 @@ describe("mcp/atomaton.ts", () => {
    * palm #142 accepted its children's work and concluded with #144 unlaunched open, and
    * a later run on the concluded parent then launched it — the child ran behind the
    * acceptance, and its close re-ran the aggregation on a parent with nothing left to
-   * accept. The read is `unlaunchedSiblings`: the aggregation gate cannot be the guard,
+   * accept. The read is `siblingsHoldingClose`: the aggregation gate cannot be the guard,
    * because it deliberately does not count a child nobody started (it has to re-invoke
    * the parent so it CAN start it).
    *
@@ -7723,10 +7723,10 @@ describe("mcp/atomaton.ts", () => {
           FAKE_GH_RESPONSES: JSON.stringify([
             issueLinksGraphql(5, { children: [{ number: 9, labels: ["atomaton/sub-issue"] }] }),
             { match: ["api", "issues/5/comments"], stdout: "[]" },
-            // #9 carries the dispatch record: a run was started on it, so it is not a
-            // child this gate holds the close on.
+            // #9 carries the dispatch record, from an agent: a run the parent started is
+            // under way, and not a child this gate holds the close on.
             { match: ["api", "issues/9/comments"], stdout: JSON.stringify([
-              { id: 555, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
+              { id: 555, body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
             ]) },
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             { match: ["matching-refs"], stdout: "[]" },
@@ -7738,6 +7738,70 @@ describe("mcp/atomaton.ts", () => {
       );
       expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
       expect(r.result._meta).toEqual({ session_ends: true });
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  test("request_close_issue refuses over an unlabelled sub-issue nobody started", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-1801-"));
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 1801, method: "tools/call",
+          params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "5",
+          ATOMATON_RUN_DIR: dir,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // The link is the edge: #9 wears no label at all.
+            issueLinksGraphql(5, { children: [{ number: 9 }] }),
+            issueLinksGraphql(9),
+            { match: ["api", "issues/5/comments"], stdout: "[]" },
+            { match: ["api", "issues/9/comments"], stdout: "[]" },
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            { match: ["matching-refs"], stdout: "[]" },
+          ]),
+        },
+      );
+      expect(r.result.isError).toBe(true);
+      expect(r.result.content[0].text).toContain("#9");
+      expect(r.result.content[0].text).toContain("launch_sub_agent");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  test("request_close_issue refuses over a sub-issue a person started that is still open", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-1802-"));
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 1802, method: "tools/call",
+          params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "5",
+          ATOMATON_RUN_DIR: dir,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // The link is the edge: #9 wears no label at all.
+            issueLinksGraphql(5, { children: [{ number: 9 }] }),
+            issueLinksGraphql(9),
+            { match: ["api", "issues/5/comments"], stdout: "[]" },
+            { match: ["api", "issues/9/comments"], stdout: JSON.stringify([{ id: 556, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" }]) },
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            { match: ["matching-refs"], stdout: "[]" },
+          ]),
+        },
+      );
+      expect(r.result.isError).toBe(true);
+      expect(r.result.content[0].text).toContain("#9");
+      expect(r.result.content[0].text).toContain("does not wake this issue");
     } finally {
       removeTemp(dir);
     }
