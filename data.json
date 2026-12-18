@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T01:40:24.293Z",
+  "generatedAt": "2026-12-18T01:40:35.938Z",
   "issues": [
     {
       "number": 1444,
@@ -14,7 +14,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-17T15:31:25Z",
+      "updatedAt": "2026-12-18T01:40:29Z",
       "prs": []
     },
     {
@@ -122,7 +122,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T13:07:52Z",
+          "updatedAt": "2026-12-18T01:40:28Z",
           "prs": []
         },
         {
@@ -443,6 +443,30 @@
       ]
     },
     {
+      "number": 1585,
+      "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1585",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T01:40:32Z",
+      "prs": [
+        {
+          "number": 1588,
+          "title": "Add assets/logo.svg and build the dashboard favicon from it",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1588",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-17T15:28:32Z"
+        }
+      ]
+    },
+    {
       "number": 1612,
       "title": "CI 起動に失敗した PR を巡回が拾わず、失敗の記録も残らない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1612",
@@ -479,30 +503,6 @@
       },
       "updatedAt": "2026-12-18T01:40:15Z",
       "prs": []
-    },
-    {
-      "number": 1585,
-      "title": "atomaton のロゴを assets/ に置き、出どころを 1 か所にそろえる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1585",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T01:40:10Z",
-      "prs": [
-        {
-          "number": 1588,
-          "title": "Add assets/logo.svg and build the dashboard favicon from it",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1588",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-17T15:28:32Z"
-        }
-      ]
     },
     {
       "number": 1602,
