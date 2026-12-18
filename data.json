@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T02:14:49.971Z",
-  "runNumber": "2527",
+  "generatedAt": "2026-12-18T02:14:45.699Z",
+  "runNumber": "2530",
   "issues": [
     {
       "number": 1553,
@@ -76,20 +76,6 @@
           "updatedAt": "2026-12-17T07:31:47Z"
         }
       ]
-    },
-    {
-      "number": 1626,
-      "title": "エージェントの返事コメントが、過去の返事を全部含んだまま長くなっていく（#1395 で 3.5k→21k 文字）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1626",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T02:14:48Z",
-      "prs": []
     },
     {
       "number": 1571,
@@ -223,6 +209,20 @@
         "total": 3
       },
       "updatedAt": "2026-12-18T02:13:43Z",
+      "prs": []
+    },
+    {
+      "number": 1626,
+      "title": "エージェントの返事コメントが、過去の返事を全部含んだまま長くなっていく（#1395 で 3.5k→21k 文字）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1626",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T02:13:35Z",
       "prs": []
     },
     {
