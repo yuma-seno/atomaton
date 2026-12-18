@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T10:09:22.779Z",
-  "runNumber": "2643",
+  "generatedAt": "2026-12-18T10:10:46.782Z",
+  "runNumber": "2641",
   "issues": [
     {
       "number": 1634,
@@ -461,8 +461,17 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T10:08:41Z",
+          "updatedAt": "2026-12-18T10:10:42Z",
           "prs": [
+            {
+              "number": 1687,
+              "title": "圧縮時だけ前ターンの返事と比べる（#1685 の修正、経路 B）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1687",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T10:10:39Z"
+            },
             {
               "number": 1685,
               "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（経路 B）",
