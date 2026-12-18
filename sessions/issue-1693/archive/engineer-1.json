@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1693: 起動の確かめを startBlocker にまとめ、自分から根までの全ノードを dispatch 時点と claim 直後で見る\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1690\n\n親: #1690（architect の判断はそのスレッドのコメントにある。#1688 の PR はマージ済みで、claim の直後に `readTargetState` を読み直す確かめがすでに入っている）。\n\n## 目的\nエージェント起動の直前に、自分・親・祖父母が閉じた／マージされた／`!stop` された場合でも、エージェントが起動しないようにする。入口ごとに確かめ方が違う現状を、1 つの判定関数に揃える。\n\n## 作るもの\n1. `src/domain/work/` に純関数 `startBlocker(chain, since)`。`chain` は自分から根までのノードの並びで、各ノードは「状態（open／closed／merged）」と「残っている `!stop` の受領の時刻」を持つ。返り値は、止める理由（どのノードが、閉じた／マージされた／止められた）か「なし」。\n   - 「止められている」: そのノードに `!stop` の受領が残り、そのあと誰も番を取っておらず、その `!stop` が `since` より新しい。\n   - 状態が読めないノードは「止めない」扱いにせず、呼び出し側が決められるよう「読めない」を区別して返す。\n2. 根までの並びを読む adapter。既存の `parentChain`（`parent-issue.ts:118`）と、`readThreadStanding` に `stopRequested` を渡すスレッド読み取りを組み合わせる。\n3. 呼ぶ場所は 2 か所。\n   - `dispatchRunner`: `mayStartWorkOn`（`dispatch.ts:1458`）を `startBlocker` に置き換える。`since` は、機構が始めた起動なら無限に古い値、人のコマンドが始めた起動ならそのコマンドの時刻。読めなければ今のとおり `deferDispatch`。`launchRefusal`（`launch-readiness.ts:58`）の「親が open か」は重複なので削る。「親がもう締めたか」は別の問いなので残す。\n   - claim の直後: #1688 の `readTargetState` 読み直しを `startBlocker` の呼び出しに広げる。新しい手順は足さない。`since` はこの run の ask（dispatch の印）の時刻。読めなければ「止めない」として進める（#1688 と同じ）。\n4. 空振りの扱い。機構が始めた起動は、自分・親・祖父母のどれが理由でもコメントを残さない。残すのは ops-log と、ask を締める見えない印だけ（印がないと巡回が同じ ask を再起動する。`dispatch.ts:1501`）。人のコマンドが空振りしたときだけ、既存の拒否通知を 1 種類残す。\n\n## 範囲の外\n- ラベルの付け替えは止める出来事に含めない。\n- 機構（Bot）が閉じた親の、すでに動いている子を止めることは含めない（`atomaton-sub-issue-closed.wac.ts:246` の Bot 除外はそのまま）。\n\n## 受け入れ条件\n- `startBlocker` の単体テスト。自分・親・祖父母それぞれについて、閉じた／マージ済み／`since` より新しい `!stop`／古い `!stop`／読めない、を確かめる。\n- 競合の再現テスト（偽の `gh`）。dispatch の後、claim の前に、自分のマージ・クローズ・`!stop`、親のクローズ・`!stop`、祖父母のクローズ・`!stop` が入る各場合で、エージェントが起動せず、コメントが増えず、巡回が ask を起動し直さない。\n- 人の `/engineer` が、親への古い `!stop` より優先して走る。\n- 空振りした run で、run-watch の「報告せずに終わった」通知が出ない（claim を手放した run は ending を書かない。`claim-turn.ts:31-34`）。出てしまう場合は、この issue 内で出ないようにする。\n- 既存の検証（repo の check）がすべて通る。\n\n## 閉じる条件\nこの issue の PR が親ブランチ（#1690 のブランチ）にマージされ、そのヘッドで上の受け入れ条件のテストがすべて通っていること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1693",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-18T11:05:09Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "c53b44829a525e5e37c0ca9c1470e13d8d6ce65b418df87b6fb66993e6a919fd",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
