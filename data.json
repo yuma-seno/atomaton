@@ -1,42 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T06:58:34.132Z",
-  "runNumber": "2618",
+  "generatedAt": "2026-12-18T07:01:18.204Z",
   "issues": [
-    {
-      "number": 1655,
-      "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1655",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T06:25:02Z",
-      "prs": [
-        {
-          "number": 1665,
-          "title": "test: delegate stops on empty provider keys",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1665",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T06:22:44Z"
-        },
-        {
-          "number": 1658,
-          "title": "delegate servers: provider keys as ${NAME:-}",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1658",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T05:27:53Z"
-        }
-      ]
-    },
     {
       "number": 1638,
       "title": "親ブランチが main を取り込まないまま、子・親・祖父母が番を預け合って止まる（#1401 の木）",
@@ -416,8 +382,18 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-18T06:58:33Z",
-      "prs": []
+      "updatedAt": "2026-12-18T07:00:15Z",
+      "prs": [
+        {
+          "number": 1675,
+          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する (#1634)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1675",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T07:00:12Z"
+        }
+      ]
     },
     {
       "number": 1656,
@@ -735,6 +711,39 @@
       },
       "updatedAt": "2026-12-18T06:42:23Z",
       "prs": []
+    },
+    {
+      "number": 1655,
+      "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1655",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T07:01:17Z",
+      "prs": [
+        {
+          "number": 1665,
+          "title": "test: delegate stops on empty provider keys",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1665",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T06:22:44Z"
+        },
+        {
+          "number": 1658,
+          "title": "delegate servers: provider keys as ${NAME:-}",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1658",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T05:27:53Z"
+        }
+      ]
     },
     {
       "number": 1654,
