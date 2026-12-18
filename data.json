@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:08:04.411Z",
-  "runNumber": "2574",
+  "generatedAt": "2026-12-18T05:08:54.878Z",
+  "runNumber": "372",
   "issues": [
     {
       "number": 1401,
@@ -242,6 +242,30 @@
       ]
     },
     {
+      "number": 1655,
+      "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1655",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T05:08:53Z",
+      "prs": [
+        {
+          "number": 1658,
+          "title": "delegate servers: provider keys as ${NAME:-}",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1658",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T05:07:31Z"
+        }
+      ]
+    },
+    {
       "number": 1638,
       "title": "親ブランチが main を取り込まないまま、子・親・祖父母が番を預け合って止まる（#1401 の木）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1638",
@@ -388,7 +412,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-18T05:07:00Z"
+              "updatedAt": "2026-12-18T05:08:15Z"
             }
           ]
         },
@@ -451,30 +475,6 @@
       },
       "updatedAt": "2026-12-18T05:07:34Z",
       "prs": []
-    },
-    {
-      "number": 1655,
-      "title": "delegate 系 2 サーバーの鍵 9 個を ${NAME:-} 形式にして、使っていないプロバイダの鍵の警告を消す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1655",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T05:07:33Z",
-      "prs": [
-        {
-          "number": 1658,
-          "title": "delegate servers: provider keys as ${NAME:-}",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1658",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T05:07:31Z"
-        }
-      ]
     },
     {
       "number": 1656,
