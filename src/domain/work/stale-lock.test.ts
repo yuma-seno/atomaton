@@ -255,6 +255,22 @@ describe("a validation's hold is given its own grace (#937, #965)", () => {
     expect(awaiting(AWAITING_CHECKS_GRACE_MINUTES)).toBe("release");
   });
 
+  test("a check-wait park is no waiting on children: stale after the hold window, even with open children", () => {
+    const withChildren = (minutes: number, run: RunStatusRead = OVER) =>
+      lockVerdict({
+        claim: claim(7),
+        parked: true,
+        parkedSince: ago(minutes),
+        awaitingChecks: true,
+        openUnder: 3,
+        liveness: livenessOn(run),
+        nowMs: NOW,
+      });
+    expect(withChildren(VALIDATION_HOLD_STALE_MINUTES)).toBe("release");
+    expect(withChildren(VALIDATION_HOLD_STALE_MINUTES - 1)).toBe("hold");
+    expect(withChildren(VALIDATION_HOLD_STALE_MINUTES + 5, LIVE)).toBe("hold");
+  });
+
   test("a park keeps the shorter grace: the same shape, a different wait", () => {
     // The two are one lock and two waits, and the flag is the only difference.
     const park = lockVerdict({

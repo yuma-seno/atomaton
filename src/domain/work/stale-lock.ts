@@ -497,11 +497,16 @@ export function lockVerdict(args: {
 }): LockVerdict {
   if (args.parked) {
     if (args.openUnder === undefined) return "undetermined";
-    if (args.openUnder > 0) return "hold";
-    const grace =
-      args.awaitingChecks === true
-        ? (args.awaitingChecksGraceMinutes ?? AWAITING_CHECKS_GRACE_MINUTES)
-        : PARK_COLLECTION_MINUTES;
+    // Checks are a pull request's, and nothing is open under one. A check-wait park with
+    // children open is an issue's, which no check will ever end, so it gets the stale-hold
+    // window rather than the open children's indefinite wait.
+    const checkWait = args.awaitingChecks === true;
+    if (args.openUnder > 0 && !checkWait) return "hold";
+    const grace = checkWait
+      ? args.openUnder > 0
+        ? VALIDATION_HOLD_STALE_MINUTES
+        : (args.awaitingChecksGraceMinutes ?? AWAITING_CHECKS_GRACE_MINUTES)
+      : PARK_COLLECTION_MINUTES;
     if (!parkOverdue(args.parkedSince, args.nowMs, grace)) return "hold";
     // The park is overdue and nothing is open under it. A resume that IS dispatched
     // claims the parked ask first, so a claim made after the park is a live run holding
