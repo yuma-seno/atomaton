@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:49:39.478Z",
-  "runNumber": "2598",
+  "generatedAt": "2026-12-18T05:52:24.028Z",
+  "runNumber": "2599",
   "issues": [
     {
       "number": 1638,
@@ -355,6 +355,48 @@
       "parent": null,
       "children": [
         {
+          "number": 1668,
+          "title": "残りの machinery ログ整理（patrol / notify-limit / report-* / save・restore-session）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1668",
+          "state": "open",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:50:57Z",
+          "prs": []
+        },
+        {
+          "number": 1667,
+          "title": "expire-checks-wait.ts の文面と失敗時の扱いを直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1667",
+          "state": "open",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:50:52Z",
+          "prs": []
+        },
+        {
+          "number": 1666,
+          "title": "guard-comment-during-run.ts の文面を平易にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1666",
+          "state": "open",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:50:47Z",
+          "prs": []
+        },
+        {
           "number": 1659,
           "title": "失敗時のコメントの冒頭に原因の種類を書く（failure-notice.ts）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1659",
@@ -419,9 +461,9 @@
       ],
       "progress": {
         "done": 3,
-        "total": 3
+        "total": 6
       },
-      "updatedAt": "2026-12-18T05:49:36Z",
+      "updatedAt": "2026-12-18T05:52:23Z",
       "prs": []
     },
     {
@@ -11218,87 +11260,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-28T12:27:07Z"
-        }
-      ]
-    },
-    {
-      "number": 655,
-      "title": "pr-agent の自動更新が dispatch の 403 で通知Issueに落ちる（トークンの使い方の不整合）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/655",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-28T12:05:06Z",
-      "prs": [
-        {
-          "number": 664,
-          "title": "Drop the last token threaded toward a dispatch",
-          "url": "https://github.com/yuma-seno/atomaton/pull/664",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-28T11:54:59Z"
-        },
-        {
-          "number": 657,
-          "title": "Dispatch the update as the calling workflow's own token, not the update PAT",
-          "url": "https://github.com/yuma-seno/atomaton/pull/657",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-11-28T11:46:30Z"
-        }
-      ]
-    },
-    {
-      "number": 656,
-      "title": "pr-agent の競合解決はワークフローファイルの競合を解けない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/656",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-28T12:03:09Z",
-      "prs": [
-        {
-          "number": 663,
-          "title": "Tell the update-conflict agent that .github/workflows is a person's",
-          "url": "https://github.com/yuma-seno/atomaton/pull/663",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-28T11:42:51Z"
-        }
-      ]
-    },
-    {
-      "number": 659,
-      "title": "release.yml の apply-to-self に actions: write を足す（dispatch が 403 になる残り1箇所）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/659",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-28T11:54:11Z",
-      "prs": [
-        {
-          "number": 660,
-          "title": "release.yml の apply-to-self に actions: write を足す (#659)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/660",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-11-28T11:36:24Z"
         }
       ]
     }
