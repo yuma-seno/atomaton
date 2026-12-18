@@ -25,13 +25,16 @@ import { mentionPrefix } from "../../../domain/work/mention.ts";
 import { redact } from "../../../shared/redaction.ts";
 
 /**
- * Lines from the run's log that might say what went wrong.
+ * Lines from the run's log that might say what went wrong, when no `ATOMA_LLM_ERROR`
+ * line names it.
  *
- * `warn` is here because the reason often arrives as one rather than as an error: the
- * run #441 was filed on left two WARN lines about its context budget and nothing else,
- * so an excerpt keyed to errors alone was empty in exactly the case it was needed.
+ * `warn` is not here: harmless warnings filled the five lines and pushed the real
+ * cause out. The reason for an inference failure is read from its own record instead.
  */
-const INTERESTING = /error|fail|panic|exception|unauthorized|warn/i;
+const INTERESTING = /error|fail|panic|exception|unauthorized/i;
+
+/** The record atoma writes for a failed inference: `ATOMA_LLM_ERROR: label=… code=… type=… <prose>`. */
+const LLM_ERROR_LINE = /ATOMA_LLM_ERROR/;
 
 /** A comment is not a log viewer. */
 const EXCERPT_LINES = 5;
@@ -74,15 +77,64 @@ function plainText(line: string): string {
  * improvement to it, not a precondition for it.
  */
 export function logExcerpt(text: string): string {
-  return text
-    .split("\n")
-    .filter((line) => INTERESTING.test(line))
+  const lines = text.split("\n");
+  // The recorded error, when there is one, is the cause; the grep is the fallback for a
+  // binary that writes no such line.
+  const recorded = lines.filter((line) => LLM_ERROR_LINE.test(line));
+  return (recorded.length > 0 ? recorded : lines.filter((line) => INTERESTING.test(line)))
     .slice(-EXCERPT_LINES)
     // Plain first, then redacted: an escape sequence between the halves of a credential is
     // the one way a value the redactor knows by shape gets past it.
     .map((line) => redact(plainText(line)))
     .join("\n")
     .trim();
+}
+
+/** What kind of failure a run ended in. */
+export type FailureCause = "auth" | "provider" | "context_limit" | "tool" | "cancelled" | "unknown";
+
+const CAUSE_SENTENCE: Record<FailureCause, string> = {
+  auth: "the provider rejected the credentials (authentication)",
+  provider: "the provider answered with an error",
+  context_limit: "the conversation reached the context limit",
+  tool: "a tool or MCP server failed",
+  cancelled: "the run was cancelled",
+  unknown: "the cause is not recorded",
+};
+
+/** Same wording #1636 matches for a prompt over the limit, so the two agree. */
+const CONTEXT_LIMIT = /prompt is too long|context[_ ](?:length|limit|window)|too many tokens/i;
+const AUTH = /\b(?:401|403)\b|unauthori[sz]ed|authentication|invalid[_ ]api[_ ]key|permission_denied|forbidden/i;
+// atoma records no cancellation of its own; the runner's signal is what the log shows.
+const CANCELLED = /\bSIGTERM\b|\bSIGINT\b|cancell?ed/i;
+const TOOL = /\bMCP\b|tool (?:call )?(?:failed|error)/i;
+
+/**
+ * The kind of failure, from the run's record rather than from a guess at the whole log:
+ * an `ATOMA_LLM_ERROR` line (its `code=`, `type=` and prose) decides provider failures;
+ * without one, a cancellation signal or a tool/MCP failure line does; otherwise unknown.
+ */
+export function failureCause(text: string): FailureCause {
+  const lines = text.split("\n");
+  const recorded = lines.filter((line) => LLM_ERROR_LINE.test(line)).at(-1);
+  if (recorded !== undefined) {
+    if (CONTEXT_LIMIT.test(recorded)) return "context_limit";
+    if (AUTH.test(recorded)) return "auth";
+    return "provider";
+  }
+  if (lines.some((line) => CANCELLED.test(line))) return "cancelled";
+  if (lines.some((line) => TOOL.test(line) && /error|fail|closed/i.test(line))) return "tool";
+  return "unknown";
+}
+
+/** The cause from a run's log file; "unknown" when it cannot be read. */
+export function failureCauseFrom(path: string | undefined): FailureCause {
+  if (!path || !existsSync(path)) return "unknown";
+  try {
+    return failureCause(readFileSync(path, "utf8"));
+  } catch {
+    return "unknown";
+  }
 }
 
 /** The excerpt from a run's log file, or "". Missing, unreadable and unsupplied are one answer. */
@@ -117,6 +169,7 @@ export function logExcerptFrom(path: string | undefined): string {
 export function failureLines(args: {
   agent: string;
   excerpt: string;
+  cause?: FailureCause;
   notify?: string;
   runUrl?: string;
 }): string[] {
@@ -124,7 +177,7 @@ export function failureLines(args: {
     // No "the run failed": a run's colour is decided by whether the notice posted, and
     // a notice that landed leaves the run green — the same words would contradict the
     // run the reader can see.
-    `${mentionPrefix(args.notify)}Atomaton: \`${args.agent}\` did not finish.`,
+    `${mentionPrefix(args.notify)}Atomaton: \`${args.agent}\` did not finish: ${CAUSE_SENTENCE[args.cause ?? "unknown"]}.`,
     "",
     // The fact somebody who has used Atomaton before will assume the opposite of.
     "**The session was saved.** What this run worked out is still there.",

@@ -144,6 +144,16 @@ function standingRules(threadRule: FakeGhRule): FakeGhRule[] {
 }
 
 describe("checksWaitExpiredNotice", () => {
+  test("never writes the `/<agent>` placeholder into the thread", () => {
+    for (const why of ["not-armed", "no-conclusion"] as const) {
+      const named = checksWaitExpiredNotice({ notify: "octocat", why, number: 7, repo: "o/r", claim: NO_CLAIM, agent: "engineer" });
+      expect(named).toContain("`/engineer`");
+      expect(named).not.toContain("/<agent>");
+      const unnamed = checksWaitExpiredNotice({ notify: "octocat", why, number: 7, repo: "o/r", claim: NO_CLAIM });
+      expect(unnamed).not.toContain("/<agent>");
+    }
+  });
+
   test("names the person, says why the wait ended, and that nothing is coming", () => {
     const notArmed = checksWaitExpiredNotice({ notify: "octocat", why: "not-armed", number: 7, repo: "o/r", claim: NO_CLAIM });
     // The tags come first: the mention is the first thing a reader sees in the prose.
@@ -460,7 +470,7 @@ describe("expire-checks-wait.ts", () => {
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toEqual([]);
     expect([...added(r), ...removed(r)]).toEqual([]);
-    expect(r.stderr).toContain("stands down");
+    expect(r.stdout).toContain("stands down");
   });
 
   /**
@@ -495,7 +505,7 @@ describe("expire-checks-wait.ts", () => {
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toEqual([]);
     expect([...added(r), ...removed(r)]).toEqual([]);
-    expect(r.stderr).toContain("newer claim");
+    expect(r.stdout).toContain("newer claim");
   });
 
   /**
@@ -511,7 +521,7 @@ describe("expire-checks-wait.ts", () => {
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toEqual([]);
     expect([...added(r), ...removed(r)]).toEqual([]);
-    expect(r.stderr).toContain("concluded passing");
+    expect(r.stdout).toContain("concluded passing");
   });
 
   /**
@@ -641,7 +651,22 @@ describe("expire-checks-wait.ts", () => {
     expect(text).toContain("<!-- atomaton:ended=done");
     expect(text).not.toContain("the turn is yours");
     expect(added(r)).toContain("atomaton/waiting-for-person");
-    expect(r.stderr).toContain("already has its expiry notice");
+    expect(r.stdout).toContain("already has its expiry notice");
+  });
+
+  test("a hand-back record that fails to post is not reported as recorded", () => {
+    const firstNotice = {
+      id: 950,
+      body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours",
+    };
+    const secondWait = { id: 960, body: "<!-- atomaton:ended=waiting answers=961 run=44 -->\nthe newer turn parked on its own wait" };
+    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
+      rules: [{ match: ["issue", "comment", "--body"], code: 1, stderr: "boom" }, ...standingRules(thread([WAIT_ENDING, firstNotice, secondWait]))],
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stderr).toContain("could not post the hand-back record");
+    expect(r.stdout).not.toContain("recorded the hand-back");
+    expect(r.stdout).toContain("NOT posted");
   });
 
   /**
@@ -906,9 +931,10 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toEqual([]);
     expect([...added(r), ...removed(r)]).toEqual([]);
-    // An annotation, because a stand-down's only trace is this line (#1270's diagnosis).
-    expect(r.stderr).toContain("::warning::");
-    expect(r.stderr).toContain("concluded `failure`");
+    // A stand-down is normal, so it is an info line, not an annotation; it is still the only trace (#1270's diagnosis).
+    expect(r.stdout).toContain("info: the expiry on #197 stands down");
+    expect(r.stdout).toContain("concluded `failure`");
+    expect(r.stderr).not.toContain("::warning::");
   });
 
   /**
@@ -926,7 +952,7 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toEqual([]);
     expect([...added(r), ...removed(r)]).toEqual([]);
-    expect(r.stderr).toContain("has not finished");
+    expect(r.stdout).toContain("has not finished");
     // The read that answers it was actually made — the notice's sentence is not a guess.
     expect(r.ghCalls.some((call) => call[0] === "run" && call[1] === "list")).toBe(true);
   });
@@ -981,7 +1007,7 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toEqual([]);
     expect([...added(r), ...removed(r)]).toEqual([]);
-    expect(r.stderr).toContain("has not finished");
+    expect(r.stdout).toContain("has not finished");
   });
 
   /**
@@ -1003,6 +1029,6 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
     );
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toEqual([]);
-    expect(r.stderr).toContain("could not be read");
+    expect(r.stdout).toContain("could not be read");
   });
 });

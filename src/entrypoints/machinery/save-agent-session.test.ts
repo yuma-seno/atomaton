@@ -181,7 +181,7 @@ describe("save-agent-session.ts", () => {
       );
 
       expect(r.status).not.toBe(0);
-      expect(r.stderr).toContain("never read back");
+      expect(r.stderr).toContain("did not read back");
     } finally {
       removeTemp(dir);
     }

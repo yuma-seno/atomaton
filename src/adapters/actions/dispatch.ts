@@ -332,6 +332,12 @@ export interface RunnerDispatch {
    */
   onRejected?: (failed: { readonly cause: string; readonly attempts: number }) => void;
   /**
+   * Told what GitHub printed when the start call was rejected, whichever way the caller
+   * settles the refusal. Unlike `onRejected` it settles nothing: it exists so a step's own
+   * error line can carry the cause instead of only saying that it failed.
+   */
+  onStartFailed?: (cause: string) => void;
+  /**
    * Opts the dispatch into `deferred`, and is told what GitHub printed when it happens.
    *
    * A dispatch that has a `refusalEnding` is always opted in: its ask stays on the thread,
@@ -1272,6 +1278,7 @@ function startRun(d: RunnerDispatch, args: string[]): StartRun {
       }),
   });
   if (result.started) return result;
+  d.onStartFailed?.(result.cause);
   log(
     `${d.context}: GitHub rejected the dispatch of ${d.agent} on #${d.number} ` +
       `(${result.rejection === "permanent" ? "permanently" : `still, after ${result.attempts} attempts`}), so nothing was started`,

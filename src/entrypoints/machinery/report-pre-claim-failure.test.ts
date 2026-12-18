@@ -177,7 +177,7 @@ describe("report-pre-claim-failure.ts", () => {
     });
     expect(r.status).toBe(0);
     expect(postedBody(r)).toBe("");
-    expect(r.stderr).toContain("taken");
+    expect(r.stdout).toContain("taken");
   });
 
   /**
@@ -195,7 +195,7 @@ describe("report-pre-claim-failure.ts", () => {
     });
     expect(r.status).toBe(0);
     expect(postedBody(r)).toBe("");
-    expect(r.stderr).toContain("newer-ask");
+    expect(r.stdout).toContain("newer-ask");
   });
 
   /**
@@ -210,7 +210,7 @@ describe("report-pre-claim-failure.ts", () => {
     });
     expect(r.status).toBe(0);
     expect(postedBody(r)).toBe("");
-    expect(r.stderr).toContain("is closed");
+    expect(r.stdout).toContain("is closed");
   });
 
   /**
@@ -224,7 +224,7 @@ describe("report-pre-claim-failure.ts", () => {
     });
     expect(r.status).toBe(0);
     expect(postedBody(r)).toBe("");
-    expect(r.stderr).toContain("already-recorded");
+    expect(r.stdout).toContain("already-recorded");
   });
 
   /**
