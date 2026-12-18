@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T02:14:25.990Z",
-  "runNumber": "2529",
+  "generatedAt": "2026-12-18T02:14:35.503Z",
+  "runNumber": "2531",
   "issues": [
     {
       "number": 1553,
@@ -127,7 +127,7 @@
         "done": 0,
         "total": 2
       },
-      "updatedAt": "2026-12-18T02:14:17Z",
+      "updatedAt": "2026-12-18T02:14:32Z",
       "prs": []
     },
     {
@@ -162,6 +162,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1629,
+          "title": "project-bootstrap スキルを追加し、atomaton 定義から指す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1629",
+          "state": "running",
+          "parent": 1395,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T02:14:34Z",
+          "prs": []
+        },
+        {
           "number": 1627,
           "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1627",
@@ -173,20 +187,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-18T02:14:24Z",
-          "prs": []
-        },
-        {
-          "number": 1629,
-          "title": "project-bootstrap スキルを追加し、atomaton 定義から指す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1629",
-          "state": "open",
-          "parent": 1395,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T02:12:09Z",
           "prs": []
         },
         {
