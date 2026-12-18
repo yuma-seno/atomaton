@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T09:47:24.233Z",
-  "runNumber": "2637",
+  "generatedAt": "2026-12-18T09:49:58.061Z",
+  "runNumber": "1343",
   "issues": [
     {
       "number": 1680,
@@ -283,7 +283,7 @@
       "number": 1395,
       "title": "開発の流れについて具体的な内容を用意したい",
       "url": "https://github.com/yuma-seno/atomaton/issues/1395",
-      "state": "needs",
+      "state": "running",
       "parent": null,
       "children": [
         {
@@ -363,7 +363,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-18T03:07:47Z",
+      "updatedAt": "2026-12-18T09:49:57Z",
       "prs": [
         {
           "number": 1635,
