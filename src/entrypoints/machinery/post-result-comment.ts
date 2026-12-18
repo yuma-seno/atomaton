@@ -578,11 +578,10 @@ async function main(): Promise<void> {
       anchor: { newest: hold ?? askId, ask: askId, ...(runId > 0 ? { run: runId } : {}) },
     });
     if (!verdict.stands) {
-      // An annotation, not a bare log line: a stand-down posts nothing, so the only way
-      // anyone learns why the run's ending never appeared is this reason — and the run's
-      // log is not where the person reading the pull request can see it (#1270).
+      // A plain log line, not a warning: standing down is the design (#998), and a yellow
+      // annotation reads as a fault. The reason is still the only account of why no ending appeared.
       console.error(
-        `::warning::the result comment on #${values.number} stands down: ${verdict.why}; ` +
+        `the result comment on #${values.number} stands down: ${verdict.why}; ` +
           "the run's ending was not posted, and the flow that owns the turn will speak for it",
       );
       // `stood_down` rather than leaving every output empty (#1318): "this comment was

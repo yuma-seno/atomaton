@@ -47,7 +47,7 @@ export const ref = defineScript<ManageDispatchLoopArgs>(import.meta.url);
  * because GitHub was briefly unreachable would stop work that is going fine. The
  * caller logs it so a run that could not check says so.
  */
-function readComments(repo: string, number: string): { comments: ChainComment[]; read: boolean } {
+function readComments(repo: string, number: string): { comments: ChainComment[]; read: boolean; error?: string } {
   try {
     return {
       // The shaped body, not the posted one (#1192). The reader below asks a tag
@@ -57,8 +57,8 @@ function readComments(repo: string, number: string): { comments: ChainComment[];
       comments: listComments(repo, number).map((comment) => ({ body: shapeComment(comment).body })),
       read: true,
     };
-  } catch {
-    return { comments: [], read: false };
+  } catch (error) {
+    return { comments: [], read: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -79,8 +79,13 @@ function main(): void {
   }
 
   const noProgressLimit = resolveNoProgressLimit(getNoProgressLimit());
-  const { comments, read } = readComments(repo, number);
-  if (!read) console.error(`WARN could not read comments on ${repo}#${number}; treating the chain as fresh`);
+  const { comments, read, error } = readComments(repo, number);
+  if (!read) {
+    console.error(
+      `::warning::could not read comments on ${repo}#${number}: ${error}. ` +
+        "The count of runs that changed nothing started again from zero, so the chain's limit was not checked against the earlier runs.",
+    );
+  }
 
   // `isResultComment` is where the three shapes that look like a result comment from
   // the outside are sorted out (#354): a quotation of one, a body inside a fenced
