@@ -27,6 +27,7 @@ import {
   isNewReleaseMode,
   isNewReleaseScope,
   isPatrolMode,
+  DEFAULT_DEFER_BELOW,
 } from "../../domain/delivery/declared-config.ts";
 import { resolveAgentIssueLauncher, type AgentIssueSetting } from "../../domain/work/filed-issue.ts";
 import { AGENT_DEFINITIONS_DIR, CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
@@ -632,3 +633,9 @@ export function getReloadLimit(): unknown {
 // What they were guarding against survives in `config-paths.test.ts`: the warning they
 // produced named `checks.runs_on`, a key that has never existed, because the message was
 // assembled where it was used and could not notice that the reader had moved.
+
+/** The remaining-quota level below which deferrable work is skipped: `api_quota.defer_below`, default 200. */
+export function getDeferBelow(): number {
+  const value = loadConfig().api_quota?.defer_below;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : DEFAULT_DEFER_BELOW;
+}

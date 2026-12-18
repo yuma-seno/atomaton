@@ -140,6 +140,7 @@ import { parseArgs } from "node:util";
 import { ghPaginated, ghRead } from "../../adapters/github/gh.ts";
 import { openUnderOf } from "../../adapters/github/issue-links.ts";
 import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
+import { listLiveRuns, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
@@ -154,6 +155,7 @@ import {
 import { listComments, readers } from "../../adapters/github/thread.ts";
 import { dispatchRunner, type DispatchOutcome } from "../../adapters/actions/dispatch.ts";
 import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
+import { deferReason } from "../../adapters/github/quota-gate.ts";
 import { getPatrolMode } from "../../adapters/runner/config.ts";
 import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
@@ -495,14 +497,14 @@ type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children" 
  * named for the head so a validation already live for it is reused rather than cancelled. Its
  * attempts are counted and escalated by the same records as an agent's.
  */
-function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableStanding): Verdict | undefined {
+function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableStanding, runs: () => LiveRunListing): Verdict | undefined {
   const number = node.number;
   const heldAt = newestValidationHoldAt(listComments(repo, number));
   if (heldAt !== undefined && standing.holder !== "machine") return undefined;
   const startedAt = heldAt ?? Date.parse(node.created_at ?? "");
   if (!Number.isFinite(startedAt) || !validationHoldStale(startedAt, Date.now())) return undefined;
 
-  const live = liveRunForNode(repo, number, undefined);
+  const live = liveRunForNode(repo, number, undefined, runs());
   if (!live.read) {
     log(`#${number}: the run listing did not answer (${live.why}), so an unvalidated head is not restarted`);
     return "skipped";
@@ -607,7 +609,7 @@ function headCommitTime(repo: string, sha: string): number | undefined {
   return Number.isFinite(at) ? at : undefined;
 }
 
-function patrolNode(repo: string, node: OpenNode): Verdict {
+function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): Verdict {
   const number = node.number;
   const type: "issue" | "pr" = node.pull_request === undefined ? "issue" : "pr";
 
@@ -638,7 +640,7 @@ function patrolNode(repo: string, node: OpenNode): Verdict {
   // to act on either — it is the machinery's, and it is judged before the ask below, which a
   // hold hides.
   if (type === "pr") {
-    const restarted = patrolUnvalidatedHead(repo, node, standing);
+    const restarted = patrolUnvalidatedHead(repo, node, standing, runs);
     if (restarted !== undefined) return restarted;
   }
   if (standing.holder === "person" && !settledPast) return "skipped";
@@ -648,7 +650,7 @@ function patrolNode(repo: string, node: OpenNode): Verdict {
   // answered or settled ask is `fresh`, a live run is `fresh`, a claimed ask is `fresh`, a
   // machinery hold leaves no standing ask at all, and a run listing that failed is
   // `undetermined` rather than stale.
-  const judgement = standingAskVerdict(repo, number, runLivenessOn(repo, Number(number)));
+  const judgement = standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs()));
   if (judgement.standing === undefined || judgement.verdict !== "release") return "skipped";
   const ask = judgement.standing.ask;
 
@@ -840,7 +842,19 @@ function main(): void {
     return;
   }
 
+  // Before the first listing: a pass that waits costs the one `rate_limit` read, which
+  // is free, and the next pass (half an hour on) looks again.
+  const deferred = deferReason("this patrol pass");
+  if (deferred !== undefined) {
+    log(deferred);
+    return;
+  }
+
   const nodes = openNodes(repo);
+  // Read at most once for the whole pass, and only when a node needs it: a pass that stops
+  // at every holder asks GitHub nothing.
+  let listing: LiveRunListing | undefined;
+  const runs = () => (listing ??= listLiveRuns(repo));
   const tally: Record<Verdict, number> = {
     skipped: 0,
     redispatched: 0,
@@ -850,7 +864,7 @@ function main(): void {
   };
   for (const node of nodes) {
     try {
-      tally[patrolNode(repo, node)] += 1;
+      tally[patrolNode(repo, node, runs)] += 1;
     } catch (error) {
       // One node that could not be read is not the pass: the next node may be the one
       // that needed starting, and a patrol that stopped at the first flaky read would

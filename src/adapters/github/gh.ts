@@ -17,12 +17,34 @@
  */
 import type { DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { classifyDispatchRejection, type DispatchRejection } from "../../domain/work/closed-target.ts";
+import { CallCounter } from "../../domain/delivery/api-usage.ts";
 import type { UpdateToken } from "./update-token.ts";
 
 export interface RunResult {
   code: number;
   stdout: string;
   stderr: string;
+}
+
+/**
+ * Every `gh` argv this process has run, counted by endpoint and printed as one line at
+ * exit. A workflow token's quota is spent per call, and without this nothing says which
+ * endpoint spent it. The hook is registered by the first call, so a process that never
+ * calls `gh` prints nothing.
+ */
+const calls = new CallCounter();
+let exitHookRegistered = false;
+
+function countCall(args: readonly string[]): void {
+  if (!exitHookRegistered) {
+    exitHookRegistered = true;
+    process.on("exit", () => {
+      const line = calls.summary();
+      // stderr: machinery scripts print values on stdout that workflows and tests parse.
+      if (line !== "") console.error(line);
+    });
+  }
+  calls.record(args);
 }
 
 function run(cmd: string[], env?: Record<string, string | undefined>): RunResult {
@@ -124,6 +146,7 @@ function refuseDispatch(args: readonly string[]): void {
  */
 function runGh(args: string[], env?: Record<string, string | undefined>): RunResult {
   refuseDispatch(args);
+  countCall(args);
   return run([...ghCommand(), ...args], env);
 }
 
@@ -135,6 +158,7 @@ function runGh(args: string[], env?: Record<string, string | undefined>): RunRes
  * dispatch itself arrives here.
  */
 function runDispatch(argv: string[]): RunResult {
+  countCall(argv);
   return run([...ghCommand(), ...argv]);
 }
 
@@ -254,6 +278,7 @@ export function looksTransient(result: RunResult): boolean {
  */
 export function ghBytes(...args: string[]): { code: number; bytes: Uint8Array } {
   refuseDispatch(args);
+  countCall(args);
   const proc = Bun.spawnSync({ cmd: [...ghCommand(), ...args], stdout: "pipe", stderr: "pipe" });
   return { code: proc.exitCode ?? 1, bytes: proc.stdout ?? new Uint8Array() };
 }
