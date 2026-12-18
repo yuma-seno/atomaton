@@ -4,7 +4,8 @@ import { readBaseSyncHolds, writeBaseSyncHold } from "../../../adapters/github/b
 import { ENDED_TAG } from "../../../adapters/github/tags.ts";
 import { shapedThread } from "../../../domain/work/thread.ts";
 import { readers } from "../../../adapters/github/thread.ts";
-import { gateRun, type GateEffects, type GateRun } from "./base-sync-gate.ts";
+import type { ThreadStanding } from "../../../domain/work/thread-standing.ts";
+import { gateRun, inFlightFrom, type GateEffects, type GateRun } from "./base-sync-gate.ts";
 
 const RUN: GateRun = { issue: 30, agent: "engineer", dispatchedBy: "atomaton", ask: 501, runId: 9001 };
 
@@ -51,13 +52,19 @@ describe("the hold record", () => {
   test("is written and read back in the form the wake step is told to expect", () => {
     const line = writeBaseSyncHold({ on: 12, agent: "engineer", by: "atomaton" });
     expect(line).toBe("<!-- atomaton:base-sync-hold on=#12 agent=engineer by=atomaton -->");
-    expect(readBaseSyncHolds(`text\n${line}\nmore`)).toEqual([{ on: 12, agent: "engineer", by: "atomaton" }]);
+    expect(readBaseSyncHolds(`text\n${line}\nmore`)).toEqual([{ on: 12, agent: "engineer", by: "atomaton", pr: 0 }]);
   });
 
   test("a dispatcher-less hold has an empty `by`, and round-trips", () => {
     const line = writeBaseSyncHold({ on: 12, agent: "engineer", by: "" });
     expect(line).toBe("<!-- atomaton:base-sync-hold on=#12 agent=engineer by= -->");
-    expect(readBaseSyncHolds(line)).toEqual([{ on: 12, agent: "engineer", by: "" }]);
+    expect(readBaseSyncHolds(line)).toEqual([{ on: 12, agent: "engineer", by: "", pr: 0 }]);
+  });
+
+  test("a pull request run's hold names the pull request, and round-trips", () => {
+    const line = writeBaseSyncHold({ on: 12, agent: "engineer", by: "", pr: 77 });
+    expect(line).toBe("<!-- atomaton:base-sync-hold on=#12 agent=engineer by= pr=77 -->");
+    expect(readBaseSyncHolds(line)).toEqual([{ on: 12, agent: "engineer", by: "", pr: 77 }]);
   });
 
   test("a hold quoted in a code fence is not a hold", () => {
@@ -85,6 +92,13 @@ describe("gateRun", () => {
     expect(trace.comments).toEqual([]);
   });
 
+  test("a pull request run records its pull request on the delivered issue's thread", () => {
+    const { fx, trace } = fake({ sync: { kind: "held", at: 20 } });
+    expect(gateRun(fx, { ...RUN, pr: 77 })).toEqual({ held: true });
+    expect(trace.comments[0]!.issue).toBe(30);
+    expect(readBaseSyncHolds(trace.comments[0]!.body)).toEqual([{ on: 20, agent: "engineer", by: "atomaton", pr: 77 }]);
+  });
+
   test("a first conflict posts the hold on the child, asks the ancestor once, and holds", () => {
     const { fx, trace } = fake({ sync: { kind: "held", at: 20 } });
     expect(gateRun(fx, RUN)).toEqual({ held: true });
@@ -93,7 +107,7 @@ describe("gateRun", () => {
     expect(trace.comments).toHaveLength(1);
     const [posted] = trace.comments;
     expect(posted!.issue).toBe(30);
-    expect(readBaseSyncHolds(posted!.body)).toEqual([{ on: 20, agent: "engineer", by: "atomaton" }]);
+    expect(readBaseSyncHolds(posted!.body)).toEqual([{ on: 20, agent: "engineer", by: "atomaton", pr: 0 }]);
     // A `waiting` ending that answers this run's ask, so the thread says the turn is
     // parked rather than unclaimed or failed.
     expect(ENDED_TAG.readProse(posted!.body)).toEqual({ verb: "waiting", answers: 501, run: 9001 });
@@ -167,5 +181,34 @@ describe("what a held run leaves on the thread", () => {
 
   test("a conflict that outlived its resolution request gives the turn to a person", () => {
     expect(holderAfter([writeBaseSyncHold({ on: 20, agent: "engineer", by: "" })])).toBe("person");
+  });
+});
+
+describe("inFlightFrom", () => {
+  const standing = (facts: object) => ({ readable: true, ...facts }) as unknown as ThreadStanding;
+
+  test("a machine turn that is only the wait for a validation verdict is not work in flight", () => {
+    const waiting = standing({ holder: "machine", newestTurnEvent: { id: 7, event: "asked" }, machineryHold: 7 });
+    expect(inFlightFrom(waiting)).toBe(false);
+  });
+
+  test("an unclaimed request after that hold is work in flight", () => {
+    const requested = standing({ holder: "machine", newestTurnEvent: { id: 9, event: "asked" }, machineryHold: 7 });
+    expect(inFlightFrom(requested)).toBe(true);
+  });
+
+  test("a claim counts while its run is alive and not after", () => {
+    const claimed = (finished: boolean) =>
+      standing({ holder: "agent", runLiveness: { claim: { read: true, finished } } });
+    expect(inFlightFrom(claimed(false))).toBe(true);
+    expect(inFlightFrom(claimed(true))).toBe(false);
+  });
+
+  test("an ancestor holding only the validation wait is asked to resolve the conflict", () => {
+    const waiting = standing({ holder: "machine", newestTurnEvent: { id: 7, event: "asked" }, machineryHold: 7 });
+    const { fx, trace } = fake({ sync: { kind: "held", at: 20 } });
+    fx.inFlight = () => inFlightFrom(waiting);
+    expect(gateRun(fx, RUN)).toEqual({ held: true });
+    expect(trace.requests).toEqual([{ ancestor: 20, child: 30 }]);
   });
 });

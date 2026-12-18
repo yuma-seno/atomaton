@@ -2,7 +2,7 @@
  * base-sync-hold.ts — the record a child leaves when an ancestor branch would not take
  * the base, so its run was held instead of started.
  *
- *   <!-- atomaton:base-sync-hold on=#P agent=<agent> by=<dispatched_by> -->
+ *   <!-- atomaton:base-sync-hold on=#P agent=<agent> by=<dispatched_by> [pr=N] -->
  *
  * `on` is the ancestor issue whose branch conflicted, `agent` the agent the held run was
  * to be, `by` whoever dispatched it (empty when a person or the machinery did). The step
@@ -24,15 +24,21 @@ export interface BaseSyncHold {
   readonly agent: string;
   /** The agent that dispatched the held run, or empty. */
   readonly by: string;
+  /**
+   * The pull request the held run was on, when it was a `pr` run: the record sits on the
+   * issue that pull request delivers, and the wake restarts the agent on the pull request
+   * rather than on the issue. 0 for an issue run.
+   */
+  readonly pr: number;
 }
 
 const HOLD = new RegExp(
-  String.raw`<!--\s*atomaton:base-sync-hold on=#(\d+) agent=(${AGENT_NAME_PATTERN}) by=(${AGENT_NAME_PATTERN})?\s*-->`,
+  String.raw`<!--\s*atomaton:base-sync-hold on=#(\d+) agent=(${AGENT_NAME_PATTERN}) by=(${AGENT_NAME_PATTERN})?(?:\s+pr=(\d+))?\s*-->`,
   "g",
 );
 
-export function writeBaseSyncHold(hold: BaseSyncHold): string {
-  return `<!-- atomaton:base-sync-hold on=#${hold.on} agent=${hold.agent} by=${hold.by} -->`;
+export function writeBaseSyncHold(hold: Omit<BaseSyncHold, "pr"> & { pr?: number }): string {
+  return `<!-- atomaton:base-sync-hold on=#${hold.on} agent=${hold.agent} by=${hold.by}${hold.pr ? ` pr=${hold.pr}` : ""} -->`;
 }
 
 /**
@@ -51,5 +57,6 @@ export function readBaseSyncHolds(body: string): BaseSyncHold[] {
     on: Number(match[1]),
     agent: match[2]!,
     by: match[3] ?? "",
+    pr: Number(match[4] ?? 0),
   }));
 }
