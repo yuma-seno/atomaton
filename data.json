@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T02:38:56.856Z",
-  "runNumber": "2535",
+  "generatedAt": "2026-12-18T02:39:03.955Z",
+  "runNumber": "2533",
   "issues": [
     {
       "number": 1444,
@@ -186,6 +186,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1629,
+          "title": "project-bootstrap スキルを追加し、atomaton 定義から指す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1629",
+          "state": "running",
+          "parent": 1395,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T02:39:01Z",
+          "prs": [
+            {
+              "number": 1631,
+              "title": "Add project-bootstrap skill and reference it from the atomaton definition",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1631",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T02:39:00Z"
+            }
+          ]
+        },
+        {
           "number": 1627,
           "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1627",
@@ -230,30 +254,6 @@
               "draft": false,
               "checks": "PENDING",
               "updatedAt": "2026-12-18T02:22:49Z"
-            }
-          ]
-        },
-        {
-          "number": 1629,
-          "title": "project-bootstrap スキルを追加し、atomaton 定義から指す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1629",
-          "state": "running",
-          "parent": 1395,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T02:21:57Z",
-          "prs": [
-            {
-              "number": 1631,
-              "title": "Add project-bootstrap skill and reference it from the atomaton definition",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1631",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T02:39:00Z"
             }
           ]
         }
