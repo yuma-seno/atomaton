@@ -66,6 +66,7 @@ themselves.
 | `object-design` | `engineering/` | Writing or reviewing new code that names classes or sets dependencies between layers. |
 | `on-demand-audit` | `security/` | Asked to run a security audit, or dispatching one — the procedure both ends follow. |
 | `pipeline-setup` | `delivery/` | `checks` is empty, a pull request comes back with no required check, or nothing deploys on merge. |
+| `project-bootstrap` | `engineering/` | Decomposing a new project that has no application yet: stack, then a deployed do-nothing app with one end-to-end test, then the features. |
 | `reference-repos` | `research/` | The answer may live in another repository — a prior implementation, a worked example, or the discussion that decided it. |
 | `screenshot` | `design/` | Explaining something to a person as an image — a summary card, a comparison table, or a step list — or any run that must deliver a raster image, rendered from HTML with a system Chrome. |
 | `secrets-in-a-check` | `engineering/` | A check you were asked for needs a real credential to mean anything. |
