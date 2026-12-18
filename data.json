@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T06:26:01.517Z",
-  "runNumber": "2610",
+  "generatedAt": "2026-12-18T06:27:25.997Z",
+  "runNumber": "2613",
   "issues": [
     {
       "number": 1655,
@@ -388,30 +388,6 @@
       "parent": null,
       "children": [
         {
-          "number": 1668,
-          "title": "残りの machinery ログ整理（patrol / notify-limit / report-* / save・restore-session）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1668",
-          "state": "running",
-          "parent": 1656,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T06:25:32Z",
-          "prs": [
-            {
-              "number": 1673,
-              "title": "Machinery ログ整理の残り（patrol / notify-limit / report-* / save・restore-session）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1673",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T06:24:37Z"
-            }
-          ]
-        },
-        {
           "number": 1666,
           "title": "guard-comment-during-run.ts の文面を平易にする",
           "url": "https://github.com/yuma-seno/atomaton/issues/1666",
@@ -431,7 +407,31 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T06:24:06Z"
+              "updatedAt": "2026-12-18T06:27:23Z"
+            }
+          ]
+        },
+        {
+          "number": 1668,
+          "title": "残りの machinery ログ整理（patrol / notify-limit / report-* / save・restore-session）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1668",
+          "state": "done",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T06:26:53Z",
+          "prs": [
+            {
+              "number": 1673,
+              "title": "Machinery ログ整理の残り（patrol / notify-limit / report-* / save・restore-session）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1673",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T06:24:37Z"
             }
           ]
         },
@@ -523,10 +523,10 @@
         }
       ],
       "progress": {
-        "done": 4,
+        "done": 5,
         "total": 6
       },
-      "updatedAt": "2026-12-18T06:24:13Z",
+      "updatedAt": "2026-12-18T06:26:30Z",
       "prs": []
     },
     {
