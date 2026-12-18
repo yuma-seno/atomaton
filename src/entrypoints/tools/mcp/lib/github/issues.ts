@@ -237,8 +237,8 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom
  * What it deliberately does NOT do:
  *
  *   - no `atomaton/sub-issue` label, and no `gh label create` to provision it. That
- *     label is what `countOpenSiblings` counts, so a root issue wearing it would be
- *     counted as a sibling of a parent it does not have.
+ *     label is shown as a sub-issue marker, so a root issue wearing it would display as
+ *     a child of a parent it does not have.
  *   - no `addSubIssue` mutation. The absence of a parent is the point, not a failure.
  *
  * Nor is it a by-product of `create_sub_issue` any more. That tool used to make one
@@ -265,9 +265,8 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
   );
 
   // Asked for rather than merely not added. A caller passing the label by hand would
-  // otherwise get the one outcome this tool exists to make impossible: an issue that
-  // `countOpenSiblings` counts among a parent's children while GitHub holds no edge
-  // to that parent.
+  // otherwise get the one outcome this tool exists to make impossible: an issue
+  // marked as a parent's child while GitHub holds no edge to that parent.
   const subIssueLabel = getLabel("sub_issue");
   if (labels.includes(subIssueLabel)) {
     mcpFail(

@@ -49,7 +49,6 @@
  * The cost is one comment read per open child, plus one for the parent's own thread. The
  * labels used to arrive free with the links, but a label that can be wrong is not free.
  */
-import { getLabel } from "../../adapters/runner/config.ts";
 import { childStillWorking } from "../../domain/work/thread-standing.ts";
 import { issueLinks } from "./issue-links.ts";
 import { reportedChildren } from "./sub-issue-report.ts";
@@ -58,7 +57,6 @@ import { wasLaunchedByAgentOn, wasLaunchedOn } from "./thread.ts";
 export interface CountOpenSiblingsOptions {
   repo: string;
   parent: number;
-  label?: string;
 }
 
 /**
@@ -72,14 +70,12 @@ export interface CountOpenSiblingsOptions {
  * than the one that starts a run over work that is still going.
  */
 export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
-  const label = opts.label || getLabel("sub_issue");
-
   const links = issueLinks(opts.repo, opts.parent);
   if (links.unavailable) {
     throw new Error(`countOpenSiblings: could not read the sub-issues of #${opts.parent}: ${links.unavailable}`);
   }
 
-  const open = links.children.filter((child) => child.state === "open" && child.labels.includes(label));
+  const open = links.children.filter((child) => child.state === "open");
   // Nothing to ask about, so nothing is read: a parent whose children are all closed
   // costs one request, not one per child plus its own thread.
   if (open.length === 0) return 0;
@@ -100,51 +96,46 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
 }
 
 /**
- * The open, tracked sub-issues under `parent` that no run was ever started on (#1283).
+ * The open sub-issues under `parent` that hold its close (#1283, #1703): the ones no run
+ * was ever started on, and the ones a run was started on by somebody other than the parent.
  *
  * A child the parent still means to hand out is not work it can have finished, and the
  * aggregation gate cannot say so: an unlaunched child is deliberately not counted by
- * `countOpenSiblings` — the gate has to re-invoke the parent so it CAN launch it — so
- * "every child is done" and "every launched child is done" are the same answer there.
- * This is the other half, read at the close (`entrypoints/tools/lib/conclude-issue.ts`):
- * a parent is not concluded while it holds a child it never started, and the refusal
- * tells it to launch them and ask again.
+ * `countOpenSiblings` — the gate has to re-invoke the parent so it CAN launch it. A child a
+ * person started is not counted there either (nothing will wake the parent when it ends),
+ * but the parent's work is still not complete while it runs, and closing the parent closes
+ * it with the rest of the subtree. This is the other half, read at the close
+ * (`entrypoints/tools/lib/conclude-issue.ts`).
  *
- * "Started" is the dispatch record on the child's own thread — any record, not the
- * count's agent-attributed one (see the filter below). A child that reported its
- * completion itself, or whose pull request merged, is settled however its state reads,
- * and is not named here for the same reason it is not counted.
+ * Every linked child counts, whatever labels it wears: the link is the parent-child edge.
+ * A child that reported its completion itself, or whose pull request merged, is settled
+ * however its state reads, and is named in neither list.
  *
  * Throws when the children could not be read, like the count: a parent whose children
- * nobody could look at is not a parent with none, and closing it there would be the
- * sequencing this read exists to stop.
+ * nobody could look at is not a parent with none.
  */
-export function unlaunchedSiblings(opts: CountOpenSiblingsOptions): number[] {
-  const label = opts.label || getLabel("sub_issue");
-
+export function siblingsHoldingClose(opts: CountOpenSiblingsOptions): {
+  unlaunched: number[];
+  startedElsewhere: number[];
+} {
   const links = issueLinks(opts.repo, opts.parent);
   if (links.unavailable) {
     throw new Error(
-      `unlaunchedSiblings: could not read the sub-issues of #${opts.parent}: ${links.unavailable}`,
+      `siblingsHoldingClose: could not read the sub-issues of #${opts.parent}: ${links.unavailable}`,
     );
   }
 
-  const open = links.children.filter((child) => child.state === "open" && child.labels.includes(label));
-  if (open.length === 0) return [];
+  const open = links.children.filter((child) => child.state === "open");
+  const held = { unlaunched: [] as number[], startedElsewhere: [] as number[] };
+  if (open.length === 0) return held;
   const reported = reportedChildren(opts.repo, opts.parent);
 
-  return open
-    .filter(
-      (child) =>
-        !reported.has(child.number) &&
-        !mergedPullRequestOf(opts.repo, child.number) &&
-        // `wasLaunchedOn`, not `wasLaunchedByAgentOn`: this gate holds the close for a
-        // child NOBODY started. One a person started is not the parent's to wait for
-        // (#1283), but it is also not the parent's still to hand out — it was started,
-        // just not by the parent — so it must not hold the close either.
-        !wasLaunchedOn(opts.repo, child.number),
-    )
-    .map((child) => child.number);
+  for (const child of open) {
+    if (reported.has(child.number) || mergedPullRequestOf(opts.repo, child.number)) continue;
+    if (!wasLaunchedOn(opts.repo, child.number)) held.unlaunched.push(child.number);
+    else if (!wasLaunchedByAgentOn(opts.repo, child.number)) held.startedElsewhere.push(child.number);
+  }
+  return held;
 }
 
 /**

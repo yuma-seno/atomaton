@@ -121,6 +121,17 @@ describe("sibling-check.ts countOpenSiblings", () => {
     ).toBe("2");
   });
 
+  /** The sub-issue link is the parent-child edge; a label is display only (#1703). */
+  test("counts a launched sub-issue that wears no label", () => {
+    expect(
+      count(`{ repo: "owner/repo", parent: 5 }`, [
+        links(child(10, "OPEN", [])),
+        thread(10, true),
+        reports(),
+      ]),
+    ).toBe("1");
+  });
+
   test("prints 0 when no siblings are open", () => {
     expect(
       count(`{ repo: "owner/repo", parent: 5 }`, [

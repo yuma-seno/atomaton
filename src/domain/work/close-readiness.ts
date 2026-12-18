@@ -15,9 +15,9 @@
  * children's work and concluded while a child it had never started was still
  * open, and a later run on the concluded parent launched that child (#144), so
  * the parent had finished before its child began. The read that decides lives in
- * `adapters/github/sibling-check.ts` (`unlaunchedSiblings`), which answers with
- * the open tracked children that carry no dispatch record; the close is held
- * until each has been started or settled.
+ * `adapters/github/sibling-check.ts` (`siblingsHoldingClose`), which answers with
+ * the open children that carry no dispatch record, or one started by someone other than
+ * the parent; the close is held until each is settled or unlinked.
  *
  * This module is the wording, so the close paths cannot word either refusal
  * differently or forget it.
@@ -32,24 +32,41 @@ function destinationClause(destination: string): string {
 }
 
 /**
- * The refusal for a close that would leave a child behind (#1283).
+ * The refusal for a close that would leave a child behind (#1283, #1703).
  *
  * A tool error like `blockedCloseMessage`, and for the same reason: the agent that
- * asked is the one caller that can do what it names — `launch_sub_agent` on each of
- * these — and then ask again. The other way out is the child's own: a sub-issue whose
- * work is not wanted is closed without a run, and this issue is free again.
+ * asked is the one caller that can act on it. Two groups hold the close, and each has its
+ * own way out. A child nobody started is launched (`launch_sub_agent`) or unlinked. A child
+ * somebody else started is waited for or unlinked, and its end does not wake this issue
+ * (#1283), so the agent is told to ask again itself. No tool unlinks a sub-issue, so
+ * unlinking is asked of a person.
  */
-export function unlaunchedChildrenMessage(issue: number, children: readonly number[]): string {
-  const named = children.map((child) => `#${child}`).join(", ");
-  const plural = children.length > 1;
-  return [
-    `Issue #${issue} is not closed: sub-issue${plural ? "s" : ""} ${named} ${plural ? "are" : "is"} open ` +
-      `and no run was ever started on ${plural ? "them" : "it"}.`,
-    "",
-    `Start every child this issue still means to hand out — launch_sub_agent on ${plural ? "them" : "it"} — ` +
-      `and request this close again once ${plural ? "they have" : "it has"} finished. A sub-issue whose work ` +
-      "is no longer wanted is closed instead, and this issue is free of it.",
-  ].join("\n");
+export function unlaunchedChildrenMessage(
+  issue: number,
+  held: { unlaunched: readonly number[]; startedElsewhere: readonly number[] },
+): string {
+  const name = (children: readonly number[]) => children.map((child) => `#${child}`).join(", ");
+  const lines = [`Issue #${issue} is not closed: it still has open sub-issues.`];
+  if (held.unlaunched.length > 0) {
+    const plural = held.unlaunched.length > 1;
+    lines.push(
+      "",
+      `No run was ever started on ${name(held.unlaunched)}. Start ${plural ? "each" : "it"} — launch_sub_agent — ` +
+        `and request this close again once ${plural ? "they have" : "it has"} finished, or ask a person to ` +
+        `unlink ${plural ? "them" : "it"} from this issue if the work is not wanted.`,
+    );
+  }
+  if (held.startedElsewhere.length > 0) {
+    const plural = held.startedElsewhere.length > 1;
+    lines.push(
+      "",
+      `${name(held.startedElsewhere)} ${plural ? "were" : "was"} started by someone other than this issue and ` +
+        `${plural ? "are" : "is"} not finished. Decide whether to wait for ${plural ? "them" : "it"} or ask a ` +
+        `person to unlink ${plural ? "them" : "it"}. Their end does not wake this issue, so request this ` +
+        "close again yourself once they have finished.",
+    );
+  }
+  return lines.join("\n");
 }
 
 /**
