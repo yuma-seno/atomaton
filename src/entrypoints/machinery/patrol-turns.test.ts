@@ -828,9 +828,13 @@ describe("patrol-turns.ts", () => {
         headCommittedAt?: string;
         /** Replaces the answer to the validation dispatch. */
         dispatchAnswer?: Partial<FakeGhRule>;
+        /** The newest `Atomaton PR Entry` run's URL when it was a `startup_failure`; the fake does not run `--jq`. */
+        entryFailureUrl?: string;
       } = {},
     ): FakeGhRule[] {
       return rules(comments, [
+        // What `--jq` leaves of the listing: empty unless the newest run was a startup_failure.
+        { match: ["api", "atomaton-pr-entry.yml/runs"], stdout: options.entryFailureUrl ?? "" },
         { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number: 5, pull_request: {}, ...options.listed }]) },
         ...(options.dispatchAnswer === undefined ? [] : [{ match: ["workflow", "run"], notMatch: ["list", "api"], ...options.dispatchAnswer } as FakeGhRule]),
         {
@@ -891,13 +895,55 @@ describe("patrol-turns.ts", () => {
       expect(record).toContain(`attempt 1 of ${PATROL_ATTEMPT_LIMIT}`);
     });
 
-    test("a person's pull request with no hold is not this patrol's to start", () => {
+    test("a pull request with no hold and no origin tag is validated again too", () => {
       const r = run(
         PASS,
-        pullRequestRules([], { listed: { body: "Mine.", created_at: hoursAgo(1) }, headCommittedAt: hoursAgo(1) }),
+        pullRequestRules([], {
+          listed: { body: "<!-- atomaton:update -->", created_at: hoursAgo(1) },
+          headCommittedAt: hoursAgo(1),
+        }),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toContain("number=5");
+      const record = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
+      expect(record).not.toContain("startup_failure");
+    });
+
+    const ENTRY_URL = "https://github.com/o/r/actions/runs/123";
+
+    test("a pull request whose PR Entry run was a startup_failure is validated again, and the run is named", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([], {
+          listed: { body: "Mine.", created_at: hoursAgo(1) },
+          headCommittedAt: hoursAgo(1),
+          entryFailureUrl: ENTRY_URL,
+        }),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls), "headStarted stays false for that run").toContain("number=5");
+      const record = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
+      expect(record).toContain(ENTRY_URL);
+      expect(record).toContain("Actions settings");
+    });
+
+    test("the notice to a person names the failed PR Entry run", () => {
+      const r = run(
+        PASS,
+        pullRequestRules(
+          [record(910, "redispatched", 2.5), record(911, "redispatched", 2), record(912, "redispatched", 1.5)],
+          {
+            listed: { body: "Mine.", created_at: hoursAgo(4) },
+            headCommittedAt: hoursAgo(4),
+            entryFailureUrl: ENTRY_URL,
+          },
+        ),
       );
       expect(r.status).toBe(0);
       expect(dispatched(r.ghCalls)).toBeUndefined();
+      const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+      expect(notice).toContain(ENTRY_URL);
+      expect(notice).toContain("Actions settings");
     });
 
     test("an agent's pull request whose head was just pushed is left its start-up window", () => {

@@ -147,7 +147,6 @@ import {
   PATROL_ESCALATED,
   PATROL_REDISPATCHED,
   HOLD_TAG,
-  ORIGIN_AGENT_TAG,
   PATROL_TAG,
   VALIDATION_REFUSED_TAG,
   withLLMContext,
@@ -157,6 +156,7 @@ import { dispatchRunner, type DispatchOutcome } from "../../adapters/actions/dis
 import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
 import { getPatrolMode } from "../../adapters/runner/config.ts";
 import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
+import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { validationHoldStale } from "../../domain/work/stale-lock.ts";
 import type { IdentifiedComment } from "../../domain/work/thread.ts";
@@ -292,7 +292,7 @@ export function redispatchRecordBody(agent: string, attempt: number, refusal?: s
  * The same shape and the same rule as `redispatchRecordBody`, so the one count in
  * `patrolRecords` covers both kinds of attempt.
  */
-export function validationRecordBody(attempt: number, refusal?: string): string {
+export function validationRecordBody(attempt: number, refusal?: string, entryFailure?: string): string {
   return withLLMContext(
     "exclude",
     [
@@ -300,9 +300,26 @@ export function validationRecordBody(attempt: number, refusal?: string): string 
       "",
       "Atomaton: no CI run was ever started for this pull request's head commit, so the patrol started " +
         `validation again (attempt ${attempt} of ${PATROL_ATTEMPT_LIMIT}).`,
+      ...entryFailureLines(entryFailure),
       ...(refusal === undefined ? [] : ["", "GitHub refused this attempt:", "", "```text", refusal.replaceAll("```", "'''"), "```"]),
     ].join("\n"),
   );
+}
+
+/**
+ * What a `startup_failure` of `Atomaton PR Entry` adds to a record or a notice: the run, and
+ * where to look. The workflow file is not the suspect — it is the same file in every
+ * repository, and a run that fails to start has no job to show why — so the pointer is to what
+ * differs between repositories.
+ */
+function entryFailureLines(runUrl: string | undefined): string[] {
+  if (runUrl === undefined) return [];
+  return [
+    "",
+    `\`Atomaton PR Entry\` failed to start for this pull request (\`startup_failure\`): ${runUrl}`,
+    "Check the repository's Actions settings and the account that opened the pull request, " +
+      "not the workflow file.",
+  ];
 }
 
 /**
@@ -329,6 +346,8 @@ export function escalationBody(args: {
   recordFailed?: boolean;
   /** What GitHub printed when it last refused an attempt, quoted as it arrived. */
   lastRefusal?: string;
+  /** The `startup_failure` run of `Atomaton PR Entry` for this pull request, when that is why no CI started. */
+  entryFailure?: string;
 }): string {
   const what = args.type === "pr" ? "pull request" : "issue";
   const tried =
@@ -348,6 +367,7 @@ export function escalationBody(args: {
           ? []
           : ["", args.agent === "validation" ? NO_CI_STARTED : NO_REFUSAL_TEXT]
         : ["", "GitHub's last answer:", "", "```text", args.lastRefusal.replaceAll("```", "'''"), "```"]),
+      ...entryFailureLines(args.entryFailure),
       "",
       `@${args.notify} — nothing is running here, and the patrol has stopped trying. Start it by hand, ` +
         `or close this ${what} if the work is no longer wanted.`,
@@ -392,6 +412,7 @@ function escalate(args: {
   /** This escalation is the pass's last resort after an attempt it could not record. */
   recordFailed?: boolean;
   lastRefusal?: string;
+  entryFailure?: string;
 }): boolean {
   const { repo, number, type, agent, attempts, ask } = args;
   // The node's closure is read here, at the handover, and not at the top of the pass: a node
@@ -420,6 +441,7 @@ function escalate(args: {
       notify: resolveNotify(repo, number),
       recordFailed: args.recordFailed === true,
       lastRefusal: args.lastRefusal,
+      entryFailure: args.entryFailure,
     }),
   );
   // Nothing is written as a fallback when the notice does not land, and the label is not moved
@@ -449,14 +471,16 @@ type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children" 
  * (`standingAskOn` leaves no ask at all under a hold). Or the first dispatch — `create_pr`'s
  * or `commit_and_push`'s — was refused outright and no hold was ever written. Either way
  * the pull request has no check, no run and nobody scheduled, and nothing else was going to
- * look. The pull requests in scope are the ones with a hold, and the ones an agent opened
- * (`atomaton:origin-agent`): a person's pull request gets its CI from GitHub's own
- * `pull_request` event, and it is only an agent's push, made with `GITHUB_TOKEN`, that
- * raises none. All of these must hold, and each is a read rather than a guess:
+ * look. Or the third: `Atomaton PR Entry` (`pull_request_target`), which starts validation
+ * for every pull request, itself failed to start (`startup_failure`) and so started nothing.
+ * Every open pull request is in scope, whoever opened it: an agent's push made with
+ * `GITHUB_TOKEN` raises no event, and a person's or an update's pull request depends on the
+ * entry workflow. All of these must hold, and each is a read rather than a guess:
  *
  *   - the clock has run past a validation's start-up window (`VALIDATION_HOLD_STALE_MINUTES`,
  *     the number `check_merge_readiness` judges by): from the newest hold when there is one,
- *     else from the later of the pull request's creation and its head commit;
+ *     else from the later of the pull request's creation and its head commit — so the entry
+ *     workflow's own start gets its window first and is not started twice;
  *   - no run for the node is queued or running, a validation included (`liveRunForNode`);
  *   - nothing was ever started for the head commit (`headStarted`).
  *
@@ -475,8 +499,6 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
   const number = node.number;
   const heldAt = newestValidationHoldAt(listComments(repo, number));
   if (heldAt !== undefined && standing.holder !== "machine") return undefined;
-  const agentOpened = ORIGIN_AGENT_TAG.readProse(node.body ?? "") !== undefined;
-  if (heldAt === undefined && !agentOpened) return undefined;
   const startedAt = heldAt ?? Date.parse(node.created_at ?? "");
   if (!Number.isFinite(startedAt) || !validationHoldStale(startedAt, Date.now())) return undefined;
 
@@ -508,6 +530,7 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
 
   const records = patrolRecords(standing.comments);
   if (records.escalated) return undefined;
+  const entryFailure = startupFailedEntryRun(repo, refs.headRefName);
   // The request this chain stands on: the hold, else the refusal the last dispatch left,
   // else the newest thing on the thread. A pull request with no comment at all is anchored
   // to its own number, which no claim names — the escalation's guard then finds nothing to
@@ -525,6 +548,7 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
       attempts: records.attempts,
       ask: anchor,
       lastRefusal: records.lastRefusal ?? (refused === undefined ? undefined : REFUSAL_FENCE.exec(refused.body)?.[1]),
+      entryFailure,
     });
     log(
       `#${number}: ${records.attempts} validation restarts and no CI run, so ` +
@@ -549,10 +573,29 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
     ask: anchor,
     attempt,
     started,
-    body: validationRecordBody(attempt, refusal),
+    body: validationRecordBody(attempt, refusal, entryFailure),
     lastRefusal: refusal,
     done: started ? "validation started again for the head commit" : "validation attempted and the dispatch was refused",
   });
+}
+
+/**
+ * The URL of the newest `Atomaton PR Entry` run for this branch when it ended in
+ * `startup_failure`, else `undefined` (also when the read did not answer: this only adds a
+ * pointer to a notice, so a failed read must not change what the patrol does).
+ *
+ * Such a run has no job and, being `pull_request_target`, carries the base branch's SHA — so
+ * it never makes `headStarted` true, which is why the patrol can still start validation.
+ */
+function startupFailedEntryRun(repo: string, branch: string): string | undefined {
+  const read = ghRead(
+    "api",
+    `repos/${repo}/actions/workflows/${PR_ENTRY_WORKFLOW}/runs?branch=${encodeURIComponent(branch)}&per_page=1`,
+    "--jq",
+    '.workflow_runs[0] | select(.conclusion == "startup_failure") | .html_url',
+  );
+  const url = read.code === 0 ? read.stdout.trim() : "";
+  return url === "" ? undefined : url;
 }
 
 /** When the head commit was made, in epoch milliseconds; `undefined` when GitHub did not say. */
