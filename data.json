@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T04:01:11.732Z",
+  "generatedAt": "2026-12-18T04:26:55.652Z",
+  "runNumber": "370",
   "issues": [
     {
       "number": 1401,
@@ -241,6 +242,20 @@
       ]
     },
     {
+      "number": 1646,
+      "title": "GitHub App のインストール単位の API 制限（5,000/時）に届く消費の内訳を調べて減らす",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1646",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T04:26:54Z",
+      "prs": []
+    },
+    {
       "number": 1638,
       "title": "親ブランチが main を取り込まないまま、子・親・祖父母が番を預け合って止まる（#1401 の木）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1638",
@@ -420,7 +435,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T03:02:45Z",
+      "updatedAt": "2026-12-18T04:02:21Z",
       "prs": []
     },
     {
@@ -434,7 +449,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T04:01:02Z",
+      "updatedAt": "2026-12-18T04:01:15Z",
       "prs": [
         {
           "number": 1632,
@@ -11254,30 +11269,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-11-27T15:22:53Z"
-        }
-      ]
-    },
-    {
-      "number": 627,
-      "title": "read/grep lose every argument but the first, so a file cannot be paged and the loop guard stops runs",
-      "url": "https://github.com/yuma-seno/atomaton/issues/627",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-27T13:01:11Z",
-      "prs": [
-        {
-          "number": 628,
-          "title": "read/grep: pin #627's acceptance and name what a continued read and a whole-tree search do",
-          "url": "https://github.com/yuma-seno/atomaton/pull/628",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-27T12:56:49Z"
         }
       ]
     }
