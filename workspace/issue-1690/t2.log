@@ -1,0 +1,227 @@
+bun test v1.4.2 (744846f84)
+
+src/domain/work/start-blocker.test.ts:
+(pass) startBlocker > an all-open chain is clear [0.15ms]
+(pass) startBlocker > node #3 > closed blocks [0.20ms]
+(pass) startBlocker > node #3 > merged blocks [0.04ms]
+(pass) startBlocker > node #3 > a stop newer than since blocks [0.04ms]
+(pass) startBlocker > node #3 > a stop older than since does not [0.03ms]
+(pass) startBlocker > node #3 > an unreadable node is reported, not ignored [0.03ms]
+(pass) startBlocker > node #2 > closed blocks
+(pass) startBlocker > node #2 > merged blocks
+(pass) startBlocker > node #2 > a stop newer than since blocks
+(pass) startBlocker > node #2 > a stop older than since does not
+(pass) startBlocker > node #2 > an unreadable node is reported, not ignored
+(pass) startBlocker > node #1 > closed blocks
+(pass) startBlocker > node #1 > merged blocks [0.07ms]
+(pass) startBlocker > node #1 > a stop newer than since blocks [0.06ms]
+(pass) startBlocker > node #1 > a stop older than since does not [0.04ms]
+(pass) startBlocker > node #1 > an unreadable node is reported, not ignored
+(pass) startBlocker > a machinery start (-Infinity) is held by any standing stop [0.05ms]
+(pass) startBlocker > a node that blocks wins over one that could not be read [0.04ms]
+
+src/entrypoints/machinery/claim-turn.test.ts:
+(pass) raceOutcome > a claim with nothing older on the same ask holds the turn [0.11ms]
+(pass) raceOutcome > an older claim on the same ask wins, and this run backs off [0.50ms]
+(pass) raceOutcome > a claim on a DIFFERENT ask does not back this one off [0.05ms]
+(pass) raceOutcome > a claim newer than mine is not consulted — only the older one holds [0.02ms]
+(pass) raceOutcome > the fix cycle: the re-validated run claims the fresh push comment, not the pushing run's ask [0.04ms]
+(pass) raceOutcome > two runs for one push comment race on it the way they race on a command [0.03ms]
+(pass) raceOutcome > only took tags count: a remark that mentions an ask is not a claim [0.03ms]
+(pass) raceOutcome > a took tag quoted in a fenced sample does not back this run off [0.10ms]
+(pass) raceOutcome > an older claim whose run has finished does not back this run off [0.20ms]
+(pass) raceOutcome > an older claim whose run may still be working backs this run off [0.11ms]
+(pass) raceOutcome > a claim that names no run, or a run nobody could ask about, still blocks [0.14ms]
+(pass) raceOutcome > without the lookup the comparison is the strict older-id one [0.05ms]
+(pass) raceOutcome > an older claim whose finished run ANSWERED the ask backs this run off [0.12ms]
+(pass) raceOutcome > an ending for another ask, or from another run, leaves the dead claim dead [0.17ms]
+(pass) raceOutcome > an ending quoted in a fenced sample has answered nothing [0.30ms]
+(pass) claimCommentBody > the claim is machinery bookkeeping: excluded from the model's context [0.05ms]
+(pass) claimCommentBody > the claim also carries a line a person can read, under the tags (#349) [0.03ms]
+(pass) claimCommentBody > the visible line is prose only: it claims the turn and moves nothing else [0.29ms]
+(pass) claimOnMarkerBody > appends the claim under the marker instead of writing a second comment [0.09ms]
+(pass) claimOnMarkerBody > the marker's llm-context stays exactly as its writer set it [0.11ms]
+(pass) claimOnMarkerBody > a claim on one marker does not read as a claim on another ask [0.04ms]
+(pass) claim-turn.ts on a dispatch marker > appends the claim to the marker and posts no second comment [89.76ms]
+(pass) claim-turn.ts on a dispatch marker > a pull request merged before the claim: the claim is released, no agent turn, nothing is posted [105.55ms]
+(pass) claim-turn.ts on a dispatch marker > backs off without touching a marker another run already claimed [50.30ms]
+(pass) claim-turn.ts on a dispatch marker > leaves an earlier attempt's claim in place when the same run is re-run [49.81ms]
+(pass) claim-turn.ts on a dispatch marker > does not take over a marker whose finished holder answered the ask [39.65ms]
+(pass) claim-turn.ts on a dispatch marker > a re-run whose earlier attempt answered the ask backs off instead of repeating it [39.80ms]
+(pass) claim-turn.ts on a dispatch marker > takes the line over when the holder finished without answering [97.12ms]
+(pass) claim-turn.ts on a dispatch marker > backs off when another run's claim overwrote this one between the edit and the read [57.84ms]
+(pass) claim-turn.ts on a dispatch marker > a person's comment is never edited: the claim is still posted as its own comment [85.94ms]
+(pass) claim-turn.ts with no ask comment (a body-started run mints its ask) > mints a dispatch marker and claims it in place; the ask output names the minted id [1115.67ms]
+(pass) claim-turn.ts with no ask comment (a body-started run mints its ask) > a pull request run mints a marker that says pull request [69.47ms]
+(pass) claim-turn.ts with no ask comment (a body-started run mints its ask) > refuses to mint without an agent: an ask no reader could route is not minted [29.19ms]
+(pass) claim-turn.ts with no ask comment (a body-started run mints its ask) > a marker that never becomes visible fails the step rather than claiming blind [7081.30ms]
+(pass) claim-turn.ts sweeps the commands this claim was not for > an older command this claim proves nobody will take up is left, with a notice [118.03ms]
+(pass) claim-turn.ts sweeps the commands this claim was not for > a command asking for the agent this run is stays — this run is its execution [88.26ms]
+(pass) claim-turn.ts sweeps the commands this claim was not for > the ask being claimed is never removed, whoever wrote it [86.72ms]
+(pass) claim-turn.ts sweeps the commands this claim was not for > an older command another run already took up stays — it is the record of that run [109.15ms]
+(pass) claim-turn.ts sweeps the commands this claim was not for > an older remark with no command in it is left alone [87.78ms]
+
+src/entrypoints/tools/lib/harden.test.ts:
+(pass) what a failure of the startup hardening does > a process that cannot become unreadable is reported and still serves [0.96ms]
+(pass) what a failure of the startup hardening does > nothing safe to narrow to refuses the server instead of serving [0.30ms]
+(pass) what a failure of the startup hardening does > a PATH nothing can be inspected from refuses, and does not call it writable [0.22ms]
+(pass) what a failure of the startup hardening does > a PATH with something safe left is narrowed and serves [0.24ms]
+
+src/adapters/actions/workflow-change-notice.test.ts:
+(pass) the notice about a workflow change > a pull request that edits a workflow is told the edits are not live yet [54.46ms]
+(pass) the notice about a workflow change > the notice is marked as not part of the model's context [55.21ms]
+(pass) the notice about a workflow change > a pull request already carrying the notice is not told twice [45.85ms]
+(pass) the notice about a workflow change > an earlier notice whose words have changed still counts as told [46.37ms]
+(pass) the notice about a workflow change > a marker a person wrote does not count as the notice [55.11ms]
+(pass) the notice about a workflow change > a pull request that touches no workflow is told nothing, and its thread is not read [35.02ms]
+(pass) the notice about a workflow change > a path that merely starts with the same characters is not a workflow [35.40ms]
+(pass) the notice about a workflow change > a workflow renamed away from the directory counts [55.26ms]
+(pass) the notice about a workflow change > an unreadable file list posts nothing and does not throw [35.80ms]
+(pass) the notice about a workflow change > an unreadable thread posts nothing and does not throw [46.03ms]
+(pass) the notice about a workflow change > a refused post is logged, and the run carries on [57.69ms]
+(pass) the entrance every pull request passes through > validation is dispatched, and the notice is posted beside it [67.77ms]
+(pass) the entrance every pull request passes through > the dispatch's verdict is the same when the notice cannot be posted [48.22ms]
+(pass) the entrance every pull request passes through > a failed dispatch is still reported as failed [76.66ms]
+
+src/adapters/actions/dispatch-targets.test.ts:
+(pass) dispatch-ci.ts > the shipped workflow is started at the default branch, with the head as its input [53.27ms]
+(pass) dispatch-ci.ts > a default branch that does not declare the input is refused, not dispatched at the branch [42.74ms]
+(pass) dispatch-ci.ts > a declaration that cannot be read is refused with the read's failure, not fallen back from [42.96ms]
+(pass) dispatch-ci.ts > a project's own workflow that declares pr_head gets the default-branch form too [54.29ms]
+(pass) dispatch-ci.ts > a project's own workflow that declares no pr_head is started at the branch [52.57ms]
+(pass) ciDispatchArgs' refusals > no head commit cannot be turned into the head form [0.14ms]
+(pass) ciDispatchArgs' refusals > no branch cannot be turned into the branch form [0.03ms]
+(pass) dispatchPrValidation, one validation per head > a head whose validation is already running starts no second run [58.92ms]
+(pass) dispatchPrValidation, one validation per head > no validation running for the head dispatches [67.71ms]
+(pass) dispatchPrValidation, one validation per head > a run started before this head's hold is an older head's, and is not reused [67.83ms]
+(pass) dispatchPrValidation, one validation per head > a hold naming another head is not this head's validation [58.39ms]
+(pass) dispatchPrValidation, one validation per head > a caller that names no head always dispatches [47.81ms]
+(pass) dispatchPrValidation, one validation per head > a second hold for the same head does not make the live run look older than it [58.88ms]
+
+src/adapters/actions/dispatch.test.ts:
+(pass) dispatchRunner's ops-log classification > a dispatch onto the node this run sits on is `dispatch` [87.70ms]
+(pass) dispatchRunner's ops-log classification > a dispatch onto another node from a pull request run is `dispatch-elsewhere` [88.18ms]
+(pass) dispatchRunner's ops-log classification > continuesChain records the run's own conclusion as `dispatch` wherever it lands [88.77ms]
+(pass) the answers-request check (#285) > a thread still waiting (`waiting`) is dispatched, and posts no marker [87.39ms]
+(pass) the answers-request check (#285) > a reviewer's own verdict on the quoted ask is refused — the #282 repro [78.61ms]
+(pass) the answers-request check (#285) > a green validation after a fix push dispatches the reviewer — the fix cycle (#211) [89.71ms]
+(pass) the answers-request check (#285) > a red validation after a fix push sends the engineer back — the retry [89.40ms]
+(pass) the answers-request check (#285) > a `returned` verdict the caller says nothing about is treated as standing [159.70ms]
+(pass) the answers-request check (#285) > an unclaimed dispatch marker as the quoted ask is refused — a run is already coming [77.91ms]
+(pass) the answers-request check (#285) > a person's command is dispatched — validation is what starts it [87.41ms]
+(pass) the answers-request check (#285) > a quoted ask claimed but unanswered goes — the race separates the runs at claim time [89.36ms]
+(pass) the answers-request check (#285) > a newer ask a run has claimed is refused without closing the older command [79.93ms]
+(pass) the answers-request check (#285) > a thread the caller just handed off (`handed-off`) is dispatched — the reload keeps working [86.63ms]
+(pass) the answers-request check (#285) > a thread that cannot be read is refused, not dispatched blind [78.39ms]
+(pass) the answers-request check (#285) > a thread with no turn events yet is dispatched — nothing has moved [85.72ms]
+(pass) the answers-request check (#285) > a thread longer than one page is read whole, not refused as unreadable [88.95ms]
+killed 1 dangling process
+423 |       thread: [
+424 |         { match: ["api", "repos/owner/repo/issues/300/comments"], attempt: 1, stdout: JSON.stringify(withoutProbe) },
+425 |         { match: ["api", "repos/owner/repo/issues/300/comments"], attempt: 2, stdout: JSON.stringify(withProbe) },
+426 |       ],
+427 |     });
+428 |     expect(outcome).toBe("dispatched");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: ""
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:428:21)
+(fail) the answers-request check (#285) > a probe the read has not caught up with is retried, then judged on what it shows [5004.65ms]
+  ^ this test timed out after 5000ms.
+(pass) the answers-request check (#285) > a probe that never becomes visible stands down [7106.14ms]
+(pass) a request the pull request's body carries (#1230) > a body-named reviewer is dispatched, and the run mints its own ask [88.34ms]
+(pass) a request the pull request's body carries (#1230) > a body rewritten while CI ran starts nobody, and says so [85.83ms]
+(pass) a request the pull request's body carries (#1230) > a body that asks for nobody at all is unidentified too [87.00ms]
+(pass) a request the pull request's body carries (#1230) > a body line an earlier dispatch already served is unidentified, and the notice says spent rather than absent [87.77ms]
+(pass) a request the pull request's body carries (#1230) > a newer comment request stands the dispatch down, quietly [78.32ms]
+(pass) a request the pull request's body carries (#1230) > a turn already handed back to a person is not taken [79.69ms]
+(pass) a request the pull request's body carries (#1230) > a hand-off's marker a run claimed and did not answer is not refused as run-coming [88.66ms]
+(pass) a request the pull request's body carries (#1230) > a thread the body claim depends on cannot be read: nobody starts, and a notice says so [86.06ms]
+(pass) the dead ask a refusal proves nothing will run (#822) > a person's command the newer one superseded stays, and its author is told [108.77ms]
+(pass) the dead ask a refusal proves nothing will run (#822) > a marker ask is machinery, so nothing is removed [77.97ms]
+(pass) the dead ask a refusal proves nothing will run (#822) > an ask the thread answered stays: the comment is the record of work that started [80.54ms]
+715 |       ],
+716 |     });
+717 |     expect(outcome).toBe("refused-closed");
+718 |     expect(removed(ghCalls)).toBe(true);
+719 |     const bodies = ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment").map((call) => call[call.indexOf("--body") + 1] ?? "");
+720 |     expect(bodies[0], "the refusal is what a person reads first").toContain("is closed");
+                                                                        ^
+error: the refusal is what a person reads first
+
+Expected to contain: "is closed"
+Received: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:quotes=1 -->\n@mocha Your `/reviewer` command will never be run, so the comment carrying it was removed.\nNothing is started on a closed issue or pull request, so this command was never going to run.\n\nComment again if you still want that run.\n\n<details><summary>Your comment, as you wrote it</summary>\n\n```\n/reviewer\n```\n\n</details>"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:720:67)
+(fail) the dead ask a refusal proves nothing will run (#822) > a dispatch onto a closed target takes the command down after its refusal notice [97.94ms]
+(pass) the refused hand-off (#194) > a closed target's refusal carries the ending when the chain is named [63.16ms]
+847 | 
+848 |   test("a merged or closed pull request target is refused without any comment (#1688)", () => {
+849 |     for (const merged of [true, false]) {
+850 |       const { outcome, ghCalls } = runHandoff({ target: 400, state: "closed", pullRequest: { merged }, withIdentity: true });
+851 |       expect(outcome).toBe("refused-closed");
+852 |       expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+                                                                                         ^
+error: expect(received).toBe(expected)
+
+Expected: false
+Received: true
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:852:84)
+(fail) the refused hand-off (#194) > a merged or closed pull request target is refused without any comment (#1688) [57.57ms]
+856 | 
+857 |   test("without the chain identity the refusal stays a plain notice", () => {
+858 |     const { outcome, ghCalls } = runHandoff({ target: 400, state: "closed" });
+859 |     expect(outcome).toBe("refused-closed");
+860 |     const notice = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+861 |     expect(notice.join(" ")).toContain("was not started");
+                                   ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "was not started"
+Received: ""
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:861:30)
+(fail) the refused hand-off (#194) > without the chain identity the refusal stays a plain notice [48.41ms]
+(pass) the refused hand-off (#194) > a lost answer does not tell a person the run was not started [3105.95ms]
+(pass) the refused hand-off (#194) > a state read refused by a rate limit leaves the ask and writes nothing [37.78ms]
+(pass) the refused hand-off (#194) > a start refused by the same rate limit keeps the marker and settles nothing [3107.21ms]
+(pass) the refused hand-off (#194) > a rate limit is not deferred by a dispatch that holds no ask for the patrol to collect [38.52ms]
+(pass) the refused hand-off (#194) > a 404 on the state read still ends the turn as refused [47.91ms]
+(pass) the refused hand-off (#194) > a rejected dispatch takes its phantom marker back and settles the handover [115.58ms]
+(pass) the refused hand-off (#194) > a person's prose does not stop the settlement of a refused hand-off [117.45ms]
+(pass) the refused hand-off (#194) > a transiently refused dispatch is retried, and the attempts are in the ops log [1096.63ms]
+(pass) the refused hand-off (#194) > a 404 from the start call is settled, with GitHub's own text quoted [115.40ms]
+(pass) the refused hand-off (#194) > a permanent refusal is not retried [119.69ms]
+(pass) the refused hand-off (#194) > an unconfirmable marker is taken back, and its refusal carries the ending [7154.66ms]
+(pass) the refused hand-off (#194) > a person's command nobody is coming for is taken down, and the dispatch goes [173.63ms]
+(pass) the refused hand-off (#194) > a dead ask this dispatch is the run for is left on the thread, and the dispatch goes [136.65ms]
+(pass) the refused hand-off (#194) > the marker records the agent that started the run, and nothing when none did [175.19ms]
+(pass) the refused hand-off (#194) > the marker records the request the dispatch went out for [181.59ms]
+(pass) the refused hand-off (#194) > the run this dispatch starts is started with the marker as its ask [95.71ms]
+(pass) the refused hand-off (#194) > the run this dispatch starts leaves the command it executes alone [226.34ms]
+(pass) the refused hand-off (#194) > a machinery ask nobody is coming for is settled with its wrapped-up record [160.67ms]
+(pass) the refused hand-off (#194) > a person's prose does not settle the machinery's dead ask [162.48ms]
+(pass) the refused hand-off (#194) > a dead ask with a run for the node queued is still refused [134.20ms]
+(pass) the refused hand-off (#194) > a dispatch with no --repo still releases the dead ask, read against the repository it runs in [161.12ms]
+(pass) the refused hand-off (#194) > a run that ended elsewhere on the thread is not the run the settled record names [162.79ms]
+(pass) a rejection reported to the caller that speaks for itself (#1059) > a refused call hands its cause and attempt count to the caller [77.37ms]
+(pass) a rejection reported to the caller that speaks for itself (#1059) > a dispatch that started reports nothing [77.89ms]
+(pass) a rejection reported to the caller that speaks for itself (#1059) > a refusal that never reached the call does not report a rejection [50.55ms]
+(pass) the dispatch's own evidence > a marker that could not be posted, and no ask of its own, dispatches nothing [75.66ms]
+(pass) the dispatch's own evidence > a dispatch whose caller named the ask still goes out, with the check skipped [84.86ms]
+
+4 tests failed:
+(fail) the answers-request check (#285) > a probe the read has not caught up with is retried, then judged on what it shows [5004.65ms]
+  ^ this test timed out after 5000ms.
+(fail) the dead ask a refusal proves nothing will run (#822) > a dispatch onto a closed target takes the command down after its refusal notice [97.94ms]
+(fail) the refused hand-off (#194) > a merged or closed pull request target is refused without any comment (#1688) [57.57ms]
+(fail) the refused hand-off (#194) > without the chain identity the refusal stays a plain notice [48.41ms]
+
+ 144 pass
+ 4 fail
+ 401 expect() calls
+Ran 148 tests across 6 files. [42.73s]

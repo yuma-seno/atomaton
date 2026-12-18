@@ -1,0 +1,921 @@
+bun test v1.4.2 (744846f84)
+
+src/entrypoints/machinery/claim-turn.test.ts:
+(pass) raceOutcome > a claim with nothing older on the same ask holds the turn [0.11ms]
+(pass) raceOutcome > an older claim on the same ask wins, and this run backs off [0.53ms]
+(pass) raceOutcome > a claim on a DIFFERENT ask does not back this one off [0.06ms]
+(pass) raceOutcome > a claim newer than mine is not consulted — only the older one holds [0.03ms]
+(pass) raceOutcome > the fix cycle: the re-validated run claims the fresh push comment, not the pushing run's ask [0.05ms]
+(pass) raceOutcome > two runs for one push comment race on it the way they race on a command [0.04ms]
+(pass) raceOutcome > only took tags count: a remark that mentions an ask is not a claim [0.03ms]
+(pass) raceOutcome > a took tag quoted in a fenced sample does not back this run off [0.09ms]
+(pass) raceOutcome > an older claim whose run has finished does not back this run off [0.17ms]
+(pass) raceOutcome > an older claim whose run may still be working backs this run off [0.07ms]
+(pass) raceOutcome > a claim that names no run, or a run nobody could ask about, still blocks [0.13ms]
+(pass) raceOutcome > without the lookup the comparison is the strict older-id one [0.06ms]
+(pass) raceOutcome > an older claim whose finished run ANSWERED the ask backs this run off [0.11ms]
+(pass) raceOutcome > an ending for another ask, or from another run, leaves the dead claim dead [0.35ms]
+(pass) raceOutcome > an ending quoted in a fenced sample has answered nothing [0.35ms]
+(pass) claimCommentBody > the claim is machinery bookkeeping: excluded from the model's context [0.07ms]
+(pass) claimCommentBody > the claim also carries a line a person can read, under the tags (#349) [0.04ms]
+(pass) claimCommentBody > the visible line is prose only: it claims the turn and moves nothing else [0.39ms]
+(pass) claimOnMarkerBody > appends the claim under the marker instead of writing a second comment [0.08ms]
+(pass) claimOnMarkerBody > the marker's llm-context stays exactly as its writer set it [0.10ms]
+(pass) claimOnMarkerBody > a claim on one marker does not read as a claim on another ask [0.05ms]
+(pass) claim-turn.ts on a dispatch marker > appends the claim to the marker and posts no second comment [90.67ms]
+(pass) claim-turn.ts on a dispatch marker > a pull request merged before the claim: the claim is released, no agent turn, nothing is posted [108.11ms]
+(pass) claim-turn.ts on a dispatch marker > backs off without touching a marker another run already claimed [49.65ms]
+(pass) claim-turn.ts on a dispatch marker > leaves an earlier attempt's claim in place when the same run is re-run [48.90ms]
+(pass) claim-turn.ts on a dispatch marker > does not take over a marker whose finished holder answered the ask [39.69ms]
+(pass) claim-turn.ts on a dispatch marker > a re-run whose earlier attempt answered the ask backs off instead of repeating it [39.27ms]
+(pass) claim-turn.ts on a dispatch marker > takes the line over when the holder finished without answering [98.19ms]
+(pass) claim-turn.ts on a dispatch marker > backs off when another run's claim overwrote this one between the edit and the read [58.60ms]
+(pass) claim-turn.ts on a dispatch marker > a person's comment is never edited: the claim is still posted as its own comment [88.16ms]
+(pass) claim-turn.ts with no ask comment (a body-started run mints its ask) > mints a dispatch marker and claims it in place; the ask output names the minted id [1117.22ms]
+(pass) claim-turn.ts with no ask comment (a body-started run mints its ask) > a pull request run mints a marker that says pull request [72.75ms]
+(pass) claim-turn.ts with no ask comment (a body-started run mints its ask) > refuses to mint without an agent: an ask no reader could route is not minted [28.69ms]
+(pass) claim-turn.ts with no ask comment (a body-started run mints its ask) > a marker that never becomes visible fails the step rather than claiming blind [7080.12ms]
+(pass) claim-turn.ts sweeps the commands this claim was not for > an older command this claim proves nobody will take up is left, with a notice [116.48ms]
+(pass) claim-turn.ts sweeps the commands this claim was not for > a command asking for the agent this run is stays — this run is its execution [87.45ms]
+(pass) claim-turn.ts sweeps the commands this claim was not for > the ask being claimed is never removed, whoever wrote it [87.31ms]
+(pass) claim-turn.ts sweeps the commands this claim was not for > an older command another run already took up stays — it is the record of that run [109.00ms]
+(pass) claim-turn.ts sweeps the commands this claim was not for > an older remark with no command in it is left alone [88.44ms]
+
+src/entrypoints/tools/lib/harden.test.ts:
+(pass) what a failure of the startup hardening does > a process that cannot become unreadable is reported and still serves [0.88ms]
+(pass) what a failure of the startup hardening does > nothing safe to narrow to refuses the server instead of serving [0.29ms]
+(pass) what a failure of the startup hardening does > a PATH nothing can be inspected from refuses, and does not call it writable [0.25ms]
+(pass) what a failure of the startup hardening does > a PATH with something safe left is narrowed and serves [0.26ms]
+
+src/adapters/actions/workflow-change-notice.test.ts:
+(pass) the notice about a workflow change > a pull request that edits a workflow is told the edits are not live yet [54.10ms]
+(pass) the notice about a workflow change > the notice is marked as not part of the model's context [54.73ms]
+(pass) the notice about a workflow change > a pull request already carrying the notice is not told twice [45.57ms]
+(pass) the notice about a workflow change > an earlier notice whose words have changed still counts as told [45.56ms]
+(pass) the notice about a workflow change > a marker a person wrote does not count as the notice [55.43ms]
+(pass) the notice about a workflow change > a pull request that touches no workflow is told nothing, and its thread is not read [34.75ms]
+(pass) the notice about a workflow change > a path that merely starts with the same characters is not a workflow [34.89ms]
+(pass) the notice about a workflow change > a workflow renamed away from the directory counts [53.77ms]
+(pass) the notice about a workflow change > an unreadable file list posts nothing and does not throw [34.77ms]
+(pass) the notice about a workflow change > an unreadable thread posts nothing and does not throw [46.02ms]
+(pass) the notice about a workflow change > a refused post is logged, and the run carries on [53.79ms]
+(pass) the entrance every pull request passes through > validation is dispatched, and the notice is posted beside it [66.74ms]
+(pass) the entrance every pull request passes through > the dispatch's verdict is the same when the notice cannot be posted [48.41ms]
+(pass) the entrance every pull request passes through > a failed dispatch is still reported as failed [76.95ms]
+
+src/adapters/actions/dispatch-targets.test.ts:
+(pass) dispatch-ci.ts > the shipped workflow is started at the default branch, with the head as its input [51.48ms]
+(pass) dispatch-ci.ts > a default branch that does not declare the input is refused, not dispatched at the branch [41.25ms]
+(pass) dispatch-ci.ts > a declaration that cannot be read is refused with the read's failure, not fallen back from [41.70ms]
+(pass) dispatch-ci.ts > a project's own workflow that declares pr_head gets the default-branch form too [50.86ms]
+(pass) dispatch-ci.ts > a project's own workflow that declares no pr_head is started at the branch [50.80ms]
+(pass) ciDispatchArgs' refusals > no head commit cannot be turned into the head form [0.18ms]
+(pass) ciDispatchArgs' refusals > no branch cannot be turned into the branch form [0.03ms]
+(pass) dispatchPrValidation, one validation per head > a head whose validation is already running starts no second run [59.31ms]
+(pass) dispatchPrValidation, one validation per head > no validation running for the head dispatches [68.78ms]
+(pass) dispatchPrValidation, one validation per head > a run started before this head's hold is an older head's, and is not reused [68.32ms]
+(pass) dispatchPrValidation, one validation per head > a hold naming another head is not this head's validation [58.79ms]
+(pass) dispatchPrValidation, one validation per head > a caller that names no head always dispatches [48.18ms]
+(pass) dispatchPrValidation, one validation per head > a second hold for the same head does not make the live run look older than it [57.85ms]
+
+src/adapters/actions/dispatch.test.ts:
+69 |         TYPE: opts.type,
+70 |         NUMBER: opts.number,
+71 |         ATOMATON_OPS_LOG: opsLog,
+72 |       },
+73 |     });
+74 |     expect(r.stdout.trim()).toBe("dispatched");
+                                 ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at run (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:74:29)
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:88:21)
+(fail) dispatchRunner's ops-log classification > a dispatch onto the node this run sits on is `dispatch` [78.77ms]
+69 |         TYPE: opts.type,
+70 |         NUMBER: opts.number,
+71 |         ATOMATON_OPS_LOG: opsLog,
+72 |       },
+73 |     });
+74 |     expect(r.stdout.trim()).toBe("dispatched");
+                                 ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at run (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:74:29)
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:94:21)
+(fail) dispatchRunner's ops-log classification > a dispatch onto another node from a pull request run is `dispatch-elsewhere` [78.81ms]
+69 |         TYPE: opts.type,
+70 |         NUMBER: opts.number,
+71 |         ATOMATON_OPS_LOG: opsLog,
+72 |       },
+73 |     });
+74 |     expect(r.stdout.trim()).toBe("dispatched");
+                                 ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at run (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:74:29)
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:103:21)
+(fail) dispatchRunner's ops-log classification > continuesChain records the run's own conclusion as `dispatch` wherever it lands [79.17ms]
+209 | }
+210 | 
+211 | describe("the answers-request check (#285)", () => {
+212 |   test("a thread still waiting (`waiting`) is dispatched, and posts no marker", () => {
+213 |     const { outcome, ghCalls } = runAnswers({ target: 300, thread: [threadRule(300, [WAITING])] });
+214 |     expect(outcome).toBe("dispatched");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:214:21)
+(fail) the answers-request check (#285) > a thread still waiting (`waiting`) is dispatched, and posts no marker [78.08ms]
+230 |       target: 300,
+231 |       ask: 1,
+232 |       thread: [threadRule(300, comments)],
+233 |       verdictPassed: true,
+234 |     });
+235 |     expect(outcome).toBe("superseded");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "superseded"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:235:21)
+(fail) the answers-request check (#285) > a reviewer's own verdict on the quoted ask is refused — the #282 repro [82.12ms]
+260 |       target: 300,
+261 |       ask: 4,
+262 |       thread: [threadRule(300, comments)],
+263 |       verdictPassed: true,
+264 |     });
+265 |     expect(outcome).toBe("dispatched");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:265:21)
+(fail) the answers-request check (#285) > a green validation after a fix push dispatches the reviewer — the fix cycle (#211) [79.61ms]
+280 |       ask: 4,
+281 |       agent: "engineer",
+282 |       thread: [threadRule(300, comments)],
+283 |       verdictPassed: false,
+284 |     });
+285 |     expect(outcome).toBe("dispatched");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:285:21)
+(fail) the answers-request check (#285) > a red validation after a fix push sends the engineer back — the retry [81.32ms]
+289 |   test("a `returned` verdict the caller says nothing about is treated as standing", () => {
+290 |     // The conservative side of the fact validation supplies: an unrefuted verdict of
+291 |     // the dispatched agent's own stands, and #282's refusal survives a caller that
+292 |     // forgot `verdictPassed`.
+293 |     const comments = [COMMAND(1, "reviewer"), CLAIM(2, 1, 9), RESULT(3, { agent: "reviewer", verb: "done", answers: 1, run: 9 })];
+294 |     expect(runAnswers({ target: 300, ask: 1, thread: [threadRule(300, comments)] }).outcome).toBe("superseded");
+                                                                                                   ^
+error: expect(received).toBe(expected)
+
+Expected: "superseded"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:294:94)
+(fail) the answers-request check (#285) > a `returned` verdict the caller says nothing about is treated as standing [89.81ms]
+305 |   test("an unclaimed dispatch marker as the quoted ask is refused — a run is already coming", () => {
+306 |     // The marker is the machinery saying it started a run; until that run claims,
+307 |     // the ask it names is the marker itself, and a second dispatch for it would be a
+308 |     // second run on one node.
+309 |     const marker = [threadRule(300, [{ id: 1, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }])];
+310 |     expect(runAnswers({ target: 300, ask: 1, thread: marker }).outcome).toBe("superseded");
+                                                                              ^
+error: expect(received).toBe(expected)
+
+Expected: "superseded"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:310:73)
+(fail) the answers-request check (#285) > an unclaimed dispatch marker as the quoted ask is refused — a run is already coming [78.73ms]
+318 |     const { outcome, ghCalls } = runAnswers({
+319 |       target: 300,
+320 |       ask: 3,
+321 |       thread: [threadRule(300, [COMMAND(3, "reviewer")])],
+322 |     });
+323 |     expect(outcome).toBe("dispatched");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:323:21)
+(fail) the answers-request check (#285) > a person's command is dispatched — validation is what starts it [89.63ms]
+330 |     // engineer's claimed-but-unreported ask, whose push this dispatch routes — so
+331 |     // the dispatch goes, and the two runs' claims for one ask are separated by id
+332 |     // when the runner claims: the older claim holds the turn, the newer run backs
+333 |     // off and reports nothing.
+334 |     const comments = [COMMAND(1, "reviewer"), CLAIM(2, 1, 9)];
+335 |     expect(runAnswers({ target: 300, ask: 1, thread: [threadRule(300, comments)] }).outcome).toBe("dispatched");
+                                                                                                   ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:335:94)
+(fail) the answers-request check (#285) > a quoted ask claimed but unanswered goes — the race separates the runs at claim time [90.65ms]
+350 |       target: 300,
+351 |       ask: 7,
+352 |       agent: "engineer",
+353 |       thread: [threadRule(300, [COMMAND(7, "engineer"), claimed])],
+354 |     });
+355 |     expect(outcome).toBe("superseded");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "superseded"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:355:21)
+(fail) the answers-request check (#285) > a newer ask a run has claimed is refused without closing the older command [88.19ms]
+359 | 
+360 |   test("a thread the caller just handed off (`handed-off`) is dispatched — the reload keeps working", () => {
+361 |     // The reload quotes its own hand-off comment as the ask: claimed by nobody yet
+362 |     // (the dispatch IS what starts the run that claims it) and answered by nothing.
+363 |     const { outcome, ghCalls } = runAnswers({ target: 300, ask: 7, thread: [threadRule(300, [HANDOFF])] });
+364 |     expect(outcome).toBe("dispatched");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:364:21)
+(fail) the answers-request check (#285) > a thread the caller just handed off (`handed-off`) is dispatched — the reload keeps working [77.56ms]
+368 |   test("a thread that cannot be read is refused, not dispatched blind", () => {
+369 |     const { outcome, stderr, ghCalls } = runAnswers({
+370 |       target: 300,
+371 |       thread: [{ match: ["api", "repos/owner/repo/issues/300/comments"], code: 1, stdout: "gh: boom" }],
+372 |     });
+373 |     expect(outcome).toBe("superseded");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "superseded"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:373:21)
+(fail) the answers-request check (#285) > a thread that cannot be read is refused, not dispatched blind [76.50ms]
+378 |   test("a thread with no turn events yet is dispatched — nothing has moved", () => {
+379 |     // A pull request whose body names a reviewer and whose thread is empty: the body
+380 |     // is not a comment and is deliberately not read as an event, so there is no
+381 |     // evidence the wait resolved and the dispatch is the one that should happen.
+382 |     const { outcome, ghCalls } = runAnswers({ target: 300, ask: 1, thread: [threadRule(300, [])] });
+383 |     expect(outcome).toBe("dispatched");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:383:21)
+(fail) the answers-request check (#285) > a thread with no turn events yet is dispatched — nothing has moved [77.47ms]
+404 |           stdout: JSON.stringify(page1) + JSON.stringify(page2),
+405 |         },
+406 |       ],
+407 |       verdictPassed: true,
+408 |     });
+409 |     expect(outcome).toBe("dispatched");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:409:21)
+(fail) the answers-request check (#285) > a thread longer than one page is read whole, not refused as unreadable [89.50ms]
+423 |       thread: [
+424 |         { match: ["api", "repos/owner/repo/issues/300/comments"], attempt: 1, stdout: JSON.stringify(withoutProbe) },
+425 |         { match: ["api", "repos/owner/repo/issues/300/comments"], attempt: 2, stdout: JSON.stringify(withProbe) },
+426 |       ],
+427 |     });
+428 |     expect(outcome).toBe("dispatched");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:428:21)
+(fail) the answers-request check (#285) > a probe the read has not caught up with is retried, then judged on what it shows [80.73ms]
+438 |         target: 300,
+439 |         ask: 99,
+440 |         probeId: 99,
+441 |         thread: [threadRule(300, [])],
+442 |       });
+443 |       expect(outcome).toBe("superseded");
+                            ^
+error: expect(received).toBe(expected)
+
+Expected: "superseded"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:443:23)
+(fail) the answers-request check (#285) > a probe that never becomes visible stands down [77.74ms]
+479 |     const { outcome, ghCalls } = runAnswers({
+480 |       target: 300,
+481 |       claim: "body",
+482 |       thread: [bodyNames("reviewer"), threadRule(300, [])],
+483 |     });
+484 |     expect(outcome).toBe("dispatched");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:484:21)
+(fail) a request the pull request's body carries (#1230) > a body-named reviewer is dispatched, and the run mints its own ask [58.54ms]
+496 |     const { outcome, ghCalls } = runAnswers({
+497 |       target: 300,
+498 |       claim: "body",
+499 |       thread: [bodyNames("engineer"), threadRule(300, [])],
+500 |     });
+501 |     expect(outcome).toBe("unidentified");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "unidentified"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:501:21)
+(fail) a request the pull request's body carries (#1230) > a body rewritten while CI ran starts nobody, and says so [58.34ms]
+508 |     const { outcome, ghCalls } = runAnswers({
+509 |       target: 300,
+510 |       claim: "body",
+511 |       thread: [body("Part of #219"), threadRule(300, [])],
+512 |     });
+513 |     expect(outcome).toBe("unidentified");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "unidentified"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:513:21)
+(fail) a request the pull request's body carries (#1230) > a body that asks for nobody at all is unidentified too [57.98ms]
+534 |           CLAIM(5, 4, 7),
+535 |           RESULT(6, { agent: "reviewer", verb: "done", answers: 4, run: 7 }),
+536 |         ]),
+537 |       ],
+538 |     });
+539 |     expect(outcome).toBe("unidentified");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "unidentified"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:539:21)
+(fail) a request the pull request's body carries (#1230) > a body line an earlier dispatch already served is unidentified, and the notice says spent rather than absent [60.02ms]
+549 |     const { outcome, ghCalls } = runAnswers({
+550 |       target: 300,
+551 |       claim: "body",
+552 |       thread: [bodyNames("reviewer"), threadRule(300, [{ id: 9, body: "/engineer", user: { type: "User" } }])],
+553 |     });
+554 |     expect(outcome).toBe("superseded");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "superseded"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:554:21)
+(fail) a request the pull request's body carries (#1230) > a newer comment request stands the dispatch down, quietly [60.16ms]
+561 |     const { outcome, ghCalls } = runAnswers({
+562 |       target: 300,
+563 |       claim: "body",
+564 |       thread: [bodyNames("reviewer"), threadRule(300, [done])],
+565 |     });
+566 |     expect(outcome).toBe("superseded");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "superseded"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:566:21)
+(fail) a request the pull request's body carries (#1230) > a turn already handed back to a person is not taken [58.94ms]
+591 |       target: 300,
+592 |       ask: 8,
+593 |       agent: "engineer",
+594 |       thread: [bodyNames("reviewer"), threadRule(300, [handoff, claimed])],
+595 |     });
+596 |     expect(outcome).toBe("dispatched");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:596:21)
+(fail) a request the pull request's body carries (#1230) > a hand-off's marker a run claimed and did not answer is not refused as run-coming [79.65ms]
+601 |     const { outcome, ghCalls } = runAnswers({
+602 |       target: 300,
+603 |       claim: "body",
+604 |       thread: [{ match: ["api", "repos/owner/repo/issues/300/comments"], code: 1, stdout: "gh: boom" }],
+605 |     });
+606 |     expect(outcome).toBe("unidentified");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "unidentified"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:606:21)
+(fail) a request the pull request's body carries (#1230) > a thread the body claim depends on cannot be read: nobody starts, and a notice says so [58.27ms]
+658 |     const { outcome, ghCalls } = runAnswers({
+659 |       target: 300,
+660 |       ask: 1,
+661 |       thread: [{ match: ["api", "repos/owner/repo/issues/300/comments"], stdout: JSON.stringify(comments) }, ...askRules(1)],
+662 |     });
+663 |     expect(outcome).toBe("superseded");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "superseded"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:663:21)
+(fail) the dead ask a refusal proves nothing will run (#822) > a person's command the newer one superseded stays, and its author is told [117.64ms]
+680 |     const { outcome, ghCalls } = runAnswers({
+681 |       target: 300,
+682 |       ask: 1,
+683 |       thread: [{ match: ["api", "repos/owner/repo/issues/300/comments"], stdout: JSON.stringify(marker) }, ...askRules(1)],
+684 |     });
+685 |     expect(outcome).toBe("superseded");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "superseded"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:685:21)
+(fail) the dead ask a refusal proves nothing will run (#822) > a marker ask is machinery, so nothing is removed [105.89ms]
+693 |       target: 300,
+694 |       ask: 1,
+695 |       thread: [{ match: ["api", "repos/owner/repo/issues/300/comments"], stdout: JSON.stringify(comments) }, ...askRules(1)],
+696 |       verdictPassed: true,
+697 |     });
+698 |     expect(outcome).toBe("superseded");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "superseded"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:698:21)
+(fail) the dead ask a refusal proves nothing will run (#822) > an ask the thread answered stays: the comment is the record of work that started [98.34ms]
+715 |       ],
+716 |     });
+717 |     expect(outcome).toBe("refused-closed");
+718 |     expect(removed(ghCalls)).toBe(true);
+719 |     const bodies = ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment").map((call) => call[call.indexOf("--body") + 1] ?? "");
+720 |     expect(bodies[0], "the refusal is what a person reads first").toContain("is closed");
+                                                                        ^
+error: the refusal is what a person reads first
+
+Expected to contain: "is closed"
+Received: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:quotes=1 -->\n@mocha Your `/reviewer` command will never be run, so the comment carrying it was removed.\nNothing is started on a closed issue or pull request, so this command was never going to run.\n\nComment again if you still want that run.\n\n<details><summary>Your comment, as you wrote it</summary>\n\n```\n/reviewer\n```\n\n</details>"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:720:67)
+(fail) the dead ask a refusal proves nothing will run (#822) > a dispatch onto a closed target takes the command down after its refusal notice [97.83ms]
+(pass) the refused hand-off (#194) > a closed target's refusal carries the ending when the chain is named [59.98ms]
+847 | 
+848 |   test("a merged or closed pull request target is refused without any comment (#1688)", () => {
+849 |     for (const merged of [true, false]) {
+850 |       const { outcome, ghCalls } = runHandoff({ target: 400, state: "closed", pullRequest: { merged }, withIdentity: true });
+851 |       expect(outcome).toBe("refused-closed");
+852 |       expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+                                                                                         ^
+error: expect(received).toBe(expected)
+
+Expected: false
+Received: true
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:852:84)
+(fail) the refused hand-off (#194) > a merged or closed pull request target is refused without any comment (#1688) [57.59ms]
+856 | 
+857 |   test("without the chain identity the refusal stays a plain notice", () => {
+858 |     const { outcome, ghCalls } = runHandoff({ target: 400, state: "closed" });
+859 |     expect(outcome).toBe("refused-closed");
+860 |     const notice = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+861 |     expect(notice.join(" ")).toContain("was not started");
+                                   ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "was not started"
+Received: ""
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:861:30)
+(fail) the refused hand-off (#194) > without the chain identity the refusal stays a plain notice [48.53ms]
+882 |       workflowFails: true,
+883 |       beforeDispatch: [lostAnswer],
+884 |     });
+885 |     // A refusal that may have started a run is a transient one, so it is left for the patrol:
+886 |     // nothing tells a person to start the work by hand over a run that may be on its way.
+887 |     expect(outcome).toBe("deferred");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "deferred"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:887:21)
+(fail) the refused hand-off (#194) > a lost answer does not tell a person the run was not started [68.76ms]
+(pass) the refused hand-off (#194) > a state read refused by a rate limit leaves the ask and writes nothing [38.54ms]
+915 |       target: 400,
+916 |       state: "open",
+917 |       withIdentity: true,
+918 |       beforeDispatch: [{ match: ["workflow", "run"], code: 1, stdout: RATE_LIMITED }],
+919 |     });
+920 |     expect(outcome).toBe("deferred");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "deferred"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:920:21)
+(fail) the refused hand-off (#194) > a start refused by the same rate limit keeps the marker and settles nothing [69.31ms]
+(pass) the refused hand-off (#194) > a rate limit is not deferred by a dispatch that holds no ask for the patrol to collect [38.54ms]
+(pass) the refused hand-off (#194) > a 404 on the state read still ends the turn as refused [48.32ms]
+940 |     expect(notice).toContain("atomaton:ended=refused answers=900 run=42");
+941 |   });
+942 | 
+943 |   test("a rejected dispatch takes its phantom marker back and settles the handover", () => {
+944 |     const { outcome, ghCalls } = runHandoff({ target: 400, state: "open", workflowFails: true, withIdentity: true });
+945 |     expect(outcome).toBe("failed");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "failed"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:945:21)
+(fail) the refused hand-off (#194) > a rejected dispatch takes its phantom marker back and settles the handover [68.66ms]
+979 |       state: "open",
+980 |       workflowFails: true,
+981 |       withIdentity: true,
+982 |       thread: [claiming, answering],
+983 |     });
+984 |     expect(outcome).toBe("failed");
+                          ^
+error: expect(received).toBe(expected)
+
+Expected: "failed"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:984:21)
+(fail) the refused hand-off (#194) > a person's prose does not stop the settlement of a refused hand-off [69.21ms]
+1000 |     const { outcome, ghCalls, ops } = runHandoff({
+1001 |       target: 400,
+1002 |       state: "open",
+1003 |       beforeDispatch: [{ match: ["workflow", "run"], attempt: 1, code: 1, stdout: "HTTP 429: Too Many Requests" }],
+1004 |     });
+1005 |     expect(outcome).toBe("dispatched");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1005:21)
+(fail) the refused hand-off (#194) > a transiently refused dispatch is retried, and the attempts are in the ops log [59.49ms]
+1021 |       target: 400,
+1022 |       state: "open",
+1023 |       withIdentity: true,
+1024 |       beforeDispatch: [{ match: ["workflow", "run"], code: 1, stdout: "HTTP 404: workflow not found" }],
+1025 |     });
+1026 |     expect(outcome).toBe("failed");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "failed"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1026:21)
+(fail) the refused hand-off (#194) > a 404 from the start call is settled, with GitHub's own text quoted [68.08ms]
+1034 |       target: 400,
+1035 |       state: "open",
+1036 |       withIdentity: true,
+1037 |       beforeDispatch: [{ match: ["workflow", "run"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" }],
+1038 |     });
+1039 |     expect(outcome).toBe("failed");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "failed"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1039:21)
+(fail) the refused hand-off (#194) > a permanent refusal is not retried [68.89ms]
+1049 | 
+1050 |   test(
+1051 |     "an unconfirmable marker is taken back, and its refusal carries the ending",
+1052 |     () => {
+1053 |       const { outcome, ghCalls } = runHandoff({ target: 400, state: "open", markerNeverVisible: true, withIdentity: true });
+1054 |       expect(outcome).toBe("unconfirmed");
+                             ^
+error: expect(received).toBe(expected)
+
+Expected: "unconfirmed"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1054:23)
+(fail) the refused hand-off (#194) > an unconfirmable marker is taken back, and its refusal carries the ending [68.42ms]
+1111 |       state: "open",
+1112 |       thread: [dead],
+1113 |       env: { GITHUB_RUN_ID: "900" },
+1114 |       beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, "/engineer", "User")],
+1115 |     });
+1116 |     expect(outcome).toBe("dispatched");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1116:21)
+(fail) the refused hand-off (#194) > a person's command nobody is coming for is taken down, and the dispatch goes [60.69ms]
+1143 |       // `askRead` is what a settling dispatch would read the command's body with: without
+1144 |       // it the take-down would fail on an unreadable comment and take nothing down, and
+1145 |       // the assertions below would pass on the code this test exists against.
+1146 |       beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, "/reviewer", "User")],
+1147 |     });
+1148 |     expect(outcome).toBe("dispatched");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1148:21)
+(fail) the refused hand-off (#194) > a dead ask this dispatch is the run for is left on the thread, and the dispatch goes [59.90ms]
+1173 |       const post = ghCalls.find((call) => call.includes("POST")) ?? [];
+1174 |       return post.find((arg) => arg.startsWith("body=")) ?? "";
+1175 |     };
+1176 | 
+1177 |     const byAgent = markerOf("atomaton");
+1178 |     expect(byAgent, "the run being started is still named").toContain("atomaton:dispatch=reviewer");
+                                                                   ^
+error: the run being started is still named
+
+Expected to contain: "atomaton:dispatch=reviewer"
+Received: ""
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1178:61)
+(fail) the refused hand-off (#194) > the marker records the agent that started the run, and nothing when none did [59.32ms]
+1194 |       const post = ghCalls.find((call) => call.includes("POST")) ?? [];
+1195 |       return post.find((arg) => arg.startsWith("body=")) ?? "";
+1196 |     };
+1197 | 
+1198 |     const linked = markerOf(900);
+1199 |     expect(linked, "the request is named on the marker").toContain("atomaton:dispatches=900");
+                                                                ^
+error: the request is named on the marker
+
+Expected to contain: "atomaton:dispatches=900"
+Received: ""
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1199:58)
+(fail) the refused hand-off (#194) > the marker records the request the dispatch went out for [70.04ms]
+1211 |    * it starts, so it is what the run claims and what its ending answers; the caller's
+1212 |    * comment stays a request whose dispatch is on the thread.
+1213 |    */
+1214 |   test("the run this dispatch starts is started with the marker as its ask", () => {
+1215 |     const { outcome, ghCalls } = runHandoff({ target: 400, state: "open", ask: 900 });
+1216 |     expect(outcome).toBe("dispatched");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1216:21)
+(fail) the refused hand-off (#194) > the run this dispatch starts is started with the marker as its ask [79.43ms]
+1235 |       state: "open",
+1236 |       thread: [dead],
+1237 |       env: { GITHUB_RUN_ID: "900" },
+1238 |       beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, "/reviewer", "User")],
+1239 |     });
+1240 |     expect(handoff.outcome).toBe("dispatched");
+                                   ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1240:29)
+(fail) the refused hand-off (#194) > the run this dispatch starts leaves the command it executes alone [59.98ms]
+1300 |       state: "open",
+1301 |       thread: [dead],
+1302 |       env: { GITHUB_RUN_ID: "900" },
+1303 |       beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, dead.body, "Bot")],
+1304 |     });
+1305 |     expect(outcome).toBe("dispatched");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1305:21)
+(fail) the refused hand-off (#194) > a machinery ask nobody is coming for is settled with its wrapped-up record [59.85ms]
+1343 |       state: "open",
+1344 |       thread: [dead, claiming, answering],
+1345 |       env: { GITHUB_RUN_ID: "900" },
+1346 |       beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, dead.body, "Bot")],
+1347 |     });
+1348 |     expect(outcome).toBe("dispatched");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1348:21)
+(fail) the refused hand-off (#194) > a person's prose does not settle the machinery's dead ask [60.87ms]
+1359 |       state: "open",
+1360 |       thread: [dead],
+1361 |       env: { GITHUB_RUN_ID: "900" },
+1362 |       beforeDispatch: listings({ entry: listing({ id: 901, title: "#400", status: "queued" }) }),
+1363 |     });
+1364 |     expect(outcome).toBe("refused-outstanding");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "refused-outstanding"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1364:21)
+(fail) the refused hand-off (#194) > a dead ask with a run for the node queued is still refused [60.33ms]
+1408 |         { match: ["run", "list", "{owner}/{repo}"], code: 1, stdout: "HTTP 404: Not Found" },
+1409 |         ...listings(),
+1410 |         askRead(300, dead.body, "Bot"),
+1411 |       ],
+1412 |     });
+1413 |     expect(outcome).toBe("dispatched");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1413:21)
+(fail) the refused hand-off (#194) > a dispatch with no --repo still releases the dead ask, read against the repository it runs in [59.45ms]
+1455 |         { match: ["issue", "comment", "400"], stdout: "" },
+1456 |         ...listings(),
+1457 |         askRead(300, dead.body, "Bot"),
+1458 |       ],
+1459 |     });
+1460 |     expect(outcome).toBe("dispatched");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1460:21)
+(fail) the refused hand-off (#194) > a run that ended elsewhere on the thread is not the run the settled record names [59.93ms]
+1516 |     }
+1517 |   }
+1518 | 
+1519 |   test("a refused call hands its cause and attempt count to the caller", () => {
+1520 |     const { outcome, reported, ghCalls } = runReporting({ state: "open", refused: true });
+1521 |     expect(outcome).toBe("failed");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "failed"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1521:21)
+(fail) a rejection reported to the caller that speaks for itself (#1059) > a refused call hands its cause and attempt count to the caller [60.15ms]
+1525 |     expect(ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
+1526 |   });
+1527 | 
+1528 |   test("a dispatch that started reports nothing", () => {
+1529 |     const { outcome, reported } = runReporting({ state: "open" });
+1530 |     expect(outcome).toBe("dispatched");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1530:21)
+(fail) a rejection reported to the caller that speaks for itself (#1059) > a dispatch that started reports nothing [58.45ms]
+(pass) a rejection reported to the caller that speaks for itself (#1059) > a refusal that never reached the call does not report a rejection [48.31ms]
+1595 |     }
+1596 |   }
+1597 | 
+1598 |   test("a marker that could not be posted, and no ask of its own, dispatches nothing", () => {
+1599 |     const { outcome, stderr, ghCalls } = runMarkerless({ target: 500 });
+1600 |     expect(outcome).toBe("unconfirmed");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "unconfirmed"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1600:21)
+(fail) the dispatch's own evidence > a marker that could not be posted, and no ask of its own, dispatches nothing [58.17ms]
+1610 |   test("a dispatch whose caller named the ask still goes out, with the check skipped", () => {
+1611 |     // The runner's hand-off: its own result comment is the record and the ask the
+1612 |     // successor claims, so a marker that failed to post costs the ordering check and
+1613 |     // nothing else. Refusing here would break every hand-off on a rate limit.
+1614 |     const { outcome, ghCalls } = runMarkerless({ target: 500, ask: 900 });
+1615 |     expect(outcome).toBe("dispatched");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "dispatched"
+Received: "refused-closed"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1615:21)
+(fail) the dispatch's own evidence > a dispatch whose caller named the ask still goes out, with the check skipped [77.50ms]
+
+55 tests failed:
+(fail) dispatchRunner's ops-log classification > a dispatch onto the node this run sits on is `dispatch` [78.77ms]
+(fail) dispatchRunner's ops-log classification > a dispatch onto another node from a pull request run is `dispatch-elsewhere` [78.81ms]
+(fail) dispatchRunner's ops-log classification > continuesChain records the run's own conclusion as `dispatch` wherever it lands [79.17ms]
+(fail) the answers-request check (#285) > a thread still waiting (`waiting`) is dispatched, and posts no marker [78.08ms]
+(fail) the answers-request check (#285) > a reviewer's own verdict on the quoted ask is refused — the #282 repro [82.12ms]
+(fail) the answers-request check (#285) > a green validation after a fix push dispatches the reviewer — the fix cycle (#211) [79.61ms]
+(fail) the answers-request check (#285) > a red validation after a fix push sends the engineer back — the retry [81.32ms]
+(fail) the answers-request check (#285) > a `returned` verdict the caller says nothing about is treated as standing [89.81ms]
+(fail) the answers-request check (#285) > an unclaimed dispatch marker as the quoted ask is refused — a run is already coming [78.73ms]
+(fail) the answers-request check (#285) > a person's command is dispatched — validation is what starts it [89.63ms]
+(fail) the answers-request check (#285) > a quoted ask claimed but unanswered goes — the race separates the runs at claim time [90.65ms]
+(fail) the answers-request check (#285) > a newer ask a run has claimed is refused without closing the older command [88.19ms]
+(fail) the answers-request check (#285) > a thread the caller just handed off (`handed-off`) is dispatched — the reload keeps working [77.56ms]
+(fail) the answers-request check (#285) > a thread that cannot be read is refused, not dispatched blind [76.50ms]
+(fail) the answers-request check (#285) > a thread with no turn events yet is dispatched — nothing has moved [77.47ms]
+(fail) the answers-request check (#285) > a thread longer than one page is read whole, not refused as unreadable [89.50ms]
+(fail) the answers-request check (#285) > a probe the read has not caught up with is retried, then judged on what it shows [80.73ms]
+(fail) the answers-request check (#285) > a probe that never becomes visible stands down [77.74ms]
+(fail) a request the pull request's body carries (#1230) > a body-named reviewer is dispatched, and the run mints its own ask [58.54ms]
+(fail) a request the pull request's body carries (#1230) > a body rewritten while CI ran starts nobody, and says so [58.34ms]
+(fail) a request the pull request's body carries (#1230) > a body that asks for nobody at all is unidentified too [57.98ms]
+(fail) a request the pull request's body carries (#1230) > a body line an earlier dispatch already served is unidentified, and the notice says spent rather than absent [60.02ms]
+(fail) a request the pull request's body carries (#1230) > a newer comment request stands the dispatch down, quietly [60.16ms]
+(fail) a request the pull request's body carries (#1230) > a turn already handed back to a person is not taken [58.94ms]
+(fail) a request the pull request's body carries (#1230) > a hand-off's marker a run claimed and did not answer is not refused as run-coming [79.65ms]
+(fail) a request the pull request's body carries (#1230) > a thread the body claim depends on cannot be read: nobody starts, and a notice says so [58.27ms]
+(fail) the dead ask a refusal proves nothing will run (#822) > a person's command the newer one superseded stays, and its author is told [117.64ms]
+(fail) the dead ask a refusal proves nothing will run (#822) > a marker ask is machinery, so nothing is removed [105.89ms]
+(fail) the dead ask a refusal proves nothing will run (#822) > an ask the thread answered stays: the comment is the record of work that started [98.34ms]
+(fail) the dead ask a refusal proves nothing will run (#822) > a dispatch onto a closed target takes the command down after its refusal notice [97.83ms]
+(fail) the refused hand-off (#194) > a merged or closed pull request target is refused without any comment (#1688) [57.59ms]
+(fail) the refused hand-off (#194) > without the chain identity the refusal stays a plain notice [48.53ms]
+(fail) the refused hand-off (#194) > a lost answer does not tell a person the run was not started [68.76ms]
+(fail) the refused hand-off (#194) > a start refused by the same rate limit keeps the marker and settles nothing [69.31ms]
+(fail) the refused hand-off (#194) > a rejected dispatch takes its phantom marker back and settles the handover [68.66ms]
+(fail) the refused hand-off (#194) > a person's prose does not stop the settlement of a refused hand-off [69.21ms]
+(fail) the refused hand-off (#194) > a transiently refused dispatch is retried, and the attempts are in the ops log [59.49ms]
+(fail) the refused hand-off (#194) > a 404 from the start call is settled, with GitHub's own text quoted [68.08ms]
+(fail) the refused hand-off (#194) > a permanent refusal is not retried [68.89ms]
+(fail) the refused hand-off (#194) > an unconfirmable marker is taken back, and its refusal carries the ending [68.42ms]
+(fail) the refused hand-off (#194) > a person's command nobody is coming for is taken down, and the dispatch goes [60.69ms]
+(fail) the refused hand-off (#194) > a dead ask this dispatch is the run for is left on the thread, and the dispatch goes [59.90ms]
+(fail) the refused hand-off (#194) > the marker records the agent that started the run, and nothing when none did [59.32ms]
+(fail) the refused hand-off (#194) > the marker records the request the dispatch went out for [70.04ms]
+(fail) the refused hand-off (#194) > the run this dispatch starts is started with the marker as its ask [79.43ms]
+(fail) the refused hand-off (#194) > the run this dispatch starts leaves the command it executes alone [59.98ms]
+(fail) the refused hand-off (#194) > a machinery ask nobody is coming for is settled with its wrapped-up record [59.85ms]
+(fail) the refused hand-off (#194) > a person's prose does not settle the machinery's dead ask [60.87ms]
+(fail) the refused hand-off (#194) > a dead ask with a run for the node queued is still refused [60.33ms]
+(fail) the refused hand-off (#194) > a dispatch with no --repo still releases the dead ask, read against the repository it runs in [59.45ms]
+(fail) the refused hand-off (#194) > a run that ended elsewhere on the thread is not the run the settled record names [59.93ms]
+(fail) a rejection reported to the caller that speaks for itself (#1059) > a refused call hands its cause and attempt count to the caller [60.15ms]
+(fail) a rejection reported to the caller that speaks for itself (#1059) > a dispatch that started reports nothing [58.45ms]
+(fail) the dispatch's own evidence > a marker that could not be posted, and no ask of its own, dispatches nothing [58.17ms]
+(fail) the dispatch's own evidence > a dispatch whose caller named the ask still goes out, with the check skipped [77.50ms]
+
+ 75 pass
+ 55 fail
+ 261 expect() calls
+Ran 130 tests across 5 files. [14.97s]
