@@ -12,19 +12,19 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isResultComment } from "../../src/adapters/github/tags.ts";
-import { postedBody, runWithFakeGh, scriptPath, type FakeGhRule } from "../../src/entrypoints/machinery/testing/harness.ts";
+import { postedBody, runWithFakeGh, scriptPath, linkHistoryRule, type FakeGhRule } from "../../src/entrypoints/machinery/testing/harness.ts";
 
 /** One open child, started by an agent: the work a parent parks on. */
 const OPEN_LAUNCHED_CHILD: FakeGhRule[] = [
   {
-    match: ["graphql"],
+    // The candidates `issueLinks(5)` asks for; who is a child is decided by the replay below.
+    match: ["graphql", "number=5"],
     stdout: JSON.stringify({
       data: {
         repository: {
           issueOrPullRequest: {
             __typename: "Issue",
-            parent: null,
-            subIssues: { nodes: [{ number: 100, title: "#", state: "OPEN", labels: { nodes: [] } }] },
+            subIssues: { nodes: [{ number: 100 }] },
             closedByPullRequestsReferences: { nodes: [] },
             timelineItems: { nodes: [] },
           },
@@ -32,6 +32,8 @@ const OPEN_LAUNCHED_CHILD: FakeGhRule[] = [
       },
     }),
   },
+  linkHistoryRule(5, null),
+  linkHistoryRule(100, 5, { title: "#", state: "OPEN" }),
   {
     match: ["repos/owner/repo/issues/100/comments"],
     stdout: JSON.stringify([
