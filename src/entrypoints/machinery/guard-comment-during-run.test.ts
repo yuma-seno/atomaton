@@ -421,6 +421,7 @@ describe("guard-comment-during-run.ts", () => {
       const notice = noticeOf(r.ghCalls);
       expect(notice).toContain("parked the turn on the agents working under it");
       expect(notice).toContain("once the parent has picked the work back up");
+      expect(notice).toContain("`!stop`");
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }
@@ -688,6 +689,7 @@ describe("guard-comment-during-run.ts", () => {
       // The awaiting-checks wait, not an agent's claim and not a subtree's park: the
       // notice has to name the wait the person is actually in.
       expect(noticeOf(r.ghCalls)).toContain("the checks a validation is waiting on");
+      expect(noticeOf(r.ghCalls)).toContain("`!stop`");
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }
