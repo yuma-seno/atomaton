@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T03:16:14.101Z",
-  "runNumber": "2553",
+  "generatedAt": "2026-12-18T03:16:54.184Z",
+  "runNumber": "2555",
   "issues": [
     {
       "number": 1626,
@@ -157,7 +157,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T03:08:46Z",
+          "updatedAt": "2026-12-18T03:16:49Z",
           "prs": []
         },
         {
@@ -273,6 +273,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1641,
+          "title": "PR の run でも ancestor-sync を動かし、保留を届ける issue に記録する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1641",
+          "state": "running",
+          "parent": 1638,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T03:16:52Z",
+          "prs": []
+        },
+        {
           "number": 1642,
           "title": "コメント削除の通知文に `!stop` の案内を書き、`!stop` が検証待ちの番も終えることをテストで固定する",
           "url": "https://github.com/yuma-seno/atomaton/issues/1642",
@@ -298,20 +312,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-18T03:15:44Z",
-          "prs": []
-        },
-        {
-          "number": 1641,
-          "title": "PR の run でも ancestor-sync を動かし、保留を届ける issue に記録する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1641",
-          "state": "open",
-          "parent": 1638,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T03:13:29Z",
           "prs": []
         }
       ],
