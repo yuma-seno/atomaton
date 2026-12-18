@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T02:18:40.910Z",
-  "runNumber": "2529",
+  "generatedAt": "2026-12-18T02:21:58.561Z",
+  "runNumber": "2531",
   "issues": [
     {
       "number": 1444,
@@ -112,8 +112,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T02:17:34Z",
-      "prs": []
+      "updatedAt": "2026-12-18T02:21:31Z",
+      "prs": [
+        {
+          "number": 1632,
+          "title": "Rebuild atomaton_output.txt from the session's last assistant message of this turn",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1632",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T02:21:24Z"
+        }
+      ]
     },
     {
       "number": 1571,
@@ -176,6 +186,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1629,
+          "title": "project-bootstrap スキルを追加し、atomaton 定義から指す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1629",
+          "state": "running",
+          "parent": 1395,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T02:21:57Z",
+          "prs": [
+            {
+              "number": 1631,
+              "title": "Add project-bootstrap skill and reference it from the atomaton definition",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1631",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T02:20:29Z"
+            }
+          ]
+        },
+        {
           "number": 1627,
           "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1627",
@@ -211,20 +245,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-18T02:14:44Z",
-          "prs": []
-        },
-        {
-          "number": 1629,
-          "title": "project-bootstrap スキルを追加し、atomaton 定義から指す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1629",
-          "state": "running",
-          "parent": 1395,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T02:14:34Z",
           "prs": []
         }
       ],
