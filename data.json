@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T16:15:19.432Z",
-  "runNumber": "2701",
+  "generatedAt": "2026-12-18T16:15:41.309Z",
+  "runNumber": "2703",
   "issues": [
     {
       "number": 1700,
@@ -551,14 +551,14 @@
           "number": 1713,
           "title": "アダプタ：紐づけ履歴と開始時刻を読み、parentIssueOf / readWorkTree を再生結果にする (#1707 手順3)",
           "url": "https://github.com/yuma-seno/atomaton/issues/1713",
-          "state": "open",
+          "state": "running",
           "parent": 1707,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T16:13:34Z",
+          "updatedAt": "2026-12-18T16:15:40Z",
           "prs": []
         },
         {
