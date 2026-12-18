@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:53:07.332Z",
-  "runNumber": "2601",
+  "generatedAt": "2026-12-18T05:53:24.331Z",
+  "runNumber": "2602",
   "issues": [
     {
       "number": 1638,
@@ -355,6 +355,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1668,
+          "title": "残りの machinery ログ整理（patrol / notify-limit / report-* / save・restore-session）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1668",
+          "state": "running",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:53:23Z",
+          "prs": []
+        },
+        {
           "number": 1667,
           "title": "expire-checks-wait.ts の文面と失敗時の扱いを直す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1667",
@@ -380,20 +394,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-18T05:52:59Z",
-          "prs": []
-        },
-        {
-          "number": 1668,
-          "title": "残りの machinery ログ整理（patrol / notify-limit / report-* / save・restore-session）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1668",
-          "state": "open",
-          "parent": 1656,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:50:57Z",
           "prs": []
         },
         {
