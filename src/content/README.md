@@ -63,11 +63,14 @@ themselves.
 | `gh-actions-surface` | `security/` | An audit covers CI and workflow files. |
 | `invariant-shape` | `engineering/` | A design or review touches a boundary, a handover, a permission, or a value other code will trust. |
 | `japanese` | `writing/` | Writing for a person in Japanese — the report, a question, a pull request body. |
+| `object-design` | `engineering/` | Writing or reviewing new code that names classes or sets dependencies between layers. |
 | `on-demand-audit` | `security/` | Asked to run a security audit, or dispatching one — the procedure both ends follow. |
 | `pipeline-setup` | `delivery/` | `checks` is empty, a pull request comes back with no required check, or nothing deploys on merge. |
+| `project-bootstrap` | `engineering/` | Decomposing a new project that has no application yet: stack, then a deployed do-nothing app with one end-to-end test, then the features. |
 | `reference-repos` | `research/` | The answer may live in another repository — a prior implementation, a worked example, or the discussion that decided it. |
 | `screenshot` | `design/` | Explaining something to a person as an image — a summary card, a comparison table, or a step list — or any run that must deliver a raster image, rendered from HTML with a system Chrome. |
 | `secrets-in-a-check` | `engineering/` | A check you were asked for needs a real credential to mean anything. |
+| `testing` | `engineering/` | Writing, changing, or reviewing tests; diagnosing a failing or flaky test. |
 | `vector-design` | `design/` | A run makes a mark as vector art — a logo, an icon, a mascot, an illustration — written by hand and rendered to be looked at. |
 | `visual-design` | `design/` | A run designs visual work for a product or a document: the brief, judging candidates, and what a handover names. |
 | `web-search` | `research/` | The answer is not in this repository. |
