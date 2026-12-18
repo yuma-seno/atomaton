@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T10:08:55.964Z",
+  "generatedAt": "2026-12-18T10:09:22.779Z",
+  "runNumber": "2643",
   "issues": [
     {
       "number": 1634,
@@ -309,7 +310,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-18T10:07:21Z",
+      "updatedAt": "2026-12-18T10:09:22Z",
       "prs": [
         {
           "number": 1686,
@@ -318,7 +319,7 @@
           "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T10:07:24Z"
+          "updatedAt": "2026-12-18T10:09:19Z"
         },
         {
           "number": 1635,
@@ -330,45 +331,6 @@
           "updatedAt": "2026-12-18T03:04:52Z"
         }
       ]
-    },
-    {
-      "number": 1682,
-      "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1682",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1683,
-          "title": "再発の経路を特定し、圧縮時に前ターンの返事を投稿する穴を塞ぐ（#1682 の 1/2）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1683",
-          "state": "running",
-          "parent": 1682,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T10:08:41Z",
-          "prs": [
-            {
-              "number": 1685,
-              "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（経路 B）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1685",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T10:06:57Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 1
-      },
-      "updatedAt": "2026-12-18T10:07:16Z",
-      "prs": []
     },
     {
       "number": 1646,
@@ -388,7 +350,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T10:08:47Z",
+          "updatedAt": "2026-12-18T10:09:04Z",
           "prs": [
             {
               "number": 1679,
@@ -478,7 +440,46 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-18T07:45:06Z",
+      "updatedAt": "2026-12-18T10:09:14Z",
+      "prs": []
+    },
+    {
+      "number": 1682,
+      "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1682",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1683,
+          "title": "再発の経路を特定し、圧縮時に前ターンの返事を投稿する穴を塞ぐ（#1682 の 1/2）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1683",
+          "state": "running",
+          "parent": 1682,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T10:08:41Z",
+          "prs": [
+            {
+              "number": 1685,
+              "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（経路 B）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1685",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T10:06:57Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 1
+      },
+      "updatedAt": "2026-12-18T10:07:16Z",
       "prs": []
     },
     {
