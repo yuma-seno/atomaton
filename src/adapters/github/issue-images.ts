@@ -68,7 +68,7 @@ export function sniffMimeType(bytes: Uint8Array): string {
  * Capped. A body with thirty screenshots would otherwise put thirty images into
  * every later inference of that run, and the cost is paid per iteration.
  */
-export function extractImageUrls(body: string): string[] {
+export function extractImageUrls(body: string, max: number = MAX_IMAGES): string[] {
   const urls: string[] = [];
   for (const pattern of [IMAGE_MARKDOWN, IMAGE_HTML]) {
     pattern.lastIndex = 0;
@@ -77,7 +77,7 @@ export function extractImageUrls(body: string): string[] {
       if (url && !urls.includes(url)) urls.push(url);
     }
   }
-  return urls.slice(0, MAX_IMAGES);
+  return urls.slice(0, Math.min(max, MAX_IMAGES));
 }
 
 /**
@@ -107,8 +107,8 @@ export function fetchImageBlock(url: string): ImageBlock | undefined {
  * fetched — the ordinary case, and the one that must stay a plain string so the
  * sessions written before this look no different from the ones written after.
  */
-export function contentWithImages(text: string): string | ContentBlock[] {
-  const urls = extractImageUrls(text);
+export function contentWithImages(text: string, max: number = MAX_IMAGES): string | ContentBlock[] {
+  const urls = extractImageUrls(text, max);
   if (urls.length === 0) return text;
 
   const images = urls.map(fetchImageBlock).filter((block): block is ImageBlock => block !== undefined);
