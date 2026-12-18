@@ -12,7 +12,7 @@ import {
   forceCloseComment,
   unlaunchedChildrenMessage,
 } from "../../../domain/work/close-readiness.ts";
-import { unlaunchedSiblings } from "../../../adapters/github/sibling-check.ts";
+import { siblingsHoldingClose } from "../../../adapters/github/sibling-check.ts";
 import { readBranchDelivery } from "../../../adapters/github/branch-delivery.ts";
 import { actorOfIsBot } from "../../../adapters/github/actor.ts";
 import { commentIdFromUrl } from "../../../adapters/github/ending-comment.ts";
@@ -164,27 +164,30 @@ export async function concludeIssue(
     // acceptance and its close re-ran the aggregation on a parent with nothing left to
     // accept. `countOpenSiblings` cannot be the guard here — it must keep ignoring
     // unlaunched children, or the parent is never re-invoked to launch them — so the
-    // read that names them is `unlaunchedSiblings`, and it throws on a list nobody
+    // read that names them is `siblingsHoldingClose`, and it throws on a list nobody
     // could read: closing on a guess about the children is the direction this refuses.
     //
     // `force` does not stand down here. It is the agent's judgement that undelivered
     // work is unwanted, and that judgement is taken below, against the branch. A child
     // nobody started is not a question about delivery: the way out is to start it, or
     // to close it if its work is not wanted, and the refusal says both.
-    let unlaunched: number[];
+    let held: { unlaunched: number[]; startedElsewhere: number[] };
     try {
-      unlaunched = unlaunchedSiblings({ repo, parent: issue });
+      held = siblingsHoldingClose({ repo, parent: issue });
     } catch (error) {
       throw new Error(
-        `Could not read the sub-issues of issue #${issue}, so this cannot tell whether one of them was ` +
-          `never started: ${(error as Error).message}`,
+        `Could not read the sub-issues of issue #${issue}, so this cannot tell whether one of them is ` +
+          `still open: ${(error as Error).message}`,
       );
     }
-    if (unlaunched.length > 0) {
-      console.error(`close blocked: issue=#${issue} (never launched: ${unlaunched.join(", ")})`);
+    if (held.unlaunched.length > 0 || held.startedElsewhere.length > 0) {
+      console.error(
+        `close blocked: issue=#${issue} (never launched: ${held.unlaunched.join(", ")}; ` +
+          `started elsewhere: ${held.startedElsewhere.join(", ")})`,
+      );
       return {
         outcome: "blocked",
-        message: unlaunchedChildrenMessage(issue, unlaunched),
+        message: unlaunchedChildrenMessage(issue, held),
       };
     }
 
