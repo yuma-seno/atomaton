@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T15:49:40.328Z",
-  "runNumber": "1371",
+  "generatedAt": "2026-12-18T15:52:09.945Z",
+  "runNumber": "1372",
   "issues": [
     {
       "number": 1700,
@@ -15,14 +15,14 @@
           "number": 1701,
           "title": "PR でないノードを awaiting-checks で終わらせない（判定と arm の両方）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1701",
-          "state": "running",
+          "state": "needs",
           "parent": 1700,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T15:49:08Z",
+          "updatedAt": "2026-12-18T15:52:08Z",
           "prs": [
             {
               "number": 1705,
