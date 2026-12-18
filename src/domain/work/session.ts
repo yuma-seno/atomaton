@@ -165,17 +165,20 @@ export function lastTurnCalledTools(session: Session | undefined): boolean {
  * Compaction can leave fewer messages than `from`. It keeps a summary and the recent
  * turns, so the last message is still this turn's and the boundary is ignored. That
  * also lets an earlier turn's reply, kept by compaction, stand last when this turn said
- * nothing; `previous` is the body of the last assistant message before the turn, and a
- * candidate with the same body is that old reply, not this turn's.
+ * nothing; `previous` is the body of the last assistant message before the turn, and
+ * after compaction a candidate with the same body is that old reply, not this turn's.
+ * Without compaction the index check already proves the candidate is this turn's, so a
+ * reply that repeats the previous one is kept.
  */
 export function lastTurnText(session: Session | undefined, from: number, previous?: string): string | undefined {
   const messages = session?.messages ?? [];
-  if (messages.length < from) from = 0;
+  const compacted = messages.length < from;
+  if (compacted) from = 0;
   const last = lastAssistantMessage(session);
   if (last === undefined || messages.indexOf(last) < from) return undefined;
   const content = last.content;
   const calls = last.tool_calls;
   if (Array.isArray(calls) && calls.length > 0) return undefined;
   if (typeof content !== "string" || content.trim() === "") return undefined;
-  return content === previous ? undefined : content;
+  return compacted && content === previous ? undefined : content;
 }

@@ -36,6 +36,11 @@ describe("lastTurnText", () => {
     expect(lastTurnText(s, 10, "previous turn reply")).toBe("new reply");
   });
 
+  test("without compaction, a new reply identical to the previous one is still returned", () => {
+    const s: Session = { messages: [user, says("same"), user, says("same")] };
+    expect(lastTurnText(s, 2, "same")).toBe("same");
+  });
+
   test("no session is empty", () => {
     expect(lastTurnText(undefined, 0)).toBeUndefined();
   });
