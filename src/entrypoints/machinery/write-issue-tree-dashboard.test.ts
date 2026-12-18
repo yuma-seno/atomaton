@@ -17,6 +17,7 @@ import {
   type PrNode,
 } from "./write-issue-tree-dashboard.ts";
 import { removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { DISPATCH_TAG } from "../../adapters/github/tags.ts";
 import type { FakeGhRule } from "./testing/harness.ts";
 
 function pr(overrides: Partial<PrNode> & { number: number }): PrNode {
@@ -171,13 +172,12 @@ describe("issueDataOf and prDataOf", () => {
       number: 7,
       title: "the issue",
       labels: { nodes: [{ name: "atomaton/in-progress" }] },
-      parent: { number: 3 },
       author: { login: "yuma-seno", avatarUrl: "https://avatars.example/y" },
       comments: { nodes: [
         comment("engineer", "_run by [engineer](https://example.com/run/1)_"),
         comment("reviewer"),
       ] },
-    }));
+    }), 3);
     expect(data).toMatchObject({
       number: 7,
       title: "the issue",
@@ -216,10 +216,46 @@ describe("issueDataOf and prDataOf", () => {
   });
 });
 
+const NO_MORE = { hasNextPage: false, endCursor: null };
+
+/** A person's `parent` link, put there before any work started. */
+function addedUnder(parent: number, at = "2026-01-01T00:00:00Z"): unknown {
+  return { __typename: "ParentIssueAddedEvent", createdAt: at, actor: { __typename: "User", login: "someone" }, parent: { number: parent } };
+}
+
+/** One issue as `link-history.ts` reads it: its link events and its comments, one page each. */
+function historyOf(number: number, events: unknown[], comments: unknown[] = []): unknown {
+  return {
+    __typename: "Issue",
+    number,
+    title: `Issue ${number}`,
+    state: "OPEN",
+    stateReason: null,
+    labels: { nodes: [] },
+    linkEvents: { pageInfo: NO_MORE, nodes: events },
+    comments: { pageInfo: NO_MORE, nodes: comments },
+  };
+}
+
 describe("collectIssues", () => {
-  /** A reader that answers from two fixed lists: one page each, and no cursor. */
-  function reader(issues: IssueNode[], prs: PrNode[]): GraphqlReader {
+  /**
+   * A reader that answers from two fixed lists: one page each, and no cursor. A history query
+   * (`issueOrPullRequest`) is answered from `histories`, the events of each issue by number.
+   */
+  function reader(
+    issues: IssueNode[],
+    prs: PrNode[],
+    histories: Record<number, unknown[]> = {},
+    comments: Record<number, unknown[]> = {},
+  ): GraphqlReader {
     return <T>(query: string): T => {
+      if (query.includes("issueOrPullRequest")) {
+        const repository: Record<string, unknown> = {};
+        for (const n of [...query.matchAll(/n(\d+): issueOrPullRequest/g)].map((m) => Number(m[1]))) {
+          repository[`n${n}`] = historyOf(n, histories[n] ?? [], comments[n] ?? []);
+        }
+        return { repository } as T;
+      }
       const pulls = query.includes("pullRequests");
       const connection = { pageInfo: { hasNextPage: false, endCursor: null }, nodes: pulls ? prs : issues };
       return { repository: { [pulls ? "pullRequests" : "issues"]: connection } } as T;
@@ -232,12 +268,13 @@ describe("collectIssues", () => {
       reader(
         [
           node({ number: 1, title: "parent" }),
-          node({ number: 2, title: "child", parent: { number: 1 } }),
+          node({ number: 2, title: "child" }),
         ],
         [
           pr({ number: 9, title: "delivers the child", headRefName: "atomaton/issue-2" }),
           pr({ number: 10, headRefName: "main", body: "Closes #1" }),
         ],
+        { 2: [addedUnder(1)] },
       ),
     );
     const parent = issues.find((i) => i.number === 1);
@@ -253,6 +290,25 @@ describe("collectIssues", () => {
       reader([node({ number: 1 })], [pr({ number: 9, headRefName: "atomaton/issue-404" })]),
     );
     expect(issues.map((i) => i.prs)).toEqual([[]]);
+  });
+
+  test("a person's re-parenting after work started does not move the issue on the page", () => {
+    // #2 was put under #1 before work started, then under #3 by a person afterwards.
+    const started = {
+      createdAt: "2026-02-01T00:00:00Z",
+      author: { __typename: "Bot", login: "github-actions" },
+      body: `${DISPATCH_TAG.write("engineer")}\nstarted`,
+    };
+    const issues = collectIssues(
+      { owner: "owner", name: "repo" },
+      reader(
+        [node({ number: 1 }), node({ number: 2 }), node({ number: 3 })],
+        [],
+        { 2: [addedUnder(1), addedUnder(3, "2026-03-01T00:00:00Z")] },
+        { 2: [started] },
+      ),
+    );
+    expect(issues.find((i) => i.number === 2)?.parentNumber).toBe(1);
   });
 
   test("an issue's own state comes through as the page's machine state", () => {
@@ -282,7 +338,6 @@ describe("the page a close writes", () => {
     state: "OPEN",
     updatedAt: "2026-12-13T10:00:00Z",
     labels: { nodes: [] },
-    parent: null,
   };
   const CLOSED_AND_LABELLED = {
     number: 7,
@@ -290,7 +345,6 @@ describe("the page a close writes", () => {
     state: "CLOSED",
     updatedAt: "2026-12-13T11:00:00Z",
     labels: { nodes: [{ name: "atomaton/waiting-for-person" }] },
-    parent: { number: 3 },
   };
   /** One page of each connection, so the walk ends after its first round. */
   const PAGE_INFO = { hasNextPage: false, endCursor: null };
@@ -299,6 +353,18 @@ describe("the page a close writes", () => {
       match: ["graphql", "issues(first: 80"],
       stdout: JSON.stringify({
         data: { repository: { issues: { pageInfo: PAGE_INFO, nodes: [OPEN_PARENT, CLOSED_AND_LABELLED] } } },
+      }),
+    },
+    {
+      // The link histories, one alias per issue asked: #7 was put under #3 by a person.
+      match: ["graphql", "issueOrPullRequest(number:"],
+      stdout: JSON.stringify({
+        data: {
+          repository: {
+            n3: historyOf(3, []),
+            n7: historyOf(7, [addedUnder(3)]),
+          },
+        },
       }),
     },
     {
