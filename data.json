@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T15:00:50.634Z",
-  "runNumber": "2674",
+  "generatedAt": "2026-12-18T15:01:28.093Z",
+  "runNumber": "2673",
   "issues": [
     {
       "number": 1401,
@@ -480,6 +480,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1701,
+          "title": "PR でないノードを awaiting-checks で終わらせない（判定と arm の両方）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1701",
+          "state": "running",
+          "parent": 1700,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T15:01:26Z",
+          "prs": [
+            {
+              "number": 1705,
+              "title": "PR でないノードを awaiting-checks で終わらせない（判定と arm）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1705",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T14:59:41Z"
+            }
+          ]
+        },
+        {
           "number": 1702,
           "title": "issue 上のチェック待ち park を巡回が決まった時間内に解いて人に上げる",
           "url": "https://github.com/yuma-seno/atomaton/issues/1702",
@@ -500,30 +524,6 @@
               "draft": false,
               "checks": "PENDING",
               "updatedAt": "2026-12-18T14:59:18Z"
-            }
-          ]
-        },
-        {
-          "number": 1701,
-          "title": "PR でないノードを awaiting-checks で終わらせない（判定と arm の両方）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1701",
-          "state": "running",
-          "parent": 1700,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T14:59:51Z",
-          "prs": [
-            {
-              "number": 1705,
-              "title": "PR でないノードを awaiting-checks で終わらせない（判定と arm）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1705",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T14:59:41Z"
             }
           ]
         }
