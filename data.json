@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T09:26:23.055Z",
-  "runNumber": "1340",
+  "generatedAt": "2026-12-18T09:30:08.612Z",
+  "runNumber": "375",
   "issues": [
     {
       "number": 1680,
@@ -424,6 +424,20 @@
           "updatedAt": "2026-12-18T03:04:52Z"
         }
       ]
+    },
+    {
+      "number": 1682,
+      "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1682",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T09:30:07Z",
+      "prs": []
     },
     {
       "number": 1571,
@@ -11317,20 +11331,6 @@
         "total": 0
       },
       "updatedAt": "2026-11-28T13:54:47Z",
-      "prs": []
-    },
-    {
-      "number": 670,
-      "title": "Tool calls drop every argument after the first: read's `offset`, grep's `path`/`context`, and delegate `context` never reach the server",
-      "url": "https://github.com/yuma-seno/atomaton/issues/670",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-28T13:42:51Z",
       "prs": []
     }
   ]
