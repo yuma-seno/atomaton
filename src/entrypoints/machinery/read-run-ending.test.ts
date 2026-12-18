@@ -156,3 +156,35 @@ describe("read-run-ending.ts", () => {
     });
   });
 });
+
+describe("a failure whose log says the prompt was too long", () => {
+  function runWithLog(log: string, exitCode: string) {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-run-ending-log-"));
+    const outputFile = join(dir, "out");
+    const logs = join(dir, "logs.txt");
+    writeFileSync(outputFile, "");
+    writeFileSync(logs, log);
+    try {
+      const r = spawnSync(
+        "bun",
+        ["run", scriptPath("read-run-ending.ts"), "--session", join(dir, "none.json"), "--exit-code", exitCode, "--logs-file", logs],
+        { encoding: "utf8", env: { ...hermeticEnv(), GITHUB_OUTPUT: outputFile } },
+      );
+      return { status: r.status, out: parseGithubOutput(readFileSync(outputFile, "utf8")) };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  test("is a limit reached, as context_limit is", () => {
+    const r = runWithLog("ATOMA_LLM_ERROR: label=x code=400 type=invalid_request Prompt is too long\n", "1");
+    expect(r.out.ended_because).toBe("context_limit");
+    expect(r.out.limit_reached).toBe("true");
+  });
+
+  test("any other failure still writes no ending", () => {
+    const r = runWithLog("ATOMA_LLM_ERROR: label=x code=500 upstream down\n", "1");
+    expect(r.out.ended_because).toBeUndefined();
+    expect(r.out.limit_reached).toBeUndefined();
+  });
+});

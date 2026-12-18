@@ -71,7 +71,7 @@ const NAMES = PROVIDER_CREDENTIALS.join(" ");
  * The step.
  *
  * Placement is load bearing in two directions and neither is visible from this
- * file: it must run BEFORE `environmentSetupStep()` — that build is the cost being
+ * file: it must run BEFORE `environmentSetupSteps()` — that build is the cost being
  * avoided — and AFTER "Install Atoma CLI", which is the binary that answers. See
  * the call site in `atomaton-runner.wac.ts`.
  *

@@ -26,7 +26,7 @@
  * the number it was dispatching onto, and a guard that each of them has to remember is
  * one the fifth will not have. See #827.
  */
-import { dispatchWorkflowAttempt, gh } from "../../adapters/github/gh.ts";
+import { dispatchWorkflowRetrying, gh } from "../../adapters/github/gh.ts";
 import { dispatchableWorkflow, RUNNER_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { logDispatch, logOp } from "../../adapters/runner/ops-log.ts";
 import { nodeNumber } from "../runner/run-node.ts";
@@ -331,6 +331,22 @@ export interface RunnerDispatch {
    * false — see the call in `refuseRejectedDispatch`.
    */
   onRejected?: (failed: { readonly cause: string; readonly attempts: number }) => void;
+  /**
+   * Told what GitHub printed when the start call was rejected, whichever way the caller
+   * settles the refusal. Unlike `onRejected` it settles nothing: it exists so a step's own
+   * error line can carry the cause instead of only saying that it failed.
+   */
+  onStartFailed?: (cause: string) => void;
+  /**
+   * Opts the dispatch into `deferred`, and is told what GitHub printed when it happens.
+   *
+   * A dispatch that has a `refusalEnding` is always opted in: its ask stays on the thread,
+   * and the patrol collects an ask nobody took up. A caller without one — the patrol itself
+   * — names this to get the same answer and to record the cause. Every other caller keeps
+   * the old behaviour, because `deferred` writes nothing, and a caller that holds no standing
+   * ask would read that silence as a dispatch that happened.
+   */
+  onDeferred?: (cause: string) => void;
   log?: (message: string) => void;
 }
 
@@ -441,7 +457,17 @@ export type DispatchOutcome =
    */
   | "unidentified"
   /** GitHub rejected the dispatch. Nothing is running and nothing will retry. */
-  | "failed";
+  | "failed"
+  /**
+   * GitHub refused for a reason a later call can clear (a rate limit, a 5xx), and the ask
+   * is still on the thread, so the patrol re-dispatches it. Nothing was posted, no turn was
+   * ended and no person was told; the ops log has the entry.
+   *
+   * Only a dispatch that is opted in answers this (`RunnerDispatch.onDeferred`,
+   * `refusalEnding`). Everything else — a closed target, a permanent refusal, a refusal
+   * nobody recognised — keeps its own outcome and its notice.
+   */
+  | "deferred";
 
 /**
  * Refuse to start an agent on a target that is not open, and say what will not happen.
@@ -457,26 +483,35 @@ export type DispatchOutcome =
  */
 function refuseClosedTarget(d: RunnerDispatch, state: TargetState): "refused-closed" {
   const log = d.log ?? ((message: string) => console.error(message));
-  const body = [
-    ...refusalEndingLines(d),
-    dispatchRefusedNotice({
-      agent: d.agent,
-      number: Number(d.number),
-      context: d.context,
-      state,
-      notify: d.notify ?? "",
-    }),
-  ].join("\n");
-  const { code, stdout, stderr } = gh(
-    "issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body,
-  );
-  // A warning rather than a throw: the refusal stands either way, and the caller has
-  // its own way of reporting. What is lost is the person being told, which is worth a
-  // line in the log that says so rather than an exception that hides the refusal.
-  if (code !== 0) {
-    log(`${d.context}: refused to dispatch onto #${d.number} (not open), and could not post the notice: ${stderr || stdout}`);
+  // A pull request that is closed gets no comment at all (#1688): a merged one cannot
+  // be resumed, so the notice gives a person nothing to do, and an unmerged one was
+  // already announced on the parent issue by `atomaton-pr-closed`. A comment landing on
+  // a PR after it closed reads as the agent acting on its own. The ending that would
+  // have ridden in the same comment goes with it; the request's take-down below stays.
+  if (state.known && state.kind === "pr") {
+    log(`${d.context}: refused to dispatch onto #${d.number} (pull request, not open); no notice posted`);
   } else {
-    log(`${d.context}: refused to dispatch onto #${d.number} (not open); notice posted`);
+    const body = [
+      ...refusalEndingLines(d),
+      dispatchRefusedNotice({
+        agent: d.agent,
+        number: Number(d.number),
+        context: d.context,
+        state,
+        notify: d.notify ?? "",
+      }),
+    ].join("\n");
+    const { code, stdout, stderr } = gh(
+      "issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body,
+    );
+    // A warning rather than a throw: the refusal stands either way, and the caller has
+    // its own way of reporting. What is lost is the person being told, which is worth a
+    // line in the log that says so rather than an exception that hides the refusal.
+    if (code !== 0) {
+      log(`${d.context}: refused to dispatch onto #${d.number} (not open), and could not post the notice: ${stderr || stdout}`);
+    } else {
+      log(`${d.context}: refused to dispatch onto #${d.number} (not open); notice posted`);
+    }
   }
   // And the request itself comes down (#822). Nothing will be dispatched onto a closed
   // node, so the command that asked for this run is a request nobody will answer: it
@@ -488,6 +523,35 @@ function refuseClosedTarget(d: RunnerDispatch, state: TargetState): "refused-clo
     reason: "Nothing is started on a closed issue or pull request, so this command was never going to run.",
   });
   return "refused-closed";
+}
+
+/**
+ * Whether a refusal GitHub printed is to be left for the patrol rather than reported.
+ *
+ * One classification, `classifyDispatchRejection`, for the state read and for the call that
+ * starts the run alike. What is not recognised is permanent, so it is reported at once.
+ */
+function defers(d: RunnerDispatch, cause: string): boolean {
+  return (
+    (d.refusalEnding !== undefined || d.onDeferred !== undefined) &&
+    classifyDispatchRejection(cause) === "transient"
+  );
+}
+
+/**
+ * Leave the dispatch for the patrol: write nothing, end no turn, tell nobody.
+ *
+ * A thread that reads "an agent was asked for" with no run coming is what the patrol
+ * exists to collect, and it counts attempts and tells a person when they run out. The
+ * ops log is the only record here, so a transient refusal that clears on its own leaves
+ * no notice behind.
+ */
+function deferDispatch(d: RunnerDispatch, cause: string): "deferred" {
+  const log = d.log ?? ((message: string) => console.error(message));
+  logOp("dispatch-deferred", { target: d.type, agent: d.agent, number: Number(d.number), cause });
+  log(`${d.context}: GitHub refused for a reason that can pass (${cause}), so ${d.agent} on #${d.number} is left for the patrol`);
+  d.onDeferred?.(cause);
+  return "deferred";
 }
 
 /**
@@ -1179,19 +1243,6 @@ function refuseUnidentified(d: RunnerDispatch, why: string): "unidentified" {
   return "unidentified";
 }
 
-/**
- * How long the dispatch waits before each further attempt, and so how many there are.
- *
- * Two waits, three attempts. Widening, like the marker check's, because the point is to
- * outlast a blip rather than to sit out an outage: a run holds a runner while this sleeps,
- * and the person waiting for the ball to move is on the same clock.
- *
- * #914 is the failure this is for: the dispatch after a green validation was refused, and
- * nothing tried again — #848's run watch picks up a dispatched run that died before it
- * claimed, but a call that was never accepted starts no run for any watch to see (#938).
- */
-const DISPATCH_RETRY_DELAY_MS: readonly number[] = [1_000, 2_000];
-
 /** What `startRun` has to say: whether a run was started, and when not, why and how often. */
 type StartRun =
   | { readonly started: true }
@@ -1224,32 +1275,24 @@ type StartRun =
  */
 function startRun(d: RunnerDispatch, args: string[]): StartRun {
   const log = d.log ?? ((message: string) => console.error(message));
-  const attempts = DISPATCH_RETRY_DELAY_MS.length + 1;
-  for (let attempt = 1; ; attempt++) {
-    const call = dispatchWorkflowAttempt(d.context, runnerWorkflow(), args, d.log);
-    if (call.ok) return { started: true };
-    const rejection = classifyDispatchRejection(call.error);
-    logOp("dispatch-attempt", {
-      target: d.type,
-      agent: d.agent,
-      number: Number(d.number),
-      attempt,
-      rejection,
-    });
-    const delay = DISPATCH_RETRY_DELAY_MS[attempt - 1];
-    if (rejection === "permanent" || delay === undefined) {
-      log(
-        `${d.context}: GitHub rejected the dispatch of ${d.agent} on #${d.number} ` +
-          `(${rejection === "permanent" ? "permanently" : `still, after ${attempts} attempts`}), so nothing was started`,
-      );
-      return { started: false, cause: call.error, attempts: attempt };
-    }
-    log(
-      `${d.context}: the dispatch of ${d.agent} on #${d.number} was refused transiently ` +
-        `(attempt ${attempt} of ${attempts}), waiting ${delay}ms and trying again`,
-    );
-    Bun.sleepSync(delay);
-  }
+  const result = dispatchWorkflowRetrying(d.context, runnerWorkflow(), args, {
+    ...(d.log !== undefined ? { log: d.log } : {}),
+    onRefused: ({ attempt, rejection }) =>
+      logOp("dispatch-attempt", {
+        target: d.type,
+        agent: d.agent,
+        number: Number(d.number),
+        attempt,
+        rejection,
+      }),
+  });
+  if (result.started) return result;
+  d.onStartFailed?.(result.cause);
+  log(
+    `${d.context}: GitHub rejected the dispatch of ${d.agent} on #${d.number} ` +
+      `(${result.rejection === "permanent" ? "permanently" : `still, after ${result.attempts} attempts`}), so nothing was started`,
+  );
+  return { started: false, cause: result.cause, attempts: result.attempts };
 }
 
 /**
@@ -1418,6 +1461,9 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
   }
 
   const state = readTargetState(d.number, d.repo);
+  // A state that could not be read is not a closed target: a rate limit here is the same
+  // answer the start call would get, and `refuseClosedTarget` would end the turn over it.
+  if (!state.known && defers(d, state.why)) return deferDispatch(d, state.why);
   if (!mayStartWorkOn(state)) return refuseClosedTarget(d, state);
 
   // The marker goes out before the check, so the check has something to be ordered
@@ -1461,7 +1507,10 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
     "--field", `dispatched_by=${d.dispatchedBy ?? ""}`,
   ];
   const start = startRun(d, args);
-  if (!start.started) return refuseRejectedDispatch(d, markerId, start);
+  // The marker stays: it is the ask the patrol re-dispatches, and nothing is settled.
+  if (!start.started) {
+    return defers(d, start.cause) ? deferDispatch(d, start.cause) : refuseRejectedDispatch(d, markerId, start);
+  }
   // The default classification compares the target with this run's own node
   // (`run-node.ts`): onto it moves the turn on, under it starts work and leaves this
   // node waiting. `continuesChain` overrides it for the dispatch that is the run's

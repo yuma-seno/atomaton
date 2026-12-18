@@ -98,7 +98,7 @@ export function stringArray(description: string) {
 // The cause was diagnosed and fixed elsewhere while the tolerance stayed: the
 // Responses adapter had been sending no MCP schemas at all, so the model was
 // inferring argument shapes from names in the system prompt -- exactly the shape of
-// these failures. See `src/workflows/actions/atoma-cli.ts`.
+// these failures. See `src/domain/machinery/atoma-pin.ts`.
 //
 // So the tools name their arguments the way a model reaches for them --
 // `issue_number` on an issue tool, `pull_number` on a pull request one, `branch` on

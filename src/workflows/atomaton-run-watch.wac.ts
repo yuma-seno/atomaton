@@ -1,3 +1,4 @@
+import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.ts";
 import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { WorkflowRunCompletedEvent } from "@octokit/webhooks-types";
@@ -160,6 +161,12 @@ export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
     defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
     new SetupBunAction({ name: "Setup Bun" }),
     new TypedOutputsStep({
+      name: "Log the API quota (start of job)",
+      shell: "bash",
+      env: { GH_TOKEN: "${{ github.token }}" },
+      run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, logRateLimitRef, { phase: "start" })}\n`,
+    }),
+    new TypedOutputsStep({
       name: "Reconcile the run's ending",
       shell: "bash",
       env: {
@@ -192,6 +199,13 @@ export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
         conclusion: "\${CONCLUSION}",
         "started-at": "\${STARTED_AT}",
       })}\n`,
+    }),
+    new TypedOutputsStep({
+      name: "Log the API quota (end of job)",
+      if: "always()",
+      shell: "bash",
+      env: { GH_TOKEN: "${{ github.token }}" },
+      run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, logRateLimitRef, { phase: "end" })}\n`,
     }),
   ]),
 );

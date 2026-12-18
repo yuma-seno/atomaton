@@ -58,7 +58,7 @@ function writeRestoredSession(out: string, content: string): void {
   writeFileSync(out, content);
   const readBack = readFileSync(out, "utf8");
   if (readBack !== content) {
-    throw new Error(`the restored session did not read back from ${out}; not starting a run from a half-written history`);
+    throw new Error(`the restored session did not read back from ${out} right after it was written. Re-run; if it repeats, check the runner's disk. Not starting a run from a half-written history`);
   }
 }
 
@@ -87,7 +87,8 @@ function main(): void {
   if (restored.kind === "failed") {
     throw new Error(
       `could not read the stored session at atomaton-data:${target}: ${restored.why}. ` +
-        "Not starting from an empty session: that would rebuild this run without its history and save the thinner one back over it.",
+        "Not starting from an empty session: that would rebuild this run without its history and save the thinner one back over it. " +
+          "Re-running leaves the stored session untouched.",
     );
   }
 
@@ -97,7 +98,7 @@ function main(): void {
       return;
     }
     const archivedPath = archiveSession(values.type, values.number, values.agent, restored.content);
-    if (!archivedPath) throw new Error(`Failed to archive existing session before recovery: ${target}`);
+    if (!archivedPath) throw new Error(`archiveSession returned no path, so the session at ${target} was not archived before recovery. The stored session is untouched`);
     console.error(`Archived session to atomaton-data:${archivedPath}; starting fresh.`);
     return;
   }

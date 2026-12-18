@@ -52,12 +52,12 @@ function effects(repo: string): WakeEffects {
     },
     followsBase: (node) => branchFollowsBase(repo, node),
     rewrite: (commentId, body) => updateCommentDetailed(repo, commentId, body).ok,
-    redispatch: (child, agent, dispatchedBy) =>
+    redispatch: (child, agent, dispatchedBy, pr) =>
       dispatchRunner({
-        context: `waking #${child}, held on a base conflict, as ${agent}`,
+        context: `waking #${pr || child}, held on a base conflict, as ${agent}`,
         agent,
-        type: "issue",
-        number: child,
+        type: pr ? "pr" : "issue",
+        number: pr || child,
         repo,
         ...(dispatchedBy ? { dispatchedBy } : {}),
       }) === "dispatched",

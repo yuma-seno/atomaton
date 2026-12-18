@@ -17,7 +17,13 @@
 import type { DeclaredJob, DeclaredJobsResolution, DeclaredJobsRules } from "./declared-jobs.ts";
 import { resolveDeclaredJobs } from "./declared-jobs.ts";
 import { CHECK_JOB_RESERVED } from "./declared-secrets.ts";
+import { resolveExtrasNames } from "./environment-extras.ts";
 import { DEFAULT_CHECK_TIMEOUT_MINUTES } from "./wave-plan.ts";
+
+/** What a check entry owns beyond the shared keys: the `environment.extras` it needs. */
+export interface CheckExtras {
+  readonly extras: readonly string[];
+}
 
 /**
  * The list of checks.
@@ -26,10 +32,17 @@ import { DEFAULT_CHECK_TIMEOUT_MINUTES } from "./wave-plan.ts";
  * nothing reads a pull request's copy — so an entry may name its own `secrets`, and the
  * job that takes it runs in the default branch's tree.
  */
-export const CHECKS: DeclaredJobsRules = {
+export const CHECKS: DeclaredJobsRules<CheckExtras> = {
   where: "checks.jobs",
   secrets: CHECK_JOB_RESERVED,
   defaultTimeoutMinutes: DEFAULT_CHECK_TIMEOUT_MINUTES,
+  extra: {
+    keys: ["extras"],
+    read: (entry, where, problems) => {
+      const extras = resolveExtrasNames(entry.extras, where, problems);
+      return extras === null ? null : { extras };
+    },
+  },
 };
 
 /**
@@ -62,7 +75,7 @@ export function resolveChecks(
   section: unknown,
   keys?: readonly string[],
   defaultRunner?: readonly string[],
-): DeclaredJobsResolution {
+): DeclaredJobsResolution<CheckExtras> {
   const container = typeof section === "object" && section !== null ? (section as Record<string, unknown>) : {};
   return resolveDeclaredJobs(container.jobs, { ...CHECKS, keys, defaultRunner });
 }

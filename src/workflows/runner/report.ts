@@ -203,18 +203,19 @@ fi
 # different ceilings into one and raced the watcher that writes that file. See
 # read-run-ending.ts.
 #
-# Only for a run that reached an ending of its own. A non-zero status that is not the
-# soft stop is a failure: there is no ending to read, decide-turn-ending.ts takes it
-# from the step's outcome, and "Post result comment" turns it into the notice the thread
-# is owed. The run's FACTS are read either way -- see the summarize-run call below, which
-# is outside this arm for exactly that reason.
-if [ "$EXIT_CODE" = "2" ] || [ "$EXIT_CODE" = "0" ]; then
+# A non-zero status that is not the soft stop is a failure: there is no ending to read,
+# decide-turn-ending.ts takes it from the step's outcome, and "Post result comment" turns
+# it into the notice the thread is owed. So the script writes nothing for one, unless the
+# log shows the prompt was too long (the context window, not a crash). The run's FACTS
+# are read either way -- see the summarize-run call below.
+if [ -n "$EXIT_CODE" ]; then
   ${scriptCommandWithArgs(EXPORTED_MACHINERY, readRunEndingRef, {
     // The same two paths atoma was handed, from the same constants, so the file this
     // reads cannot drift from the file that was written.
     session: `${RUN_DIR}/session.json`,
     "exit-code": "\${EXIT_CODE}",
     "stop-file": STOP_FILE,
+    "logs-file": `${RUN_DIR}/atomaton_logs.txt`,
   })}
 fi
 

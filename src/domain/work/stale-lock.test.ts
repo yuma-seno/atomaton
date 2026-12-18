@@ -8,6 +8,8 @@ import {
   claimFreshness,
   lockVerdict,
   parkOverdue,
+  validationHoldStale,
+  VALIDATION_HOLD_STALE_MINUTES,
   type ClaimLiveness,
   type ClaimLock,
   type RunPresenceRead,
@@ -414,5 +416,15 @@ describe("the machinery's standing ask (#985)", () => {
       nowMs: NOW,
     });
     expect(parked).toBe("release");
+  });
+});
+
+describe("validationHoldStale", () => {
+  const minute = 60_000;
+  test("a hold younger than the start-up window still counts as a validation in flight", () => {
+    expect(validationHoldStale(0, (VALIDATION_HOLD_STALE_MINUTES - 1) * minute)).toBe(false);
+  });
+  test("a hold at or past the window is stale", () => {
+    expect(validationHoldStale(0, VALIDATION_HOLD_STALE_MINUTES * minute)).toBe(true);
   });
 });

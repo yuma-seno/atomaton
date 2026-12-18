@@ -11,6 +11,7 @@ import { ref as dispatchIfSiblingsDoneRef } from "../entrypoints/machinery/dispa
 import { ref as checkSubIssueClosureRef } from "../entrypoints/machinery/check-sub-issue-closure.ts";
 import { ref as pruneAtomaDataRef } from "../entrypoints/machinery/prune-atomaton-data.ts";
 import { ref as stopOnCloseRef } from "../entrypoints/machinery/stop-on-close.ts";
+import { ref as resumeWaitingIssueRef } from "../entrypoints/machinery/resume-waiting-issue.ts";
 import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
 import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
 
@@ -77,6 +78,28 @@ const stopOnCloseStep = new TypedOutputsStep(
       closer: "\${CLOSER}",
       "closer-type": "\${CLOSER_TYPE}",
     })}
+`,
+  },
+  [] as const,
+);
+
+/**
+ * An environment issue closed as completed resumes the issue that waited for it.
+ *
+ * Not gated on the closer: unlike `stop-run`, the closer is usually an agent or a
+ * merged pull request. The script reads the close reason and the body tag itself and
+ * does nothing for an issue that names no waiter.
+ */
+const resumeWaitingStep = new TypedOutputsStep(
+  {
+    name: "Resume the issue waiting for this one",
+    shell: "bash",
+    env: {
+      GH_TOKEN: "${{ github.token }}",
+      GITHUB_REPOSITORY: "${{ github.repository }}",
+      NUMBER: githubEvent<IssuesClosedEvent>((e) => e.issue.number),
+    },
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, resumeWaitingIssueRef, { number: "\${NUMBER}" })}
 `,
   },
   [] as const,
@@ -234,6 +257,11 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
         },
         [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), stripTurnLabelsStep],
       ),
+      new DefinedJob("resume-waiting", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
+        defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+        new SetupBunAction({ name: "Setup Bun" }),
+        resumeWaitingStep,
+      ]),
       new DefinedJob("prune", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
         new SetupBunAction({ name: "Setup Bun" }),

@@ -356,7 +356,11 @@ function main(): void {
       ? { answers: answeredAsk, run: runId }
       : undefined;
 
+  let startFailure = "";
   const outcome = dispatchRunner({
+    onStartFailed: (cause) => {
+      startFailure = cause;
+    },
     context,
     agent,
     type,
@@ -443,8 +447,18 @@ function main(): void {
       log: (message) => console.error(message),
     });
   }
+  // The patrol re-dispatches the ask that is still on the thread, so this is not a failure
+  // of the run: a red step here would report as broken what the machinery is about to retry.
+  if (outcome === "deferred") {
+    console.error(
+      `::notice::Could not dispatch ${agent} on ${type} #${number} just now (GitHub refused for a reason that can pass); ` +
+        "the patrol will start it from the request on the thread.",
+    );
+    return;
+  }
   if (outcome === "failed") {
-    console.error(`::error::Could not dispatch ${agent} on ${type} #${number}.`);
+    const reason = startFailure === "" ? "" : `: ${startFailure}`;
+    console.error(`::error::Could not dispatch ${agent} on ${type} #${number}${reason}`);
     process.exit(1);
   }
   if (outcome === "unconfirmed") {
@@ -459,12 +473,19 @@ function main(): void {
   // that never started (#1230). A quiet `superseded` is still quiet on the THREAD: the
   // notice is what #283 says must not be posted, and the red job is a different channel.
   if (claim !== undefined && outcome !== "dispatched") {
+    // The thread already resolved: the turn did not need this run, which is no fault of the
+    // machinery, so the job stays green. The other two promised a run and delivered none.
+    if (outcome === "superseded") {
+      console.error(
+        `::notice::${agent} was named by the verdict on ${type} #${number} but no run was started (superseded): ` +
+          "the thread it answers has already resolved, so the turn did not need this run.",
+      );
+      return;
+    }
     const why =
       outcome === "unidentified"
         ? "the request it answers could not be identified, and a notice says so on the thread"
-        : outcome === "refused-closed"
-          ? "the target is no longer open"
-          : "the thread it answers has already resolved, so the turn did not need this run";
+        : "the target is no longer open";
     console.error(
       `::error::${agent} was named by the verdict on ${type} #${number} but no run was started (${outcome}): ${why}. ` +
         "Nothing else will start it.",

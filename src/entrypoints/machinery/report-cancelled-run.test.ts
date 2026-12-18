@@ -140,7 +140,7 @@ describe("report-cancelled-run.ts", () => {
     });
     expect(r.status).toBe(0);
     expect(r.ghCalls.some((call) => call.includes("--method"))).toBe(false);
-    expect(r.stderr).toContain("stands down");
+    expect(r.stdout).toContain("info: no ending posted");
   });
 
   /**

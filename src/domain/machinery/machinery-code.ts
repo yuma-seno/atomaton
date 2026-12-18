@@ -36,7 +36,7 @@
  * An update asks a second question of every path a release ships: is this a file the
  * release's copy replaces, or one a project's copy is merged into? The machinery above
  * is replaced — an upgrade reverting it is the intent. [`DEFINITION_PATHS`] is merged:
- * the config, the agent definitions, the delegates, the skills, the prompt template,
+ * the config, the models file, the agent definitions, the delegates, the skills, the prompt template,
  * the ruleset and the README, which are what a project tunes.
  *
  * [`RELEASE_MANIFEST`] is machine-side and is not machinery code, and that is why it
@@ -49,6 +49,7 @@ import {
   AGENT_DEFINITIONS_DIR,
   CONFIG_FILE,
   DELEGATES_DIR,
+  MODELS_FILE,
   PROMPT_TEMPLATE,
   RELEASE_MANIFEST,
   RULESETS_DIR,
@@ -123,6 +124,7 @@ export function isOverwrittenByUpdate(path: string): boolean {
  */
 export const DEFINITION_PATHS = [
   CONFIG_FILE,
+  MODELS_FILE,
   AGENT_DEFINITIONS_DIR,
   DELEGATES_DIR,
   SKILLS_DIR,

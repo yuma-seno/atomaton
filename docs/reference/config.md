@@ -18,6 +18,7 @@ This is the same check that runs as the required check on an agent's pull reques
 | --- | --- | --- |
 | `base_branch` | `""` (the default branch) | a branch name |
 | `environment.setup_commands` | `[]` | list of shell commands |
+| `environment.extras` | `{}` | map of name to `{commands, cache}` |
 | `environment.max_reloads` | `3` | whole number; `0` means the default |
 | `checks.jobs` | one entry, `secrets` (a secret scan) | list of entries ([pipeline-entries.md](pipeline-entries.md)) |
 | `checks.your_workflow` | unset (`atomaton-check.yml`) | workflow file name |
@@ -36,6 +37,7 @@ This is the same check that runs as the required check on an agent's pull reques
 | `chain.labels.sub_issue` | `atomaton/sub-issue` | a label name |
 | `chain.labels.launched` | `atomaton/launched` | a label name |
 | `patrol.mode` | `on` | `on`, `off` |
+| `api_quota.defer_below` | `200` | a number ≥ 0; `0` never defers |
 | `agents.on_config_finding` | `engineer` | an agent name; required |
 | `agents.on_agent_issue` | `atomaton` | an agent name, or `off`; required |
 | `tools.secrets` | `[]` | list of secret names |
@@ -58,7 +60,7 @@ Where agent branches start from and where their pull requests target. Empty mean
 
 ## `environment`
 
-Two keys describe the runner every job starts on: the agent's own run, the checks and the deployments.
+Three keys describe the runner every job starts on: the agent's own run, the checks and the deployments.
 
 ### `environment.setup_commands`
 
@@ -69,6 +71,31 @@ environment:
   setup_commands:
     - bun install --frozen-lockfile
 ```
+
+### `environment.extras`
+
+Named additions to the environment, for setup too heavy to run on every job (an Android SDK, say). `setup_commands` runs on every job, so a heavy install there makes every check, deployment and agent run pay for it; an extra is installed only by the jobs and agents that name it.
+
+```yaml
+environment:
+  setup_commands: [bun install --frozen-lockfile]   # every job: keep it light
+  extras:
+    android:
+      commands: [./scripts/install-android-sdk.sh]
+      cache: [~/android-sdk]
+checks:
+  jobs:
+    - name: android-e2e
+      extras: [android]
+      commands: [./scripts/e2e.sh]
+```
+
+- A check chooses extras with `extras` on its entry ([pipeline-entries.md](pipeline-entries.md)). An agent chooses them with `extras` in its definition's frontmatter ([agent-definition.md](agent-definition.md)). Deployments choose none. Nothing is chosen by run state: a check or agent that declares no extras runs no extra's commands.
+- A job runs `setup_commands` first, then the commands of each extra it named, in the order named. Setup runs before any secret enters the environment, as `setup_commands` does.
+- `cache` lists paths restored before the setup runs and saved after the job. The cache key is `extras-` plus a hash of the selected extras' `commands`, so editing the commands invalidates it and nothing else does. The commands still run on a cache hit; write them so they find the cached files and do nothing.
+- A name that is not declared here fails the job before anything is installed. A check entry naming one is also reported on the pull request that wrote it.
+
+A check reads `environment.extras` and its own `extras` from the configuration on the default branch, as it reads `setup_commands`. The pull request that adds an extra therefore does not run it: its checks still see the configuration without it, and the extra takes effect once the change has merged. Changes under `.github/**` are merged by a person.
 
 ### `environment.max_reloads`
 
@@ -186,6 +213,12 @@ The four state labels the machinery writes ([commands-and-labels.md](commands-an
 ### `patrol.mode`
 
 Whether the half-hourly pass may re-dispatch a turn nobody is taking up: an agent was asked for and started nothing, or a run ended and the next never began. `on` (default; also what an absent key means) lets it look; it dispatches again a few times, then tells a person. `off` reads the threads and starts nothing. It never touches a node a person is holding, a request from outside the repository, or a node whose run is queued or running.
+
+## `api_quota`
+
+### `api_quota.defer_below`
+
+When the token's remaining API quota (`rate_limit`, which costs none) is below this number, the patrol pass and the search index's daily sweep and full rebuild are skipped, and the log says why. Default `200`. A skipped sweep is retried by the next search; a skipped full build answers that search with an empty index and saves nothing. Not applied to `commit_and_push`, the reviewer's CI reads or stop monitoring. If `rate_limit` cannot be read, the work runs.
 
 ## `agents`
 

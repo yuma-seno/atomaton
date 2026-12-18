@@ -151,7 +151,7 @@ function copyStaticAtomatonContent(): void {
   // `deployment-contract.test.ts` keeps this list in step with `src/content/`.
   // README.md is here for the same reason the rest is: an adopter who opens this
   // directory should find out what each path means without leaving it.
-  const filesCopiedVerbatim = ["README.md", "config.yaml", "prompt-template.md"];
+  const filesCopiedVerbatim = ["README.md", "config.yaml", "models.yaml", "prompt-template.md"];
 
   // A file dropped from that list, or renamed, is still sitting in `dist/` from
   // the last build -- `cpSync` adds and never removes. It then ships: the release

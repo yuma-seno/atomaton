@@ -235,11 +235,11 @@ function opening(opts: {
     );
   if (!opts.now.known)
     return (
-      `${opts.mention}${what} the turn was held when it arrived. The thread could not be read again before this ` +
-      `notice was written, so nothing here can say whether it is still held (${opts.now.why}).`
+      `${opts.mention}${what} a run was still working here when it arrived. The thread could not be read again before this ` +
+      `notice was written, so it is not known whether that run is still going (${opts.now.why}).`
     );
   if (!heldNow(opts.now))
-    return `${opts.mention}${what} the turn was held when it arrived. Nothing holds it now, so comment again.`;
+    return `${opts.mention}${what} a run was still working here when it arrived. That run has ended and the turn is free, so please comment again.`;
   return `${opts.mention}${what} ${holdReason(opts.now.standing)}`;
 }
 
@@ -252,22 +252,27 @@ function opening(opts: {
  * for something that is not what they are waiting for.
  */
 function holdReason(standing: Standing): string {
+  return `${holdWait(standing)} ${STOP_HINT}`;
+}
+
+/** The one way out a person has; `!stop` ends a park, a validation wait and a run alike. */
+const STOP_HINT = "To take the turn back yourself, comment `!stop`.";
+
+function holdWait(standing: Standing): string {
   if (standing.parked)
     return (
-      "this node's agent parked the turn on the agents working under it, and the ball comes back when " +
-      "they finish and the parent resumes. Nothing here reaches anyone before then, so please comment " +
-      "again once the parent has picked the work back up."
+      "this issue's run is waiting for its sub-issues to finish. Nothing here reaches anyone before then, " +
+      "so please comment again once they are done and the parent has resumed."
     );
   if (standing.awaitingChecks)
     return (
-      "the machinery is holding the turn on this issue/PR for the checks a validation is waiting on, " +
-      "and what happens next is their verdict. Please comment again once the turn is back with a person."
+      "the turn is on hold while the required checks run, and what happens next depends on their result. " +
+      "Please comment again once they have finished."
     );
   return standing.holder === "machine"
-    ? "the machinery holds the turn on this issue/PR: a run has been asked for here and has not taken " +
-        "it up yet. Please wait until the turn is back with a person, then comment again."
-    : "the ball is with an agent on this issue/PR: a run has claimed the turn and has not handed it back yet. " +
-        "Please wait for that to finish, then comment again.";
+    ? "a run has been requested here and has not started yet. Please wait until it has finished, " +
+        "then comment again."
+    : "an agent is running here. Please wait for it to finish, then comment again.";
 }
 
 /**
@@ -432,11 +437,11 @@ function main(): void {
   if (arrived?.abandoned === true && !several) {
     const stale =
       arrived.holder === "machine"
-        ? "the request standing on the node has no run behind it"
-        : "the run that claimed the node's turn has finished with its claim still standing";
+        ? "the run that was requested never started"
+        : "the run that held it has already finished";
     console.error(
-      `#${values.number}'s lock is stale — ${stale} — so the lock is abandoned and this ` +
-        "comment is kept; the next dispatch heals the thread on read",
+      `Ignoring the in-progress mark on #${values.number}: ${stale}, so no live run is working there. ` +
+        "The comment is kept. Nothing to do.",
     );
   }
 
@@ -450,7 +455,7 @@ function main(): void {
   );
   const deleted = delCode === 0;
   if (!deleted) {
-    console.error(`Warning: failed to delete comment #${values["comment-id"]} on #${values.number}: ${delErr || delOut}`);
+    console.error(`Warning: could not delete comment #${values["comment-id"]} on #${values.number} (${delErr || delOut || "no output"}). The comment stays and its notifications continue.`);
   }
 
   // ## The turn, read again (#1050)
@@ -512,7 +517,8 @@ function main(): void {
     console.error(
       `::error::comment #${values["comment-id"]} on #${values.number} was removed ` +
         `(${several ? "more than one command" : "in-progress guard"}), but the notice telling ` +
-        `${values.commenter || "(unknown)"} could not be posted: ${notice.stderr || notice.stdout}`,
+        `${values.commenter || "(unknown)"} could not be posted: ${notice.stderr || notice.stdout || "no output"}. ` +
+        "The comment is gone and the author has not been told, so let them know by hand.",
     );
     process.exit(1);
   }

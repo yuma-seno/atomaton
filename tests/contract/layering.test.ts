@@ -105,12 +105,21 @@ function named(file: string): string {
   return relative(SRC, file).split(sep).join("/");
 }
 
-/** Every relative specifier in `file`, resolved to its path under `src/`. */
+/**
+ * Every relative specifier in `file`, resolved to its path under `src/`.
+ *
+ * An entrypoint's `assets/*.svg` import is skipped: it is data imported as text so the
+ * bundle carries it, not a layer. The domain gets no such allowance and cannot reach
+ * outside `src/`.
+ */
 function importsOf(file: string): string[] {
   const text = readFileSync(file, "utf8");
   const found: string[] = [];
   for (const [, specifier] of text.matchAll(/from\s+"(\.[^"]+)"/g)) {
-    if (specifier !== undefined) found.push(named(resolve(dirname(file), specifier)));
+    if (specifier === undefined) continue;
+    const target = named(resolve(dirname(file), specifier));
+    if (/^(\.\.\/)+assets\/[^/]+\.svg$/.test(target) && named(file).startsWith("entrypoints/")) continue;
+    found.push(target);
   }
   return found;
 }

@@ -83,7 +83,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
@@ -242,7 +242,8 @@ describe("a script that runs tests reading the build output", () => {
  * paths name a `dist/` path — this one among them — so a test that deleted the real
  * `dist/` and rebuilt it would be handing an occasional `ENOENT` to a file running
  * beside it, which is the flaky failure this whole file exists to make unnecessary. The
- * copy holds the same `package.json`, `src/` and `wac.config.ts` this tree has, so the
+ * copy holds the same `package.json`, `src/`, `wac.config.ts` and `assets/logo.svg` (the
+ * one file under `assets/` a build imports; the PNGs stay behind) this tree has, so the
  * commands measured are this tree's commands; only the tree they write into is a
  * throwaway one.
  *
@@ -259,6 +260,8 @@ function coldCopy(): string {
   cpSync("package.json", join(dir, "package.json"));
   cpSync("wac.config.ts", join(dir, "wac.config.ts"));
   cpSync("src", join(dir, "src"), { recursive: true });
+  mkdirSync(join(dir, "assets"));
+  cpSync("assets/logo.svg", join(dir, "assets", "logo.svg"));
   // "junction": `type` is only consulted on Windows, where a directory symlink needs
   // it — and this repository is developed on Windows. The target is absolute, which a
   // junction requires.

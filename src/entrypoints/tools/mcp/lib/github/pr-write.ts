@@ -29,7 +29,7 @@ import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-t
 import { amendBranchName, amendPathProblem, baseEditPrBody, editedText } from "../../../../../domain/machinery/base-edit.ts";
 import { buildCommitOnBase, fetchBaseTip, pushCommit, readBaseFile, type StagedFile } from "../../../../../adapters/github/base-edit.ts";
 import { commentOnVerified, commentOnWithId } from "../../../../../adapters/github/comments.ts";
-import { log, REPO, mcpFail, CREATE_PR_SCHEMA, OPEN_BASE_EDIT_PR_SCHEMA, UPDATE_PR_SCHEMA } from "./plumbing.ts";
+import { log, REPO, mcpFail, CREATE_PR_SCHEMA, MARK_READY_FOR_REVIEW_SCHEMA, OPEN_BASE_EDIT_PR_SCHEMA, UPDATE_PR_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseClosingKeywords, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
 /**
@@ -233,50 +233,21 @@ function injectParentIssue(body: string, reviewer: string): string {
 }
 
 /**
- * Ask GitHub to start validation, again when the request is refused.
+ * Ask GitHub to start validation.
  *
- * `dispatchPrValidation` answers whether `gh workflow run` was accepted, and a refusal
- * here is the one failure these two tools cannot undo: GitHub starts no run for the push
- * an agent made, so without this dispatch nothing validates the head commit and no agent
- * is scheduled to look at the pull request — while the tool reports a pull request that
- * exists. A person had to start the workflow by hand (#1229).
- *
- * Retried because the refusal that took that pull request down was transient, and the
- * same window was visible in the calls around it: three consecutive `gh pr create` calls
- * came back `GraphQL: Something went wrong while executing your query` and the fourth,
- * about twenty seconds later, succeeded. Three attempts with the two waits below cover
- * that window without holding the run for longer than a tool call can afford. An outage
- * that outlasts them is what the caller's note is for: `create_pr` names
- * `check_merge_readiness`, which dispatches a validation for a head nothing has started
- * for, and `open_base_edit_pr` names `/reviewer`, which dispatches one that carries an ask.
- *
- * `ATOMATON_PR_DISPATCH_RETRY_MS` replaces both waits with one value, in the shape
- * `workflow-runs.ts` uses: a test exercises the number of attempts rather than the clock.
- * It is a seam, not configuration — nothing in this repository sets it.
+ * A refusal is the one failure these two tools cannot undo: GitHub starts no run for the
+ * push an agent made, so nothing validates the head commit and no agent is scheduled to
+ * look at the pull request (#1229). `dispatchPrValidation` owns the retrying and writes the
+ * refusal onto the pull request; retrying again here would write one comment per attempt.
+ * What outlasts its short backoff is recovered by the patrol (`patrolUnvalidatedHead`), and
+ * the caller's note names `check_merge_readiness`.
  */
-const DISPATCH_RETRY_MS_VAR = "ATOMATON_PR_DISPATCH_RETRY_MS";
-const DISPATCH_RETRY_DELAYS_MS = [3_000, 11_000];
-
-function validationRetryDelays(env: NodeJS.ProcessEnv = process.env): number[] {
-  const seam = (env[DISPATCH_RETRY_MS_VAR] ?? "").trim();
-  if (seam === "") return DISPATCH_RETRY_DELAYS_MS;
-  const ms = Number(seam);
-  return Number.isInteger(ms) && ms >= 0 ? DISPATCH_RETRY_DELAYS_MS.map(() => ms) : DISPATCH_RETRY_DELAYS_MS;
-}
-
 function dispatchValidation(
   num: number,
   branch: string,
   options: { ask?: string | number; head?: string } = {},
 ): boolean {
-  const delays = validationRetryDelays();
-  for (let attempt = 0; ; attempt += 1) {
-    if (dispatchPrValidation(REPO, num, branch, options)) return true;
-    const delay = delays[attempt];
-    if (delay === undefined) return false;
-    log(`validation dispatch for PR #${num} was refused; retrying in ${delay}ms`);
-    if (delay > 0) Bun.sleepSync(delay);
-  }
+  return dispatchPrValidation(REPO, num, branch, options);
 }
 
 export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
@@ -368,6 +339,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   const cmd = ["pr", "create", "--repo", REPO, "--title", title, "--head", branch];
   if (body) cmd.push("--body", body);
   if (base) cmd.push("--base", base);
+  if (a.draft) cmd.push("--draft");
   log(`createPr: running gh ${cmd.join(" ")}`);
   const { code, stdout, stderr } = gh(...cmd);
   log(`createPr: gh pr create rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
@@ -470,9 +442,6 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // started. The comment stays because it is this session's park record (`recordEndingComment`
   // below), which is a different fact about a different node.
   //
-  // Retried by `dispatchValidation`: the same call, plus the bounded backoff around a
-  // refusal (#1229). It goes through the helper rather than straight to the snapshot
-  // because a refused dispatch is a pull request with no run behind it.
   const headSha = head.code === 0 ? head.stdout.trim() : "";
   // The head is what makes the dispatch idempotent (#1318): `check_merge_readiness` in
   // the same run dispatches for the same commit, and a second run for it cancels this
@@ -541,7 +510,8 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
       }
       const text =
         `Atomaton: PR #${num} created (${stdout.trim()}). ` +
-        "CI could NOT be started, so no required check will appear and no agent is scheduled. See the run log.";
+        "CI could NOT be started, so no required check will appear and no agent is scheduled. " +
+        `GitHub's refusal, with its reason, is recorded in a comment on PR #${num}.`;
       postTurnComment({
         number: String(node),
         repo: REPO,
@@ -634,9 +604,8 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
         : {
             note:
               (waitingCommentError === undefined
-                ? "The pull request exists, but CI could not be started after " +
-                  `${DISPATCH_RETRY_DELAYS_MS.length + 1} attempts, so no required check will be written and no ` +
-                  "agent is scheduled to continue. "
+                ? "The pull request exists, but GitHub refused to start CI (the reason is in a comment on the " +
+                  "pull request), so no required check will be written and no agent is scheduled to continue. "
                 : `The pull request exists, but the comment saying this run is waiting on #${node} could not be ` +
                   `posted (${waitingCommentError}), so this run's ending has nowhere to land and the dispatch is ` +
                   "held — validation was NOT attempted: no required check will be written and no agent is " +
@@ -701,6 +670,20 @@ export function updatePr(a: z.infer<typeof UPDATE_PR_SCHEMA>): string {
   if (code) mcpFail(`gh pr edit failed (rc=${code}): ${stderr || stdout}`);
   logOp("update_pr", { number });
   return JSON.stringify({ number, url: typeof current.url === "string" ? current.url : "" });
+}
+
+/**
+ * Take a pull request out of draft. Nothing else changes: the merge gate already refuses a
+ * draft (`draft` blocker), so this call is the whole of "the author now offers it for merging".
+ * No validation is dispatched here -- the push that carried the work did that.
+ */
+export function markReadyForReview(a: z.infer<typeof MARK_READY_FOR_REVIEW_SCHEMA>): string {
+  const number = a.pull_number;
+  const { code, stdout, stderr } = gh("pr", "ready", String(number), "--repo", REPO);
+  log(`markReadyForReview: gh pr ready rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
+  if (code) mcpFail(`gh pr ready failed (rc=${code}): ${stderr || stdout}`);
+  logOp("mark_ready_for_review", { number });
+  return JSON.stringify({ number, draft: false });
 }
 
 /**

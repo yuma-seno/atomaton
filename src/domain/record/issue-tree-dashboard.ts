@@ -92,6 +92,8 @@ export interface IssueData {
 }
 
 export interface DashboardMeta {
+  /** The logo's SVG source (`assets/logo.svg`), read by the entrypoint: the domain imports nothing outside `src/`. */
+  logoSvg: string;
   /** Repository as `owner/name`, for the header's `.repo` line and every link. */
   repo: string;
   /** UTC clock of the generation, `HH:MM`. */
@@ -528,7 +530,7 @@ export function renderDashboard(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(meta.repo)} — issue trees</title>
-${FAVICON_LINK}
+${faviconLink(meta.logoSvg)}
 <style>${CSS}</style>
 </head>
 <body data-build="${runNumber}-${now}">
@@ -643,7 +645,7 @@ ${trees}
 /**
  * The favicon: the `a` mark as a data URI, so the page carries its icon and makes no
  * request for it — the same one-file rule the inline script and CSS keep. The mark is
- * `designs/1399/logo/v5` on `business-docs`, and its SVG sets its ink with
+ * `assets/logo.svg`, the one copy of the logo, and its SVG sets its ink with
  * `prefers-color-scheme`, so the icon flips with the browser's theme: that is the
  * scheme `auto` shows. A light or dark chosen on the page does not move it, because
  * the icon belongs to the tab and the browser picks its scheme — GitHub's favicon
@@ -653,7 +655,9 @@ ${trees}
  * is a straight stem and its left is a curve, so a centred bounding box reads as
  * shifted right. Recentring it brings that back.
  */
-const FAVICON_LINK = `<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiI+PHN0eWxlPiAuaW5rIHsgc3Ryb2tlOiAjMTUxOTFGIH0gQG1lZGlhIChwcmVmZXJzLWNvbG9yLXNjaGVtZTogZGFyaykgeyAuaW5rIHsgc3Ryb2tlOiAjRjdGN0Y1IH0gfSA8L3N0eWxlPjxnIGNsYXNzPSJpbmsiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iMTciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PGNpcmNsZSBjeD0iNDcuMjUiIGN5PSI0OCIgcj0iMjcuNSIvPjxwYXRoIGQ9Ik03NC43NSAxMiBWODQiIHN0cm9rZS1saW5lY2FwPSJidXR0Ii8+PC9nPjwvc3ZnPg==">`;
+function faviconLink(logoSvg: string): string {
+  return `<link rel="icon" href="data:image/svg+xml;base64,${Buffer.from(logoSvg.trim()).toString("base64")}">`;
+}
 
 /** The approved design's CSS, verbatim, plus the few rules a generated page needs. */
 const CSS = String.raw`

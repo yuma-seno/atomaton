@@ -1,10 +1,11 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import { renderDashboardData, type DashboardDataIssue } from "./issue-tree-dashboard-data.ts";
 import { buildForest, renderDashboard, type IssueData, type TreeNode } from "./issue-tree-dashboard.ts";
 
 const NOW = Date.parse("2026-12-13T12:00:00Z");
 const GENERATED_AT = "2026-12-13T12:00:00.000Z";
-const META = { repo: "owner/repo", generatedAtUtc: "12:00", runNumber: "42" };
+const META = { logoSvg: readFileSync("assets/logo.svg", "utf8"), repo: "owner/repo", generatedAtUtc: "12:00", runNumber: "42" };
 
 function issue(overrides: Partial<IssueData> & { number: number }): IssueData {
   return {
