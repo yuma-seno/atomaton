@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T14:36:16.120Z",
-  "runNumber": "1365",
+  "generatedAt": "2026-12-18T14:37:16.960Z",
+  "runNumber": "379",
   "issues": [
     {
       "number": 1401,
@@ -462,14 +462,14 @@
       "number": 1700,
       "title": "PR の無い Issue ブランチへの push のあと、検証 run が無いまま hold=validation が立ち、巡回も解かない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1700",
-      "state": "open",
+      "state": "running",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T14:35:20Z",
+      "updatedAt": "2026-12-18T14:37:16Z",
       "prs": []
     },
     {
