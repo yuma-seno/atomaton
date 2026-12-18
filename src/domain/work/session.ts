@@ -73,6 +73,13 @@ export interface SessionGithubContext {
   type?: string;
   session_number?: string | number;
   auto_dispatch_count?: number;
+  /**
+   * Events a rebuilt conversation left out to fit its budget (`lib/rebuild-budget.ts`).
+   * Kept so a later run on the saved session does not append them as if new.
+   */
+  omitted_event_keys?: string[];
+  /** The note that stands for them in the opening message. */
+  omitted_note?: string;
 }
 
 export interface SessionMetadata {
