@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T15:26:49.984Z",
-  "runNumber": "2683",
+  "generatedAt": "2026-12-18T15:28:41.643Z",
+  "runNumber": "2686",
   "issues": [
     {
       "number": 1700,
@@ -22,7 +22,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T15:26:45Z",
+          "updatedAt": "2026-12-18T15:28:40Z",
           "prs": [
             {
               "number": 1705,
@@ -101,7 +101,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-18T15:26:47Z"
+                  "updatedAt": "2026-12-18T15:28:00Z"
                 }
               ]
             },
@@ -527,10 +527,25 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1707",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1708,
+          "title": "確認：timeline の紐づけ・外しイベントの型名を introspection で確かめる (#1707 手順1)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1708",
+          "state": "open",
+          "parent": 1707,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T15:28:37Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 1
       },
       "updatedAt": "2026-12-18T15:26:42Z",
       "prs": []
@@ -11329,35 +11344,11 @@
               "updatedAt": "2026-11-29T02:41:03Z"
             }
           ]
-        },
-        {
-          "number": 694,
-          "title": "inject_* 6本のセッション追記の骨格を machinery lib に寄せる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/694",
-          "state": "done",
-          "parent": 693,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-11-29T02:37:40Z",
-          "prs": [
-            {
-              "number": 699,
-              "title": "machinery: one session-append skeleton for the six inject_* scripts",
-              "url": "https://github.com/yuma-seno/atomaton/pull/699",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-29T02:35:54Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 5,
-        "total": 5
+        "done": 4,
+        "total": 4
       },
       "updatedAt": "2026-11-29T04:25:43Z",
       "prs": [
