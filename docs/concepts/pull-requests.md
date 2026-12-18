@@ -5,7 +5,8 @@ An agent's pull request is validated by CI, handed to a reviewer if one was name
 ## What happens after `create_pr`
 
 1. **Validation starts.** `create_pr` ends by dispatching `atomaton-validate-pr.yml`; an agent's own pull request raises no event by itself. The workflow runs your configured CI on the branch, writes the result as a check run, and then acts on it.
-2. **The agent that was named runs.** `create_pr` requires a `reviewer` argument: an agent name, or `""` for nobody. A named agent runs when CI finishes, on green and on red alike. On red, the failure is posted first so that run sees it.
+2. **The agent that was named runs.** `create_pr` requires a `reviewer` argument: an agent name, or `""` for nobody. A named agent runs when CI finishes, on green and on red alike. On red, the failure is posted first so that run sees it. Red is not sent back to the engineer by the machinery; the named agent decides where it goes next.
+   A pull request can be opened as a draft (`create_pr` with `draft: true`): it is validated and handed over the same way, red included, but cannot be merged until `mark_ready_for_review` takes it out of draft. This is how a change that alters behaviour puts its tests up for review before the implementation exists.
 3. **Nobody named.** The pull request carries a notice saying nothing is scheduled to look at it, and on a green result the turn labels move from `atomaton/in-progress` to `atomaton/waiting-for-person`.
 4. **A person closes it unmerged.** A person is told on the linked issue and can carry on with a comment. Nothing is closed for them, and the branch is kept so the agent can resume from it. No notice is sent when the issue is already closed, when the pull request has no `atomaton:origin-agent` tag, or when it comes from a fork.
 
