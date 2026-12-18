@@ -124,6 +124,8 @@ import { DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMCo
 import { listComments, readers } from "../../adapters/github/thread.ts";
 import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
 import { commandsIn } from "../../domain/work/comment-command.ts";
+import { readTargetState } from "../../adapters/github/target-state.ts";
+import { mayStartWorkOn } from "../../domain/work/closed-target.ts";
 import { closeAsk } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -416,7 +418,23 @@ async function main(): Promise<void> {
    * just read: a second read of the same thread would be one round trip spent on the
    * same question, on the path a run takes before it does any work.
    */
-  const claimHeld = (thread: readonly { id: number; body: string; human: boolean }[]): void => {
+  const claimHeld = (thread: readonly { id: number; body: string; human: boolean }[], release: () => void): void => {
+    // The target may have closed between the dispatch (which checked) and this claim
+    // (#1688). Read AFTER the claim is on the thread: a merge before it shows here, a
+    // merge after it is found by `stop-on-pr-close`, which stops runs that hold a
+    // claim. Read before, the merge could fall between the two. An unreadable state is
+    // not a closed one, the same as `dispatchRunner`. Nothing is posted: a notice on a
+    // merged pull request is the defect.
+    const state = readTargetState(number, repo);
+    if (!mayStartWorkOn(state)) {
+      if (state.known) {
+        console.error(`claim-turn: #${number} is ${state.state}; releasing the claim without starting the agent`);
+        release();
+        record(false, ask);
+        return;
+      }
+      console.error(`claim-turn: could not read the state of #${number} (${state.why}); continuing`);
+    }
     closeOlderCommands(repo, number, ask, runId, (values.agent ?? "").trim(), thread, (message) =>
       console.error(`claim-turn: ${message}`),
     );
@@ -506,7 +524,7 @@ async function main(): Promise<void> {
       const thread = readComments(repo, number);
       const outcome = raceOutcome(thread, { id: ask, ask }, (run) => runFinishedOn(repo, run));
       if (outcome === "held") {
-        claimHeld(thread);
+        claimHeld(thread, () => mustSucceed(patchCommentBody(repo, ask, original), `release the claim on #${number}`));
         return;
       }
       const restored = patchCommentBody(repo, ask, original);
@@ -550,7 +568,7 @@ async function main(): Promise<void> {
     const thread = readComments(repo, number);
     const outcome = raceOutcome(thread, { id: ask, ask }, (run) => runFinishedOn(repo, run));
     if (outcome === "held") {
-      claimHeld(thread);
+      claimHeld(thread, () => mustSucceed(patchCommentBody(repo, ask, original), `release the claim on #${number}`));
       return;
     }
     const restored = patchCommentBody(repo, ask, original);
@@ -588,7 +606,7 @@ async function main(): Promise<void> {
   const thread = readComments(repo, number);
   const outcome = raceOutcome(thread, { id: claimId, ask }, (run) => runFinishedOn(repo, run));
   if (outcome === "held") {
-    claimHeld(thread);
+    claimHeld(thread, () => mustSucceed(gh("api", `repos/${repo}/issues/comments/${claimId}`, "--method", "DELETE"), `release the claim on #${number}`));
     return;
   }
 

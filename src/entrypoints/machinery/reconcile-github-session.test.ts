@@ -427,3 +427,53 @@ describe("the events file's completeness decides what the session records as del
     expect(merged.messages![0]?.atoma_metadata?.deleted).toBe(true);
   });
 });
+
+describe("a rebuilt conversation is held to a budget", () => {
+  const ev = (id: string | number, event_type: string, content: string, n: number) => ({
+    id,
+    event_type,
+    content,
+    author: "alice",
+    created_at: `2026-05-${String(10 + n).padStart(2, "0")}T00:00:00Z`,
+  });
+  const thread = () => [
+    ev("issue-7", "issue_opened", "Issue #7: big\\n\\nthe original ask", 0),
+    ...Array.from({ length: 30 }, (_, i) => ev(1000 + i, "issue_comment", `comment ${i} ${"x".repeat(2000)} ![a](https://e.com/${i}.png)`, i + 1)),
+    ev("pr-9", "pr_opened", "Pull request #9 body", 1),
+    ev("pr-9-diff", "pr_diff", "d".repeat(30000), 2),
+  ];
+  const fakeImages = (text: string, max?: number) => {
+    const n = Math.min(max ?? 4, 4, (text.match(/!\[/g) ?? []).length);
+    return n === 0 ? text : [{ type: "text" as const, text }, ...Array.from({ length: n }, () => ({ type: "image" as const, data: "", mimeType: "image/png" }))];
+  };
+  const run = (session: Session = { messages: [] }) =>
+    reconcileGithubSession(session, thread(), "engineer", { vision: true, contextLimit: 30000, repo: "o/r", imageContent: fakeImages });
+  const text = (m: { content?: unknown }) => (typeof m.content === "string" ? m.content : (m.content as { text: string }[])[0]!.text);
+
+  test("fits the budget, keeps the issue, the PR body and the newest comments, and marks the omission", () => {
+    const { mergedSession } = run();
+    const messages = mergedSession.messages!;
+    const size = messages.reduce((n, m) => n + text(m).length, 0);
+    expect(size).toBeLessThanOrEqual(30000 + 1000);
+    const all = messages.map(text).join("\n");
+    expect(all).toContain("the original ask");
+    expect(all).toContain("Pull request #9 body");
+    expect(all).toContain("comment 29 ");
+    expect(all).not.toContain("comment 0 ");
+    expect(all).toMatch(/\[\d+ older GitHub events omitted.*https:\/\/github.com\/o\/r\/issues\/7/);
+  });
+
+  test("takes at most 8 pictures across the conversation, newest first", () => {
+    const images = run().mergedSession.messages!.flatMap((m) => (Array.isArray(m.content) ? m.content.filter((b) => b.type === "image") : []));
+    expect(images.length).toBeLessThanOrEqual(8);
+  });
+
+  test("a saved conversation is not cut, and what a rebuild left out is not appended later", () => {
+    const first = run().mergedSession;
+    const before = first.messages!.length;
+    const again = reconcileGithubSession(first, thread(), "engineer", { vision: false, contextLimit: 30000 });
+    expect(again.mergedSession.messages!.length).toBe(before);
+    const noLimit = reconcileGithubSession({ messages: [] }, thread(), "engineer", {});
+    expect(noLimit.mergedSession.messages!.length).toBe(thread().length);
+  });
+});

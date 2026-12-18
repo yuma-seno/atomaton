@@ -174,6 +174,7 @@ import { handbackStands, type HandoverAnchor } from "../../domain/work/handback.
 import type { ThreadStanding } from "../../domain/work/thread-standing.ts";
 import { standingComments } from "../../domain/work/thread-standing.ts";
 import { EXPIRY_HEAD_TAG } from "../../adapters/github/tags.ts";
+import { mostRecentAgent } from "../../adapters/github/agent-on-issue.ts";
 import { readRunState, runFinished, type RunStateRead } from "../../adapters/github/run-status.ts";
 import { runNeverStarted } from "../../domain/work/pr-validation.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
@@ -260,8 +261,10 @@ export function checksWaitExpiredNotice(input: {
    * was theirs over a thread the guard still read as an agent's.
    */
   claim: WaitClaim;
+  /** The agent last on the node, named in the commands the notice offers; empty when the thread names none. */
+  agent?: string;
 }): string {
-  const { notify, why, number, repo, head = "", takenDown, ciRun, claim } = input;
+  const { notify, why, number, repo, head = "", takenDown, ciRun, claim, agent = "" } = input;
   const who = notify === "" ? "" : `@${notify} — `;
   const lines = [
     // The one identity the notice carries (#961): the head it was posted for, so a
@@ -275,7 +278,7 @@ export function checksWaitExpiredNotice(input: {
     "",
     ...(why === "no-conclusion" ? noConclusionLines(repo, ciRun) : []),
     ...handoverLines(why, claim),
-    ...nextStepLines(why, claim),
+    ...nextStepLines(why, claim, agent),
     ...(takenDown === undefined ? [] : ["", takenDownDuringParkLine(notify, takenDown)]),
   ];
   return lines.join("\n");
@@ -321,22 +324,25 @@ function handoverLines(why: ExpiryReason, claim: WaitClaim): string[] {
  * told a person the ball was theirs while the one action that clears the failure went
  * unnamed.
  */
-function nextStepLines(why: ExpiryReason, claim: WaitClaim): string[] {
+function nextStepLines(why: ExpiryReason, claim: WaitClaim, agent: string): string[] {
+  // The command is written with the agent's real name; where the thread names none, a
+  // description rather than a placeholder, which a reader would take for the literal text.
+  const command = agent === "" ? "a comment that is a `/` followed by an agent's name" : `\`/${agent}\``;
   // A notice that could not close the claim must not invite a command the guard will take
   // down: the instruction waits for the claim to be answered (#1265).
   if (claim.state === "open")
     return [
-      "The head commit's required checks are what to look at; `/<agent>` is what asks for",
+      `The head commit's required checks are what to look at; ${command} is what asks for`,
       "the next run, once the claim above is answered.",
     ];
   return why === "no-conclusion"
     ? [
-        "The head commit's required checks are what to look at, and `/<agent>` is how to have",
+        `The head commit's required checks are what to look at, and ${command} is how to have`,
         "them written again: a new validation runs CI and records its result. A conclusion that",
         "lands after this notice is not one this hand-back can act on.",
       ]
     : [
-        "The head commit's required checks are what to look at; `/<agent>` asks for the next",
+        `The head commit's required checks are what to look at; ${command} asks for the next`,
         "run once you have decided what it should be.",
       ];
 }
@@ -652,7 +658,9 @@ function main(): void {
     const pr = readPullRequest<{ headRefOid?: string }>(repo, num, ["headRefOid"]);
     if (pr.known) head = (pr.value.headRefOid ?? "").trim();
   } catch (e) {
-    console.error(`::warning::could not read #${num}'s head: ${(e as Error).message}`);
+    console.error(
+      `::warning::could not read #${num}'s head: ${(e as Error).message}; the notice is written without a head, so a later expiry cannot dedupe against it and may post the prose again`,
+    );
   }
 
   // The decision's reads, made now (#961, #1066): the thread, the node's closure — so a
@@ -692,10 +700,10 @@ function main(): void {
     ciRun,
   });
   if (decision.write === "none") {
-    console.error(`::warning::the expiry on #${num} stands down: ${decision.why}`);
+    console.log(`info: the expiry on #${num} stands down: ${decision.why}`);
     if (standing.nodeClosed) {
       applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, number, { handoffCheck: false });
-      console.error(`#${num} is closed; the labels came off and the expiry wrote no notice`);
+      console.log(`info: #${num} is closed; the labels came off and the expiry wrote no notice`);
     }
     return;
   }
@@ -710,9 +718,17 @@ function main(): void {
     // — unless the park between the two expiries took a person's command down, which is
     // new information the notice never carried (#967).
     const recorded = commentOnDetailed(repo, num, checksWaitReturnRecord(head, decision.claim, takenDown));
-    if (!recorded.ok) console.error(`::warning::could not post the hand-back record: ${recorded.stderr || recorded.stdout}`);
+    if (!recorded.ok) {
+      console.error(
+        `::warning::could not post the hand-back record on #${num}: ${recorded.stderr || recorded.stdout}. The labels are still moved to the person, but the thread carries no record of the hand-back.`,
+      );
+    }
     handbackLabels(repo, number, standing, decision.claim);
-    console.error(`the head of #${num} already has its expiry notice; recorded the hand-back without repeating it`);
+    console.log(
+      recorded.ok
+        ? `info: the head of #${num} already has its expiry notice; recorded the hand-back without repeating it`
+        : `info: the head of #${num} already has its expiry notice; the hand-back record was NOT posted`,
+    );
     return;
   }
 
@@ -723,22 +739,39 @@ function main(): void {
   try {
     notify = resolveNotify(repo, num);
   } catch (error) {
-    console.error(`::warning::could not resolve who to notify: ${(error as Error).message}`);
+    console.error(
+      `::warning::could not resolve who to notify: ${(error as Error).message}; the notice is posted without a mention, so nobody is notified by it`,
+    );
   }
   // The run the validation was waiting on, read above at the write and used here for the
   // notice's own words (#1158, #1270).
   const posted = commentOnDetailed(
     repo,
     num,
-    checksWaitExpiredNotice({ notify, why, number, repo, head, takenDown, ciRun, claim: decision.claim }),
+    checksWaitExpiredNotice({
+      notify,
+      why,
+      number,
+      repo,
+      head,
+      takenDown,
+      ciRun,
+      claim: decision.claim,
+      agent: mostRecentAgent(standingComments(standing)),
+    }),
   );
-  if (!posted.ok) console.error(`::warning::could not post the expiry notice: ${posted.stderr || posted.stdout}`);
+  if (!posted.ok) {
+    // The notice carries the head tag the dedupe reads, so a failed post leaves none: a
+    // re-run of this expiry on the same thread finds no tag and posts the full notice.
+    console.error(
+      `::warning::could not post the expiry notice on #${num}: ${posted.stderr || posted.stdout}. The labels are still moved to the person, who gets the turn with no explanation on the thread; re-running the expiry posts the notice.`,
+    );
+  }
 
   handbackLabels(repo, number, standing, decision.claim);
-  console.error(
-    decision.claim.state === "open"
-      ? `expired an awaiting-checks wait on #${num} (${why}); the thread's claim stays open`
-      : `expired an awaiting-checks wait on #${num} (${why}); the turn is a person's`,
+  const turn = decision.claim.state === "open" ? "the thread's claim stays open" : "the turn is a person's";
+  console.log(
+    `info: expired an awaiting-checks wait on #${num} (${WHY[why]}); ${turn}${posted.ok ? "" : ", but the notice was not posted"}`,
   );
 }
 
@@ -757,7 +790,7 @@ function main(): void {
 function handbackLabels(repo: string, number: string, standing: ThreadStanding, claim: WaitClaim): void {
   const move = projectTurnLabels(standing, claim.state === "open" ? "reconciling" : "giving-back");
   if (!move.write) {
-    console.error(`the labels on #${number} stay as they are: ${move.why}`);
+    console.log(`info: the labels on #${number} stay as they are: ${move.why}`);
     return;
   }
   applyTurnLabels(move.phase, repo, number, { handoffCheck: false });

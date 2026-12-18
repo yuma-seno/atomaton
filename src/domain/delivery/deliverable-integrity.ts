@@ -139,6 +139,7 @@ const CONFIG_SCHEMA: ConfigSchema = {
     // One value, enumerated by `configProblems` below for the reason given under
     // `update`: whether `on`/`off` is one of the modes is a rule about the value.
     patrol: { children: { mode: null } },
+    api_quota: { children: { defer_below: null } },
     // The agents a workflow starts when no thread can name one. Enumerated rather
     // than `anyName`, because each key is a specific workflow's decision and a
     // misspelled one would silently start nobody -- the failure this whole module

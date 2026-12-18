@@ -237,4 +237,4 @@
  * and full hook/`load_skill` parity via Atoma's HTTP MCP bridge. Its credential
  * is `CODEX_API_KEY` (`OPENAI_API_KEY` is stripped).
  */
-export const ATOMA_DEFAULT_VERSION = "v0.12.0";
+export const ATOMA_DEFAULT_VERSION = "v0.12.1";

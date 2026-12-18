@@ -55,12 +55,13 @@ export const syncAncestorBranchesStep = new TypedOutputsStep(
   {
     name: "Bring the ancestor branches up to the base",
     id: "ancestor-sync",
-    if: "inputs.type == 'issue'",
+    if: "inputs.type == 'issue' || inputs.type == 'pr'",
     shell: "bash",
     env: { GH_TOKEN: "${{ github.token }}" },
     run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, syncAncestorBranchesRef, {
       repo: "${{ github.repository }}",
       issue: "${{ inputs.number }}",
+      type: "${{ inputs.type }}",
       agent: "${{ inputs.agent }}",
       "dispatched-by": "${{ inputs.dispatched_by }}",
       ask: "${{ inputs.ask }}",

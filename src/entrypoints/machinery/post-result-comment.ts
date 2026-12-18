@@ -82,7 +82,7 @@ import { calledHumans } from "../../domain/work/ending-calls.ts";
 import { redact } from "../../shared/redaction.ts";
 import { readCalleesFile } from "./lib/callees.ts";
 import { directiveOf } from "./lib/directive.ts";
-import { logExcerptFrom } from "./lib/failure-notice.ts";
+import { failureCauseFrom, logExcerptFrom } from "./lib/failure-notice.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -578,11 +578,10 @@ async function main(): Promise<void> {
       anchor: { newest: hold ?? askId, ask: askId, ...(runId > 0 ? { run: runId } : {}) },
     });
     if (!verdict.stands) {
-      // An annotation, not a bare log line: a stand-down posts nothing, so the only way
-      // anyone learns why the run's ending never appeared is this reason — and the run's
-      // log is not where the person reading the pull request can see it (#1270).
+      // A plain log line, not a warning: standing down is the design (#998), and a yellow
+      // annotation reads as a fault. The reason is still the only account of why no ending appeared.
       console.error(
-        `::warning::the result comment on #${values.number} stands down: ${verdict.why}; ` +
+        `the result comment on #${values.number} stands down: ${verdict.why}; ` +
           "the run's ending was not posted, and the flow that owns the turn will speak for it",
       );
       // `stood_down` rather than leaving every output empty (#1318): "this comment was
@@ -631,6 +630,7 @@ async function main(): Promise<void> {
     // log is this file's input, not the body's: the same separation as the output,
     // the tokens and the session.
     excerpt: failed ? logExcerptFrom(values["logs-file"]) : undefined,
+    cause: failed ? failureCauseFrom(values["logs-file"]) : undefined,
     // Read from the session, and from the last run entry only, for the same reason the
     // excerpt is read from the log: the fact is there. Not gated on `endedBecause` --
     // a tool-loop abort is recorded as `failed` with the verdict beside it, so the word

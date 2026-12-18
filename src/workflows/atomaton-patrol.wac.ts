@@ -1,6 +1,7 @@
 import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.ts";
 import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
@@ -82,6 +83,12 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
       defaultBranchCheckout("Checkout the default branch, the tree the patrol reads"),
       new SetupBunAction({ name: "Setup Bun" }),
       new TypedOutputsStep({
+        name: "Log the API quota (start of job)",
+        shell: "bash",
+        env: { GH_TOKEN: "${{ github.token }}" },
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, logRateLimitRef, { phase: "start" })}\n`,
+      }),
+      new TypedOutputsStep({
         name: "Look for a turn nobody is taking up",
         shell: "bash",
         env: {
@@ -104,6 +111,13 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
           ATOMATON_RUNS_ON_WATCH: "${{ vars.ATOMATON_RUNS_ON_WATCH }}",
         },
         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, patrolRunnerHealthRef, { repo: "\${REPO}" })}\n`,
+      }),
+      new TypedOutputsStep({
+        name: "Log the API quota (end of job)",
+        if: "always()",
+        shell: "bash",
+        env: { GH_TOKEN: "${{ github.token }}" },
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, logRateLimitRef, { phase: "end" })}\n`,
       }),
     ],
   ).jobs(),
