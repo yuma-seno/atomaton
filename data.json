@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T15:40:12.332Z",
-  "runNumber": "2693",
+  "generatedAt": "2026-12-18T15:40:29.001Z",
+  "runNumber": "2694",
   "issues": [
     {
       "number": 1700,
@@ -78,7 +78,7 @@
           "number": 1571,
           "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1571",
-          "state": "needs",
+          "state": "running",
           "parent": 1401,
           "children": [
             {
@@ -124,7 +124,7 @@
             "done": 1,
             "total": 2
           },
-          "updatedAt": "2026-12-18T15:38:30Z",
+          "updatedAt": "2026-12-18T15:40:28Z",
           "prs": []
         },
         {
@@ -547,7 +547,7 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-18T15:38:40Z",
+      "updatedAt": "2026-12-18T15:40:25Z",
       "prs": []
     },
     {
