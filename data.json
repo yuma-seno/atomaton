@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T10:55:16.103Z",
-  "runNumber": "2653",
+  "generatedAt": "2026-12-18T10:57:11.533Z",
   "issues": [
     {
       "number": 1690,
@@ -362,30 +361,6 @@
       "prs": []
     },
     {
-      "number": 1688,
-      "title": "マージ・クローズ済みの PR に reviewer が起動してコメントする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1688",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T10:55:07Z",
-      "prs": [
-        {
-          "number": 1691,
-          "title": "Stop starting and commenting on pull requests that closed after dispatch",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1691",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T10:55:11Z"
-        }
-      ]
-    },
-    {
       "number": 1682,
       "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1682",
@@ -509,6 +484,30 @@
       },
       "updatedAt": "2026-12-18T10:32:17Z",
       "prs": []
+    },
+    {
+      "number": 1688,
+      "title": "マージ・クローズ済みの PR に reviewer が起動してコメントする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1688",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T10:57:02Z",
+      "prs": [
+        {
+          "number": 1691,
+          "title": "Stop starting and commenting on pull requests that closed after dispatch",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1691",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T10:55:11Z"
+        }
+      ]
     },
     {
       "number": 1395,
