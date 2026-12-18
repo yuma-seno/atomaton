@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T15:17:56.069Z",
-  "runNumber": "2680",
+  "generatedAt": "2026-12-18T15:19:42.865Z",
+  "runNumber": "2681",
   "issues": [
     {
       "number": 1401,
@@ -38,7 +38,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-18T15:16:22Z"
+                  "updatedAt": "2026-12-18T15:18:30Z"
                 }
               ]
             },
@@ -459,6 +459,20 @@
       "prs": []
     },
     {
+      "number": 1707,
+      "title": "始まった木の形を守る：親以外の紐づけ・付け替えを無効にし、木のモデルを 1 か所に",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1707",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T15:18:01Z",
+      "prs": []
+    },
+    {
       "number": 1703,
       "title": "子の判定をリンクだけにそろえる（ラベル絞りをやめる）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1703",
@@ -500,7 +514,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T15:17:55Z",
+          "updatedAt": "2026-12-18T15:19:42Z",
           "prs": [
             {
               "number": 1704,
@@ -509,7 +523,7 @@
               "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-18T15:17:54Z"
+              "updatedAt": "2026-12-18T15:19:44Z"
             }
           ]
         },
@@ -543,20 +557,6 @@
         "total": 2
       },
       "updatedAt": "2026-12-18T14:49:51Z",
-      "prs": []
-    },
-    {
-      "number": 1707,
-      "title": "始まった木の形を守る：親以外の紐づけ・付け替えを無効にし、木のモデルを 1 か所に",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1707",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T15:17:53Z",
       "prs": []
     },
     {
