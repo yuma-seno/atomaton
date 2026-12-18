@@ -17,6 +17,14 @@ agents:
 
 If no row of an agent's list has its secret set, the run stops before it starts, and the message names the agent, the providers in its list and the secrets that are set. Add the secret (or a row) and ask the agent again.
 
+## Migrating a definition that still has the old fields
+
+If a definition still carries `provider`, `model` or another model field, validation refuses it and the error prints the `models.yaml` text for that agent. Paste that text under `agents:` in `.github/atomaton/models.yaml`, then delete the fields from the definition.
+
+## New shipped models do not reach your `models.yaml`
+
+`models.yaml` is yours: an upgrade never overwrites it. A model added to the shipped file later is therefore not in your copy. Add the row yourself if you want it.
+
 ## Moving to `claude-code`, `antigravity` or `codex`
 
 These three run a local program, so a row that selects one must set neither `extra_body` nor `extra_headers`. Leave the `X-OrcaRouter-Session-Id` header on the OrcaRouter row only, or validation refuses the row ([agent-definition.md](../reference/agent-definition.md#provider-and-model)).
