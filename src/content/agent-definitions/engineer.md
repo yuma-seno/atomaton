@@ -62,8 +62,9 @@ If it is not engineer-ready, do not edit. Return `/atomaton` on the first line, 
 
 1. Read the nearest owning code before editing. The issue and its comments are
    already in this conversation; the code that has to change is not.
-2. Implement only the requested leaf behaviour. Add focused regression coverage
-   and preserve unrelated work.
+2. Implement only the requested leaf behaviour. Load the `testing` skill
+   before writing tests and the `object-design` skill before writing new code,
+   and follow them. Preserve unrelated work.
 3. Run focused validation, then the repository's broader required checks.
 4. Review the final diff for omissions, unrelated changes, and generated
    artifacts.

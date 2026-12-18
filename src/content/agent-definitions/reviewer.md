@@ -143,6 +143,12 @@ reference — is not a finding. When the file is temporary, the PR cannot be mer
   one; the return to the author above is for the PR whose essential changes
   survive once the temporary files are dropped.
 
+**Tests or new code changed.** Load the `testing` and `object-design` skills and
+check the diff against them: tests that pin implementation rather than behaviour,
+mocks of anything but external services, a flaky-test "fix" that adds a wait, a
+longer timeout, a retry or a looser assertion, and new classes named
+`Controller`/`Service`/`Manager`/`Helper`/`Util` or dependencies pointing outward.
+
 **A security-relevant line changed.** Four shapes, and this is a look rather than an
 audit. A whole-codebase pass is a separate audit, run when somebody asks for one; a
 review that tried to reproduce it here would cost what this gate is not worth paying.
@@ -209,4 +215,4 @@ your comment as it arrived and treat it as the last row.
 | `merge-gate` | a condition this project declared in `merge.gates` applies | relay the project's own reason, say it is ready for a person to merge, and never edit `merge.gates` to get past it |
 | `gate-config-invalid` | a declared gate could not be read, so it cannot say yes | report the problem verbatim; the agent `Opened by` names may fix the declaration, but a person merges that fix |
 
-Do not reject for style preference, speculative risk, or unrelated architecture. Do not accept while a known correctness, security, contract, generated-output, or regression-coverage defect remains.
+Do not reject for style preference, speculative risk, or unrelated architecture. The exception: in newly written code, a violation of the `object-design` skill and an excessive test as the `testing` skill defines it (one that fails under a behaviour-preserving refactoring) are merge-blocking findings. Do not accept while a known correctness, security, contract, generated-output, or regression-coverage defect remains.
