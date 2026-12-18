@@ -741,6 +741,8 @@ describe("the refused hand-off (#194)", () => {
     target: number;
     /** The target's state; `closed` is refused before the marker goes out. */
     state: "open" | "closed";
+    /** The target is a pull request; `merged` says it landed. */
+    pullRequest?: { merged: boolean };
     /** The dispatch call itself fails after the marker is up. */
     workflowFails?: boolean;
     /** The read of the target's state fails with this text, before anything is posted. */
@@ -799,7 +801,12 @@ console.log(outcome);
       {
         match: ["api", `repos/owner/repo/issues/${opts.target}`],
         ...(opts.stateFails === undefined
-          ? { stdout: JSON.stringify({ state: opts.state }) }
+          ? {
+              stdout: JSON.stringify({
+                state: opts.state,
+                ...(opts.pullRequest ? { pull_request: { merged_at: opts.pullRequest.merged ? "2026-12-18T10:06:44Z" : null } } : {}),
+              }),
+            }
           : { code: 1, stdout: opts.stateFails }),
       } as FakeGhRule,
       ...(opts.beforeDispatch ?? []),
@@ -836,6 +843,15 @@ console.log(outcome);
     // No dispatch, and the marker was never posted: there is nothing to take back.
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
     expect(ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
+  });
+
+  test("a merged or closed pull request target is refused without any comment (#1688)", () => {
+    for (const merged of [true, false]) {
+      const { outcome, ghCalls } = runHandoff({ target: 400, state: "closed", pullRequest: { merged }, withIdentity: true });
+      expect(outcome).toBe("refused-closed");
+      expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+      expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    }
   });
 
   test("without the chain identity the refusal stays a plain notice", () => {

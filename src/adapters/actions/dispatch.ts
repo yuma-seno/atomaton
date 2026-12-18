@@ -483,26 +483,35 @@ export type DispatchOutcome =
  */
 function refuseClosedTarget(d: RunnerDispatch, state: TargetState): "refused-closed" {
   const log = d.log ?? ((message: string) => console.error(message));
-  const body = [
-    ...refusalEndingLines(d),
-    dispatchRefusedNotice({
-      agent: d.agent,
-      number: Number(d.number),
-      context: d.context,
-      state,
-      notify: d.notify ?? "",
-    }),
-  ].join("\n");
-  const { code, stdout, stderr } = gh(
-    "issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body,
-  );
-  // A warning rather than a throw: the refusal stands either way, and the caller has
-  // its own way of reporting. What is lost is the person being told, which is worth a
-  // line in the log that says so rather than an exception that hides the refusal.
-  if (code !== 0) {
-    log(`${d.context}: refused to dispatch onto #${d.number} (not open), and could not post the notice: ${stderr || stdout}`);
+  // A pull request that is closed gets no comment at all (#1688): a merged one cannot
+  // be resumed, so the notice gives a person nothing to do, and an unmerged one was
+  // already announced on the parent issue by `atomaton-pr-closed`. A comment landing on
+  // a PR after it closed reads as the agent acting on its own. The ending that would
+  // have ridden in the same comment goes with it; the request's take-down below stays.
+  if (state.known && state.kind === "pr") {
+    log(`${d.context}: refused to dispatch onto #${d.number} (pull request, not open); no notice posted`);
   } else {
-    log(`${d.context}: refused to dispatch onto #${d.number} (not open); notice posted`);
+    const body = [
+      ...refusalEndingLines(d),
+      dispatchRefusedNotice({
+        agent: d.agent,
+        number: Number(d.number),
+        context: d.context,
+        state,
+        notify: d.notify ?? "",
+      }),
+    ].join("\n");
+    const { code, stdout, stderr } = gh(
+      "issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body,
+    );
+    // A warning rather than a throw: the refusal stands either way, and the caller has
+    // its own way of reporting. What is lost is the person being told, which is worth a
+    // line in the log that says so rather than an exception that hides the refusal.
+    if (code !== 0) {
+      log(`${d.context}: refused to dispatch onto #${d.number} (not open), and could not post the notice: ${stderr || stdout}`);
+    } else {
+      log(`${d.context}: refused to dispatch onto #${d.number} (not open); notice posted`);
+    }
   }
   // And the request itself comes down (#822). Nothing will be dispatched onto a closed
   // node, so the command that asked for this run is a request nobody will answer: it

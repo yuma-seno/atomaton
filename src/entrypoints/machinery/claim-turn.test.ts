@@ -259,6 +259,30 @@ describe("claim-turn.ts on a dispatch marker", () => {
     expect(body.match(/llm-context/g)).toHaveLength(1);
   });
 
+  test("a pull request merged before the claim: the claim is released, no agent turn, nothing is posted", () => {
+    const claimed = claimOnMarkerBody(MARKER, { ask: 55, run: 7 });
+    const r = run([
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
+      { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
+      {
+        match: ["api", "repos/owner/repo/issues/5"],
+        notMatch: ["comments", "PATCH"],
+        stdout: JSON.stringify({ state: "closed", pull_request: { merged_at: "2026-12-18T10:06:44Z" }, labels: [] }),
+      },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("claimed=false");
+    // The claim comes back off the marker, and no comment of any kind is written.
+    const patches = r.ghCalls.filter((c) => c.includes("PATCH"));
+    expect(patches).toHaveLength(2);
+    const lastBody = patches[1]?.[(patches[1]?.indexOf("-f") ?? 0) + 1] ?? "";
+    expect(lastBody).not.toContain("atomaton:took");
+    expect(r.ghCalls.some((c) => c.includes("POST"))).toBe(false);
+    expect(r.ghCalls.some((c) => c[0] === "issue" && c[1] === "comment")).toBe(false);
+  });
+
   test("backs off without touching a marker another run already claimed", () => {
     const r = run([
       { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(claimOnMarkerBody(MARKER, { ask: 55, run: 9 })) },
