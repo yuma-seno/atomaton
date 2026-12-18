@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T04:26:55.652Z",
-  "runNumber": "370",
+  "generatedAt": "2026-12-18T04:34:15.033Z",
+  "runNumber": "2565",
   "issues": [
     {
       "number": 1401,
@@ -127,7 +127,7 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-18T03:23:26Z",
+      "updatedAt": "2026-12-18T04:32:25Z",
       "prs": []
     },
     {
@@ -266,14 +266,14 @@
           "number": 1641,
           "title": "PR の run でも ancestor-sync を動かし、保留を届ける issue に記録する",
           "url": "https://github.com/yuma-seno/atomaton/issues/1641",
-          "state": "open",
+          "state": "running",
           "parent": 1638,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-18T03:24:35Z",
+          "updatedAt": "2026-12-18T04:34:13Z",
           "prs": []
         },
         {
@@ -435,7 +435,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T04:02:21Z",
+      "updatedAt": "2026-12-18T04:32:30Z",
       "prs": []
     },
     {
