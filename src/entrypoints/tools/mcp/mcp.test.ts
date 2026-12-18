@@ -8659,6 +8659,20 @@ describe("mcp/delegate.ts", () => {
       expect(allowed.result.isError).toBe(true);
       expect(allowed.result.content[0].text).toContain("no provider credential");
 
+      // An unset key reaches this server as "" (the tools file passes `${NAME:-}`), and
+      // "" must stop exactly as an absent key does, or a run with no key for its provider
+      // would spawn a sub-run that fails at its first inference instead.
+      const blank = Object.fromEntries(
+        [
+          "OPENAI_API_KEY", "OPENROUTER_API_KEY", "ORCAROUTER_API_KEY", "ANTHROPIC_API_KEY",
+          "ATOMA_COPILOT_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTIGRAVITY_OAUTH_TOKEN_FILE",
+          "ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE", "CODEX_API_KEY",
+        ].map((name) => [name, ""]),
+      );
+      const empty = await ask(blank);
+      expect(empty.result.isError).toBe(true);
+      expect(empty.result.content[0].text).toContain("no provider credential");
+
       // Fail closed: no `AGENT`, or a definition that cannot be read, is not a pass.
       const anonymous = await ask({ AGENT: "" });
       expect(anonymous.result.isError).toBe(true);
