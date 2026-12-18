@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T01:54:16.188Z",
-  "runNumber": "2523",
+  "generatedAt": "2026-12-18T01:56:27.434Z",
+  "runNumber": "1317",
   "issues": [
     {
       "number": 1553,
@@ -76,6 +76,20 @@
           "updatedAt": "2026-12-17T07:31:47Z"
         }
       ]
+    },
+    {
+      "number": 1395,
+      "title": "開発の流れについて具体的な内容を用意したい",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T01:56:26Z",
+      "prs": []
     },
     {
       "number": 1444,
@@ -254,7 +268,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-18T01:53:25Z"
+              "updatedAt": "2026-12-18T01:55:46Z"
             }
           ]
         },
@@ -278,20 +292,6 @@
         "total": 2
       },
       "updatedAt": "2026-12-17T12:20:34Z",
-      "prs": []
-    },
-    {
-      "number": 1395,
-      "title": "開発の流れについて具体的な内容を用意したい",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1395",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T01:53:24Z",
       "prs": []
     },
     {
