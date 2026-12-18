@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T10:41:15.314Z",
+  "generatedAt": "2026-12-18T10:44:35.471Z",
   "runNumber": "2652",
   "issues": [
+    {
+      "number": 1690,
+      "title": "エージェント起動の直前に、自分・親・祖父母が閉じた／止まった場合の競合を全入口で防ぐ",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1690",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T10:44:31Z",
+      "prs": []
+    },
     {
       "number": 1646,
       "title": "GitHub App のインストール単位の API 制限（5,000/時）に届く消費の内訳を調べて減らす",
@@ -392,8 +406,18 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-18T10:41:14Z",
-      "prs": []
+      "updatedAt": "2026-12-18T10:44:34Z",
+      "prs": [
+        {
+          "number": 1692,
+          "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（#1682 経路 B）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1692",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T10:43:07Z"
+        }
+      ]
     },
     {
       "number": 1688,
@@ -418,20 +442,6 @@
           "updatedAt": "2026-12-18T10:34:29Z"
         }
       ]
-    },
-    {
-      "number": 1690,
-      "title": "エージェント起動の直前に、自分・親・祖父母が閉じた／止まった場合の競合を全入口で防ぐ",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1690",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T10:33:02Z",
-      "prs": []
     },
     {
       "number": 1571,
