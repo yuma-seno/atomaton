@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T06:55:35.375Z",
-  "runNumber": "2616",
+  "generatedAt": "2026-12-18T06:58:08.128Z",
+  "runNumber": "2617",
   "issues": [
     {
       "number": 1655,
@@ -381,6 +381,45 @@
       ]
     },
     {
+      "number": 1634,
+      "title": "engineer が「Prompt is too long」で止まり、recover でも復帰できない（atomaton-hub #57）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1634",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1636,
+          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1636",
+          "state": "done",
+          "parent": 1634,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T06:58:06Z",
+          "prs": [
+            {
+              "number": 1639,
+              "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1639",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T06:55:30Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 1
+      },
+      "updatedAt": "2026-12-18T06:56:49Z",
+      "prs": []
+    },
+    {
       "number": 1656,
       "title": "atomaton が出す文面の見直し：正常なのに失敗に見えるもの、失敗なのに原因が分からないもの",
       "url": "https://github.com/yuma-seno/atomaton/issues/1656",
@@ -628,45 +667,6 @@
         "total": 4
       },
       "updatedAt": "2026-12-18T05:48:16Z",
-      "prs": []
-    },
-    {
-      "number": 1634,
-      "title": "engineer が「Prompt is too long」で止まり、recover でも復帰できない（atomaton-hub #57）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1634",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1636,
-          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1636",
-          "state": "running",
-          "parent": 1634,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T06:55:19Z",
-          "prs": [
-            {
-              "number": 1639,
-              "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1639",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T06:55:30Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 1
-      },
-      "updatedAt": "2026-12-18T02:53:25Z",
       "prs": []
     },
     {
