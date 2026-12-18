@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T14:18:02.557Z",
-  "runNumber": "2669",
+  "generatedAt": "2026-12-18T14:20:38.079Z",
+  "runNumber": "1365",
   "issues": [
     {
       "number": 1697,
@@ -46,14 +46,14 @@
               "number": 1597,
               "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1597",
-              "state": "needs",
+              "state": "running",
               "parent": 1571,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-18T14:17:55Z",
+              "updatedAt": "2026-12-18T14:20:36Z",
               "prs": [
                 {
                   "number": 1601,
