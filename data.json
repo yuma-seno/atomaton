@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T11:03:30.615Z",
-  "runNumber": "1350",
+  "generatedAt": "2026-12-18T11:05:04.661Z",
+  "runNumber": "2656",
   "issues": [
     {
       "number": 1646,
@@ -348,20 +348,6 @@
       "prs": []
     },
     {
-      "number": 1690,
-      "title": "エージェント起動の直前に、自分・親・祖父母が閉じた／止まった場合の競合を全入口で防ぐ",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1690",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T11:03:29Z",
-      "prs": []
-    },
-    {
       "number": 1682,
       "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1682",
@@ -406,7 +392,7 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-18T11:03:14Z",
+      "updatedAt": "2026-12-18T11:05:03Z",
       "prs": [
         {
           "number": 1692,
@@ -418,6 +404,20 @@
           "updatedAt": "2026-12-18T11:03:36Z"
         }
       ]
+    },
+    {
+      "number": 1690,
+      "title": "エージェント起動の直前に、自分・親・祖父母が閉じた／止まった場合の競合を全入口で防ぐ",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1690",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T11:03:29Z",
+      "prs": []
     },
     {
       "number": 1571,
