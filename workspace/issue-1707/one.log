@@ -1,22 +1,13 @@
 bun test v1.4.2 (744846f84)
 
 tests/contract/workflow-sources.test.ts:
-(pass) workflow sources > a .wac.ts outside the workflow tree is not input, wherever it sits [0.80ms]
-(pass) workflow sources > the bound is the tree, not its top level [0.06ms]
-(pass) workflow sources > every workflow source of this repository is one of them [0.19ms]
-(pass) workflow sources > `synth` generates through the bounded discovery and not the CLI's glob [0.15ms]
- 98 |   test("every generated workflow names the source in this repository it came from", () => {
- 99 |     const template = (wacConfig.headerText ?? []).find((line) => line.includes("<source-file-path>"));
-100 |     expect(template, "the header names its source file").toBeDefined();
-101 |     const [before, after] = (template as string).split("<source-file-path>") as [string, string];
-102 | 
-103 |     const generated = readdirSync("dist/.github/workflows").filter((f) => f.endsWith(".yml"));
-                            ^
-error: ENOENT: no such file or directory, scandir 'dist/.github/workflows'
-      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/workflow-sources.test.ts:103:23)
-(fail) workflow sources > every generated workflow names the source in this repository it came from [0.29ms]
+(pass) workflow sources > a .wac.ts outside the workflow tree is not input, wherever it sits [0.85ms]
+(pass) workflow sources > the bound is the tree, not its top level [0.07ms]
+(pass) workflow sources > every workflow source of this repository is one of them [0.20ms]
+(pass) workflow sources > `synth` generates through the bounded discovery and not the CLI's glob [0.20ms]
+(pass) workflow sources > every generated workflow names the source in this repository it came from [0.86ms]
 
- 4 pass
- 1 fail
- 21 expect() calls
-Ran 5 tests across 1 file. [43.00ms]
+ 5 pass
+ 0 fail
+ 64 expect() calls
+Ran 5 tests across 1 file. [39.00ms]
