@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T05:15:34.948Z",
+  "generatedAt": "2026-12-18T05:18:10.095Z",
   "runNumber": "2579",
   "issues": [
     {
@@ -247,12 +247,55 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1656",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1661,
+          "title": "洗い出しの残り：スレッドに書き込む各ファイルの文面を一覧にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1661",
+          "state": "open",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:16:47Z",
+          "prs": []
+        },
+        {
+          "number": 1660,
+          "title": "ログ・警告の重さを直す小さい組（dispatch / 結果コメント / dispatch-loop）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1660",
+          "state": "open",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:16:43Z",
+          "prs": []
+        },
+        {
+          "number": 1659,
+          "title": "失敗時のコメントの冒頭に原因の種類を書く（failure-notice.ts）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1659",
+          "state": "open",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T05:16:38Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 3
       },
-      "updatedAt": "2026-12-18T05:15:34Z",
+      "updatedAt": "2026-12-18T05:18:08Z",
       "prs": []
     },
     {
@@ -266,8 +309,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T05:15:25Z",
-      "prs": []
+      "updatedAt": "2026-12-18T05:17:46Z",
+      "prs": [
+        {
+          "number": 1662,
+          "title": "patrol: pick up a reviewer→engineer handoff on a PR whose head already had CI",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1662",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T05:17:44Z"
+        }
+      ]
     },
     {
       "number": 1655,
@@ -517,7 +570,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-18T05:02:43Z"
+              "updatedAt": "2026-12-18T05:15:52Z"
             }
           ]
         }
@@ -11217,68 +11270,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-11-28T11:36:24Z"
-        }
-      ]
-    },
-    {
-      "number": 662,
-      "title": "エージェントの報告コメントが中国語で投稿されることがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/662",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-28T11:36:21Z",
-      "prs": []
-    },
-    {
-      "number": 653,
-      "title": "エージェントが起票したIssueを自動でエージェント起動する（重複起票チェック付き）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/653",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-28T11:33:35Z",
-      "prs": [
-        {
-          "number": 654,
-          "title": "エージェントが起票した root issue でエージェントを起動する（重複起票チェック付き）(#653)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/654",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-28T11:30:22Z"
-        }
-      ]
-    },
-    {
-      "number": 636,
-      "title": "run中のコメント削除ガードが、Issue本文から起動したrunでは効かない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/636",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-28T03:01:45Z",
-      "prs": [
-        {
-          "number": 643,
-          "title": "run中のコメント削除ガードを本文起点runにも効かせる: 本文起点runがclaimに必要なaskをmintする (#636)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/643",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-27T17:07:35Z"
         }
       ]
     }
