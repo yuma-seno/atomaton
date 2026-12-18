@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T06:02:49.092Z",
-  "runNumber": "2601",
+  "generatedAt": "2026-12-18T06:07:04.062Z",
+  "runNumber": "2602",
   "issues": [
     {
       "number": 1638,
@@ -355,6 +355,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1668,
+          "title": "残りの machinery ログ整理（patrol / notify-limit / report-* / save・restore-session）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1668",
+          "state": "running",
+          "parent": 1656,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T06:07:02Z",
+          "prs": [
+            {
+              "number": 1673,
+              "title": "Machinery ログ整理の残り（patrol / notify-limit / report-* / save・restore-session）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1673",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T06:05:35Z"
+            }
+          ]
+        },
+        {
           "number": 1667,
           "title": "expire-checks-wait.ts の文面と失敗時の扱いを直す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1667",
@@ -401,20 +425,6 @@
               "updatedAt": "2026-12-18T05:58:29Z"
             }
           ]
-        },
-        {
-          "number": 1668,
-          "title": "残りの machinery ログ整理（patrol / notify-limit / report-* / save・restore-session）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1668",
-          "state": "running",
-          "parent": 1656,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:53:23Z",
-          "prs": []
         },
         {
           "number": 1659,
@@ -690,7 +700,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T05:40:24Z",
+      "updatedAt": "2026-12-18T06:03:38Z",
       "prs": []
     },
     {
