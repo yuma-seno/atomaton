@@ -21,7 +21,7 @@ import { listComments } from "../../adapters/github/thread.ts";
 import { DISPATCH_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
 import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
-import { gateRun, RESOLVER_AGENT, type GateEffects } from "./lib/base-sync-gate.ts";
+import { gateRun, inFlightFrom, RESOLVER_AGENT, type GateEffects } from "./lib/base-sync-gate.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
@@ -53,15 +53,7 @@ function effects(repo: string, issue: number): GateEffects {
       }
     },
     comment: (number, body) => commentOn(repo, number, body),
-    inFlight: (number) => {
-      const standing = threadStandingOn({ repo, number, runLiveness: true });
-      if (!standing.readable) return undefined;
-      if (standing.holder === "person") return false;
-      if (standing.holder === "machine") return true;
-      const claim = standing.runLiveness?.claim;
-      if (claim === undefined || !claim.read) return undefined;
-      return !claim.finished;
-    },
+    inFlight: (number) => inFlightFrom(threadStandingOn({ repo, number, runLiveness: true })),
     requestResolution: (ancestor, child) => {
       // The request is a comment of its own, used as the dispatch's marker: the agent reads
       // the thread, and a marker alone only says it is starting. A refused dispatch takes

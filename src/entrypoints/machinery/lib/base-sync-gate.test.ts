@@ -4,7 +4,8 @@ import { readBaseSyncHolds, writeBaseSyncHold } from "../../../adapters/github/b
 import { ENDED_TAG } from "../../../adapters/github/tags.ts";
 import { shapedThread } from "../../../domain/work/thread.ts";
 import { readers } from "../../../adapters/github/thread.ts";
-import { gateRun, type GateEffects, type GateRun } from "./base-sync-gate.ts";
+import type { ThreadStanding } from "../../../domain/work/thread-standing.ts";
+import { gateRun, inFlightFrom, type GateEffects, type GateRun } from "./base-sync-gate.ts";
 
 const RUN: GateRun = { issue: 30, agent: "engineer", dispatchedBy: "atomaton", ask: 501, runId: 9001 };
 
@@ -167,5 +168,34 @@ describe("what a held run leaves on the thread", () => {
 
   test("a conflict that outlived its resolution request gives the turn to a person", () => {
     expect(holderAfter([writeBaseSyncHold({ on: 20, agent: "engineer", by: "" })])).toBe("person");
+  });
+});
+
+describe("inFlightFrom", () => {
+  const standing = (facts: object) => ({ readable: true, ...facts }) as unknown as ThreadStanding;
+
+  test("a machine turn that is only the wait for a validation verdict is not work in flight", () => {
+    const waiting = standing({ holder: "machine", newestTurnEvent: { id: 7, event: "asked" }, machineryHold: 7 });
+    expect(inFlightFrom(waiting)).toBe(false);
+  });
+
+  test("an unclaimed request after that hold is work in flight", () => {
+    const requested = standing({ holder: "machine", newestTurnEvent: { id: 9, event: "asked" }, machineryHold: 7 });
+    expect(inFlightFrom(requested)).toBe(true);
+  });
+
+  test("a claim counts while its run is alive and not after", () => {
+    const claimed = (finished: boolean) =>
+      standing({ holder: "agent", runLiveness: { claim: { read: true, finished } } });
+    expect(inFlightFrom(claimed(false))).toBe(true);
+    expect(inFlightFrom(claimed(true))).toBe(false);
+  });
+
+  test("an ancestor holding only the validation wait is asked to resolve the conflict", () => {
+    const waiting = standing({ holder: "machine", newestTurnEvent: { id: 7, event: "asked" }, machineryHold: 7 });
+    const { fx, trace } = fake({ sync: { kind: "held", at: 20 } });
+    fx.inFlight = () => inFlightFrom(waiting);
+    expect(gateRun(fx, RUN)).toEqual({ held: true });
+    expect(trace.requests).toEqual([{ ancestor: 20, child: 30 }]);
   });
 });
