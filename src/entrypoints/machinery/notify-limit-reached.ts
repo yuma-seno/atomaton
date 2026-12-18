@@ -151,8 +151,9 @@ async function main(): Promise<void> {
       anchor: { newest: endingId > 0 ? endingId : askId, ask: askId, ...(runId > 0 ? { run: runId } : {}) },
     });
     if (!verdict.stands) {
-      console.error(`the limit notice on #${values.number} stands down: ${verdict.why}`);
-      console.error("something newer holds the turn, and its flow will speak for the run");
+      console.log(
+        `info: no limit notice posted on #${values.number}: ${verdict.why}. A new run holds the turn and will speak for this one.`,
+      );
       return;
     }
   }

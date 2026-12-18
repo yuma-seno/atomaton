@@ -136,7 +136,9 @@ function main(): void {
   // would post a settlement beside a run that may be holding it.
   const standing = threadStandingOn({ repo, number });
   if (!standing.readable) {
-    console.error(`::error::could not read #${number}'s thread, so its handover was not settled`);
+    console.error(
+      `::error::could not read #${number}'s thread, so its handover was not settled and nothing was posted. Re-running this step retries the read.`,
+    );
     process.exitCode = 1;
     return;
   }
@@ -154,17 +156,17 @@ function main(): void {
   //     would fold the holder onto a person while that run is starting, and the claim/answer
   //     cases this leaves to `wrapUpHandover` below are the same fact read by its own rule.
   if (standing.nodeClosed) {
-    console.error(
-      `report-pre-claim-failure: #${number} is closed, so the handover run ${Number(values["run-id"] ?? 0) || 0} never took is not handed to a person`,
+    console.log(
+      `info: #${number} is closed, so the handover for run ${Number(values["run-id"] ?? 0) || 0}, which never took its turn, is not handed to a person`,
     );
     return;
   }
   if (ask > 0) {
     const standingOfAsk = askStanding(standing.comments, standing.readers, ask);
     if (standingOfAsk === "newer-ask" || standingOfAsk === "moved-past" || standingOfAsk === "superseded") {
-      console.error(
-        `report-pre-claim-failure: ask ${ask} on #${number} reads ${standingOfAsk} on the thread; ` +
-          `a later word owns the turn, so it is not declared dead here`,
+      console.log(
+        `info: ask ${ask} on #${number} reads ${standingOfAsk} on the thread; ` +
+          `a later word owns the turn, so no handover is posted`,
       );
       return;
     }
@@ -182,9 +184,7 @@ function main(): void {
     taker: { read: true, finished: true },
   });
   if (!decision.write) {
-    console.error(
-      `report-pre-claim-failure: no handover to settle on #${number} (${decision.why}); nothing to do`,
-    );
+    console.log(`info: no handover to post on #${number}: ${decision.why}`);
     return;
   }
 
@@ -197,7 +197,7 @@ function main(): void {
     try {
       notify = resolveNotify(repo, number);
     } catch (error) {
-      console.error(`::warning::could not resolve who to notify: ${(error as Error).message}`);
+      console.error(`::warning::could not resolve who to notify (${(error as Error).message}); posting the handover without a mention`);
     }
   }
 
