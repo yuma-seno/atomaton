@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T01:47:26.915Z",
-  "runNumber": "2522",
+  "generatedAt": "2026-12-18T01:47:36.778Z",
+  "runNumber": "1315",
   "issues": [
     {
       "number": 1603,
@@ -90,6 +90,20 @@
           "updatedAt": "2026-12-17T07:31:47Z"
         }
       ]
+    },
+    {
+      "number": 1444,
+      "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1444",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T01:47:34Z",
+      "prs": []
     },
     {
       "number": 1401,
@@ -215,20 +229,6 @@
         "total": 4
       },
       "updatedAt": "2026-12-18T01:47:25Z",
-      "prs": []
-    },
-    {
-      "number": 1444,
-      "title": "コメントしてからラベルがつく・dashboardが更新されるまでが遅い。",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1444",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T01:46:07Z",
       "prs": []
     },
     {
