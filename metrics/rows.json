@@ -62795,12 +62795,12 @@
   {
     "path": "sessions/issue-1648/engineer.json",
     "agent": "engineer",
-    "messages": 37,
+    "messages": 45,
     "calls": 14,
     "failed": 3,
     "refused": 0,
     "skills": [],
-    "reported": false,
+    "reported": true,
     "tools": {
       "get_issue": 1,
       "bash": 11,
@@ -62859,6 +62859,28 @@
             "bash": 8
           }
         },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-18T08:19:12Z",
+        "ended": "2026-12-18T08:19:21Z",
+        "seconds": 9,
+        "ended_because": "completed",
+        "messages": 43,
+        "compactions": 0,
+        "iterations": 6,
+        "server_calls": {},
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-18T08:19:22Z",
+        "ended": "2026-12-18T08:19:30Z",
+        "seconds": 8,
+        "ended_because": "completed",
+        "messages": 45,
+        "compactions": 0,
+        "iterations": 6,
+        "server_calls": {},
         "loop_recoveries": 0
       }
     ]
