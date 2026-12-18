@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T02:50:58.247Z",
-  "runNumber": "2542",
+  "generatedAt": "2026-12-18T02:51:44.137Z",
+  "runNumber": "2544",
   "issues": [
     {
       "number": 1444,
@@ -204,10 +204,25 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1634",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1636,
+          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1636",
+          "state": "open",
+          "parent": 1634,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T02:51:32Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 1
       },
       "updatedAt": "2026-12-18T02:50:40Z",
       "prs": []
@@ -232,7 +247,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T02:48:47Z"
+          "updatedAt": "2026-12-18T02:51:40Z"
         }
       ]
     },
@@ -413,6 +428,20 @@
         "total": 4
       },
       "updatedAt": "2026-12-18T01:47:25Z",
+      "prs": []
+    },
+    {
+      "number": 1637,
+      "title": "[atoma への依頼] 要約リクエストから画像を外す／要約の「Prompt is too long」を context_limit のソフトストップにする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1637",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-18T02:51:37Z",
       "prs": []
     },
     {
@@ -11290,34 +11319,6 @@
           "updatedAt": "2026-11-25T18:48:21Z"
         }
       ]
-    },
-    {
-      "number": 610,
-      "title": "Verify the loop-guard second turn on purpose (disposable)",
-      "url": "https://github.com/yuma-seno/atomaton/issues/610",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-26T17:01:37Z",
-      "prs": []
-    },
-    {
-      "number": 607,
-      "title": "`read` ignores `offset` and `grep` ignores `path` when a call carries more than one parameter",
-      "url": "https://github.com/yuma-seno/atomaton/issues/607",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-26T11:44:56Z",
-      "prs": []
     }
   ]
 }
