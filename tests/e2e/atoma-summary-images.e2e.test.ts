@@ -6,18 +6,21 @@
  * shrink it. atoma v0.12.1 puts `[N image(s)]` there instead. This runs the real binary
  * against a fake ACP agent and reads what it was sent. It needs no credential.
  *
- * Skipped when the `atoma` on PATH is not the pinned release: the check is about the
- * pin, and an older binary would fail it for a reason this repository cannot change.
+ * An e2e test, not a unit test: only the `atomaton-tools` job installs the CLI
+ * (`ATOMA_BIN`), and the `verify` check job does not, so there it would only skip.
+ * Skipped when that binary is not the pinned release: the check is about the pin, and
+ * an older binary would fail it for a reason this repository cannot change.
  */
 import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { ATOMA_DEFAULT_VERSION } from "../../domain/machinery/atoma-pin.ts";
+import { ATOMA_DEFAULT_VERSION } from "../../src/domain/machinery/atoma-pin.ts";
+import { ATOMA_BIN, atomaAvailable } from "./run-atoma.ts";
 
-const version = spawnSync("atoma", ["--version"], { encoding: "utf8" });
-const pinned = version.status === 0 && version.stdout.trim().endsWith(ATOMA_DEFAULT_VERSION.replace(/^v/, ""));
+const version = atomaAvailable ? spawnSync(ATOMA_BIN, ["--version"], { encoding: "utf8" }) : undefined;
+const pinned = version?.status === 0 && version.stdout.trim().endsWith(ATOMA_DEFAULT_VERSION.replace(/^v/, ""));
 
 // Replies "Now the tests:" -- ending on a colon makes atoma ask the turn again, and a
 // reply reporting more tokens than `context_limit` makes it summarize first.
@@ -73,7 +76,7 @@ describe("atoma's summarizing request", () => {
       writeFileSync(join(dir, "in.json"), JSON.stringify({ messages }));
 
       spawnSync(
-        "atoma",
+        ATOMA_BIN,
         [
           "--no-process-protection", "run", "--agent-def", join(dir, "agent.md"), "--in-session", join(dir, "in.json"),
           "--prompt-file", join(dir, "prompt.txt"), "--out-session", join(dir, "out.json"), "--max-runtime-secs", "60",
