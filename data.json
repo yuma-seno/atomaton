@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T02:16:25.909Z",
-  "runNumber": "2528",
+  "generatedAt": "2026-12-18T02:17:34.703Z",
+  "runNumber": "2532",
   "issues": [
     {
       "number": 1444,
@@ -112,7 +112,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T02:15:22Z",
+      "updatedAt": "2026-12-18T02:17:34Z",
       "prs": []
     },
     {
@@ -176,6 +176,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1627,
+          "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1627",
+          "state": "running",
+          "parent": 1395,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T02:17:19Z",
+          "prs": [
+            {
+              "number": 1630,
+              "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1630",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T02:17:17Z"
+            }
+          ]
+        },
+        {
           "number": 1628,
           "title": "赤の段階をドラフトPRでレビューできる流れを作る(create_pr draft 引数・mark_ready_for_review・検証の行き先)",
           "url": "https://github.com/yuma-seno/atomaton/issues/1628",
@@ -201,20 +225,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-18T02:14:34Z",
-          "prs": []
-        },
-        {
-          "number": 1627,
-          "title": "testing と object-design スキルを追加し、engineer/reviewer 定義から指す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1627",
-          "state": "running",
-          "parent": 1395,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T02:14:24Z",
           "prs": []
         }
       ],
