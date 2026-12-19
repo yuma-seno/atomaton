@@ -4,7 +4,7 @@ import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/
 import { SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
 import { WORKTREE_MACHINERY, scriptCommandWithArgs, scriptFile } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
-import { SetupBunAction } from "./actions/third-party.ts";
+import { setupBunSteps } from "./actions/setup-bun.ts";
 import { ref as dispatchDeployEntryRef } from "../entrypoints/machinery/dispatch-deploy-entry.ts";
 
 // Turns a push into the deployment it wanted, from the default branch.
@@ -117,7 +117,7 @@ export const atomatonDeployEntry = new Workflow("atomaton-deploy-entry", {
     },
     [
       defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
-      new SetupBunAction({ name: "Setup Bun" }),
+      ...setupBunSteps(),
       handOffStep,
     ],
   ).jobs(),

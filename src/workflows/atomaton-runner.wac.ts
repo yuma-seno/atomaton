@@ -15,7 +15,7 @@ import {
 import { defineCallableWorkflow } from "./actions/reusable-workflow.ts";
 import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.ts";
 import { EXPORTED_MACHINERY, machineryPath, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
-import { SetupBunAction } from "./actions/third-party.ts";
+import { setupBunSteps } from "./actions/setup-bun.ts";
 import { CacheAction } from "./actions/cache.ts";
 import { environmentSetupSteps } from "./actions/environment-setup.ts";
 import { providerCredentialCheckStep } from "./actions/provider-credential-check.ts";
@@ -214,7 +214,7 @@ echo "this run's files: ${RUN_DIR}"
   // Required for every subsequent step / the "Run agent" step itself
   // (tools.yaml spawns the atoma MCP servers via `bun run ...`) --
   // GitHub-hosted runners do not ship Bun preinstalled.
-  new SetupBunAction({ name: "Setup Bun" }),
+  ...setupBunSteps(),
   new TypedOutputsStep({
     name: "Log the API quota (start of job)",
     shell: "bash",

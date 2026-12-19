@@ -6,7 +6,7 @@ import { githubEvent, githubEventRaw } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
-import { SetupBunAction } from "./actions/third-party.ts";
+import { setupBunSteps } from "./actions/setup-bun.ts";
 import { ref as dispatchIfSiblingsDoneRef } from "../entrypoints/machinery/dispatch-if-siblings-done.ts";
 import { ref as checkSubIssueClosureRef } from "../entrypoints/machinery/check-sub-issue-closure.ts";
 import { ref as pruneAtomaDataRef } from "../entrypoints/machinery/prune-atomaton-data.ts";
@@ -207,7 +207,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
         parent_number: checkStep.outputs.parent_number,
       },
     },
-    [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), checkStep],
+    [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), checkStep],
   )
     .then(
       (checkJob) =>
@@ -221,7 +221,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
           },
           [
             defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
-            new SetupBunAction({ name: "Setup Bun" }),
+            ...setupBunSteps(),
             new TypedOutputsStep({
               name: "Check siblings and re-trigger atomaton",
               shell: "bash",
@@ -247,7 +247,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
           "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
           if: JobCondition.isNot(githubEventRaw<IssuesClosedEvent>((e) => e.sender.type), "Bot"),
         },
-        [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), stopOnCloseStep],
+        [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), stopOnCloseStep],
       ),
       new DefinedJob(
         "strip-turn-labels",
@@ -255,21 +255,21 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
           "runs-on": runsOn("default"),
           "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
         },
-        [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), stripTurnLabelsStep],
+        [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), stripTurnLabelsStep],
       ),
       new DefinedJob("resume-waiting", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
-        new SetupBunAction({ name: "Setup Bun" }),
+        ...setupBunSteps(),
         resumeWaitingStep,
       ]),
       new DefinedJob("prune", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
-        new SetupBunAction({ name: "Setup Bun" }),
+        ...setupBunSteps(),
         pruneStep,
       ]),
       new DefinedJob("dashboard", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
-        new SetupBunAction({ name: "Setup Bun" }),
+        ...setupBunSteps(),
         writeDashboardStep,
       ]),
     ]),

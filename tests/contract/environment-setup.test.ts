@@ -116,7 +116,8 @@ describe("environment setup reaches every job that runs project commands", () =>
    * that distinction, and it is a few characters from the version that is not.
    */
   test("no step before the setup carries a secret's value", () => {
-    type WorkflowStep = { name?: string; env?: Record<string, string>; with?: Record<string, string> };
+    // Not every input is a string: setup-bun's `no-cache` is a boolean.
+    type WorkflowStep = { name?: string; env?: Record<string, unknown>; with?: Record<string, unknown> };
     type WorkflowDocument = { jobs?: Record<string, { steps?: WorkflowStep[] }> };
 
     for (const { workflow, job } of JOBS) {
@@ -129,8 +130,9 @@ describe("environment setup reaches every job that runs project commands", () =>
 
       const offenders: string[] = [];
       for (const step of steps.slice(0, setup)) {
-        for (const [name, value] of Object.entries({ ...step.env, ...step.with })) {
-          if (!value?.includes("secrets.")) continue;
+        for (const [name, raw] of Object.entries({ ...step.env, ...step.with })) {
+          const value = String(raw ?? "");
+          if (!value.includes("secrets.")) continue;
           if (/!=\s*''/.test(value)) continue;
           offenders.push(`${workflow}: ${step.name ?? "?"} / ${name} = ${value}`);
         }

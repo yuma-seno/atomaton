@@ -19,7 +19,7 @@ import { waveFallbackRun } from "./actions/wave-fallback.ts";
 import { WORKTREE_MACHINERY, scriptCommandWithArgs, scriptFile } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { renameSecretSlots } from "./actions/secret-slots.ts";
-import { SetupBunAction } from "./actions/third-party.ts";
+import { setupBunSteps } from "./actions/setup-bun.ts";
 import { environmentSetupSteps } from "./actions/environment-setup.ts";
 import { ref as dispatchNewTagsRef, TAGS_BEFORE_VAR } from "../entrypoints/machinery/dispatch-new-tags.ts";
 import { ref as planDeployRef } from "../entrypoints/machinery/plan-deploy.ts";
@@ -203,7 +203,7 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_m
   },
   [
     defaultBranchCheckout("Checkout the default branch, which decides what may be deployed"),
-    new SetupBunAction({ name: "Setup Bun" }),
+    ...setupBunSteps(),
     new TypedOutputsStep({
       name: "Read `deploy` and select what this run is for",
       id: PLAN_STEP_ID,
@@ -316,7 +316,7 @@ function deploySteps(): readonly unknown[] {
       name: "Checkout the tree this deployment ships",
       with: { ref: "${{ matrix.ref }}" },
     }),
-    new SetupBunAction({ name: "Setup Bun" }),
+    ...setupBunSteps(),
     ...environmentSetupSteps(WORKTREE_MACHINERY),
     runStep,
   ];
@@ -443,7 +443,7 @@ const dispatchNewTagsJob = new DefinedJob(
   },
   [
     defaultBranchCheckout("Checkout the default branch, for the script"),
-    new SetupBunAction({ name: "Setup Bun" }),
+    ...setupBunSteps(),
     new TypedOutputsStep({
       name: "Deploy any tag these deployments created",
       shell: "bash",
