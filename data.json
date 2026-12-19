@@ -1,23 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T16:04:26.553Z",
-  "runNumber": "2771",
+  "generatedAt": "2026-12-19T16:05:14.659Z",
+  "runNumber": "2770",
   "issues": [
-    {
-      "number": 1748,
-      "title": "Decision: recover the seven repos on v0.45.8 (models.yaml fallback fix)",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1748",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T15:29:28Z",
-      "prs": []
-    },
     {
       "number": 1740,
       "title": "Make Atomaton act on issues from private org members",
@@ -111,7 +97,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T16:03:35Z",
+      "updatedAt": "2026-12-19T16:05:13Z",
       "prs": [
         {
           "number": 1753,
@@ -199,6 +185,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-19T16:03:42Z",
+      "prs": []
+    },
+    {
+      "number": 1748,
+      "title": "Decision: recover the seven repos on v0.45.8 (models.yaml fallback fix)",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1748",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T16:05:11Z",
       "prs": []
     },
     {
