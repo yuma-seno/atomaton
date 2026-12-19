@@ -173,10 +173,12 @@ describe("the dependency rule", () => {
   /**
    * The root is not a layer, so what sits in it is named rather than covered.
    *
-   * Two are the drivers `bun run synth` runs. The third is the release verification,
-   * which `publish-release.sh` runs at publish time from this checkout and which ships
-   * nowhere: it has no caller in the runtime, so no layer can own it, and putting it
-   * inside one would make a file nobody executes there part of the shipped tree.
+   * Two are the drivers `bun run synth` runs. The other two are the release
+   * verification, which `publish-release.sh` runs at publish time from this checkout:
+   * `verify-release-archive.ts`, and `compose-for-check.ts`, which composes the
+   * definitions `check-live-tools.sh` validates. Neither ships: they have no caller in
+   * the runtime, so no layer can own them, and putting one inside a layer would make a
+   * file nobody executes there part of the shipped tree.
    */
   test("only the synth drivers and the release verification sit at src/'s root", () => {
     const rootFiles = readdirSync(SRC, { withFileTypes: true })
@@ -185,6 +187,7 @@ describe("the dependency rule", () => {
       .sort();
     expect(rootFiles, "a file at src/'s root is outside every layer's reach: it is one of the scripts `bun run synth` runs, the release verification `publish-release.sh` runs, or it moves into a layer").toEqual([
       "build-dist.ts",
+      "compose-for-check.ts",
       "synth-workflows.ts",
       "verify-release-archive.ts",
     ]);

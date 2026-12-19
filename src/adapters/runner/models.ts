@@ -10,6 +10,7 @@ import { join } from "node:path";
 import {
   composeDefinition,
   definitionProblems,
+  ModelsConfigError,
   parseModelsConfig,
   type DefinitionFile,
   type ModelRow,
@@ -76,4 +77,29 @@ export function writeComposedDefinitions(
 /** The row an agent that is only parsed, not run, is given: its first. */
 export function firstRow(config: ModelsConfig, name: string): ModelRow {
   return config.agents[name]!.models[0]!;
+}
+
+/**
+ * Every agent definition under `atomatonDir`, composed with its first row into `outDir`, for
+ * a check that reads a definition or starts its servers but runs no model. Which provider
+ * has a secret is not that check's question, so the first row stands in for whichever row
+ * a run would take. Returns the names written, sorted.
+ *
+ * The definitions on disk name no model, and atoma refuses to parse one that does not, so
+ * a check that hands atoma the raw file fails on every definition before it asks anything.
+ * Every such check composes through here rather than spelling the composition again: the
+ * release-time copy that did not is what stopped v0.45.7 from publishing.
+ *
+ * Throws `ModelsConfigError` when `models.yaml` and the definitions disagree. Not only
+ * for the message: a definition with no entry is not written, so a check that loops over
+ * `outDir` would pass without having looked at it.
+ */
+export function writeDefinitionsForChecking(atomatonDir: string, outDir: string): string[] {
+  const modelsFile = join(atomatonDir, "models.yaml");
+  const problems = modelsProblemsOf(atomatonDir);
+  if (problems.length > 0) throw new ModelsConfigError(modelsFile, problems);
+  const config = readModelsConfig(modelsFile);
+  const agents = readDefinitions(atomatonDir).filter((d) => d.kind === "agent");
+  writeComposedDefinitions(agents, config, outDir, (name) => firstRow(config, name));
+  return agents.map((d) => d.name);
 }

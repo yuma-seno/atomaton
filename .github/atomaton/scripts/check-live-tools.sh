@@ -241,6 +241,24 @@ bun run "$MACHINERY/.github/atomaton-runtime/scripts/write-tools-file.ts" \
   --out "$TOOLS" \
   --hook-base "$RUNTIME_TOOLS"
 
+# The definitions as a run hands them to atoma, not as they sit on disk.
+#
+# A definition names no provider and no model -- `models.yaml` chooses those, and a run
+# composes the two before atoma sees either. atoma refuses to parse a definition with
+# no model, so validating the file on disk fails every definition with "Failed to
+# parse YAML frontmatter" before a single server is asked anything. That is exactly
+# how v0.45.7 failed to publish: the shipped `check-live-tools.ts` composed, and this
+# copy still read the raw file.
+#
+# Each is composed with its first row, by the function the shipped check calls
+# (`writeDefinitionsForChecking`), so the two cannot drift apart on it again. The
+# question here is the tool servers, not which provider has a secret. A definition
+# `models.yaml` does not cover stops the check rather than being left out of it.
+COMPOSED_DIR="$RUN_ROOT/composed-definitions"
+bun "$REPO_ROOT/src/compose-for-check.ts" \
+  --atomaton-dir "$MACHINERY/.github/atomaton" \
+  --out "$COMPOSED_DIR"
+
 # Every definition the artifact ships, rather than a chosen one: a server only the
 # orchestrator names is still a server this release hands an adopter. One failure
 # does not stop the loop, so a single run reports everything that is wrong.
@@ -254,7 +272,7 @@ MCP_INIT_BUDGET_SECS=300
 
 status=0
 checked=0
-for def in "$DEFS_DIR"/*.md; do
+for def in "$COMPOSED_DIR"/*.md; do
   # No match leaves the pattern itself as the loop value, which would be reported as
   # a missing definition rather than as the empty directory it is. The count below is
   # what makes an empty directory fail instead of passing vacuously.
@@ -280,7 +298,7 @@ for def in "$DEFS_DIR"/*.md; do
 done
 
 if [ "$checked" -eq 0 ]; then
-  echo "::error::$DEFS_DIR holds no agent definitions, so nothing was checked."
+  echo "::error::$COMPOSED_DIR holds no agent definitions, so nothing was checked."
   exit 1
 fi
 

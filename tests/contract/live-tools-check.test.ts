@@ -110,7 +110,26 @@ describe("the live tool check", () => {
    */
   test("it validates every definition the artifact ships", () => {
     const source = body(CHECK);
-    expect(source, "a hard-coded definition name would skip the rest").toContain('for def in "$DEFS_DIR"/*.md');
+    expect(source, "a hard-coded definition name would skip the rest").toContain('for def in "$COMPOSED_DIR"/*.md');
+  });
+
+  /**
+   * The definitions as a run hands them to atoma.
+   *
+   * On disk a definition names no model, and atoma will not parse one without it, so a
+   * check fed the raw files fails all of them before asking a server anything. That is
+   * how v0.45.7 failed to publish. The composition is the shared function's, reached
+   * through `src/compose-for-check.ts`, and the loop reads what it wrote.
+   */
+  test("it validates the definitions composed from models.yaml, not the raw files", () => {
+    const source = body(CHECK);
+    expect(source, "the raw definitions name no model and atoma refuses them").toContain("src/compose-for-check.ts");
+    expect(body("src/compose-for-check.ts")).toContain("writeDefinitionsForChecking");
+    expect(body("src/entrypoints/machinery/check-live-tools.ts")).toContain("writeDefinitionsForChecking");
+    expect(source.indexOf("compose-for-check.ts"), "composed before the loop that validates").toBeLessThan(
+      source.indexOf('for def in "$COMPOSED_DIR"/*.md'),
+    );
+    expect(source, "the loop must not go back to the raw files").not.toContain('for def in "$DEFS_DIR"/*.md');
   });
 });
 
