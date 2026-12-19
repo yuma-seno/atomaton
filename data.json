@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T20:12:07.005Z",
-  "runNumber": "2827",
+  "generatedAt": "2026-12-19T23:03:28.623Z",
   "issues": [
     {
       "number": 1769,
@@ -25,30 +24,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-19T20:08:32Z"
-        }
-      ]
-    },
-    {
-      "number": 1763,
-      "title": "ツール用ユーザーが使うパスまでの通り抜け権限を、実際に使うパスから付ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1763",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T19:33:54Z",
-      "prs": [
-        {
-          "number": 1773,
-          "title": "Grant tool users traversal from the paths they actually use",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1773",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T19:30:41Z"
         }
       ]
     },
@@ -152,16 +127,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-19T18:58:10Z",
+          "updatedAt": "2026-12-19T23:02:03Z",
           "prs": [
             {
               "number": 1772,
               "title": "ブランチの有無の判定を新設し、閉じる時点の確認に使う（#1764）",
               "url": "https://github.com/yuma-seno/atomaton/pull/1772",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-19T19:44:21Z"
+              "updatedAt": "2026-12-19T23:01:59Z"
             }
           ]
         },
@@ -229,29 +204,53 @@
       "number": 1618,
       "title": "Atomaton: workflow runs are stuck in the queue",
       "url": "https://github.com/yuma-seno/atomaton/issues/1618",
-      "state": "open",
+      "state": "done",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T20:03:04Z",
+      "updatedAt": "2026-12-19T23:02:40Z",
       "prs": []
     },
     {
       "number": 1758,
       "title": "Restore the local changes v0.45.10 overwrote",
       "url": "https://github.com/yuma-seno/atomaton/issues/1758",
-      "state": "open",
+      "state": "done",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T18:03:30Z",
+      "updatedAt": "2026-12-19T23:02:38Z",
       "prs": []
+    },
+    {
+      "number": 1763,
+      "title": "ツール用ユーザーが使うパスまでの通り抜け権限を、実際に使うパスから付ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1763",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T23:02:11Z",
+      "prs": [
+        {
+          "number": 1773,
+          "title": "Grant tool users traversal from the paths they actually use",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1773",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T19:30:41Z"
+        }
+      ]
     },
     {
       "number": 1770,
