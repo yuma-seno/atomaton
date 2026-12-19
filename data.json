@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T02:23:09.160Z",
-  "runNumber": "2728",
+  "generatedAt": "2026-12-19T02:23:30.708Z",
+  "runNumber": "2730",
   "issues": [
     {
       "number": 1634,
@@ -140,14 +140,14 @@
           "number": 1728,
           "title": "後片付け：GitHub の見た目を再生結果に合わせ、無効にした子に一言残す (#1707 手順6)",
           "url": "https://github.com/yuma-seno/atomaton/issues/1728",
-          "state": "open",
+          "state": "running",
           "parent": 1707,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-19T02:21:34Z",
+          "updatedAt": "2026-12-19T02:23:29Z",
           "prs": []
         },
         {
