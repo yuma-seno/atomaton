@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T13:06:00.614Z",
-  "runNumber": "2758",
+  "generatedAt": "2026-12-19T13:10:23.806Z",
+  "runNumber": "2759",
   "issues": [
     {
       "number": 1682,
@@ -73,16 +73,16 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T09:40:45Z",
+      "updatedAt": "2026-12-19T13:10:23Z",
       "prs": [
         {
           "number": 1741,
           "title": "Ask the permission API who may start a run, not author_association",
           "url": "https://github.com/yuma-seno/atomaton/pull/1741",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-19T13:05:58Z"
+          "updatedAt": "2026-12-19T13:10:30Z"
         }
       ]
     },
