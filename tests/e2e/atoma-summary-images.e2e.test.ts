@@ -3,7 +3,7 @@
  *
  * A conversation of screenshots once made the summary request itself longer than the
  * model's window ("Prompt is too long"), so the run died at the one step that exists to
- * shrink it. atoma v0.12.1 puts `[N image(s)]` there instead. This runs the real binary
+ * shrink it. atoma v0.12.2 puts `[N image(s)]` there instead. This runs the real binary
  * against a fake ACP agent and reads what it was sent. It needs no credential.
  *
  * An e2e test, not a unit test: only the `atomaton-tools` job installs the CLI
