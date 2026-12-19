@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T18:23:47.738Z",
-  "runNumber": "2793",
+  "generatedAt": "2026-12-19T18:26:31.696Z",
+  "runNumber": "393",
   "issues": [
     {
       "number": 1740,
@@ -87,6 +87,20 @@
       ]
     },
     {
+      "number": 1760,
+      "title": "自分のブランチが未マージのまま Issue を閉じさせない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1760",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T18:26:30Z",
+      "prs": []
+    },
+    {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1759",
@@ -97,7 +111,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T18:23:47Z",
+      "updatedAt": "2026-12-19T18:26:06Z",
       "prs": []
     },
     {
@@ -111,8 +125,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T18:14:53Z",
-      "prs": []
+      "updatedAt": "2026-12-19T18:25:07Z",
+      "prs": [
+        {
+          "number": 1761,
+          "title": "models.yaml が無ければ止まる形に戻す（既定の同梱をやめる）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1761",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T18:24:57Z"
+        }
+      ]
     },
     {
       "number": 1758,
@@ -9024,35 +9048,11 @@
               "updatedAt": "2026-11-30T15:05:20Z"
             }
           ]
-        },
-        {
-          "number": 747,
-          "title": "ワークフロー生成器の export 名を atoma* から atomaton* にそろえる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/747",
-          "state": "done",
-          "parent": 736,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-11-30T15:07:07Z",
-          "prs": [
-            {
-              "number": 755,
-              "title": "Rename workflow generator exports from atoma* to atomaton*",
-              "url": "https://github.com/yuma-seno/atomaton/pull/755",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-30T15:04:25Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 5,
-        "total": 5
+        "done": 4,
+        "total": 4
       },
       "updatedAt": "2026-12-04T07:46:16Z",
       "prs": [
