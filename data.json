@@ -1,13 +1,12 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T15:26:26.212Z",
-  "runNumber": "389",
+  "generatedAt": "2026-12-19T15:29:40.053Z",
   "issues": [
     {
-      "number": 1742,
-      "title": "Mention a person when CI fails and no agent is dispatched",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1742",
+      "number": 1748,
+      "title": "Decision: recover the seven repos on v0.45.8 (models.yaml fallback fix)",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1748",
       "state": "needs",
       "parent": null,
       "children": [],
@@ -15,18 +14,8 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T15:26:09Z",
-      "prs": [
-        {
-          "number": 1745,
-          "title": "Mention the person when a red validation dispatches nobody",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1745",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T15:22:49Z"
-        }
-      ]
+      "updatedAt": "2026-12-19T15:29:28Z",
+      "prs": []
     },
     {
       "number": 1740,
@@ -125,20 +114,6 @@
       "prs": []
     },
     {
-      "number": 1748,
-      "title": "Decision: recover the seven repos on v0.45.8 (models.yaml fallback fix)",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1748",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T15:25:37Z",
-      "prs": []
-    },
-    {
       "number": 1746,
       "title": "v0.45.9 update PRs fail downstream: models.yaml required but not delivered",
       "url": "https://github.com/yuma-seno/atomaton/issues/1746",
@@ -180,6 +155,30 @@
       },
       "updatedAt": "2026-12-19T15:02:33Z",
       "prs": []
+    },
+    {
+      "number": 1742,
+      "title": "Mention a person when CI fails and no agent is dispatched",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1742",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T15:29:27Z",
+      "prs": [
+        {
+          "number": 1745,
+          "title": "Mention the person when a red validation dispatches nobody",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1745",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T15:22:49Z"
+        }
+      ]
     },
     {
       "number": 1634,
