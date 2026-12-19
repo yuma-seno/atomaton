@@ -1,8 +1,8 @@
 import { runsOn } from "./actions/runs-on.ts";
 import { Workflow, Step } from "@github-actions-workflow-ts/lib";
 import type { IssuesOpenedEvent } from "@octokit/webhooks-types";
-import { JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
-import { githubEvent, githubEventRaw, isRepositoryMember } from "./actions/github-context.ts";
+import { SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
+import { githubEvent } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { WORKTREE_MACHINERY, scriptCommand } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
@@ -56,10 +56,12 @@ export const atomatonEntry = new Workflow("atomaton-entry", {
     {
       "runs-on": runsOn("default"),
       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
-      // Only a repository member's issue starts an agent. An outside contributor
-      // may open issues freely; none of them spend model budget or hand an agent
+      // No `if:` on who opened the issue. Only an author who can write to the repository
+      // starts an agent, and that is asked of the API by the resolve step: a job's `if:`
+      // can only read the event's `author_association`, which says `CONTRIBUTOR` or `NONE`
+      // for a private organisation member. An outside contributor's issue starts this job
+      // and the step writes nothing, so nothing spends model budget or hands an agent
       // instructions from someone without write access.
-      if: JobCondition.from(isRepositoryMember(githubEventRaw<IssuesOpenedEvent>((e) => e.issue.author_association))),
       outputs: {
         agent: resolveStep.outputs.agent,
         number: resolveStep.outputs.number,

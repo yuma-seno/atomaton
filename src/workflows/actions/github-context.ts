@@ -26,7 +26,6 @@
  *     // 'github.event.issue.number' (bare, for `if:`)
  */
 import { Condition, EventRef } from "./base.ts";
-import { MEMBER_ASSOCIATIONS } from "../../domain/work/author-membership.ts";
 
 function pathProxy(path: string[]): unknown {
   return new Proxy(
@@ -66,48 +65,6 @@ export function githubEvent<T>(selector: (event: T) => unknown): string {
  */
 export function githubEventRaw<T>(selector: (event: T) => unknown): EventRef {
   return new EventRef(`github.event.${resolvePath(selector)}`);
-}
-
-/**
- * Author associations that imply write access to the repository.
- *
- * `CONTRIBUTOR`, `FIRST_TIME_CONTRIBUTOR`, `FIRST_TIMER`, `MANNEQUIN` and `NONE`
- * are all outside contributors. GitHub reports the association on every event
- * that carries an actor, so no API call is needed to tell them apart.
- *
- * The list itself lives in `domain/work/author-membership.ts`: `atomaton-patrol` asks
- * the same question of a comment it read from the API, which is a script and cannot
- * import this layer. This is the one definition, spelled into a condition here.
- */
-
-/**
- * A condition asserting that the actor behind an event is a repository member,
- * for gating agent runs on the trigger being someone trusted.
- *
- * This is the whole trust boundary for event-driven entry points, and it is
- * sufficient because it is the only way an untrusted actor can reach one. Every
- * routing workflow fires on a human action — an agent's own issues, comments,
- * pull requests and merges are made with `GITHUB_TOKEN`, and GitHub starts no
- * workflow run for events its own token triggers. Agents reach the runner through
- * `workflow_dispatch` instead, which no outside contributor can invoke.
- *
- * So an outside contributor may open issues, comment and raise pull requests
- * freely; none of it starts an agent. A member acts, or nothing happens.
- *
- * Takes an `EventRef` rather than a string, so the association it reads is one the
- * event actually carries. It was a string, and the argument is the whole of what
- * this function is: a caller that passed the wrong path got a condition that was
- * false for everyone, which reads as "no member acted" rather than as a mistake.
- *
- * Returns `Condition<EventRef>` rather than a `JobCondition`, because it is used
- * in both contexts — a job's `if:` and a step's — and the event payload is
- * readable from either. A `JobCondition` would have been narrower than the truth.
- *
- * @example
- *   isRepositoryMember(githubEventRaw<IssuesOpenedEvent>((e) => e.issue.author_association))
- */
-export function isRepositoryMember(association: EventRef): Condition<EventRef> {
-  return Condition.of(`contains(fromJson('${JSON.stringify(MEMBER_ASSOCIATIONS)}'), ${association})`);
 }
 
 /**

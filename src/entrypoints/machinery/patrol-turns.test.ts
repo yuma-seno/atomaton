@@ -51,12 +51,18 @@ function record(id: number, value: "redispatched" | "escalated", hours: number) 
 }
 
 /**
- * A person's comment, as the REST API reports it — `author_association` is the field that
- * says whether they could start a run here, and it is on the wire.
+ * A person's comment, as the REST API reports it. Whether they could start a run here is
+ * the permission API's answer about `login` (`PERMISSION_RULES`), not a field on the comment.
  */
-function comment(id: number, body: string, hours: number, association = "MEMBER") {
-  return { id, body, user: { type: "User" }, author_association: association, created_at: hoursAgo(hours) };
+function comment(id: number, body: string, hours: number, login = "alice") {
+  return { id, body, user: { type: "User", login }, created_at: hoursAgo(hours) };
 }
+
+/** `alice` can write; anybody else the API names has read access only. */
+const PERMISSION_RULES: FakeGhRule[] = [
+  { match: ["api", "collaborators/alice/permission"], stdout: "write" },
+  { match: ["api", "/permission"], stdout: "read" },
+];
 
 /**
  * The receipt `dispatchRunner` writes for an ask it walked past: a `wrapped-up` handover
@@ -106,12 +112,12 @@ function afterAttempts(attempts: number, newestHours = 6): Record<string, unknow
 function shape(comments: readonly unknown[]): ReturnType<typeof shapedThread<IdentifiedComment>> {
   const entries: IdentifiedComment[] = comments.map((comment) => {
     const raw = comment as Record<string, unknown>;
-    const user = (raw.user ?? {}) as { type?: string };
+    const user = (raw.user ?? {}) as { type?: string; login?: string };
     return {
       id: Number(raw.id),
       body: String(raw.body ?? ""),
       isHuman: user.type !== "Bot",
-      authorIsMember: (raw as { author_association?: string }).author_association !== undefined,
+      authorLogin: user.login,
     };
   });
   return shapedThread(entries, readers);
@@ -226,6 +232,7 @@ function rulesForNodes(nodes: NodeFixture[]): FakeGhRule[] {
     node.pullRequest === true ? { number: node.number, pull_request: {} } : { number: node.number },
   );
   return [
+    ...PERMISSION_RULES,
     { match: ["api", "issues?state=open"], stdout: JSON.stringify(listing) },
     ...nodes.flatMap((node) => (node.unreadable === true ? [] : historyRules(node.number, node.open?.subIssues))),
     ...nodes.flatMap((node): FakeGhRule[] => [
@@ -269,6 +276,7 @@ function rules(comments: unknown[], extra: FakeGhRule[] = []): FakeGhRule[] {
     // the dispatch posts, the record it leaves after it — and a rule placed after the
     // catch-alls below could never do that. `run list` overrides land here too.
     ...extra,
+    ...PERMISSION_RULES,
     { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number: 5 }]) },
     { match: ["api", "issues/5/comments", "POST"], stdout: "1001" },
     { match: ["api", "issues/5/comments"], stdout: JSON.stringify(comments) },
@@ -481,7 +489,7 @@ describe("patrol-turns.ts", () => {
   // The #1207 arm, where the request is a person's command `refuseOutstandingRequest`
   // deliberately left on the thread: the same line is what stops it standing afterwards.
   test("a person's command the pass re-dispatches is named on the marker too", () => {
-    const r = run(PASS, rulesForNodes([{ number: 5, comments: [comment(900, "/engineer", 6, "MEMBER")] }]));
+    const r = run(PASS, rulesForNodes([{ number: 5, comments: [comment(900, "/engineer", 6)] }]));
     expect(r.status).toBe(0);
     expect(dispatched(r.ghCalls), "the command's own agent is started").toBeDefined();
     const [markerBody = ""] = markersPosted(r.ghCalls);
@@ -540,7 +548,7 @@ describe("patrol-turns.ts", () => {
     const r = run(
       PASS,
       rulesForNodes([
-        { number: 5, comments: [comment(900, "/engineer", 6, "MEMBER")], open: { pullRequests: [9] } },
+        { number: 5, comments: [comment(900, "/engineer", 6)], open: { pullRequests: [9] } },
       ]),
     );
     expect(r.status).toBe(0);
@@ -833,18 +841,18 @@ describe("patrol-turns.ts", () => {
    * otherwise reach the same dispatch.
    */
   test("a request from an outside contributor starts nothing", () => {
-    const r = run(PASS, rules([comment(900, "/engineer", 3, "NONE")]));
+    const r = run(PASS, rules([comment(900, "/engineer", 3, "outsider")]));
     expect(r.status).toBe(0);
     expect(dispatched(r.ghCalls)).toBeUndefined();
     expect(posted(r.ghCalls)).toEqual([]);
     // And a machinery marker from somebody's hands is not a back door either: the same
-    // read that refuses the command has no association to trust, so nothing is started.
-    const forged = run(PASS, rules([comment(901, "<!-- atomaton:dispatch=engineer -->", 3, "CONTRIBUTOR")]));
+    // read that refuses the command is not from somebody who can write, so nothing is started.
+    const forged = run(PASS, rules([comment(901, "<!-- atomaton:dispatch=engineer -->", 3, "outsider")]));
     expect(dispatched(forged.ghCalls)).toBeUndefined();
   });
 
   test("a member's request is re-dispatched", () => {
-    const r = run(PASS, rules([markerVisible(), comment(900, "/engineer", 3, "MEMBER")]));
+    const r = run(PASS, rules([markerVisible(), comment(900, "/engineer", 3)]));
     expect(r.status).toBe(0);
     const dispatch = dispatched(r.ghCalls);
     expect(dispatch, "a member's command is a request the pass may act on").toBeDefined();

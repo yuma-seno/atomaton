@@ -1,44 +1,44 @@
 /**
- * author-membership.ts — whether the person behind a comment has write access here.
+ * author-membership.ts — whether the person behind an issue or a comment has write access here.
  *
  * ## The rule, and the one boundary that needs it in code
  *
- * A repository member is `OWNER`, `MEMBER` or `COLLABORATOR`. `CONTRIBUTOR`,
- * `FIRST_TIME_CONTRIBUTOR`, `FIRST_TIMER`, `MANNEQUIN` and `NONE` are outside
- * contributors, and a rope they can pull that starts a run is a rope that spends the
- * repository's model budget and hands an agent instructions from somebody who cannot
- * write to the repository.
+ * Somebody may start a run when the repository's collaborator permission API says they
+ * can write: `permission` is `admin` or `write` (`maintain` is reported as `write`).
+ * Anybody else is an outside contributor, and a rope they can pull that starts a run is a
+ * rope that spends the repository's model budget and hands an agent instructions from
+ * somebody who cannot write to the repository.
  *
- * ## Where this used to live, and why it moved
+ * ## Why not `author_association`
  *
- * `workflows/actions/github-context.ts` spells the list into a job's `if:` on the two
- * event-driven entry points (`atomaton-entry`, `atomaton-manual-comment`), and its own
- * doc calls that "the whole trust boundary for event-driven entry points ... sufficient
- * because it is the only way an untrusted actor can reach one". The scheduled patrol is
- * a third way in, and it reaches the same dispatch from a comment — so the vocabulary
- * belongs where both layers can read it rather than in the layer that cannot be imported
- * from a script.
+ * The event's `author_association` is a label GitHub computes for display, and it is not
+ * the same answer as the permission: a private member of an organisation can arrive as
+ * `CONTRIBUTOR` or `NONE` in an event payload while the API reports `MEMBER` and `admin`.
+ * Trusting the label turned a real maintainer away. The permission is asked, once, by
+ * `adapters/github/author-can-write.ts`, and every entry point -- the issue entry, the
+ * comment entry, `/resume`, the aggregation and the scheduled patrol -- uses that one
+ * answer. The pull-request entries do not ask about a person at all: they test the head
+ * repository (`workflows/actions/github-context.ts`).
  *
  * ## Which direction an unreadable value falls
  *
- * "Not a member". `domain/work/actor.ts` reads an unrecognised `user.type` as a person,
- * because a person mistakenly read as machinery hides a runaway chain. This goes the
- * other way on purpose: a request whose author cannot be established as a member starts
- * nothing, and the cost of that mistake is one turn a person may ask for again — where
- * the cost of the opposite mistake is a run anybody could start.
+ * "Cannot write". A failed call, a value that is not one of the words above and a user the
+ * API does not know all start nothing: the cost of that mistake is one turn a person may
+ * ask for again, where the cost of the opposite mistake is a run anybody could start.
+ * (`domain/work/actor.ts` goes the other way for `user.type` on purpose: a person read as
+ * machinery hides a runaway chain.)
  */
 
-/** The author associations that imply write access to the repository. */
-export const MEMBER_ASSOCIATIONS = ["OWNER", "MEMBER", "COLLABORATOR"] as const;
+/** The permissions that mean write access. */
+const WRITE_PERMISSIONS = ["admin", "write"] as const;
 
 /**
- * Whether a GitHub `author_association` value is one of them.
+ * Whether the `permission` the collaborator permission API returned is write access.
  *
- * Absent (a payload that did not carry it), empty and unrecognised are all `false`: see
- * the direction note above. Case and whitespace are normalised, because a REST field is
- * whatever GitHub's JSON says and a GraphQL enum is the same word in another case.
+ * Absent, empty and unrecognised are all `false`. Case and whitespace are normalised, so a
+ * stub or a `--jq` that prints the word with a trailing newline reads the same.
  */
-export function isMemberAssociation(value: unknown): boolean {
-  if (typeof value !== "string") return false;
-  return (MEMBER_ASSOCIATIONS as readonly string[]).includes(value.trim().toUpperCase());
+export function permissionAllowsWrite(permission: unknown): boolean {
+  if (typeof permission !== "string") return false;
+  return (WRITE_PERMISSIONS as readonly string[]).includes(permission.trim().toLowerCase());
 }

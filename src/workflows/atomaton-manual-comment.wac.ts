@@ -2,7 +2,7 @@ import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { IssueCommentCreatedEvent } from "@octokit/webhooks-types";
 import { Condition, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
-import { githubEvent, githubEventRaw, isRepositoryMember } from "./actions/github-context.ts";
+import { githubEvent, githubEventRaw } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
@@ -19,8 +19,8 @@ import { ref as dispatchUpdateRef } from "../entrypoints/machinery/dispatch-upda
 import { DISPATCH_TAG, LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
 
 // Invoke agents via /agent-name slash command in issue/PR comments.
-// Slash-command DISPATCH is restricted to OWNER/MEMBER/COLLABORATOR (see
-// parseCommandStep's own `if:` below), but the in-progress GUARD (see
+// Slash-command DISPATCH is restricted to people who can write to the repository
+// (see `parse-comment-command.ts`), but the in-progress GUARD (see
 // guardStep) runs for every human comment regardless of association --
 // nobody's comment should sit unseen (or race a dispatch) while an Atomaton
 // run is actively working on this issue/PR.
@@ -36,24 +36,21 @@ const COMMENT_BODY = githubEventRaw<IssueCommentCreatedEvent>((e) => e.comment.b
 const IS_HUMAN_COMMENT = JobCondition.isNot(COMMENT_USER_TYPE, "Bot");
 
 
-// A slash command dispatches only for a repository member, or for Atomaton's own
-// dispatch marker. The membership half now shares `isRepositoryMember` with every
-// other entry point, so the trust boundary has one definition rather than an
-// inline expression here and nothing anywhere else.
+// A slash command dispatches only for a person who can write to the repository, or for
+// Atomaton's own dispatch marker. The workflow can only say "a person's comment or the
+// marker": whether the person can write is asked of the API by the parse step itself
+// (`parse-comment-command.ts`), because a step's `if:` cannot call one and the event's
+// `author_association` is not the same answer as the permission.
 //
-// The job itself still runs for non-qualifying humans, but only so guardStep can
-// do its job; this step refuses to parse or dispatch for them.
+// The job runs for every human, so guardStep can do its job; the parse step writes nothing
+// for a person who cannot write, which leaves `parsed` empty exactly as a skipped step does.
 //
 // A `StepCondition`, because this one is a STEP's `if:` -- see `parseCommandStep`.
 // The distinction is the whole point of the two types: a step may read `steps.`,
 // and this condition is built from event references, which both contexts allow.
 const PARSE_ALLOWED = Condition.is(COMMENT_USER_TYPE, "Bot")
   .and(Condition.of(`contains(${COMMENT_BODY}, '${DISPATCH_TAG.marker}')`))
-  .or(
-    Condition.isNot(COMMENT_USER_TYPE, "Bot").and(
-      isRepositoryMember(githubEventRaw<IssueCommentCreatedEvent>((e) => e.comment.author_association)),
-    ),
-  );
+  .or(Condition.isNot(COMMENT_USER_TYPE, "Bot"));
 
 const parseCommandStep = new TypedOutputsStep(
   {

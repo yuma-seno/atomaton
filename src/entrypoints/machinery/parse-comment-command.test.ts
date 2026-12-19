@@ -31,6 +31,25 @@ const commentRule = (body: string): FakeGhRule => ({
   stdout: body,
 });
 
+/** The comment's author, as the read-back answers it: `<type> <login>`. */
+const authorRule = (type: string, login: string): FakeGhRule => ({
+  match: ["api", `issues/comments/${COMMENT_ID}`, ".user.login"],
+  stdout: `${type} ${login}`,
+});
+
+/** What the permission API says about `login`. */
+const permissionRule = (login: string, answer: { permission: string } | { failure: string }): FakeGhRule =>
+  "permission" in answer
+    ? { match: ["api", `collaborators/${login}/permission`], stdout: answer.permission }
+    : { match: ["api", `collaborators/${login}/permission`], code: 1, stdout: answer.failure };
+
+/** A comment `alice` wrote, and the permission rules to go with it (she can write by default). */
+const commentBy = (
+  body: string,
+  permission: FakeGhRule = permissionRule("alice", { permission: "write" }),
+  author: FakeGhRule = authorRule("User", "alice"),
+): FakeGhRule[] => [permission, author, commentRule(body)];
+
 function run(
   rules: FakeGhRule[],
   env: Record<string, string> = {},
@@ -41,7 +60,7 @@ function run(
   try {
     const r = runWithFakeGh(scriptPath("parse-comment-command.ts"), [], {
       rules,
-      env: { ATOMATON_COMMENT_ID: COMMENT_ID, GITHUB_OUTPUT: outputFile, ...env },
+      env: { ATOMATON_COMMENT_ID: COMMENT_ID, GITHUB_OUTPUT: outputFile, GITHUB_REPOSITORY: "o/r", ...env },
     });
     return {
       status: r.status,
@@ -55,7 +74,7 @@ function run(
 
 /** The outputs for a comment the thread answers with `body`. */
 function runOutputs(body: string): Record<string, string> {
-  return run([commentRule(body)]).outputs;
+  return run(commentBy(body)).outputs;
 }
 
 describe("parse-comment-command.ts", () => {
@@ -115,7 +134,7 @@ describe("parse-comment-command.ts", () => {
    * `/reviewer` -- the thread wins, because it is what every other reader reads (#1148).
    */
   test("reads the body the thread holds now, not the payload's snapshot of it", () => {
-    const r = run([commentRule("/reviewer")], { ATOMATON_COMMENT_BODY: "an older draft with no command in it" });
+    const r = run(commentBy("/reviewer"), { ATOMATON_COMMENT_BODY: "an older draft with no command in it" });
     expect(r.outputs.agent).toBe("reviewer");
   });
 
@@ -134,6 +153,41 @@ describe("parse-comment-command.ts", () => {
     expect(r.status).not.toBe(0);
     expect(r.outputs).toEqual({});
     expect(r.stderr).toContain("could not read comment");
+  });
+
+  /**
+   * Who may start a run is the permission API's answer, not the event's `author_association`.
+   *
+   * A private organisation member arrives as `NONE` or `CONTRIBUTOR` and is a maintainer all
+   * the same, so the payload's word is not read at all. For somebody who cannot write the step
+   * writes nothing, which is what a step that did not run looks like: `parsed` stays empty and
+   * the guard's commands rule (#217) does not refuse them for a command nothing read.
+   */
+  describe("who may start a run", () => {
+    test.each(["write", "admin"])("a person with %s access is read, whatever association the event carried", (level) => {
+      const out = run(commentBy("/engineer", permissionRule("alice", { permission: level }))).outputs;
+      expect(out.parsed).toBe("true");
+      expect(out.agent).toBe("engineer");
+    });
+
+    test.each(["read", "none", "triage", "", "surprise"])("a person with '%s' access is not read", (level) => {
+      const r = run(commentBy("/engineer", permissionRule("alice", { permission: level })));
+      expect(r.status).toBe(0);
+      expect(r.outputs).toEqual({});
+    });
+
+    test("a failed or unknown-user permission call is not read", () => {
+      expect(run(commentBy("/engineer", permissionRule("alice", { failure: "gh: Not Found (HTTP 404)" }))).outputs).toEqual({});
+      expect(run(commentBy("/engineer", permissionRule("alice", { failure: "gh: Resource not accessible by integration (HTTP 403)" }))).outputs).toEqual({});
+    });
+
+    // The workflow's `if:` already required the dispatch marker for a bot, and a bot is no
+    // collaborator, so asking about it would refuse the machinery's own hand-off.
+    test("the machinery's own comment is read without asking about a permission", () => {
+      const r = run([authorRule("Bot", "github-actions[bot]"), commentRule("<!-- atomaton:dispatch=engineer -->")]);
+      expect(r.outputs.parsed).toBe("true");
+      expect(r.outputs.agent).toBe("engineer");
+    });
   });
 
   test("stops the step when the payload named no comment at all", () => {

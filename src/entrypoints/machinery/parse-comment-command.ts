@@ -17,6 +17,16 @@
  * run leaves every output empty, and a comment with no command in it writes
  * `matched=false`, so the guard cannot tell those apart without it.
  *
+ * ## Who may start a run
+ *
+ * A person's comment is parsed only when its author can write to the repository
+ * (`domain/work/author-membership.ts`); the workflow's `if:` cannot ask an API, and the
+ * event's `author_association` is not trusted. For anyone else the step writes nothing,
+ * which is exactly what a step that did not run looks like -- `parsed` stays empty, so the
+ * guard's commands rule (#217) does not refuse them for what the machinery never read. A
+ * machinery comment (a Bot with the dispatch marker, which the workflow's `if:` already
+ * required) is not asked about.
+ *
  * ## Why the comment is read back instead of taken from the payload
  *
  * `ATOMATON_COMMENT_BODY` used to carry `event.comment.body` straight in, which is the
@@ -31,7 +41,8 @@
  * (`restore-agent-session.ts` refuses the same way over a session it could not read).
  */
 import { proseOnly } from "../../adapters/github/tags.ts";
-import { readCommentBody } from "../../adapters/github/node-body.ts";
+import { readCommentAuthor, readCommentBody } from "../../adapters/github/node-body.ts";
+import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
 import { parseCommentCommand } from "../../domain/work/comment-command.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -45,9 +56,18 @@ function main(): void {
     process.exit(2);
   }
 
-  const read = readCommentBody(commentId, process.env.GITHUB_REPOSITORY ?? "");
+  const repo = process.env.GITHUB_REPOSITORY ?? "";
+  const read = readCommentBody(commentId, repo);
   if (!read.known) {
     throw new Error(`could not read comment ${commentId} to find a command in it: ${read.why}`);
+  }
+  const author = readCommentAuthor(commentId, repo);
+  if (!author.known) {
+    throw new Error(`could not read the author of comment ${commentId}: ${author.why}`);
+  }
+  if (author.type !== "Bot" && !authorCanWrite(repo, author.login)) {
+    console.error(`parse-comment-command: ${author.login} cannot write to ${repo}, so the comment is not read`);
+    return;
   }
 
   // Read as prose (#311): a `/engineer` inside a fenced code block is somebody

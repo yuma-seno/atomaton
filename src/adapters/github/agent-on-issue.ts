@@ -64,6 +64,10 @@ import { listComments, shapeComment, type Comment } from "./thread.ts";
 import { AGENT_TAG, proseOnly } from "./tags.ts";
 import { parseCommentCommand } from "../../domain/work/comment-command.ts";
 import type { ThreadEntry } from "../../domain/work/thread.ts";
+import { authorCanWrite } from "./author-can-write.ts";
+
+/** Whether the person with this login may start a run here; the caller binds the repository. */
+export type CanWrite = (login: string | undefined) => boolean;
 
 /**
  * The agent one shaped comment names -- as the run that reported, or as the run a
@@ -77,17 +81,19 @@ import type { ThreadEntry } from "../../domain/work/thread.ts";
  * they start one (#217) -- `/resume` and the aggregation must not be the way around
  * it.
  */
-function agentNamedBy(entry: ThreadEntry): string {
+function agentNamedBy(entry: ThreadEntry, canWrite: CanWrite): string {
   if (entry.quoted === true) return "";
   const reported = entry.isHuman ? undefined : AGENT_TAG.readProse(entry.body);
   if (reported !== undefined) return reported;
-  if (entry.isHuman && entry.authorIsMember !== true) return "";
   // `parseCommentCommand` reads both a person's `/agent` command and the
   // `atomaton:dispatch` marker the machinery writes -- one definition of "this body
   // asks for an agent", shared with the thread reader and the entry parser. Prose
   // only, for the same reason the tag read above is (#304): a marker or command quoted
   // in a fenced sample is documentation, and the machinery writes both in prose.
-  return parseCommentCommand(proseOnly(entry.body)).agent;
+  const agent = parseCommentCommand(proseOnly(entry.body)).agent;
+  // Asked only of a person's actual command, so a thread of ordinary remarks makes no call.
+  if (agent !== "" && entry.isHuman && !canWrite(entry.authorLogin)) return "";
+  return agent;
 }
 
 /**
@@ -126,9 +132,9 @@ function agentNamedBy(entry: ThreadEntry): string {
  * The comments arrive whole and unread: shaping them is this function's job, because
  * a caller that shaped them itself would be a second reading of the same evidence.
  */
-export function mostRecentAgent(comments: readonly Comment[]): string {
+export function mostRecentAgent(comments: readonly Comment[], canWrite: CanWrite): string {
   for (let i = comments.length - 1; i >= 0; i--) {
-    const named = agentNamedBy(shapeComment(comments[i]!));
+    const named = agentNamedBy(shapeComment(comments[i]!), canWrite);
     if (named !== "") return named;
   }
   return "";
@@ -148,7 +154,7 @@ export function mostRecentAgent(comments: readonly Comment[]): string {
  */
 export function mostRecentAgentOn(repo: string, number: number): string {
   try {
-    return mostRecentAgent(listComments(repo, number));
+    return mostRecentAgent(listComments(repo, number), (login) => authorCanWrite(repo, login));
   } catch {
     return "";
   }

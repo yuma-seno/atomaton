@@ -17,8 +17,7 @@ const SRC = join(import.meta.dir, "agent-on-issue.ts");
 interface ApiComment {
   id: number;
   body: string;
-  user: { type: string };
-  author_association?: string;
+  user: { type: string; login?: string };
 }
 
 /** The machinery's comment, in the shape the API returns it. */
@@ -29,12 +28,13 @@ function machine(body: string, id = 1): ApiComment {
 /**
  * A person's comment, in the same shape.
  *
- * `association` is the repository's answer to "may they start a run here": a member
- * (`MEMBER`, `OWNER`, `COLLABORATOR`) may, and their `/<agent>` command counts; an
- * outside contributor may not, and their command is prose the machinery never acts on.
+ * Whether they may start a run here is the permission API's answer about `login`
+ * (`mostRecentAgentOn` below stubs it): `alice` can write, so her `/<agent>` command
+ * counts; `outsider` has read access only, `broken` makes the call fail, and for both the
+ * command is prose the machinery never acts on.
  */
-function human(body: string, association = "MEMBER", id = 1): ApiComment {
-  return { id, body, user: { type: "User" }, author_association: association };
+function human(body: string, login = "alice", id = 1): ApiComment {
+  return { id, body, user: { type: "User", login } };
 }
 
 /** Who was last working on #9, through the real adapter with the fake `gh` answering. */
@@ -51,6 +51,9 @@ function mostRecentAgentOn(stdout: string): string {
       ...process.env,
       ATOMATON_FAKE_GH: FAKE_GH_IMPL,
       FAKE_GH_RESPONSES: JSON.stringify([
+        { match: ["collaborators/alice/permission"], stdout: "write" },
+        { match: ["collaborators/outsider/permission"], stdout: "read" },
+        { match: ["collaborators/broken/permission"], code: 1, stderr: "gh: Resource not accessible by integration (HTTP 403)" },
         { match: ["repos/o/r/issues/9/comments"], stdout },
       ]),
       // Nothing here may reach the real CLI; see `fake-gh-env.ts`.
@@ -117,7 +120,8 @@ describe("mostRecentAgentOn", () => {
   // the way around that: a `/reviewer` line from a passer-by cannot name the agent a
   // later `!resume` starts or an aggregation re-invokes.
   test("an outside contributor's command names nobody; a member's names its agent", () => {
-    expect(mostRecentAgentOn(JSON.stringify([human("/reviewer", "CONTRIBUTOR")]))).toBe("");
+    expect(mostRecentAgentOn(JSON.stringify([human("/reviewer", "outsider")]))).toBe("");
+    expect(mostRecentAgentOn(JSON.stringify([human("/reviewer", "broken")]))).toBe("");
     expect(mostRecentAgentOn(JSON.stringify([human("/reviewer")]))).toBe("reviewer");
   });
 
@@ -128,7 +132,7 @@ describe("mostRecentAgentOn", () => {
   test("a person's own agent tag names nobody", () => {
     expect(mostRecentAgentOn(JSON.stringify([human("<!-- atomaton:agent=engineer -->\nDone.")]))).toBe("");
     expect(
-      mostRecentAgentOn(JSON.stringify([human("<!-- atomaton:agent=engineer -->", "MEMBER", 1), machine("<!-- atomaton:agent=atomaton -->\nDone.", 2)])),
+      mostRecentAgentOn(JSON.stringify([human("<!-- atomaton:agent=engineer -->", "alice", 1), machine("<!-- atomaton:agent=atomaton -->\nDone.", 2)])),
     ).toBe("atomaton");
   });
 

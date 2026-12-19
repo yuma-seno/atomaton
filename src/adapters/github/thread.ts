@@ -57,7 +57,6 @@ import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } fr
 import { lockVerdict } from "../../domain/work/stale-lock.ts";
 import { parseCommentCommand } from "../../domain/work/comment-command.ts";
 import { actorOfUserType } from "./actor.ts";
-import { isMemberAssociation } from "../../domain/work/author-membership.ts";
 import {
   askSuperseded,
   latestRequest,
@@ -220,15 +219,6 @@ export interface Comment {
   /** When the comment was written, as GitHub reports it. Present on every comment the API returns. */
   created_at?: string;
   user?: { login?: string; type?: string };
-  /**
-   * Who this comment's author is to the repository: `OWNER`, `MEMBER`, `COLLABORATOR` for
-   * somebody with write access, and the outside-contributor words otherwise.
-   *
-   * Present on every comment the REST API returns; read here because a caller deciding
-   * whether a comment may start a run needs it (`domain/work/author-membership.ts`), and
-   * a second read of one comment to get it would be a second answer.
-   */
-  author_association?: string;
 }
 
 /** A thread entry that also carries when it happened, for asks ordered against events outside the thread. */
@@ -246,10 +236,10 @@ function isHumanComment(comment: Comment): boolean {
 
 /**
  * A comment as every reader of markers and commands needs it: the body a person's tags
- * were dropped from, whose words it is, and whether its author could start a run.
+ * were dropped from, whose words it is, and who its author is.
  *
  * This is the ONE shaping. `quoted` is decided here and nowhere else, a person's tags
- * are dropped here and nowhere else, and the membership a command needs is carried here
+ * are dropped here and nowhere else, and the author a command's permission is asked about is carried here
  * from the same comment -- so a reader that asks "what does this body say" starts from
  * this rather than re-deriving the answer from a raw body. The readers that walk bodies
  * without an author (`lastEnding`, `mostRecentAgent`, the aggregation marker) read the
@@ -279,7 +269,7 @@ export function shapeComment(comment: Comment): ThreadEntry & { at?: string } {
     // Read from the body as posted: a machinery comment's tags are its own, and a
     // person's comment is never one of these notices.
     quoted: !isHuman && isQuotation(body),
-    authorIsMember: isMemberAssociation(comment.author_association),
+    authorLogin: comment.user?.login,
     at: comment.created_at,
   };
 }

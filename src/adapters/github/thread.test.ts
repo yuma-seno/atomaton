@@ -596,8 +596,8 @@ describe("parkedOn", () => {
  * The one shaping every reader of markers and commands starts from (#1192).
  *
  * Four answers, and a raw body gives none of them: what the body says once a person's
- * tags are dropped, whether its words are a quotation, who wrote it, and whether that
- * author could start a run. The tests below pin each, because a reader that re-derives
+ * tags are dropped, whether its words are a quotation, who wrote it, and who that
+ * author is. The tests below pin each, because a reader that re-derives
  * any of them from `comment.body` is the drift this shape exists to stop.
  */
 describe("shapeComment", () => {
@@ -605,14 +605,12 @@ describe("shapeComment", () => {
     const outside = shapeComment({
       id: 1,
       user: { type: "User" },
-      author_association: "MEMBER",
       body: [TOOK_TAG.write({ ask: 5, run: 7 }), "Hello."].join("\n"),
     });
     expect(outside.body).toBe("Hello.");
     const fenced = shapeComment({
       id: 2,
       user: { type: "User" },
-      author_association: "MEMBER",
       body: ["```", AGENT_TAG.write("engineer"), "```"].join("\n"),
     });
     expect(AGENT_TAG.readProse(fenced.body)).toBeUndefined();
@@ -631,10 +629,11 @@ describe("shapeComment", () => {
     expect(shapeComment({ id: 5, user: { type: "User" }, body: QUOTES_TAG.write(9) }).quoted).toBe(false);
   });
 
-  test("membership is the API's answer, and an absent one is not a member", () => {
-    expect(shapeComment({ id: 6, body: "/engineer" }).authorIsMember).toBe(false);
-    expect(shapeComment({ id: 7, body: "/engineer", author_association: "COLLABORATOR" }).authorIsMember).toBe(true);
-    expect(shapeComment({ id: 8, body: "/engineer", author_association: "CONTRIBUTOR" }).authorIsMember).toBe(false);
+  // Whether the author can write is an API question the shaping cannot ask (it is
+  // synchronous and embedded in many scripts), so it carries the login for the callers that do.
+  test("carries the author's login, and none when the read had no user", () => {
+    expect(shapeComment({ id: 6, body: "/engineer", user: { login: "alice", type: "User" } }).authorLogin).toBe("alice");
+    expect(shapeComment({ id: 7, body: "/engineer" }).authorLogin).toBeUndefined();
   });
 });
 

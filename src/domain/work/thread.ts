@@ -273,18 +273,14 @@ export interface ThreadEntry {
    */
   quoted?: boolean;
   /**
-   * Whether the author could start a run here — a repository member, when a person wrote
-   * it. Read by the scheduled patrol, which is the one caller that starts a run off a
-   * comment it did not see arrive: the entry points gate the same question in a job's
-   * `if:` (`workflows/atomaton-manual-comment.wac.ts`), and a comment on a thread is the
-   * one way an outside contributor could otherwise reach a dispatch.
-   *
-   * The machinery's own comments are the machinery's whatever this says — `isHuman` is
-   * what tells the two apart, and this only ever argues about a person's request. Absent
-   * when the read did not carry it, and an absent value is not a member: see
+   * The login of the person who wrote it, for the callers that decide whether that person
+   * could start a run here: `/resume`, the aggregation and the scheduled patrol ask
+   * `adapters/github/author-can-write.ts` about it. Carried as a name rather than an answer
+   * because the shaping is synchronous and embedded in many scripts, and the answer is an
+   * API call. Absent when the read did not carry it, and an absent login cannot write: see
    * `domain/work/author-membership.ts` for that direction.
    */
-  authorIsMember?: boolean;
+  authorLogin?: string;
 }
 
 /**
