@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1401: プロバイダを設定する際に定義ファイルを書き換えなくても動くようにしたい\n\n現在、atomaton に同梱されているエージェント定義およびデリゲート定義は、デフォルトプロバイダが固定で書かれている。\n導入のハードルが高く、利用者がドキュメントを読んで設定する難易度が高い。\n初回導入時またはプロバイダ切り替え時に実行できるセットアップワークフロー（またはガイド付き初期化フロー）を導入し、選んだプロバイダとシークレットだけで agent-definitions, delegates, 必要設定が整合する状態を作れるようにする。\nあるいは、利用者の設定をシンプルにする方法を考える。\nシークレットとリポジトリの設定を整えれば、定義ファイルを書き換えなくても適切なプロバイダにルーティングされる仕組みをatomaton側で考える。\n\nどちらがいいかな？個人的には、後者のほうが素直な気がしています。つまり、エージェント定義側でプロバイダのルーティングとプロバイダごとの利用モデルを書けるようにするイメージ。やるならエージェント定義のmdからは切り出して、yamlとかにしたほうがいい気はする。",
+      "content": "Issue #1401: プロバイダを設定する際に定義ファイルを書き換えなくても動くようにしたい\n**Labels:** atomaton/waiting-for-person\n\n現在、atomaton に同梱されているエージェント定義およびデリゲート定義は、デフォルトプロバイダが固定で書かれている。\n導入のハードルが高く、利用者がドキュメントを読んで設定する難易度が高い。\n初回導入時またはプロバイダ切り替え時に実行できるセットアップワークフロー（またはガイド付き初期化フロー）を導入し、選んだプロバイダとシークレットだけで agent-definitions, delegates, 必要設定が整合する状態を作れるようにする。\nあるいは、利用者の設定をシンプルにする方法を考える。\nシークレットとリポジトリの設定を整えれば、定義ファイルを書き換えなくても適切なプロバイダにルーティングされる仕組みをatomaton側で考える。\n\nどちらがいいかな？個人的には、後者のほうが素直な気がしています。つまり、エージェント定義側でプロバイダのルーティングとプロバイダごとの利用モデルを書けるようにするイメージ。やるならエージェント定義のmdからは切り出して、yamlとかにしたほうがいい気はする。",
       "atoma_metadata": {
         "source": "github",
         "layer": "github-context",
@@ -202,13 +202,306 @@
         "github_comment_id": 7756484207,
         "agent": "architect"
       }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1480**\n\n#1484 は親ブランチ `atomaton/issue-1401` にマージされ、`atomaton-check` が通っています。#1480 の受け入れ基準はすべて満たしています。\n\n- **providers.yaml とその読み込みテスト**: `src/entrypoints/providers.yaml` を追加し、`provider-models.test.ts` に読み込みテストがあります。この点は私自身が実行した結果です。同梱の表を読むテストを含む 14 件がローカルで通り、マージ後は CI の `atomaton-check` が通っています。\n- **不正な形式の拒否**: 未知の格、空のモデル名、未知のプロバイダ、未知の欄、何も上書きしない agent 項目を拒否するテストがあります。\n- **置き場所の選択理由**: PR 本文に書いてあります。上書きは `config.yaml` の `models:` 節に置きます。同梱の表は `.github/atomaton-runtime/providers.yaml` に置きます。\n- **既存の動作は変えていません**: 定義の書き換えは行っていません。\n\nIssue の文言から変えた点が一つあります。同梱の表を `.github/atomaton/` ではなく `.github/atomaton-runtime/` に置きました。アップグレードで置き換わるようにするためです。\n\n後続への引き継ぎは次のとおりです。\n- #1481 で `config.yaml` の検証に `models:` 節を通す必要があります。この PR では行っていません。\n- 表のうち、`claude-code` の `fast` と、他の 8 プロバイダの三格は空のままです。リポジトリ内でモデル名を確認できなかったため、推測で埋めていません。\n- delegate と delegate_readonly が使う `orcarouter/free` は、どの格にも対応しません。#1482 で扱いを決めてください。\n\n\\/atomaton\n#1480 は完了です。次の子 Issue に進んでください。上の三点（`models:` 節の検証、空の格、`orcarouter/free`）は #1481 と #1482 に引き継いでください。\n\nLinked pull requests:\n- #1484 providers.yaml と利用者上書きの読み込みを追加する (done)\n\n</details>",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7757117425,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-16T02:35:08Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1480). Re-invoking the parent's agent for aggregation.\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7757118938,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-16T02:35:12Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1481**\n\n#1494 は親ブランチ `atomaton/issue-1401` にマージされ、受け入れ基準のコード面はすべて満たしています。ただし閉じる条件のうち「そのヘッドで CI が通っていること」は私には確認できていません。\n\n**受け入れ基準**\n- ユニットテスト: `src/domain/machinery/compose-agent-def.test.ts` に、資格情報一つ、複数＋`ATOMA_PROVIDER`、表にないプロバイダ、格欠落、格単位とエージェント単位の上書きがあります。資格情報なしと、tier のない定義の素通しもあります。ローカルで 11 件通過しました。\n- 資格情報チェック: 合成後の定義に対して動きます。`tests/contract/provider-credential-check.test.ts` と、実際の atoma バイナリを使う e2e テストが、ローカルで通過しています。e2e では、合成した定義を他の定義と同じディレクトリに置かないと `knows_about` が解決できないことが分かり、直しました。\n- ログ: `compose-agent-def: <agent> runs provider X, model Y (<由来>)` の一行が出ます。両テストで確認済みです。\n- 移行中の挙動: `tier:` がなく `provider:`/`model:` が残る定義はそのまま atoma に渡します。この方針は PR 本文に明記しています。\n\n**確認できなかったこと**\n- マージ後のヘッド `985f2c4` には `hand-off` のチェックしかなく、`atomaton-check` は見えません。PR のヘッドコミットは、ブランチ削除のため取得できませんでした。レビュアーも「新しいヘッドに check run がない」と報告しています。\n- `src/entrypoints/machinery` のスイートは、ローカルで完走を確認できていません。\n\nCI が通ったかどうかは、`yuma-seno` が Actions の画面で確認してください。\n\n**後続への引き継ぎ**\n- 表の空の格（`claude-code` の `fast`、他8プロバイダ）は #1482 で扱います。tier 定義でそれらを使うと、新しいメッセージで停止します。\n- `delegate` と `delegate_readonly` が使う `orcarouter/free` は、どの格にも対応しません。これも #1482 で決めてください。\n- 資格情報からプロバイダへの対応表を、合成側に持っています。一つの資格情報が二つのプロバイダに対応する場合は、無印のほうを選びます。\n\nLinked pull requests:\n- #1494 atoma 呼び出し前にプロバイダ・表・上書きから定義を合成する (done)\n\n</details>",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7765750446,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-16T09:29:20Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1481). Re-invoking the parent's agent for aggregation.\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7765752336,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-16T09:29:23Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1482**\n\n#1525 を `atomaton/issue-1401` にマージ済み。受け入れ基準の状況:\n\n- **同梱の全定義に `provider:`/`model:`/`extra_*` が無く `tier` がある**: 満たした。PR 上のコミット時点で `src/content/agent-definitions/*.md` と `src/content/delegates/*/agent.md` の10定義を grep し、該当キーの残りが無いことと全定義に `tier` があることを確認した。`src/domain/machinery/bundled-definitions.test.ts` が同じ内容をテストで固定している。\n- **合成結果が変更前と同じ provider とモデル**: 満たした。同テストが OrcaRouter での全10定義の provider・モデル・セッションヘッダを変更前の値と照合する。\n- **CLI 系で `extra_headers` により検証が通らなかった問題の解消**: 満たした。`claude-code` で合成した結果に `extra_headers`/`extra_body` が無いことをテストで確認した。あわせて参照先定義も合成するよう直し、実 atoma の validate が通ることを `tests/e2e/provider-credential-check.e2e.test.ts` で確認した(ローカルで3件通過)。\n- **検証と既存テスト**: ローカルでは `tests/contract`、`src/domain`、`src/shared`、`src/adapters`、`src/workflows`、`src/entrypoints/tools/mcp`、型検査、`bun run synth` が通った。`src/entrypoints/machinery` は遅くて完走を確認していない。\n\n**確認できていないこと**: 閉じる条件の「親ブランチのヘッドの CI が通る」は未確認。マージ後のヘッドに check run が無い。#1401 の納品前に集約 CI を回し、`src/entrypoints/machinery` と e2e が通ることを確認してほしい。実プロバイダの鍵が要る2点(エージェント1回の実行でログの provider/model を確認、delegate の sub-run の起動確認)も PR 本文のとおり人が行うこと。\n\nLinked pull requests:\n- #1525 同梱の定義と delegates から provider/model/extra_* を外し tier に置き換える (done)\n\n</details>",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7772480698,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-16T13:34:00Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1482). Re-invoking the parent's agent for aggregation.\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7772482007,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-16T13:34:04Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: #1483 cannot start because the base branch conflicts with this issue's branch.\nCall `merge_base_into_branch` to bring the base into the branch, resolve the conflicts and push.\nDo not open a pull request, and end without calling anyone.\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7827195088,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-18T01:41:08Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "#1483 は、いまのまま base を取り込んで競合を解消することはできません。`main` に、#1401 の設計と両立しない別の実装が入っていたためです。`merge_base_into_branch` は競合 6 ファイルを返し、コミットは作られていません。解消の commit も push もしていません。\n\n**何が起きているか**\n- `main` には、`models.yaml` を使う別の方式がすでにあります。`src/content/models.yaml`、`src/domain/machinery/models-config.ts`、`src/adapters/runner/models.ts`、`src/entrypoints/machinery/compose-agent-def.ts` がその実装です。`models-config.ts` の履歴から見て、commit `7c91c53f8`（「models.yaml 一本化の準備」）で入ったものです。\n- 設計の違いは次のとおりです。\n  - `main` では、エージェントごとに provider と model の行を優先順に並べます。先頭から見て、シークレットが設定されている最初の行が使われます。\n  - #1401 では、定義に `tier` だけを書き、プロバイダ×格の表（`providers.yaml`）で決めます。\n- 同じファイル名（`compose-agent-def.ts`）に、別の内容が入っています。\n- 競合は次の 6 ファイルです。\n  - `src/entrypoints/machinery/compose-agent-def.ts`\n  - `src/content/delegates/delegates.yaml`\n  - `tests/contract/config-parse-sites.test.ts`\n  - `tests/contract/adoption-preflight.test.ts`\n  - `docs/agents/reference.md`\n  - `docs/config/reference.md`\n- `docs/config/reference.md` は、`main` 側で「移動した」という案内ページに変わっています。`docs/setup.md` も `docs/setup/providers.md` に分かれています。\n- どちらかの片方を機械的に選ぶと、もう一方の実装が壊れたまま残ります。\n\n**必要な判断**\n1. `main` の `models.yaml` 方式を採用し、#1401 の `tier` と `providers.yaml` は破棄する。\n2. #1401 の方式を残し、`main` の方式を置き換える。\n3. 両方式を統合する。たとえば `models.yaml` の行を、格から引いた既定値で埋める。\n\n推奨は 1 です。`main` の方式はすでにマージされていて、定義から provider と model を外すという目的は満たしています。#1401 の #1480〜#1482 は破棄し、`main` に不足している部分だけを差分として作り直します。不足があるのは、CLI 系で `extra_headers` が検証を通らない問題と、実行ログに合成結果を出すことです。\n\nこの判断は目的と範囲にかかわります。`main` の側で誰が #1596 などを動かしているかも確認が必要なので、#1401 を持つ `/atomaton` か `@yuma-seno` が決めてください。\n\n\n---\n_Tokens: 233913 total (232137 prompt + 1776 completion, 180839 of the prompt cached)_\n_run by [engineer](https://github.com/yuma-seno/atomaton/actions/runs/50203212310) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7827319277,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-18T01:45:49Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\natomaton/issue-1401 に main を取り込んでください（merge_base_into_branch）。競合は、方式 1 の判断（#1401 のコメントの 12/18 の私の判断）に沿って解きます。main の models.yaml 方式（src/content/models.yaml、models-config.ts、runner/models.ts、compose-agent-def.ts）を採用し、このブランチの tier / providers.yaml 方式の変更は捨ててください。このブランチ固有の不足分（CLI 系の extra_headers が検証を通らない問題、実行ログへの合成結果の出力）が main にまだ無ければ、その分だけ残してください。PR は作らず、取り込んで push して終えてください。解けない競合があれば、その旨を書いて止めてください。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7828803339,
+        "author": "yuma-seno",
+        "created_at": "2026-12-18T03:09:15Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "`atomaton/issue-1401` に main（`a8891ccf`）を取り込み、push しました（commit `51482332b`）。取り込み後のブランチは `origin/main` と差分がありません。解けない競合もありませんでした。\n\n- **方針**: 方式 1 の判断に沿い、競合した 8 ファイルは main 側の内容にしました。8 ファイルは次のとおりです。\n  - `docs/agents/reference.md`\n  - `docs/config/reference.md`\n  - `src/content/delegates/delegates.yaml`\n  - `src/entrypoints/machinery/compose-agent-def.ts`\n  - `src/entrypoints/machinery/lib/atoma-launch.ts`\n  - `src/entrypoints/machinery/lib/atoma-launch.test.ts`\n  - `tests/contract/adoption-preflight.test.ts`\n  - `tests/contract/config-parse-sites.test.ts`\n- **競合以外の差分**: 競合しなかった tier / `providers.yaml` 方式のファイルも、main の内容に戻すか削除しました。対象は `providers.yaml`、`provider-models.ts`、`compose-agent-def.ts`（domain 側）、`compose-delegate.ts`、tier に置き換えた定義です。\n- **残した不足分はありません**: 2 点とも main に既にあります。\n  - 実行ログの合成結果は、`compose-agent-def.ts:55` に `compose-agent-def: <agent> runs provider X, model Y` を出す行があります。\n  - CLI 系の `extra_headers` は、`models-config.ts:48` の `ACP_PROVIDERS` が扱います。`models-config.ts:117` で、ACP 系の行には欄を許可しません。\n- **確認の範囲**: この 2 点は該当コードを読んで確かめた結果です。テストや CI は走らせていません。`origin/main` との差分が空であることは `git diff origin/main HEAD --stat` で確認しました。\n\n#1401 の子 Issue（#1480〜#1482）の成果物は、ブランチ上からすべてなくなりました。PR は作っていません。\n\n\n---\n_Tokens: 954370 total (950723 prompt + 3647 completion, 912719 of the prompt cached)_\n_run by [engineer](https://github.com/yuma-seno/atomaton/actions/runs/50214934749) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 2 refused or errored tool calls._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7828901545,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-18T03:14:40Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1483**\n\n#1483 の範囲は #1598 に置き換わっているため、docs は変更せず、PR も作らずに閉じる。理由は 3 点。\n\n1. 親ブランチ（atomaton/issue-1401、`51482332`）へ main は衝突なく取り込まれていた。その取り込みコミットは #1401 の `tier` / `providers.yaml` 方式を捨て、main の `models.yaml` 方式を採っている。#1483 が書くはずだった `tier`・`providers.yaml`・上書きの記述は、実装ごと存在しない。\n2. `ATOMA_PROVIDER` の優先順位の食い違いも解消済みとみなす。`models.yaml` は「シークレットのある最初の行」を採る方式で、`ATOMA_PROVIDER` は選択に使われない。直す対象の記述は、#1598 の範囲（docs から `ATOMA_PROVIDER` の記述を消す）で消える。\n3. 書き直しは #1598（親 #1571）が担う。#1598 は #1597（`models.yaml` への一本化）のマージ後に着手する前提で、保留中。ブランチのチェックアウトでは、#1597 がまだ入っておらず、同梱定義が `provider:`/`model:` を持ったままだった。今 docs を書くと、実装のエラー文・欄名と一致しない。\n\n未確認: 実際に #1597 がマージされたあとの `models.yaml` のエラー文と欄名。#1598 の閉じる条件が、その一致を求めている。\n\nNo pull requests are linked to it.\n\n</details>",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7829017119,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-18T03:20:31Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1483). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7829017965,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-18T03:20:33Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n`merge_base_into_branch` で main を取り込み、衝突を #1401 のコメント 16 の 4 項目の方針で解消してください（その後 main が進んでいれば衝突ファイルが増えている可能性があります。増えた分は同じ考え方で main 側に寄せ、判断に迷う所は理由を書いてください）。PR は作らないでください。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7841052711,
+        "author": "yuma-seno",
+        "created_at": "2026-12-18T12:58:27Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "main を `atomaton/issue-1401` に取り込み、push しました。衝突はなく、解消するものはありませんでした。取り込み後のブランチは、取り込んだ main（`16c28132`）と差分がありません。`merge_base_into_branch` は clean merge を返し、merge commit は `c822b93a` です。PR は作っていません。\n\nコメント 16 の 4 項目は、取り込みでは使っていません。理由は、前提が変わったからです。\n\n- コメント 16 は、tier / `providers.yaml` 方式のブランチを前提にした指示です。\n  - `delegates.yaml` は tier あり、provider/model なしの親側を残す。\n  - `adoption-preflight.test.ts` に compose ベースの `providerOf` と `SHIPPED_PROVIDER` を足す。\n- 12/18 の判断（方式 1）で、そのブランチを main の `models.yaml` 方式に置き換えました（前回の取り込み `51482332b`）。そのため、tier 方式に由来する内容はブランチにありません。\n- 今回は main が進んだ分だけが入り、それらが衝突しなかったので、4 項目が当てはまる場面がありませんでした。\n- `delegates.yaml` と `adoption-preflight.test.ts` は、main の内容のままです。\n\nテストと CI は走らせていません。\n\nコメント 16 の 4 項目を、今の main 方式に読み替えて適用し直す必要があるかは、判断できていません。必要なら教えてください。\n\n@yuma-seno — **engineer** task completed. No agent runs next; review the results or say what to do.\n\n---\n_Tokens: 326224 total (325284 prompt + 940 completion, 243339 of the prompt cached)_\n_run by [engineer](https://github.com/yuma-seno/atomaton/actions/runs/50300123487) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7841160869,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-18T13:03:09Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "!resume",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7841210080,
+        "author": "yuma-seno",
+        "created_at": "2026-12-18T13:05:15Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "`!resume` で再開しましたが、`#1401` に未完の作業はありません。前回の報告から状況は変わっていません。\n\n- **ブランチの状態**: `atomaton/issue-1401` は main の `16c28132` を取り込み済みです。取り込み後のブランチと main の差分は空です（merge commit `c822b93a`）。今回は何も変更していません。\n- **PR**: 作っていません。ブランチに配信する差分がないためです。\n- **未決の点**: コメント 16 の 4 項目（tier 方式のブランチ向けの指示）を、今の `models.yaml` 方式に読み替えて適用し直すかどうかは未決です。\n\nやってほしいことがあれば、その内容を新しいコメントで指示してください。なければ、このまま閉じて構いません。\n\n@yuma-seno\n\n---\n_Tokens: 167869 total (167484 prompt + 385 completion, 164590 of the prompt cached)_\n_run by [engineer](https://github.com/yuma-seno/atomaton/actions/runs/50301258593) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7841310460,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-18T13:09:25Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n#1571 が #1716 でこのブランチ（atomaton/issue-1401）にマージされました。このブランチを main へ向けた PR にして届けてください。tier 方式の 4 項目は使わず models.yaml 方式で足りているかを、受け入れ条件と照らして確かめ、足りない点があれば直してください。docs/concepts/tools.md の「同梱 delegate は orcarouter を最初に使う」の一文が実際の models.yaml と合っているかも確かめてください。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7851385162,
+        "author": "yuma-seno",
+        "created_at": "2026-12-18T19:39:49Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "PR #1720: プロバイダとモデルを定義から外し、models.yaml で決める（#1401）\n**Linked Issue:** #1401\n\n/reviewer\n\nPart of #1401\n定義ファイルを書き換えなくてもプロバイダを選べるようにする。同梱の定義と delegates は provider / model / extra_* を持たず、`.github/atomaton/models.yaml` の行（優先順、シークレットのある最初の行）で決まる。#1571 は #1716 でこのブランチにマージ済み。\n\n## 受け入れ条件との照合\n- 同梱の定義（`src/content/agent-definitions/*.md`、`src/content/delegates/*/agent.md`）に `provider:` / `model:` / `tier:` が残っていない: grep で 0 件。\n- CLI 系プロバイダに `extra_headers` を付けない: `models-config.ts` の `ACP_PROVIDERS` が行で拒否する。\n- 実行ログに合成結果が出る: `compose-agent-def.ts` が `runs provider X, model Y` を出す。\n- 表にないプロバイダ・行なしは実行前に止まる。\n- `ATOMA_PROVIDER` の食い違いは、変数を廃止して解消済み（`docs/setup/providers.md`）。\n- 当初案の tier / `providers.yaml` 方式は採らず、main の models.yaml 方式で足りている。\n\n## 今回の修正\n- `docs/concepts/tools.md` の「同梱 delegate は orcarouter を最初に使う」は、`src/content/models.yaml` の 4 delegate すべてで orcarouter が先頭の行であり、正しい。\n- `docs/reference/tools.md` の「All four use the `orcarouter` provider」は、2 行目の `claude-code` が抜けていたため、先頭が orcarouter で次が claude-code と直した。\n\n## 検証\n- `bun run synth` のあと `bun test tests/contract`: 885 pass / 0 fail（synth 前は `dist/` がなく 141 fail。環境の問題）。\n- `src/entrypoints/machinery` と e2e は走らせていない。\n- 実プロバイダの鍵が要る確認（エージェント 1 回の実行でのログ、delegate の sub-run の起動）は人が行う。\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/50373717518)_\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_opened",
+        "id": "pr-1720",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-18T19:45:24Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: CI concluded failure.\nFailing run: https://github.com/yuma-seno/atomaton/actions/runs/50374914544\nTo re-check, re-run this validation, not the run above (re-running that alone does not update the pull request's `atomaton-check`): https://github.com/yuma-seno/atomaton/actions/runs/50374714447",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_comment",
+        "id": 7851837333,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-18T20:00:22Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "#1720 has no merge-blocking defects that I found, but I haven't merged it. `check_merge_readiness` reports `governance-change`: the PR edits `.github/atomaton/` agent definitions, delegates and README, so a person has to merge it. @yuma-seno, it is ready for you.\n\n- **CI:** `atomaton-check` is now `success`. The earlier failure was one test, `mcp/atomaton.ts > request_close_issue closes when the work landed one hop below the end of the walk`. It is a fake-`gh` test in `src/entrypoints/tools/mcp/mcp.test.ts`, and this PR doesn't touch that code. The other 4884 tests passed. I couldn't rerun it myself, so I can't confirm the cause. I'm treating it as a flake because the later validation passed.\n- **What the diff does:**\n  - It removes `provider`, `model`, `vision` and `context_limit` from this repo's six agent definitions and four delegate definitions.\n  - It adds `.github/atomaton/models.yaml` with the same Claude Code settings those files carried before (opus for architect and auditor, sonnet or haiku for the rest).\n  - It updates the docs to say the model is chosen in `models.yaml`.\n  - The `docs/concepts/tools.md` line \"shipped delegates use `orcarouter` first\" is consistent with the PR body's check of `src/content/models.yaml`. I didn't open that file myself.\n- **Gaps in this review:**\n  - The diff was cut off at 30000 characters, so I did not read the later docs, `docs/reference/` or any source files.\n  - I did not run the tests myself. The 885-pass `tests/contract` figure comes from the PR body.\n  - The checks that need a real provider key (one agent run's log, a delegate sub-run starting) are still for a person to do, as the PR body says.\n\n---\n_Tokens: 516299 total (514263 prompt + 2036 completion, 442730 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/50408875243) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 2 refused or errored tool calls._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_comment",
+        "id": 7856238262,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-18T23:25:51Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7858216610,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-19T01:18:27Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/.github/atomaton/README.md b/.github/atomaton/README.md\nindex 9952fbe0e..52953e785 100644\n--- a/.github/atomaton/README.md\n+++ b/.github/atomaton/README.md\n@@ -23,12 +23,13 @@ Then the paths, because the path of each thing here is how you know what it is.\n | Path | What it holds |\n | --- | --- |\n | `config.yaml` | Every setting this project declares. |\n-| `agent-definitions/<name>.md` | One agent: which model, which tools, and the role prompt. `<name>` is what `/<name>` dispatches. |\n+| `models.yaml` | Which provider and model each agent and delegate runs, as rows in priority order; the first row whose provider has its secret set is used. Yours: an upgrade never overwrites it. |\n+| `agent-definitions/<name>.md` | One agent: which tools, and the role prompt. `<name>` is what `/<name>` dispatches. |\n | `prompt-template.md` | The system prompt each role prompt is placed into. |\n | `skills/<category>/<skill-name>/SKILL.md` | One skill: instructions loaded on demand, beside the `scripts/` and `assets/` they reach for. `<skill-name>` is the name an agent asks for, and the directory is named after it. |\n | `rulesets/main.json` | Branch protection, in GitHub's import format rather than ours. It ships already requiring the check the shipped workflow reports. |\n | `delegates/delegates.yaml` | Which server offers which delegate folders. Edit it to add one, or to change what they are called. |\n-| `delegates/<name>/agent.md` | One delegate: the provider, the model, and the role prompt its sub-run is started with. **The model is the field you are most likely to want.** |\n+| `delegates/<name>/agent.md` | One delegate: the role prompt its sub-run is started with and the servers it names. Its model is chosen in `models.yaml`, **which is the thing you are most likely to want to change.** |\n | `delegates/<name>/tools.yaml` | What that sub-run may reach. Narrowing it here is what makes a delegate safe to give to an agent that must not write. |\n | `scripts/` | Yours to create: the commands `config.yaml` names under `checks` and `deploy`. Nothing ships here, and nothing replaces it on upgrade. |\n \n@@ -150,7 +151,7 @@ free tier can be used at all: a top-level run starts from the issue, every comme\n and the pull request's diff, which exceeds the tier's per-request cap before the\n model says anything, whereas a delegate is handed only the task its caller wrote.\n \n-**Which of the two is free is read from the `model:` line, not from the name.** A\n+**Which of the two is free is read from the chosen `models.yaml` row's `model`, not from the name.** A\n folder whose model ends in `/free` is described to the caller as free, with a limit\n shared across every agent on that tier, and the caller is told to try it and read a\n refusal as an answer. Point the folder at another model and the description moves\n@@ -232,7 +233,7 @@ reach. Paths describe structure, and structure is what a name is for.\n \n ## Changing any of this\n \n-Everything here except `config.yaml` is replaced wholesale on upgrade. Edit it and\n+Everything here except `config.yaml` and `models.yaml` is replaced wholesale on upgrade. Edit it and\n the next upgrade takes your edit with it.\n \n The file `atoma --tools-file` reads is in neither directory, so there is nothing\n@@ -249,7 +250,7 @@ runtime moved still has `.github/scripts/` and `.github/atomaton/tools/` sitting\n there, read by nothing — the workflows name the new paths. Delete them, so that\n nobody edits a copy that no run will ever load.\n \n-`config.yaml` is yours: the upgrade deliberately restores it. If you need a\n+`config.yaml` and `models.yaml` are yours: the upgrade deliberately restores them. If you need a\n different agent, a different skill or a different tool, that is what a fork is\n for — and `merge.governed_paths` is what puts such a change in front of a person\n first.\ndiff --git a/.github/atomaton/agent-definitions/architect.md b/.github/atomaton/agent-definitions/architect.md\nindex 4882090b7..6b12669c1 100644\n--- a/.github/atomaton/agent-definitions/architect.md\n+++ b/.github/atomaton/agent-definitions/architect.md\n@@ -1,12 +1,6 @@\n ---\n name: architect\n description: Decides how to build something when the answer is not derivable without a second opinion — one outcome that would move several parts at once, a choice whose alternatives cannot be told apart, a concept the code has no word for yet. Writes the decision down; builds nothing.\n-# Claude Code over ACP (`claude-agent-acp`, `CLAUDE_CODE_OAUTH_TOKEN`).\n-# Deep architectural reasoning: Opus.\n-provider: claude-code\n-model: opus\n-context_limit: 200000\n-vision: false\n knows_about:\n   - atomaton\n   - engineer\ndiff --git a/.github/atomaton/agent-definitions/atomaton.md b/.github/atomaton/agent-definitions/atomaton.md\nindex 8a8044464..285504566 100644\n--- a/.github/atomaton/agent-definitions/atomaton.md\n+++ b/.github/atomaton/agent-definitions/atomaton.md\n@@ -1,12 +1,6 @@\n ---\n name: atomaton\n description: The agent a person reaches first. Answers what it is asked, decomposes work into sub-issues, hands implementation to `engineer`, and aggregates what its children deliver.\n-# Claude Code over ACP (`claude-agent-acp`, `CLAUDE_CODE_OAUTH_TOKEN`).\n-# Coordinator: Sonnet for fast issue triage, decomposition, and dispatch.\n-provider: claude-code\n-model: sonnet\n-context_limit: 200000\n-vision: false\n knows_about:\n   - engineer\n   - reviewer\ndiff --git a/.github/atomaton/agent-definitions/auditor.md b/.github/atomaton/agent-definitions/auditor.md\nindex a7d1b0555..4280770ba 100644\n--- a/.github/atomaton/agent-definitions/auditor.md\n+++ b/.github/atomaton/agent-definitions/auditor.md\n@@ -1,12 +1,6 @@\n ---\n name: auditor\n description: Audits one area of a repository for security weaknesses on request, and reports evidence-backed findings without changing anything or opening a pull request.\n-# Claude Code over ACP (`claude-agent-acp`, `CLAUDE_CODE_OAUTH_TOKEN`).\n-# Deep security reasoning without image noise: Opus, vision off.\n-provider: claude-code\n-model: opus\n-context_limit: 200000\n-vision: false\n knows_about:\n   - atomaton\n   - engineer\ndiff --git a/.github/atomaton/agent-definitions/designer.md b/.github/atomaton/agent-definitions/designer.md\nindex 4ab5b79b3..69520b95b 100644\n--- a/.github/atomaton/agent-definitions/designer.md\n+++ b/.github/atomaton/agent-definitions/designer.md\n@@ -1,12 +1,6 @@\n ---\n name: designer\n description: Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, renders it at the sizes it must survive, looks at what it made, and publishes the finished work.\n-# Claude Code over ACP (`claude-agent-acp`, `CLAUDE_CODE_OAUTH_TOKEN`).\n-# Visual deliverable design & inline PNG inspection: Sonnet with vision enabled.\n-provider: claude-code\n-model: sonnet\n-context_limit: 200000\n-vision: true\n knows_about:\n   - atomaton\n mcp_servers:\ndiff --git a/.github/atomaton/agent-definitions/engineer.md b/.github/atomaton/agent-definitions/engineer.md\nindex 111d3f84c..9e2eb94e4 100644\n--- a/.github/atomaton/agent-definitions/engineer.md\n+++ b/.github/atomaton/agent-definitions/engineer.md\n@@ -1,12 +1,6 @@\n ---\n name: engineer\n description: Implements one engineer-ready leaf task, validates it, and opens a pull request.\n-# Claude Code over ACP (`claude-agent-acp`, `CLAUDE_CODE_OAUTH_TOKEN`).\n-# Implementation workhorse: Sonnet with vision enabled for screenshot verification.\n-provider: claude-code\n-model: sonnet\n-context_limit: 150000\n-vision: true\n knows_about:\n   - reviewer\n   - atomaton\ndiff --git a/.github/atomaton/agent-definitions/reviewer.md b/.github/atomaton/agent-definitions/reviewer.md\nindex d626b37e1..7d7a460eb 100644\n--- a/.github/atomaton/agent-definitions/reviewer.md\n+++ b/.github/atomaton/agent-definitions/reviewer.md\n@@ -1,12 +1,6 @@\n ---\n name: reviewer\n description: Reviews one pull request for concrete merge-blocking defects and applies the configured merge policy.\n-# Claude Code over ACP (`claude-agent-acp`, `CLAUDE_CODE_OAUTH_TOKEN`).\n-# PR review workhorse: Sonnet with vision enabled for UI screenshot review.\n-provider: claude-code\n-model: sonnet\n-context_limit: 200000\n-vision: true\n knows_about:\n   - engineer\n   - atomaton\ndiff --git a/.github/atomaton/delegates/delegate/agent.md b/.github/atomaton/delegates/delegate/agent.md\nindex f249c0233..4a12c0734 100644\n--- a/.github/atomaton/delegates/delegate/agent.md\n+++ b/.github/atomaton/delegates/delegate/agent.md\n@@ -1,13 +1,6 @@\n ---\n name: delegate\n description: Does one small piece of work — reading, searching, quick focused edits — on a fast, lightweight model (haiku), and reports what it found. Started by the `delegate` tool, never by a person.\n-# Fast, quota-efficient delegate (`haiku`) for well-scoped file reads, symbol\n-# lookups, targeted grep/searches, and small localized edits. Use `delegate_large`\n-# (`sonnet`) when a sub-task spans multiple files or requires deeper reasoning.\n-provider: claude-code\n-model: haiku\n-context_limit: 200000\n-vision: false\n knows_about: []\n mcp_servers:\n   # The two servers a delegated task needs, and no others. There is no `github`\ndiff --git a/.github/atomaton/delegates/delegate_large/agent.md b/.github/atomaton/delegates/delegate_large/agent.md\nindex 8c55d3a04..7f62a334a 100644\n--- a/.github/atomaton/delegates/delegate_large/agent.md\n+++ b/.github/atomaton/delegates/delegate_large/agent.md\n@@ -1,13 +1,6 @@\n ---\n name: delegate_large\n description: The same work as `delegate`, on a stronger reasoning model (sonnet) for complex multi-file edits or deeper analysis. Started by the `delegate_large` tool, never by a person.\n-# Stronger-model delegate (`sonnet`) for sub-tasks that need multi-file editing,\n-# intricate logic tracing, or broader synthesis than `delegate` (`haiku`). Keep\n-# well-scoped quick searches on `delegate` (`haiku`) to preserve speed and quota.\n-provider: claude-code\n-model: sonnet\n-context_limit: 200000\n-vision: false\n knows_about: []\n mcp_servers:\n   # The two servers a delegated task needs, and no others. There is no `github`\ndiff --git a/.github/atomaton/delegates/delegate_readonly/agent.md b/.github/atomaton/delegates/delegate_readonly/agent.md\nindex 9c06407ec..365b085c2 100644\n--- a/.github/atomaton/delegates/delegate_readonly/agent.md\n+++ b/.github/atomaton/delegates/delegate_readonly/agent.md\n@@ -1,13 +1,6 @@\n ---\n name: delegate_readonly\n description: Does fast read-only searching, inspection, or candidate filtering on a lightweight model (haiku), changing nothing. Started by the `delegate_readonly` tool, never by a person.\n-# Fast, quota-efficient read-only delegate (`haiku`) for targeted searches,\n-# short file inspections, and candidate filtering. Reach for `delegate_readonly_large`\n-# (`sonnet`) when evaluating large diffs or tracing complex cross-file invariants.\n-provider: claude-code\n-model: haiku\n-context_limit: 200000\n-vision: false\n knows_about: []\n mcp_servers:\n   # The read-only half of the pair. `files_readonly` is the same program as `files`\ndiff --git a/.github/atomaton/delegates/delegate_readonly_large/agent.md b/.github/atomaton/delegates/delegate_readonly_large/agent.md\nindex d7f6be677..c532cbfc5 100644\n--- a/.github/atomaton/delegates/delegate_readonly_large/agent.md\n+++ b/.github/atomaton/delegates/delegate_readonly_large/agent.md\n@@ -1,13 +1,6 @@\n ---\n name: delegate_readonly_large\n description: The same read-only investigation as `delegate_readonly`, on a stronger reasoning model (sonnet) for long diffs or cross-file architectural reading. Started by the `delegate_readonly_large` tool, never by a person.\n-# Stronger-model read-only delegate (`sonnet`) for evaluating large pull request\n-# diffs, verifying cross-module invariants, or complex code auditing without write\n-# access. Use `delegate_readonly` (`haiku`) for quick lookups and simple triage.\n-provider: claude-code\n-model: sonnet\n-context_limit: 200000\n-vision: false\n knows_about: []\n mcp_servers:\n   # The read-only half of the pair. `files_readonly` is the same program as `files`\ndiff --git a/.github/atomaton/models.yaml b/.github/atomaton/models.yaml\nnew file mode 100644\nindex 000000000..f4e8046a0\n--- /dev/null\n+++ b/.github/atomaton/models.yaml\n@@ -0,0 +1,44 @@\n+# Which provider and model each agent runs. See the shipped copy's comments (src/content/models.yaml)\n+# for what each field takes. This repository runs on Claude Code over ACP.\n+\n+agents:\n+  architect:\n+    vision: false\n+    models:\n+      - { provider: claude-code, model: opus, context_limit: 200000 }\n+  atomaton:\n+    vision: false\n+    models:\n+      - { provider: claude-code, model: sonnet, context_limit: 200000 }\n+  auditor:\n+    vision: false\n+    models:\n+      - { provider: claude-code, model: opus, context_limit: 200000 }\n+  designer:\n+    vision: true\n+    models:\n+      - { provider: claude-code, model: sonnet, context_limit: 200000 }\n+  engineer:\n+    vision: true\n+    models:\n+      - { provider: claude-code, model: sonnet, context_limit: 200000 }\n+  reviewer:\n+    vision: true\n+    models:\n+      - { provider: claude-code, model: sonnet, context_limit: 200000 }\n+  delegate:\n+    vision: false\n+    models:\n+      - { provider: claude-code, model: haiku, context_limit: 200000 }\n+  delegate_large:\n+    vision: false\n+    models:\n+      - { provider: claude-code, model: sonnet, context_limit: 200000 }\n+  delegate_readonly:\n+    vision: false\n+    models:\n+      - { provider: claude-code, model: haiku, context_limit: 200000 }\n+  delegate_readonly_large:\n+    vision: false\n+    models:\n+      - { provider: claude-code, model: sonnet, context_limit: 200000 }\ndiff --git a/README.md b/README.md\nindex fe89b48a7..d7f8c7f1e 100644\n--- a/README.md\n+++ b/README.md\n@@ -45,7 +45,7 @@ The deliverable is the release asset `atomaton-delivery.zip`. It holds `.github/\n cd /path/to/your-repo\n curl -fsSL -o atomaton-delivery.zip \\\n   https://github.com/yuma-seno/atomaton/releases/latest/download/atomaton-delivery.zip\n-unzip -o atomaton-delivery.zip\n+unzip -n atomaton-delivery.zip\n rm atomaton-delivery.zip\n ```\n \n@@ -79,7 +79,7 @@ Add one repository secret under **Settings > Secrets and variables > Actions > N\n | `antigravity` | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | A Google subscription | [`agy login`](docs/setup/providers.md#antigravity) |\n | `codex` | `CODEX_API_KEY` | An OpenAI API key; a `codex login` subscription cannot be used | [Codex](docs/setup/providers.md#codex) |\n \n-Choosing a provider other than the default means changing the agent definitions too: [Providers and credentials](docs/setup/providers.md), [Change the model or provider](docs/how-to/change-model-or-provider.md).\n+Choosing a provider other than the default means changing `.github/atomaton/models.yaml` too: [Providers and credentials](docs/setup/providers.md), [Change the model or provider](docs/how-to/change-model-or-provider.md).\n \n ### 4. Open your first issue\n \ndiff --git a/docs/concepts/security.md b/docs/concepts/security.md\nindex a241d276d..5b6576c6e 100644\n--- a/docs/concepts/security.md\n+++ b/docs/concepts/security.md\n@@ -14,7 +14,7 @@ Some names are reserved: you cannot put them in `tools.secrets`. A reserved name\n \n - The run's own credentials, such as `ORCAROUTER_API_KEY` and `CODEX_API_KEY`.\n - Variables the runner sets for the agent, such as `GH_TOKEN`, `GITHUB_RUN_ID`, `ATOMATON_RUN_DIR`, `ATOMATON_RUN_URL`, `ATOMATON_DISPATCHED_BY`, `ATOMATON_ASK_ID`, and the `XDG_*` and package-cache directory variables.\n-- Anything that moves a credential: each provider's `*_BASE_URL` (`OPENROUTER`, `ORCAROUTER`, `ANTHROPIC`, `COPILOT`, `OPENAI`), `ATOMA_PROVIDER`, the `ATOMA_*_BIN` variables and `ATOMA_ANTIGRAVITY_EFFORT`. The endpoint is where a key is sent and the binary is which program receives it, so letting a definition set either would let it redirect a key.\n+- Anything that moves a credential: each provider's `*_BASE_URL` (`OPENROUTER`, `ORCAROUTER`, `ANTHROPIC`, `COPILOT`, `OPENAI`), `ATOMA_PROVIDER` (retired: nothing reads it, but the name stays reserved), the `ATOMA_*_BIN` variables and `ATOMA_ANTIGRAVITY_EFFORT`. The endpoint is where a key is sent and the binary is which program receives it, so letting a definition set either would let it redirect a key.\n \n Checks and deployments have their own separate reserved lists.\n \ndiff --git a/docs/concepts/tools.md b/docs/concepts/tools.md\nindex 5f3645f60..e05bb0fdb 100644\n--- a/docs/concepts/tools.md\n+++ b/docs/concepts/tools.md\n@@ -37,7 +37,7 @@ Authorising a credential does not deliver it. To give a server a secret: add the\n - **Not a second agent.** It runs once, cannot reach GitHub, cannot dispatch anything, and cannot delegate again.\n - **Subset rule.** A sub-run's servers must be a subset of its caller's, checked at call time. A read-only agent such as the reviewer therefore uses `delegate_readonly`. If the caller's servers cannot be read, the call is refused.\n - **Your files.** Each delegate is a folder under `.github/atomaton/delegates/` with `agent.md` (model and role prompt) and `tools.yaml` (servers handed to it), listed in `delegates.yaml`. The folder name is the tool name. The two files' server names must match, or the server refuses to start.\n-- **The model** is the `provider:` and `model:` line in `agent.md`. The shipped delegates use `orcarouter`. Which provider works depends on the credential you hold (see [providers](../setup/providers.md)).\n+- **The model** is the delegate's entry in `.github/atomaton/models.yaml`. The shipped delegates use `orcarouter` first. Which provider works depends on the credential you hold (see [providers](../setup/providers.md)).\n - **Credentials.** The sub-run is given provider keys through a file that is deleted at start, not through its environment, and it receives no GitHub token.\n - **Time limit.** A sub-run stops after ten minutes and reports why.\n \ndiff --git a/docs/how-to/add-an-agent.md b/docs/how-to/add-an-agent.md\nindex ecc4eefb9..a29f40c9e 100644\n--- a/docs/how-to/add-an-agent.md\n+++ b/docs/how-to/add-an-agent.md\n@@ -6,9 +6,6 @@\n ---\n name: triager\n description: Sorts incoming issues into the ones that are ready and the ones that need a decision.\n-provider: orcarouter-responses\n-model: deepseek/deepseek-v4.1-flash\n-vision: true\n knows_about:\n   - atomaton\n   - engineer\n@@ -21,7 +18,7 @@ mcp_servers:\n You sort incoming issues. ...\n ```\n \n-The frontmatter is every field in [agent-definition.md](../reference/agent-definition.md); the body is the role prompt.\n+The frontmatter is every field in [agent-definition.md](../reference/agent-definition.md); the body is the role prompt. The definition names no provider and no model: add an entry named `triager` to `.github/atomaton/models.yaml` (`vision`, and `models` with at least one row), or the agent does not start ([change-model-or-provider.md](change-model-or-provider.md)).\n \n ## Decide three things\n \ndiff --git a/docs/how-to/change-delegates.md b/docs/how-to/change-delegates.md\nindex 597ce3bd6..9929139fc 100644\n--- a/docs/how-to/change-delegates.md\n+++ b/docs/how-to/change-delegates.md\n@@ -2,14 +2,14 @@\n \n **Edit the folder of the delegate you want to change under `.github/atomaton/delegates/<name>/`.** Each folder holds two files, and both are required:\n \n-- `agent.md`: the sub-run's definition (`provider`, `model`, `vision`, `mcp_servers` and the role prompt).\n+- `agent.md`: the sub-run's definition (`name`, `description`, `mcp_servers` and the role prompt; no provider or model, those are in `models.yaml`).\n - `tools.yaml`: the servers the sub-run is actually handed (`servers:`).\n \n The shipped delegates are four folders: `delegate`, `delegate_large`, `delegate_readonly` and `delegate_readonly_large`. The folder name is the tool name, and `delegates.yaml` says which server offers which folders ([tools.md](../reference/tools.md#delegates)). These files are yours: an update does not replace them.\n \n ## Change the model\n \n-Edit `model` (and `provider`) in the folder's `agent.md`. The credential for the provider is the same one as for agents ([change-model-or-provider.md](change-model-or-provider.md)). A model that ends in `/free` is described to the caller as free tier.\n+Edit the folder's entry in `.github/atomaton/models.yaml` (the entry is named after the folder). The credential for the provider is the same one as for agents ([change-model-or-provider.md](change-model-or-provider.md)). A chosen model that ends in `/free` is described to the caller as free tier.\n \n ## Change what it may reach\n \n@@ -37,7 +37,6 @@ Rules to keep:\n - **A sub-run's servers must be a subset of its caller's.** This is why the read-only pair exists: an agent holding `files_readonly` cannot reach a write by delegating. A folder that holds a server its caller does not hold is refused when it is called.\n - **Never add `github`, `atomaton` or `delegate`.** A delegate that can open an issue is a second agent; one that can dispatch starts work nobody asked for; one that can delegate recurses with no bound but the time limit.\n - **Never put `GH_TOKEN` in `env`**: the sub-run has no server to use it, so it could only leak.\n-- **Do not put `ATOMA_PROVIDER` in `env`.** It is not a credential, so it is inherited; writing it there would overwrite the inherited value with an empty string.\n \n ## Change how long it may take\n \ndiff --git a/docs/how-to/change-model-or-provider.md b/docs/how-to/change-model-or-provider.md\nindex f5ad4d5e8..e9b277390 100644\n--- a/docs/how-to/change-model-or-provider.md\n+++ b/docs/how-to/change-model-or-provider.md\n@@ -1,32 +1,50 @@\n # Change the model or the provider\n \n-**Change the model:** edit `model` in the agent's definition, `.github/atomaton/agent-definitions/<agent>.md`, and merge. That is the whole change when you stay with the same provider.\n+The provider and model of every agent and delegate are chosen only in `.github/atomaton/models.yaml`. Each agent and delegate has an entry with a list of rows in priority order; a run takes the first row whose provider has its secret set. The definitions under `.github/atomaton/agent-definitions/` and `.github/atomaton/delegates/*/agent.md` carry neither, and a definition that still has `provider`, `model`, `vision`, `context_limit`, `extra_headers`, `extra_body`, `tier` or `api` is refused (the error prints the `models.yaml` text to paste).\n \n-**Change the provider:** do both of these in the same change, or nothing starts.\n+```yaml\n+agents:\n+  designer:\n+    vision: true\n+    models:\n+      - { provider: orcarouter, model: deepseek/deepseek-v4.1-flash, api: responses, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-designer } }\n+      - { provider: claude-code, model: sonnet }\n+```\n+\n+**Change the model:** edit `model` in the row, and merge. That is the whole change when you stay with the same provider.\n+\n+**Change the provider:** reorder the rows, or add a row for the new provider (its `model` is named in the provider's own scheme), and set that provider's secret. Several secrets may be set at once; the list order decides, so putting the new row first is the switch. The values and the secret each reads are in [Providers and credentials](../setup/providers.md#all-provider-values). How to get a token for `claude-code`, `antigravity` or `codex` is in [Providers and credentials](../setup/providers.md).\n+\n+If no row of an agent's list has its secret set, the run stops before it starts, and the message names the agent, the providers in its list and the secrets that are set. Add the secret (or a row) and ask the agent again.\n+\n+## Migrating a definition that still has the old fields\n+\n+If a definition still carries `provider`, `model` or another model field, validation refuses it and the error prints the `models.yaml` text for that agent. Paste that text under `agents:` in `.github/atomaton/models.yaml`, then delete the fields from the definition.\n \n-1. In every definition under `.github/atomaton/agent-definitions/` and `.github/atomaton/delegates/*/agent.md`, set `provider` (and `model`, which is named in the provider's own scheme). The values and the secret each reads are in [Providers and credentials](../setup/providers.md#all-provider-values).\n-2. Add the new provider's secret and delete the one you are leaving. Two credentials set at once is an error that names both, not a precedence rule. How to get a token for `claude-code`, `antigravity` or `codex` is in [Providers and credentials](../setup/providers.md).\n+## New shipped models do not reach your `models.yaml`\n \n-A run whose provider has no credential is refused before it builds its environment, and the message names the missing secret. Add the secret and ask the agent again.\n+`models.yaml` is yours: an upgrade never overwrites it. A model added to the shipped file later is therefore not in your copy. Add the row yourself if you want it.\n \n ## Moving to `claude-code`, `antigravity` or `codex`\n \n-These three run a local program, so a definition that selects one must set neither `extra_body` nor `extra_headers`. Remove the shipped `X-OrcaRouter-Session-Id` header from every definition you switch, or validation refuses it ([agent-definition.md](../reference/agent-definition.md#provider)).\n+These three run a local program, so a row that selects one must set neither `extra_body` nor `extra_headers`. Leave the `X-OrcaRouter-Session-Id` header on the OrcaRouter row only, or validation refuses the row ([agent-definition.md](../reference/agent-definition.md#provider-and-model)).\n \n-## Switching all agents with a variable\n+## `ATOMA_PROVIDER`\n \n-The `ATOMA_PROVIDER` repository variable (a variable, not a secret) names a provider for every run. Where a definition also sets `provider:`, remove that line so the variable is the only thing choosing. An empty variable counts as unset.\n+The `ATOMA_PROVIDER` repository variable is retired: it is no longer passed to runs and nothing reads it. Choose with the order of the rows instead.\n \n ## Prefer particular upstream providers (OpenRouter)\n \n-A definition can carry an `extra_body` block (no shipped definition sets one). It is merged into the request body as it stands, so its content is the router's own routing contract, not an Atomaton setting. A nested `provider:` inside `extra_body` is unrelated to the top-level `provider:` that picks Atomaton's client:\n+A row can carry an `extra_body` block (no shipped row sets one). It is merged into the request body as it stands, so its content is the router's own routing contract, not an Atomaton setting. A nested `provider:` inside `extra_body` is unrelated to the row's `provider:` that picks Atomaton's client:\n \n ```yaml\n-extra_body:\n-  provider:\n-    order:\n-      - Xiaomi\n-      - Parasail\n+- provider: openrouter\n+  model: deepseek/deepseek-v4.1-flash\n+  extra_body:\n+    provider:\n+      order:\n+        - Xiaomi\n+        - Parasail\n ```\n \n Keep the list advisory. Adding `allow_fallbacks: false` or `require_parameters: true` hard-pins the route, and a request that declares a provider-side tool then fails with `Server tool request failed` (HTTP 404). The endpoint names are per model, so revisit `order` whenever you change `model`.\n@@ -37,6 +55,6 @@ Keep the list advisory. Adding `allow_fallbacks: false` or `require_parameters:\n bun run .github/atomaton-runtime/scripts/validate-deliverable.ts --root .\n ```\n \n-This validates every definition. It does not look at credentials ([agent-definition.md](../reference/agent-definition.md#validate-a-definition)).\n+This validates every definition and `models.yaml`. It does not look at credentials ([agent-definition.md](../reference/agent-definition.md#validate-a-definition)).\n \n Related: the other fields a definition takes are in [agent-definition.md](../reference/agent-definition.md); to let an agent read pictures, see [let-agents-see-images.md](let-agents-see-images.md).\ndiff --git a/docs/how-to/let-agents-see-images.md b/docs/how-to/let-agents-see-images.md\nindex 91f9a9f5f..956289a4d 100644\n--- a/docs/how-to/let-agents-see-images.md\n+++ b/docs/how-to/let-agents-see-images.md\n@@ -1,6 +1,6 @@\n # Let agents see images\n \n-**Set `vision: true` in the agent's definition** (`.github/atomaton/agent-definitions/<agent>.md`), on a model that accepts image input:\n+**Set `vision: true` on the agent's entry in `.github/atomaton/models.yaml`**, on a model that accepts image input:\n \n ```yaml\n vision: true\n@@ -14,9 +14,9 @@ Which shipped agents have it: `engineer`, `reviewer` and `designer` set `vision:\n \n ## Chat Completions or Responses\n \n-A tool result that is an image reaches a Chat Completions provider by being moved into a following message; the Responses API takes it directly. If an agent receives pictures often, prefer the `-responses` provider value (for example `orcarouter-responses`). If it never does, the two behave alike. See [Providers and credentials](../setup/providers.md#chat-completions-or-responses).\n+A tool result that is an image reaches a Chat Completions provider by being moved into a following message; the Responses API takes it directly. If an agent receives pictures often, prefer `api: responses` on its row in `models.yaml`. If it never does, the two behave alike. See [Providers and credentials](../setup/providers.md#chat-completions-or-responses).\n \n-A model that does not answer on `/responses` fails a Responses provider with an error that reads as a malformed request. If that happens, switch to the Chat Completions value ([change-model-or-provider.md](change-model-or-provider.md)).\n+A model that does not answer on `/responses` fails a Responses provider with an error that reads as a malformed request. If that happens, remove `api: responses` from the row ([change-model-or-provider.md](change-model-or-provider.md)).\n \n ## Getting a screenshot to an agent\n \ndiff --git a/docs/reference/agent-definition.md b/docs/reference/agent-definition.md\nindex a1ac38803..661772972 100644\n--- a/docs/reference/agent-definition.md\n+++ b/docs/reference/agent-definition.md\n@@ -10,12 +10,6 @@ The frontmatter is read by the `a\n```\n\n*[Diff truncated at 30000 characters due to size]*",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_diff",
+        "id": "pr-1720-diff",
+        "author": "github",
+        "created_at": "2026-12-19T01:18:28Z",
+        "sha": "c97080ff"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: `engineer` did not finish: the cause is not recorded.\n\n**The session was saved.** What this run worked out is still there.\n\n- Continue: comment `/engineer` and put what to do next on the following lines.\n- Start clean: comment `/engineer recover`, which archives this session and rebuilds\n  it from the issue.\n\nFrom the log, which is often about the infrastructure rather than the work:\n```\nError: Failed to parse YAML frontmatter in: \"/home/runner/work/_temp/atomaton-machinery/.github/atomaton/agent-definitions/engineer.md\"\n```\n\n> [!WARNING]\n> This run ended before it said anything at all, so there is no report below;\n> what it had done is in its saved session.\n\n@yuma-seno — **engineer** stopped mid-run, and no agent will run next. Resume it, or say what to do instead.\n\n---\n_run by [engineer](https://github.com/yuma-seno/atomaton/actions/runs/50424314615) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7858274263,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-19T01:22:24Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/architect\n#1401 の作業が、実際に動かすと噛み合っていません。次の事実を踏まえて、「atoma が読む定義と models.yaml をどうつなぐか」を設計し直してください。\n\n事実：\n1. #1720（#1401 を main へ）をマージしたあと、engineer の run が起動できなくなりました。run 50424314615 のログ：`Failed to parse YAML frontmatter in .../agent-definitions/engineer.md — missing field model at line 2 column 1`。atoma（atomaton が pin している v0.12.1）が、定義の frontmatter に `model` を必須としています。#1720 は定義から `model` を外したため、atoma が定義を読めません。CI の再検証・reviewer のレビューでは見えず、実際に動かして初めて出ました。\n2. 壊れた main を戻すため、#1720 を [PR #1721](https://github.com/yuma-seno/atomaton/pull/1721) で取り消しています。\n3. 副業先（int-agent-platform）に v0.45.6 の配布物を入れたところ、配布された定義には旧欄（provider・model など）が残ったまま `models.yaml` も入っていて、PR 検証が 102 件の問題で落ちました。つまり v0.45.6 の配布物自体が、定義と models.yaml の組み合わせとして噛み合っていない可能性があります（atomaton 自身の main では、取り消し前後でどうなるかも確かめてください）。\n4. 外した場合の例（定義から `model` を消す）は、atoma が定義を読む前に atomaton の機構が `models.yaml` から選んだモデルを定義に補うか、atoma 側が `models.yaml` を読めるようにしないと成立しません。\n\n聞きたいこと（アーキテクトの判断で決めてください）：\n- どちらの側（atomaton の機構が起動前に補う／atoma を直す）で直すか。直す順番と、配布物（v0.45.6 以降）の移行をどうするか。\n- 実プロバイダ（鍵が必要）での起動確認を、CI のどの段で自動に確かめられるようにするか。今回のように「CI は通るが動かすと落ちる」を防ぐ手立て。\n- すでに v0.45.6 を入れた repo（副業先・hub・konban）が壊れないための移行の道筋。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7858384714,
+        "author": "yuma-seno",
+        "created_at": "2026-12-19T01:30:03Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
     }
   ],
   "metadata": {
     "github_context": {
       "version": 1,
-      "snapshot_hash": "4b2e702e314024ca4316bc418e0accd4b66e010ea77ce9aab8cbaeeed6dd200d",
-      "event_count": 2,
+      "snapshot_hash": "4dae6136d6194a1503684ee9fe77fd289a28d8f268d080e0ea8c81b494bae660",
+      "event_count": 26,
       "agent": "architect",
       "type": "issue",
       "session_number": "1401"
