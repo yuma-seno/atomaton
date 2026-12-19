@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T14:49:36.526Z",
+  "generatedAt": "2026-12-19T15:00:31.662Z",
   "runNumber": "2761",
   "issues": [
     {
@@ -97,8 +97,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T14:49:35Z",
-      "prs": []
+      "updatedAt": "2026-12-19T15:00:30Z",
+      "prs": [
+        {
+          "number": 1745,
+          "title": "Mention the person when a red validation dispatches nobody",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1745",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T14:59:02Z"
+        }
+      ]
     },
     {
       "number": 1618,
