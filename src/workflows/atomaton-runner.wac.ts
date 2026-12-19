@@ -617,9 +617,9 @@ git config user.email "atomaton-\${{ inputs.agent }}@users.noreply.github.com"
   //   intended. That is the one flag here not measured as written; every other
   //   property was.
   //
-  //   Reaching the work tree. It lives under the runner's HOME, which is 750, so
-  //   the user cannot get to it by mode alone. An ACL grants `x` -- traverse
-  //   without listing -- on each directory down to the workspace, and `rwX` inside
+  //   Reaching the work tree. It may sit under a runner HOME that is 750, so the
+  //   user cannot get to it by mode alone. The Run agent step grants `x` -- traverse
+  //   without listing -- on each directory down to it. Here, `rwX` inside
   //   it including as a DEFAULT so files and directories created later inherit it.
   //   Measured: the user creates a file, the runner then edits it IN PLACE, which
   //   is what the `files` server's `edit` does and what a shared group with umask 002
@@ -654,23 +654,9 @@ sudo visudo -cf "$SUDOERS_TMP"
 sudo install -m 0440 -o root -g root "$SUDOERS_TMP" /etc/sudoers.d/atomaton-untrusted
 rm -f "$SUDOERS_TMP"
 
-# Traverse-only down to the workspace and the run's temp directory, walked rather
-# than hardcoded: the path between HOME and either is the runner's business, not
-# ours. Both tool users need it: the trusted one to reach the work tree the runner
-# owns, and the untrusted one to reach the machinery and the run's own files.
-for start in "$GITHUB_WORKSPACE" "\${RUNNER_TEMP}"; do
-  DIR="$start"
-  while [ "$DIR" != "/" ]; do
-    DIR=$(dirname "$DIR")
-    # Stop before "/" itself, and before anything world-traversable already: a
-    # self-hosted runner's workspace is often nowhere near $HOME, and walking to the
-    # root would put an ACL on "/".
-    [ "$DIR" = "/" ] && break
-    sudo setfacl -m "u:${TOOL_USER}:x" "$DIR"
-    sudo setfacl -m "u:${UNTRUSTED_USER}:x" "$DIR"
-    [ "$DIR" = "$HOME" ] && break
-  done
-done
+# Traversal to the workspace, the temp directory and the programs the tool users run
+# is granted in the Run agent step (grant-tool-traversal.ts), from the paths actually
+# used rather than from a guess about where the runner lives.
 
 # Full access inside the tree, and as a default so later files inherit it. \`X\`
 # rather than \`x\`: execute on directories, not on every file.
