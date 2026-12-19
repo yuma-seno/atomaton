@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T19:08:14.739Z",
-  "runNumber": "2809",
+  "generatedAt": "2026-12-19T19:10:28.155Z",
+  "runNumber": "2802",
   "issues": [
     {
       "number": 1759,
@@ -87,34 +87,6 @@
       ]
     },
     {
-      "number": 1769,
-      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T19:04:59Z",
-      "prs": []
-    },
-    {
-      "number": 1770,
-      "title": "生成した workflow の文法の誤りを公開前に CI で見つける（if: の書き方の誤りが警告で初めて分かった）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1770",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T19:03:58Z",
-      "prs": []
-    },
-    {
       "number": 1763,
       "title": "ツール用ユーザーが使うパスまでの通り抜け権限を、実際に使うパスから付ける",
       "url": "https://github.com/yuma-seno/atomaton/issues/1763",
@@ -125,8 +97,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T18:56:46Z",
-      "prs": []
+      "updatedAt": "2026-12-19T19:10:27Z",
+      "prs": [
+        {
+          "number": 1773,
+          "title": "Grant tool users traversal from the paths they actually use",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1773",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T19:08:47Z"
+        }
+      ]
     },
     {
       "number": 1760,
@@ -135,30 +117,6 @@
       "state": "running",
       "parent": null,
       "children": [
-        {
-          "number": 1767,
-          "title": "文書: ブランチ残存＝未マージと `!close_with_remove_branch`（#1760 子4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1767",
-          "state": "running",
-          "parent": 1760,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-19T19:08:14Z",
-          "prs": [
-            {
-              "number": 1768,
-              "title": "文書: ブランチ残存＝未マージと !close_with_remove_branch（#1760 子4）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1768",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-19T19:07:45Z"
-            }
-          ]
-        },
         {
           "number": 1764,
           "title": "ブランチの有無の判定を新設し、閉じる時点の確認に使う（#1760 子1）",
@@ -210,13 +168,65 @@
           },
           "updatedAt": "2026-12-19T18:39:34Z",
           "prs": []
+        },
+        {
+          "number": 1767,
+          "title": "文書: ブランチ残存＝未マージと `!close_with_remove_branch`（#1760 子4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1767",
+          "state": "done",
+          "parent": 1760,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-19T19:10:14Z",
+          "prs": [
+            {
+              "number": 1768,
+              "title": "文書: ブランチ残存＝未マージと !close_with_remove_branch（#1760 子4）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1768",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-19T19:07:45Z"
+            }
+          ]
         }
       ],
       "progress": {
-        "done": 0,
+        "done": 1,
         "total": 4
       },
-      "updatedAt": "2026-12-19T18:42:01Z",
+      "updatedAt": "2026-12-19T19:10:16Z",
+      "prs": []
+    },
+    {
+      "number": 1769,
+      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T19:04:59Z",
+      "prs": []
+    },
+    {
+      "number": 1770,
+      "title": "生成した workflow の文法の誤りを公開前に CI で見つける（if: の書き方の誤りが警告で初めて分かった）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1770",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T19:03:58Z",
       "prs": []
     },
     {
