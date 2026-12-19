@@ -60,8 +60,8 @@ function comment(id: number, body: string, hours: number, login = "alice") {
 
 /** `alice` can write; anybody else the API names has read access only. */
 const PERMISSION_RULES: FakeGhRule[] = [
-  { match: ["api", "collaborators/alice/permission"], stdout: "write" },
-  { match: ["api", "/permission"], stdout: "read" },
+  { match: ["collaborators/alice/permission"], stdout: "write" },
+  { match: ["/permission"], stdout: "read" },
 ];
 
 /**

@@ -30,8 +30,8 @@ const authorRule = (login: string): FakeGhRule => ({
 /** What the permission API says about `login`, whatever the event called them. */
 const permissionRule = (login: string, answer: { permission: string } | { failure: string }): FakeGhRule =>
   "permission" in answer
-    ? { match: ["api", `collaborators/${login}/permission`], stdout: answer.permission }
-    : { match: ["api", `collaborators/${login}/permission`], code: 1, stdout: answer.failure };
+    ? { match: [`collaborators/${login}/permission`], stdout: answer.permission }
+    : { match: [`collaborators/${login}/permission`], code: 1, stdout: answer.failure };
 
 /** The rules for an issue `body` opened by `alice`, who can write unless a test says otherwise. */
 const issueBy = (body: string, permission: FakeGhRule = permissionRule("alice", { permission: "write" })): FakeGhRule[] => [

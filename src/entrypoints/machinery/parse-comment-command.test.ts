@@ -40,8 +40,8 @@ const authorRule = (type: string, login: string): FakeGhRule => ({
 /** What the permission API says about `login`. */
 const permissionRule = (login: string, answer: { permission: string } | { failure: string }): FakeGhRule =>
   "permission" in answer
-    ? { match: ["api", `collaborators/${login}/permission`], stdout: answer.permission }
-    : { match: ["api", `collaborators/${login}/permission`], code: 1, stdout: answer.failure };
+    ? { match: [`collaborators/${login}/permission`], stdout: answer.permission }
+    : { match: [`collaborators/${login}/permission`], code: 1, stdout: answer.failure };
 
 /** A comment `alice` wrote, and the permission rules to go with it (she can write by default). */
 const commentBy = (
