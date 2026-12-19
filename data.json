@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T02:16:05.938Z",
-  "runNumber": "1395",
+  "generatedAt": "2026-12-19T02:17:42.896Z",
+  "runNumber": "385",
   "issues": [
     {
       "number": 1680,
@@ -154,6 +154,20 @@
       ]
     },
     {
+      "number": 1726,
+      "title": "atoma の pin を v0.12.2 に上げる（#1682 経路 A の修正を取り込む）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1726",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T02:17:42Z",
+      "prs": []
+    },
+    {
       "number": 1707,
       "title": "始まった木の形を守る：親以外の紐づけ・付け替えを無効にし、木のモデルを 1 か所に",
       "url": "https://github.com/yuma-seno/atomaton/issues/1707",
@@ -164,14 +178,14 @@
           "number": 1718,
           "title": "呼び出し側の移行：数える側・閉じる側を再生結果だけに向け、生の links を非 export にする (#1707 手順4、#1703 を含む)",
           "url": "https://github.com/yuma-seno/atomaton/issues/1718",
-          "state": "running",
+          "state": "done",
           "parent": 1707,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-19T02:16:04Z",
+          "updatedAt": "2026-12-19T02:17:41Z",
           "prs": [
             {
               "number": 1719,
@@ -248,24 +262,10 @@
         }
       ],
       "progress": {
-        "done": 3,
+        "done": 4,
         "total": 4
       },
       "updatedAt": "2026-12-18T19:25:37Z",
-      "prs": []
-    },
-    {
-      "number": 1726,
-      "title": "atoma の pin を v0.12.2 に上げる（#1682 経路 A の修正を取り込む）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1726",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T02:15:46Z",
       "prs": []
     },
     {
