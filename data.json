@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T18:30:46.740Z",
-  "runNumber": "2794",
+  "generatedAt": "2026-12-19T18:34:23.682Z",
+  "runNumber": "393",
   "issues": [
     {
       "number": 1740,
@@ -87,6 +87,20 @@
       ]
     },
     {
+      "number": 1760,
+      "title": "自分のブランチが未マージのまま Issue を閉じさせない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1760",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T18:34:22Z",
+      "prs": []
+    },
+    {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1759",
@@ -97,8 +111,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T18:30:46Z",
-      "prs": []
+      "updatedAt": "2026-12-19T18:34:01Z",
+      "prs": [
+        {
+          "number": 1762,
+          "title": "Give the untrusted tool user its own USER, LOGNAME and XDG_RUNTIME_DIR",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1762",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T18:33:58Z"
+        }
+      ]
     },
     {
       "number": 1757,
@@ -125,17 +149,17 @@
       ]
     },
     {
-      "number": 1760,
-      "title": "自分のブランチが未マージのまま Issue を閉じさせない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1760",
-      "state": "running",
+      "number": 1618,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1618",
+      "state": "open",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T18:26:30Z",
+      "updatedAt": "2026-12-19T18:32:43Z",
       "prs": []
     },
     {
@@ -150,20 +174,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-19T18:03:30Z",
-      "prs": []
-    },
-    {
-      "number": 1618,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1618",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T18:03:25Z",
       "prs": []
     },
     {
