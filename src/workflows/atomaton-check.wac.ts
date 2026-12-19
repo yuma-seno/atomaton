@@ -1,4 +1,4 @@
-import { CONFIG_READER_RUNS_ON, PLAN_RUNS_ON_ENV, runsOn } from "./actions/runs-on.ts";
+import { PLAN_RUNS_ON_ENV, runsOn } from "./actions/runs-on.ts";
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
@@ -254,7 +254,7 @@ const planStep = new TypedOutputsStep(
 const planChecksJob = new DefinedJob<Record<CheckWaveOutput | "degraded", string>>(
   PLAN_JOB,
   {
-    "runs-on": CONFIG_READER_RUNS_ON,
+    "runs-on": runsOn("default"),
     "timeout-minutes": 5,
     permissions: { contents: "read" },
     outputs: {

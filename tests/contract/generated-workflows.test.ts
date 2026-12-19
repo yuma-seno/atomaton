@@ -15,6 +15,7 @@ import { buildAgentEnv } from "../../src/entrypoints/machinery/lib/agent-env.ts"
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
 import { verdict as checkVerdict } from "../../src/entrypoints/machinery/check-verdict.ts";
 import { CHECK_JOB_NAME } from "../../src/domain/delivery/required-check.ts";
+import { runsOn } from "../../src/workflows/actions/runs-on.ts";
 import { mainRuleset } from "../../src/domain/delivery/main-ruleset.ts";
 import {
   DEFAULT_DEPLOY_TIMEOUT_MINUTES,
@@ -1729,11 +1730,11 @@ describe("generated workflows", () => {
    * `config.yaml`, and the job that reads the configuration does not.
    *
    * `runs-on` accepts no expression that can read a file, so the value has to be a
-   * job output before the real job starts — which is why a job goes first, and why it
-   * is pinned to `ubuntu-latest` (`CONFIG_READER_RUNS_ON`; this is the one intended
-   * exception to `runsOn()`, and it exists only because the job reads the config): it is
-   * the job that finds out what the configured runner is, so it cannot itself be on it.
-   * Entries that declare no `runs_on` take the `ATOMATON_RUNS_ON` variable instead.
+   * job output before the real job starts — which is why a job goes first. That job is
+   * placed like every other one, by the `ATOMATON_RUNS_ON` variable through `runsOn()`:
+   * the variable is not configuration it has to read, so nothing pins it to a hosted
+   * runner, and pinning it would put a self-hosted repository on two machine layouts in
+   * every run. Entries that declare no `runs_on` take the same variable.
    */
   test("every job that runs a project's commands takes its runner from configuration", () => {
     for (const [file, workJobs, planJob] of [
@@ -1754,8 +1755,8 @@ describe("generated workflows", () => {
           "${{ fromJSON(matrix.timeout_minutes) }}",
         );
       }
-      expect(jobs[planJob]?.["runs-on"], `${planJob} finds out what the runner is, so it cannot be on it`).toBe(
-        "ubuntu-latest",
+      expect(jobs[planJob]?.["runs-on"], `${planJob} runs where every other job of the repository runs`).toBe(
+        runsOn("default"),
       );
     }
   });

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CONFIG_READER_RUNS_ON, runsOn, type RunnerKind } from "../../src/workflows/actions/runs-on.ts";
+import { runsOn, type RunnerKind } from "../../src/workflows/actions/runs-on.ts";
 
 /** Evaluates the one expression shape `runsOn` emits, with GitHub's `&&`/`||` semantics. */
 function evaluate(kind: RunnerKind, ctx: { priv: boolean; vars: Record<string, string> }): unknown {
@@ -16,19 +16,18 @@ const HOSTED = ["ubuntu-latest"];
 const SELF = '["self-hosted","linux","runpool"]';
 
 describe("runs-on selection by repository variable", () => {
-  test("no workflow source names a runner literally except the config-reading jobs", () => {
+  test("no workflow source names a runner literally", () => {
     const dir = join(import.meta.dir, "../../src/workflows");
     for (const file of readdirSync(dir).filter((f) => f.endsWith(".wac.ts"))) {
       const text = readFileSync(join(dir, file), "utf8");
       expect(text.match(/"runs-on":\s*"[^"]*"/g) ?? [], `${file} has a literal runs-on`).toEqual([]);
       for (const line of text.split("\n").filter((l) => /^\s*"runs-on":/.test(l))) {
-        expect(/"runs-on":\s*(runsOn\(|CONFIG_READER_RUNS_ON|"\$\{\{ fromJSON\(matrix)/.test(line), `${file}: ${line}`).toBe(true);
+        expect(/"runs-on":\s*(runsOn\(|"\$\{\{ fromJSON\(matrix)/.test(line), `${file}: ${line}`).toBe(true);
       }
     }
-    expect(CONFIG_READER_RUNS_ON).toBe("ubuntu-latest");
   });
 
-  test("every generated job's runs-on is the runsOn expression, bar the config readers and matrix jobs", () => {
+  test("every generated job's runs-on is the runsOn expression, bar the matrix jobs", () => {
     const dist = join(import.meta.dir, "../../dist/.github/workflows");
     let files: string[] = [];
     try {
@@ -40,9 +39,11 @@ describe("runs-on selection by repository variable", () => {
       const text = readFileSync(join(dist, file), "utf8");
       for (const m of text.matchAll(/^\s+runs-on:\s*(.*)$/gm)) {
         const value = (m[1] ?? "").trim();
-        const ok = value.includes("github.event.repository.private") || value.includes("matrix.runs_on") || value === "ubuntu-latest";
+        // The planning jobs included: a run with one job on a hosted runner and the rest
+        // on the pool puts one repository on two machine layouts, and the Actions cache
+        // they share crosses between them.
+        const ok = value.includes("github.event.repository.private") || value.includes("matrix.runs_on");
         expect(ok, `${file}: ${value}`).toBe(true);
-        if (value === "ubuntu-latest") expect(["atomaton-check.yml", "atomaton-deploy.yml"], file).toContain(file);
       }
     }
   });
