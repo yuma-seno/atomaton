@@ -6,7 +6,7 @@ import { githubEvent, githubEventRaw, isRepositoryMember } from "./actions/githu
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { WORKTREE_MACHINERY, scriptCommand } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
-import { SetupBunAction } from "./actions/third-party.ts";
+import { setupBunSteps } from "./actions/setup-bun.ts";
 import { dispatchToAtomaRunner } from "./atomaton-runner.wac.ts";
 import { ref as resolveEntryAgentRef } from "../entrypoints/machinery/resolve-entry-agent.ts";
 
@@ -72,7 +72,7 @@ export const atomatonEntry = new Workflow("atomaton-entry", {
       // Required by the "Resolve agent and context" step below, which runs
       // resolve-entry-agent.ts via `bun run` -- not preinstalled on
       // GitHub-hosted runners.
-      new SetupBunAction({ name: "Setup Bun" }),
+      ...setupBunSteps(),
       resolveStep,
     ],
   )

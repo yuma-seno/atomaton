@@ -5,7 +5,8 @@ import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { AGENT_DEFINITIONS_DIR } from "../domain/machinery/machinery-layout.ts";
 import { WORKTREE_MACHINERY, machineryPath, machineryRoot, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { dataCheckout, defaultBranchCheckout } from "./actions/machinery-checkout.ts";
-import { DownloadArtifactAction, SetupBunAction, UploadArtifactAction } from "./actions/third-party.ts";
+import { DownloadArtifactAction, UploadArtifactAction } from "./actions/third-party.ts";
+import { setupBunSteps } from "./actions/setup-bun.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
 import { RUN_DIR_EXPR } from "./runner/paths.ts";
 import { ref as expireChecksWaitRef } from "../entrypoints/machinery/expire-checks-wait.ts";
@@ -354,7 +355,7 @@ const machineryJob = new DefinedJob(
       path: PR_HEAD_DIR,
       "fetch-depth": 0,
     }),
-    new SetupBunAction({ name: "Setup Bun" }),
+    ...setupBunSteps(),
     overwriteStep,
     entryStep,
     uploadReleaseStep,
@@ -437,7 +438,7 @@ const definitionsJob = new DefinedJob(
       name: "Receive the release's program, extracted from its asset",
       with: { name: RELEASE_ARTIFACT, path: RELEASE_DIR_EXPRESSION },
     }),
-    new SetupBunAction({ name: "Setup Bun" }),
+    ...setupBunSteps(),
     installAtomaCliStep(ATOMA_DEFAULT_VERSION),
     definitionsStep,
   ],
@@ -625,7 +626,7 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
         path: PR_HEAD_DIR,
         "fetch-depth": 0,
       }),
-      new SetupBunAction({ name: "Setup Bun" }),
+      ...setupBunSteps(),
       // The version the runner would install by default. A dispatch that overrides
       // `atoma_version` for a RUN is not reflected here, so the validation reads the
       // deliverable as the default-version binary does — which is what a repository

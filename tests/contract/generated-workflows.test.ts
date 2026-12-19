@@ -1568,7 +1568,7 @@ describe("generated workflows", () => {
     // pull request as "do not merge" -- so the release that ships this would leave
     // `.github/` on the previous one. It warns and exits green, as the deploy's own plan
     // step does.
-    const handOffRun = executed(handOff.find((candidate) => candidate.run) ?? {});
+    const handOffRun = executed(step(handOff, "Start the deployment this push wanted"));
     expect(handOffRun, "the step checks the script is there before running it").toContain(
       'if [ ! -f "$SCRIPT" ]',
     );
@@ -1600,7 +1600,7 @@ describe("generated workflows", () => {
    * exactly the tree that push has.
    */
   test("a deploy entry whose script is not on the default branch yet is green", () => {
-    const step = stepsIn("atomaton-deploy-entry.yml", "hand-off").find((candidate) => candidate.run);
+    const step = stepsIn("atomaton-deploy-entry.yml", "hand-off").find((candidate) => candidate.name === "Start the deployment this push wanted");
     expect(step?.run, "the hand-off step runs a script").toBeDefined();
     const root = mkdtempSync(join(tmpdir(), "deploy-entry-guard-"));
     try {

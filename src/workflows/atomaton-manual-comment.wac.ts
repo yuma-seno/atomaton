@@ -6,7 +6,7 @@ import { githubEvent, githubEventRaw, isRepositoryMember } from "./actions/githu
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
-import { SetupBunAction } from "./actions/third-party.ts";
+import { setupBunSteps } from "./actions/setup-bun.ts";
 import { dispatchToAtomaRunner } from "./atomaton-runner.wac.ts";
 import { ref as parseCommentCommandRef } from "../entrypoints/machinery/parse-comment-command.ts";
 import { ref as guardCommentRef } from "../entrypoints/machinery/guard-comment-during-run.ts";
@@ -435,7 +435,7 @@ export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
     },
     [
       defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
-      new SetupBunAction({ name: "Setup Bun" }),
+      ...setupBunSteps(),
       // Parse first: the guard below has to know whether this is the one command it
       // must let through.
       parseCommandStep,
