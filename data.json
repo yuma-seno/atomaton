@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T18:26:37.425Z",
-  "runNumber": "2792",
+  "generatedAt": "2026-12-19T18:27:42.423Z",
+  "runNumber": "2793",
   "issues": [
     {
       "number": 1740,
@@ -87,6 +87,20 @@
       ]
     },
     {
+      "number": 1759,
+      "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1759",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T18:27:41Z",
+      "prs": []
+    },
+    {
       "number": 1757,
       "title": "機械の既定 models.yaml 同梱をやめ、無ければ止まる形に戻す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1757",
@@ -122,20 +136,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-19T18:26:30Z",
-      "prs": []
-    },
-    {
-      "number": 1759,
-      "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1759",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T18:26:06Z",
       "prs": []
     },
     {
