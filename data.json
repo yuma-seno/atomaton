@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T08:07:37.265Z",
+  "generatedAt": "2026-12-19T08:55:23.165Z",
+  "runNumber": "386",
   "issues": [
     {
       "number": 1682,
@@ -62,6 +63,20 @@
       ]
     },
     {
+      "number": 1740,
+      "title": "Make Atomaton act on issues from private org members",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1740",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T08:55:22Z",
+      "prs": []
+    },
+    {
       "number": 1618,
       "title": "Atomaton: workflow runs are stuck in the queue",
       "url": "https://github.com/yuma-seno/atomaton/issues/1618",
@@ -72,7 +87,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T08:03:40Z",
+      "updatedAt": "2026-12-19T08:32:21Z",
       "prs": []
     },
     {
@@ -111,7 +126,7 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-19T08:07:24Z",
+      "updatedAt": "2026-12-19T08:07:39Z",
       "prs": [
         {
           "number": 1717,
@@ -11337,35 +11352,10 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/712",
       "state": "done",
       "parent": null,
-      "children": [
-        {
-          "number": 720,
-          "title": "docs をスラッシュ制御コマンド撤去後の事実に合わせる（!stop / !resume へ）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/720",
-          "state": "done",
-          "parent": 712,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-11-30T02:50:40Z",
-          "prs": [
-            {
-              "number": 721,
-              "title": "docs: 止める・再開する手順をバング形（!stop / !resume）に揃える",
-              "url": "https://github.com/yuma-seno/atomaton/pull/721",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-30T02:49:39Z"
-            }
-          ]
-        }
-      ],
+      "children": [],
       "progress": {
-        "done": 1,
-        "total": 1
+        "done": 0,
+        "total": 0
       },
       "updatedAt": "2026-11-30T04:29:58Z",
       "prs": [
