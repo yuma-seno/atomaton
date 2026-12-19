@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T18:47:37.588Z",
-  "runNumber": "2798",
+  "generatedAt": "2026-12-19T18:47:54.551Z",
+  "runNumber": "395",
   "issues": [
     {
       "number": 1682,
@@ -61,6 +61,20 @@
           "updatedAt": "2026-12-18T11:05:19Z"
         }
       ]
+    },
+    {
+      "number": 1769,
+      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T18:47:53Z",
+      "prs": []
     },
     {
       "number": 1757,
@@ -204,20 +218,6 @@
           "updatedAt": "2026-12-19T18:33:58Z"
         }
       ]
-    },
-    {
-      "number": 1769,
-      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T18:45:41Z",
-      "prs": []
     },
     {
       "number": 1618,
