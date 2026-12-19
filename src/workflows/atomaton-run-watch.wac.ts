@@ -7,7 +7,7 @@ import { githubEvent } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
-import { SetupBunAction } from "./actions/third-party.ts";
+import { setupBunSteps } from "./actions/setup-bun.ts";
 import { ref as reconcileRunEndingRef } from "../entrypoints/machinery/reconcile-run-ending.ts";
 
 /**
@@ -159,7 +159,7 @@ export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
     // run's commit would read older formats forever and miss the runs the newest
     // release changed the shape of.
     defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
-    new SetupBunAction({ name: "Setup Bun" }),
+    ...setupBunSteps(),
     new TypedOutputsStep({
       name: "Log the API quota (start of job)",
       shell: "bash",

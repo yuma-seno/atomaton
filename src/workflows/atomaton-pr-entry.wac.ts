@@ -7,7 +7,7 @@ import { githubEvent } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
-import { SetupBunAction } from "./actions/third-party.ts";
+import { setupBunSteps } from "./actions/setup-bun.ts";
 import { ref as dispatchPrValidationRef } from "../entrypoints/machinery/dispatch-pr-validation.ts";
 
 // Hands a PERSON's pull request to validation, which runs the checks and decides who
@@ -120,7 +120,7 @@ export const atomatonPrEntry = new Workflow("atomaton-pr-entry", {
       // scripts may run, and saying so here is what stops a later edit from making the
       // job's meaning depend on a trigger's default.
       defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
-      new SetupBunAction({ name: "Setup Bun" }),
+      ...setupBunSteps(),
       handOffStep,
     ],
   ).jobs(),

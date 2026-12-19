@@ -19,3 +19,17 @@ export class CacheAction extends CustomAction<CacheActionInputs> {
     super("actions/cache@v4", props);
   }
 }
+
+/** `actions/cache/restore@v4`: the restore half alone. Its `cache-hit` is "true" on an exact key match. */
+export class CacheRestoreAction extends CustomAction<CacheActionInputs, "cache-hit"> {
+  constructor(props: StepBaseProps & { with: CacheActionInputs }) {
+    super("actions/cache/restore@v4", props, ["cache-hit"]);
+  }
+}
+
+/** `actions/cache/save@v4`: saves when the step runs, rather than when the job ends. */
+export class CacheSaveAction extends CustomAction<{ path: string; key: string }> {
+  constructor(props: StepBaseProps & { with: { path: string; key: string } }) {
+    super("actions/cache/save@v4", props);
+  }
+}

@@ -1,4 +1,4 @@
-import { CONFIG_READER_RUNS_ON, PLAN_RUNS_ON_ENV, runsOn } from "./actions/runs-on.ts";
+import { PLAN_RUNS_ON_ENV, runsOn } from "./actions/runs-on.ts";
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
@@ -17,7 +17,7 @@ import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.
 import { renameSecretSlots } from "./actions/secret-slots.ts";
 import { PR_TREE_VAR } from "../domain/delivery/declared-secrets.ts";
 import { CHECK_JOB_NAME } from "../domain/delivery/required-check.ts";
-import { SetupBunAction } from "./actions/third-party.ts";
+import { setupBunSteps } from "./actions/setup-bun.ts";
 import { environmentSetupSteps } from "./actions/environment-setup.ts";
 import { ref as checkLiveToolsRef } from "../entrypoints/machinery/check-live-tools.ts";
 import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
@@ -254,7 +254,7 @@ const planStep = new TypedOutputsStep(
 const planChecksJob = new DefinedJob<Record<CheckWaveOutput | "degraded", string>>(
   PLAN_JOB,
   {
-    "runs-on": CONFIG_READER_RUNS_ON,
+    "runs-on": runsOn("default"),
     "timeout-minutes": 5,
     permissions: { contents: "read" },
     outputs: {
@@ -268,7 +268,7 @@ const planChecksJob = new DefinedJob<Record<CheckWaveOutput | "degraded", string
   },
   [
     defaultBranchCheckout("Checkout the default branch, which decides what runs"),
-    new SetupBunAction({ name: "Setup Bun" }),
+    ...setupBunSteps(),
     planStep,
   ],
 );
@@ -344,7 +344,7 @@ function plainCheckSteps(): readonly unknown[] {
     // live. Which of the two every script below comes from is an argument at its call
     // site, so this job cannot read a script out of the tree it is judging.
     ...machinerySteps(),
-    new SetupBunAction({ name: "Setup Bun" }),
+    ...setupBunSteps(),
     ...environmentSetupSteps(EXPORTED_MACHINERY, CHECK_EXTRAS),
     runWithoutCredentials(),
   ];
@@ -362,7 +362,7 @@ function credentialledCheckSteps(): readonly unknown[] {
   return [
     defaultBranchCheckout("Checkout the default branch, whose commands these are"),
     dataCheckout("Checkout the pull request, as data", { ref: PR_HEAD_REF, path: PR_TREE_DIR }),
-    new SetupBunAction({ name: "Setup Bun" }),
+    ...setupBunSteps(),
     ...environmentSetupSteps(WORKTREE_MACHINERY, CHECK_EXTRAS),
     runCredentialledChecks(),
   ];
@@ -443,7 +443,7 @@ const toolsJob = new DefinedJob<{ degraded: string }>(
   [
     new ActionsCheckoutV4({ name: "Checkout the pull request, as the tree under test", with: { ref: PR_HEAD_REF } }),
     ...machinerySteps(),
-    new SetupBunAction({ name: "Setup Bun" }),
+    ...setupBunSteps(),
     ...environmentSetupSteps(EXPORTED_MACHINERY),
     installAtomaCliStep(ATOMA_DEFAULT_VERSION),
     new TypedOutputsStep<"degraded">(
@@ -567,7 +567,7 @@ export const checkResultJob = new DefinedJob(
   },
   [
     defaultBranchCheckout("Checkout the default branch, which holds the verdict"),
-    new SetupBunAction({ name: "Setup Bun" }),
+    ...setupBunSteps(),
     new TypedOutputsStep(
       {
         name: "Report the verdict of every check job",

@@ -6,7 +6,7 @@ import { isOwnPullRequest, githubEvent, githubEventRaw } from "./actions/github-
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
-import { SetupBunAction } from "./actions/third-party.ts";
+import { setupBunSteps } from "./actions/setup-bun.ts";
 import { ref as resolveOrchestratorParentRef } from "../entrypoints/machinery/resolve-orchestrator-parent.ts";
 import { ref as aggregateSubIssuesRef } from "../entrypoints/machinery/aggregate-sub-issues.ts";
 import { ref as parsePrMetadataRef } from "../entrypoints/machinery/parse-pr-metadata.ts";
@@ -118,7 +118,7 @@ const parseJob = new DefinedJob(
       parent_issue: parseMetadataStep.outputs.parent_number,
     },
   },
-  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), parseMetadataStep],
+  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), parseMetadataStep],
 );
 
 const resolveStep = new TypedOutputsStep(
@@ -149,7 +149,7 @@ const resolveParentJob = new DefinedJob(
       parent_issue: resolveStep.outputs.parent_issue,
     },
   },
-  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), resolveStep],
+  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), resolveStep],
 );
 
 // Both merge-side terminal jobs depend on the exact same pair -- resolve-parent
@@ -216,7 +216,7 @@ const reinvokeJob = new DefinedJob(
       GH_TOKEN: "${{ github.token }}",
     },
   },
-  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), reinvokeStep],
+  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), reinvokeStep],
 );
 
 /**
@@ -309,7 +309,7 @@ const notifyRejectedJob = new DefinedJob(
       GH_TOKEN: "${{ github.token }}",
     },
   },
-  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), rejectedStep],
+  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), rejectedStep],
 );
 
 /**
@@ -361,7 +361,7 @@ const stopRunJob = new DefinedJob(
     // No `if`, and no `needs`: both outcomes of `closed` can leave a run working, and the
     // job reads nothing the jobs above it produce.
   },
-  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), stopOnPrCloseStep],
+  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), stopOnPrCloseStep],
 );
 
 /**
@@ -398,7 +398,7 @@ const stripTurnLabelsJob = new DefinedJob(
     // No `if`, and no `needs`: both outcomes of `closed` carry the labels off,
     // whoever closed it, and the job reads nothing the jobs above produce.
   },
-  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), stripTurnLabelsStep],
+  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), stripTurnLabelsStep],
 );
 
 export const atomatonPrClosed = new Workflow("atomaton-pr-closed", {
@@ -484,7 +484,7 @@ PR #\${PR_NUMBER} merged: \${PR_TITLE} (\${PR_URL})"
       // from adapters/aggregation.ts, adapters/github/sibling-check.ts and
       // adapters/github/notify.ts) is
       // run via `bun run` -- not preinstalled on GitHub-hosted runners.
-      new SetupBunAction({ name: "Setup Bun" }),
+      ...setupBunSteps(),
       new TypedOutputsStep({
         name: "Aggregate sub-issue results",
         shell: "bash",

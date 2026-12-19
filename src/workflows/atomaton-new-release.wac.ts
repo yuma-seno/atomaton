@@ -4,7 +4,7 @@ import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/
 import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
-import { SetupBunAction } from "./actions/third-party.ts";
+import { setupBunSteps } from "./actions/setup-bun.ts";
 import { ref as notifyNewReleaseRef } from "../entrypoints/machinery/notify-new-release.ts";
 
 // Tells an adopted repository that a newer release of the template exists.
@@ -88,7 +88,7 @@ export const atomatonNewRelease = new Workflow("atomaton-new-release", {
       // default branch's: a schedule has no other ref, and this repository's own
       // `.github/` is the deployment it should be judging.
       defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
-      new SetupBunAction({ name: "Setup Bun" }),
+      ...setupBunSteps(),
       new TypedOutputsStep({
         name: "Announce a newer release, if there is one",
         shell: "bash",

@@ -3,7 +3,7 @@ import { Workflow } from "@github-actions-workflow-ts/lib";
 import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
-import { SetupBunAction } from "./actions/third-party.ts";
+import { setupBunSteps } from "./actions/setup-bun.ts";
 import { ref as updateAtomatonRef } from "../entrypoints/machinery/update-atomaton.ts";
 
 // Take a newer template release onto this tree — the doing half of the machinery
@@ -90,7 +90,7 @@ export const atomatonUpdate = new Workflow("atomaton-update", {
       // script builds the push URL from the update token itself, so the token
       // GitHub gave this run cannot create a branch even in principle.
       defaultBranchCheckout("Checkout the default branch, the tree the update lands on"),
-      new SetupBunAction({ name: "Setup Bun" }),
+      ...setupBunSteps(),
       new TypedOutputsStep({
         name: "Take the newest release onto this tree",
         shell: "bash",

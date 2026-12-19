@@ -6,7 +6,7 @@
 
 依頼の前提を 2 つ変えている。
 
-- **`config.yaml` は使えない。** `runs-on` の式はファイルを読めない。`config.yaml` を読むには先に別ジョブが要り、そのジョブは自分の載るランナーを決める前に動くので `ubuntu-latest` に固定するしかない。既存の `plan-checks` がこの形で、固定はテストにも明記されている（契約テストが `plan-checks` / `plan-deploy` の固定を意図的な例外として明記している）。これでは「全ジョブを self-hosted で」を満たせない。
+- **`config.yaml` は使えない。** `runs-on` の式はファイルを読めない。`config.yaml` を読むには先に別ジョブが要り、そのジョブは自分の載るランナーを決める前に動くので `ubuntu-latest` に固定するしかない。これでは「全ジョブを self-hosted で」を満たせない。
 - **未設定時の「バイト同一」は守れない。** 生成ワークフローは全利用者に同一ファイルで配られ、更新処理はリリースの manifest どおりに上書きする。リポごとに描画すると、更新時に「手で書き換えたファイル」として止まる。守れるのは「未設定なら `ubuntu-latest` で動く」という動作の同一性。ファイルは一度だけ、全利用者で同じ形に変わる。
 
 リポジトリ変数は `runs-on` の中で `vars` として読めるので前段ジョブが要らない。PR からも `GITHUB_TOKEN` からも書き換えられないため「PR で実行先を変えられない」という既存の約束も保てる。リリースで上書きされることもない。
@@ -29,7 +29,7 @@ ${{ fromJSON(github.event.repository.private && (vars.ATOMATON_RUNS_ON_AGENT || 
 
 - 変数が未設定、または public リポなら `["ubuntu-latest"]`。
 - `checks.jobs[]` と `deploy.on_merge[]` などの各リストで `runs_on` を明示したジョブは、従来どおりその値が勝つ。未指定の既定は `DEFAULT_RUNNER` から `ATOMATON_RUNS_ON` に変えた。計画ジョブ（`plan-checks` / `plan-deploy`）の `env` で渡し、計画スクリプトが `runnerFromVariable` で読んで規則へ渡す（domain は環境を読まない）。優先順位は「ジョブの明示 → リポ変数 → `ubuntu-latest`」の一本のみ。
-- `plan-checks` / `plan-deploy` は `ubuntu-latest` 固定のまま（`CONFIG_READER_RUNS_ON`）。config を読むジョブなので自分自身を config で置けない、という意図的な例外。
+- `plan-checks` / `plan-deploy` も `runsOn("default")` で置く。当初は「config を読むジョブなので自分を config で置けない」として `ubuntu-latest` に固定していたが、それは `config.yaml` 案の理由で、変数はジョブより前に読めるので当たらない。固定のままだと self-hosted のリポでも毎回の実行が hosted と self-hosted の 2 つの配置にまたがり、両者が共有する Actions キャッシュが行き来する。実際に、hosted の `plan-checks` が保存した bun のキャッシュ（`oven-sh/setup-bun` のもの。中身のパスが作業ディレクトリからの相対で、鍵に配置が入らない）を self-hosted のジョブが復元して `bun` が見つからずに落ちた（setup-bun#198）。例外はなくし、契約テストで固定する。
 - reusable workflow `atomaton-runner.yml` に入力は足さない。呼ばれた側でも `vars` は呼び出し元リポの値で、`github.event` は呼び出し元のイベントである（仕様の理解。実測は下記）。
 - `runner-label.ts` の「エージェントは Linux」の決定は維持。
 - 値の検証（JSON 文字列を `resolveRunsOn` で読む）と警告は実装済み（validate-pr と patrol）。式の側で JSON が壊れていればワークフローは起動時にエラーになり、気づかないうちに別のランナーへ流れることはない。
@@ -75,9 +75,9 @@ ${{ fromJSON(github.event.repository.private && (vars.ATOMATON_RUNS_ON_AGENT || 
 
 ## 実測の結果
 
-次の 2 点は **実測できていない**。実装した run には、使い捨てブランチへワークフローを push して `schedule` / `workflow_dispatch` / reusable workflow を実行する手段（Actions の dispatch と run ログの取得）がなかった。
+次の 2 点は実装時には **実測できていなかった**。実装した run には、使い捨てブランチへワークフローを push して `schedule` / `workflow_dispatch` / reusable workflow を実行する手段（Actions の dispatch と run ログの取得）がなかった。
 
-1. `schedule` / `workflow_dispatch` で `github.event.repository.private` が入るか: **未測定**。入らなければ `private && …` が偽になり、patrol と new-release は `["ubuntu-latest"]` に落ちる。危ない側には倒れないが、「全ジョブ」からは外れる。入らなかった場合の代替式の案は `github.event.repository.private` の代わりに `github.event.repository.visibility != 'public'`（これも同じイベントペイロードなので同様に空の可能性がある）で、確実な代替は「リポジトリ変数 `ATOMATON_ALLOW_SELF_HOSTED=true` を人が置いたときだけ変数を読む」形にすること。いずれも未検証の提案。
+1. `schedule` / `workflow_dispatch` で `github.event.repository.private` が入るか: **入る**（2026-12-19、利用者の private リポで実測。`schedule` の `atomaton-patrol` と `workflow_dispatch` の `atomaton-check` のジョブが、`ATOMATON_RUNS_ON` の self-hosted ランナーで動いた）。
 2. reusable workflow 内で `vars` が `runs-on` に効くか: **未測定**。GitHub の仕様上は呼び出し元リポの `vars` が見える、という理解のみ。
 
 人がやる場合の手順: 使い捨てブランチに `on: [schedule, workflow_dispatch, workflow_call]` で `runs-on: ${{ fromJSON(github.event.repository.private && vars.ATOMATON_RUNS_ON || '["ubuntu-latest"]') }}` と、その式の値を出力するステップを持つワークフローを置き、各イベントで実行して出力を読む。
