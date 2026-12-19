@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T23:27:58.652Z",
-  "runNumber": "2830",
+  "generatedAt": "2026-12-19T23:44:44.781Z",
+  "runNumber": "2831",
   "issues": [
     {
       "number": 1769,
@@ -137,7 +137,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-19T23:26:18Z"
+              "updatedAt": "2026-12-19T23:44:42Z"
             }
           ]
         },
@@ -217,9 +217,23 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-19T23:26:18Z"
+          "updatedAt": "2026-12-19T23:44:42Z"
         }
       ]
+    },
+    {
+      "number": 1778,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1778",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T23:32:04Z",
+      "prs": []
     },
     {
       "number": 1763,
@@ -11325,30 +11339,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-30T15:29:44Z"
-        }
-      ]
-    },
-    {
-      "number": 739,
-      "title": "run の一生を通読できる全体像のページを足す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/739",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-30T15:30:28Z",
-      "prs": [
-        {
-          "number": 757,
-          "title": "docs: add a page that reads the life of a run end to end",
-          "url": "https://github.com/yuma-seno/atomaton/pull/757",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T15:07:00Z"
         }
       ]
     }
