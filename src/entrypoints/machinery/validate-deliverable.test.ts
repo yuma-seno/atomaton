@@ -24,6 +24,7 @@ import {
   validatorProblems,
 } from "./validate-deliverable.ts";
 import { DEPLOYED_CONFIG_DECLARATION, configDeclaration } from "../../domain/delivery/deliverable-integrity.ts";
+import { hermeticEnv } from "./testing/harness.ts";
 
 describe("validatorProblems", () => {
   // Shaped like the real thing: `application/validator.rs` prints a ✓ line per
@@ -340,6 +341,7 @@ describe("the script, run as a pull request's job runs it", () => {
     const report = join(root, "report.txt");
     const proc = Bun.spawnSync({
       cmd: ["bun", join(import.meta.dir, "validate-deliverable.ts"), "--root", root, "--report", report],
+      env: hermeticEnv(),
       stdout: "pipe",
       stderr: "pipe",
     });
