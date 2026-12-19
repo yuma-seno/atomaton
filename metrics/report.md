@@ -39,7 +39,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 370,751 | 2,824,648 | 10,378,153 | 30,306,423 | 731,030,302 |
-| messages per session | 58 | 216 | 331 | 523 | 50,238 |
+| messages per session | 58 | 216 | 331 | 523 | 50,251 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -135,7 +135,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 803,146 | 3,772,716 | 11,486,057 | 35,882,108 | 2,394,167,478 |
-| messages per session | 94 | 235 | 345 | 598 | 158,638 |
+| messages per session | 94 | 235 | 345 | 598 | 158,651 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -238,7 +238,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 907,968 | 4,334,237 | 16,096,532 | 73,718,100 | 3,505,102,495 |
-| messages per session | 101 | 256 | 439 | 731 | 210,139 |
+| messages per session | 101 | 256 | 439 | 731 | 210,152 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -384,7 +384,7 @@ Neither figure covers 117 sessions with no run record at all — without one, ne
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 907,968 | 4,334,237 | 16,096,532 | 73,718,100 | 3,505,102,495 |
-| messages per session | 92 | 250 | 408 | 731 | 210,627 |
+| messages per session | 92 | 250 | 408 | 731 | 210,640 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -522,9 +522,9 @@ A tool can answer and report that it answered badly — a search that came back 
 
 | last seen | server | reports | sessions | problem |
 | --- | --- | ---: | ---: | --- |
-| 2026-12-18 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
-| 2026-12-18 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
-| 2026-12-18 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
+| 2026-12-19 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
+| 2026-12-19 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
+| 2026-12-19 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
 
 ## Never used
 
