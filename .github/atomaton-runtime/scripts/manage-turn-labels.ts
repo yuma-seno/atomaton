@@ -375,7 +375,6 @@ var AGENT_ENV_NAMES = [
   "PIP_CACHE_DIR",
   "CARGO_HOME",
   "OPENAI_BASE_URL",
-  "ATOMA_PROVIDER",
   "ATOMA_CLAUDE_BIN",
   "ATOMA_CLAUDE_ACP_BIN",
   "ATOMA_ANTIGRAVITY_BIN",
@@ -388,7 +387,7 @@ var RUN_STEP_NAMES = [
   "ORCAROUTER_BASE_URL",
   "ANTHROPIC_BASE_URL",
   "COPILOT_BASE_URL",
-  "ATOMA_PROVIDER_IN",
+  "ATOMA_PROVIDER",
   "OPENAI_BASE_URL_IN",
   "ATOMA_CLAUDE_BIN_IN",
   "ATOMA_CLAUDE_ACP_BIN_IN",
@@ -2100,6 +2099,7 @@ function commentOnDetailed(repo, number, body) {
   const result = gh("issue", "comment", String(number), "--repo", repo, "--body", body);
   return { ...result, ok: result.code === 0 };
 }
+
 // src/domain/work/thread-standing.ts
 function readThreadStanding(reads) {
   const thread = reads.thread();
@@ -2228,8 +2228,43 @@ function unreadableSiblings(why) {
   return { source: "issue-tree", read: false, why };
 }
 
-// src/adapters/actions/workflow-change-notice.ts
+// src/adapters/github/parent-issue.ts
 function log(message) {
+  console.error(`[atomaton-parent] ${message}`);
+}
+function parentIssueOf(repo, issue) {
+  const [owner, name] = repo.split("/", 2);
+  if (!owner || !name) {
+    const why = `'${repo}' is not an owner/name repository, so #${issue}'s parent could not be asked for`;
+    log(`WARN ${why}`);
+    return { known: false, why };
+  }
+  try {
+    const data = ghGraphqlRead("query($owner:String!,$repo:String!,$num:Int!){repository(owner:$owner,name:$repo){issue(number:$num){parent{number}}}}", { owner, repo: name, num: issue });
+    return { known: true, parent: data.repository.issue.parent?.number ?? 0 };
+  } catch (error) {
+    const why = `could not read the parent of #${issue}: ${error.message}`;
+    log(`WARN ${why}`);
+    return { known: false, why };
+  }
+}
+var MAX_PARENT_HOPS = 6;
+function* parentChain(start, read, maxHops = MAX_PARENT_HOPS) {
+  const visited = new Set;
+  let current = start;
+  for (let hop = 0;hop < maxHops; hop++) {
+    if (visited.has(current))
+      return;
+    visited.add(current);
+    const { data, parent } = read(current);
+    yield { number: current, data, parent };
+    if (!parent.known || parent.parent === 0)
+      return;
+    current = parent.parent;
+  }
+}
+// src/adapters/actions/workflow-change-notice.ts
+function log2(message) {
   console.error(`[atomaton-github] ${message}`);
 }
 var WORKFLOWS_DIR2 = ".github/workflows/";
@@ -2250,13 +2285,13 @@ function notifyWorkflowChanges(repo, prNumber) {
     return;
   const posted = commentOnDetailed(repo, prNumber, noticeBody());
   if (!posted.ok) {
-    log(`WARN could not post the workflow-change notice on #${prNumber}: ${posted.stderr || posted.stdout}`);
+    log2(`WARN could not post the workflow-change notice on #${prNumber}: ${posted.stderr || posted.stdout}`);
   }
 }
 function changesWorkflows(repo, prNumber) {
   const { code, stdout } = ghRead("api", `repos/${repo}/pulls/${prNumber}/files?per_page=100`, "--paginate", "--jq", '.[] | [.filename, (.previous_filename // "")] | @json');
   if (code) {
-    log(`WARN could not read the changed files of #${prNumber}; not asking whether they touch a workflow`);
+    log2(`WARN could not read the changed files of #${prNumber}; not asking whether they touch a workflow`);
     return false;
   }
   for (const line of stdout.split(`
@@ -2267,7 +2302,7 @@ function changesWorkflows(repo, prNumber) {
     try {
       paths = JSON.parse(line);
     } catch {
-      log(`WARN the changed-file list of #${prNumber} could not be parsed; not asking whether it touches a workflow`);
+      log2(`WARN the changed-file list of #${prNumber} could not be parsed; not asking whether it touches a workflow`);
       return false;
     }
     if (Array.isArray(paths) && paths.some((path) => typeof path === "string" && path.startsWith(WORKFLOWS_DIR2))) {
@@ -2280,44 +2315,8 @@ function noticeAlreadyPosted(repo, prNumber) {
   try {
     return listComments(repo, prNumber).map(shapeComment).some((entry) => !entry.isHuman && WORKFLOW_NOTICE_TAG.hasProse(entry.body));
   } catch (error) {
-    log(`WARN could not read the thread of #${prNumber}; leaving the workflow-change notice for a later entry: ${String(error)}`);
+    log2(`WARN could not read the thread of #${prNumber}; leaving the workflow-change notice for a later entry: ${String(error)}`);
     return;
-  }
-}
-
-// src/adapters/github/parent-issue.ts
-function log2(message) {
-  console.error(`[atomaton-parent] ${message}`);
-}
-function parentIssueOf(repo, issue) {
-  const [owner, name] = repo.split("/", 2);
-  if (!owner || !name) {
-    const why = `'${repo}' is not an owner/name repository, so #${issue}'s parent could not be asked for`;
-    log2(`WARN ${why}`);
-    return { known: false, why };
-  }
-  try {
-    const data = ghGraphqlRead("query($owner:String!,$repo:String!,$num:Int!){repository(owner:$owner,name:$repo){issue(number:$num){parent{number}}}}", { owner, repo: name, num: issue });
-    return { known: true, parent: data.repository.issue.parent?.number ?? 0 };
-  } catch (error) {
-    const why = `could not read the parent of #${issue}: ${error.message}`;
-    log2(`WARN ${why}`);
-    return { known: false, why };
-  }
-}
-var MAX_PARENT_HOPS = 6;
-function* parentChain(start, read, maxHops = MAX_PARENT_HOPS) {
-  const visited = new Set;
-  let current = start;
-  for (let hop = 0;hop < maxHops; hop++) {
-    if (visited.has(current))
-      return;
-    visited.add(current);
-    const { data, parent } = read(current);
-    yield { number: current, data, parent };
-    if (!parent.known || parent.parent === 0)
-      return;
-    current = parent.parent;
   }
 }
 
