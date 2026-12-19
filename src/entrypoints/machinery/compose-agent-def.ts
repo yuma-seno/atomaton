@@ -15,7 +15,7 @@ import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { USER_ROOT } from "../../domain/machinery/machinery-layout.ts";
 import { ModelsConfigError, SelectionError, selectRow } from "../../domain/machinery/models-config.ts";
-import { firstRow, modelsProblemsOf, readDefinitions, readModelsConfig, writeComposedDefinitions } from "../../adapters/runner/models.ts";
+import { firstRow, modelsProblemsOf, readDefinitions, readTreeModels, writeComposedDefinitions } from "../../adapters/runner/models.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { requireFlags } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -43,7 +43,7 @@ function main(): void {
   try {
     const problems = modelsProblemsOf(atomatonDir);
     if (problems.length > 0) throw new ModelsConfigError(`${USER_ROOT}/models.yaml`, problems);
-    const config = readModelsConfig(`${atomatonDir}/models.yaml`);
+    const config = readTreeModels(atomatonDir);
     const entry = config.agents[agent];
     if (entry === undefined) throw new SelectionError(`agent '${agent}' has no entry in ${USER_ROOT}/models.yaml`);
 

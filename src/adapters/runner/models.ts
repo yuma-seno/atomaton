@@ -17,9 +17,21 @@ import {
   type ModelsConfig,
 } from "../../domain/machinery/models-config.ts";
 
+const MODELS_FILE_NAME = "models.yaml";
+
 /** `models.yaml` at `path`. Throws `ModelsConfigError`, or `ENOENT` when the file is not there. */
 export function readModelsConfig(path: string): ModelsConfig {
   return parseModelsConfig(readFileSync(path, "utf8"), path);
+}
+
+/**
+ * The `models.yaml` of a `.github/atomaton`-shaped directory. The one place a tree's file is
+ * located and read: a run (`compose-agent-def.ts`) and the deliverable check
+ * (`validate-deliverable.ts`) both come through here, so what a tree without one means is
+ * decided once. Today it is `ENOENT` for both.
+ */
+export function readTreeModels(atomatonDir: string): ModelsConfig {
+  return readModelsConfig(join(atomatonDir, MODELS_FILE_NAME));
 }
 
 /**
@@ -49,7 +61,7 @@ export function readDefinitions(atomatonDir: string): DefinitionFile[] {
 /** The problems between `models.yaml` and the definitions of one tree, `[]` when consistent. */
 export function modelsProblemsOf(atomatonDir: string): string[] {
   const definitions = readDefinitions(atomatonDir);
-  return definitionProblems(readModelsConfig(join(atomatonDir, "models.yaml")), definitions);
+  return definitionProblems(readTreeModels(atomatonDir), definitions);
 }
 
 /**
@@ -95,10 +107,9 @@ export function firstRow(config: ModelsConfig, name: string): ModelRow {
  * `outDir` would pass without having looked at it.
  */
 export function writeDefinitionsForChecking(atomatonDir: string, outDir: string): string[] {
-  const modelsFile = join(atomatonDir, "models.yaml");
   const problems = modelsProblemsOf(atomatonDir);
-  if (problems.length > 0) throw new ModelsConfigError(modelsFile, problems);
-  const config = readModelsConfig(modelsFile);
+  if (problems.length > 0) throw new ModelsConfigError(join(atomatonDir, MODELS_FILE_NAME), problems);
+  const config = readTreeModels(atomatonDir);
   const agents = readDefinitions(atomatonDir).filter((d) => d.kind === "agent");
   writeComposedDefinitions(agents, config, outDir, (name) => firstRow(config, name));
   return agents.map((d) => d.name);
