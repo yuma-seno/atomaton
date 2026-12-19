@@ -41,7 +41,7 @@ run-name: '${{ inputs.agent }} on #${{ inputs.number }}'
         description: Atoma CLI version tag to install (e.g. v0.4.5). Use `source` to build from a checkout of yuma-seno/atoma@main.
         required: false
         type: string
-        default: v0.12.1
+        default: v0.12.2
       reload_count:
         description: How many times this work has already rebuilt its environment (set by reload_environment; leave at 0)
         required: false
@@ -91,7 +91,7 @@ run-name: '${{ inputs.agent }} on #${{ inputs.number }}'
         description: Atoma CLI version tag to install (e.g. v0.4.5). Use `source` to build from a checkout of yuma-seno/atoma@main.
         required: false
         type: string
-        default: v0.12.1
+        default: v0.12.2
       reload_count:
         description: How many times this work has already rebuilt its environment (set by reload_environment; leave at 0)
         required: false
@@ -196,10 +196,31 @@ jobs:
           mv "atomaton-machinery" "${RUNNER_TEMP}/atomaton-machinery"
           echo "ATOMATON_MACHINERY_ROOT=${RUNNER_TEMP}/atomaton-machinery" >> "$GITHUB_ENV"
           echo "machinery moved to ${RUNNER_TEMP}/atomaton-machinery; the work tree holds only the repository"
+      - name: Key the Bun cache to this runner
+        id: bun-cache-key
+        shell: bash
+        run: |
+          if command -v sha256sum >/dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
+          layout=$(printf '%s\n%s\n' "$HOME" "$GITHUB_WORKSPACE" | $sum | cut -c1-16)
+          if grep -qsw avx2 /proc/cpuinfo; then cpu=avx2; else cpu=baseline; fi
+          echo "key=bun-1.4.2-$RUNNER_OS-$RUNNER_ARCH-$cpu-$layout" >> "$GITHUB_OUTPUT"
+      - name: Restore Bun
+        id: bun-cache-restore
+        with:
+          path: ~/.bun/bin/bun
+          key: ${{ steps.bun-cache-key.outputs.key }}
+        uses: actions/cache/restore@v4
       - name: Setup Bun
         with:
           bun-version: 1.4.2
+          no-cache: true
         uses: oven-sh/setup-bun@v2
+      - name: Save Bun
+        with:
+          path: ~/.bun/bin/bun
+          key: ${{ steps.bun-cache-key.outputs.key }}
+        uses: actions/cache/save@v4
+        if: steps.bun-cache-restore.outputs.cache-hit != 'true'
       - name: Log the API quota (start of job)
         shell: bash
         env:

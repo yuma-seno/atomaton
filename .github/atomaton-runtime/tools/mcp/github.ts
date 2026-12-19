@@ -17749,6 +17749,7 @@ var REPORT_HEAD_TAG = stringTag("report-head", "[0-9a-f]{7,40}");
 var CHANGED_TAG = stringTag("changed", "yes|no");
 var LLM_CONTEXT_TAG = stringTag("llm-context", "include|exclude");
 var AGGREGATED_TAG = numericTag("aggregated");
+var LINK_INVALIDATED_TAG = stringTag("link-invalidated", "[A-Za-z0-9_:@.+-]+");
 var SUB_RESULT_TAG = numericTag("sub-result");
 var HOLD_TAG = makeCompoundTag("hold", String.raw`validation(?: head=(\S+))?(?: ask=(\d+) run=(\d+))?`, (match) => {
   const head = match[1];
@@ -20053,20 +20054,224 @@ function getWorkflowName(kind, fallback) {
   return fallback ?? null;
 }
 
+// src/domain/work/actor.ts
+function actorFrom(declaresMachinery) {
+  return declaresMachinery ? "machinery" : "person";
+}
+
+// src/adapters/github/actor.ts
+function actorOfUserType(type) {
+  return actorFrom((type ?? "").trim().toLowerCase() === "bot");
+}
+function actorOfIsBot(isBot) {
+  return actorFrom(isBot);
+}
+
+// src/domain/work/effective-parent.ts
+function startedBy(startedAt, node, at) {
+  const started = startedAt.get(node);
+  return started !== undefined && Date.parse(started) <= at;
+}
+function admitted(event, startedAt, machineryActor) {
+  if (event.actor === machineryActor)
+    return true;
+  const at = Date.parse(event.at);
+  return !startedBy(startedAt, event.child, at) && !startedBy(startedAt, event.parent, at);
+}
+function effectiveParent(linkEvents, child, startedAt, machineryActor) {
+  const ordered = linkEvents.filter((event) => event.child === child).map((event, index) => ({ event, index, at: Date.parse(event.at) })).sort((a, b) => a.at - b.at || a.index - b.index);
+  let parent;
+  for (const { event } of ordered) {
+    if (!admitted(event, startedAt, machineryActor))
+      continue;
+    if (event.kind === "added")
+      parent = event.parent;
+    else if (parent === event.parent)
+      parent = undefined;
+  }
+  return parent;
+}
+
+// src/adapters/github/link-history.ts
+var MACHINERY_ACTOR = "[machinery]";
+var MAX_PAGES = 20;
+var BATCH = 25;
+var PAGE = 50;
+var LABEL_LIMIT = 20;
+var LINK_EVENT_TYPES = "PARENT_ISSUE_ADDED_EVENT, PARENT_ISSUE_REMOVED_EVENT, SUB_ISSUE_ADDED_EVENT, SUB_ISSUE_REMOVED_EVENT";
+var PAGE_INFO = "pageInfo { hasNextPage endCursor }";
+var EVENT_NODES = `nodes {
+  __typename
+  ... on ParentIssueAddedEvent { id createdAt actor { __typename login } parent { number } }
+  ... on ParentIssueRemovedEvent { id createdAt actor { __typename login } parent { number } }
+  ... on SubIssueAddedEvent { createdAt actor { __typename login } subIssue { number } }
+  ... on SubIssueRemovedEvent { createdAt actor { __typename login } subIssue { number } }
+}`;
+var COMMENT_NODES = "nodes { createdAt body author { __typename login } }";
+var FIRST_PAGES = `
+fragment History on IssueOrPullRequest {
+  __typename
+  ... on Issue {
+    number title state stateReason
+    labels(first: $labelLimit) { nodes { name } }
+    linkEvents: timelineItems(first: $limit, itemTypes: [${LINK_EVENT_TYPES}]) { ${PAGE_INFO} ${EVENT_NODES} }
+    comments(first: $limit) { ${PAGE_INFO} ${COMMENT_NODES} }
+  }
+}`;
+var MORE_EVENTS = `
+query($owner:String!, $name:String!, $number:Int!, $limit:Int!, $after:String!) {
+  repository(owner:$owner, name:$name) {
+    issue(number:$number) {
+      linkEvents: timelineItems(first: $limit, after: $after, itemTypes: [${LINK_EVENT_TYPES}]) { ${PAGE_INFO} ${EVENT_NODES} }
+    }
+  }
+}`;
+var MORE_COMMENTS = `
+query($owner:String!, $name:String!, $number:Int!, $limit:Int!, $after:String!) {
+  repository(owner:$owner, name:$name) {
+    issue(number:$number) { comments(first: $limit, after: $after) { ${PAGE_INFO} ${COMMENT_NODES} } }
+  }
+}`;
+function checkedTime(raw, what) {
+  if (typeof raw !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(raw) || Number.isNaN(Date.parse(raw))) {
+    throw new Error(`${what} has no valid time (${JSON.stringify(raw ?? null)})`);
+  }
+  return raw;
+}
+function actorName(actor) {
+  if (actorOfUserType(actor?.__typename) === "machinery")
+    return MACHINERY_ACTOR;
+  return actor?.login ?? "ghost";
+}
+function startsWork(comment) {
+  if (actorOfUserType(comment.author?.__typename) !== "machinery")
+    return false;
+  const body = comment.body ?? "";
+  return DISPATCH_TAG.readProse(body) !== undefined || AGENT_TAG.readProse(body) !== undefined;
+}
+function allPages(first, more, stop = () => false) {
+  const nodes = [...first.nodes];
+  let page = first;
+  for (let n = 1;page.pageInfo.hasNextPage && !stop(nodes); n++) {
+    if (n >= MAX_PAGES || !page.pageInfo.endCursor)
+      throw new Error(`a list is longer than ${MAX_PAGES} pages`);
+    page = more(page.pageInfo.endCursor);
+    nodes.push(...page.nodes);
+  }
+  return nodes;
+}
+function shape(raw, events, comments) {
+  const own = [];
+  const candidates = [];
+  for (const event of events) {
+    const at = () => checkedTime(event.createdAt, `a ${event.__typename} on #${raw.number}`);
+    if (event.__typename === "ParentIssueAddedEvent" || event.__typename === "ParentIssueRemovedEvent") {
+      if (!event.parent)
+        continue;
+      own.push({
+        kind: event.__typename === "ParentIssueAddedEvent" ? "added" : "removed",
+        child: raw.number,
+        parent: event.parent.number,
+        at: at(),
+        actor: actorName(event.actor),
+        id: event.id
+      });
+    } else if (event.subIssue) {
+      candidates.push(event.subIssue.number);
+    }
+  }
+  const started = comments.find(startsWork);
+  return {
+    facts: {
+      number: raw.number,
+      title: raw.title,
+      state: raw.state,
+      stateReason: raw.stateReason,
+      labels: (raw.labels?.nodes ?? []).map((label) => label.name)
+    },
+    events: own,
+    candidates: [...new Set(candidates)],
+    startedAt: started ? checkedTime(started.createdAt, `the comment that started #${raw.number}`) : undefined
+  };
+}
+function readBatch(reading, numbers) {
+  const { repo, read, histories } = reading;
+  const [owner, name] = repo.split("/");
+  if (!owner || !name)
+    throw new Error(`"${repo}" is not an owner/name repository`);
+  const aliases = numbers.map((n) => `n${n}: issueOrPullRequest(number: ${n}) { ...History }`).join(`
+`);
+  const query = `
+query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) {
+  repository(owner:$owner, name:$name) {
+    ${aliases}
+  }
+}${FIRST_PAGES}`;
+  const data = read(query, {
+    owner,
+    name,
+    limit: PAGE,
+    labelLimit: LABEL_LIMIT
+  });
+  for (const n of numbers) {
+    const raw = data.repository?.[`n${n}`];
+    if (!raw || raw.__typename !== "Issue")
+      continue;
+    const more = (after) => ({ owner, name, number: n, limit: PAGE, after });
+    const events = allPages(raw.linkEvents, (after) => read(MORE_EVENTS, more(after)).repository.issue.linkEvents);
+    const comments = allPages(raw.comments, (after) => read(MORE_COMMENTS, more(after)).repository.issue.comments, (nodes) => nodes.some(startsWork));
+    histories.set(n, shape(raw, events, comments));
+  }
+}
+function readMissing(reading, numbers) {
+  const missing = [...new Set(numbers)].filter((n) => !reading.asked.has(n));
+  for (let i = 0;i < missing.length; i += BATCH) {
+    const chunk = missing.slice(i, i + BATCH);
+    for (const n of chunk)
+      reading.asked.add(n);
+    readBatch(reading, chunk);
+  }
+}
+function replayLinks(repo, number, currentChildren, read = ghGraphqlRead) {
+  const reading = { repo, read, histories: new Map, asked: new Set };
+  const { histories } = reading;
+  readMissing(reading, [number]);
+  const self = histories.get(number);
+  if (!self)
+    return { children: [], events: [] };
+  const candidates = currentChildren === undefined ? [] : [...new Set([...currentChildren, ...self.candidates])];
+  readMissing(reading, candidates);
+  const involved = [number, ...candidates].flatMap((n) => (histories.get(n)?.events ?? []).map((e) => e.parent));
+  readMissing(reading, involved);
+  const startedAt = new Map;
+  for (const [n, history] of histories)
+    if (history.startedAt)
+      startedAt.set(n, history.startedAt);
+  const parent = effectiveParent(self.events, number, startedAt, MACHINERY_ACTOR);
+  const children = candidates.flatMap((candidate) => {
+    const history = histories.get(candidate);
+    if (!history)
+      return [];
+    return effectiveParent(history.events, candidate, startedAt, MACHINERY_ACTOR) === number ? [history] : [];
+  });
+  return { parent, parentHistory: parent === undefined ? undefined : histories.get(parent), children, events: self.events };
+}
+function replayedParent(repo, number, read = ghGraphqlRead) {
+  return replayLinks(repo, number, undefined, read).parent ?? 0;
+}
+function startedAtOf(repo, number, read = ghGraphqlRead) {
+  const reading = { repo, read, histories: new Map, asked: new Set };
+  readMissing(reading, [number]);
+  return reading.histories.get(number)?.startedAt;
+}
+
 // src/adapters/github/parent-issue.ts
 function log2(message) {
   console.error(`[atomaton-parent] ${message}`);
 }
 function parentIssueOf(repo, issue) {
-  const [owner, name] = repo.split("/", 2);
-  if (!owner || !name) {
-    const why = `'${repo}' is not an owner/name repository, so #${issue}'s parent could not be asked for`;
-    log2(`WARN ${why}`);
-    return { known: false, why };
-  }
   try {
-    const data = ghGraphqlRead("query($owner:String!,$repo:String!,$num:Int!){repository(owner:$owner,name:$repo){issue(number:$num){parent{number}}}}", { owner, repo: name, num: issue });
-    return { known: true, parent: data.repository.issue.parent?.number ?? 0 };
+    return { known: true, parent: replayedParent(repo, issue) };
   } catch (error) {
     const why = `could not read the parent of #${issue}: ${error.message}`;
     log2(`WARN ${why}`);
@@ -20087,19 +20292,6 @@ function* parentChain(start, read, maxHops = MAX_PARENT_HOPS) {
       return;
     current = parent.parent;
   }
-}
-
-// src/domain/work/actor.ts
-function actorFrom(declaresMachinery) {
-  return declaresMachinery ? "machinery" : "person";
-}
-
-// src/adapters/github/actor.ts
-function actorOfUserType(type) {
-  return actorFrom((type ?? "").trim().toLowerCase() === "bot");
-}
-function actorOfIsBot(isBot) {
-  return actorFrom(isBot);
 }
 
 // src/adapters/github/notify.ts
@@ -20732,15 +20924,13 @@ function openUnderOf(repo, number) {
   return open(links.children) + open(links.pullRequests);
 }
 var LINK_LIMIT = 50;
-var LABEL_LIMIT = 20;
 var QUERY = `
-query($owner:String!, $name:String!, $number:Int!, $limit:Int!, $labelLimit:Int!) {
+query($owner:String!, $name:String!, $number:Int!, $limit:Int!) {
   repository(owner:$owner, name:$name) {
     issueOrPullRequest(number:$number) {
       __typename
       ... on Issue {
-        parent { number title state stateReason }
-        subIssues(first:$limit) { nodes { number title state stateReason labels(first:$labelLimit) { nodes { name } } } }
+        subIssues(first:$limit) { nodes { number } }
         closedByPullRequestsReferences(first:$limit, includeClosedPrs:true) {
           nodes { number title state merged body }
         }
@@ -20762,7 +20952,7 @@ function normalise(node) {
   };
 }
 function asChild(node) {
-  return { ...normalise(node), labels: (node.labels?.nodes ?? []).map((label) => label.name) };
+  return { ...normalise(node.facts), labels: node.facts.labels, startedAt: node.startedAt };
 }
 function asPr(node) {
   return {
@@ -20778,7 +20968,7 @@ function issueLinks(repo, number) {
   }
   let issue = null;
   try {
-    issue = ghGraphqlRead(QUERY, { owner, name, number, limit: LINK_LIMIT, labelLimit: LABEL_LIMIT }).repository?.issueOrPullRequest ?? null;
+    issue = ghGraphqlRead(QUERY, { owner, name, number, limit: LINK_LIMIT }).repository?.issueOrPullRequest ?? null;
   } catch (error) {
     const why = error.message;
     console.error(`[atomaton-github] WARN could not read links for #${number}: ${why}`);
@@ -20795,12 +20985,20 @@ function issueLinks(repo, number) {
       pullRequests: []
     };
   }
+  let replay;
+  try {
+    replay = replayLinks(repo, number, (issue.subIssues?.nodes ?? []).map((node) => node.number));
+  } catch (error) {
+    const why = error.message;
+    console.error(`[atomaton-github] WARN could not replay the links of #${number}: ${why}`);
+    return { children: [], pullRequests: [], unavailable: `the link history could not be read: ${why}` };
+  }
   const declared = (issue.closedByPullRequestsReferences?.nodes ?? []).map(asPr);
   const referenced = (issue.timelineItems?.nodes ?? []).map((node) => node.source).filter((source) => Boolean(source?.number) && PARENT_ISSUE_TAG.readProse(source?.body ?? "") === number).map(asPr);
   return {
     kind: "issue",
-    parent: issue.parent ? normalise(issue.parent) : undefined,
-    children: (issue.subIssues?.nodes ?? []).map(asChild),
+    parent: replay.parentHistory ? normalise(replay.parentHistory.facts) : undefined,
+    children: replay.children.map(asChild),
     pullRequests: dedupeByNumber(declared, referenced)
   };
 }
@@ -22627,7 +22825,7 @@ function selectCommentRange(total, from, to) {
 }
 
 // src/adapters/github/issue-comments.ts
-var PAGE = 100;
+var PAGE2 = 100;
 var NODES = `nodes { id author { login } authorAssociation body createdAt includesCreatedEdit isMinimized minimizedReason url viewerDidAuthor }`;
 var COMMENTS_QUERY = `
 query($owner:String!, $name:String!, $number:Int!, $first:Int, $last:Int, $after:String) {
@@ -22660,14 +22858,14 @@ function readConnection(query, repo, number, extra = {}) {
 }
 function readComments2(repo, number, request) {
   const named = request.from !== undefined || request.to !== undefined;
-  let read = named ? readConnection(COMMENTS_QUERY, repo, number, { first: PAGE }) : readConnection(COMMENTS_QUERY, repo, number, { last: DEFAULT_COMMENT_WINDOW });
+  let read = named ? readConnection(COMMENTS_QUERY, repo, number, { first: PAGE2 }) : readConnection(COMMENTS_QUERY, repo, number, { last: DEFAULT_COMMENT_WINDOW });
   const comments = [...read.nodes ?? []];
   while (named) {
     const after = read.pageInfo?.endCursor;
     const wanted = selectCommentRange(read.totalCount, request.from, request.to).to;
     if (comments.length >= wanted || !read.pageInfo?.hasNextPage || !after)
       break;
-    read = readConnection(COMMENTS_QUERY, repo, number, { first: PAGE, after });
+    read = readConnection(COMMENTS_QUERY, repo, number, { first: PAGE2, after });
     comments.push(...read.nodes ?? []);
   }
   const total = read.totalCount;
@@ -23503,6 +23701,7 @@ async function createSubIssue(a) {
   refuseTurnLabels(labels, "A sub-issue");
   const duplicate = findOpenIssueWithTitle(REPO, title);
   if (duplicate !== null && duplicate > 0) {
+    refuseTakeover(duplicate, parentNum);
     return linkToExisting(duplicate, title, body, { filedBy: "create_sub_issue", start: false });
   }
   const subIssueLabel = getLabel("sub_issue");
@@ -23523,7 +23722,7 @@ async function createSubIssue(a) {
   try {
     const pid = await resolveIssueId(parentNum);
     const sid = await resolveIssueId(num);
-    ghGraphql("mutation($parent:ID!,$sub:ID!){addSubIssue(input:{issueId:$parent,subIssueId:$sub,replaceParent:true}){issue{number}}}", { parent: pid, sub: sid });
+    ghGraphql("mutation($parent:ID!,$sub:ID!){addSubIssue(input:{issueId:$parent,subIssueId:$sub,replaceParent:false}){issue{number}}}", { parent: pid, sub: sid });
     log(`Linked sub-issue #${num} to parent #${parentNum} via official sub-issues API`);
   } catch (e) {
     mcpFail(`Issue #${num} was created, but could not be linked under #${parentNum} as a sub-issue: ${e}. ` + `Nothing records that edge except the link, so #${num} is currently a root issue and no aggregation ` + `will pick it up. Do not create it again \u2014 add it under #${parentNum} in the web UI, or retry the link.`);
@@ -23534,6 +23733,24 @@ async function createSubIssue(a) {
     url: stdout.trim(),
     parent: parentNum
   });
+}
+function refuseTakeover(existing, parent) {
+  let startedAt;
+  try {
+    startedAt = startedAtOf(REPO, existing);
+  } catch (e) {
+    mcpFail(`Could not tell whether #${existing} has been started (${e}), so it was not linked under #${parent}. Try again.`);
+  }
+  if (startedAt !== undefined) {
+    mcpFail(`#${existing} carries this title but work has already started on it (${startedAt}), and an issue that ` + `has started cannot be linked under #${parent}. Use a different title for a new sub-issue, or leave #${existing} where it is.`);
+  }
+  const found = parentIssueOf(REPO, existing);
+  if (!found.known) {
+    mcpFail(`Could not read the parent of #${existing} (${found.why}), so it was not linked under #${parent}. Try again.`);
+  }
+  if (found.parent !== 0 && found.parent !== parent) {
+    mcpFail(`#${existing} carries this title but already sits under #${found.parent}, and an issue with another ` + `parent cannot be moved under #${parent}. Use a different title for a new sub-issue, or leave #${existing} where it is.`);
+  }
 }
 async function createRootIssue(a) {
   const title = a.title;

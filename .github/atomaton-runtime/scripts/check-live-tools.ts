@@ -4017,6 +4017,17 @@ var PROVIDERS = [
 ];
 var ACP_PROVIDERS = ["claude-code", "codex", "antigravity"];
 var HAS_RESPONSES_VARIANT = ["openai", "openrouter", "orcarouter"];
+var SELECTION_FIELDS = [
+  "provider",
+  "model",
+  "vision",
+  "context_limit",
+  "extra_headers",
+  "extra_body",
+  "tier",
+  "api"
+];
+
 class ModelsConfigError extends Error {
   source;
   problems;
@@ -4092,6 +4103,52 @@ function split(definition) {
   }
   return { fields, body: match[2] ?? "" };
 }
+function migrationText(name, fields) {
+  let provider = typeof fields.provider === "string" ? fields.provider : "<provider>";
+  let api = fields.api;
+  if (provider.endsWith("-responses")) {
+    provider = provider.slice(0, -"-responses".length);
+    api = "responses";
+  }
+  const row = {
+    provider,
+    model: typeof fields.model === "string" ? fields.model : "<model>"
+  };
+  if (fields.context_limit !== undefined)
+    row.context_limit = fields.context_limit;
+  if (api !== undefined)
+    row.api = api;
+  if (fields.extra_headers !== undefined)
+    row.extra_headers = fields.extra_headers;
+  if (fields.extra_body !== undefined)
+    row.extra_body = fields.extra_body;
+  const entry = { vision: fields.vision === true, models: [row] };
+  const yaml = Bun.YAML.stringify({ agents: { [name]: entry } }, null, 2).trimEnd();
+  const note = fields.tier === undefined ? "" : `
+# tier: ${String(fields.tier)} named no model: write the model for each provider.`;
+  return yaml + note;
+}
+function definitionProblems(config, definitions) {
+  const problems = [];
+  const names = new Set(definitions.map((d) => d.name));
+  for (const definition of definitions) {
+    const { fields } = split(definition);
+    const left = SELECTION_FIELDS.filter((key) => (key in fields));
+    if (left.length > 0) {
+      problems.push(`${definition.path} still sets ${left.map((k) => `\`${k}\``).join(", ")}. ` + `Models are chosen in models.yaml only. Remove them from the definition and put this in models.yaml:
+` + migrationText(definition.name, fields));
+    }
+    if (config.agents[definition.name] === undefined) {
+      problems.push(`${definition.path} has no entry under \`agents\` in models.yaml.`);
+    }
+  }
+  for (const name of Object.keys(config.agents)) {
+    if (!names.has(name)) {
+      problems.push(`models.yaml has an entry for '${name}', which has no agent-definitions/${name}.md or delegates/${name}/agent.md.`);
+    }
+  }
+  return problems;
+}
 function coreProviderName(row) {
   return row.api === "responses" && HAS_RESPONSES_VARIANT.includes(row.provider) ? `${row.provider}-responses` : row.provider;
 }
@@ -4134,6 +4191,10 @@ function readDefinitions(atomatonDir) {
   }
   return found;
 }
+function modelsProblemsOf(atomatonDir) {
+  const definitions = readDefinitions(atomatonDir);
+  return definitionProblems(readModelsConfig(join(atomatonDir, "models.yaml")), definitions);
+}
 function writeComposedDefinitions(definitions, config, outDir, pick) {
   mkdirSync(outDir, { recursive: true });
   for (const definition of definitions) {
@@ -4145,6 +4206,16 @@ function writeComposedDefinitions(definitions, config, outDir, pick) {
 }
 function firstRow(config, name) {
   return config.agents[name].models[0];
+}
+function writeDefinitionsForChecking(atomatonDir, outDir) {
+  const modelsFile = join(atomatonDir, "models.yaml");
+  const problems = modelsProblemsOf(atomatonDir);
+  if (problems.length > 0)
+    throw new ModelsConfigError(modelsFile, problems);
+  const config = readModelsConfig(modelsFile);
+  const agents = readDefinitions(atomatonDir).filter((d) => d.kind === "agent");
+  writeComposedDefinitions(agents, config, outDir, (name) => firstRow(config, name));
+  return agents.map((d) => d.name);
 }
 
 // src/entrypoints/machinery/lib/script-ref.ts
@@ -4284,9 +4355,7 @@ async function main() {
   const toolsFile = join2(work, "tools.yaml");
   const composed = join2(work, "composed");
   try {
-    const atomatonDir = machineryPath(USER_ROOT);
-    const config = readModelsConfig(join2(atomatonDir, "models.yaml"));
-    writeComposedDefinitions(readDefinitions(atomatonDir).filter((d) => d.kind === "agent"), config, composed, (name) => firstRow(config, name));
+    writeDefinitionsForChecking(machineryPath(USER_ROOT), composed);
   } catch (error) {
     console.error(`::error::the definitions could not be composed from models.yaml: ${error.message}`);
     process.exit(1);
