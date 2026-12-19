@@ -1,33 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T18:46:24.291Z",
-  "runNumber": "2797",
+  "generatedAt": "2026-12-19T18:47:01.014Z",
   "issues": [
-    {
-      "number": 1740,
-      "title": "Make Atomaton act on issues from private org members",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1740",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T13:13:57Z",
-      "prs": [
-        {
-          "number": 1741,
-          "title": "Ask the permission API who may start a run, not author_association",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1741",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T13:10:30Z"
-        }
-      ]
-    },
     {
       "number": 1682,
       "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
@@ -270,6 +245,30 @@
       },
       "updatedAt": "2026-12-19T18:03:30Z",
       "prs": []
+    },
+    {
+      "number": 1740,
+      "title": "Make Atomaton act on issues from private org members",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1740",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T18:46:49Z",
+      "prs": [
+        {
+          "number": 1741,
+          "title": "Ask the permission API who may start a run, not author_association",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1741",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T13:10:30Z"
+        }
+      ]
     },
     {
       "number": 1750,
