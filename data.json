@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T15:21:30.850Z",
-  "runNumber": "2763",
+  "generatedAt": "2026-12-19T15:22:55.043Z",
+  "runNumber": "2764",
   "issues": [
     {
       "number": 1740,
@@ -87,6 +87,30 @@
       ]
     },
     {
+      "number": 1742,
+      "title": "Mention a person when CI fails and no agent is dispatched",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1742",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T15:22:54Z",
+      "prs": [
+        {
+          "number": 1745,
+          "title": "Mention the person when a red validation dispatches nobody",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1745",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T15:22:49Z"
+        }
+      ]
+    },
+    {
       "number": 1746,
       "title": "v0.45.9 update PRs fail downstream: models.yaml required but not delivered",
       "url": "https://github.com/yuma-seno/atomaton/issues/1746",
@@ -99,30 +123,6 @@
       },
       "updatedAt": "2026-12-19T15:21:30Z",
       "prs": []
-    },
-    {
-      "number": 1742,
-      "title": "Mention a person when CI fails and no agent is dispatched",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1742",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T15:21:04Z",
-      "prs": [
-        {
-          "number": 1745,
-          "title": "Mention the person when a red validation dispatches nobody",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1745",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T15:21:23Z"
-        }
-      ]
     },
     {
       "number": 1618,
