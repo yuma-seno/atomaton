@@ -5544,6 +5544,8 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              // The branch gate (#1760) reads the issue's branches first: none is left.
+              { match: ["matching-refs"], stdout: "[]" },
               // First: the fake takes the first matching rule, and a GraphQL query's own text
               // carries "issue" and "close", so a later `gh issue close` rule swallows it.
               // #300 is a sub-issue: it is under #250, and #802 is what delivered it.
@@ -5620,6 +5622,179 @@ describe("mcp/github.ts", () => {
       }
     }, 30_000);
 
+    test("merge_pr's close-directly does not close an issue whose branch is still on the remote", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-close-branch-remains-"));
+      const ghLog = join(dir, "gh.log");
+      const configDir = makeConfigDir({ merge: { policy: "auto" } });
+      try {
+        const r = await sendRequest(
+          "github.ts",
+          { jsonrpc: "2.0", id: 48, method: "tools/call", params: { name: "merge_pr", arguments: {} } },
+          {
+            ...fakeGhSeam(),
+            GITHUB_REPOSITORY: "owner/repo",
+            TYPE: "pr",
+            NUMBER: "802",
+            ATOMATON_MACHINERY_ROOT: configDir,
+            FAKE_GH_LOG: ghLog,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              // The branch gate (#1760) reads the issue's branches first: none is left.
+              { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-300", object: { sha: "abc123" } }]) },
+              // First: the fake takes the first matching rule, and a GraphQL query's own text
+              // carries "issue" and "close", so a later `gh issue close` rule swallows it.
+              // #300 is a sub-issue: it is under #250, and #802 is what delivered it.
+              ...parentChain(300, 250),
+              {
+                match: ["graphql", "number=300"],
+                stdout: JSON.stringify({
+                  data: {
+                    repository: {
+                      issueOrPullRequest: {
+                        __typename: "Issue",
+                        subIssues: { nodes: [] },
+                        closedByPullRequestsReferences: {
+                          nodes: [{ number: 802, title: "Deliver #300", state: "MERGED", merged: true, body: "" }],
+                        },
+                        timelineItems: { nodes: [] },
+                      },
+                    },
+                  },
+                }),
+              },
+              {
+                match: ["pr", "view", "802", "isDraft,author"],
+                stdout: JSON.stringify({
+                  isDraft: false,
+                  author: { is_bot: true, login: "engineer" },
+                  state: "OPEN",
+                  headRefOid: "abc123",
+                  headRefName: "atomaton/issue-300",
+                  baseRefName: "atomaton/issue-300",
+                  title: "Deliver #300",
+                  labels: [],
+                }),
+              },
+              { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+              {
+                match: ["commits/abc123/check-runs"],
+                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }] }),
+              },
+              { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+              { match: ["rules/branches/atomaton/issue-300"], stdout: "[]" },
+              { match: ["pulls/802/files"], stdout: "" },
+              // The thread, which the merge judgment reads beside the pull request (#1149):
+              // empty, so nothing on it hands this pull request to a person.
+              { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+              { match: ["pr", "merge", "802"], stdout: "" },
+              { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
+              // The pull request delivers #300 and tags NO origin agent: nothing
+              // re-invokes anything, so the merge closes the issue itself.
+              { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },
+              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
+              { match: ["issue", "view", "300"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+              { match: ["issue", "close", "300"], stdout: "" },
+            ]),
+          },
+        );
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        const parsed = JSON.parse(r.result.content[0].text) as { merged: boolean; parent_outcome: string };
+        expect(parsed).toMatchObject({ merged: true, closed_issue: null, parent_outcome: "branch-remains" });
+        const calls = readFileSync(ghLog, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+        expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the branch is still there, so nothing is closed").toBe(false);
+        expect(calls.some((c) => c[0] === "issue" && c[1] === "comment" && c[2] === "300"), "nobody is asked to close it either").toBe(false);
+      } finally {
+        removeTemp(dir);
+        rmSync(configDir, { recursive: true, force: true });
+      }
+    }, 30_000);
+
+
+    test("merge_pr says the branch remains when deleting it fails, and the merge stands", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-delete-fails-"));
+      const ghLog = join(dir, "gh.log");
+      const configDir = makeConfigDir({ merge: { policy: "auto" } });
+      try {
+        const r = await sendRequest(
+          "github.ts",
+          { jsonrpc: "2.0", id: 48, method: "tools/call", params: { name: "merge_pr", arguments: {} } },
+          {
+            ...fakeGhSeam(),
+            GITHUB_REPOSITORY: "owner/repo",
+            TYPE: "pr",
+            NUMBER: "802",
+            ATOMATON_MACHINERY_ROOT: configDir,
+            FAKE_GH_LOG: ghLog,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              // The branch gate (#1760) reads the issue's branches first: none is left.
+              { match: ["matching-refs"], stdout: "[]" },
+              // First: the fake takes the first matching rule, and a GraphQL query's own text
+              // carries "issue" and "close", so a later `gh issue close` rule swallows it.
+              // #300 is a sub-issue: it is under #250, and #802 is what delivered it.
+              ...parentChain(300, 250),
+              {
+                match: ["graphql", "number=300"],
+                stdout: JSON.stringify({
+                  data: {
+                    repository: {
+                      issueOrPullRequest: {
+                        __typename: "Issue",
+                        subIssues: { nodes: [] },
+                        closedByPullRequestsReferences: {
+                          nodes: [{ number: 802, title: "Deliver #300", state: "MERGED", merged: true, body: "" }],
+                        },
+                        timelineItems: { nodes: [] },
+                      },
+                    },
+                  },
+                }),
+              },
+              {
+                match: ["pr", "view", "802", "isDraft,author"],
+                stdout: JSON.stringify({
+                  isDraft: false,
+                  author: { is_bot: true, login: "engineer" },
+                  state: "OPEN",
+                  headRefOid: "abc123",
+                  headRefName: "atomaton/issue-300",
+                  baseRefName: "atomaton/issue-300",
+                  title: "Deliver #300",
+                  labels: [],
+                }),
+              },
+              { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+              {
+                match: ["commits/abc123/check-runs"],
+                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }] }),
+              },
+              { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+              { match: ["rules/branches/atomaton/issue-300"], stdout: "[]" },
+              { match: ["pulls/802/files"], stdout: "" },
+              // The thread, which the merge judgment reads beside the pull request (#1149):
+              // empty, so nothing on it hands this pull request to a person.
+              { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+              { match: ["pr", "merge", "802"], stdout: "" },
+              { match: ["git/refs/heads/atomaton/issue-300"], code: 1, stderr: "HTTP 403" },
+              // The pull request delivers #300 and tags NO origin agent: nothing
+              // re-invokes anything, so the merge closes the issue itself.
+              { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },
+              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
+              { match: ["issue", "view", "300"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+              { match: ["issue", "close", "300"], stdout: "" },
+            ]),
+          },
+        );
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        const parsed2 = JSON.parse(r.result.content[0].text) as { merged: boolean; branch_remains?: string; branch_remains_note?: string };
+        expect(parsed2.merged).toBe(true);
+        expect(parsed2.branch_remains).toBe("atomaton/issue-300");
+        expect(parsed2.branch_remains_note).toContain("could not be deleted");
+      } finally {
+        removeTemp(dir);
+        rmSync(configDir, { recursive: true, force: true });
+      }
+    }, 30_000);
+
+
     /**
      * The other half of #1054, on the path `merge_pr` owns.
      *
@@ -5648,6 +5823,8 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              // The branch gate (#1760) reads the issue's branches first: none is left.
+              { match: ["matching-refs"], stdout: "[]" },
               // First, for the reason the test above gives: a GraphQL query's own text
               // carries "issue" and "close", so a later `gh issue close` rule swallows it.
               {
@@ -6263,6 +6440,8 @@ describe("mcp/github.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            // The branch gate (#1760) reads the issue's branches first: none is left.
+            { match: ["matching-refs"], stdout: "[]" },
             // A person opened it, so the tool asks rather than closes.
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { id: "1", is_bot: false, login: "alice", name: "Alice" } }) },
             // resolveNotify reads the issue's own body and author, with a `--jq` of its own.
@@ -6323,6 +6502,8 @@ describe("mcp/github.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            // The branch gate (#1760) reads the issue's branches first: none is left.
+            { match: ["matching-refs"], stdout: "[]" },
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { id: "1", is_bot: false, login: "alice", name: "Alice" } }) },
             { match: ["api", "--jq"], stdout: JSON.stringify({ body: "no tag", login: "alice", type: "User" }) },
             // The state read: a person closed it themselves before this run concluded.
@@ -6381,6 +6562,8 @@ describe("mcp/github.ts", () => {
           // No rule answers the state read (`gh api repos/owner/repo/issues/12`, without
           // the notify lookup's `--jq`), so the fake exits 1 and the read fails.
           FAKE_GH_RESPONSES: JSON.stringify([
+            // The branch gate (#1760) reads the issue's branches first: none is left.
+            { match: ["matching-refs"], stdout: "[]" },
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { id: "1", is_bot: false, login: "alice", name: "Alice" } }) },
             { match: ["api", "--jq"], stdout: JSON.stringify({ body: "no tag", login: "alice", type: "User" }) },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/12#issuecomment-779" },
@@ -7906,14 +8089,18 @@ describe("mcp/atomaton.ts", () => {
   });
 
   /**
-   * #1156: the branch gate. An issue whose branch holds work no merged pull
-   * request has landed is not closed as complete — the close is refused and the
-   * refusal says where the work has to go, so the agent can deliver the branch
-   * and ask again. #1069 closed the other way: six children's pull requests
-   * merged into `atomaton/issue-1069`, none out of it, and the issue closed as
-   * complete while main held none of it.
+   * #1156, #1760: the branch gate. An issue whose own branch is still on the remote is
+   * not closed as complete — a merged branch is deleted, so one that is left holds work
+   * nobody took in. The refusal names the branch so the agent can deliver it and ask
+   * again. #1069 closed the other way: six children's pull requests merged into
+   * `atomaton/issue-1069`, none out of it, and the issue closed as complete while main
+   * held none of it. Pull requests are not consulted: no rule answers them here.
    */
-  test("request_close_issue refuses while the branch is undelivered, and says where the work goes", async () => {
+  const BRANCH_LEFT = { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) };
+  const closeCalls = (log: string) =>
+    readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+
+  test("request_close_issue refuses a bot's issue while its branch is still on the remote", async () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-close-gate-"));
     const log = join(dir, "gh.log");
     try {
@@ -7929,33 +8116,21 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
-            // No child of #1069 is open and unstarted, so the ordering gate (#1283)
-            // passes and the branch gate below is the one that refuses.
-            ...issueLinksGraphql(1069, { parent: 1057 }),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
-            // The branch exists, and no pull request from it has ever merged: the
-            // tip has landed nowhere.
-            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) },
-            { match: ["head=owner:atomaton/issue-1069"], stdout: "[]" },
-            // #1069 is under #1057, so the work has to reach the parent's branch — which
-            // is the parent's, and not somewhere above it: no landing out of #1057's
-            // branch has moved its work upward.
-            { match: ["head=owner:atomaton/issue-1057"], stdout: "[]" },
-            ...parentChain(1069, 1057),
+            BRANCH_LEFT,
           ]),
         },
       );
       expect(r.result.isError, "a blocked close is a refusal to act on, not a failure").toBe(true);
       const text = r.result.content[0].text;
       expect(text).toContain("`atomaton/issue-1069`");
-      expect(text).toContain("`atomaton/issue-1057`");
       expect(text).toContain("create_pr");
+      expect(text).toContain("!close_with_remove_branch");
       expect(r.result._meta?.session_ends, "the refusal keeps the session open: the agent delivers the branch").toBeUndefined();
 
-      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      const calls = closeCalls(log);
       expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
-      // Nothing was posted either: the refusal is the agent's to read and act on,
-      // and the agent's own report reaches the thread on the turn that follows.
+      // Nothing was posted either: the refusal is the agent's to read and act on.
       expect(calls.some((c) => c[0] === "issue" && c[1] === "comment")).toBe(false);
       expect(existsSync(join(dir, "ending-comment.json"))).toBe(false);
     } finally {
@@ -7963,23 +8138,15 @@ describe("mcp/atomaton.ts", () => {
     }
   });
 
-  /**
-   * The delivery question is about the path, not its last stop. #1069's work landed in
-   * `atomaton/issue-1057`, and that branch was itself delivered into `main` and deleted —
-   * so where #1069's work has to go *now* is the base branch, and a test against that
-   * name alone says a child whose pull request merged one hop earlier delivered nothing.
-   * The close would then be refused with advice nobody can carry out: the work is on
-   * `main` already.
-   */
-  test("request_close_issue closes when the work landed one hop below the end of the walk", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-delivered-chain-"));
+  test("request_close_issue refuses a person's issue while its branch is still on the remote, and asks nobody to close it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-gate-person-"));
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
         "atomaton.ts",
         {
-          jsonrpc: "2.0", id: 48, method: "tools/call",
-          params: { name: "request_close_issue", arguments: { summary: "The interface landed." } },
+          jsonrpc: "2.0", id: 45, method: "tools/call",
+          params: { name: "request_close_issue", arguments: { summary: "It is done." } },
         },
         {
           ...fakeGhSeam(),
@@ -7987,40 +8154,56 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
-            ...issueLinksGraphql(1069, { parent: 1057 }),
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: false, login: "yuma-seno" } }) },
+            BRANCH_LEFT,
+          ]),
+        },
+      );
+      expect(r.result.isError).toBe(true);
+      expect(r.result.content[0].text).toContain("`atomaton/issue-1069`");
+      const calls = closeCalls(log);
+      expect(calls.some((c) => c[0] === "issue" && (c[1] === "close" || c[1] === "comment"))).toBe(false);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  test("request_close_issue closes once the issue's branch is gone", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-delivered-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 48, method: "tools/call",
+          params: { name: "request_close_issue", arguments: { summary: "It landed in #123." } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "5",
+          ATOMATON_RUN_DIR: dir,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            ...issueLinksGraphql(5),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
-            // #1069's own branch is there, and its pull request merged into the parent's.
-            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) },
-            { match: ["head=owner:atomaton/issue-1069"], stdout: JSON.stringify([
-              { merged_at: "2026-01-02T00:00:00Z", head: { sha: "ce8798c" }, merge_commit_sha: "", base: { ref: "atomaton/issue-1057" } },
-            ]) },
-            // #1069 is under #1057, whose own branch has been delivered into `main` and
-            // deleted: the walk reaches the base branch, and the child's landing stays
-            // where the child put it.
-            ...parentChain(1069, 1057),
-            { match: ["head=owner:atomaton/issue-1057"], stdout: JSON.stringify([
-              { merged_at: "2026-01-03T00:00:00Z", head: { sha: "d0d0d0" }, merge_commit_sha: "", base: { ref: "main" } },
-            ]) },
-            { match: ["repos/owner/repo", "--jq"], stdout: "main" },
-            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1069#issuecomment-4242" },
+            { match: ["matching-refs"], stdout: "[]" },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
             { match: ["issue", "close"], stdout: "" },
+            linkHistoryRule(5, null),
           ]),
         },
       );
       expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
       expect(r.result._meta).toEqual({ session_ends: true });
-      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
-      expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the work is delivered, so the close goes through").toBe(true);
+      expect(closeCalls(log).some((c) => c[0] === "issue" && c[1] === "close")).toBe(true);
     } finally {
       removeTemp(dir);
     }
   });
 
   /**
-   * The other half of #1156's force flag: `force: true` is still not a close.
-   * It warns a person on the issue — with the branch and the destination named —
-   * and asks them to decide. The comment is the run's ending, as the
-   * person-opened path's is.
+   * `force: true` is still not a close: it warns a person on the issue, with the branch
+   * named, and asks them to decide. The comment is the run's ending.
    */
   test("request_close_issue with force does not close either; it asks a person", async () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-close-force-"));
@@ -8041,12 +8224,8 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
-            ...issueLinksGraphql(1069, { parent: 1057 }),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
-            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) },
-            { match: ["head=owner:atomaton/issue-1069"], stdout: "[]" },
-            { match: ["head=owner:atomaton/issue-1057"], stdout: "[]" },
-            ...parentChain(1069, 1057),
+            BRANCH_LEFT,
             // resolveNotify: the notify tag is on the issue itself, so the walk
             // stops at the first hop.
             {
@@ -8062,7 +8241,7 @@ describe("mcp/atomaton.ts", () => {
       expect(JSON.parse(readFileSync(join(dir, "ending-comment.json"), "utf8")))
         .toEqual({ commentId: "4242", node: "1069" });
 
-      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      const calls = closeCalls(log);
       expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
       const comment = calls.find((c) => c[0] === "issue" && c[1] === "comment");
       const body = comment?.[comment.indexOf("--body") + 1] ?? "";
@@ -8071,7 +8250,7 @@ describe("mcp/atomaton.ts", () => {
       expect(body).toContain("@yuma-seno");
       expect(body).toContain("not closed");
       expect(body).toContain("`atomaton/issue-1069`");
-      expect(body).toContain("`atomaton/issue-1057`");
+      expect(body).toContain("!close_with_remove_branch");
       expect(body).toContain("All six children landed.");
       expect(body.indexOf("Close the issue yourself")).toBeLessThan(body.indexOf("All six children landed."));
       expect(readers.ending(body)).toBe("returned");
@@ -8081,125 +8260,14 @@ describe("mcp/atomaton.ts", () => {
   });
 
   /**
-   * The gate answers "delivered" the resume rule's way: a merged pull request
-   * from the branch has landed its current tip. Only then does the close
-   * happen — this is the ordinary close, held back one check.
+   * Fail-closed: a branch list that cannot be read is not a branch that is gone, so the
+   * close stops. No rule for matching-refs here: the list cannot be read.
    */
-  test("request_close_issue closes when a merged pull request has landed the branch's tip", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-delivered-"));
-    const log = join(dir, "gh.log");
-    try {
-      const r = await sendRequest(
-        "atomaton.ts",
-        {
-          jsonrpc: "2.0", id: 48, method: "tools/call",
-          params: { name: "request_close_issue", arguments: { summary: "It landed in #123." } },
-        },
-        {
-          ...fakeGhSeam(),
-          NUMBER: "5",
-          ATOMATON_RUN_DIR: dir,
-          FAKE_GH_LOG: log,
-          FAKE_GH_RESPONSES: JSON.stringify([
-            ...issueLinksGraphql(5),
-            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
-            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
-            // A root issue aims at the repository's default branch, read from
-            // GitHub rather than the remote's symref so the fake can answer it.
-            { match: [".default_branch"], stdout: "main" },
-            // The landing: merged, aimed at the branch the work merges into, and
-            // the tip is the commit it delivered. The base is part of the
-            // verdict now (#1156): a merged pull request aimed elsewhere is
-            // undelivered work.
-            {
-              match: ["head=owner:atomaton/issue-5"],
-              stdout: JSON.stringify([{
-                merged_at: "2026-01-01T00:00:00Z",
-                head: { sha: "abc123" },
-                merge_commit_sha: "def456",
-                base: { ref: "main" },
-              }]),
-            },
-            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
-            { match: ["issue", "close"], stdout: "" },
-            linkHistoryRule(5, null),
-          ]),
-        },
-      );
-      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
-      expect(r.result._meta).toEqual({ session_ends: true });
-
-      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
-      expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(true);
-    } finally {
-      removeTemp(dir);
-    }
-  });
-
-  /**
-   * The other half of the destination filter: a merged pull request from the
-   * branch that was aimed at some OTHER branch is the resume rule's "delivered"
-   * and the close gate's undelivered. The work reached a branch, not the branch
-   * this issue's work merges into — #1156 asks for the destination's actual
-   * state, and this is what reading it buys.
-   */
-  test("request_close_issue refuses when the landing was aimed at another branch", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-misaimed-"));
-    const log = join(dir, "gh.log");
-    try {
-      const r = await sendRequest(
-        "atomaton.ts",
-        {
-          jsonrpc: "2.0", id: 51, method: "tools/call",
-          params: { name: "request_close_issue", arguments: { summary: "It landed in #123." } },
-        },
-        {
-          ...fakeGhSeam(),
-          NUMBER: "5",
-          ATOMATON_RUN_DIR: dir,
-          FAKE_GH_LOG: log,
-          FAKE_GH_RESPONSES: JSON.stringify([
-            ...issueLinksGraphql(5),
-            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
-            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
-            linkHistoryRule(5, null),
-            { match: [".default_branch"], stdout: "main" },
-            {
-              match: ["head=owner:atomaton/issue-5"],
-              stdout: JSON.stringify([{
-                merged_at: "2026-01-01T00:00:00Z",
-                head: { sha: "abc123" },
-                merge_commit_sha: "def456",
-                base: { ref: "release/other" },
-              }]),
-            },
-          ]),
-        },
-      );
-      expect(r.result.isError).toBe(true);
-      const text = r.result.content[0].text;
-      expect(text).toContain("`atomaton/issue-5`");
-      expect(text).toContain("`main`");
-
-      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
-      expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
-    } finally {
-      removeTemp(dir);
-    }
-  });
-
-  /**
-   * Fail-closed, the half #1156 states outright: a branch state that cannot be
-   * read is not a branch that was delivered, so the close stops. Two reads can
-   * fail — the branch list, and the pull requests that answer whether a tip
-   * landed — and both are pinned here on one path.
-   */
-  test("request_close_issue stops rather than closing when the branch state cannot be read", async () => {
+  test("request_close_issue stops rather than closing when the branch list cannot be read", async () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-close-unreadable-"));
     const log = join(dir, "gh.log");
     try {
-      // No rule for matching-refs: the branch list cannot be read.
-      const unreadList = await sendRequest(
+      const r = await sendRequest(
         "atomaton.ts",
         {
           jsonrpc: "2.0", id: 49, method: "tools/call",
@@ -8211,45 +8279,14 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
-            // The children read answers, so the ordering gate (#1283) passes and the
-            // branch read below is the one that cannot.
             ...issueLinksGraphql(5),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
           ]),
         },
       );
-      expect(unreadList.result.isError).toBe(true);
-      expect(unreadList.result.content[0].text).toContain("Could not read the branch delivery of issue #5");
-
-      // The list reads, one branch, but the pull requests that would answer
-      // whether its tip landed cannot be read. The destination has to be
-      // readable to reach that far — the verdict is asked against it — so the
-      // fixture answers the parent and the default branch first.
-      const unreadPulls = await sendRequest(
-        "atomaton.ts",
-        {
-          jsonrpc: "2.0", id: 50, method: "tools/call",
-          params: { name: "request_close_issue", arguments: { summary: "It landed." } },
-        },
-        {
-          ...fakeGhSeam(),
-          NUMBER: "5",
-          ATOMATON_RUN_DIR: dir,
-          FAKE_GH_LOG: log,
-          FAKE_GH_RESPONSES: JSON.stringify([
-            ...issueLinksGraphql(5),
-            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
-            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
-            linkHistoryRule(5, null),
-            { match: [".default_branch"], stdout: "main" },
-          ]),
-        },
-      );
-      expect(unreadPulls.result.isError).toBe(true);
-      expect(unreadPulls.result.content[0].text).toContain("could not read pull requests for atomaton/issue-5");
-
-      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
-      expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
+      expect(r.result.isError).toBe(true);
+      expect(r.result.content[0].text).toContain("could not be listed");
+      expect(closeCalls(log).some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
       expect(existsSync(join(dir, "ending-comment.json"))).toBe(false);
     } finally {
       removeTemp(dir);

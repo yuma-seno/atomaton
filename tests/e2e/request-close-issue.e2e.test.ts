@@ -31,6 +31,8 @@ describe.skipIf(!atomaAvailable)("E2E: real atoma binary + real mcp/atomaton.ts"
       { toolCalls: [{ id: "call_1", name: "request_close_issue", arguments: { summary: "All done. Shipped it." } }] },
     ]);
     const fakeGh = setupFakeGh([
+      // The branch gate (#1760) reads the issue's branches before it asks the person: none is left.
+      { match: ["matching-refs"], stdout: "[]" },
       // concludeIssue: `gh issue view 99 --repo ... --json author`
       { match: ["issue", "view"], stdout: JSON.stringify({ author: { id: "1", is_bot: false, login: "alice", name: "Alice" } }) },
       // resolveNotify: `gh api repos/.../issues/99 --jq ...`
