@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { workflowExpressionProblems } from "./workflow-expressions.ts";
+import { workflowConditionProblems, workflowExpressionProblems } from "./workflow-expressions.ts";
 
 /**
  * What the scan must tell apart: arithmetic, which GitHub rejects the whole file for,
@@ -75,5 +75,27 @@ describe("an expression GitHub parses", () => {
 
   test("keeps text that holds no expression at all", () => {
     expect(workflowExpressionProblems("w.yml", "run: bun run ./x.ts --repo ${ATOMATON_REPO}\n")).toEqual([]);
+  });
+});
+
+describe("an if: that mixes ${{ }} with bare text", () => {
+  const workflow = (condition: string, run = "echo hi") =>
+    ["jobs:", "  a:", "    steps:", "      - name: Step one", `        if: ${condition}`, `        run: ${run}`].join("\n");
+
+  test("is reported with the job, step index and name", () => {
+    const found = workflowConditionProblems("w.yml", workflow("${{ inputs.x }} != 'true'"));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('w.yml: job a step 0 "Step one"');
+  });
+
+  test("is reported on a job and in a folded multi-line value", () => {
+    const text = ["jobs:", "  a:", "    if: >-", "      always() &&", "      ${{ inputs.x }} != 'true'", "    steps: []"].join("\n");
+    expect(workflowConditionProblems("w.yml", text)).toHaveLength(1);
+  });
+
+  test("passes a wholly wrapped, a bare, and a run-only expression", () => {
+    expect(workflowConditionProblems("w.yml", workflow("${{ inputs.x != 'true' }}"))).toEqual([]);
+    expect(workflowConditionProblems("w.yml", workflow("inputs.x != 'true'"))).toEqual([]);
+    expect(workflowConditionProblems("w.yml", workflow("always()", "echo ${{ inputs.x }}"))).toEqual([]);
   });
 });

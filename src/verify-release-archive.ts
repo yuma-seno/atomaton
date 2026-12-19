@@ -63,7 +63,11 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { RELEASE_MANIFEST } from "./domain/machinery/machinery-layout.ts";
 import type { ReleaseManifest } from "./domain/machinery/release-manifest.ts";
-import { WORKFLOW_PATH, workflowExpressionProblems } from "./domain/delivery/workflow-expressions.ts";
+import {
+  WORKFLOW_PATH,
+  workflowConditionProblems,
+  workflowExpressionProblems,
+} from "./domain/delivery/workflow-expressions.ts";
 import { zipRawEntries } from "./entrypoints/machinery/lib/zip-read.ts";
 
 /** Everything the check is given: the tag, the manifest's bytes, the archive's entries, the build's. */
@@ -167,7 +171,8 @@ export function verify({ tag, manifest, entries, built }: ReleaseArchive): strin
   // the one thing a person needs in order to fix it.
   for (const [path, bytes] of entries) {
     if (!WORKFLOW_PATH.test(path)) continue;
-    problems.push(...workflowExpressionProblems(path, Buffer.from(bytes).toString("utf8")));
+    const text = Buffer.from(bytes).toString("utf8");
+    problems.push(...workflowExpressionProblems(path, text), ...workflowConditionProblems(path, text));
   }
 
   return problems;

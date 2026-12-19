@@ -142,3 +142,39 @@ function stringEnd(text: string, start: number): number {
   }
   return -1;
 }
+
+/**
+ * Every `if:` GitHub would read as a plain string, as one line per finding.
+ *
+ * A value that holds `${{` and is not wholly one `${{ }}` is mixed: GitHub then treats the
+ * whole value as literal text, which is always truthy, and only an Actions warning says so.
+ * The file is read as YAML, so a finding names the job and step rather than a line.
+ */
+export function workflowConditionProblems(where: string, text: string): string[] {
+  let workflow: unknown;
+  try {
+    workflow = Bun.YAML.parse(text);
+  } catch (error) {
+    return [`${where}: is not valid YAML: ${(error as Error).message}`];
+  }
+
+  const problems: string[] = [];
+  const check = (at: string, value: unknown): void => {
+    if (typeof value !== "string" || !value.includes("${{")) return;
+    if (value.replace(EXPRESSION, "").trim() === "") return;
+    problems.push(
+      `${where}: ${at}: \`if:\` mixes \`\${{ }}\` with text outside it, so GitHub reads it as always true: ${value.trim()}`,
+    );
+  };
+
+  const jobs = (workflow as { jobs?: Record<string, { if?: unknown; steps?: unknown }> } | null)?.jobs ?? {};
+  for (const [id, job] of Object.entries(jobs)) {
+    check(`job ${id}`, job?.if);
+    const steps = Array.isArray(job?.steps) ? (job.steps as { if?: unknown; name?: unknown }[]) : [];
+    steps.forEach((step, n) => {
+      const name = typeof step?.name === "string" ? ` "${step.name}"` : "";
+      check(`job ${id} step ${n}${name}`, step?.if);
+    });
+  }
+  return problems;
+}
