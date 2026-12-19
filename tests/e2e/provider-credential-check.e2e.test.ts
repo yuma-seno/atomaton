@@ -165,8 +165,9 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
     // The core also prints its ordinary validation lines on this path; a healthy run
     // must not grow a log block for a check that found nothing.
     expect(result.stdout, "a satisfied check must say nothing").toBe("");
-    // The one line is the compose step saying which row it took; nothing else may follow it.
-    expect(result.stderr.trim().split("\n"), "only the composed choice is printed").toEqual([
+    // Which models file was read, then which row the compose step took; nothing else may follow.
+    expect(result.stderr.trim().split("\n"), "only the models file and the composed choice are printed").toEqual([
+      expect.stringMatching(/^models: using /),
       expect.stringMatching(/^compose-agent-def: engineer runs provider \S+, model \S+$/),
     ]);
   });

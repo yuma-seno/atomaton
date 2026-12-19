@@ -28,16 +28,17 @@ import { ModelsConfigError } from "./domain/machinery/models-config.ts";
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
-    options: { "atomaton-dir": { type: "string" }, out: { type: "string" } },
+    options: { "atomaton-dir": { type: "string" }, "runtime-dir": { type: "string" }, out: { type: "string" } },
   });
   const atomatonDir = values["atomaton-dir"];
+  const runtimeDir = values["runtime-dir"];
   const out = values.out;
-  if (atomatonDir === undefined || out === undefined) {
-    console.error("usage: compose-for-check.ts --atomaton-dir <dir> --out <dir>");
+  if (atomatonDir === undefined || runtimeDir === undefined || out === undefined) {
+    console.error("usage: compose-for-check.ts --atomaton-dir <dir> --runtime-dir <dir> --out <dir>");
     process.exit(1);
   }
   try {
-    const names = writeDefinitionsForChecking(atomatonDir, out);
+    const names = writeDefinitionsForChecking(atomatonDir, runtimeDir, out);
     if (names.length === 0) {
       console.error(`::error::${atomatonDir} holds no agent definitions, so nothing would be checked.`);
       process.exit(1);
