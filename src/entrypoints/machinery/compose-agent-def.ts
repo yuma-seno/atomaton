@@ -13,9 +13,9 @@
  */
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
-import { RUNTIME_ROOT, USER_ROOT } from "../../domain/machinery/machinery-layout.ts";
+import { USER_ROOT } from "../../domain/machinery/machinery-layout.ts";
 import { definitionProblems, ModelsConfigError, SelectionError, selectRow } from "../../domain/machinery/models-config.ts";
-import { firstRow, readDefinitions, readResolvedModels, writeComposedDefinitions } from "../../adapters/runner/models.ts";
+import { firstRow, readDefinitions, readProjectModels, writeComposedDefinitions } from "../../adapters/runner/models.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { requireFlags } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -41,7 +41,7 @@ function main(): void {
   const atomatonDir = machineryPath(USER_ROOT);
 
   try {
-    const { config, file } = readResolvedModels(atomatonDir, machineryPath(RUNTIME_ROOT));
+    const { config, file } = readProjectModels(atomatonDir);
     const definitions = readDefinitions(atomatonDir);
     const problems = definitionProblems(config, definitions);
     if (problems.length > 0) throw new ModelsConfigError(file, problems);
