@@ -36,6 +36,7 @@
 import { issueLinks } from "../../../adapters/github/issue-links.ts";
 import { gatherMergeSignals } from "../../../adapters/github/merge-signals.ts";
 import { runLivenessOn } from "../../../adapters/github/node-lock.ts";
+import type { LiveRunListing } from "../../../adapters/github/run-status.ts";
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
 import { findSubIssueReport } from "../../../adapters/github/sub-issue-report.ts";
 import { mergedPullRequestOf } from "../../../adapters/github/sibling-check.ts";
@@ -78,6 +79,8 @@ export interface ThreadStandingSource {
    * run's life needs it; one that only reads the thread leaves it out.
    */
   readonly runLiveness?: boolean;
+  /** A run listing already read, so a sweep over many nodes reads it once (`runLivenessOn`). */
+  readonly runListing?: LiveRunListing;
   /**
    * Read the session ledger's references for this node (#1144).
    *
@@ -109,7 +112,7 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
     ...(source.nodeClosed === false ? {} : { nodeClosed: () => nodeIsClosed(source.repo, number) }),
     ...(source.checks === true ? { checks: () => checksHaveConclusion(source.repo, number) } : {}),
     ...(source.runLiveness === true
-      ? { runLiveness: (facts: ThreadFacts) => runLivenessOn(source.repo, Number(number), facts.openClaim) }
+      ? { runLiveness: (facts: ThreadFacts) => runLivenessOn(source.repo, Number(number), facts.openClaim, source.runListing) }
       : {}),
     ...(sessions !== undefined ? { sessions: () => sessionsOn(sessions, number) } : {}),
     ...(source.mergeSignals === true

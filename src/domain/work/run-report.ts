@@ -327,32 +327,3 @@ export function askUnanswered(
     (comment) => !readers.quoted(comment.body) && readers.ended(comment.body)?.answers === askId,
   );
 }
-
-/**
- * Whether the `atomaton/in-progress` label may come off a node the watch just
- * returned to a person.
- *
- * The rule is the turn's, asked of the ending the thread had BEFORE the crashed
- * run took the ball — and it is spelled here rather than asked of `whoseTurn`,
- * because the two legitimately differ on `waiting` (#208). A thread whose last
- * ending is a hand-off was handed to an agent, and whether that agent is the
- * crashed run (whose recovery path is the notice, which has already healed the
- * thread) or work still in flight, the label is the one cache this watch does not
- * overwrite from outside. A stale `waiting` — a child long finished, the
- * re-dispatched parent crashed — is the stuck state this module exists to end, so
- * it releases; the residue when a child genuinely still runs is a label off a few
- * minutes early, which the child's own machinery re-adds. `whoseTurn` reads the
- * same ending as the AGENT's now that a park holds the turn (#208), which is the
- * right answer for the guard and the wrong one for a crashed run — the crash is
- * the exit a park does not have, and this release is part of it.
- *
- * No readable ending holds the label: a thread this rule cannot read is not a
- * thread to act on from outside.
- */
-export function releasesLabel(lastEnding: { readonly body: string } | undefined, readers: EndingWalkReaders): boolean {
-  if (lastEnding === undefined) return false;
-  const event = readers.ending(lastEnding.body);
-  if (event === "") return false;
-  // One ending holds the label here, and it is not read off `whoseTurn` (see above).
-  return event !== "handed-off";
-}

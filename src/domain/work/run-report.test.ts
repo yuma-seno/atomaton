@@ -5,7 +5,6 @@ import {
   endingLeftBy,
   lastEndingComment,
   parseRunTitle,
-  releasesLabel,
   runDied,
   turnClaimedBy,
   type DatedComment,
@@ -171,25 +170,6 @@ describe("turnClaimedBy / endingLeftBy", () => {
     // machinery's `answers=0` matches no ask by construction.
     expect(askUnanswered(commentsWith("<!-- atomaton:ended=done -->"), ASK, endingWalkReaders)).toBe(true);
     expect(askUnanswered(commentsWith(ended("done", 0, 9)), ASK, endingWalkReaders)).toBe(true);
-  });
-});
-
-describe("releasesLabel", () => {
-  const at = "2026-10-22T09:00:00Z";
-
-  test("releases on every ending that returned the node or left it waiting on a child", () => {
-    for (const ended of ["done", "stopped", "limit", "waiting"]) {
-      expect(releasesLabel(comment(`<!-- atomaton:ended=${ended} answers=0 run=0 -->`, at), endingWalkReaders), ended).toBe(true);
-    }
-  });
-
-  test("holds on a hand-off, the one ending that leaves the turn with an agent", () => {
-    expect(releasesLabel(comment("<!-- atomaton:ended=handoff answers=0 run=0 -->", at), endingWalkReaders)).toBe(false);
-  });
-
-  test("holds when the thread names no ending this rule can read", () => {
-    expect(releasesLabel(undefined, endingWalkReaders)).toBe(false);
-    expect(releasesLabel(comment("just a remark", at), endingWalkReaders)).toBe(false);
   });
 });
 
