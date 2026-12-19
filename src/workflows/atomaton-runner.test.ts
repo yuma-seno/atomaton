@@ -140,6 +140,18 @@ describe("the runner's two users and the one privilege between them", () => {
     expect(ghAt, "and so does config/gh").toBeLessThan(firstAclAt);
   });
 
+  test("traversal is granted from the paths in use, in the Run agent step, and not by climbing to HOME", () => {
+    const run = runOf("Run agent");
+    const toolsAt = run.indexOf("tools.yaml");
+    const grantAt = run.indexOf("grant-tool-traversal.ts");
+    expect(grantAt, "the grant is called").toBeGreaterThan(-1);
+    expect(grantAt, "after the tools file it reads exists").toBeGreaterThan(toolsAt);
+    expect(grantAt, "before the sudo preflight").toBeLessThan(run.indexOf(`sudo -n -u "${TOOL_USER}" true`));
+    const setup = runOf("Put the tool servers on users without sudo");
+    expect(setup).not.toContain('[ "$DIR" = "$HOME" ]');
+    expect(setup).not.toContain(`setfacl -m "u:${TOOL_USER}:x"`);
+  });
+
   test("both drops are preflighted, so a missing rule is named rather than surfacing as a dead server", () => {
     const run = runOf("Run agent");
     expect(run, "the first drop").toContain(`sudo -n -u "${TOOL_USER}" true`);

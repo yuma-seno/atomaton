@@ -10,6 +10,7 @@ import { TypedOutputsStep } from "../actions/base.ts";
 import { CONFIG_FILE as CONFIG_FILE_PATH, TOOL_USER, UNTRUSTED_USER } from "../../domain/machinery/machinery-layout.ts";
 import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-call.ts";
 import { ref as writeToolsFileRef } from "../../entrypoints/machinery/write-tools-file.ts";
+import { ref as grantToolTraversalRef } from "../../entrypoints/machinery/grant-tool-traversal.ts";
 import { ref as launchAtomaRef } from "../../entrypoints/machinery/launch-atoma.ts";
 import { ref as watchForStopRef } from "../../entrypoints/machinery/watch-for-stop.ts";
 import {
@@ -194,6 +195,22 @@ if ! ${scriptCommandWithArgs(EXPORTED_MACHINERY, writeToolsFileRef, {
   "hook-base": `${MACHINERY}/${TOOLS_DIR_PATH}`,
 })}; then
   echo "::error::could not write the tools file from the machinery config; atoma never started"
+  exit 1
+fi
+
+# Traversal to what the tool users run and touch, from the tools file just written
+# and the PATH the agent receives -- neither exists in the earlier ACL step. Guarded
+# like the tools file: a failure here is the machinery's, with the server and path
+# named by the script, before the boundary flag can be written.
+if ! ${scriptCommandWithArgs(EXPORTED_MACHINERY, grantToolTraversalRef, {
+  workspace: '$GITHUB_WORKSPACE',
+  "runner-temp": '$RUNNER_TEMP',
+  "tools-file": `${RUN_DIR}/tools.yaml`,
+  path: '$PATH',
+  "tool-user": TOOL_USER,
+  "untrusted-user": UNTRUSTED_USER,
+})}; then
+  echo "::error::could not give the tool users a way to the programs they run; atoma never started"
   exit 1
 fi
 
