@@ -1,0 +1,637 @@
+diff --git a/.github/atomaton/scripts/check-live-tools.sh b/.github/atomaton/scripts/check-live-tools.sh
+index 1386ca535..f85fb9058 100755
+--- a/.github/atomaton/scripts/check-live-tools.sh
++++ b/.github/atomaton/scripts/check-live-tools.sh
+@@ -257,7 +257,6 @@ bun run "$MACHINERY/.github/atomaton-runtime/scripts/write-tools-file.ts" \
+ COMPOSED_DIR="$RUN_ROOT/composed-definitions"
+ bun "$REPO_ROOT/src/compose-for-check.ts" \
+   --atomaton-dir "$MACHINERY/.github/atomaton" \
+-  --runtime-dir "$MACHINERY/.github/atomaton-runtime" \
+   --out "$COMPOSED_DIR"
+ 
+ # Every definition the artifact ships, rather than a chosen one: a server only the
+diff --git a/docs/setup/update.md b/docs/setup/update.md
+index 23782cadc..57cbbf5d5 100644
+--- a/docs/setup/update.md
++++ b/docs/setup/update.md
+@@ -12,7 +12,7 @@ An update compares three things: the release your tree came from (recorded in
+ | --- | --- |
+ | `.github/atomaton-runtime/` and `.github/workflows/` (the machinery) | **Replaced** with the release's own files, byte for byte. A file you had edited there is replaced too. |
+ | `.github/atomaton-release.json` (the version ledger) | **Replaced** with the release's, after the update has read it to learn where you came from. |
+-| `.github/atomaton/config.yaml`, `agent-definitions/`, `delegates/`, `skills/`, `prompt-template.md`, `rulesets/`, `README.md` (your definitions) | **Left alone.** Nothing here is written. The pull request body shows what the release changed in them, under the heading `## 定義の差分`, as a diff between the two releases (not between the release and your edited copy). Taking any of it is your own commit. |
++| `.github/atomaton/config.yaml`, `models.yaml`, `agent-definitions/`, `delegates/`, `skills/`, `prompt-template.md`, `rulesets/`, `README.md` (your definitions) | **Left alone.** Nothing here is written. The pull request body shows what the release changed in them, under the heading `## 定義の差分`, as a diff between the two releases (not between the release and your edited copy). Taking any of it is your own commit. |
+ | Anything no release ships: your own workflows, skills you added, scripts you keep in `.github/atomaton/scripts/` | **Never looked at**, so never written or deleted. |
+ 
+ The release's copy of the machinery stands after the update even where you had changed it.
+diff --git a/src/adapters/runner/models.test.ts b/src/adapters/runner/models.test.ts
+index d12e1c794..96a70047a 100644
+--- a/src/adapters/runner/models.test.ts
++++ b/src/adapters/runner/models.test.ts
+@@ -2,19 +2,12 @@ import { describe, expect, test } from "bun:test";
+ import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { ModelsConfigError, selectRow } from "../../domain/machinery/models-config.ts";
+-import { readModelsConfig, readResolvedModels, writeDefinitionsForChecking } from "./models.ts";
++import { ModelsConfigError } from "../../domain/machinery/models-config.ts";
++import { MODELS_MISSING_MESSAGE, readModelsConfig, readProjectModels, writeDefinitionsForChecking } from "./models.ts";
+ 
+ // The tree a release ships as `.github/atomaton/`, as it sits in the source.
+ const SHIPPED = "src/content";
+ 
+-/** A runtime directory holding the shipped models file, as a release delivers it. */
+-function runtimeWithModels(): string {
+-  const runtime = mkdtempSync(join(tmpdir(), "models-runtime-"));
+-  cpSync(join(SHIPPED, "models.yaml"), join(runtime, "models.yaml"));
+-  return runtime;
+-}
+-
+ /** `SHIPPED` without its `models.yaml`: a project that keeps none of its own. */
+ function treeWithoutModels(): string {
+   const tree = mkdtempSync(join(tmpdir(), "models-tree-"));
+@@ -27,7 +20,7 @@ describe("writeDefinitionsForChecking", () => {
+   test("writes every shipped agent definition, each naming the first row's provider and model", () => {
+     const out = mkdtempSync(join(tmpdir(), "models-check-"));
+     try {
+-      const names = writeDefinitionsForChecking(SHIPPED, SHIPPED, out);
++      const names = writeDefinitionsForChecking(SHIPPED, out);
+       const onDisk = readdirSync(join(SHIPPED, "agent-definitions"))
+         .filter((f) => f.endsWith(".md"))
+         .map((f) => f.slice(0, -".md".length))
+@@ -56,68 +49,38 @@ describe("writeDefinitionsForChecking", () => {
+       // The definition's own name is what models.yaml is keyed by.
+       const stray = readFileSync(join(tree, "agent-definitions", "stray.md"), "utf8").replace(/^name: engineer$/m, "name: stray");
+       writeFileSync(join(tree, "agent-definitions", "stray.md"), stray);
+-      expect(() => writeDefinitionsForChecking(tree, tree, join(tree, "out"))).toThrow(ModelsConfigError);
++      expect(() => writeDefinitionsForChecking(tree, join(tree, "out"))).toThrow(ModelsConfigError);
+     } finally {
+       rmSync(tree, { recursive: true, force: true });
+     }
+   });
+ });
+ 
+-describe("readResolvedModels", () => {
+-  test("a tree with no models.yaml of its own gets the shipped defaults, and says so", () => {
+-    const tree = treeWithoutModels();
+-    const runtime = runtimeWithModels();
+-    const logged: string[] = [];
+-    const original = console.error;
+-    console.error = (line: string) => logged.push(line);
+-    try {
+-      const { config, file } = readResolvedModels(tree, runtime);
+-      expect(file).toBe(join(runtime, "models.yaml"));
+-      expect(Object.keys(config.agents).length).toBeGreaterThan(0);
+-      expect(logged.join("\n")).toContain("shipped defaults");
+-    } finally {
+-      console.error = original;
+-      rmSync(tree, { recursive: true, force: true });
+-      rmSync(runtime, { recursive: true, force: true });
+-    }
+-  });
+-
+-  test("with only CLAUDE_CODE_OAUTH_TOKEN, the shipped defaults resolve claude-code", () => {
++describe("readProjectModels", () => {
++  test("a tree with no models.yaml stops with the one message, and nothing is read from elsewhere", () => {
+     const tree = treeWithoutModels();
+-    const runtime = runtimeWithModels();
+     try {
+-      const { config } = readResolvedModels(tree, runtime);
+-      expect(selectRow("engineer", config.agents.engineer!, ["CLAUDE_CODE_OAUTH_TOKEN"]).provider).toBe("claude-code");
++      expect(() => readProjectModels(tree)).toThrow(ModelsConfigError);
++      try {
++        readProjectModels(tree);
++      } catch (error) {
++        expect((error as ModelsConfigError).problems).toEqual([MODELS_MISSING_MESSAGE]);
++      }
++      expect(() => writeDefinitionsForChecking(tree, join(tree, "out"))).toThrow(ModelsConfigError);
+     } finally {
+       rmSync(tree, { recursive: true, force: true });
+-      rmSync(runtime, { recursive: true, force: true });
+     }
+   });
+ 
+-  test("a tree's own models.yaml is used whole; the shipped one contributes no rows", () => {
++  test("a tree's own models.yaml is used whole", () => {
+     const tree = treeWithoutModels();
+-    const runtime = runtimeWithModels();
+     writeFileSync(join(tree, "models.yaml"), "agents:\n  only:\n    models: [{ provider: openai, model: m }]\n");
+     try {
+-      const { config, file } = readResolvedModels(tree, runtime);
++      const { config, file } = readProjectModels(tree);
+       expect(file).toBe(join(tree, "models.yaml"));
+       expect(Object.keys(config.agents)).toEqual(["only"]);
+     } finally {
+       rmSync(tree, { recursive: true, force: true });
+-      rmSync(runtime, { recursive: true, force: true });
+-    }
+-  });
+-
+-  test("no file of its own and a definition with no shipped row is an error naming the agent", () => {
+-    const tree = treeWithoutModels();
+-    const runtime = runtimeWithModels();
+-    try {
+-      const stray = readFileSync(join(tree, "agent-definitions", "engineer.md"), "utf8").replace(/^name: engineer$/m, "name: stray");
+-      writeFileSync(join(tree, "agent-definitions", "stray.md"), stray);
+-      expect(() => writeDefinitionsForChecking(tree, runtime, join(tree, "out"))).toThrow(/stray/);
+-    } finally {
+-      rmSync(tree, { recursive: true, force: true });
+-      rmSync(runtime, { recursive: true, force: true });
+     }
+   });
+ });
+diff --git a/src/adapters/runner/models.ts b/src/adapters/runner/models.ts
+index 86fd559eb..11da5f2df 100644
+--- a/src/adapters/runner/models.ts
++++ b/src/adapters/runner/models.ts
+@@ -22,25 +22,20 @@ export function readModelsConfig(path: string): ModelsConfig {
+   return parseModelsConfig(readFileSync(path, "utf8"), path);
+ }
+ 
++/** What every caller reports when the project keeps no `models.yaml`; one text for the check and the run. */
++export const MODELS_MISSING_MESSAGE =
++  ".github/atomaton/models.yaml is missing. Atomaton reads it to choose the provider and model of every agent and delegate, and runs nothing without it. Copy .github/atomaton/models.yaml from the release archive (atomaton-delivery.zip) of the version you are installing, or write one; see .github/atomaton/README.md.";
++
+ /**
+- * The `models.yaml` a run reads: the project's own in `atomatonDir` when it keeps one, else
+- * the copy the release ships in `runtimeDir`. Whole file or nothing — rows of the two are
+- * never merged, so a project that lists an agent owns that agent's rows and one that does not
+- * list a file gets exactly what was shipped.
+- *
+- * Both directories are the machinery tree's (the default branch), never the checkout: what
+- * decides which model runs must not be something a pull request supplied. Logs which file
+- * was used. Throws `ModelsConfigError` when neither exists, i.e. a runtime that lost its own
+- * file, so a caller reports it instead of crashing on a bare `ENOENT`.
++ * The project's own `models.yaml` in `atomatonDir`, the machinery tree's (the default branch),
++ * never the checkout: what decides which model runs must not be something a pull request
++ * supplied. There is no fallback to a shipped copy: a missing file stops the check and the run
++ * alike, with `MODELS_MISSING_MESSAGE`, as a `ModelsConfigError` so a caller reports it
++ * instead of crashing on a bare `ENOENT`.
+  */
+-export function readResolvedModels(atomatonDir: string, runtimeDir: string): { config: ModelsConfig; file: string } {
+-  const own = join(atomatonDir, "models.yaml");
+-  const shipped = existsSync(own) ? undefined : join(runtimeDir, "models.yaml");
+-  const file = shipped ?? own;
+-  if (shipped !== undefined && !existsSync(shipped)) {
+-    throw new ModelsConfigError(shipped, [`${shipped} is missing (no models.yaml of its own and no shipped copy in the runtime)`]);
+-  }
+-  console.error(`models: using ${shipped === undefined ? file : `shipped defaults (${file})`}`);
++export function readProjectModels(atomatonDir: string): { config: ModelsConfig; file: string } {
++  const file = join(atomatonDir, "models.yaml");
++  if (!existsSync(file)) throw new ModelsConfigError(file, [MODELS_MISSING_MESSAGE]);
+   return { config: readModelsConfig(file), file };
+ }
+ 
+@@ -69,8 +64,8 @@ export function readDefinitions(atomatonDir: string): DefinitionFile[] {
+ }
+ 
+ /** The problems between `models.yaml` and the definitions of one tree, `[]` when consistent. */
+-export function modelsProblemsOf(atomatonDir: string, runtimeDir: string): string[] {
+-  return definitionProblems(readResolvedModels(atomatonDir, runtimeDir).config, readDefinitions(atomatonDir));
++export function modelsProblemsOf(atomatonDir: string): string[] {
++  return definitionProblems(readProjectModels(atomatonDir).config, readDefinitions(atomatonDir));
+ }
+ 
+ /**
+@@ -115,8 +110,8 @@ export function firstRow(config: ModelsConfig, name: string): ModelRow {
+  * for the message: a definition with no entry is not written, so a check that loops over
+  * `outDir` would pass without having looked at it.
+  */
+-export function writeDefinitionsForChecking(atomatonDir: string, runtimeDir: string, outDir: string): string[] {
+-  const { config, file } = readResolvedModels(atomatonDir, runtimeDir);
++export function writeDefinitionsForChecking(atomatonDir: string, outDir: string): string[] {
++  const { config, file } = readProjectModels(atomatonDir);
+   const definitions = readDefinitions(atomatonDir);
+   const problems = definitionProblems(config, definitions);
+   if (problems.length > 0) throw new ModelsConfigError(file, problems);
+diff --git a/src/build-dist.ts b/src/build-dist.ts
+index dadeaa16d..720be02ef 100644
+--- a/src/build-dist.ts
++++ b/src/build-dist.ts
+@@ -46,7 +46,6 @@ import { fileURLToPath } from "node:url";
+ import {
+   CONFIG_DECLARATION,
+   DEFAULTS_FILE,
+-  SHIPPED_MODELS_FILE,
+   RELEASE_MANIFEST,
+   SCRIPTS_DIR,
+   sourceOf,
+@@ -152,7 +151,11 @@ function copyStaticAtomatonContent(): void {
+   // `deployment-contract.test.ts` keeps this list in step with `src/content/`.
+   // README.md is here for the same reason the rest is: an adopter who opens this
+   // directory should find out what each path means without leaving it.
+-  const filesCopiedVerbatim = ["README.md", "config.yaml", "prompt-template.md"];
++  //
++  // `models.yaml` is required and the project's own: it ships here so a new install
++  // (`unzip -n`) receives it, and an update never writes under `.github/atomaton/`, so it
++  // never replaces the project's copy. A tree without it stops, see `readProjectModels`.
++  const filesCopiedVerbatim = ["README.md", "config.yaml", "models.yaml", "prompt-template.md"];
+ 
+   // A file dropped from that list, or renamed, is still sitting in `dist/` from
+   // the last build -- `cpSync` adds and never removes. It then ships: the release
+@@ -217,11 +220,6 @@ function copyStaticAtomatonContent(): void {
+   // starts with no servers.
+   mkdirSync(dirname(into(DEFAULTS_FILE)), { recursive: true });
+   cpSync(from(DEFAULTS_FILE), into(DEFAULTS_FILE));
+-  // The models file lands here and NOT under `.github/atomaton/`: a project's own copy
+-  // there is an override, and a release that delivered one would be a copy the project
+-  // never chose, read whole in place of whatever this release ships next. See
+-  // `readResolvedModels`.
+-  cpSync(join(srcAtomatonDir, "models.yaml"), into(SHIPPED_MODELS_FILE));
+   // The delegate's own files: the roster, and each definition's `agent.md` and
+   // `tools.yaml`. Copied rather than bundled, because they are data the server reads
+   // at run time.
+diff --git a/src/compose-for-check.ts b/src/compose-for-check.ts
+index 94cd58e15..775c9ea9c 100644
+--- a/src/compose-for-check.ts
++++ b/src/compose-for-check.ts
+@@ -28,17 +28,16 @@ import { ModelsConfigError } from "./domain/machinery/models-config.ts";
+ function main(): void {
+   const { values } = parseArgs({
+     args: Bun.argv.slice(2),
+-    options: { "atomaton-dir": { type: "string" }, "runtime-dir": { type: "string" }, out: { type: "string" } },
++    options: { "atomaton-dir": { type: "string" }, out: { type: "string" } },
+   });
+   const atomatonDir = values["atomaton-dir"];
+-  const runtimeDir = values["runtime-dir"];
+   const out = values.out;
+-  if (atomatonDir === undefined || runtimeDir === undefined || out === undefined) {
+-    console.error("usage: compose-for-check.ts --atomaton-dir <dir> --runtime-dir <dir> --out <dir>");
++  if (atomatonDir === undefined || out === undefined) {
++    console.error("usage: compose-for-check.ts --atomaton-dir <dir> --out <dir>");
+     process.exit(1);
+   }
+   try {
+-    const names = writeDefinitionsForChecking(atomatonDir, runtimeDir, out);
++    const names = writeDefinitionsForChecking(atomatonDir, out);
+     if (names.length === 0) {
+       console.error(`::error::${atomatonDir} holds no agent definitions, so nothing would be checked.`);
+       process.exit(1);
+diff --git a/src/content/README.md b/src/content/README.md
+index 74de33f25..e5e84a609 100644
+--- a/src/content/README.md
++++ b/src/content/README.md
+@@ -23,7 +23,7 @@ Then the paths, because the path of each thing here is how you know what it is.
+ | Path | What it holds |
+ | --- | --- |
+ | `config.yaml` | Every setting this project declares. |
+-| `models.yaml` | Which provider and model each agent and delegate runs, as rows in priority order; the first row whose provider has its secret set is used. Optional and yours: without it the copy the release ships in `atomaton-runtime/` is used, and with it that copy is ignored entirely — the file is read whole, never merged row by row. An upgrade never writes it. |
++| `models.yaml` | Which provider and model each agent and delegate runs, as rows in priority order; the first row whose provider has its secret set is used. Required and yours: nothing runs without it. A new install receives it from the release archive; an upgrade never writes it. |
+ | `agent-definitions/<name>.md` | One agent: which tools, and the role prompt. `<name>` is what `/<name>` dispatches. |
+ | `prompt-template.md` | The system prompt each role prompt is placed into. |
+ | `skills/<category>/<skill-name>/SKILL.md` | One skill: instructions loaded on demand, beside the `scripts/` and `assets/` they reach for. `<skill-name>` is the name an agent asks for, and the directory is named after it. |
+@@ -239,7 +239,7 @@ reach. Paths describe structure, and structure is what a name is for.
+ 
+ ## Changing any of this
+ 
+-Everything here except `config.yaml` and a `models.yaml` you added is replaced wholesale on upgrade. Edit it and
++Everything here except `config.yaml` and `models.yaml` is left alone by an upgrade. Edit it and
+ the next upgrade takes your edit with it.
+ 
+ The file `atoma --tools-file` reads is in neither directory, so there is nothing
+@@ -256,7 +256,7 @@ runtime moved still has `.github/scripts/` and `.github/atomaton/tools/` sitting
+ there, read by nothing — the workflows name the new paths. Delete them, so that
+ nobody edits a copy that no run will ever load.
+ 
+-`config.yaml` is yours, and so is `models.yaml` if you add one: the upgrade deliberately restores them. If you need a
++`config.yaml` and `models.yaml` are yours: an upgrade never writes them. If you need a
+ different agent, a different skill or a different tool, that is what a fork is
+ for — and `merge.governed_paths` is what puts such a change in front of a person
+ first.
+diff --git a/src/domain/machinery/machinery-layout.ts b/src/domain/machinery/machinery-layout.ts
+index d4b9b89a5..df67342b2 100644
+--- a/src/domain/machinery/machinery-layout.ts
++++ b/src/domain/machinery/machinery-layout.ts
+@@ -88,19 +88,13 @@ export const CONFIG_FILE = `${USER_ROOT}/config.yaml`;
+ /**
+  * Which provider and model each agent runs, for the agent definitions and the delegates.
+  *
+- * Under [`USER_ROOT`]: it is the project's own and optional, never delivered by a release and
+- * never overwritten by an upgrade. Without it the shipped copy, [`SHIPPED_MODELS_FILE`], is
+- * used. Read from the machinery tree like every file that decides what a run may do.
++ * Under [`USER_ROOT`]: required, and the project's own. A new install receives it from the
++ * release archive; an upgrade never writes there, so it never overwrites it. There is no
++ * shipped fallback: without it a check and a run both stop. Read from the machinery tree like
++ * every file that decides what a run may do.
+  */
+ export const MODELS_FILE = `${USER_ROOT}/models.yaml`;
+ 
+-/**
+- * The copy of [`MODELS_FILE`] the release ships inside the runtime, which an upgrade
+- * replaces. Read only when the project keeps no models file of its own; the resolver in
+- * `adapters/runner/models.ts` takes one whole or the other, never rows of both.
+- */
+-export const SHIPPED_MODELS_FILE = `${RUNTIME_ROOT}/models.yaml`;
+-
+ /** Agent definitions: one file per agent, frontmatter plus the role prompt. */
+ export const AGENT_DEFINITIONS_DIR = `${USER_ROOT}/agent-definitions`;
+ 
+diff --git a/src/entrypoints/machinery/check-live-tools.ts b/src/entrypoints/machinery/check-live-tools.ts
+index e904ac70f..60cd26cc0 100644
+--- a/src/entrypoints/machinery/check-live-tools.ts
++++ b/src/entrypoints/machinery/check-live-tools.ts
+@@ -319,7 +319,7 @@ export async function main(): Promise<void> {
+   // composed with its first row: this checks tool servers, not which provider has a secret.
+   const composed = join(work, "composed");
+   try {
+-    writeDefinitionsForChecking(machineryPath(USER_ROOT), machineryPath(RUNTIME_ROOT), composed);
++    writeDefinitionsForChecking(machineryPath(USER_ROOT), composed);
+   } catch (error) {
+     console.error(`::error::the definitions could not be composed from models.yaml: ${(error as Error).message}`);
+     process.exit(1);
+diff --git a/src/entrypoints/machinery/compose-agent-def.ts b/src/entrypoints/machinery/compose-agent-def.ts
+index 07ba28116..c4afe8cfe 100644
+--- a/src/entrypoints/machinery/compose-agent-def.ts
++++ b/src/entrypoints/machinery/compose-agent-def.ts
+@@ -13,9 +13,9 @@
+  */
+ import { dirname } from "node:path";
+ import { parseArgs } from "node:util";
+-import { RUNTIME_ROOT, USER_ROOT } from "../../domain/machinery/machinery-layout.ts";
++import { USER_ROOT } from "../../domain/machinery/machinery-layout.ts";
+ import { definitionProblems, ModelsConfigError, SelectionError, selectRow } from "../../domain/machinery/models-config.ts";
+-import { firstRow, readDefinitions, readResolvedModels, writeComposedDefinitions } from "../../adapters/runner/models.ts";
++import { firstRow, readDefinitions, readProjectModels, writeComposedDefinitions } from "../../adapters/runner/models.ts";
+ import { machineryPath } from "../../adapters/runner/machinery.ts";
+ import { requireFlags } from "./lib/flags.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+@@ -41,7 +41,7 @@ function main(): void {
+   const atomatonDir = machineryPath(USER_ROOT);
+ 
+   try {
+-    const { config, file } = readResolvedModels(atomatonDir, machineryPath(RUNTIME_ROOT));
++    const { config, file } = readProjectModels(atomatonDir);
+     const definitions = readDefinitions(atomatonDir);
+     const problems = definitionProblems(config, definitions);
+     if (problems.length > 0) throw new ModelsConfigError(file, problems);
+diff --git a/src/entrypoints/machinery/validate-deliverable.test.ts b/src/entrypoints/machinery/validate-deliverable.test.ts
+index 8b4303831..ea0c07758 100644
+--- a/src/entrypoints/machinery/validate-deliverable.test.ts
++++ b/src/entrypoints/machinery/validate-deliverable.test.ts
+@@ -24,6 +24,7 @@ import {
+   validatorProblems,
+ } from "./validate-deliverable.ts";
+ import { hermeticEnv } from "./testing/harness.ts";
++import { MODELS_MISSING_MESSAGE } from "../../adapters/runner/models.ts";
+ import { DEPLOYED_CONFIG_DECLARATION, configDeclaration } from "../../domain/delivery/deliverable-integrity.ts";
+ 
+ describe("validatorProblems", () => {
+@@ -300,35 +301,31 @@ describe("downloadAtoma retry policy", () => {
+ });
+ 
+ describe("definitionsToValidate", () => {
+-  const tree = (own: boolean): { dir: string; runtime: string } => {
++  const tree = (own: boolean): string => {
+     const root = mkdtempSync(join(tmpdir(), "defs-to-validate-"));
+     const dir = join(root, "atomaton");
+-    const runtime = join(root, "runtime");
+     mkdirSync(join(dir, "agent-definitions"), { recursive: true });
+-    mkdirSync(runtime, { recursive: true });
+     writeFileSync(join(dir, "agent-definitions", "a.md"), "---\nname: a\ndescription: d\n---\nbody\n");
+-    const models = "agents:\n  a:\n    models: [{ provider: openai, model: m }]\n";
+-    writeFileSync(join(runtime, "models.yaml"), models);
+-    if (own) writeFileSync(join(dir, "models.yaml"), models.replace(": m }", ": own }"));
+-    return { dir, runtime };
++    if (own) writeFileSync(join(dir, "models.yaml"), "agents:\n  a:\n    models: [{ provider: openai, model: own }]\n");
++    return dir;
+   };
+ 
+-  test("a tree with no models.yaml is composed from the runtime's shipped one", () => {
+-    const { dir, runtime } = tree(false);
++  test("a tree with no models.yaml reports it as a problem and composes nothing", () => {
++    const dir = tree(false);
+     const problems: string[] = [];
+-    const found = definitionsToValidate(dir, runtime, problems);
+-    expect(found.names).toEqual(["a"]);
+-    expect(readFileSync(join(found.dir, "a.md"), "utf8")).toContain("model: m");
+-    expect(problems).toEqual([]);
++    const found = definitionsToValidate(dir, problems);
++    expect(found.names).toEqual([]);
++    expect(problems.join("\n")).toContain(MODELS_MISSING_MESSAGE);
+     rmSync(join(dir, ".."), { recursive: true, force: true });
+   });
+ 
+   test("a tree with its own models.yaml is composed from that, from another directory", () => {
+-    const { dir, runtime } = tree(true);
++    const dir = tree(true);
+     const problems: string[] = [];
+-    const found = definitionsToValidate(dir, runtime, problems);
++    const found = definitionsToValidate(dir, problems);
+     expect(found.dir).not.toBe(join(dir, "agent-definitions"));
+     expect(readFileSync(join(found.dir, "a.md"), "utf8")).toContain("model: own");
++    expect(problems).toEqual([]);
+     rmSync(join(dir, ".."), { recursive: true, force: true });
+   });
+ });
+diff --git a/src/entrypoints/machinery/validate-deliverable.ts b/src/entrypoints/machinery/validate-deliverable.ts
+index 633d782f1..f67936856 100644
+--- a/src/entrypoints/machinery/validate-deliverable.ts
++++ b/src/entrypoints/machinery/validate-deliverable.ts
+@@ -107,7 +107,7 @@ import { ATOMA_DEFAULT_VERSION } from "../../domain/machinery/atoma-pin.ts";
+ import { releaseFiles } from "./lib/release-files.ts";
+ import { withEditableSource } from "../../domain/machinery/generated-file-hint.ts";
+ import { definitionProblems, ModelsConfigError } from "../../domain/machinery/models-config.ts";
+-import { firstRow, readDefinitions, readResolvedModels, writeComposedDefinitions } from "../../adapters/runner/models.ts";
++import { firstRow, readDefinitions, readProjectModels, writeComposedDefinitions } from "../../adapters/runner/models.ts";
+ import { reservedServerNames, toolsFileFrom, type ToolsSection } from "../../domain/machinery/tools-file.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+@@ -417,9 +417,9 @@ function atomaVersion(atoma: string): string | null {
+  * agent definitions written composed into `composedDir` (their names, sorted).
+  * A definition with no entry is not composed: it is already reported.
+  */
+-function composeForValidation(atomaDir: string, runtimeDir: string, composedDir: string, problems: string[]): string[] {
++function composeForValidation(atomaDir: string, composedDir: string, problems: string[]): string[] {
+   try {
+-    const config = readResolvedModels(atomaDir, runtimeDir).config;
++    const config = readProjectModels(atomaDir).config;
+     const definitions = readDefinitions(atomaDir);
+     problems.push(...definitionProblems(config, definitions));
+     const agents = definitions.filter((d) => d.kind === "agent" && config.agents[d.name] !== undefined);
+@@ -433,16 +433,14 @@ function composeForValidation(atomaDir: string, runtimeDir: string, composedDir:
+ }
+ 
+ /**
+- * The definitions as they are validated: composed from the tree's `models.yaml`, or from the
+- * runtime's shipped copy when the project keeps none, into a directory of their own.
++ * The definitions as they are validated: composed from the tree's `models.yaml` into a directory of their own.
+  */
+ export function definitionsToValidate(
+   atomaDir: string,
+-  runtimeDir: string,
+   problems: string[],
+ ): { dir: string; names: string[] } {
+   const dir = join(mkdtempSync(join(tmpdir(), "validate-deliverable-composed-")), "agent-definitions");
+-  return { dir, names: composeForValidation(atomaDir, runtimeDir, dir, problems) };
++  return { dir, names: composeForValidation(atomaDir, dir, problems) };
+ }
+ 
+ /**
+@@ -545,10 +543,9 @@ export function collect(
+   // does not, so each is validated as composed with its first row. Which provider has a
+   // secret is a question for a run, not for a pull request.
+   //
+-  // A tree with no `models.yaml` of its own is composed from the shipped one.
++  // A tree with no `models.yaml` is a problem, as it is at run time: nothing falls back.
+   const { dir: definitionDir, names: definitionNames } = definitionsToValidate(
+     atomaDir,
+-    join(root, ".github", "atomaton-runtime"),
+     problems,
+   );
+   if (names.length > 0) {
+diff --git a/src/entrypoints/tools/mcp/delegate.ts b/src/entrypoints/tools/mcp/delegate.ts
+index 18563b1ac..e77fc10e1 100644
+--- a/src/entrypoints/tools/mcp/delegate.ts
++++ b/src/entrypoints/tools/mcp/delegate.ts
+@@ -57,9 +57,9 @@ import { parseArgs } from "node:util";
+ import { buildMcpTools, defineMcpTool, serveMcpServer, z, type BuiltMcpTool, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
+ import { hardenCredentialHolder } from "../lib/harden.ts";
+ import { machineryPath } from "../../../adapters/runner/machinery.ts";
+-import { readResolvedModels } from "../../../adapters/runner/models.ts";
++import { readProjectModels } from "../../../adapters/runner/models.ts";
+ import { composeDefinition, isFree, selectRow, type ModelRow } from "../../../domain/machinery/models-config.ts";
+-import { AGENT_DEFINITIONS_DIR, DELEGATES_DIR, RUNTIME_ROOT, TOOLS_DIR, USER_ROOT } from "../../../domain/machinery/machinery-layout.ts";
++import { AGENT_DEFINITIONS_DIR, DELEGATES_DIR, TOOLS_DIR, USER_ROOT } from "../../../domain/machinery/machinery-layout.ts";
+ import { absoluteHooks } from "../../../domain/machinery/tools-file.ts";
+ import { asUntrustedServer } from "../../../domain/machinery/untrusted-servers.ts";
+ import {
+@@ -524,8 +524,8 @@ function subRunEnv(env: Record<string, string | undefined>): Record<string, stri
+ }
+ 
+ /** This delegate's entry in models.yaml, read where the machinery tree says it is. */
+-function delegateModels(name: string): ReturnType<typeof readResolvedModels>["config"]["agents"][string] {
+-  const { config, file } = readResolvedModels(machineryPath(USER_ROOT), machineryPath(RUNTIME_ROOT));
++function delegateModels(name: string): ReturnType<typeof readProjectModels>["config"]["agents"][string] {
++  const { config, file } = readProjectModels(machineryPath(USER_ROOT));
+   const entry = config.agents[name];
+   if (entry === undefined) throw new Error(`${file} has no entry for delegate '${name}'.`);
+   return entry;
+diff --git a/tests/contract/deployment-contract.test.ts b/tests/contract/deployment-contract.test.ts
+index 95cd7c2d9..29ca94821 100644
+--- a/tests/contract/deployment-contract.test.ts
++++ b/tests/contract/deployment-contract.test.ts
+@@ -29,7 +29,6 @@ import {
+   MODELS_FILE,
+   RELEASE_MANIFEST,
+   SCRIPTS_DIR,
+-  SHIPPED_MODELS_FILE,
+   sourceOf,
+   TOOLS_DIR,
+   USER_ROOT,
+@@ -47,7 +46,6 @@ const BUILD_DIST = join(process.cwd(), "src/build-dist.ts");
+  * Shipped into the runtime, not `.github/atomaton/`: a copy there would be a project's own
+  * override that it never chose. So it is outside the verbatim-copy list on purpose.
+  */
+-const MODELS_BASENAME = "models.yaml";
+ 
+ /** Filenames in build-dist.ts's verbatim-copy list. */
+ function copiedFiles(): string[] {
+@@ -68,7 +66,7 @@ function copiedFiles(): string[] {
+  */
+ function staticFiles(): string[] {
+   return readdirSync(ATOMA_SRC, { withFileTypes: true })
+-    .filter((e) => e.isFile() && /\.(json|md|ya?ml)$/.test(e.name) && e.name !== MODELS_BASENAME)
++    .filter((e) => e.isFile() && /\.(json|md|ya?ml)$/.test(e.name))
+     .map((e) => e.name);
+ }
+ 
+@@ -121,20 +119,19 @@ describe("deployment contract", () => {
+     // Markdown and YAML are copied verbatim, so every one in src must ship.
+     const sourceStatic = walk(ATOMA_SRC)
+       .map((f) => f.replace("src/content/", ""))
+-      .filter((f) => f.endsWith(".md") || f.endsWith(".yaml") || f.endsWith(".json"))
+-      .filter((f) => f !== MODELS_BASENAME);
++      .filter((f) => f.endsWith(".md") || f.endsWith(".yaml") || f.endsWith(".json"));
+ 
+     for (const file of sourceStatic) {
+       expect(shipped.includes(file), `src/content/${file} never reaches dist/.github/atomaton/`).toBe(true);
+     }
+   });
+ 
+-  test("models.yaml ships in the runtime and never in .github/atomaton/", () => {
++  test("models.yaml ships in .github/atomaton/ and not in the runtime", () => {
+     const dist = join(process.cwd(), "dist");
+     if (!existsSync(join(dist, ".github"))) return; // not built yet; ci.yml builds before `test`
+-    expect(existsSync(join(dist, SHIPPED_MODELS_FILE)), `${SHIPPED_MODELS_FILE} missing from dist`).toBe(true);
+-    expect(existsSync(join(dist, MODELS_FILE)), `${MODELS_FILE} must not be delivered`).toBe(false);
+-    expect(copiedFiles()).not.toContain(MODELS_BASENAME);
++    expect(existsSync(join(dist, MODELS_FILE)), `${MODELS_FILE} missing from dist`).toBe(true);
++    expect(existsSync(join(dist, ".github", "atomaton-runtime", "models.yaml")), "no shipped fallback copy").toBe(false);
++    expect(copiedFiles()).toContain("models.yaml");
+   });
+ 
+   test("build-dist.ts copies every static file in src/content/", () => {
+diff --git a/tests/contract/downstream-tree.test.ts b/tests/contract/downstream-tree.test.ts
+new file mode 100644
+index 000000000..353fe3787
+--- /dev/null
++++ b/tests/contract/downstream-tree.test.ts
+@@ -0,0 +1,69 @@
++/**
++ * A downstream repository as an install or an update leaves it: only the built `dist/.github`,
++ * never this repository's own `.github/`. This repository keeps its own `models.yaml`, which is
++ * how a release that stopped shipping one once passed its own update pull request. Here the
++ * file is removed from the copy, and the check and the run must stop on the same sentence.
++ */
++import { describe, expect, test } from "bun:test";
++import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { MODELS_FILE } from "../../src/domain/machinery/machinery-layout.ts";
++import { MODELS_MISSING_MESSAGE } from "../../src/adapters/runner/models.ts";
++import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
++
++const DIST = join(process.cwd(), "dist");
++const built = existsSync(join(DIST, ".github", "atomaton-runtime", "scripts", "validate-deliverable.ts"));
++
++function downstream(withModels: boolean): string {
++  const root = mkdtempSync(join(tmpdir(), "downstream-"));
++  cpSync(join(DIST, ".github"), join(root, ".github"), { recursive: true });
++  if (!withModels) rmSync(join(root, MODELS_FILE));
++  return root;
++}
++
++function run(root: string, script: string, args: string[]): { code: number; output: string } {
++  const proc = Bun.spawnSync({
++    cmd: ["bun", join(root, ".github", "atomaton-runtime", "scripts", script), ...args],
++    cwd: root,
++    env: { ...hermeticEnv(), ATOMATON_MACHINERY_ROOT: root },
++    stdout: "pipe",
++    stderr: "pipe",
++  });
++  return { code: proc.exitCode ?? -1, output: `${proc.stdout}${proc.stderr}` };
++}
++
++function both(root: string): Array<{ code: number; output: string }> {
++  const out = join(root, "composed", "engineer.md");
++  mkdirSync(join(root, "composed"), { recursive: true });
++  return [
++    run(root, "validate-deliverable.ts", ["--root", root, "--report", join(root, "report.txt")]),
++    run(root, "compose-agent-def.ts", ["--agent", "engineer", "--present", "OPENAI_API_KEY,CLAUDE_CODE_OAUTH_TOKEN", "--out", out]),
++  ];
++}
++
++describe.skipIf(!built)("a downstream tree built from dist/.github", () => {
++  test("without models.yaml, the pull request check and the run both exit 1 with the same message", () => {
++    const root = downstream(false);
++    try {
++      for (const { code, output } of both(root)) {
++        expect(code, output).toBe(1);
++        expect(output).toContain(MODELS_MISSING_MESSAGE);
++      }
++    } finally {
++      rmSync(root, { recursive: true, force: true });
++    }
++  });
++
++  test("with the models.yaml the release ships, neither stops on it", () => {
++    const root = downstream(true);
++    try {
++      for (const { output } of both(root)) expect(output).not.toContain(MODELS_MISSING_MESSAGE);
++      const [check, compose] = both(root);
++      expect(compose!.code, compose!.output).toBe(0);
++      expect(check!.code, check!.output).toBe(0);
++    } finally {
++      rmSync(root, { recursive: true, force: true });
++    }
++  });
++});
