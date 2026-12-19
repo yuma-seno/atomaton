@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T15:22:52.865Z",
-  "runNumber": "2762",
+  "generatedAt": "2026-12-19T15:25:38.141Z",
+  "runNumber": "2763",
   "issues": [
     {
       "number": 1740,
@@ -87,6 +87,49 @@
       ]
     },
     {
+      "number": 1748,
+      "title": "Decision: recover the seven repos on v0.45.8 (models.yaml fallback fix)",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1748",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T15:25:37Z",
+      "prs": []
+    },
+    {
+      "number": 1746,
+      "title": "v0.45.9 update PRs fail downstream: models.yaml required but not delivered",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1746",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1747,
+          "title": "Ship default models.yaml in the runtime and resolve it through one resolver",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1747",
+          "state": "open",
+          "parent": 1746,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-19T15:23:57Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 1
+      },
+      "updatedAt": "2026-12-19T15:25:36Z",
+      "prs": []
+    },
+    {
       "number": 1742,
       "title": "Mention a person when CI fails and no agent is dispatched",
       "url": "https://github.com/yuma-seno/atomaton/issues/1742",
@@ -97,7 +140,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T15:22:50Z",
+      "updatedAt": "2026-12-19T15:24:44Z",
       "prs": [
         {
           "number": 1745,
@@ -111,17 +154,17 @@
       ]
     },
     {
-      "number": 1746,
-      "title": "v0.45.9 update PRs fail downstream: models.yaml required but not delivered",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1746",
-      "state": "running",
+      "number": 1749,
+      "title": "更新 PR の CI が落ちたら、エージェントを呼んで直させる（#1463 の兄弟 C の取りこぼし）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1749",
+      "state": "open",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T15:21:30Z",
+      "updatedAt": "2026-12-19T15:24:24Z",
       "prs": []
     },
     {
@@ -11295,78 +11338,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-30T13:30:06Z"
-        }
-      ]
-    },
-    {
-      "number": 728,
-      "title": "`glob` silently skips hidden directories, so `**` patterns never reach `.github/atomaton/`",
-      "url": "https://github.com/yuma-seno/atomaton/issues/728",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-30T14:04:16Z",
-      "prs": [
-        {
-          "number": 730,
-          "title": "Make hidden directories reachable for `glob` and grep's path-shaped glob",
-          "url": "https://github.com/yuma-seno/atomaton/pull/730",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T14:01:07Z"
-        }
-      ]
-    },
-    {
-      "number": 729,
-      "title": "grep loses the file name when a search resolves to exactly one file",
-      "url": "https://github.com/yuma-seno/atomaton/issues/729",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-30T13:52:46Z",
-      "prs": [
-        {
-          "number": 733,
-          "title": "grep keeps the file name on a single-file search (#729)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/733",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T13:50:44Z"
-        }
-      ]
-    },
-    {
-      "number": 634,
-      "title": "bot作成PRのCIが承認待ちで止まり、dispatchの成功ではマージできない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/634",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-30T12:40:34Z",
-      "prs": [
-        {
-          "number": 641,
-          "title": "Repair the required check when a pull request is handed to a person (#632)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/641",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-27T16:57:15Z"
         }
       ]
     }
