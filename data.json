@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T15:52:10.750Z",
-  "runNumber": "2769",
+  "generatedAt": "2026-12-19T15:55:01.880Z",
+  "runNumber": "2770",
   "issues": [
     {
       "number": 1748,
@@ -111,7 +111,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T15:52:10Z",
+      "updatedAt": "2026-12-19T15:55:00Z",
       "prs": []
     },
     {
@@ -125,8 +125,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T15:43:56Z",
-      "prs": []
+      "updatedAt": "2026-12-19T15:54:41Z",
+      "prs": [
+        {
+          "number": 1752,
+          "title": "Start the engineer once when an update pull request's CI is red",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1752",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T15:54:34Z"
+        }
+      ]
     },
     {
       "number": 1746,
