@@ -12,15 +12,17 @@ let nextId = 1;
 /** A comment the machinery wrote: a result comment, a dispatch marker, a notice. */
 const machine = (body: string): Comment => ({ id: nextId++, body, user: { type: "Bot" } });
 
-/** A comment a person wrote — by default a member, which is the only kind whose command counts. */
+/** A comment a person wrote — by default somebody who can write, the only kind whose command counts. */
 const human = (body: string, member = true): Comment => ({
   id: nextId++,
   body,
-  user: { type: "User" },
-  author_association: member ? "MEMBER" : "CONTRIBUTOR",
+  user: { type: "User", login: member ? "alice" : "outsider" },
 });
 
 const from = (agent: string) => machine(`${AGENT_TAG.write(agent)}\nwork happened`);
+/** The permission answer: `alice` can write, nobody else can. */
+const canWrite = (login: string | undefined) => login === "alice";
+
 const asked = (agent: string) => human(`/${agent}`);
 const dispatched = (agent: string) => machine(`${DISPATCH_TAG.write(agent)}\nAtomaton: \`${agent}\` starting on this issue.`);
 
@@ -72,16 +74,16 @@ describe("resolve-resume-agent.ts", () => {
   // engineer. Reading in chronological order would resume whoever went first, for
   // the whole life of the issue.
   test("takes the agent from the most recent comment that names one", () => {
-    expect(mostRecentAgent([from("atomaton"), human("a human comment"), from("engineer")])).toBe("engineer");
+    expect(mostRecentAgent([from("atomaton"), human("a human comment"), from("engineer")], canWrite)).toBe("engineer");
   });
 
   test("skips comments that name no agent", () => {
-    expect(mostRecentAgent([from("engineer"), human("looks good to me"), human("+1")])).toBe("engineer");
+    expect(mostRecentAgent([from("engineer"), human("looks good to me"), human("+1")], canWrite)).toBe("engineer");
   });
 
   test("finds nothing on an issue no agent has run on", () => {
-    expect(mostRecentAgent([human("please look at this"), machine("")])).toBe("");
-    expect(mostRecentAgent([])).toBe("");
+    expect(mostRecentAgent([human("please look at this"), machine("")], canWrite)).toBe("");
+    expect(mostRecentAgent([], canWrite)).toBe("");
   });
 
   // The defect this fallback fixes: an atomaton that decomposes work ends by
@@ -89,15 +91,15 @@ describe("resolve-resume-agent.ts", () => {
   // result comment and leaves no `atomaton:agent`. The request that started it is
   // the only record, and the aggregation gate reads this to re-invoke the parent.
   test("falls back to the request when the run left no result comment", () => {
-    expect(mostRecentAgent([asked("atomaton"), machine("Atomaton: Launched sub-agent(s): #23→engineer")])).toBe("atomaton");
-    expect(mostRecentAgent([dispatched("atomaton"), machine("Atomaton: Launched sub-agent(s): #23→engineer")])).toBe("atomaton");
+    expect(mostRecentAgent([asked("atomaton"), machine("Atomaton: Launched sub-agent(s): #23→engineer")], canWrite)).toBe("atomaton");
+    expect(mostRecentAgent([dispatched("atomaton"), machine("Atomaton: Launched sub-agent(s): #23→engineer")], canWrite)).toBe("atomaton");
   });
 
   // Newest-first across BOTH records, not "result first": a node asked for
   // `/engineer` after an atomaton's result comment must answer `engineer`.
   test("the newest record wins, whichever kind it is", () => {
-    expect(mostRecentAgent([from("atomaton"), asked("engineer")])).toBe("engineer");
-    expect(mostRecentAgent([asked("engineer"), from("atomaton")])).toBe("atomaton");
+    expect(mostRecentAgent([from("atomaton"), asked("engineer")], canWrite)).toBe("engineer");
+    expect(mostRecentAgent([asked("engineer"), from("atomaton")], canWrite)).toBe("atomaton");
   });
 
   // The guard's notice preserving a removed comment is the newest body on the node,
@@ -106,6 +108,10 @@ describe("resolve-resume-agent.ts", () => {
   // the power the guard removed it to take away; the notice's own line says the
   // comment will not be acted on. The walk steps over it and finds the record
   // underneath -- the dispatch marker that actually started the run.
+  test("a command from somebody who cannot write names nobody", () => {
+    expect(mostRecentAgent([from("atomaton"), human("/engineer", false)], canWrite)).toBe("atomaton");
+  });
+
   test("the notice quoting a removed comment does not name the next agent", () => {
     const notice = [
       "<!-- atomaton:llm-context=exclude -->",
@@ -119,7 +125,7 @@ describe("resolve-resume-agent.ts", () => {
       "",
       "</details>",
     ].join("\n");
-    expect(mostRecentAgent([dispatched("atomaton"), machine(notice)])).toBe("atomaton");
+    expect(mostRecentAgent([dispatched("atomaton"), machine(notice)], canWrite)).toBe("atomaton");
   });
 });
 

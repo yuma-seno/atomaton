@@ -152,6 +152,7 @@ import {
   VALIDATION_REFUSED_TAG,
   withLLMContext,
 } from "../../adapters/github/tags.ts";
+import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
 import { listComments, readers } from "../../adapters/github/thread.ts";
 import { dispatchRunner, type DispatchOutcome } from "../../adapters/actions/dispatch.ts";
 import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
@@ -705,7 +706,7 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
   // and a comment on a thread is the one way an outside contributor could reach it —
   // they may open and comment freely, and nothing of theirs may spend this repository's
   // budget or hand an agent instructions. See `domain/work/author-membership.ts`.
-  if (entry.isHuman && entry.authorIsMember !== true) return "skipped";
+  if (entry.isHuman && !authorCanWrite(repo, entry.authorLogin)) return "skipped";
 
   // A node whose own turn is parked on the work under it is WAITING, not stranded
   // (#1176). Its request is already somebody's: the park it holds until the last child

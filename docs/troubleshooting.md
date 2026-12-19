@@ -13,7 +13,7 @@ that explains it in full.
 
 | Symptom | Likely cause | What to do |
 | --- | --- | --- |
-| Nothing happened when an issue or comment asked for an agent | The person who commented is not a repository member. Only `OWNER`, `MEMBER` and `COLLABORATOR` start a run. This is by design | A member comments `/<agent>` on the issue. See [commands and labels](reference/commands-and-labels.md) |
+| Nothing happened when an issue or comment asked for an agent | The person who commented cannot write to the repository. Only someone with write (or admin) permission starts a run. This is by design | A member comments `/<agent>` on the issue. See [commands and labels](reference/commands-and-labels.md) |
 | The workflow ran but no agent started | No agent was named: the slash command has to be the first visible line of the comment | Put `/<agent>` on a line of its own. See [commands and labels](reference/commands-and-labels.md) |
 | The manual command reports invalid syntax | Instructions were written on the `/agent` line, or a modifier that does not exist was used | Use a standalone `/<agent>` line (or `/<agent> recover`) and put the instructions on the lines below it. See [commands and labels](reference/commands-and-labels.md) |
 | The run is refused before it builds its environment, naming a missing secret | The provider the run chose has no credential, or the secret is named differently from the one the provider reads | Add the secret named in the message. See [providers and credentials](setup/providers.md) |

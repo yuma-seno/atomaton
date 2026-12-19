@@ -6,9 +6,9 @@ What a person writes to start, stop and resume work, and what the four state lab
 
 | Source | Reads commands when |
 | --- | --- |
-| A comment by a person | The commenter's `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`. Any other association starts nothing. |
+| A comment by a person | The commenter has write (or admin) permission on the repository. Anyone else starts nothing. |
 | A comment by a bot | The comment contains `atomaton:dispatch` (the marker the machinery writes for agent hand-offs). Any other bot comment is ignored. |
-| A new issue | The opener's `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`. |
+| A new issue | The opener has write (or admin) permission on the repository. |
 
 Commands are read from comments on issues and on pull requests alike (one `issue_comment` workflow handles both). Fenced code blocks are skipped: a command inside one is a quotation, not a request.
 

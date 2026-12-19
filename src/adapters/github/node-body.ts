@@ -40,6 +40,28 @@ function readBody(path: string): NodeBody {
   return { known: true, body: stdout === "null" ? "" : stdout };
 }
 
+/** Who wrote a node, as the thread holds it now — the author the entry asks about, not the event's `sender`. */
+export type NodeAuthor = { known: true; login: string; type: string } | { known: false; why: string };
+
+function readAuthor(path: string): NodeAuthor {
+  const { code, stdout, stderr } = ghRead("api", path, "--jq", '[.user.type, .user.login] | join(" ")');
+  if (code !== 0) {
+    return { known: false, why: (stderr || stdout || `gh exited ${code}`).trim().split("\n")[0] ?? "" };
+  }
+  const [type = "", login = ""] = stdout.trim().split(" ");
+  return login === "" ? { known: false, why: "the node has no author" } : { known: true, login, type };
+}
+
+/** The author of one comment, by the id an `issue_comment` payload names. */
+export function readCommentAuthor(commentId: number | string, repo?: string): NodeAuthor {
+  return readAuthor(bodyPath("issues/comments", commentId, repo));
+}
+
+/** The author of one issue, by the number the payload names. */
+export function readIssueAuthor(number: number | string, repo?: string): NodeAuthor {
+  return readAuthor(bodyPath("issues", number, repo));
+}
+
 /** One comment's body, by the id an `issue_comment` payload names. */
 export function readCommentBody(commentId: number | string, repo?: string): NodeBody {
   return readBody(bodyPath("issues/comments", commentId, repo));

@@ -22,6 +22,7 @@
 import { parseArgs } from "node:util";
 import { commentOn } from "../../adapters/github/comments.ts";
 import { withLLMContext } from "../../adapters/github/tags.ts";
+import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
 import { mostRecentAgent, mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import { listComments } from "../../adapters/github/thread.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -98,7 +99,7 @@ function main(): void {
 /** The read, with a failure kept as a failure rather than folded into `""`. */
 function resumeTarget(repo: string, number: string): ResumeTarget {
   try {
-    return { readable: true, agent: mostRecentAgent(listComments(repo, number)) };
+    return { readable: true, agent: mostRecentAgent(listComments(repo, number), (login) => authorCanWrite(repo, login)) };
   } catch (error) {
     const reason = error instanceof Error ? error.message : error;
     return { readable: false, problem: `could not read the thread on #${number}: ${reason}` };

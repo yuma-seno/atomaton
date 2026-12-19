@@ -174,6 +174,7 @@ import { handbackStands, type HandoverAnchor } from "../../domain/work/handback.
 import type { ThreadStanding } from "../../domain/work/thread-standing.ts";
 import { standingComments } from "../../domain/work/thread-standing.ts";
 import { EXPIRY_HEAD_TAG } from "../../adapters/github/tags.ts";
+import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
 import { mostRecentAgent } from "../../adapters/github/agent-on-issue.ts";
 import { readRunState, runFinished, type RunStateRead } from "../../adapters/github/run-status.ts";
 import { runNeverStarted } from "../../domain/work/pr-validation.ts";
@@ -757,7 +758,7 @@ function main(): void {
       takenDown,
       ciRun,
       claim: decision.claim,
-      agent: mostRecentAgent(standingComments(standing)),
+      agent: mostRecentAgent(standingComments(standing), (login) => authorCanWrite(repo, login)),
     }),
   );
   if (!posted.ok) {

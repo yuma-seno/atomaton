@@ -21,6 +21,25 @@ const issueRule = (body: string): FakeGhRule => ({
   stdout: body,
 });
 
+/** The issue's author, as the read-back answers it: `<type> <login>`. */
+const authorRule = (login: string): FakeGhRule => ({
+  match: ["api", `issues/${NUMBER}`, ".user.login"],
+  stdout: `User ${login}`,
+});
+
+/** What the permission API says about `login`, whatever the event called them. */
+const permissionRule = (login: string, answer: { permission: string } | { failure: string }): FakeGhRule =>
+  "permission" in answer
+    ? { match: [`collaborators/${login}/permission`], stdout: answer.permission }
+    : { match: [`collaborators/${login}/permission`], code: 1, stdout: answer.failure };
+
+/** The rules for an issue `body` opened by `alice`, who can write unless a test says otherwise. */
+const issueBy = (body: string, permission: FakeGhRule = permissionRule("alice", { permission: "write" })): FakeGhRule[] => [
+  permission,
+  authorRule("alice"),
+  issueRule(body),
+];
+
 interface Run {
   status: number | null;
   outputs: Record<string, string>;
@@ -44,6 +63,7 @@ function run(
   const env: Record<string, string> = {
     NUMBER,
     SENDER: "octocat",
+    GITHUB_REPOSITORY: "o/r",
     GITHUB_OUTPUT: outputFile,
     ...options.env,
   };
@@ -54,7 +74,7 @@ function run(
   }
   try {
     const r = runWithFakeGh(scriptPath("resolve-entry-agent.ts"), [], {
-      rules: options.rules ?? [issueRule(body)],
+      rules: options.rules ?? issueBy(body),
       env,
     });
     return {
@@ -75,6 +95,43 @@ describe("resolve-entry-agent.ts", () => {
     expect(out.number).toBe(NUMBER);
     expect(out.type).toBe("issue");
     expect(out.notify).toBe("octocat");
+  });
+
+  /**
+   * Who may start a run is the permission API's answer, not the event's `author_association`.
+   *
+   * A private member of an organisation arrives with an association of `NONE` or
+   * `CONTRIBUTOR` while the API reports `write` or `admin`. The payload below says `NONE`
+   * and is ignored; the permission decides.
+   */
+  describe("who may start a run", () => {
+    const event = { issue: { author_association: "NONE", user: { login: "alice" } } };
+    const asks = (permission: FakeGhRule) => run("/engineer", { event, rules: issueBy("/engineer", permission) });
+
+    test.each(["write", "admin"])("an author with %s access starts the run, whatever the event says", (level) => {
+      expect(asks(permissionRule("alice", { permission: level })).outputs.agent).toBe("engineer");
+    });
+
+    test.each(["read", "none", "triage", "", "surprise"])("an author with '%s' access starts nothing", (level) => {
+      expect(asks(permissionRule("alice", { permission: level })).outputs).toEqual({});
+    });
+
+    test("a failed or unknown-user permission call starts nothing", () => {
+      expect(asks(permissionRule("alice", { failure: "gh: Not Found (HTTP 404)" })).outputs).toEqual({});
+      expect(asks(permissionRule("alice", { failure: "gh: Resource not accessible by integration (HTTP 403)" })).outputs).toEqual({});
+    });
+
+    test("the author asked about is the one the thread holds, not the event's sender", () => {
+      const r = run("/engineer", { rules: issueBy("/engineer", permissionRule("alice", { permission: "write" })), env: { SENDER: "mallory" } });
+      expect(r.outputs.agent).toBe("engineer");
+      expect(r.ghCalls.some((call) => call.join(" ").includes("collaborators/alice/permission"))).toBe(true);
+      expect(r.ghCalls.some((call) => call.join(" ").includes("mallory"))).toBe(false);
+    });
+
+    test("an issue that asks for no agent costs no permission call", () => {
+      const r = run("just a regular issue");
+      expect(r.ghCalls.some((call) => call.join(" ").includes("permission"))).toBe(false);
+    });
   });
 
   // An HTML comment is invisible on the rendered issue, so a body carrying one

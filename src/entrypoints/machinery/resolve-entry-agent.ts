@@ -24,6 +24,15 @@
  * body comes from the issues endpoint, the same one `readTargetState` reads
  * (`adapters/github/node-body.ts`).
  *
+ * ## Who may start a run
+ *
+ * Only an author who can write to the repository (`domain/work/author-membership.ts`).
+ * The job's `if:` cannot call an API, and the event's `author_association` is not trusted
+ * (a private organisation member arrives as `CONTRIBUTOR` or `NONE`), so the question is
+ * asked here, of the issue's author as the thread holds it now. An author who cannot write
+ * gets the same nothing as an issue with no command in it. It is asked only once a command
+ * was found, so an issue that asks for nothing costs no call.
+ *
  * A read that fails stops the step rather than writing nothing: writing nothing
  * is indistinguishable from an issue that asked for no agent, and an issue that
  * asked for one would silently start nothing (`restore-agent-session.ts` refuses
@@ -31,7 +40,8 @@
  */
 import { isAgentName, AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
 import { proseOnly } from "../../adapters/github/tags.ts";
-import { readIssueBody } from "../../adapters/github/node-body.ts";
+import { readIssueAuthor, readIssueBody } from "../../adapters/github/node-body.ts";
+import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -85,7 +95,8 @@ function main(): void {
     process.exit(2);
   }
 
-  const read = readIssueBody(number, process.env.GITHUB_REPOSITORY ?? "");
+  const repo = process.env.GITHUB_REPOSITORY ?? "";
+  const read = readIssueBody(number, repo);
   if (!read.known) {
     throw new Error(`could not read issue ${number} to find the command in it: ${read.why}`);
   }
@@ -95,6 +106,14 @@ function main(): void {
 
   /** The one place agent + number + type + notify are written from. */
   const emit = (agent: string): void => {
+    const author = readIssueAuthor(number, repo);
+    if (!author.known) {
+      throw new Error(`could not read the author of issue ${number}: ${author.why}`);
+    }
+    if (!authorCanWrite(repo, author.login)) {
+      console.error(`resolve-entry-agent: ${author.login} cannot write to ${repo}, so '/${agent}' starts nothing`);
+      return;
+    }
     writeStepOutput({ agent, number, type: "issue", notify: sender });
   };
 
