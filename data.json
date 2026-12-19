@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T16:05:54.181Z",
+  "generatedAt": "2026-12-19T16:08:02.892Z",
+  "runNumber": "2773",
   "issues": [
     {
       "number": 1740,
@@ -86,6 +87,45 @@
       ]
     },
     {
+      "number": 1746,
+      "title": "v0.45.9 update PRs fail downstream: models.yaml required but not delivered",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1746",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1747,
+          "title": "Ship default models.yaml in the runtime and resolve it through one resolver",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1747",
+          "state": "running",
+          "parent": 1746,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-19T15:43:44Z",
+          "prs": [
+            {
+              "number": 1751,
+              "title": "Ship default models.yaml in the runtime and resolve it through one resolver",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1751",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-19T16:07:52Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 1
+      },
+      "updatedAt": "2026-12-19T16:08:02Z",
+      "prs": []
+    },
+    {
       "number": 1750,
       "title": "更新 PR の検査を、PR の中の新しい機械で回す（#1463 (c) の未達分。hisho #410 が旧い機械で通った）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1750",
@@ -134,45 +174,6 @@
       ]
     },
     {
-      "number": 1746,
-      "title": "v0.45.9 update PRs fail downstream: models.yaml required but not delivered",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1746",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1747,
-          "title": "Ship default models.yaml in the runtime and resolve it through one resolver",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1747",
-          "state": "running",
-          "parent": 1746,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-19T15:43:44Z",
-          "prs": [
-            {
-              "number": 1751,
-              "title": "Ship default models.yaml in the runtime and resolve it through one resolver",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1751",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-12-19T16:05:26Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 1
-      },
-      "updatedAt": "2026-12-19T15:25:36Z",
-      "prs": []
-    },
-    {
       "number": 1618,
       "title": "Atomaton: workflow runs are stuck in the queue",
       "url": "https://github.com/yuma-seno/atomaton/issues/1618",
@@ -197,7 +198,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T16:05:11Z",
+      "updatedAt": "2026-12-19T16:06:01Z",
       "prs": []
     },
     {
