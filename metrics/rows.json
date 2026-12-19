@@ -70185,6 +70185,58 @@
     ]
   },
   {
+    "path": "sessions/issue-1749/engineer.json",
+    "agent": "engineer",
+    "messages": 75,
+    "calls": 35,
+    "failed": 3,
+    "refused": 0,
+    "skills": [],
+    "reported": false,
+    "tools": {
+      "read": 6,
+      "grep": 3,
+      "bash": 19,
+      "commit_and_push": 2,
+      "delegate_large": 1,
+      "edit": 2,
+      "create_pr": 2
+    },
+    "acts": {
+      "other": 17,
+      "edit": 2
+    },
+    "runs": [
+      {
+        "started": "2026-12-19T15:45:30Z",
+        "ended": "2026-12-19T15:54:40Z",
+        "seconds": 550,
+        "ended_because": "completed",
+        "messages": 75,
+        "compactions": 0,
+        "iterations": 37,
+        "server_calls": {
+          "delegate": {
+            "delegate_large": 1
+          },
+          "files": {
+            "edit": 2,
+            "grep": 3,
+            "read": 6
+          },
+          "github": {
+            "commit_and_push": 2,
+            "create_pr": 2
+          },
+          "shell": {
+            "bash": 19
+          }
+        },
+        "loop_recoveries": 0
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-1750/architect.json",
     "agent": "architect",
     "messages": 22,
