@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T15:43:57.311Z",
-  "runNumber": "2768",
+  "generatedAt": "2026-12-19T15:45:58.830Z",
+  "runNumber": "390",
   "issues": [
     {
       "number": 1748,
@@ -101,6 +101,20 @@
       ]
     },
     {
+      "number": 1750,
+      "title": "更新 PR の検査を、PR の中の新しい機械で回す（#1463 (c) の未達分。hisho #410 が旧い機械で通った）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1750",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T15:45:57Z",
+      "prs": []
+    },
+    {
       "number": 1749,
       "title": "更新 PR の CI が落ちたら、エージェントを呼んで直させる（#1463 の兄弟 C の取りこぼし）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1749",
@@ -112,20 +126,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-19T15:43:56Z",
-      "prs": []
-    },
-    {
-      "number": 1750,
-      "title": "更新 PR の検査を、PR の中の新しい機械で回す（#1463 (c) の未達分。hisho #410 が旧い機械で通った）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1750",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T15:40:40Z",
       "prs": []
     },
     {
