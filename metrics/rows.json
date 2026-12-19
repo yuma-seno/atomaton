@@ -65901,7 +65901,7 @@
   {
     "path": "sessions/issue-1680/atomaton.json",
     "agent": "atomaton",
-    "messages": 5,
+    "messages": 15,
     "calls": 0,
     "failed": 0,
     "refused": 0,
