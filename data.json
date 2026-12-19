@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T02:15:35.530Z",
-  "runNumber": "384",
+  "generatedAt": "2026-12-19T02:16:05.938Z",
+  "runNumber": "1395",
   "issues": [
     {
       "number": 1680,
@@ -96,6 +96,64 @@
       ]
     },
     {
+      "number": 1682,
+      "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1682",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1683,
+          "title": "再発の経路を特定し、圧縮時に前ターンの返事を投稿する穴を塞ぐ（#1682 の 1/2）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1683",
+          "state": "done",
+          "parent": 1682,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T10:41:02Z",
+          "prs": [
+            {
+              "number": 1687,
+              "title": "圧縮時だけ前ターンの返事と比べる（#1685 の修正、経路 B）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1687",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T10:31:47Z"
+            },
+            {
+              "number": 1685,
+              "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（経路 B）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1685",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T10:06:57Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 1
+      },
+      "updatedAt": "2026-12-18T19:19:34Z",
+      "prs": [
+        {
+          "number": 1692,
+          "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（#1682 経路 B）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1692",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T11:05:19Z"
+        }
+      ]
+    },
+    {
       "number": 1707,
       "title": "始まった木の形を守る：親以外の紐づけ・付け替えを無効にし、木のモデルを 1 か所に",
       "url": "https://github.com/yuma-seno/atomaton/issues/1707",
@@ -106,14 +164,14 @@
           "number": 1718,
           "title": "呼び出し側の移行：数える側・閉じる側を再生結果だけに向け、生の links を非 export にする (#1707 手順4、#1703 を含む)",
           "url": "https://github.com/yuma-seno/atomaton/issues/1718",
-          "state": "needs",
+          "state": "running",
           "parent": 1707,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-19T02:13:31Z",
+          "updatedAt": "2026-12-19T02:16:04Z",
           "prs": [
             {
               "number": 1719,
@@ -197,62 +255,18 @@
       "prs": []
     },
     {
-      "number": 1682,
-      "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1682",
-      "state": "needs",
+      "number": 1726,
+      "title": "atoma の pin を v0.12.2 に上げる（#1682 経路 A の修正を取り込む）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1726",
+      "state": "open",
       "parent": null,
-      "children": [
-        {
-          "number": 1683,
-          "title": "再発の経路を特定し、圧縮時に前ターンの返事を投稿する穴を塞ぐ（#1682 の 1/2）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1683",
-          "state": "done",
-          "parent": 1682,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T10:41:02Z",
-          "prs": [
-            {
-              "number": 1687,
-              "title": "圧縮時だけ前ターンの返事と比べる（#1685 の修正、経路 B）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1687",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T10:31:47Z"
-            },
-            {
-              "number": 1685,
-              "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（経路 B）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1685",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T10:06:57Z"
-            }
-          ]
-        }
-      ],
+      "children": [],
       "progress": {
-        "done": 1,
-        "total": 1
+        "done": 0,
+        "total": 0
       },
-      "updatedAt": "2026-12-18T19:19:34Z",
-      "prs": [
-        {
-          "number": 1692,
-          "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（#1682 経路 B）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1692",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T11:05:19Z"
-        }
-      ]
+      "updatedAt": "2026-12-19T02:15:46Z",
+      "prs": []
     },
     {
       "number": 1618,
@@ -11363,30 +11377,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-30T02:49:39Z"
-        }
-      ]
-    },
-    {
-      "number": 708,
-      "title": "旧 checks 記法の説明コメントが、checks.jobs 移行後にこのリポジトリの実態と合わない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/708",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-29T06:36:31Z",
-      "prs": [
-        {
-          "number": 709,
-          "title": "Reword the two check-jobs comments left behind by the checks.jobs migration",
-          "url": "https://github.com/yuma-seno/atomaton/pull/709",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-29T06:27:47Z"
         }
       ]
     }
