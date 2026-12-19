@@ -69396,7 +69396,7 @@
   {
     "path": "sessions/issue-1740/engineer.json",
     "agent": "engineer",
-    "messages": 226,
+    "messages": 228,
     "calls": 97,
     "failed": 14,
     "refused": 0,
@@ -69598,6 +69598,17 @@
         "seconds": 4,
         "ended_because": "completed",
         "messages": 226,
+        "compactions": 0,
+        "iterations": 1,
+        "server_calls": {},
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-19T12:37:27Z",
+        "ended": "2026-12-19T12:37:32Z",
+        "seconds": 5,
+        "ended_because": "completed",
+        "messages": 228,
         "compactions": 0,
         "iterations": 1,
         "server_calls": {},
