@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T18:50:11.673Z",
-  "runNumber": "2800",
+  "generatedAt": "2026-12-19T18:50:07.792Z",
+  "runNumber": "396",
   "issues": [
     {
       "number": 1682,
@@ -63,20 +63,6 @@
       ]
     },
     {
-      "number": 1763,
-      "title": "ツール用ユーザーが使うパスまでの通り抜け権限を、実際に使うパスから付ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1763",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T18:50:11Z",
-      "prs": []
-    },
-    {
       "number": 1770,
       "title": "生成した workflow の文法の誤りを公開前に CI で見つける（if: の書き方の誤りが警告で初めて分かった）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1770",
@@ -88,6 +74,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-19T18:50:07Z",
+      "prs": []
+    },
+    {
+      "number": 1763,
+      "title": "ツール用ユーザーが使うパスまでの通り抜け権限を、実際に使うパスから付ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1763",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T18:50:05Z",
       "prs": []
     },
     {
