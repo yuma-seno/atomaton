@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T19:33:30.461Z",
-  "runNumber": "2813",
+  "generatedAt": "2026-12-19T19:33:55.070Z",
+  "runNumber": "2814",
   "issues": [
+    {
+      "number": 1763,
+      "title": "ツール用ユーザーが使うパスまでの通り抜け権限を、実際に使うパスから付ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1763",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T19:33:54Z",
+      "prs": [
+        {
+          "number": 1773,
+          "title": "Grant tool users traversal from the paths they actually use",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1773",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T19:30:41Z"
+        }
+      ]
+    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -83,30 +107,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-18T11:05:19Z"
-        }
-      ]
-    },
-    {
-      "number": 1763,
-      "title": "ツール用ユーザーが使うパスまでの通り抜け権限を、実際に使うパスから付ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1763",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T19:32:35Z",
-      "prs": [
-        {
-          "number": 1773,
-          "title": "Grant tool users traversal from the paths they actually use",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1773",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T19:30:41Z"
         }
       ]
     },
