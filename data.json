@@ -1,13 +1,277 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T02:12:03.153Z",
+  "generatedAt": "2026-12-19T02:13:36.976Z",
   "issues": [
+    {
+      "number": 1680,
+      "title": "atomaton-hub だけ Atomaton PR Entry が startup_failure になり、PR のチェックが自動で起動しない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1680",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T01:27:27Z",
+      "prs": [
+        {
+          "number": 1681,
+          "title": "Patrol: start CI for every open PR that has none, and name a startup_failure PR Entry run",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1681",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T09:14:55Z"
+        }
+      ]
+    },
+    {
+      "number": 1634,
+      "title": "engineer が「Prompt is too long」で止まり、recover でも復帰できない（atomaton-hub #57）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1634",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1636,
+          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1636",
+          "state": "done",
+          "parent": 1634,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T06:58:06Z",
+          "prs": [
+            {
+              "number": 1639,
+              "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1639",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T07:02:03Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 1
+      },
+      "updatedAt": "2026-12-18T19:51:25Z",
+      "prs": [
+        {
+          "number": 1717,
+          "title": "atoma 要約画像のテストを e2e に移し、CI で実際に走らせる (#1634)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1717",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T19:45:46Z"
+        },
+        {
+          "number": 1684,
+          "title": "atoma を v0.12.1 に上げ、要約リクエストに画像の base64 が入らないことをテストする (#1634)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1684",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T10:04:19Z"
+        },
+        {
+          "number": 1675,
+          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する (#1634)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1675",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T07:24:22Z"
+        }
+      ]
+    },
+    {
+      "number": 1707,
+      "title": "始まった木の形を守る：親以外の紐づけ・付け替えを無効にし、木のモデルを 1 か所に",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1707",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1718,
+          "title": "呼び出し側の移行：数える側・閉じる側を再生結果だけに向け、生の links を非 export にする (#1707 手順4、#1703 を含む)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1718",
+          "state": "needs",
+          "parent": 1707,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-19T02:13:31Z",
+          "prs": [
+            {
+              "number": 1719,
+              "title": "呼び出し側の移行：ダッシュボードの親を再生結果にそろえる (#1718)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1719",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T20:04:23Z"
+            }
+          ]
+        },
+        {
+          "number": 1713,
+          "title": "アダプタ：紐づけ履歴と開始時刻を読み、parentIssueOf / readWorkTree を再生結果にする (#1707 手順3)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1713",
+          "state": "done",
+          "parent": 1707,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T19:21:53Z",
+          "prs": [
+            {
+              "number": 1715,
+              "title": "アダプタ：紐づけ履歴を再生して parentIssueOf / issueLinks / readWorkTree の親子を決める (#1707 手順3)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1715",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T19:18:07Z"
+            }
+          ]
+        },
+        {
+          "number": 1709,
+          "title": "ドメイン：紐づけ履歴を再生して「有効な親」を決める純粋関数と WorkNode.startedAt (#1707 手順2)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1709",
+          "state": "done",
+          "parent": 1707,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T16:10:29Z",
+          "prs": [
+            {
+              "number": 1710,
+              "title": "ドメイン：effectiveParent と WorkNode.startedAt (#1707 手順2)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1710",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T16:06:55Z"
+            }
+          ]
+        },
+        {
+          "number": 1708,
+          "title": "確認：timeline の紐づけ・外しイベントの型名を introspection で確かめる (#1707 手順1)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1708",
+          "state": "done",
+          "parent": 1707,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T15:40:10Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 3,
+        "total": 4
+      },
+      "updatedAt": "2026-12-18T19:25:37Z",
+      "prs": []
+    },
+    {
+      "number": 1682,
+      "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1682",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1683,
+          "title": "再発の経路を特定し、圧縮時に前ターンの返事を投稿する穴を塞ぐ（#1682 の 1/2）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1683",
+          "state": "done",
+          "parent": 1682,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T10:41:02Z",
+          "prs": [
+            {
+              "number": 1687,
+              "title": "圧縮時だけ前ターンの返事と比べる（#1685 の修正、経路 B）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1687",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T10:31:47Z"
+            },
+            {
+              "number": 1685,
+              "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（経路 B）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1685",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T10:06:57Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 1
+      },
+      "updatedAt": "2026-12-18T19:19:34Z",
+      "prs": [
+        {
+          "number": 1692,
+          "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（#1682 経路 B）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1692",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T11:05:19Z"
+        }
+      ]
+    },
+    {
+      "number": 1618,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1618",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T01:32:03Z",
+      "prs": []
+    },
     {
       "number": 1401,
       "title": "プロバイダを設定する際に定義ファイルを書き換えなくても動くようにしたい",
       "url": "https://github.com/yuma-seno/atomaton/issues/1401",
-      "state": "needs",
+      "state": "done",
       "parent": null,
       "children": [
         {
@@ -199,7 +463,7 @@
         "done": 5,
         "total": 5
       },
-      "updatedAt": "2026-12-19T01:35:20Z",
+      "updatedAt": "2026-12-19T02:13:25Z",
       "prs": [
         {
           "number": 1721,
@@ -222,281 +486,31 @@
       ]
     },
     {
-      "number": 1680,
-      "title": "atomaton-hub だけ Atomaton PR Entry が startup_failure になり、PR のチェックが自動で起動しない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1680",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T01:27:27Z",
-      "prs": [
-        {
-          "number": 1681,
-          "title": "Patrol: start CI for every open PR that has none, and name a startup_failure PR Entry run",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1681",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T09:14:55Z"
-        }
-      ]
-    },
-    {
-      "number": 1634,
-      "title": "engineer が「Prompt is too long」で止まり、recover でも復帰できない（atomaton-hub #57）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1634",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1636,
-          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1636",
-          "state": "done",
-          "parent": 1634,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T06:58:06Z",
-          "prs": [
-            {
-              "number": 1639,
-              "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1639",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T07:02:03Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-18T19:51:25Z",
-      "prs": [
-        {
-          "number": 1717,
-          "title": "atoma 要約画像のテストを e2e に移し、CI で実際に走らせる (#1634)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1717",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T19:45:46Z"
-        },
-        {
-          "number": 1684,
-          "title": "atoma を v0.12.1 に上げ、要約リクエストに画像の base64 が入らないことをテストする (#1634)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1684",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T10:04:19Z"
-        },
-        {
-          "number": 1675,
-          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する (#1634)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1675",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T07:24:22Z"
-        }
-      ]
-    },
-    {
-      "number": 1707,
-      "title": "始まった木の形を守る：親以外の紐づけ・付け替えを無効にし、木のモデルを 1 か所に",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1707",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1718,
-          "title": "呼び出し側の移行：数える側・閉じる側を再生結果だけに向け、生の links を非 export にする (#1707 手順4、#1703 を含む)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1718",
-          "state": "needs",
-          "parent": 1707,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-19T01:32:00Z",
-          "prs": [
-            {
-              "number": 1719,
-              "title": "呼び出し側の移行：ダッシュボードの親を再生結果にそろえる (#1718)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1719",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T20:04:23Z"
-            }
-          ]
-        },
-        {
-          "number": 1713,
-          "title": "アダプタ：紐づけ履歴と開始時刻を読み、parentIssueOf / readWorkTree を再生結果にする (#1707 手順3)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1713",
-          "state": "done",
-          "parent": 1707,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T19:21:53Z",
-          "prs": [
-            {
-              "number": 1715,
-              "title": "アダプタ：紐づけ履歴を再生して parentIssueOf / issueLinks / readWorkTree の親子を決める (#1707 手順3)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1715",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T19:18:07Z"
-            }
-          ]
-        },
-        {
-          "number": 1709,
-          "title": "ドメイン：紐づけ履歴を再生して「有効な親」を決める純粋関数と WorkNode.startedAt (#1707 手順2)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1709",
-          "state": "done",
-          "parent": 1707,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T16:10:29Z",
-          "prs": [
-            {
-              "number": 1710,
-              "title": "ドメイン：effectiveParent と WorkNode.startedAt (#1707 手順2)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1710",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T16:06:55Z"
-            }
-          ]
-        },
-        {
-          "number": 1708,
-          "title": "確認：timeline の紐づけ・外しイベントの型名を introspection で確かめる (#1707 手順1)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1708",
-          "state": "done",
-          "parent": 1707,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T15:40:10Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 3,
-        "total": 4
-      },
-      "updatedAt": "2026-12-18T19:25:37Z",
-      "prs": []
-    },
-    {
-      "number": 1682,
-      "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1682",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1683,
-          "title": "再発の経路を特定し、圧縮時に前ターンの返事を投稿する穴を塞ぐ（#1682 の 1/2）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1683",
-          "state": "done",
-          "parent": 1682,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T10:41:02Z",
-          "prs": [
-            {
-              "number": 1687,
-              "title": "圧縮時だけ前ターンの返事と比べる（#1685 の修正、経路 B）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1687",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T10:31:47Z"
-            },
-            {
-              "number": 1685,
-              "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（経路 B）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1685",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T10:06:57Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-18T19:19:34Z",
-      "prs": [
-        {
-          "number": 1692,
-          "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（#1682 経路 B）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1692",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T11:05:19Z"
-        }
-      ]
-    },
-    {
       "number": 1723,
       "title": "【起動確認・変更なし】#1722 後に engineer と delegate が起動できるかの確認",
       "url": "https://github.com/yuma-seno/atomaton/issues/1723",
-      "state": "running",
+      "state": "done",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T02:10:45Z",
+      "updatedAt": "2026-12-19T02:13:23Z",
       "prs": []
     },
     {
-      "number": 1618,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1618",
-      "state": "open",
+      "number": 1724,
+      "title": "CI に「設定が pin した atoma で読めるか」のテストを足す（#1720 の再発防止）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1724",
+      "state": "done",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T01:32:03Z",
+      "updatedAt": "2026-12-19T02:12:37Z",
       "prs": []
     },
     {
@@ -511,20 +525,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-19T02:11:49Z",
-      "prs": []
-    },
-    {
-      "number": 1724,
-      "title": "CI に「設定が pin した atoma で読めるか」のテストを足す（#1720 の再発防止）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1724",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T02:11:47Z",
       "prs": []
     },
     {
