@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T19:10:28.155Z",
-  "runNumber": "2802",
+  "generatedAt": "2026-12-19T19:12:40.449Z",
+  "runNumber": "2809",
   "issues": [
     {
       "number": 1759,
@@ -87,6 +87,30 @@
       ]
     },
     {
+      "number": 1770,
+      "title": "生成した workflow の文法の誤りを公開前に CI で見つける（if: の書き方の誤りが警告で初めて分かった）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1770",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T19:11:52Z",
+      "prs": [
+        {
+          "number": 1774,
+          "title": "Catch an if: that mixes ${{ }} with bare text before publication (#1770)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1774",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T19:11:44Z"
+        }
+      ]
+    },
+    {
       "number": 1763,
       "title": "ツール用ユーザーが使うパスまでの通り抜け権限を、実際に使うパスから付ける",
       "url": "https://github.com/yuma-seno/atomaton/issues/1763",
@@ -136,8 +160,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1772",
               "state": "OPEN",
               "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-19T18:56:21Z"
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-19T19:11:48Z"
             }
           ]
         },
@@ -180,7 +204,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-19T19:10:14Z",
+          "updatedAt": "2026-12-19T19:12:38Z",
           "prs": [
             {
               "number": 1768,
@@ -213,20 +237,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-19T19:04:59Z",
-      "prs": []
-    },
-    {
-      "number": 1770,
-      "title": "生成した workflow の文法の誤りを公開前に CI で見つける（if: の書き方の誤りが警告で初めて分かった）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1770",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T19:03:58Z",
       "prs": []
     },
     {
