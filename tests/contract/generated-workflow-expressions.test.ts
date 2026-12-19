@@ -21,7 +21,10 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { workflowExpressionProblems } from "../../src/domain/delivery/workflow-expressions.ts";
+import {
+  workflowConditionProblems,
+  workflowExpressionProblems,
+} from "../../src/domain/delivery/workflow-expressions.ts";
 
 const WORKFLOWS = "dist/.github/workflows";
 
@@ -40,9 +43,12 @@ describe("the expressions in the generated workflows", () => {
     const text = files.map((name) => readFileSync(join(WORKFLOWS, name), "utf8")).join("\n");
     expect(text.match(/\$\{\{/g)?.length ?? 0, "the scan is looking at expressions at all").toBeGreaterThan(100);
 
-    expect(files.flatMap((name) => workflowExpressionProblems(name, readFileSync(join(WORKFLOWS, name), "utf8")))).toEqual(
-      [],
-    );
+    expect(
+      files.flatMap((name) => {
+        const content = readFileSync(join(WORKFLOWS, name), "utf8");
+        return [...workflowExpressionProblems(name, content), ...workflowConditionProblems(name, content)];
+      }),
+    ).toEqual([]);
   });
 
   /**
@@ -63,5 +69,17 @@ describe("the expressions in the generated workflows", () => {
     expect(found).toHaveLength(1);
     expect(found[0]).toContain("`*` at column");
     expect(found[0]).toContain("is not a GitHub Actions operator");
+  });
+
+  /** An `if:` that mixes `${{ }}` with bare text is always true; the sweep must see it. */
+  test("reject an if: that mixes ${{ }} with bare text", () => {
+    const name = "atomaton-validate-pr.yml";
+    const correct = "inputs.asked_by_person != 'true'";
+    const text = readFileSync(join(WORKFLOWS, name), "utf8");
+    expect(text, "the step's if: no longer ends with the bare term").toContain(correct);
+
+    const found = workflowConditionProblems(name, text.replace(correct, "${{ inputs.asked_by_person }} != 'true'"));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain("Hand the node back");
   });
 });
