@@ -23,6 +23,7 @@ import {
   validateAgentDefinition,
   validatorProblems,
 } from "./validate-deliverable.ts";
+import { hermeticEnv } from "./testing/harness.ts";
 import { DEPLOYED_CONFIG_DECLARATION, configDeclaration } from "../../domain/delivery/deliverable-integrity.ts";
 
 describe("validatorProblems", () => {
@@ -329,5 +330,27 @@ describe("definitionsToValidate", () => {
     expect(found.dir).not.toBe(join(dir, "agent-definitions"));
     expect(readFileSync(join(found.dir, "a.md"), "utf8")).toContain("model: own");
     rmSync(join(dir, ".."), { recursive: true, force: true });
+  });
+});
+
+describe("the script, run as a pull request's job runs it", () => {
+  // The tree claims the release this checkout is, so its declaration is the one built in and
+  // nothing is downloaded. No models.yaml of its own and no shipped copy in the runtime: what a run stops on.
+  test("a tree with definitions and no models.yaml anywhere exits 1 and names models.yaml", () => {
+    const deployed = JSON.parse(readFileSync(".github/atomaton-release.json", "utf8")).version;
+    const root = tree(JSON.stringify({ version: deployed }));
+    const atomaDir = join(root, ".github", "atomaton");
+    mkdirSync(join(atomaDir, "agent-definitions"), { recursive: true });
+    writeFileSync(join(atomaDir, "agent-definitions", "a.md"), "---\nname: a\ndescription: d\n---\nbody\n");
+    writeFileSync(join(atomaDir, "config.yaml"), "{}\n");
+    const report = join(root, "report.txt");
+    const proc = Bun.spawnSync({
+      cmd: ["bun", join(import.meta.dir, "validate-deliverable.ts"), "--root", root, "--report", report],
+      env: hermeticEnv(),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(proc.exitCode).toBe(1);
+    expect(readFileSync(report, "utf8")).toContain("models.yaml is missing");
   });
 });
