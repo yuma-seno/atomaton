@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T20:04:54.196Z",
-  "runNumber": "2826",
+  "generatedAt": "2026-12-19T20:05:17.575Z",
   "issues": [
     {
       "number": 1763,
@@ -107,30 +106,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-18T11:05:19Z"
-        }
-      ]
-    },
-    {
-      "number": 1770,
-      "title": "生成した workflow の文法の誤りを公開前に CI で見つける（if: の書き方の誤りが警告で初めて分かった）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1770",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T20:04:19Z",
-      "prs": [
-        {
-          "number": 1774,
-          "title": "Catch an if: that mixes ${{ }} with bare text before publication (#1770)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1774",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T20:02:12Z"
         }
       ]
     },
@@ -276,6 +251,30 @@
       },
       "updatedAt": "2026-12-19T18:03:30Z",
       "prs": []
+    },
+    {
+      "number": 1770,
+      "title": "生成した workflow の文法の誤りを公開前に CI で見つける（if: の書き方の誤りが警告で初めて分かった）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1770",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T20:05:18Z",
+      "prs": [
+        {
+          "number": 1774,
+          "title": "Catch an if: that mixes ${{ }} with bare text before publication (#1770)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1774",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T20:02:12Z"
+        }
+      ]
     },
     {
       "number": 1757,
