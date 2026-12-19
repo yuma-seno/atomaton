@@ -82,7 +82,7 @@ import {
   TOOLS_DIR,
 } from "../../domain/machinery/machinery-layout.ts";
 import { machineryPath, machineryRoot } from "../../adapters/runner/machinery.ts";
-import { firstRow, readDefinitions, readModelsConfig, writeComposedDefinitions } from "../../adapters/runner/models.ts";
+import { writeDefinitionsForChecking } from "../../adapters/runner/models.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export const ref = defineScript(import.meta.url);
@@ -318,14 +318,7 @@ export async function main(): Promise<void> {
   // composed with its first row: this checks tool servers, not which provider has a secret.
   const composed = join(work, "composed");
   try {
-    const atomatonDir = machineryPath(USER_ROOT);
-    const config = readModelsConfig(join(atomatonDir, "models.yaml"));
-    writeComposedDefinitions(
-      readDefinitions(atomatonDir).filter((d) => d.kind === "agent"),
-      config,
-      composed,
-      (name) => firstRow(config, name),
-    );
+    writeDefinitionsForChecking(machineryPath(USER_ROOT), composed);
   } catch (error) {
     console.error(`::error::the definitions could not be composed from models.yaml: ${(error as Error).message}`);
     process.exit(1);
