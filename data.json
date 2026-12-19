@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T20:08:44.320Z",
+  "generatedAt": "2026-12-19T20:12:07.005Z",
   "runNumber": "2827",
   "issues": [
+    {
+      "number": 1769,
+      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T20:12:05Z",
+      "prs": [
+        {
+          "number": 1776,
+          "title": "Release atomaton/in-progress after any run ending (#1769)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1776",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T20:08:32Z"
+        }
+      ]
+    },
     {
       "number": 1763,
       "title": "ツール用ユーザーが使うパスまでの通り抜け権限を、実際に使うパスから付ける",
@@ -107,30 +131,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-18T11:05:19Z"
-        }
-      ]
-    },
-    {
-      "number": 1769,
-      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T20:08:43Z",
-      "prs": [
-        {
-          "number": 1776,
-          "title": "Release atomaton/in-progress after any run ending (#1769)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1776",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T20:08:32Z"
         }
       ]
     },
