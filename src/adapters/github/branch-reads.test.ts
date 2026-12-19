@@ -25,7 +25,7 @@ const HERE = import.meta.dir;
 
 type Rules = FakeGhRule[];
 
-/** Runs `body` with `reads`, `placement` and `delivery` imported, and returns what it printed. */
+/** Runs `body` with `reads`, `placement` and `remaining` imported, and returns what it printed. */
 function run<T>(
   body: string,
   cwd: string,
@@ -38,7 +38,7 @@ function run<T>(
     [
       `const reads = await import(${JSON.stringify(importable(join(HERE, "branch-reads.ts")))});`,
       `const placement = await import(${JSON.stringify(importable(join(HERE, "branch-placement.ts")))});`,
-      `const delivery = await import(${JSON.stringify(importable(join(HERE, "branch-delivery.ts")))});`,
+      `const remaining = await import(${JSON.stringify(importable(join(HERE, "remaining-branches.ts")))});`,
       "try {",
       body,
       "} catch (e) {",
@@ -713,84 +713,6 @@ describe("a parent that owns a second branch", () => {
   });
 
   /**
-   * The close gate's side of the same state. A child whose pull request merged into
-   * `atomaton/issue-12` before the parent began its second piece of work delivered — the
-   * work reached the tree — so the destination the gate asks about still names that
-   * branch, even though a new pull request would now aim at `atomaton/issue-12-2`.
-   * Without it, the gate refuses a close that already happened with advice nobody can
-   * act on.
-   */
-  test("a landing in the first branch still counts as delivered once the parent moved on", () => {
-    const { root, work, rules } = twoBranches();
-    try {
-      const body = `process.stdout.write(JSON.stringify({ destination: delivery.readDestinationBranch("o/r", 1) }));`;
-      const { value } = run<{ destination: { known: true; branch: string; chain: string[] } }>(body, work, { rules });
-      expect(value.destination.branch).toBe("atomaton/issue-12-2");
-      expect(value.destination.chain).toContain("atomaton/issue-12");
-    } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
-    }
-  });
-
-  /**
-   * The state an ordinary merge leaves, and the one a chain built from the branch list
-   * misses: `atomaton/issue-12` was DELETED when its work was delivered, so origin holds
-   * only `-2` — and `atomaton/issue-12` is still a stop a child merged into. The close
-   * gate has to read that child's work as delivered; a chain without that name refuses a
-   * close that already happened, with advice nobody can act on.
-   */
-  test("a child that merged into the deleted first branch has delivered", () => {
-    const { root, work } = makeRemote(["atomaton/issue-12-2"]);
-    try {
-      const body = `process.stdout.write(JSON.stringify({ delivery: delivery.readBranchDelivery("o/r", 1) }));`;
-      const { value } = run<{ delivery: { known: true; destination?: string; undelivered: string[] } }>(body, work, {
-        rules: [
-          ...SUB_ISSUE,
-          branchList(12, [{ name: "atomaton/issue-12-2", tip: "b2b2b2" }]),
-          noPullRequestsFrom("atomaton/issue-12-2"),
-          // The deleted branch's work went to the base branch.
-          { ...pullRequestsFrom("atomaton/issue-12", [{ base: "main", head: "a1a1a1" }]), notMatch: ["issue-12-2"] },
-          branchList(1, [{ name: "atomaton/issue-1", tip: "c3c3c3" }], ["issue-12"]),
-          // The child merged into `atomaton/issue-12` before the second round began.
-          { ...pullRequestsFrom("atomaton/issue-1", [{ base: "atomaton/issue-12", head: "c3c3c3" }]), notMatch: ["issue-12"] },
-        ],
-      });
-      expect(value.delivery.destination).toBe("atomaton/issue-12-2");
-      expect(value.delivery.undelivered).toEqual([]);
-    } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
-    }
-  });
-
-  /**
-   * The other half of the same chain: where the first round's work was delivered. The
-   * parent's branch was gone when that round landed, so a child cut then aimed its pull
-   * request at `atomaton/issue-11` — and that name has to count as delivery too.
-   */
-  test("a child that merged into the branch the first round was delivered to has delivered", () => {
-    const { root, work } = makeRemote(["atomaton/issue-11", "atomaton/issue-12-2"]);
-    try {
-      const body = `process.stdout.write(JSON.stringify({ delivery: delivery.readBranchDelivery("o/r", 1) }));`;
-      const { value } = run<{ delivery: { known: true; destination?: string; undelivered: string[] } }>(body, work, {
-        rules: [
-          ...SUB_ISSUE,
-          branchList(12, [{ name: "atomaton/issue-12-2", tip: "b2b2b2" }]),
-          noPullRequestsFrom("atomaton/issue-12-2"),
-          { ...pullRequestsFrom("atomaton/issue-12", [{ base: "atomaton/issue-11", head: "a1a1a1" }]), notMatch: ["issue-12-2"] },
-          // #11's branch carries that work and has not been delivered onward itself.
-          noPullRequestsFrom("atomaton/issue-11"),
-          branchList(1, [{ name: "atomaton/issue-1", tip: "c3c3c3" }], ["issue-11", "issue-12"]),
-          { ...pullRequestsFrom("atomaton/issue-1", [{ base: "atomaton/issue-11", head: "c3c3c3" }]), notMatch: ["issue-11", "issue-12"] },
-        ],
-      });
-      expect(value.delivery.destination).toBe("atomaton/issue-12-2");
-      expect(value.delivery.undelivered).toEqual([]);
-    } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
-    }
-  });
-
-  /**
    * The newest branch's own delivery is followed like any other. The first branch is
    * gone; a second was minted after it landed, took the parent's next piece of work, and
    * was merged into `atomaton/issue-290` — so the tree above it is where a child of the
@@ -943,5 +865,44 @@ describe("branchForCommit after a detached start on the parent's tip", () => {
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 5 });
     }
+  });
+});
+
+/**
+ * The close gate's one question (#1760): is any of the issue's own branches still on the
+ * remote. Pull requests are not asked, and a read that fails counts as "still there".
+ */
+describe("remaining-branches.ts remainingIssueBranches", () => {
+  type Remaining = { branches: string[]; remains: boolean; unreadable?: string };
+  const ask = (rules: Rules): Remaining => {
+    const { root, work } = makeRemote();
+    try {
+      const body = `process.stdout.write(JSON.stringify(remaining.remainingIssueBranches("o/r", 12)));`;
+      return run<Remaining>(body, work, { rules }).value;
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  };
+
+  test("a branch still on the remote holds the close, and every ordinal is listed", () => {
+    const read = ask([ownsBranches(12, ["atomaton/issue-12", "atomaton/issue-12-2"])]);
+    expect(read.remains).toBe(true);
+    expect(read.branches).toEqual(["atomaton/issue-12", "atomaton/issue-12-2"]);
+  });
+
+  test("no branch left lets the close through", () => {
+    expect(ask([ownsBranches(12)])).toEqual({ branches: [], remains: false });
+  });
+
+  test("another issue's branch does not hold the close", () => {
+    const read = ask([ownsBranches(12, ["atomaton/issue-123"])]);
+    expect(read.remains).toBe(false);
+  });
+
+  test("a list that cannot be read holds the close", () => {
+    const read = ask([{ match: ["matching-refs"], code: 1, stdout: "", stderr: "HTTP 502" }]);
+    expect(read.remains).toBe(true);
+    expect(read.branches).toEqual([]);
+    expect(read.unreadable).toContain("HTTP 502");
   });
 });

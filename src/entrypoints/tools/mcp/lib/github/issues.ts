@@ -16,6 +16,7 @@ import { describeGateResult, dispatchOrchestratorIfSubIssueReady, needsAttention
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { conclusionComment } from "../../../../../domain/work/close-request.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
+import { remainingIssueBranches } from "../../../../../adapters/github/remaining-branches.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
 import { WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
 import { endingIdentity } from "../../../lib/turn-identity.ts";
@@ -697,7 +698,7 @@ export function getIssueComments(a: z.infer<typeof ISSUE_COMMENTS_SCHEMA>): stri
  * `CloseAsk`: an issue found closed is closed, so it is answered `"closed"` and the
  * caller goes on to tell the parent. The comment is simply not written.
  */
-type CloseOutcome = "closed" | "asked" | "state-unreadable";
+type CloseOutcome = "closed" | "asked" | "state-unreadable" | "branch-remains";
 
 /**
  * Close the issue, or ask the person who opened it to.
@@ -726,6 +727,15 @@ type CloseOutcome = "closed" | "asked" | "state-unreadable";
 function closeIssue(a: z.infer<typeof ISSUE_NUMBER_ARG_SCHEMA>): CloseOutcome {
   const num = a[ISSUE_NUMBER_ARG];
   log(`closeIssue: #${num}`);
+  // The same branch gate `request_close_issue` applies (#1760), ahead of the author: a
+  // branch that is still there, or a list nobody could read, means the work may not be
+  // taken in, and neither closing nor asking a person to close is right.
+  const left = remainingIssueBranches(REPO, num);
+  if (left.remains) {
+    log(`closeIssue: #${num} not closed, ${left.unreadable ?? left.branches.join(", ")} remains`);
+    logOp("close_issue", { number: num, closed: false, branch_remains: true });
+    return "branch-remains";
+  }
   // NOTE: `gh issue view --json author` returns {id, is_bot, login, name} --
   // there is NO `.type` field (that only exists on the REST
   // `gh api repos/OWNER/REPO/issues/N` endpoint, as `.user.type`). Use the
@@ -793,6 +803,14 @@ async function closeIssueAndDispatch(
   const closed = closeIssue(a);
   const num = a[ISSUE_NUMBER_ARG];
 
+  if (closed === "branch-remains") {
+    return JSON.stringify({
+      ok: true,
+      closed: null,
+      branch_remains: num,
+      note: `Issue #${num} was not closed: its branch is still on the remote, or the branch list could not be read. Nothing further is needed from you; deliver or delete the branch and close the issue.`,
+    });
+  }
   if (closed !== "closed") {
     // Success, stated as what happened rather than as what was declined. It says
     // the close was requested because an agent that believed it had closed the
@@ -867,8 +885,19 @@ export async function closeParentAndReport(
       await closeIssueAndDispatch({ [ISSUE_NUMBER_ARG]: parentIssue }, { continuesChain: true }),
     ) as {
       close_requested?: number;
-      close_request_state?: Exclude<CloseOutcome, "closed">;
+      close_request_state?: Exclude<CloseOutcome, "closed" | "branch-remains">;
+      branch_remains?: number;
     };
+    if (outcome.branch_remains !== undefined) {
+      return JSON.stringify({
+        merged: true,
+        closed_issue: null,
+        parent_issue: parentIssue,
+        parent_outcome: "branch-remains",
+        ...extra,
+        note: `The pull request merged. Issue #${parentIssue} was not closed: its branch is still on the remote, or the branch list could not be read. Delete the branch and close the issue, or use \`!close_with_remove_branch\`.`,
+      });
+    }
     if (outcome.close_requested !== undefined) {
       // Which of the two the thread says, not one sentence for both: the author was
       // asked only when the issue was read as open, and on the other path nobody
