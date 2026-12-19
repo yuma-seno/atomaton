@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T02:19:46.276Z",
+  "generatedAt": "2026-12-19T02:23:06.165Z",
+  "runNumber": "385",
   "issues": [
     {
       "number": 1634,
@@ -129,12 +130,64 @@
       ]
     },
     {
+      "number": 1726,
+      "title": "atoma の pin を v0.12.2 に上げる（#1682 経路 A の修正を取り込む）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1726",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T02:23:05Z",
+      "prs": [
+        {
+          "number": 1729,
+          "title": "atoma の pin を v0.12.2 に上げる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1729",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T02:21:33Z"
+        }
+      ]
+    },
+    {
       "number": 1707,
       "title": "始まった木の形を守る：親以外の紐づけ・付け替えを無効にし、木のモデルを 1 か所に",
       "url": "https://github.com/yuma-seno/atomaton/issues/1707",
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 1728,
+          "title": "後片付け：GitHub の見た目を再生結果に合わせ、無効にした子に一言残す (#1707 手順6)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1728",
+          "state": "open",
+          "parent": 1707,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-19T02:21:34Z",
+          "prs": []
+        },
+        {
+          "number": 1727,
+          "title": "create_sub_issue：始まった Issue を奪えないようにする（replaceParent:false と linkToExisting の拒否）(#1707 手順5)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1727",
+          "state": "open",
+          "parent": 1707,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-19T02:21:28Z",
+          "prs": []
+        },
         {
           "number": 1718,
           "title": "呼び出し側の移行：数える側・閉じる側を再生結果だけに向け、生の links を非 export にする (#1707 手順4、#1703 を含む)",
@@ -224,23 +277,9 @@
       ],
       "progress": {
         "done": 4,
-        "total": 4
+        "total": 6
       },
-      "updatedAt": "2026-12-19T02:19:40Z",
-      "prs": []
-    },
-    {
-      "number": 1726,
-      "title": "atoma の pin を v0.12.2 に上げる（#1682 経路 A の修正を取り込む）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1726",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T02:17:42Z",
+      "updatedAt": "2026-12-19T02:21:37Z",
       "prs": []
     },
     {
@@ -268,7 +307,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T02:19:33Z",
+      "updatedAt": "2026-12-19T02:19:48Z",
       "prs": [
         {
           "number": 1681,
@@ -11303,59 +11342,11 @@
               "updatedAt": "2026-11-30T02:33:56Z"
             }
           ]
-        },
-        {
-          "number": 713,
-          "title": "旧 checks 記法（from_pull_request / from_default_branch）の読み替えと deprecation 通知を撤去する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/713",
-          "state": "done",
-          "parent": 712,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-11-30T00:40:55Z",
-          "prs": [
-            {
-              "number": 718,
-              "title": "Stop reading the two keys `checks.jobs` replaced",
-              "url": "https://github.com/yuma-seno/atomaton/pull/718",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-30T00:39:07Z"
-            }
-          ]
-        },
-        {
-          "number": 714,
-          "title": "チェック計画ステップの --arm フォールバック（旧 planner 対応）を撤去する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/714",
-          "state": "done",
-          "parent": 712,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-11-30T00:39:59Z",
-          "prs": [
-            {
-              "number": 716,
-              "title": "チェック計画ステップの --arm フォールバック（旧 planner 対応）を撤去する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/716",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-30T00:37:56Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 4,
-        "total": 4
+        "done": 2,
+        "total": 2
       },
       "updatedAt": "2026-11-30T04:29:58Z",
       "prs": [
