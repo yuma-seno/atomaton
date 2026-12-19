@@ -107,7 +107,7 @@ import { ATOMA_DEFAULT_VERSION } from "../../domain/machinery/atoma-pin.ts";
 import { releaseFiles } from "./lib/release-files.ts";
 import { withEditableSource } from "../../domain/machinery/generated-file-hint.ts";
 import { definitionProblems, ModelsConfigError } from "../../domain/machinery/models-config.ts";
-import { firstRow, readDefinitions, readModelsConfig, writeComposedDefinitions } from "../../adapters/runner/models.ts";
+import { firstRow, readDefinitions, readTreeModels, writeComposedDefinitions } from "../../adapters/runner/models.ts";
 import { reservedServerNames, toolsFileFrom, type ToolsSection } from "../../domain/machinery/tools-file.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -417,15 +417,20 @@ function atomaVersion(atoma: string): string | null {
  * agent definitions written composed into `composedDir` (their names, sorted).
  * A definition with no entry is not composed: it is already reported.
  */
-function composeForValidation(modelsFile: string, atomaDir: string, composedDir: string, problems: string[]): string[] {
+function composeForValidation(atomaDir: string, composedDir: string, problems: string[]): string[] {
   try {
-    const config = readModelsConfig(modelsFile);
+    const config = readTreeModels(atomaDir);
     const definitions = readDefinitions(atomaDir);
     problems.push(...definitionProblems(config, definitions));
     const agents = definitions.filter((d) => d.kind === "agent" && config.agents[d.name] !== undefined);
     writeComposedDefinitions(agents, config, composedDir, (name) => firstRow(config, name));
     return agents.map((d) => d.name);
   } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      // What a run does with the same tree: it stops. Reported here, before the merge.
+      problems.push(`${join(atomaDir, "models.yaml")} is missing. A run composes every definition from it and stops without it.`);
+      return [];
+    }
     if (!(error instanceof ModelsConfigError)) throw error;
     problems.push(...error.problems.map((problem) => `${error.source}: ${problem}`));
     return [];
@@ -433,19 +438,15 @@ function composeForValidation(modelsFile: string, atomaDir: string, composedDir:
 }
 
 /**
- * Which definitions are validated, and from where. A tree with no `models.yaml` is the one
- * before the migration: its definitions still name their model, so they are validated as
- * they are and nothing is reported missing. With one, they are validated composed.
+ * Which definitions are validated, and from where: always composed, as a run composes them.
+ * A tree with no `models.yaml` is reported, not excused: a run on it stops.
  */
 export function definitionsToValidate(
   atomaDir: string,
-  rawNames: string[],
   problems: string[],
 ): { dir: string; names: string[] } {
-  const modelsFile = join(atomaDir, "models.yaml");
-  if (!existsSync(modelsFile)) return { dir: join(atomaDir, "agent-definitions"), names: rawNames };
   const dir = join(mkdtempSync(join(tmpdir(), "validate-deliverable-composed-")), "agent-definitions");
-  return { dir, names: composeForValidation(modelsFile, atomaDir, dir, problems) };
+  return { dir, names: composeForValidation(atomaDir, dir, problems) };
 }
 
 /**
@@ -547,10 +548,7 @@ export function collect(
   // `models.yaml` first: a definition names no model, and atoma refuses to parse one that
   // does not, so each is validated as composed with its first row. Which provider has a
   // secret is a question for a run, not for a pull request.
-  //
-  // A tree with no `models.yaml` is the one before the migration: its definitions still
-  // name their model, so they are validated as they are.
-  const { dir: definitionDir, names: definitionNames } = definitionsToValidate(atomaDir, names, problems);
+  const { dir: definitionDir, names: definitionNames } = definitionsToValidate(atomaDir, problems);
   if (names.length > 0) {
     let toolsFile: string;
     try {

@@ -307,22 +307,43 @@ describe("definitionsToValidate", () => {
     return dir;
   };
 
-  test("a tree with no models.yaml is validated raw, with nothing reported", () => {
+  test("a tree with no models.yaml is reported, as a run on it would stop", () => {
     const dir = tree(false);
     const problems: string[] = [];
-    expect(definitionsToValidate(dir, ["a"], problems)).toEqual({ dir: join(dir, "agent-definitions"), names: ["a"] });
-    expect(problems).toEqual([]);
+    expect(definitionsToValidate(dir, problems).names).toEqual([]);
+    expect(problems.join()).toContain("models.yaml is missing");
     rmSync(dir, { recursive: true, force: true });
   });
 
   test("a tree with models.yaml is validated composed, from another directory", () => {
     const dir = tree(true);
     const problems: string[] = [];
-    const found = definitionsToValidate(dir, ["a"], problems);
+    const found = definitionsToValidate(dir, problems);
     expect(found.names).toEqual(["a"]);
     expect(found.dir).not.toBe(join(dir, "agent-definitions"));
     expect(readFileSync(join(found.dir, "a.md"), "utf8")).toContain("model: m");
     expect(problems.join()).toContain("still sets");
     rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe("the script, run as a pull request's job runs it", () => {
+  // The tree claims the release this checkout is, so its declaration is the one built in and
+  // nothing is downloaded. A definition and no models.yaml is what a run stops on.
+  test("a tree with definitions and no models.yaml exits 1 and names models.yaml", () => {
+    const deployed = JSON.parse(readFileSync(".github/atomaton-release.json", "utf8")).version;
+    const root = tree(JSON.stringify({ version: deployed }));
+    const atomaDir = join(root, ".github", "atomaton");
+    mkdirSync(join(atomaDir, "agent-definitions"), { recursive: true });
+    writeFileSync(join(atomaDir, "agent-definitions", "a.md"), "---\nname: a\ndescription: d\n---\nbody\n");
+    writeFileSync(join(atomaDir, "config.yaml"), "{}\n");
+    const report = join(root, "report.txt");
+    const proc = Bun.spawnSync({
+      cmd: ["bun", join(import.meta.dir, "validate-deliverable.ts"), "--root", root, "--report", report],
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(proc.exitCode).toBe(1);
+    expect(readFileSync(report, "utf8")).toContain("models.yaml is missing");
   });
 });
