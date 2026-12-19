@@ -409,6 +409,11 @@ export const RESUMED_BY_TAG = numericTag("resumed-by");
 export const NOTIFY_TAG = stringTag("notify", LOGIN_PATTERN);
 /** Which agent originally created a PR (for post-merge/rejection re-invocation). */
 export const ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
+/**
+ * On the comment that starts the engineer on a red update pull request: its presence is
+ * what keeps the automatic repair to one per pull request.
+ */
+export const UPDATE_REPAIR_TAG = stringTag("update-repair", "requested");
 /** Slash-command-equivalent dispatch marker on a bot-authored comment. */
 export const DISPATCH_TAG = stringTag("dispatch", AGENT_NAME_PATTERN);
 
