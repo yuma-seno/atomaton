@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-18T23:27:28.377Z",
-  "runNumber": "2726",
+  "generatedAt": "2026-12-19T01:20:34.965Z",
+  "runNumber": "2727",
   "issues": [
     {
       "number": 1634,
@@ -450,16 +450,16 @@
         "done": 5,
         "total": 5
       },
-      "updatedAt": "2026-12-18T19:46:58Z",
+      "updatedAt": "2026-12-19T01:20:34Z",
       "prs": [
         {
           "number": 1720,
           "title": "プロバイダとモデルを定義から外し、models.yaml で決める（#1401）",
           "url": "https://github.com/yuma-seno/atomaton/pull/1720",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-18T23:27:24Z"
+          "updatedAt": "2026-12-19T01:18:28Z"
         }
       ]
     },
@@ -474,7 +474,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-18T23:02:05Z",
+      "updatedAt": "2026-12-19T01:02:05Z",
       "prs": []
     },
     {
