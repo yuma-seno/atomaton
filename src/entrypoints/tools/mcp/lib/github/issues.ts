@@ -25,6 +25,8 @@ import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, MIN_COMMENT_BUDGET, TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
 import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
 import { issueLinks } from "../../../../../adapters/github/issue-links.ts";
+import { startedAtOf } from "../../../../../adapters/github/link-history.ts";
+import { parentIssueOf } from "../../../../../adapters/github/parent-issue.ts";
 import { commentCount, readComments } from "../../../../../adapters/github/issue-comments.ts";
 import { reportSubIssueToParent } from "../../../../../adapters/github/sub-issue-report.ts";
 import type { LinkedChild, LinkedIssue } from "../../../../../domain/work/issue-links.ts";
@@ -162,6 +164,7 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom
   // would be a tool failure wearing the duplicate's clothes.
   const duplicate = findOpenIssueWithTitle(REPO, title);
   if (duplicate !== null && duplicate > 0) {
+    refuseTakeover(duplicate, parentNum);
     return linkToExisting(duplicate, title, body, { filedBy: "create_sub_issue", start: false });
   }
 
@@ -203,7 +206,7 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom
     const pid = await resolveIssueId(parentNum);
     const sid = await resolveIssueId(num);
     ghGraphql(
-      "mutation($parent:ID!,$sub:ID!){addSubIssue(input:{issueId:$parent,subIssueId:$sub,replaceParent:true}){issue{number}}}",
+      "mutation($parent:ID!,$sub:ID!){addSubIssue(input:{issueId:$parent,subIssueId:$sub,replaceParent:false}){issue{number}}}",
       { parent: pid, sub: sid },
     );
     log(`Linked sub-issue #${num} to parent #${parentNum} via official sub-issues API`);
@@ -221,6 +224,43 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom
     url: stdout.trim(),
     parent: parentNum,
   });
+}
+
+/**
+ * Refuse to take an existing issue into this run's tree when that would move work that
+ * has started or already belongs elsewhere.
+ *
+ * The parent rule (`effectiveParent`) always honours the machinery's own links, so this
+ * tool is the one place that can stop it from stealing a child: a started issue's parent
+ * is fixed, and an issue under another parent is not ours to re-parent. Both answers come
+ * from the existing readers (`startedAtOf`, `parentIssueOf`), not a second judgement.
+ *
+ * An unreadable answer refuses too: a guard that lets the move through when it could not
+ * look protects nothing.
+ */
+function refuseTakeover(existing: number, parent: number): void {
+  let startedAt: string | undefined;
+  try {
+    startedAt = startedAtOf(REPO, existing);
+  } catch (e) {
+    mcpFail(`Could not tell whether #${existing} has been started (${e}), so it was not linked under #${parent}. Try again.`);
+  }
+  if (startedAt !== undefined) {
+    mcpFail(
+      `#${existing} carries this title but work has already started on it (${startedAt}), and an issue that ` +
+        `has started cannot be linked under #${parent}. Use a different title for a new sub-issue, or leave #${existing} where it is.`,
+    );
+  }
+  const found = parentIssueOf(REPO, existing);
+  if (!found.known) {
+    mcpFail(`Could not read the parent of #${existing} (${found.why}), so it was not linked under #${parent}. Try again.`);
+  }
+  if (found.parent !== 0 && found.parent !== parent) {
+    mcpFail(
+      `#${existing} carries this title but already sits under #${found.parent}, and an issue with another ` +
+        `parent cannot be moved under #${parent}. Use a different title for a new sub-issue, or leave #${existing} where it is.`,
+    );
+  }
 }
 
 /**
