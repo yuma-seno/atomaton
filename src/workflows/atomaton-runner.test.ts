@@ -50,6 +50,13 @@ describe("the runner's two users and the one privilege between them", () => {
     }
   });
 
+  test("the untrusted user gets its own runtime directory, owned by it and closed to others", () => {
+    const run = runOf("Put the tool servers on users without sudo");
+    expect(run).toContain(
+      `sudo install -d -o "${UNTRUSTED_USER}" -g "${UNTRUSTED_USER}" -m 0700 "/run/user/$(id -u ${UNTRUSTED_USER})"`,
+    );
+  });
+
   test("there is one sudoers rule, and it reaches downward only", () => {
     const run = runOf("Put the tool servers on users without sudo");
     // One rule, and it asks for nothing environment-shaped: the wrapper carries a

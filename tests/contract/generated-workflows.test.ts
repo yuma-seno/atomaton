@@ -2128,6 +2128,47 @@ describe("generated workflows", () => {
  * request out and read `checks` from it, beside a matrix that ran those commands. A
  * pull request could then add a job, give it a secret, and be handed it.
  */
+describe("run_as_untrusted.sh names the user it drops to", () => {
+  const wrapper = join(process.cwd(), "src/entrypoints/tools/run_as_untrusted.sh");
+
+  /** Runs the wrapper over `env`, with a stub sudo that just execs what follows `--`. */
+  const run = (extra: Record<string, string>) => {
+    const dir = mkdtempSync(join(tmpdir(), "untrusted-wrapper-"));
+    try {
+      writeFileSync(join(dir, "sudo"), '#!/bin/sh\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n', { mode: 0o755 });
+      writeFileSync(join(dir, "id"), "#!/bin/sh\necho 4242\n", { mode: 0o755 });
+      const result = spawnSync("bash", [wrapper, "env"], {
+        encoding: "utf8",
+        env: {
+          PATH: `${dir}:${process.env.PATH ?? ""}`,
+          USER: "atomaton-tools",
+          LOGNAME: "atomaton-tools",
+          XDG_RUNTIME_DIR: "/run/user/1001",
+          ...extra,
+        },
+      });
+      return result.stdout.split("\n");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  test("USER, LOGNAME and XDG_RUNTIME_DIR are the destination's, not the caller's", () => {
+    const lines = run({ ATOMATON_UNTRUSTED_USER: "atomaton-untrusted" });
+    expect(lines).toContain("USER=atomaton-untrusted");
+    expect(lines).toContain("LOGNAME=atomaton-untrusted");
+    expect(lines).toContain("XDG_RUNTIME_DIR=/run/user/4242");
+    expect(lines.filter((line) => line.startsWith("USER="))).toHaveLength(1);
+  });
+
+  test("without a second user the caller's values pass through unchanged", () => {
+    const lines = run({});
+    expect(lines).toContain("USER=atomaton-tools");
+    expect(lines).toContain("LOGNAME=atomaton-tools");
+    expect(lines).toContain("XDG_RUNTIME_DIR=/run/user/1001");
+  });
+});
+
 describe("atomaton-check reads the machinery, never the pull request", () => {
   const checkSteps = (job: string): Step[] => stepsIn("atomaton-check.yml", job);
 
