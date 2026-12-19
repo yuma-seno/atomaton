@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T16:00:29.674Z",
+  "generatedAt": "2026-12-19T16:04:26.553Z",
   "runNumber": "2771",
   "issues": [
     {
@@ -101,6 +101,30 @@
       ]
     },
     {
+      "number": 1750,
+      "title": "更新 PR の検査を、PR の中の新しい機械で回す（#1463 (c) の未達分。hisho #410 が旧い機械で通った）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1750",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T16:03:35Z",
+      "prs": [
+        {
+          "number": 1753,
+          "title": "検査が models.yaml の無いツリーを赤にする（実行時と同じ読み込みに統一）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1753",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T16:03:32Z"
+        }
+      ]
+    },
+    {
       "number": 1749,
       "title": "更新 PR の CI が落ちたら、エージェントを呼んで直させる（#1463 の兄弟 C の取りこぼし）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1749",
@@ -123,20 +147,6 @@
           "updatedAt": "2026-12-19T15:54:34Z"
         }
       ]
-    },
-    {
-      "number": 1750,
-      "title": "更新 PR の検査を、PR の中の新しい機械で回す（#1463 (c) の未達分。hisho #410 が旧い機械で通った）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1750",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T15:55:00Z",
-      "prs": []
     },
     {
       "number": 1746,
@@ -165,7 +175,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-19T16:00:28Z"
+              "updatedAt": "2026-12-19T16:04:24Z"
             }
           ]
         }
@@ -188,7 +198,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T15:32:20Z",
+      "updatedAt": "2026-12-19T16:03:42Z",
       "prs": []
     },
     {
