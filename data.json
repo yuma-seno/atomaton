@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T23:04:25.748Z",
+  "generatedAt": "2026-12-19T23:08:26.651Z",
   "runNumber": "2828",
   "issues": [
     {
@@ -118,30 +118,6 @@
       "parent": null,
       "children": [
         {
-          "number": 1764,
-          "title": "ブランチの有無の判定を新設し、閉じる時点の確認に使う（#1760 子1）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1764",
-          "state": "running",
-          "parent": 1760,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-19T23:04:25Z",
-          "prs": [
-            {
-              "number": 1772,
-              "title": "ブランチの有無の判定を新設し、閉じる時点の確認に使う（#1764）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1772",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-19T23:01:59Z"
-            }
-          ]
-        },
-        {
           "number": 1766,
           "title": "`!close_with_remove_branch` コマンド（#1760 子3）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1766",
@@ -170,6 +146,30 @@
           "prs": []
         },
         {
+          "number": 1764,
+          "title": "ブランチの有無の判定を新設し、閉じる時点の確認に使う（#1760 子1）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1764",
+          "state": "done",
+          "parent": 1760,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-19T23:08:25Z",
+          "prs": [
+            {
+              "number": 1772,
+              "title": "ブランチの有無の判定を新設し、閉じる時点の確認に使う（#1764）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1772",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-19T23:01:59Z"
+            }
+          ]
+        },
+        {
           "number": 1767,
           "title": "文書: ブランチ残存＝未マージと `!close_with_remove_branch`（#1760 子4）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1767",
@@ -195,10 +195,10 @@
         }
       ],
       "progress": {
-        "done": 1,
+        "done": 2,
         "total": 4
       },
-      "updatedAt": "2026-12-19T23:03:40Z",
+      "updatedAt": "2026-12-19T23:06:39Z",
       "prs": []
     },
     {
