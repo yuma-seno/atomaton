@@ -70319,6 +70319,45 @@
     ]
   },
   {
+    "path": "sessions/issue-1749/reviewer.json",
+    "agent": "reviewer",
+    "messages": 24,
+    "calls": 8,
+    "failed": 1,
+    "refused": 0,
+    "skills": [],
+    "reported": true,
+    "tools": {
+      "grep": 5,
+      "read": 1,
+      "check_merge_readiness": 1,
+      "merge_pr": 1
+    },
+    "acts": {},
+    "runs": [
+      {
+        "started": "2026-12-19T16:14:26Z",
+        "ended": "2026-12-19T16:15:14Z",
+        "seconds": 48,
+        "ended_because": "completed",
+        "messages": 24,
+        "compactions": 0,
+        "iterations": 9,
+        "server_calls": {
+          "files_readonly": {
+            "grep": 5,
+            "read": 1
+          },
+          "github": {
+            "check_merge_readiness": 1,
+            "merge_pr": 1
+          }
+        },
+        "loop_recoveries": 0
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-1750/architect.json",
     "agent": "architect",
     "messages": 22,
