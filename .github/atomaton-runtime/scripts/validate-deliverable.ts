@@ -5337,6 +5337,13 @@ import { join as join2 } from "path";
 function readModelsConfig(path) {
   return parseModelsConfig(readFileSync4(path, "utf8"), path);
 }
+var MODELS_MISSING_MESSAGE = ".github/atomaton/models.yaml is missing. Atomaton reads it to choose the provider and model of every agent and delegate, and runs nothing without it. Copy .github/atomaton/models.yaml from the release archive (atomaton-delivery.zip) of the version you are installing, or write one; see .github/atomaton/README.md.";
+function readProjectModels(atomatonDir) {
+  const file = join2(atomatonDir, "models.yaml");
+  if (!existsSync3(file))
+    throw new ModelsConfigError(file, [MODELS_MISSING_MESSAGE]);
+  return { config: readModelsConfig(file), file };
+}
 function readDefinitions(atomatonDir) {
   const found = [];
   const agentsDir = join2(atomatonDir, "agent-definitions");
@@ -5634,9 +5641,9 @@ function atomaVersion(atoma) {
     return null;
   }
 }
-function composeForValidation(modelsFile, atomaDir, composedDir, problems) {
+function composeForValidation(atomaDir, composedDir, problems) {
   try {
-    const config = readModelsConfig(modelsFile);
+    const config = readProjectModels(atomaDir).config;
     const definitions = readDefinitions(atomaDir);
     problems.push(...definitionProblems(config, definitions));
     const agents = definitions.filter((d) => d.kind === "agent" && config.agents[d.name] !== undefined);
@@ -5649,12 +5656,9 @@ function composeForValidation(modelsFile, atomaDir, composedDir, problems) {
     return [];
   }
 }
-function definitionsToValidate(atomaDir, rawNames, problems) {
-  const modelsFile = join6(atomaDir, "models.yaml");
-  if (!existsSync4(modelsFile))
-    return { dir: join6(atomaDir, "agent-definitions"), names: rawNames };
+function definitionsToValidate(atomaDir, problems) {
   const dir = join6(mkdtempSync2(join6(tmpdir2(), "validate-deliverable-composed-")), "agent-definitions");
-  return { dir, names: composeForValidation(modelsFile, atomaDir, dir, problems) };
+  return { dir, names: composeForValidation(atomaDir, dir, problems) };
 }
 function pinnedAtoma(atoma, pinned = ATOMA_DEFAULT_VERSION, download = downloadAtoma) {
   if (atomaVersion(atoma) === pinned.replace(/^v/, ""))
@@ -5707,7 +5711,7 @@ function collect(root, requestedAtoma, download) {
       }));
     }
   }
-  const { dir: definitionDir, names: definitionNames } = definitionsToValidate(atomaDir, names, problems);
+  const { dir: definitionDir, names: definitionNames } = definitionsToValidate(atomaDir, problems);
   if (names.length > 0) {
     let toolsFile;
     try {

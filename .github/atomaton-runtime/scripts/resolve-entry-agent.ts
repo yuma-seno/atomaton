@@ -203,6 +203,7 @@ var WAITING_ISSUE_TAG = numericTag("waiting-issue");
 var RESUMED_BY_TAG = numericTag("resumed-by");
 var NOTIFY_TAG = stringTag("notify", LOGIN_PATTERN);
 var ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
+var UPDATE_REPAIR_TAG = stringTag("update-repair", "requested");
 var DISPATCH_TAG = stringTag("dispatch", AGENT_NAME_PATTERN);
 var DISPATCHED_BY_TAG = stringTag("dispatched-by", AGENT_NAME_PATTERN);
 var DISPATCHES_TAG = makeTag("dispatches", String.raw`\d+|self`, (raw) => raw === "self" ? { kind: "self" } : Number(raw) === 0 ? { kind: "body" } : { kind: "comment", id: Number(raw) }, (value) => value.kind === "self" ? "self" : value.kind === "body" ? "0" : String(value.id));
@@ -379,8 +380,50 @@ function readBody(path) {
   }
   return { known: true, body: stdout === "null" ? "" : stdout };
 }
+function readAuthor(path) {
+  const { code, stdout, stderr } = ghRead("api", path, "--jq", '[.user.type, .user.login] | join(" ")');
+  if (code !== 0) {
+    return { known: false, why: (stderr || stdout || `gh exited ${code}`).trim().split(`
+`)[0] ?? "" };
+  }
+  const [type = "", login = ""] = stdout.trim().split(" ");
+  return login === "" ? { known: false, why: "the node has no author" } : { known: true, login, type };
+}
+function readIssueAuthor(number, repo) {
+  return readAuthor(bodyPath("issues", number, repo));
+}
 function readIssueBody(number, repo) {
   return readBody(bodyPath("issues", number, repo));
+}
+
+// src/domain/work/author-membership.ts
+var WRITE_PERMISSIONS = ["admin", "write"];
+function permissionAllowsWrite(permission) {
+  if (typeof permission !== "string")
+    return false;
+  return WRITE_PERMISSIONS.includes(permission.trim().toLowerCase());
+}
+
+// src/adapters/github/author-can-write.ts
+var LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\[bot\])?$/;
+var answered = new Map;
+function authorCanWrite(repo, login) {
+  if (!repo || !login || !LOGIN.test(login))
+    return false;
+  const key = `${repo}/${login.toLowerCase()}`;
+  const known = answered.get(key);
+  if (known !== undefined)
+    return known;
+  const { code, stdout, stderr } = ghRead("api", `repos/${repo}/collaborators/${login}/permission`, "--jq", ".permission");
+  if (code !== 0) {
+    if (/HTTP 404/.test(`${stderr}
+${stdout}`))
+      answered.set(key, false);
+    return false;
+  }
+  const can = permissionAllowsWrite(stdout);
+  answered.set(key, can);
+  return can;
 }
 
 // src/entrypoints/machinery/lib/script-ref.ts
@@ -466,13 +509,22 @@ function main() {
     console.error("resolve-entry-agent: NUMBER is not set; there is no issue to read");
     process.exit(2);
   }
-  const read = readIssueBody(number, process.env.GITHUB_REPOSITORY ?? "");
+  const repo = process.env.GITHUB_REPOSITORY ?? "";
+  const read = readIssueBody(number, repo);
   if (!read.known) {
     throw new Error(`could not read issue ${number} to find the command in it: ${read.why}`);
   }
   const body = proseOnly(read.body);
   const lines = proseLines(body);
   const emit = (agent) => {
+    const author = readIssueAuthor(number, repo);
+    if (!author.known) {
+      throw new Error(`could not read the author of issue ${number}: ${author.why}`);
+    }
+    if (!authorCanWrite(repo, author.login)) {
+      console.error(`resolve-entry-agent: ${author.login} cannot write to ${repo}, so '/${agent}' starts nothing`);
+      return;
+    }
     writeStepOutput({ agent, number, type: "issue", notify: sender });
   };
   const first = lines[0] ?? "";
