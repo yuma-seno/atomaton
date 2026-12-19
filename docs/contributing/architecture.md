@@ -76,11 +76,13 @@ of those drivers sit at `src/`'s root, beside the layers they run rather than
 inside any of them. An adopter receives the YAML through a release and never
 these sources, and nothing in the runtime executes them.
 
-One more file sits at that root and is neither a driver nor a layer:
-`src/verify-release-archive.ts`, which `publish-release.sh` runs against the built
-artifact just before it publishes it. It ships nowhere — an adopter has no release
-to build — so it belongs to no layer either, and the layering test pins the root's
-contents by name so that a fourth file arrives as a decision rather than as a
+Two more files sit at that root and are neither drivers nor layers, both part of
+the release verification `publish-release.sh` runs before it publishes:
+`src/verify-release-archive.ts`, run against the built artifact, and
+`src/compose-for-check.ts`, which composes the definitions from `models.yaml` for
+`check-live-tools.sh` to validate. They ship nowhere — an adopter has no release
+to build — so they belong to no layer either, and the layering test pins the root's
+contents by name so that a fifth file arrives as a decision rather than as a
 directory nobody's rule covers.
 
 **Every import in it is one an outer layer can justify.** The workflow sources
