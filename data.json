@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T03:26:08.837Z",
-  "runNumber": "2739",
+  "generatedAt": "2026-12-19T07:01:29.720Z",
   "issues": [
     {
       "number": 1634,
@@ -140,7 +139,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T03:03:24Z",
+      "updatedAt": "2026-12-19T06:35:07Z",
+      "prs": []
+    },
+    {
+      "number": 1739,
+      "title": "Restore the local changes v0.45.8 overwrote",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1739",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T07:01:15Z",
       "prs": []
     },
     {
@@ -372,79 +385,6 @@
       "parent": null,
       "children": [
         {
-          "number": 1571,
-          "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1571",
-          "state": "done",
-          "parent": 1401,
-          "children": [
-            {
-              "number": 1598,
-              "title": "文書: models.yaml 方式の書き方・選び方・移行を書く（#1483 の書き直し）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1598",
-              "state": "done",
-              "parent": 1571,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-18T16:12:59Z",
-              "prs": [
-                {
-                  "number": 1711,
-                  "title": "docs: models.yaml への移行と同梱モデルの扱いを追記",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1711",
-                  "state": "MERGED",
-                  "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-18T16:09:27Z"
-                }
-              ]
-            },
-            {
-              "number": 1597,
-              "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1597",
-              "state": "done",
-              "parent": 1571,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-18T15:39:51Z",
-              "prs": [
-                {
-                  "number": 1601,
-                  "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1601",
-                  "state": "MERGED",
-                  "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-18T15:36:54Z"
-                }
-              ]
-            }
-          ],
-          "progress": {
-            "done": 2,
-            "total": 2
-          },
-          "updatedAt": "2026-12-18T19:40:05Z",
-          "prs": [
-            {
-              "number": 1716,
-              "title": "モデル設定を models.yaml に一本化する（#1571）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1716",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T19:37:36Z"
-            }
-          ]
-        },
-        {
           "number": 1483,
           "title": "文書を新方式に合わせ、ATOMA_PROVIDER の優先順位の食い違いを直す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1483",
@@ -557,8 +497,8 @@
         }
       ],
       "progress": {
-        "done": 5,
-        "total": 5
+        "done": 4,
+        "total": 4
       },
       "updatedAt": "2026-12-19T02:13:56Z",
       "prs": [
@@ -609,6 +549,79 @@
       },
       "updatedAt": "2026-12-19T02:12:37Z",
       "prs": []
+    },
+    {
+      "number": 1571,
+      "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1571",
+      "state": "done",
+      "parent": null,
+      "children": [
+        {
+          "number": 1598,
+          "title": "文書: models.yaml 方式の書き方・選び方・移行を書く（#1483 の書き直し）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1598",
+          "state": "done",
+          "parent": 1571,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T16:12:59Z",
+          "prs": [
+            {
+              "number": 1711,
+              "title": "docs: models.yaml への移行と同梱モデルの扱いを追記",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1711",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T16:09:27Z"
+            }
+          ]
+        },
+        {
+          "number": 1597,
+          "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1597",
+          "state": "done",
+          "parent": 1571,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T15:39:51Z",
+          "prs": [
+            {
+              "number": 1601,
+              "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1601",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T15:36:54Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 2
+      },
+      "updatedAt": "2026-12-18T19:40:05Z",
+      "prs": [
+        {
+          "number": 1716,
+          "title": "モデル設定を models.yaml に一本化する（#1571）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1716",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T19:37:36Z"
+        }
+      ]
     },
     {
       "number": 1646,
@@ -11348,35 +11361,11 @@
               "updatedAt": "2026-11-30T02:49:39Z"
             }
           ]
-        },
-        {
-          "number": 715,
-          "title": "旧 /stop・/resume（制御コマンドのスラッシュ読み）を撤去し、エージェント名空間の予約も外す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/715",
-          "state": "done",
-          "parent": 712,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-11-30T02:35:31Z",
-          "prs": [
-            {
-              "number": 717,
-              "title": "制御コマンドのスラッシュ読みを撤去し、エージェント名空間の予約を外す",
-              "url": "https://github.com/yuma-seno/atomaton/pull/717",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-30T02:33:56Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 2,
-        "total": 2
+        "done": 1,
+        "total": 1
       },
       "updatedAt": "2026-11-30T04:29:58Z",
       "prs": [
