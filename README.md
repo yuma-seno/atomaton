@@ -45,7 +45,7 @@ The deliverable is the release asset `atomaton-delivery.zip`. It holds `.github/
 cd /path/to/your-repo
 curl -fsSL -o atomaton-delivery.zip \
   https://github.com/yuma-seno/atomaton/releases/latest/download/atomaton-delivery.zip
-unzip -o atomaton-delivery.zip
+unzip -n atomaton-delivery.zip
 rm atomaton-delivery.zip
 ```
 
@@ -79,7 +79,7 @@ Add one repository secret under **Settings > Secrets and variables > Actions > N
 | `antigravity` | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | A Google subscription | [`agy login`](docs/setup/providers.md#antigravity) |
 | `codex` | `CODEX_API_KEY` | An OpenAI API key; a `codex login` subscription cannot be used | [Codex](docs/setup/providers.md#codex) |
 
-Choosing a provider other than the default means changing the agent definitions too: [Providers and credentials](docs/setup/providers.md), [Change the model or provider](docs/how-to/change-model-or-provider.md).
+Choosing a provider other than the default means changing `.github/atomaton/models.yaml` too: [Providers and credentials](docs/setup/providers.md), [Change the model or provider](docs/how-to/change-model-or-provider.md).
 
 ### 4. Open your first issue
 
