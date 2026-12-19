@@ -17,7 +17,7 @@ import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
 import { readers } from "../../../adapters/github/thread.ts";
 import { turnEvents, whoseTurn } from "../../../domain/work/thread.ts";
 import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
-import { HOLD_TAG, proseOnly } from "../../../adapters/github/tags.ts";
+import { DISPATCH_TAG, HOLD_TAG, proseOnly } from "../../../adapters/github/tags.ts";
 
 /**
  * Point this server's `gh` at the fake, and leave the real one unusable.
@@ -3456,6 +3456,7 @@ describe("mcp/github.ts", () => {
       // And the link, which is now the only record of the edge (#182).
       const link = calls.find((argv) => argv.some((a) => a.includes("addSubIssue")));
       expect(link, "a sub-issue has to be linked under the issue the run is on").toBeDefined();
+      expect(link?.join(" "), "a link never takes an issue away from another parent").toContain("replaceParent:false");
     } finally {
       removeTemp(dir);
     }
@@ -3489,6 +3490,8 @@ describe("mcp/github.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            // #12 is already under this run's own issue and not started: it passes.
+            ...parentChain(12, 3),
             // The open issue that already carries the title.
             { match: ["issue", "list", "--search"], stdout: JSON.stringify([{ number: 12, title: "Child task" }]) },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/12#issuecomment-5" },
@@ -3520,6 +3523,58 @@ describe("mcp/github.ts", () => {
       removeTemp(dir);
     }
   });
+
+  /**
+   * A title match is not a licence to take the issue it found: one that has started, or
+   * that sits under another parent, is refused with a reason and nothing is posted on it.
+   */
+  const takeoverCases: { name: string; rule: FakeGhRule; says: string }[] = [
+    {
+      name: "has already started",
+      rule: linkHistoryRule(12, 3, {
+        comments: [{
+          createdAt: "2026-01-02T00:00:00Z",
+          body: `${DISPATCH_TAG.write("engineer")}\nstarted`,
+          author: { __typename: "Bot", login: "github-actions" },
+        }],
+      }),
+      says: "work has already started",
+    },
+    { name: "sits under another parent", rule: linkHistoryRule(12, 7), says: "already sits under #7" },
+  ];
+  for (const { name, rule, says } of takeoverCases) {
+    test(`create_sub_issue refuses to link an existing issue that ${name}`, async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-sub-issue-takeover-"));
+      const log = join(dir, "gh.log");
+      try {
+        const response = await sendRequest(
+          "github.ts",
+          {
+            jsonrpc: "2.0", id: 42, method: "tools/call",
+            params: { name: "create_sub_issue", arguments: { title: "Child task", body: "Do the thing." } },
+          },
+          {
+            ...fakeGhSeam(),
+            NUMBER: "3",
+            FAKE_GH_LOG: log,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              rule,
+              // The replay also reads each parent's own history.
+              linkHistoryRule(3, null),
+              linkHistoryRule(7, null),
+              { match: ["issue", "list", "--search"], stdout: JSON.stringify([{ number: 12, title: "Child task" }]) },
+            ]),
+          },
+        );
+        expect(response.result.isError).toBe(true);
+        expect(response.result.content[0].text).toContain(says);
+        const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+        expect(calls.some((argv) => argv[0] === "issue" && (argv[1] === "comment" || argv[1] === "create"))).toBe(false);
+      } finally {
+        removeTemp(dir);
+      }
+    });
+  }
 
   /**
    * A sub-issue with no parent is not a sub-issue.
