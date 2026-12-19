@@ -35,6 +35,7 @@ import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { parentIssueOf } from "../../adapters/github/parent-issue.ts";
 import { ghJson, ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+import { tidyLinks } from "../../adapters/github/link-cleanup.ts";
 import { readPullRequestDiff, readPullRequestObject } from "../../adapters/github/pull-request.ts";
 import { AGENT_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, withoutTags } from "../../adapters/github/tags.ts";
 import { keptCommentIds, listComments, type Comment } from "../../adapters/github/thread.ts";
@@ -543,6 +544,17 @@ function main(): void {
     };
   });
   writeFileSync(values.out, JSON.stringify(withoutBookkeeping, null, 2));
+
+  // Makes GitHub's page agree with the replay. Best effort: nothing that decides reads the
+  // page, so a failure here costs a stale picture, not a wrong answer.
+  if (sessionType === "issue") {
+    try {
+      const [owner, repo] = repoParts();
+      for (const line of tidyLinks(`${owner}/${repo}`, sessionNumber)) console.error(`[atomaton-links] ${line}`);
+    } catch (error) {
+      console.error(`::warning::Could not tidy the sub-issue links of #${sessionNumber}: ${(error as Error).message}`);
+    }
+  }
 
   // `context_complete` is what tells `reconcile-github-session.ts` whether an event's
   // absence from this file is a deletion or an unread list.

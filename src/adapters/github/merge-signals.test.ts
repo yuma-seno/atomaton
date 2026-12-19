@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
-import { hermeticEnv, makeConfigDir, removeTemp } from "../../entrypoints/machinery/testing/harness.ts";
+import { hermeticEnv, linkHistoryRule, makeConfigDir, parentChain, removeTemp } from "../../entrypoints/machinery/testing/harness.ts";
 
 /**
  * What `gatherMergeSignals` does when GitHub fails one of its reads.
@@ -77,10 +77,7 @@ const REST_OF_THE_READS = [
   { match: ["pulls/7/files"], stdout: "" },
   // #7 is a root issue, so its pull request delivers straight to the base branch. The
   // tree is asked on every read; the stacked case answers with a parent instead.
-  {
-    match: ["graphql"],
-    stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }),
-  },
+  linkHistoryRule(7, null),
 ];
 
 interface Answer {
@@ -270,10 +267,7 @@ describe("how gatherMergeSignals reads one pull request", () => {
           { match: ["pulls/7/files"], stdout: "" },
           // #13 is #12's child, and `atomaton/issue-12` is the branch #12 owns. The
           // three facts agree, which is the whole of the exemption.
-          {
-            match: ["graphql", "num=13"],
-            stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }),
-          },
+          ...parentChain(13, 12),
         ],
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
@@ -317,14 +311,7 @@ describe("how gatherMergeSignals reads one pull request", () => {
           { match: ["pulls/7/files"], stdout: "" },
           // #13 is #12's child and #12 is #11's: the walk passes over #12, whose own
           // branch was delivered into #11's and deleted with that merge.
-          {
-            match: ["graphql", "num=13"],
-            stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }),
-          },
-          {
-            match: ["graphql", "num=12"],
-            stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 11 } } } } }),
-          },
+          ...parentChain(13, 12, 11),
         ],
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
@@ -366,10 +353,7 @@ describe("how gatherMergeSignals reads one pull request", () => {
           RUNS_ON_HEAD,
           { match: ["rules/branches/atomaton/issue-12-2"], stdout: "[]" },
           { match: ["pulls/7/files"], stdout: "" },
-          {
-            match: ["graphql", "num=13"],
-            stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }),
-          },
+          ...parentChain(13, 12),
         ],
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
@@ -435,10 +419,7 @@ describe("how gatherMergeSignals reads one pull request", () => {
           { match: ["rules/branches/atomaton/issue-12"], stdout: "[]" },
           { match: ["pulls/7/files"], stdout: "" },
           // #7 is a root issue: there is no parent whose branch this could be.
-          {
-            match: ["graphql", "num=7"],
-            stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }),
-          },
+          linkHistoryRule(7, null),
         ],
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );

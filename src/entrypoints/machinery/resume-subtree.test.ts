@@ -18,7 +18,7 @@
  * node that is not resumable is decided before the first runner is called.
  */
 import { describe, expect, test } from "bun:test";
-import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { linkHistoryRule, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /**
  * The tree: #5, with one open child #6 that nothing is running on, so #6 is the one
@@ -31,6 +31,9 @@ import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts
  */
 function fixture(ending: Omit<FakeGhRule, "match">): FakeGhRule[] {
   return [
+    // Who is under whom is replayed from each issue's own history: #6 under #5, #5 a root.
+    linkHistoryRule(5, null),
+    linkHistoryRule(6, 5, { title: "#6" }),
     { match: ["api", "issues/5/comments"], stdout: "[]" },
     { match: ["api", "repos/o/r/issues/5"], stdout: '{"state":"open","body":"","labels":[]}' },
     { match: ["pr", "list", "parent-issue="], stdout: "[]" },

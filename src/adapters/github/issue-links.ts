@@ -15,6 +15,7 @@
  * the only way such a pull request appears at all.
  */
 import { ghGraphqlRead } from "./gh.ts";
+import { replayLinks, type GraphqlRead, type NodeHistory, type Replay } from "./link-history.ts";
 import { PARENT_ISSUE_TAG } from "./tags.ts";
 import { issueOutcome, pullRequestOutcome, saysOpen } from "./outcome.ts";
 import {
@@ -59,26 +60,12 @@ export function openUnderOf(repo: string, number: string | number): number | und
 /** How many children and pull requests to ask for. Past this the reader is not reading, they are scrolling. */
 const LINK_LIMIT = 50;
 
-/**
- * How many labels to read per sub-issue.
- *
- * Only three are ever asked about — the sub-issue, launched and in-progress labels —
- * but they arrive in whatever order GitHub holds them, so this has to be a bound on
- * the issue rather than on what the caller wants. Twenty is far past what an issue in
- * this system carries and still one page.
- */
-const LABEL_LIMIT = 20;
-
 interface GqlIssue {
   number: number;
   title: string;
   state: string;
   /** Why a closed issue is closed: `COMPLETED`, `NOT_PLANNED`, `DUPLICATE`, or absent. */
   stateReason?: string | null;
-}
-
-interface GqlChild extends GqlIssue {
-  labels?: { nodes: { name: string }[] };
 }
 
 interface GqlPr extends GqlIssue {
@@ -88,8 +75,8 @@ interface GqlPr extends GqlIssue {
 
 interface GqlIssueLinks {
   __typename: string;
-  parent?: GqlIssue | null;
-  subIssues?: { nodes: GqlChild[] };
+  /** Candidates only: who is a child is decided by replaying the history (`link-history.ts`). */
+  subIssues?: { nodes: { number: number }[] };
   closedByPullRequestsReferences?: { nodes: GqlPr[] };
   timelineItems?: { nodes: { source?: GqlPr }[] };
   /** A pull request's own link: the issues it says it closes. */
@@ -114,13 +101,12 @@ interface GqlResponse {
  * sense (see `domain/work/work-tree.ts`). A pull request is a leaf.
  */
 const QUERY = `
-query($owner:String!, $name:String!, $number:Int!, $limit:Int!, $labelLimit:Int!) {
+query($owner:String!, $name:String!, $number:Int!, $limit:Int!) {
   repository(owner:$owner, name:$name) {
     issueOrPullRequest(number:$number) {
       __typename
       ... on Issue {
-        parent { number title state stateReason }
-        subIssues(first:$limit) { nodes { number title state stateReason labels(first:$labelLimit) { nodes { name } } } }
+        subIssues(first:$limit) { nodes { number } }
         closedByPullRequestsReferences(first:$limit, includeClosedPrs:true) {
           nodes { number title state merged body }
         }
@@ -151,8 +137,8 @@ function normalise(node: GqlIssue): LinkedIssue {
   };
 }
 
-function asChild(node: GqlChild): LinkedChild {
-  return { ...normalise(node), labels: (node.labels?.nodes ?? []).map((label) => label.name) };
+function asChild(node: NodeHistory): LinkedChild {
+  return { ...normalise(node.facts), labels: node.facts.labels, startedAt: node.startedAt };
 }
 
 /**
@@ -167,6 +153,59 @@ function asPr(node: GqlPr): LinkedPr {
     number: node.number,
     title: node.title,
     state: saysOpen(node.state) ? "open" : pullRequestOutcome(Boolean(node.merged)),
+  };
+}
+
+/** A link event that the replay did not apply but GitHub's page still shows the effect of. */
+export interface InvalidLink {
+  parent: number;
+  /** The wire id of the event, or a stand-in naming kind, parent and time when the wire gave none. */
+  eventId: string;
+}
+
+/** How GitHub's page for an issue differs from what the replay says (`link-history.ts`). Empty when it does not. */
+export interface LinkDrift {
+  /** Shown under `parent`, though the replay has it elsewhere or nowhere: take it out. */
+  invalidAdd?: InvalidLink;
+  /** Shown out of `parent`, though the replay has it there: put it back. */
+  invalidRemove?: InvalidLink;
+}
+
+const VISIBLE_PARENT = `
+query($owner:String!, $name:String!, $number:Int!) {
+  repository(owner:$owner, name:$name) { issue(number:$number) { parent { number } } }
+}`;
+
+/**
+ * The difference between the parent GitHub shows for `number` and the one the replay gives.
+ *
+ * The only reader of the raw `parent` besides the model's own assembly above: everything
+ * that decides reads the replay, and this is for the one caller that makes the page agree
+ * with it. Throws when either side could not be read, because "no drift" must not mean
+ * "could not look".
+ */
+export function linkDrift(repo: string, number: number, read: GraphqlRead = ghGraphqlRead): LinkDrift {
+  const [owner, name] = repo.split("/");
+  if (!owner || !name) throw new Error(`"${repo}" is not an owner/name repository`);
+  const shown = read<{ repository?: { issue?: { parent?: { number: number } | null } | null } | null }>(
+    VISIBLE_PARENT,
+    { owner, name, number },
+  ).repository?.issue;
+  // Not an issue (a pull request, or gone): it has no link to put right.
+  if (!shown) return {};
+  const visible = shown.parent?.number;
+  const replay = replayLinks(repo, number, undefined, read);
+  if (visible === replay.parent) return {};
+
+  // The latest event of the kind that explains the difference, applied or not: the one a
+  // person's edit left on the page.
+  const causeOf = (kind: "added" | "removed", parent: number): InvalidLink => {
+    const cause = replay.events.filter((event) => event.kind === kind && event.parent === parent).at(-1);
+    return { parent, eventId: cause?.id ?? `${kind}:${parent}@${cause?.at ?? "unknown"}` };
+  };
+  return {
+    invalidAdd: visible === undefined ? undefined : causeOf("added", visible),
+    invalidRemove: replay.parent === undefined ? undefined : causeOf("removed", replay.parent),
   };
 }
 
@@ -185,7 +224,7 @@ export function issueLinks(repo: string, number: number): IssueLinks {
 
   let issue: GqlIssueLinks | null = null;
   try {
-    issue = ghGraphqlRead<GqlResponse>(QUERY, { owner, name, number, limit: LINK_LIMIT, labelLimit: LABEL_LIMIT })
+    issue = ghGraphqlRead<GqlResponse>(QUERY, { owner, name, number, limit: LINK_LIMIT })
       .repository?.issueOrPullRequest ?? null;
   } catch (error) {
     const why = (error as Error).message;
@@ -220,6 +259,17 @@ export function issueLinks(repo: string, number: number): IssueLinks {
   // keyword is no longer there to match. The tag it reads instead is the same one
   // `parse-pr-metadata.ts` and `parent-issue.ts` read, which is the point — one
   // fact, one spelling.
+  // The parent and the children are what the history replays to, not what GitHub says
+  // now: a person re-parenting a tree that has started must not move it.
+  let replay: Replay;
+  try {
+    replay = replayLinks(repo, number, (issue.subIssues?.nodes ?? []).map((node) => node.number));
+  } catch (error) {
+    const why = (error as Error).message;
+    console.error(`[atomaton-github] WARN could not replay the links of #${number}: ${why}`);
+    return { children: [], pullRequests: [], unavailable: `the link history could not be read: ${why}` };
+  }
+
   const declared = (issue.closedByPullRequestsReferences?.nodes ?? []).map(asPr);
   const referenced = (issue.timelineItems?.nodes ?? [])
     .map((node) => node.source)
@@ -234,8 +284,8 @@ export function issueLinks(repo: string, number: number): IssueLinks {
 
   return {
     kind: "issue",
-    parent: issue.parent ? normalise(issue.parent) : undefined,
-    children: (issue.subIssues?.nodes ?? []).map(asChild),
+    parent: replay.parentHistory ? normalise(replay.parentHistory.facts) : undefined,
+    children: replay.children.map(asChild),
     pullRequests: dedupeByNumber(declared, referenced),
   };
 }

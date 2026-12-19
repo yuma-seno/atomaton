@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeConfigDir, runWithFakeGh, type FakeGhRule, importable } from "../entrypoints/machinery/testing/harness.ts";
+import { makeConfigDir, runWithFakeGh, type FakeGhRule, importable, linkHistoryRule } from "../entrypoints/machinery/testing/harness.ts";
 import { describeGateResult, type DispatchGateResult } from "./aggregation.ts";
 
 const LIB_DIR = import.meta.dir;
@@ -85,6 +85,21 @@ const wroteMarker = (calls: string[][]) =>
  * so every child also needs a comment read answered. These children are launched.
  */
 const subIssues = (...numbers: number[]): FakeGhRule[] => [
+  linkHistoryRule(5, null),
+  // Each child's own history: under #5, and the comment that says an agent started it.
+  ...numbers.map((number) =>
+    linkHistoryRule(number, 5, {
+      title: "#",
+      labels: ["atomaton/sub-issue"],
+      comments: [
+        {
+          createdAt: "2026-01-02T00:00:00Z",
+          body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+          author: { __typename: "Bot", login: "github-actions" },
+        },
+      ],
+    }),
+  ),
   {
     // `notMatch` the child-timeline query: this rule answers "what is under this parent",
     // and a fixture for one GraphQL question silently answering another is how a test

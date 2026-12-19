@@ -36,6 +36,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { linkHistoryRule } from "../../src/entrypoints/machinery/testing/harness.ts";
 import { setupFakeGh } from "./fake-gh.ts";
 import { startMockLlmServer } from "./mock-llm-server.ts";
 import { atomaAvailable, posixPath, REPO_ROOT, runAtoma } from "./run-atoma.ts";
@@ -147,10 +148,10 @@ describe.skipIf(!atomaAvailable)("E2E: the aggregation branch of request_close_i
       // really prints. A rule that returns the inner object instead fails as
       // "undefined is not an object", which reads like a broken fake rather than a
       // wrong shape.
-      {
-        match: ["graphql", "parent{number}"],
-        stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: PARENT } } } } }),
-      },
+      // The link history of the child (put under PARENT by a person) and of PARENT (a root);
+      // `parentIssueOf` replays these, and `issueLinks` replays PARENT's.
+      linkHistoryRule(CHILD, PARENT),
+      linkHistoryRule(PARENT, null),
       // PARENT itself, so the gate has somewhere to aggregate to. Zero sub-issues is
       // what lets it proceed to dispatch rather than answer `waiting`.
       {

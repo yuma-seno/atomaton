@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
-import { COMMENT_READBACK_RULES, commentWrites, importable, runWithFakeGh } from "../../entrypoints/machinery/testing/harness.ts";
+import { COMMENT_READBACK_RULES, commentWrites, importable, linkHistoryRule, runWithFakeGh } from "../../entrypoints/machinery/testing/harness.ts";
 import { STOP_TAG } from "./tags.ts";
 
 /**
@@ -235,6 +235,18 @@ describe("requestStopAcross", () => {
       },
     }),
   });
+  /** The link history of #9 and of each child under it: what the tree is replayed from. */
+  const under9 = (...numbers: number[]) => {
+    // The history reader batches issues into one query, and the first rule that names any of
+    // them answers it whole -- so one rule answers for the set, and a missing alias is a failure.
+    const rules = [linkHistoryRule(9, null), ...numbers.map((n) => linkHistoryRule(n, 9))];
+    const repository = Object.assign(
+      {},
+      ...rules.map((r) => (JSON.parse(r.stdout ?? "{}") as { data: { repository: object } }).data.repository),
+    );
+    const together = { match: ["graphql", `n${numbers.at(-1) ?? 9}: issueOrPullRequest`], stdout: JSON.stringify({ data: { repository } }) };
+    return [together, ...rules];
+  };
   const NO_PRS = { match: ["pr", "list", "parent-issue="], stdout: "[]" };
   const POST = { match: ["issue", "comment"] };
 
@@ -348,6 +360,7 @@ process.stdout.write(JSON.stringify(result));
       { match: ["api", "issues/11/comments"], stdout: RUNNING },
       { match: ["api", "issues/11"], stdout: node("hubot") },
       NO_PRS,
+      ...under9(10, 11),
       subIssues(10, 11),
     ], JSON.stringify(RECEIPT), '"idle"');
     expect(result.root).toBe("suppressed");
@@ -384,6 +397,8 @@ process.stdout.write(JSON.stringify(result));
         { match: ["api", "issues/9"], stdout: node("octocat") },
         { match: ["api", "issues/10/comments"], stdout: RUNNING },
         { match: ["api", "issues/10"], stdout: node("octocat") },
+        // The history read is matched first: this rule's words all appear in its query.
+        ...under9(10),
         // The one notice that cannot be posted, and it is matched before the catch-all.
         { match: ["issue", "comment", "10"], code: 1, stdout: "gh: server error" },
         NO_PRS,

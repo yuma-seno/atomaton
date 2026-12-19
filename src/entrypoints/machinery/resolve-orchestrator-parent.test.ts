@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { linkHistoryRule, parentChain, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 
 describe("resolve-orchestrator-parent.ts", () => {
   test("resolves the parent via the GraphQL sub-issues API", () => {
@@ -7,7 +7,7 @@ describe("resolve-orchestrator-parent.ts", () => {
     // envelope -- adapters/github/gh.ts's ghGraphql() unwraps `.data`, so the fake gh's
     // canned stdout must match that shape too.
     const r = runWithFakeGh(scriptPath("resolve-orchestrator-parent.ts"), ["--repo", "owner/repo", "--sub", "9"], {
-      rules: [{ match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) }],
+      rules: [...parentChain(9, 3),],
     });
     expect(r.stdout.trim()).toBe("3");
   });
@@ -15,7 +15,7 @@ describe("resolve-orchestrator-parent.ts", () => {
   // A root issue: GitHub has it under nothing.
   test("prints nothing for an issue that has no parent", () => {
     const r = runWithFakeGh(scriptPath("resolve-orchestrator-parent.ts"), ["--repo", "owner/repo", "--sub", "9"], {
-      rules: [{ match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) }],
+      rules: [linkHistoryRule(9, null),],
     });
     expect(r.status).toBe(0);
     expect(r.stdout.trim()).toBe("");

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { parentChain, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 import { AGENT_TAG, ENDED_TAG, HANDOVER_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { recoveryLines } from "../../domain/work/comment-command.ts";
 
@@ -90,10 +90,7 @@ describe("report-pre-claim-failure.ts", () => {
             ]),
           },
           { match: ["api", "repos/acme/widgets/issues/3"], stdout: JSON.stringify({ state: "open", labels: [] }) },
-          {
-            match: ["graphql", "parent{number}"],
-            stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }),
-          },
+          ...parentChain(9, 3),
           thread([]),
           post(),
         ],
@@ -120,10 +117,7 @@ describe("report-pre-claim-failure.ts", () => {
             ]),
           },
           { match: ["api", "repos/acme/widgets/issues/3"], stdout: JSON.stringify({ state: "open", labels: [] }) },
-          {
-            match: ["graphql", "parent{number}"],
-            stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }),
-          },
+          ...parentChain(9, 3),
           thread([]),
           post(),
         ],

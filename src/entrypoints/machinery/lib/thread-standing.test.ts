@@ -17,6 +17,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { linkHistoryRule } from "../testing/harness.ts";
 import { threadStandingOn } from "./thread-standing.ts";
 
 /** One `gh` call's answer, matched on a substring of the argv as the fake joins it. */
@@ -164,7 +165,21 @@ describe("threadStandingOn", () => {
       "",
       "done.",
     ].join("\n");
+    // The children's own histories, answered as one batch: each is under #42, and what each
+    // IS (title, state) is read here rather than from the sub-issue list.
+    const histories = [
+      linkHistoryRule(8, 42, { title: "still going" }),
+      linkHistoryRule(9, 42, { title: "landed", state: "CLOSED", stateReason: "COMPLETED" }),
+      linkHistoryRule(10, 42, { title: "somebody else's run" }),
+    ];
+    const repository = Object.assign(
+      {},
+      ...histories.map((r) => (JSON.parse(r.stdout ?? "{}") as { data: { repository: object } }).data.repository),
+    );
     const rules: Rule[] = [
+      // First: the history query names `comments`, which the node's thread rule below would claim.
+      { match: ["graphql", "n10: issueOrPullRequest"], stdout: JSON.stringify({ data: { repository } }) },
+      linkHistoryRule(42, null),
       // Per child, because `launched` is a fact of the CHILD's thread: #8 was dispatched
       // onto by an agent and #9 was not (#1278, #1283 — a bare dispatch marker is a run a
       // person started, which the parent does not wait for). Both rules sit before the

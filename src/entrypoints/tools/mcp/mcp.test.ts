@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 // The servers are spawned with the ambient environment, and inside an Atomaton run that
 // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
-import { hermeticEnv, makeConfigDir } from "../../../entrypoints/machinery/testing/harness.ts";
+import { hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, parentChain } from "../../../entrypoints/machinery/testing/harness.ts";
 import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
 import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
 
@@ -17,7 +17,7 @@ import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
 import { readers } from "../../../adapters/github/thread.ts";
 import { turnEvents, whoseTurn } from "../../../domain/work/thread.ts";
 import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
-import { HOLD_TAG, proseOnly } from "../../../adapters/github/tags.ts";
+import { DISPATCH_TAG, HOLD_TAG, proseOnly } from "../../../adapters/github/tags.ts";
 
 /**
  * Point this server's `gh` at the fake, and leave the real one unusable.
@@ -102,32 +102,49 @@ function postedBodies(calls: string[][]): string[] {
  */
 function issueLinksGraphql(
   number: number,
-  opts: { children?: { number: number; state?: string; labels?: string[] }[] } = {},
-): { match: string[]; stdout: string } {
-  return {
+  opts: {
+    children?: { number: number; state?: string; labels?: string[] }[];
+    /** Who the issue is under (its history replays to it); `"unread"` leaves its own history unanswered. */
+    parent?: number | null | "unread";
+  } = {},
+): FakeGhRule[] {
+  const children = opts.children ?? [];
+  const parent = opts.parent ?? null;
+  // The query names the candidates; each one's state, labels and place are its own
+  // history's answer, and a batched read is answered by ONE rule, so merge them.
+  const rules: FakeGhRule[] =
+    parent === "unread" ? [] : parent === null ? [linkHistoryRule(number, null)] : parentChain(number, parent);
+  if (children.length > 0) {
+    const repository: Record<string, unknown> = {};
+    for (const child of children) {
+      const rule = linkHistoryRule(child.number, number, {
+        title: `sub-issue ${child.number}`,
+        state: child.state ?? "OPEN",
+        labels: child.labels ?? [],
+      });
+      Object.assign(repository, JSON.parse(rule.stdout ?? "{}").data.repository);
+    }
+    rules.push({
+      match: ["graphql", `n${children[0]!.number}: issueOrPullRequest(number: ${children[0]!.number})`],
+      stdout: JSON.stringify({ data: { repository } }),
+    });
+  }
+  rules.push({
     match: ["graphql", `number=${number}`],
     stdout: JSON.stringify({
       data: {
         repository: {
           issueOrPullRequest: {
             __typename: "Issue",
-            parent: null,
-            subIssues: {
-              nodes: (opts.children ?? []).map((child) => ({
-                number: child.number,
-                title: `sub-issue ${child.number}`,
-                state: child.state ?? "OPEN",
-                stateReason: null,
-                labels: { nodes: (child.labels ?? []).map((name) => ({ name })) },
-              })),
-            },
+            subIssues: { nodes: children.map((child) => ({ number: child.number })) },
             closedByPullRequestsReferences: { nodes: [] },
             timelineItems: { nodes: [] },
           },
         },
       },
     }),
-  };
+  });
+  return rules;
 }
 
 /**
@@ -422,7 +439,7 @@ function stackedRunEnv(dir: string): Record<string, string> {
     FAKE_GH_LOG: join(dir, "gh.log"),
     ...fakeGhSeam(),
     FAKE_GH_RESPONSES: JSON.stringify([
-      { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 149 } } } } }) },
+      ...parentChain(1, 149),
       { match: ["matching-refs"], stdout: "[]" },
       // #149's branch has no landing of its own: the branch #149 owns is the cut point itself.
       { match: ["head=owner:atomaton/issue-149"], stdout: "[]" },
@@ -448,7 +465,7 @@ function mergeBaseEnv(dir: string, extra: Record<string, string> = {}): Record<s
     FAKE_GH_LOG: join(dir, "gh.log"),
     ...fakeGhSeam(),
     FAKE_GH_RESPONSES: JSON.stringify([
-      { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+      linkHistoryRule(1, null),
       { match: ["repo", "view"], stdout: JSON.stringify({ defaultBranchRef: { name: "main" } }) },
       { match: ["pr", "list"], stdout: "[]" },
     ]),
@@ -781,7 +798,7 @@ describe("mcp/github.ts", () => {
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
             // #1 is a sub-issue of #12, and #12's branch is the base.
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            ...parentChain(1, 12),
             // The parent owns one branch, which is where `workBranchOf` starts.
             {
               match: ["matching-refs/heads/atomaton/issue-12"],
@@ -846,7 +863,7 @@ describe("mcp/github.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            ...parentChain(1, 12),
             // The parent owns one branch, which is where `workBranchOf` starts.
             {
               match: ["matching-refs/heads/atomaton/issue-12"],
@@ -913,7 +930,7 @@ describe("mcp/github.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            ...parentChain(1, 12),
             // The parent owns one branch, which is where `workBranchOf` starts.
             {
               match: ["matching-refs/heads/atomaton/issue-12"],
@@ -972,7 +989,7 @@ describe("mcp/github.ts", () => {
           // own log -- so a fixture that verifies a write needs one.
           FAKE_GH_LOG: join(dir, "gh.log"),
           FAKE_GH_RESPONSES: JSON.stringify([
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            ...parentChain(1, 12),
             // The parent owns one branch, which is where `workBranchOf` starts.
             {
               match: ["matching-refs/heads/atomaton/issue-12"],
@@ -1049,7 +1066,7 @@ describe("mcp/github.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            ...parentChain(1, 12),
             // The parent owns one branch, which is where `workBranchOf` starts.
             {
               match: ["matching-refs/heads/atomaton/issue-12"],
@@ -1125,7 +1142,7 @@ describe("mcp/github.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            ...parentChain(1, 12),
             // The parent owns one branch, which is where `workBranchOf` starts.
             {
               match: ["matching-refs/heads/atomaton/issue-12"],
@@ -1201,7 +1218,7 @@ describe("mcp/github.ts", () => {
           ATOMATON_OPS_LOG: join(dir, "ops.log"),
           ...fakeGhSeam(),
           FAKE_GH_RESPONSES: JSON.stringify([
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            ...parentChain(1, 12),
             // The parent owns one branch, which is where `workBranchOf` starts.
             {
               match: ["matching-refs/heads/atomaton/issue-12"],
@@ -1272,7 +1289,7 @@ describe("mcp/github.ts", () => {
           ATOMATON_OPS_LOG: join(dir, "ops.log"),
           ...fakeGhSeam(),
           FAKE_GH_RESPONSES: JSON.stringify([
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            linkHistoryRule(1, null),
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
             { match: ["workflow", "run"], stdout: "" },
@@ -1325,7 +1342,7 @@ describe("mcp/github.ts", () => {
           ATOMATON_OPS_LOG: join(dir, "ops.log"),
           ...fakeGhSeam(),
           FAKE_GH_RESPONSES: JSON.stringify([
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            ...parentChain(1, 12),
             // The parent owns one branch, which is where `workBranchOf` starts.
             {
               match: ["matching-refs/heads/atomaton/issue-12"],
@@ -1388,7 +1405,7 @@ describe("mcp/github.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            ...parentChain(1, 12),
             // The parent owns one branch, which is where `workBranchOf` starts.
             {
               match: ["matching-refs/heads/atomaton/issue-12"],
@@ -1504,7 +1521,7 @@ describe("mcp/github.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            linkHistoryRule(1, null),
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
             { match: ["workflow", "run"], stdout: "" },
@@ -1622,7 +1639,7 @@ describe("mcp/github.ts", () => {
             // `stackedPrBase` asks GitHub whether #802 is a sub-issue before
             // `resolveBranch` is reached, so the read has to answer -- `parent: null`
             // is "not a sub-issue", which falls through to the base branch.
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            linkHistoryRule(802, null),
           ]),
         },
         work,
@@ -2039,7 +2056,7 @@ describe("mcp/github.ts", () => {
           // GitHub's own link, not a body tag -- see `adapters/github/parent-issue.ts`. A read
           // that fails here is a tool error rather than a guessed base branch, so
           // the rule has to be here for the happy path to be the happy path.
-          { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+          linkHistoryRule(1, null),
           { match: ["pr", "list"], stdout: "[]" },
           { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
           { match: ["workflow", "run"], stdout: "" },
@@ -3439,6 +3456,7 @@ describe("mcp/github.ts", () => {
       // And the link, which is now the only record of the edge (#182).
       const link = calls.find((argv) => argv.some((a) => a.includes("addSubIssue")));
       expect(link, "a sub-issue has to be linked under the issue the run is on").toBeDefined();
+      expect(link?.join(" "), "a link never takes an issue away from another parent").toContain("replaceParent:false");
     } finally {
       removeTemp(dir);
     }
@@ -3472,6 +3490,8 @@ describe("mcp/github.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            // #12 is already under this run's own issue and not started: it passes.
+            ...parentChain(12, 3),
             // The open issue that already carries the title.
             { match: ["issue", "list", "--search"], stdout: JSON.stringify([{ number: 12, title: "Child task" }]) },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/12#issuecomment-5" },
@@ -3503,6 +3523,58 @@ describe("mcp/github.ts", () => {
       removeTemp(dir);
     }
   });
+
+  /**
+   * A title match is not a licence to take the issue it found: one that has started, or
+   * that sits under another parent, is refused with a reason and nothing is posted on it.
+   */
+  const takeoverCases: { name: string; rule: FakeGhRule; says: string }[] = [
+    {
+      name: "has already started",
+      rule: linkHistoryRule(12, 3, {
+        comments: [{
+          createdAt: "2026-01-02T00:00:00Z",
+          body: `${DISPATCH_TAG.write("engineer")}\nstarted`,
+          author: { __typename: "Bot", login: "github-actions" },
+        }],
+      }),
+      says: "work has already started",
+    },
+    { name: "sits under another parent", rule: linkHistoryRule(12, 7), says: "already sits under #7" },
+  ];
+  for (const { name, rule, says } of takeoverCases) {
+    test(`create_sub_issue refuses to link an existing issue that ${name}`, async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-sub-issue-takeover-"));
+      const log = join(dir, "gh.log");
+      try {
+        const response = await sendRequest(
+          "github.ts",
+          {
+            jsonrpc: "2.0", id: 42, method: "tools/call",
+            params: { name: "create_sub_issue", arguments: { title: "Child task", body: "Do the thing." } },
+          },
+          {
+            ...fakeGhSeam(),
+            NUMBER: "3",
+            FAKE_GH_LOG: log,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              rule,
+              // The replay also reads each parent's own history.
+              linkHistoryRule(3, null),
+              linkHistoryRule(7, null),
+              { match: ["issue", "list", "--search"], stdout: JSON.stringify([{ number: 12, title: "Child task" }]) },
+            ]),
+          },
+        );
+        expect(response.result.isError).toBe(true);
+        expect(response.result.content[0].text).toContain(says);
+        const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+        expect(calls.some((argv) => argv[0] === "issue" && (argv[1] === "comment" || argv[1] === "create"))).toBe(false);
+      } finally {
+        removeTemp(dir);
+      }
+    });
+  }
 
   /**
    * A sub-issue with no parent is not a sub-issue.
@@ -4290,10 +4362,7 @@ describe("mcp/github.ts", () => {
             // The thread, which the merge judgment reads beside the pull request (#1149):
             // empty, so nothing on it hands this pull request to a person.
             { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
-            {
-              match: ["graphql", "num=300"],
-              stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 299 } } } } }),
-            },
+            ...parentChain(300, 299),
           ],
           { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir },
         );
@@ -4371,10 +4440,7 @@ describe("mcp/github.ts", () => {
         },
         { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
         { match: ["pulls/802/files"], stdout: "" },
-        {
-          match: ["graphql", "num=300"],
-          stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 299 } } } } }),
-        },
+        ...parentChain(300, 299),
         { match: ["workflow", "run"], stdout: "" },
         ...confirmedComment(802),
         // Last: the POST above matches the same path with `--method POST` in it, and a rule
@@ -5392,10 +5458,7 @@ describe("mcp/github.ts", () => {
               // The thread, which the merge judgment reads beside the pull request (#1149):
               // empty, so nothing on it hands this pull request to a person.
               { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
-              {
-                match: ["graphql", "num=300"],
-                stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 299 } } } } }),
-              },
+              ...parentChain(300, 299),
               // The merge, the branch deletion, and the body read for the handoff.
               { match: ["pr", "merge", "802"], stdout: "" },
               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
@@ -5417,7 +5480,7 @@ describe("mcp/github.ts", () => {
                 },
               ]) },
               { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
-              { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "Issue", parent: null } } } }) },
+              linkHistoryRule(300, null),
               { match: ["issue", "comment", "300"], stdout: "https://github.com/owner/repo/issues/300#comment-1" },
               { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "" },
             ]),
@@ -5484,14 +5547,14 @@ describe("mcp/github.ts", () => {
               // First: the fake takes the first matching rule, and a GraphQL query's own text
               // carries "issue" and "close", so a later `gh issue close` rule swallows it.
               // #300 is a sub-issue: it is under #250, and #802 is what delivered it.
+              ...parentChain(300, 250),
               {
-                match: ["graphql"],
+                match: ["graphql", "number=300"],
                 stdout: JSON.stringify({
                   data: {
                     repository: {
                       issueOrPullRequest: {
                         __typename: "Issue",
-                        parent: { number: 250, title: "the parent", state: "OPEN" },
                         subIssues: { nodes: [] },
                         closedByPullRequestsReferences: {
                           nodes: [{ number: 802, title: "Deliver #300", state: "MERGED", merged: true, body: "" }],
@@ -5920,7 +5983,7 @@ describe("mcp/github.ts", () => {
             issueOrPullRequest: {
               __typename: "Issue",
               parent: null,
-              subIssues: { nodes: [{ number: 807, title: "child", state: "OPEN" }] },
+              subIssues: { nodes: [{ number: 807 }] },
               closedByPullRequestsReferences: { nodes: [] },
               timelineItems: { nodes: [] },
             },
@@ -5930,6 +5993,9 @@ describe("mcp/github.ts", () => {
       // The comment read's rule first: both are `api graphql`, and the broader links
       // rule would otherwise answer the comments request with a links payload.
       const r = await call("get_issue_comments", { issue_number: 803 }, [
+        // Where #807 stands is its own history's answer, not the sub-issue list's.
+        linkHistoryRule(803, null),
+        linkHistoryRule(807, 803, { title: "child" }),
         ...commentsRead([]),
         { match: ["api", "graphql"], stdout: JSON.stringify(links) },
       ]);
@@ -6801,7 +6867,7 @@ describe("mcp/atomaton.ts", () => {
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
             // #7's parent is nothing — a root issue, not a child of #3.
-            { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            linkHistoryRule(7, null),
           ]),
         },
       );
@@ -6846,7 +6912,7 @@ describe("mcp/atomaton.ts", () => {
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
             // #7 is a root issue, so the one task is refused and nothing is dispatched.
-            { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            linkHistoryRule(7, null),
           ]),
         },
       );
@@ -6874,7 +6940,7 @@ describe("mcp/atomaton.ts", () => {
         FAKE_GH_RESPONSES: JSON.stringify([
           // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
           ...launchableParent(3),
-          { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 99 } } } } }) },
+          ...parentChain(7, 99),
         ]),
       },
     );
@@ -6927,7 +6993,7 @@ describe("mcp/atomaton.ts", () => {
           FAKE_GH_RESPONSES: JSON.stringify([
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
-            { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
+            ...parentChain(7, 3),
             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
             { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },
             { match: ["api", "issues/7", "--jq"], stdout: "" },
@@ -6974,7 +7040,7 @@ describe("mcp/atomaton.ts", () => {
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["api", "issues/3"], notMatch: ["comments"], stdout: JSON.stringify({ state: "closed", state_reason: "completed" }) },
-            { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
+            ...parentChain(7, 3),
           ]),
         },
       );
@@ -7010,7 +7076,7 @@ describe("mcp/atomaton.ts", () => {
               { id: 901, body: "<!-- atomaton:aggregated=5 -->\n<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" }, created_at: "2026-01-02T00:00:00Z" },
             ]) },
             { match: ["api", "issues/3"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
-            { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
+            ...parentChain(7, 3),
           ]),
         },
       );
@@ -7046,7 +7112,7 @@ describe("mcp/atomaton.ts", () => {
               { id: 911, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" }, created_at: "2026-01-02T00:00:00Z" },
             ]) },
             { match: ["api", "issues/3"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
-            { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
+            ...parentChain(7, 3),
             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
             { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },
             { match: ["api", "issues/7", "--jq"], stdout: "" },
@@ -7083,7 +7149,7 @@ describe("mcp/atomaton.ts", () => {
             // No rule for the thread: the read fails, and a parent nobody can look at is
             // not a parent that has not concluded.
             { match: ["api", "issues/3"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
-            { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
+            ...parentChain(7, 3),
           ]),
         },
       );
@@ -7122,7 +7188,7 @@ describe("mcp/atomaton.ts", () => {
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
             // #7 is a genuine child of #3, so the name is the only thing wrong here.
-            { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
+            ...parentChain(7, 3),
           ]),
         },
       );
@@ -7172,8 +7238,8 @@ describe("mcp/atomaton.ts", () => {
           FAKE_GH_RESPONSES: JSON.stringify([
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
-            { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
-            { match: ["api", "graphql", "num=8"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
+            ...parentChain(7, 3),
+            ...parentChain(8, 3),
             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
             { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },
             { match: ["api", "issues/7", "--jq"], stdout: "" },
@@ -7311,7 +7377,7 @@ describe("mcp/atomaton.ts", () => {
           FAKE_GH_RESPONSES: JSON.stringify([
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
-            { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
+            ...parentChain(7, 3),
             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
             { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },
             { match: ["api", "issues/7", "--jq"], stdout: "" },
@@ -7366,7 +7432,7 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_RESPONSES: JSON.stringify([
             // No children under it, so the ordering gate (#1283) has nothing to hold.
-            issueLinksGraphql(5),
+            ...issueLinksGraphql(5),
             // Bot-authored: this tool closes the issue itself rather than asking a person.
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             // The branch gate (#1156): this issue owns no branches, so there is nothing to hold the close on.
@@ -7374,7 +7440,7 @@ describe("mcp/atomaton.ts", () => {
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
             { match: ["issue", "close"], stdout: "" },
             // A root issue has no parent to aggregate, so nothing stalls and the session ends.
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            linkHistoryRule(5, null),
           ]),
         },
       );
@@ -7409,15 +7475,20 @@ describe("mcp/atomaton.ts", () => {
           ...fakeGhSeam(),
           NUMBER: "5",
           ATOMATON_RUN_DIR: dir,
+          FAKE_GH_LOG: join(dir, "gh.log"),
           FAKE_GH_RESPONSES: JSON.stringify([
             // The ordering gate (#1283) reads the issue's links and finds no children;
             // it must not be the read that fails, which is the one below.
-            issueLinksGraphql(5),
+            ...issueLinksGraphql(5, { parent: "unread" }),
+            // The sibling read of #5's own history answers once; the read of its parent,
+            // which is the same history, then fails and the gate cannot answer.
+            { ...linkHistoryRule(5, null), attempt: 1 },
+            { ...linkHistoryRule(5, null), attempt: 2 },
+            { match: ["graphql", "n5: issueOrPullRequest(number: 5)"], code: 1, stdout: "" },
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             { match: ["matching-refs"], stdout: "[]" },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
             { match: ["issue", "close"], stdout: "" },
-            // No rule for the parent read, so the fake exits 1 and the gate cannot answer.
           ]),
         },
       );
@@ -7469,6 +7540,7 @@ describe("mcp/atomaton.ts", () => {
             // and "close", so a later rule for `gh issue close` would swallow it.
             //
             // #5 is under #7, and #123 is the pull request that delivered it.
+            ...parentChain(5, 7),
             {
               match: ["graphql"],
               stdout: JSON.stringify({
@@ -7476,7 +7548,6 @@ describe("mcp/atomaton.ts", () => {
                   repository: {
                     issueOrPullRequest: {
                       __typename: "Issue",
-                      parent: { number: 7, title: "the parent", state: "OPEN" },
                       subIssues: { nodes: [] },
                       closedByPullRequestsReferences: {
                         nodes: [{ number: 123, title: "the fix", state: "MERGED", merged: true, body: "" }],
@@ -7680,15 +7751,15 @@ describe("mcp/atomaton.ts", () => {
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
             // #9 is open and tracked, and nothing was ever dispatched onto it.
-            issueLinksGraphql(5, { children: [{ number: 9, labels: ["atomaton/sub-issue"] }] }),
-            issueLinksGraphql(9),
+            ...issueLinksGraphql(5, { children: [{ number: 9, labels: ["atomaton/sub-issue"] }] }),
+            ...issueLinksGraphql(9),
             { match: ["api", "issues/5/comments"], stdout: "[]" },
             { match: ["api", "issues/9/comments"], stdout: "[]" },
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             { match: ["matching-refs"], stdout: "[]" },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
             { match: ["issue", "close"], stdout: "" },
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            linkHistoryRule(5, null),
           ]),
         },
       );
@@ -7721,7 +7792,7 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
-            issueLinksGraphql(5, { children: [{ number: 9, labels: ["atomaton/sub-issue"] }] }),
+            ...issueLinksGraphql(5, { children: [{ number: 9, labels: ["atomaton/sub-issue"] }] }),
             { match: ["api", "issues/5/comments"], stdout: "[]" },
             // #9 carries the dispatch record, from an agent: a run the parent started is
             // under way, and not a child this gate holds the close on.
@@ -7732,7 +7803,7 @@ describe("mcp/atomaton.ts", () => {
             { match: ["matching-refs"], stdout: "[]" },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
             { match: ["issue", "close"], stdout: "" },
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            linkHistoryRule(5, null),
           ]),
         },
       );
@@ -7758,8 +7829,8 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_RESPONSES: JSON.stringify([
             // The link is the edge: #9 wears no label at all.
-            issueLinksGraphql(5, { children: [{ number: 9 }] }),
-            issueLinksGraphql(9),
+            ...issueLinksGraphql(5, { children: [{ number: 9 }] }),
+            ...issueLinksGraphql(9),
             { match: ["api", "issues/5/comments"], stdout: "[]" },
             { match: ["api", "issues/9/comments"], stdout: "[]" },
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
@@ -7790,8 +7861,8 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_RESPONSES: JSON.stringify([
             // The link is the edge: #9 wears no label at all.
-            issueLinksGraphql(5, { children: [{ number: 9 }] }),
-            issueLinksGraphql(9),
+            ...issueLinksGraphql(5, { children: [{ number: 9 }] }),
+            ...issueLinksGraphql(9),
             { match: ["api", "issues/5/comments"], stdout: "[]" },
             { match: ["api", "issues/9/comments"], stdout: JSON.stringify([{ id: 556, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" }]) },
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
@@ -7860,7 +7931,7 @@ describe("mcp/atomaton.ts", () => {
           FAKE_GH_RESPONSES: JSON.stringify([
             // No child of #1069 is open and unstarted, so the ordering gate (#1283)
             // passes and the branch gate below is the one that refuses.
-            issueLinksGraphql(1069),
+            ...issueLinksGraphql(1069, { parent: 1057 }),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             // The branch exists, and no pull request from it has ever merged: the
             // tip has landed nowhere.
@@ -7870,7 +7941,7 @@ describe("mcp/atomaton.ts", () => {
             // is the parent's, and not somewhere above it: no landing out of #1057's
             // branch has moved its work upward.
             { match: ["head=owner:atomaton/issue-1057"], stdout: "[]" },
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 1057 } } } } }) },
+            ...parentChain(1069, 1057),
           ]),
         },
       );
@@ -7916,7 +7987,7 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
-            issueLinksGraphql(1069),
+            ...issueLinksGraphql(1069, { parent: 1057 }),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             // #1069's own branch is there, and its pull request merged into the parent's.
             { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) },
@@ -7926,7 +7997,7 @@ describe("mcp/atomaton.ts", () => {
             // #1069 is under #1057, whose own branch has been delivered into `main` and
             // deleted: the walk reaches the base branch, and the child's landing stays
             // where the child put it.
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 1057 } } } } }) },
+            ...parentChain(1069, 1057),
             { match: ["head=owner:atomaton/issue-1057"], stdout: JSON.stringify([
               { merged_at: "2026-01-03T00:00:00Z", head: { sha: "d0d0d0" }, merge_commit_sha: "", base: { ref: "main" } },
             ]) },
@@ -7970,12 +8041,12 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
-            issueLinksGraphql(1069),
+            ...issueLinksGraphql(1069, { parent: 1057 }),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) },
             { match: ["head=owner:atomaton/issue-1069"], stdout: "[]" },
             { match: ["head=owner:atomaton/issue-1057"], stdout: "[]" },
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 1057 } } } } }) },
+            ...parentChain(1069, 1057),
             // resolveNotify: the notify tag is on the issue itself, so the walk
             // stops at the first hop.
             {
@@ -8030,7 +8101,7 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
-            issueLinksGraphql(5),
+            ...issueLinksGraphql(5),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
             // A root issue aims at the repository's default branch, read from
@@ -8051,7 +8122,7 @@ describe("mcp/atomaton.ts", () => {
             },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
             { match: ["issue", "close"], stdout: "" },
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            linkHistoryRule(5, null),
           ]),
         },
       );
@@ -8088,10 +8159,10 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
-            issueLinksGraphql(5),
+            ...issueLinksGraphql(5),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            linkHistoryRule(5, null),
             { match: [".default_branch"], stdout: "main" },
             {
               match: ["head=owner:atomaton/issue-5"],
@@ -8142,7 +8213,7 @@ describe("mcp/atomaton.ts", () => {
           FAKE_GH_RESPONSES: JSON.stringify([
             // The children read answers, so the ordering gate (#1283) passes and the
             // branch read below is the one that cannot.
-            issueLinksGraphql(5),
+            ...issueLinksGraphql(5),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
           ]),
         },
@@ -8166,10 +8237,10 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
-            issueLinksGraphql(5),
+            ...issueLinksGraphql(5),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            linkHistoryRule(5, null),
             { match: [".default_branch"], stdout: "main" },
           ]),
         },

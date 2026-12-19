@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
+import { linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
 import { addedLabels, isLabelAdd, removedLabels } from "./testing/label-writes.ts";
 
 /** The target's state, which `dispatchRunner` reads before starting anything. */
@@ -34,7 +34,7 @@ const openTarget = [marker, noRequest, open];
 function run(args: string[], rules: FakeGhRule[]) {
   const configDir = makeConfigDir({});
   try {
-    return runWithFakeGh(scriptPath("dispatch-agent.ts"), args, { cwd: configDir, rules });
+    return runWithFakeGh(scriptPath("dispatch-agent.ts"), args, { cwd: configDir, rules: [linkHistoryRule(12, null), ...rules] });
   } finally {
     rmSync(configDir, { recursive: true, force: true });
   }
@@ -404,7 +404,7 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
         cwd: configDir,
         rules: [
           marker,
-          { match: ["graphql", "parent{number}"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+          linkHistoryRule(12, null),
           // The dispatch's own listing reads (the marker's ordering check, the
           // settlement's read) never see the record; the label phase's judgment is
           // the `listingReads`-th read, and the ones after it answer the same.
@@ -563,10 +563,8 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
  * root issue's stay where they were.
  */
 describe("dispatch-agent.ts --to-parent (#1551)", () => {
-  const parentOf = (parent: number | null): FakeGhRule => ({
-    match: ["graphql", "parent{number}"],
-    stdout: JSON.stringify({ data: { repository: { issue: { parent: parent === null ? null : { number: parent } } } } }),
-  });
+  const parentOf = (parent: number | null): FakeGhRule =>
+    linkHistoryRule(228, parent);
   const node = (n: number, state: "open" | "closed"): FakeGhRule[] => [
     { match: ["api", `issues/${n}/comments`, "POST"], stdout: "555" },
     { match: ["api", `issues/${n}/comments`], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" } }]) },
@@ -591,7 +589,7 @@ describe("dispatch-agent.ts --to-parent (#1551)", () => {
   const fields = (calls: string[][]): string => (calls.find((call) => call[0] === "workflow") ?? []).join(" ");
 
   test("a closed sub-issue's hand-off reaches its open parent", () => {
-    const r = runHandoff(228, [parentOf(223), ...node(223, "open"), ...node(228, "closed"), { match: ["workflow", "run"] }]);
+    const r = runHandoff(228, [parentOf(223), linkHistoryRule(223, null), ...node(223, "open"), ...node(228, "closed"), { match: ["workflow", "run"] }]);
     expect(r.status).toBe(0);
     expect(fields(r.ghCalls)).toContain("number=223");
     expect(fields(r.ghCalls)).not.toContain("number=228");
@@ -604,6 +602,7 @@ describe("dispatch-agent.ts --to-parent (#1551)", () => {
   test("a closed parent is still refused, on the parent, carrying the chain identity", () => {
     const r = runHandoff(228, [
       parentOf(223),
+      linkHistoryRule(223, null),
       ...node(223, "closed"),
       ...node(228, "closed"),
       { match: ["issue", "comment"] },
@@ -619,7 +618,7 @@ describe("dispatch-agent.ts --to-parent (#1551)", () => {
   });
 
   test("an open sub-issue's hand-off stays on the sub-issue", () => {
-    const r = runHandoff(228, [parentOf(223), ...node(223, "open"), ...node(228, "open"), { match: ["workflow", "run"] }]);
+    const r = runHandoff(228, [parentOf(223), linkHistoryRule(223, null), ...node(223, "open"), ...node(228, "open"), { match: ["workflow", "run"] }]);
     expect(r.status).toBe(0);
     expect(fields(r.ghCalls)).toContain("number=228");
     expect(fields(r.ghCalls)).not.toContain("number=223");

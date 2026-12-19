@@ -40,6 +40,7 @@
 import { gh, ghRead } from "./gh.ts";
 import { commentOn, commentOnVerified } from "./comments.ts";
 import { issueLinks } from "./issue-links.ts";
+import { startedAtOf } from "./link-history.ts";
 import { listComments, runInFlight, shapeComment } from "./thread.ts";
 import { issueOutcome, pullRequestOutcome, saysOpen } from "./outcome.ts";
 import { ENDED_TAG, PARENT_ISSUE_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "./tags.ts";
@@ -245,6 +246,7 @@ function readChildren(repo: string, parent: number): { nodes: WorkNode[]; proble
       // answers in it, so there is nothing left here to decide.
       state: child.state,
       parent,
+      startedAt: child.startedAt,
       running,
     });
   }
@@ -274,6 +276,13 @@ export function readWorkTree(repo: string, root: number): { nodes: WorkNode[]; p
 
   const nodes: WorkNode[] = [node];
   const problems: string[] = [];
+  if (node.kind === "issue") {
+    try {
+      node.startedAt = startedAtOf(repo, root);
+    } catch (e) {
+      problems.push(`could not read when work started on #${root}: ${(e as Error).message}`);
+    }
+  }
   const seen = new Set<number>([root]);
   let frontier = [root];
 

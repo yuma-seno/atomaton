@@ -532,6 +532,12 @@ export const CHANGED_TAG = stringTag("changed", "yes|no");
 export const LLM_CONTEXT_TAG = stringTag("llm-context", "include|exclude");
 /** Idempotency marker: atomaton dispatch was already triggered for a given closed sub-issue's completion (see adapters/aggregation.ts). Fresh tag with no pre-existing data, written as plain `N`. */
 export const AGGREGATED_TAG = numericTag("aggregated");
+/**
+ * Idempotency marker on the comment a child gets when its GitHub link is put back to what the
+ * replay says (`link-cleanup.ts`). The value is the id of the link event that was invalidated, so
+ * the same event is never explained twice.
+ */
+export const LINK_INVALIDATED_TAG = stringTag("link-invalidated", "[A-Za-z0-9_:@.+-]+");
 /** Progress marker: which sub-issue's completion a progress comment reports on. Write-only (nothing parses it back); written as plain `N`. */
 export const SUB_RESULT_TAG = numericTag("sub-result");
 

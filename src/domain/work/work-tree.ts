@@ -98,6 +98,8 @@ export interface WorkNode {
   state: NodeState;
   /** What this node is under. Absent at a root, whatever the wire spelling was. */
   parent?: number;
+  /** ISO-8601 time work started here (`started` in `effective-parent.ts`). Absent: not started. */
+  startedAt?: string;
   /** A turn is in flight here: something is working on this node and nothing else may. */
   running: boolean;
 }
