@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T01:24:20.442Z",
+  "generatedAt": "2026-12-19T01:27:29.620Z",
   "runNumber": "1385",
   "issues": [
+    {
+      "number": 1680,
+      "title": "atomaton-hub だけ Atomaton PR Entry が startup_failure になり、PR のチェックが自動で起動しない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1680",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T01:27:27Z",
+      "prs": [
+        {
+          "number": 1681,
+          "title": "Patrol: start CI for every open PR that has none, and name a startup_failure PR Entry run",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1681",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T09:14:55Z"
+        }
+      ]
+    },
     {
       "number": 1401,
       "title": "プロバイダを設定する際に定義ファイルを書き換えなくても動くようにしたい",
@@ -203,6 +227,15 @@
       "updatedAt": "2026-12-19T01:23:58Z",
       "prs": [
         {
+          "number": 1721,
+          "title": "Revert: プロバイダとモデルを定義から外す変更（#1720）。atoma が定義の model 欄を必須としていて engineer が起動できない",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1721",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T01:27:19Z"
+        },
+        {
           "number": 1720,
           "title": "プロバイダとモデルを定義から外し、models.yaml で決める（#1401）",
           "url": "https://github.com/yuma-seno/atomaton/pull/1720",
@@ -339,30 +372,6 @@
       ]
     },
     {
-      "number": 1680,
-      "title": "atomaton-hub だけ Atomaton PR Entry が startup_failure になり、PR のチェックが自動で起動しない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1680",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T01:24:19Z",
-      "prs": [
-        {
-          "number": 1681,
-          "title": "Patrol: start CI for every open PR that has none, and name a startup_failure PR Entry run",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1681",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T09:14:55Z"
-        }
-      ]
-    },
-    {
       "number": 1707,
       "title": "始まった木の形を守る：親以外の紐づけ・付け替えを無効にし、木のモデルを 1 か所に",
       "url": "https://github.com/yuma-seno/atomaton/issues/1707",
@@ -380,7 +389,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-19T01:23:59Z",
+          "updatedAt": "2026-12-19T01:25:34Z",
           "prs": [
             {
               "number": 1719,
