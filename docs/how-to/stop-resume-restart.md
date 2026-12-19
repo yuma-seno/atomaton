@@ -6,7 +6,7 @@
 | Continue it, with no new instruction | `!resume` |
 | Continue it with an instruction of your own | `/<agent>`, then the instruction on the following lines |
 | Start the agent over from a clean conversation | `/<agent> recover` |
-| Stop it for good | Close the issue |
+| Discard the work for good | `!stop`, then `!close_with_remove_branch` |
 
 A command is read only when it is the whole line and you are an owner, member or collaborator ([commands-and-labels.md](../reference/commands-and-labels.md)). Put each command in its own comment: one that carries two is deleted with a notice.
 
@@ -32,7 +32,15 @@ This starts again the agent that ran last on the node, on its saved session, wit
 
 ## Close an issue a run is working on
 
-Closing the issue posts the same stop request as `!stop`, and the request reaches the work underneath, as `!stop` does. The issue stays closed; nothing reopens it. To pick the work back up, reopen the issue and comment `!resume`. A command on something that is closed does not run, except `!stop`.
+Closing the issue posts the same stop request as `!stop`, and the request reaches the work underneath, as `!stop` does. If the issue still has a branch on origin, that branch counts as unmerged work and closing the issue reopens it. Closing is not how you discard work; see below. Once no branch remains, the issue stays closed. To pick the work back up, reopen the issue and comment `!resume`. A command on something that is closed does not run, except `!stop`.
+
+## Discard the work for good
+
+```text
+!close_with_remove_branch
+```
+
+This is the way to throw work away. Write it on the issue after `!stop` has stopped the run: while a run holds the turn (`atomaton/in-progress`) the command is refused and the reply tells you to `!stop` first, because a branch deleted under a running agent is created again at its next push. It is not accepted in a pull request thread. It deletes the branches of the issue and of everything under it, leaves a receipt naming each branch it deleted, closes the issue as not planned, and runs the close handling (sub-issues stopped and closed, labels removed, dashboard updated). It is as final as a close: nothing undoes it.
 
 ## Start an agent again from a clean session
 
