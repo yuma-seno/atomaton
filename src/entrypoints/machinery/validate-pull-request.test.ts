@@ -1703,6 +1703,66 @@ describe("notifyCiWaiting, through the whole script", () => {
   }, WAIT);
 
   /**
+   * A red verdict that dispatches nobody leaves the turn to a person, and the brief is
+   * what tells them (#1742). The person is resolved from the thread; the fixture's issue
+   * read carries no login, so it falls back to the repository owner, `o`.
+   */
+  describe("the failure brief's mention", () => {
+    const OWNER = "@o ";
+    const HEAD_REPORT = (text: string) => ({
+      id: 55,
+      body: [LLM_CONTEXT_TAG.write("include"), REPORT_HEAD_TAG.write(HEAD), text].join("\n"),
+      user: { type: "Bot" },
+    });
+
+    test("mentions the person when nobody was dispatched and the turn is theirs", () => {
+      const v = runValidation({ ...redVerdict, ask: 400, thread: [{ id: 400, body: "/engineer", user: { type: "User" } }] });
+      expect(v.out.next_agent).toBe("");
+      expect(v.comments.length).toBe(1);
+      expect(v.comments[0]).toContain(`${OWNER}Atomaton:`);
+    }, WAIT);
+
+    test("does not mention anyone when a run claimed the turn", () => {
+      const v = runValidation({
+        ...redVerdict,
+        ask: 400,
+        thread: [
+          { id: 400, body: "/engineer", user: { type: "User" } },
+          { id: 401, body: "<!-- atomaton:took=400 run=77 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } },
+        ],
+      });
+      expect(v.comments.length).toBe(1);
+      expect(v.comments[0]).not.toContain("@o");
+    }, WAIT);
+
+    test("does not mention anyone when an agent is dispatched", () => {
+      const v = runValidation({
+        ...redVerdict,
+        ask: 20,
+        thread: [{ id: 20, body: "/engineer", user: { type: "User" } }],
+        agents: ["engineer"],
+      });
+      expect(v.out.next_agent).toBe("engineer");
+      expect(v.comments.join("\n")).not.toContain("@o");
+    }, WAIT);
+
+    test("a head already told keeps its one mention when validated again", () => {
+      const v = runValidation({
+        ...redVerdict,
+        ask: 400,
+        thread: [
+          { id: 400, body: "/engineer", user: { type: "User" } },
+          HEAD_REPORT(`${OWNER}Atomaton: CI concluded failure on an earlier round.`),
+        ],
+        extraRules: [{ match: ["PATCH"], code: 1, stdout: "HTTP 404: Not Found" }],
+      });
+      // The edit failed, so a new comment is posted, and it does not tell them again.
+      expect(v.comments.length).toBe(1);
+      expect(v.comments[0]).not.toContain("@o");
+    }, WAIT);
+  });
+
+  /**
    * The ask a validation was started for is not always a turn event: `open_base_edit_pr`
    * posts its ask as a plain comment (`withLLMContext("exclude", …)` — no machinery hold,
    * no `/agent` line), so `eventOf` never reads it as one. The shared judgment used to ask
