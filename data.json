@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T15:25:58.923Z",
-  "runNumber": "2766",
+  "generatedAt": "2026-12-19T15:26:26.212Z",
+  "runNumber": "389",
   "issues": [
+    {
+      "number": 1742,
+      "title": "Mention a person when CI fails and no agent is dispatched",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1742",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T15:26:09Z",
+      "prs": [
+        {
+          "number": 1745,
+          "title": "Mention the person when a red validation dispatches nobody",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1745",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T15:22:49Z"
+        }
+      ]
+    },
     {
       "number": 1740,
       "title": "Make Atomaton act on issues from private org members",
@@ -87,6 +111,20 @@
       ]
     },
     {
+      "number": 1749,
+      "title": "更新 PR の CI が落ちたら、エージェントを呼んで直させる（#1463 の兄弟 C の取りこぼし）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1749",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T15:26:25Z",
+      "prs": []
+    },
+    {
       "number": 1748,
       "title": "Decision: recover the seven repos on v0.45.8 (models.yaml fallback fix)",
       "url": "https://github.com/yuma-seno/atomaton/issues/1748",
@@ -127,44 +165,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-19T15:25:36Z",
-      "prs": []
-    },
-    {
-      "number": 1742,
-      "title": "Mention a person when CI fails and no agent is dispatched",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1742",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T15:24:44Z",
-      "prs": [
-        {
-          "number": 1745,
-          "title": "Mention the person when a red validation dispatches nobody",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1745",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T15:22:49Z"
-        }
-      ]
-    },
-    {
-      "number": 1749,
-      "title": "更新 PR の CI が落ちたら、エージェントを呼んで直させる（#1463 の兄弟 C の取りこぼし）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1749",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T15:24:24Z",
       "prs": []
     },
     {
