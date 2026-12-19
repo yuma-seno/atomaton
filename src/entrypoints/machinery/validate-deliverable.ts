@@ -107,7 +107,7 @@ import { ATOMA_DEFAULT_VERSION } from "../../domain/machinery/atoma-pin.ts";
 import { releaseFiles } from "./lib/release-files.ts";
 import { withEditableSource } from "../../domain/machinery/generated-file-hint.ts";
 import { definitionProblems, ModelsConfigError } from "../../domain/machinery/models-config.ts";
-import { firstRow, readDefinitions, readResolvedModels, writeComposedDefinitions } from "../../adapters/runner/models.ts";
+import { firstRow, readDefinitions, readProjectModels, writeComposedDefinitions } from "../../adapters/runner/models.ts";
 import { reservedServerNames, toolsFileFrom, type ToolsSection } from "../../domain/machinery/tools-file.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -417,9 +417,9 @@ function atomaVersion(atoma: string): string | null {
  * agent definitions written composed into `composedDir` (their names, sorted).
  * A definition with no entry is not composed: it is already reported.
  */
-function composeForValidation(atomaDir: string, runtimeDir: string, composedDir: string, problems: string[]): string[] {
+function composeForValidation(atomaDir: string, composedDir: string, problems: string[]): string[] {
   try {
-    const config = readResolvedModels(atomaDir, runtimeDir).config;
+    const config = readProjectModels(atomaDir).config;
     const definitions = readDefinitions(atomaDir);
     problems.push(...definitionProblems(config, definitions));
     const agents = definitions.filter((d) => d.kind === "agent" && config.agents[d.name] !== undefined);
@@ -433,16 +433,14 @@ function composeForValidation(atomaDir: string, runtimeDir: string, composedDir:
 }
 
 /**
- * The definitions as they are validated: composed from the tree's `models.yaml`, or from the
- * runtime's shipped copy when the project keeps none, into a directory of their own.
+ * The definitions as they are validated: composed from the tree's `models.yaml` into a directory of their own.
  */
 export function definitionsToValidate(
   atomaDir: string,
-  runtimeDir: string,
   problems: string[],
 ): { dir: string; names: string[] } {
   const dir = join(mkdtempSync(join(tmpdir(), "validate-deliverable-composed-")), "agent-definitions");
-  return { dir, names: composeForValidation(atomaDir, runtimeDir, dir, problems) };
+  return { dir, names: composeForValidation(atomaDir, dir, problems) };
 }
 
 /**
@@ -545,10 +543,9 @@ export function collect(
   // does not, so each is validated as composed with its first row. Which provider has a
   // secret is a question for a run, not for a pull request.
   //
-  // A tree with no `models.yaml` of its own is composed from the shipped one.
+  // A tree with no `models.yaml` is a problem, as it is at run time: nothing falls back.
   const { dir: definitionDir, names: definitionNames } = definitionsToValidate(
     atomaDir,
-    join(root, ".github", "atomaton-runtime"),
     problems,
   );
   if (names.length > 0) {

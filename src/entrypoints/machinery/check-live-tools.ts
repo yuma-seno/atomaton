@@ -319,7 +319,7 @@ export async function main(): Promise<void> {
   // composed with its first row: this checks tool servers, not which provider has a secret.
   const composed = join(work, "composed");
   try {
-    writeDefinitionsForChecking(machineryPath(USER_ROOT), machineryPath(RUNTIME_ROOT), composed);
+    writeDefinitionsForChecking(machineryPath(USER_ROOT), composed);
   } catch (error) {
     console.error(`::error::the definitions could not be composed from models.yaml: ${(error as Error).message}`);
     process.exit(1);

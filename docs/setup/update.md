@@ -12,7 +12,7 @@ An update compares three things: the release your tree came from (recorded in
 | --- | --- |
 | `.github/atomaton-runtime/` and `.github/workflows/` (the machinery) | **Replaced** with the release's own files, byte for byte. A file you had edited there is replaced too. |
 | `.github/atomaton-release.json` (the version ledger) | **Replaced** with the release's, after the update has read it to learn where you came from. |
-| `.github/atomaton/config.yaml`, `agent-definitions/`, `delegates/`, `skills/`, `prompt-template.md`, `rulesets/`, `README.md` (your definitions) | **Left alone.** Nothing here is written. The pull request body shows what the release changed in them, under the heading `## 定義の差分`, as a diff between the two releases (not between the release and your edited copy). Taking any of it is your own commit. |
+| `.github/atomaton/config.yaml`, `models.yaml`, `agent-definitions/`, `delegates/`, `skills/`, `prompt-template.md`, `rulesets/`, `README.md` (your definitions) | **Left alone.** Nothing here is written. The pull request body shows what the release changed in them, under the heading `## 定義の差分`, as a diff between the two releases (not between the release and your edited copy). Taking any of it is your own commit. |
 | Anything no release ships: your own workflows, skills you added, scripts you keep in `.github/atomaton/scripts/` | **Never looked at**, so never written or deleted. |
 
 The release's copy of the machinery stands after the update even where you had changed it.

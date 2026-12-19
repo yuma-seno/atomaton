@@ -257,7 +257,6 @@ bun run "$MACHINERY/.github/atomaton-runtime/scripts/write-tools-file.ts" \
 COMPOSED_DIR="$RUN_ROOT/composed-definitions"
 bun "$REPO_ROOT/src/compose-for-check.ts" \
   --atomaton-dir "$MACHINERY/.github/atomaton" \
-  --runtime-dir "$MACHINERY/.github/atomaton-runtime" \
   --out "$COMPOSED_DIR"
 
 # Every definition the artifact ships, rather than a chosen one: a server only the
