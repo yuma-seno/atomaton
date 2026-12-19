@@ -1,0 +1,24 @@
+bun test v1.4.2 (744846f84)
+
+src/domain/work/close-readiness.test.ts:
+(pass) close-readiness > blockedCloseMessage > names the issue and the branch that is still there [0.27ms]
+(pass) close-readiness > blockedCloseMessage > offers !close_with_remove_branch as the way out [0.04ms]
+(pass) close-readiness > blockedCloseMessage > several branches are named together [0.03ms]
+(pass) close-readiness > blockedCloseMessage > a list that could not be read says so rather than naming a branch [0.02ms]
+(pass) close-readiness > forceCloseComment > leads with the mention and the fact, and keeps the conclusion underneath [0.10ms]
+(pass) close-readiness > forceCloseComment > says that force did not close, and what closes [0.04ms]
+
+src/adapters/github/merge-execution.test.ts:
+(pass) executeMerge > a pull request the gate refuses is never merged [116.70ms]
+(pass) executeMerge > a thread that cannot be read refuses the merge, and nothing is merged [101.21ms]
+(pass) executeMerge > a ready pull request is merged, the merged branch deleted, and the deploy dispatched [106.37ms]
+(pass) executeMerge > the machinery merges a pull request its own identity opened [127.35ms]
+(pass) executeMerge > the machinery refuses a pull request somebody else opened [115.54ms]
+(pass) executeMerge > the machinery refuses a head no check has passed, and merges nothing [120.43ms]
+(pass) executeMerge > the machinery merges a definitions pull request once its head has passed, and the head it reads is the one it judges [220.69ms]
+(pass) executeMerge > the machinery refuses when the identity it merges as cannot be read [117.26ms]
+
+ 14 pass
+ 0 fail
+ 53 expect() calls
+Ran 14 tests across 2 files. [1041.00ms]

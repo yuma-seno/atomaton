@@ -1,0 +1,189 @@
+bun test v1.4.2 (744846f84)
+
+src/adapters/github/branch-reads.test.ts:
+To /tmp/atomaton-branch-reads-git-EjbXd1/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-EjbXd1/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+Cloning into '/tmp/atomaton-branch-reads-git-EjbXd1/work'...
+done.
+(pass) readOriginBranch > a branch origin has is present, with the tip to compare against [560.19ms]
+To /tmp/atomaton-branch-reads-git-bTtJWS/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-bTtJWS/work'...
+done.
+(pass) readOriginBranch > a branch origin does not have is absent, not a failed read [201.73ms]
+(pass) readOriginBranch > an origin that cannot be reached is unknown, never 'not there' [87.70ms]
+To /tmp/atomaton-branch-reads-git-qd7whx/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-qd7whx/work'...
+done.
+(pass) checkedOutBranch > on a branch, it is the branch [225.41ms]
+To /tmp/atomaton-branch-reads-git-eA7Hno/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-eA7Hno/work'...
+done.
+HEAD is now at 33b5aec initial
+(pass) checkedOutBranch > a detached checkout has no branch, not one named HEAD [185.33ms]
+To /tmp/atomaton-branch-reads-git-WztZ6H/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-WztZ6H/work'...
+done.
+(pass) readRemoteDefaultBranch > asks origin for the branch its HEAD points at [102.07ms]
+(pass) readRemoteDefaultBranch > an unreachable origin is unknown, so a caller refuses rather than publishing [60.33ms]
+To /tmp/atomaton-branch-reads-git-rlI1Or/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-rlI1Or/work'...
+done.
+(pass) branch-placement.ts creation path > origin answering 'no such branch' creates the parent branch [368.82ms]
+To /tmp/atomaton-branch-reads-git-SlRj1Q/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-SlRj1Q/work'...
+done.
+To /tmp/atomaton-branch-reads-git-SlRj1Q/remote.git
+   33b5aec..ff4e054  main -> main
+(pass) branch-placement.ts creation path > the parent branch is created at origin's base tip, not at this run's HEAD [253.38ms]
+(pass) branch-placement.ts creation path > an unreadable origin does not create the parent branch [85.96ms]
+To /tmp/atomaton-branch-reads-git-xcBK48/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-xcBK48/remote.git
+ * [new branch]      atomaton/issue-290 -> atomaton/issue-290
+Cloning into '/tmp/atomaton-branch-reads-git-xcBK48/work'...
+done.
+(pass) branch-placement.ts creation path > a parent branch delivered into its own parent's branch is followed there [178.84ms]
+To /tmp/atomaton-branch-reads-git-eerzgT/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-eerzgT/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+To /tmp/atomaton-branch-reads-git-eerzgT/remote.git
+ * [new branch]      atomaton/issue-290 -> atomaton/issue-290
+Cloning into '/tmp/atomaton-branch-reads-git-eerzgT/work'...
+done.
+(pass) branch-placement.ts creation path > a parent branch still on origin after its merge is followed as well [251.96ms]
+To /tmp/atomaton-branch-reads-git-6Zm7j6/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-6Zm7j6/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+Cloning into '/tmp/atomaton-branch-reads-git-6Zm7j6/work'...
+done.
+(pass) branch-placement.ts creation path > a parent branch with no landing is the cut point itself [208.61ms]
+To /tmp/atomaton-branch-reads-git-pKu2ts/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-pKu2ts/work'...
+done.
+(pass) branch-placement.ts creation path > a parent whose work reached the base branch cuts from the base branch [145.19ms]
+To /tmp/atomaton-branch-reads-git-CO7dcj/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-CO7dcj/work'...
+done.
+(pass) branch-placement.ts creation path > a pull-request list that cannot be read does not create the parent branch [154.91ms]
+To /tmp/atomaton-branch-reads-git-hLGI40/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-hLGI40/work'...
+done.
+(pass) branch-placement.ts creation path > a branch belonging to another issue is never recreated [231.58ms]
+To /tmp/atomaton-branch-reads-git-KS4oR2/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-KS4oR2/remote.git
+ * [new branch]      atomaton/issue-13 -> atomaton/issue-13
+Cloning into '/tmp/atomaton-branch-reads-git-KS4oR2/work'...
+done.
+To /tmp/atomaton-branch-reads-git-KS4oR2/remote.git
+   a343cbd..02758c9  HEAD -> atomaton/issue-13
+(pass) branch-placement.ts creation path > a parent that never committed is created from its own parent's branch [222.79ms]
+To /tmp/atomaton-branch-reads-git-fPuK6A/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-fPuK6A/work'...
+done.
+(pass) branch-placement.ts creation path > with no branch above either, the topmost missing branch is created from the base's tip [168.02ms]
+To /tmp/atomaton-branch-reads-git-C4Bvjy/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-C4Bvjy/work'...
+done.
+(pass) branch-placement.ts creation path > a grandparent that cannot be read does not create the parent branch [94.37ms]
+(pass) branch-placement.ts creation path > stackedPrBase refuses rather than guessing when origin cannot be read [71.69ms]
+To /tmp/atomaton-branch-reads-git-CD5gks/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-CD5gks/remote.git
+ * [new branch]      atomaton/issue-290 -> atomaton/issue-290
+Cloning into '/tmp/atomaton-branch-reads-git-CD5gks/work'...
+done.
+(pass) branch-placement.ts creation path > stackedPrBase aims at the branch the parent's work was delivered into [133.17ms]
+To /tmp/atomaton-branch-reads-git-191Awc/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-191Awc/work'...
+done.
+To /tmp/atomaton-branch-reads-git-191Awc/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+To /tmp/atomaton-branch-reads-git-191Awc/remote.git
+ * [new branch]      atomaton/issue-12-2 -> atomaton/issue-12-2
+(pass) a parent that owns a second branch > the child is cut from the newest branch, not from where the first one was delivered [408.00ms]
+To /tmp/atomaton-branch-reads-git-8A5sLp/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-8A5sLp/work'...
+done.
+To /tmp/atomaton-branch-reads-git-8A5sLp/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+To /tmp/atomaton-branch-reads-git-8A5sLp/remote.git
+ * [new branch]      atomaton/issue-12-2 -> atomaton/issue-12-2
+(pass) a parent that owns a second branch > stackedPrBase aims the child's pull request at the newest branch too [141.62ms]
+To /tmp/atomaton-branch-reads-git-WSCCw4/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-WSCCw4/remote.git
+ * [new branch]      atomaton/issue-290 -> atomaton/issue-290
+Cloning into '/tmp/atomaton-branch-reads-git-WSCCw4/work'...
+done.
+To /tmp/atomaton-branch-reads-git-WSCCw4/remote.git
+ * [new branch]      atomaton/issue-12-2 -> atomaton/issue-12-2
+(pass) a parent that owns a second branch > the newest branch's delivery is followed up the tree [209.63ms]
+To /tmp/atomaton-branch-reads-git-9CQOc5/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-9CQOc5/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+Cloning into '/tmp/atomaton-branch-reads-git-9CQOc5/work'...
+done.
+(pass) branch-placement.ts startOf > a parent with a branch is the start [107.21ms]
+To /tmp/atomaton-branch-reads-git-QY93le/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-QY93le/remote.git
+ * [new branch]      atomaton/issue-13 -> atomaton/issue-13
+Cloning into '/tmp/atomaton-branch-reads-git-QY93le/work'...
+done.
+(pass) branch-placement.ts startOf > a parent that never committed starts at its own parent's branch [178.86ms]
+To /tmp/atomaton-branch-reads-git-eTFFGT/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-eTFFGT/work'...
+done.
+(pass) branch-placement.ts startOf > a root starts at the base [81.77ms]
+To /tmp/atomaton-branch-reads-git-4HAZ1F/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-4HAZ1F/work'...
+done.
+(pass) branch-placement.ts startOf > a parent whose work reached the base starts at the base [112.47ms]
+To /tmp/atomaton-branch-reads-git-UsOnwI/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-UsOnwI/work'...
+done.
+(pass) branch-placement.ts startOf > an unreadable parent is unknown [80.00ms]
+To /tmp/atomaton-branch-reads-git-wvEQKT/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-wvEQKT/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+Cloning into '/tmp/atomaton-branch-reads-git-wvEQKT/work'...
+done.
+Switched to branch 'atomaton/issue-12'
+To /tmp/atomaton-branch-reads-git-wvEQKT/remote.git
+   b3fcf0d..4e26b26  atomaton/issue-12 -> atomaton/issue-12
+Switched to branch 'main'
+To /tmp/atomaton-branch-reads-git-wvEQKT/remote.git
+   b3fcf0d..36142c4  main -> main
+From /tmp/atomaton-branch-reads-git-wvEQKT/remote
+   b3fcf0d..36142c4  main              -> origin/main
+   b3fcf0d..4e26b26  atomaton/issue-12 -> origin/atomaton/issue-12
+HEAD is now at 4e26b26 the parent's change
+(pass) branchForCommit after a detached start on the parent's tip > cuts atomaton/issue-N on the parent, keeping an edit to a file main and the parent differ on [245.12ms]
+
+ 30 pass
+ 0 fail
+ 61 expect() calls
+Ran 30 tests across 1 file. [5.57s]
