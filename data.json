@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T18:43:36.789Z",
-  "runNumber": "2798",
+  "generatedAt": "2026-12-19T18:46:24.291Z",
+  "runNumber": "2797",
   "issues": [
     {
       "number": 1740,
@@ -97,7 +97,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T18:42:11Z",
+      "updatedAt": "2026-12-19T18:45:50Z",
       "prs": []
     },
     {
@@ -118,8 +118,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-19T18:42:07Z",
-          "prs": []
+          "updatedAt": "2026-12-19T18:46:23Z",
+          "prs": [
+            {
+              "number": 1768,
+              "title": "文書: ブランチ残存＝未マージと !close_with_remove_branch（#1760 子4）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1768",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-19T18:44:46Z"
+            }
+          ]
         },
         {
           "number": 1764,
@@ -215,9 +225,23 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-19T18:43:34Z"
+          "updatedAt": "2026-12-19T18:46:01Z"
         }
       ]
+    },
+    {
+      "number": 1769,
+      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T18:45:41Z",
+      "prs": []
     },
     {
       "number": 1618,
@@ -11178,35 +11202,11 @@
               "updatedAt": "2026-11-30T15:27:19Z"
             }
           ]
-        },
-        {
-          "number": 745,
-          "title": "現状凍結メタテストを削る（skill-catalog / exact-tool-sets / delegate-tool-sets）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/745",
-          "state": "done",
-          "parent": 737,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-11-30T15:29:03Z",
-          "prs": [
-            {
-              "number": 764,
-              "title": "現状固定のメタテストを削り、読み取り専用の約束だけを性質として残す",
-              "url": "https://github.com/yuma-seno/atomaton/pull/764",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-30T15:27:10Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 3,
-        "total": 3
+        "done": 2,
+        "total": 2
       },
       "updatedAt": "2026-11-30T17:01:27Z",
       "prs": [
