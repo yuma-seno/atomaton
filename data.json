@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T23:58:02.432Z",
-  "runNumber": "2833",
+  "generatedAt": "2026-12-19T23:58:09.382Z",
+  "runNumber": "2834",
   "issues": [
     {
       "number": 1769,
@@ -121,14 +121,14 @@
           "number": 1766,
           "title": "`!close_with_remove_branch` コマンド（#1760 子3）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1766",
-          "state": "open",
+          "state": "running",
           "parent": 1760,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-19T23:56:11Z",
+          "updatedAt": "2026-12-19T23:58:08Z",
           "prs": []
         },
         {
