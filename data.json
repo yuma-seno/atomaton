@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T18:54:08.264Z",
-  "runNumber": "396",
+  "generatedAt": "2026-12-19T18:55:05.766Z",
+  "runNumber": "395",
   "issues": [
     {
       "number": 1757,
@@ -87,9 +87,9 @@
       ]
     },
     {
-      "number": 1770,
-      "title": "生成した workflow の文法の誤りを公開前に CI で見つける（if: の書き方の誤りが警告で初めて分かった）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1770",
+      "number": 1769,
+      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
       "state": "running",
       "parent": null,
       "children": [],
@@ -97,7 +97,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T18:54:07Z",
+      "updatedAt": "2026-12-19T18:55:04Z",
       "prs": []
     },
     {
@@ -111,13 +111,13 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T18:53:55Z",
+      "updatedAt": "2026-12-19T18:54:54Z",
       "prs": []
     },
     {
-      "number": 1769,
-      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
+      "number": 1770,
+      "title": "生成した workflow の文法の誤りを公開前に CI で見つける（if: の書き方の誤りが警告で初めて分かった）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1770",
       "state": "running",
       "parent": null,
       "children": [],
@@ -125,7 +125,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T18:53:30Z",
+      "updatedAt": "2026-12-19T18:54:07Z",
       "prs": []
     },
     {
@@ -226,10 +226,10 @@
           "number": 1762,
           "title": "Give the untrusted tool user its own USER, LOGNAME and XDG_RUNTIME_DIR",
           "url": "https://github.com/yuma-seno/atomaton/pull/1762",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-19T18:52:47Z"
+          "updatedAt": "2026-12-19T18:55:06Z"
         }
       ]
     },
