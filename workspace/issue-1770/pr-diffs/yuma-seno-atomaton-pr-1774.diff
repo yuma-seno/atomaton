@@ -1,0 +1,188 @@
+diff --git a/src/domain/delivery/workflow-expressions.test.ts b/src/domain/delivery/workflow-expressions.test.ts
+index fd21f3176..5d1460e96 100644
+--- a/src/domain/delivery/workflow-expressions.test.ts
++++ b/src/domain/delivery/workflow-expressions.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, test } from "bun:test";
+-import { workflowExpressionProblems } from "./workflow-expressions.ts";
++import { workflowConditionProblems, workflowExpressionProblems } from "./workflow-expressions.ts";
+ 
+ /**
+  * What the scan must tell apart: arithmetic, which GitHub rejects the whole file for,
+@@ -77,3 +77,29 @@ describe("an expression GitHub parses", () => {
+     expect(workflowExpressionProblems("w.yml", "run: bun run ./x.ts --repo ${ATOMATON_REPO}\n")).toEqual([]);
+   });
+ });
++
++describe("an if: that mixes ${{ }} with bare text", () => {
++  const workflow = (condition: string, run = "echo hi") =>
++    ["jobs:", "  a:", "    steps:", "      - name: Step one", `        if: ${condition}`, `        run: ${run}`].join("\n");
++
++  test("is reported with the job, step index and name", () => {
++    const found = workflowConditionProblems("w.yml", workflow("${{ inputs.x }} != 'true'"));
++    expect(found).toHaveLength(1);
++    expect(found[0]).toContain('w.yml: job a step 0 "Step one"');
++  });
++
++  test("is reported on a job and in a folded multi-line value", () => {
++    const text = ["jobs:", "  a:", "    if: >-", "      always() &&", "      ${{ inputs.x }} != 'true'", "    steps: []"].join("\n");
++    expect(workflowConditionProblems("w.yml", text)).toHaveLength(1);
++  });
++
++  test("says nothing about a file that is not YAML", () => {
++    expect(workflowConditionProblems("w.yml", "jobs: [unclosed\n  - : :\n")).toEqual([]);
++  });
++
++  test("passes a wholly wrapped, a bare, and a run-only expression", () => {
++    expect(workflowConditionProblems("w.yml", workflow("${{ inputs.x != 'true' }}"))).toEqual([]);
++    expect(workflowConditionProblems("w.yml", workflow("inputs.x != 'true'"))).toEqual([]);
++    expect(workflowConditionProblems("w.yml", workflow("always()", "echo ${{ inputs.x }}"))).toEqual([]);
++  });
++});
+diff --git a/src/domain/delivery/workflow-expressions.ts b/src/domain/delivery/workflow-expressions.ts
+index b62ffebf4..c133c2604 100644
+--- a/src/domain/delivery/workflow-expressions.ts
++++ b/src/domain/delivery/workflow-expressions.ts
+@@ -142,3 +142,40 @@ function stringEnd(text: string, start: number): number {
+   }
+   return -1;
+ }
++
++/**
++ * Every `if:` GitHub would read as a plain string, as one line per finding.
++ *
++ * A value that holds `${{` and is not wholly one `${{ }}` is mixed: GitHub then treats the
++ * whole value as literal text, which is always truthy, and only an Actions warning says so.
++ * The file is read as YAML, so a finding names the job and step rather than a line.
++ */
++export function workflowConditionProblems(where: string, text: string): string[] {
++  let workflow: unknown;
++  try {
++    workflow = Bun.YAML.parse(text);
++  } catch {
++    // Not YAML is outside this rule: the byte comparison and the YAML parsers name that file.
++    return [];
++  }
++
++  const problems: string[] = [];
++  const check = (at: string, value: unknown): void => {
++    if (typeof value !== "string" || !value.includes("${{")) return;
++    if (value.replace(EXPRESSION, "").trim() === "") return;
++    problems.push(
++      `${where}: ${at}: \`if:\` mixes \`\${{ }}\` with text outside it, so GitHub reads it as always true: ${value.trim()}`,
++    );
++  };
++
++  const jobs = (workflow as { jobs?: Record<string, { if?: unknown; steps?: unknown }> } | null)?.jobs ?? {};
++  for (const [id, job] of Object.entries(jobs)) {
++    check(`job ${id}`, job?.if);
++    const steps = Array.isArray(job?.steps) ? (job.steps as { if?: unknown; name?: unknown }[]) : [];
++    steps.forEach((step, n) => {
++      const name = typeof step?.name === "string" ? ` "${step.name}"` : "";
++      check(`job ${id} step ${n}${name}`, step?.if);
++    });
++  }
++  return problems;
++}
+diff --git a/src/verify-release-archive.ts b/src/verify-release-archive.ts
+index df47cebc6..6a855dc3c 100644
+--- a/src/verify-release-archive.ts
++++ b/src/verify-release-archive.ts
+@@ -63,7 +63,11 @@ import { join } from "node:path";
+ import { parseArgs } from "node:util";
+ import { RELEASE_MANIFEST } from "./domain/machinery/machinery-layout.ts";
+ import type { ReleaseManifest } from "./domain/machinery/release-manifest.ts";
+-import { WORKFLOW_PATH, workflowExpressionProblems } from "./domain/delivery/workflow-expressions.ts";
++import {
++  WORKFLOW_PATH,
++  workflowConditionProblems,
++  workflowExpressionProblems,
++} from "./domain/delivery/workflow-expressions.ts";
+ import { zipRawEntries } from "./entrypoints/machinery/lib/zip-read.ts";
+ 
+ /** Everything the check is given: the tag, the manifest's bytes, the archive's entries, the build's. */
+@@ -167,7 +171,8 @@ export function verify({ tag, manifest, entries, built }: ReleaseArchive): strin
+   // the one thing a person needs in order to fix it.
+   for (const [path, bytes] of entries) {
+     if (!WORKFLOW_PATH.test(path)) continue;
+-    problems.push(...workflowExpressionProblems(path, Buffer.from(bytes).toString("utf8")));
++    const text = Buffer.from(bytes).toString("utf8");
++    problems.push(...workflowExpressionProblems(path, text), ...workflowConditionProblems(path, text));
+   }
+ 
+   return problems;
+diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
+index 01569cb0a..5e07fcbe6 100644
+--- a/src/workflows/atomaton-validate-pr.wac.ts
++++ b/src/workflows/atomaton-validate-pr.wac.ts
+@@ -788,7 +788,7 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
+           `${validateStep.rawOutputs.next_agent} == '' && ` +
+           `${validateStep.rawOutputs.conclusion} == '' && ` +
+           `${validateStep.rawOutputs.cannot_check} != 'true' && ` +
+-          `\${{ inputs.asked_by_person }} != 'true'`,
++          "inputs.asked_by_person != 'true'",
+         shell: "bash",
+         env: {
+           GH_TOKEN: "${{ github.token }}",
+diff --git a/tests/contract/config-parse-sites.test.ts b/tests/contract/config-parse-sites.test.ts
+index 920d47aa4..184ccdf00 100644
+--- a/tests/contract/config-parse-sites.test.ts
++++ b/tests/contract/config-parse-sites.test.ts
+@@ -43,6 +43,8 @@ const PARSES_YAML: Readonly<Record<string, string>> = {
+   "domain/machinery/delegates.ts":"the delegates roster, and the tools file it resolves against",
+   "entrypoints/machinery/check-live-tools.ts": "the generated tools file",
+   "entrypoints/tools/mcp/delegate.ts": "the generated tools file",
++  "domain/delivery/workflow-expressions.ts":
++    "the generated workflows, checked for an `if:` that mixes `${{ }}` with text",
+ };
+ 
+ function sources(dir: string, out: string[] = []): string[] {
+diff --git a/tests/contract/generated-workflow-expressions.test.ts b/tests/contract/generated-workflow-expressions.test.ts
+index 3bfcad386..32202bd9f 100644
+--- a/tests/contract/generated-workflow-expressions.test.ts
++++ b/tests/contract/generated-workflow-expressions.test.ts
+@@ -21,7 +21,10 @@
+ import { describe, expect, test } from "bun:test";
+ import { readFileSync, readdirSync } from "node:fs";
+ import { join } from "node:path";
+-import { workflowExpressionProblems } from "../../src/domain/delivery/workflow-expressions.ts";
++import {
++  workflowConditionProblems,
++  workflowExpressionProblems,
++} from "../../src/domain/delivery/workflow-expressions.ts";
+ 
+ const WORKFLOWS = "dist/.github/workflows";
+ 
+@@ -40,9 +43,12 @@ describe("the expressions in the generated workflows", () => {
+     const text = files.map((name) => readFileSync(join(WORKFLOWS, name), "utf8")).join("\n");
+     expect(text.match(/\$\{\{/g)?.length ?? 0, "the scan is looking at expressions at all").toBeGreaterThan(100);
+ 
+-    expect(files.flatMap((name) => workflowExpressionProblems(name, readFileSync(join(WORKFLOWS, name), "utf8")))).toEqual(
+-      [],
+-    );
++    expect(
++      files.flatMap((name) => {
++        const content = readFileSync(join(WORKFLOWS, name), "utf8");
++        return [...workflowExpressionProblems(name, content), ...workflowConditionProblems(name, content)];
++      }),
++    ).toEqual([]);
+   });
+ 
+   /**
+@@ -64,4 +70,16 @@ describe("the expressions in the generated workflows", () => {
+     expect(found[0]).toContain("`*` at column");
+     expect(found[0]).toContain("is not a GitHub Actions operator");
+   });
++
++  /** An `if:` that mixes `${{ }}` with bare text is always true; the sweep must see it. */
++  test("reject an if: that mixes ${{ }} with bare text", () => {
++    const name = "atomaton-validate-pr.yml";
++    const correct = "inputs.asked_by_person != 'true'";
++    const text = readFileSync(join(WORKFLOWS, name), "utf8");
++    expect(text, "the step's if: no longer ends with the bare term").toContain(correct);
++
++    const found = workflowConditionProblems(name, text.replace(correct, "${{ inputs.asked_by_person }} != 'true'"));
++    expect(found).toHaveLength(1);
++    expect(found[0]).toContain("Hand the node back");
++  });
+ });
