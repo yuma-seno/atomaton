@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T18:47:01.014Z",
+  "generatedAt": "2026-12-19T18:47:17.743Z",
+  "runNumber": "394",
   "issues": [
     {
       "number": 1682,
@@ -72,7 +73,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T18:45:50Z",
+      "updatedAt": "2026-12-19T18:47:15Z",
       "prs": []
     },
     {
@@ -197,10 +198,10 @@
           "number": 1761,
           "title": "models.yaml が無ければ止まる形に戻す（既定の同梱をやめる）",
           "url": "https://github.com/yuma-seno/atomaton/pull/1761",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-19T18:46:01Z"
+          "updatedAt": "2026-12-19T18:47:23Z"
         }
       ]
     },
@@ -257,7 +258,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T18:46:49Z",
+      "updatedAt": "2026-12-19T18:47:07Z",
       "prs": [
         {
           "number": 1741,
