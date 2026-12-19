@@ -30,12 +30,16 @@ export function readModelsConfig(path: string): ModelsConfig {
  *
  * Both directories are the machinery tree's (the default branch), never the checkout: what
  * decides which model runs must not be something a pull request supplied. Logs which file
- * was used. Throws `ENOENT` when neither exists, i.e. a runtime that lost its own file.
+ * was used. Throws `ModelsConfigError` when neither exists, i.e. a runtime that lost its own
+ * file, so a caller reports it instead of crashing on a bare `ENOENT`.
  */
 export function readResolvedModels(atomatonDir: string, runtimeDir: string): { config: ModelsConfig; file: string } {
   const own = join(atomatonDir, "models.yaml");
   const shipped = existsSync(own) ? undefined : join(runtimeDir, "models.yaml");
   const file = shipped ?? own;
+  if (shipped !== undefined && !existsSync(shipped)) {
+    throw new ModelsConfigError(shipped, [`${shipped} is missing (no models.yaml of its own and no shipped copy in the runtime)`]);
+  }
   console.error(`models: using ${shipped === undefined ? file : `shipped defaults (${file})`}`);
   return { config: readModelsConfig(file), file };
 }
