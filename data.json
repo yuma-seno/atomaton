@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T13:13:58.352Z",
-  "runNumber": "2759",
+  "generatedAt": "2026-12-19T14:33:59.565Z",
+  "runNumber": "387",
   "issues": [
     {
       "number": 1740,
@@ -87,6 +87,20 @@
       ]
     },
     {
+      "number": 1742,
+      "title": "Mention a person when CI fails and no agent is dispatched",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1742",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T14:33:58Z",
+      "prs": []
+    },
+    {
       "number": 1618,
       "title": "Atomaton: workflow runs are stuck in the queue",
       "url": "https://github.com/yuma-seno/atomaton/issues/1618",
@@ -97,7 +111,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T13:02:34Z",
+      "updatedAt": "2026-12-19T14:32:05Z",
       "prs": []
     },
     {
@@ -11353,39 +11367,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-30T04:29:29Z"
-        }
-      ]
-    },
-    {
-      "number": 712,
-      "title": "移行シムを撤去する（旧 checks 記法の互換、--arm フォールバック、旧 /stop・/resume）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/712",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-30T04:29:58Z",
-      "prs": [
-        {
-          "number": 722,
-          "title": "移行シムを撤去する（旧 checks 記法の互換、--arm フォールバック、旧 /stop・/resume）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/722",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T03:52:27Z"
-        },
-        {
-          "number": 721,
-          "title": "docs: 止める・再開する手順をバング形（!stop / !resume）に揃える",
-          "url": "https://github.com/yuma-seno/atomaton/pull/721",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T02:49:39Z"
         }
       ]
     }
