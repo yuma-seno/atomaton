@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T02:23:30.708Z",
-  "runNumber": "2730",
+  "generatedAt": "2026-12-19T02:23:53.409Z",
+  "runNumber": "2729",
   "issues": [
     {
       "number": 1634,
@@ -137,6 +137,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1727,
+          "title": "create_sub_issue：始まった Issue を奪えないようにする（replaceParent:false と linkToExisting の拒否）(#1707 手順5)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1727",
+          "state": "running",
+          "parent": 1707,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-19T02:23:52Z",
+          "prs": []
+        },
+        {
           "number": 1728,
           "title": "後片付け：GitHub の見た目を再生結果に合わせ、無効にした子に一言残す (#1707 手順6)",
           "url": "https://github.com/yuma-seno/atomaton/issues/1728",
@@ -148,20 +162,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-19T02:23:29Z",
-          "prs": []
-        },
-        {
-          "number": 1727,
-          "title": "create_sub_issue：始まった Issue を奪えないようにする（replaceParent:false と linkToExisting の拒否）(#1707 手順5)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1727",
-          "state": "open",
-          "parent": 1707,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-19T02:21:28Z",
           "prs": []
         },
         {
