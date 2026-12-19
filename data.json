@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T03:22:51.227Z",
-  "runNumber": "2739",
+  "generatedAt": "2026-12-19T03:25:08.322Z",
   "issues": [
     {
       "number": 1634,
@@ -130,10 +129,24 @@
       ]
     },
     {
+      "number": 1618,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1618",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T03:03:24Z",
+      "prs": []
+    },
+    {
       "number": 1707,
       "title": "始まった木の形を守る：親以外の紐づけ・付け替えを無効にし、木のモデルを 1 か所に",
       "url": "https://github.com/yuma-seno/atomaton/issues/1707",
-      "state": "running",
+      "state": "done",
       "parent": null,
       "children": [
         {
@@ -275,7 +288,7 @@
         "done": 6,
         "total": 6
       },
-      "updatedAt": "2026-12-19T03:22:50Z",
+      "updatedAt": "2026-12-19T03:24:54Z",
       "prs": [
         {
           "number": 1734,
@@ -287,20 +300,6 @@
           "updatedAt": "2026-12-19T03:22:18Z"
         }
       ]
-    },
-    {
-      "number": 1618,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1618",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T03:03:24Z",
-      "prs": []
     },
     {
       "number": 1726,
