@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 1,329 | 1.7% | 47 | 4,391 | 8 | 7.5 |
-| Last 30 days | 3,195 | 4.1% | 119 | 5,108 | 11 | 10.3 |
-| Last year | 3,976 | 4.8% | 160 | 10,246 | 11 | 11.8 |
-| All time | 3,976 | 4.8% | 160 | 10,246 | 11 | 11.8 |
+| Last 7 days | 1,330 | 1.7% | 47 | 4,391 | 8 | 7.4 |
+| Last 30 days | 3,196 | 4.1% | 119 | 5,108 | 11 | 10.3 |
+| Last year | 3,977 | 4.8% | 159 | 10,246 | 11 | 11.8 |
+| All time | 3,977 | 4.8% | 159 | 10,246 | 11 | 11.8 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,7 +21,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 3,787 |
+| `completed` | 3,788 |
 | `failed` | 141 |
 | `stopped` | 37 |
 | `context_limit` | 11 |
@@ -39,7 +39,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 356,449 | 2,790,441 | 10,378,153 | 30,306,423 | 713,923,507 |
-| messages per session | 55 | 216 | 331 | 523 | 48,595 |
+| messages per session | 55 | 216 | 331 | 523 | 48,602 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -67,7 +67,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | `write` | 291 | 3 | 0 | 1% |
 | `get_issue` | 253 | 0 | 0 | 0% |
 | `get_check_runs` | 249 | 6 | 0 | 2.4% |
-| `request_close_issue` | 193 | 1 | 0 | 0.5% |
+| `request_close_issue` | 194 | 1 | 0 | 0.5% |
 | `get_pr_diff` | 168 | 1 | 0 | 0.6% |
 | `merge_pr` | 159 | 1 | 0 | 0.6% |
 | `get_branch` | 154 | 1 | 0 | 0.6% |
@@ -135,7 +135,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 791,027 | 3,762,597 | 11,486,057 | 35,882,108 | 2,398,942,423 |
-| messages per session | 93 | 235 | 343 | 598 | 159,750 |
+| messages per session | 93 | 235 | 343 | 598 | 159,757 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -167,7 +167,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `list` | 613 | 4 | 0 | 0.7% |
 | `glob` | 563 | 1 | 1 | 0.2% |
 | `get_pr_diff` | 545 | 1 | 0 | 0.2% |
-| `request_close_issue` | 476 | 4 | 0 | 0.8% |
+| `request_close_issue` | 477 | 4 | 0 | 0.8% |
 | `get_pr_reviews` | 462 | 1 | 0 | 0.2% |
 | `merge_pr` | 427 | 3 | 0 | 0.7% |
 | `search_issues` | 331 | 1 | 0 | 0.3% |
@@ -238,7 +238,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 898,190 | 4,295,912 | 16,096,532 | 73,718,100 | 3,509,877,440 |
-| messages per session | 100 | 255 | 425 | 731 | 211,251 |
+| messages per session | 100 | 255 | 425 | 731 | 211,258 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -271,7 +271,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `glob` | 882 | 2 | 2 | 0.2% |
 | `get_branch` | 818 | 5 | 0 | 0.6% |
 | `get_pr_diff` | 684 | 4 | 0 | 0.6% |
-| `request_close_issue` | 579 | 5 | 0 | 0.9% |
+| `request_close_issue` | 580 | 5 | 0 | 0.9% |
 | `get_pr_reviews` | 544 | 1 | 0 | 0.2% |
 | `merge_pr` | 492 | 3 | 0 | 0.6% |
 | `search_issues` | 462 | 1 | 3 | 0.2% |
@@ -384,7 +384,7 @@ Neither figure covers 117 sessions with no run record at all — without one, ne
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 898,190 | 4,295,912 | 16,096,532 | 73,718,100 | 3,509,877,440 |
-| messages per session | 92 | 248 | 408 | 731 | 211,739 |
+| messages per session | 92 | 248 | 408 | 731 | 211,746 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -418,7 +418,7 @@ Neither figure covers 117 sessions with no run record at all — without one, ne
 | `glob` | 882 | 2 | 2 | 0.2% |
 | `get_branch` | 818 | 5 | 0 | 0.6% |
 | `get_pr_diff` | 684 | 4 | 0 | 0.6% |
-| `request_close_issue` | 579 | 5 | 0 | 0.9% |
+| `request_close_issue` | 580 | 5 | 0 | 0.9% |
 | `get_pr_reviews` | 544 | 1 | 0 | 0.2% |
 | `merge_pr` | 492 | 3 | 0 | 0.6% |
 | `search_issues` | 462 | 1 | 3 | 0.2% |
