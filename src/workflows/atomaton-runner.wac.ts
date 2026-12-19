@@ -636,6 +636,7 @@ git config user.email "atomaton-\${{ inputs.agent }}@users.noreply.github.com"
 id "${TOOL_USER}"
 sudo useradd -M -U -s /usr/sbin/nologin "${UNTRUSTED_USER}" 2>/dev/null || true
 id "${UNTRUSTED_USER}"
+sudo install -d -o "${UNTRUSTED_USER}" -g "${UNTRUSTED_USER}" -m 0700 "/run/user/$(id -u ${UNTRUSTED_USER})"
 
 # The one privilege the tool user has: run a command as the untrusted user.
 #
