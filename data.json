@@ -1,33 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T02:19:30.079Z",
-  "runNumber": "1395",
+  "generatedAt": "2026-12-19T02:19:41.298Z",
+  "runNumber": "2728",
   "issues": [
-    {
-      "number": 1680,
-      "title": "atomaton-hub だけ Atomaton PR Entry が startup_failure になり、PR のチェックが自動で起動しない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1680",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T01:27:27Z",
-      "prs": [
-        {
-          "number": 1681,
-          "title": "Patrol: start CI for every open PR that has none, and name a startup_failure PR Entry run",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1681",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T09:14:55Z"
-        }
-      ]
-    },
     {
       "number": 1634,
       "title": "engineer が「Prompt is too long」で止まり、recover でも復帰できない（atomaton-hub #57）",
@@ -251,7 +227,7 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-19T02:17:46Z",
+      "updatedAt": "2026-12-19T02:19:40Z",
       "prs": []
     },
     {
@@ -281,6 +257,30 @@
       },
       "updatedAt": "2026-12-19T01:32:03Z",
       "prs": []
+    },
+    {
+      "number": 1680,
+      "title": "atomaton-hub だけ Atomaton PR Entry が startup_failure になり、PR のチェックが自動で起動しない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1680",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T02:19:33Z",
+      "prs": [
+        {
+          "number": 1681,
+          "title": "Patrol: start CI for every open PR that has none, and name a startup_failure PR Entry run",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1681",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T09:14:55Z"
+        }
+      ]
     },
     {
       "number": 1723,
