@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T19:58:31.838Z",
-  "runNumber": "2824",
+  "generatedAt": "2026-12-19T20:01:50.257Z",
+  "runNumber": "2823",
   "issues": [
     {
       "number": 1763,
@@ -111,6 +111,30 @@
       ]
     },
     {
+      "number": 1770,
+      "title": "生成した workflow の文法の誤りを公開前に CI で見つける（if: の書き方の誤りが警告で初めて分かった）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1770",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T20:00:30Z",
+      "prs": [
+        {
+          "number": 1774,
+          "title": "Catch an if: that mixes ${{ }} with bare text before publication (#1770)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1774",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T20:00:45Z"
+        }
+      ]
+    },
+    {
       "number": 1769,
       "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1769",
@@ -130,31 +154,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-19T19:57:55Z"
-        }
-      ]
-    },
-    {
-      "number": 1770,
-      "title": "生成した workflow の文法の誤りを公開前に CI で見つける（if: の書き方の誤りが警告で初めて分かった）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1770",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T19:13:23Z",
-      "prs": [
-        {
-          "number": 1774,
-          "title": "Catch an if: that mixes ${{ }} with bare text before publication (#1770)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1774",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T19:58:30Z"
+          "updatedAt": "2026-12-19T20:01:55Z"
         }
       ]
     },
