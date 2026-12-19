@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T18:57:11.451Z",
-  "runNumber": "2801",
+  "generatedAt": "2026-12-19T18:58:07.594Z",
+  "runNumber": "2805",
   "issues": [
     {
       "number": 1757,
@@ -87,6 +87,20 @@
       ]
     },
     {
+      "number": 1769,
+      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T18:58:06Z",
+      "prs": []
+    },
+    {
       "number": 1770,
       "title": "生成した workflow の文法の誤りを公開前に CI で見つける（if: の書き方の誤りが警告で初めて分かった）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1770",
@@ -136,20 +150,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-19T18:56:46Z",
-      "prs": []
-    },
-    {
-      "number": 1769,
-      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T18:56:09Z",
       "prs": []
     },
     {
