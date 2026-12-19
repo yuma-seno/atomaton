@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T15:00:31.662Z",
-  "runNumber": "2761",
+  "generatedAt": "2026-12-19T15:12:53.618Z",
+  "runNumber": "388",
   "issues": [
     {
       "number": 1740,
@@ -87,6 +87,20 @@
       ]
     },
     {
+      "number": 1746,
+      "title": "v0.45.9 update PRs fail downstream: models.yaml required but not delivered",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1746",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T15:12:52Z",
+      "prs": []
+    },
+    {
       "number": 1742,
       "title": "Mention a person when CI fails and no agent is dispatched",
       "url": "https://github.com/yuma-seno/atomaton/issues/1742",
@@ -121,7 +135,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T14:32:05Z",
+      "updatedAt": "2026-12-19T15:02:33Z",
       "prs": []
     },
     {
@@ -11353,30 +11367,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-27T16:57:15Z"
-        }
-      ]
-    },
-    {
-      "number": 723,
-      "title": "grep: ディレクトリ＋拡張子つき glob（src/**/*.ts）指定で実在するパターンが No match を返す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/723",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-30T04:31:17Z",
-      "prs": [
-        {
-          "number": 724,
-          "title": "grep: make a path-shaped glob match paths instead of answering a false No match",
-          "url": "https://github.com/yuma-seno/atomaton/pull/724",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T04:29:29Z"
         }
       ]
     }
