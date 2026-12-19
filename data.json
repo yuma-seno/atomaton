@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T18:26:31.696Z",
-  "runNumber": "393",
+  "generatedAt": "2026-12-19T18:26:37.425Z",
+  "runNumber": "2792",
   "issues": [
     {
       "number": 1740,
@@ -87,6 +87,30 @@
       ]
     },
     {
+      "number": 1757,
+      "title": "機械の既定 models.yaml 同梱をやめ、無ければ止まる形に戻す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1757",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T18:26:35Z",
+      "prs": [
+        {
+          "number": 1761,
+          "title": "models.yaml が無ければ止まる形に戻す（既定の同梱をやめる）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1761",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T18:24:57Z"
+        }
+      ]
+    },
+    {
       "number": 1760,
       "title": "自分のブランチが未マージのまま Issue を閉じさせない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1760",
@@ -113,30 +137,6 @@
       },
       "updatedAt": "2026-12-19T18:26:06Z",
       "prs": []
-    },
-    {
-      "number": 1757,
-      "title": "機械の既定 models.yaml 同梱をやめ、無ければ止まる形に戻す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1757",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T18:25:07Z",
-      "prs": [
-        {
-          "number": 1761,
-          "title": "models.yaml が無ければ止まる形に戻す（既定の同梱をやめる）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1761",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T18:24:57Z"
-        }
-      ]
     },
     {
       "number": 1758,
