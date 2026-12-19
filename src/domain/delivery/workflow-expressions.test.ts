@@ -93,6 +93,10 @@ describe("an if: that mixes ${{ }} with bare text", () => {
     expect(workflowConditionProblems("w.yml", text)).toHaveLength(1);
   });
 
+  test("says nothing about a file that is not YAML", () => {
+    expect(workflowConditionProblems("w.yml", "jobs: [unclosed\n  - : :\n")).toEqual([]);
+  });
+
   test("passes a wholly wrapped, a bare, and a run-only expression", () => {
     expect(workflowConditionProblems("w.yml", workflow("${{ inputs.x != 'true' }}"))).toEqual([]);
     expect(workflowConditionProblems("w.yml", workflow("inputs.x != 'true'"))).toEqual([]);

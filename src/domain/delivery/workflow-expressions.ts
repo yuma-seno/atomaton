@@ -154,8 +154,9 @@ export function workflowConditionProblems(where: string, text: string): string[]
   let workflow: unknown;
   try {
     workflow = Bun.YAML.parse(text);
-  } catch (error) {
-    return [`${where}: is not valid YAML: ${(error as Error).message}`];
+  } catch {
+    // Not YAML is outside this rule: the byte comparison and the YAML parsers name that file.
+    return [];
   }
 
   const problems: string[] = [];
