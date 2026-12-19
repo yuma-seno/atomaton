@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T15:37:40.209Z",
-  "runNumber": "2767",
+  "generatedAt": "2026-12-19T15:40:41.124Z",
+  "runNumber": "390",
   "issues": [
     {
       "number": 1748,
@@ -101,6 +101,20 @@
       ]
     },
     {
+      "number": 1750,
+      "title": "更新 PR の検査を、PR の中の新しい機械で回す（#1463 (c) の未達分。hisho #410 が旧い機械で通った）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1750",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T15:40:40Z",
+      "prs": []
+    },
+    {
       "number": 1749,
       "title": "更新 PR の CI が落ちたら、エージェントを呼んで直させる（#1463 の兄弟 C の取りこぼし）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1749",
@@ -111,7 +125,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T15:37:39Z",
+      "updatedAt": "2026-12-19T15:39:39Z",
       "prs": []
     },
     {
@@ -11307,39 +11321,6 @@
       },
       "updatedAt": "2026-11-30T14:35:38Z",
       "prs": []
-    },
-    {
-      "number": 725,
-      "title": "宣言モデルを実態に合わせる（app 層の廃止）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/725",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-30T14:32:01Z",
-      "prs": [
-        {
-          "number": 731,
-          "title": "Sweep the last stale layout pointers left by the app-layer retirement",
-          "url": "https://github.com/yuma-seno/atomaton/pull/731",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T14:01:12Z"
-        },
-        {
-          "number": 726,
-          "title": "Retire the app layer: declare the model the tree holds",
-          "url": "https://github.com/yuma-seno/atomaton/pull/726",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T13:30:06Z"
-        }
-      ]
     }
   ]
 }
