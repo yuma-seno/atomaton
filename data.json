@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T23:12:27.483Z",
-  "runNumber": "2829",
+  "generatedAt": "2026-12-19T23:12:50.820Z",
+  "runNumber": "2830",
   "issues": [
     {
       "number": 1769,
@@ -121,14 +121,14 @@
           "number": 1765,
           "title": "閉じた後の開き直し: branch-guard ジョブ（#1760 子2）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1765",
-          "state": "open",
+          "state": "running",
           "parent": 1760,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-19T23:10:50Z",
+          "updatedAt": "2026-12-19T23:12:49Z",
           "prs": []
         },
         {
