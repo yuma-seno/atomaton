@@ -23,8 +23,8 @@ import {
   validateAgentDefinition,
   validatorProblems,
 } from "./validate-deliverable.ts";
-import { DEPLOYED_CONFIG_DECLARATION, configDeclaration } from "../../domain/delivery/deliverable-integrity.ts";
 import { hermeticEnv } from "./testing/harness.ts";
+import { DEPLOYED_CONFIG_DECLARATION, configDeclaration } from "../../domain/delivery/deliverable-integrity.ts";
 
 describe("validatorProblems", () => {
   // Shaped like the real thing: `application/validator.rs` prints a ✓ line per
@@ -300,38 +300,43 @@ describe("downloadAtoma retry policy", () => {
 });
 
 describe("definitionsToValidate", () => {
-  const tree = (withModels: boolean): string => {
-    const dir = mkdtempSync(join(tmpdir(), "defs-to-validate-"));
+  const tree = (own: boolean): { dir: string; runtime: string } => {
+    const root = mkdtempSync(join(tmpdir(), "defs-to-validate-"));
+    const dir = join(root, "atomaton");
+    const runtime = join(root, "runtime");
     mkdirSync(join(dir, "agent-definitions"), { recursive: true });
-    writeFileSync(join(dir, "agent-definitions", "a.md"), "---\nname: a\ndescription: d\nprovider: openai\nmodel: m\n---\nbody\n");
-    if (withModels) writeFileSync(join(dir, "models.yaml"), "agents:\n  a:\n    models: [{ provider: openai, model: m }]\n");
-    return dir;
+    mkdirSync(runtime, { recursive: true });
+    writeFileSync(join(dir, "agent-definitions", "a.md"), "---\nname: a\ndescription: d\n---\nbody\n");
+    const models = "agents:\n  a:\n    models: [{ provider: openai, model: m }]\n";
+    writeFileSync(join(runtime, "models.yaml"), models);
+    if (own) writeFileSync(join(dir, "models.yaml"), models.replace(": m }", ": own }"));
+    return { dir, runtime };
   };
 
-  test("a tree with no models.yaml is reported, as a run on it would stop", () => {
-    const dir = tree(false);
+  test("a tree with no models.yaml is composed from the runtime's shipped one", () => {
+    const { dir, runtime } = tree(false);
     const problems: string[] = [];
-    expect(definitionsToValidate(dir, problems).names).toEqual([]);
-    expect(problems.join()).toContain("models.yaml is missing");
-    rmSync(dir, { recursive: true, force: true });
+    const found = definitionsToValidate(dir, runtime, problems);
+    expect(found.names).toEqual(["a"]);
+    expect(readFileSync(join(found.dir, "a.md"), "utf8")).toContain("model: m");
+    expect(problems).toEqual([]);
+    rmSync(join(dir, ".."), { recursive: true, force: true });
   });
 
-  test("a tree with models.yaml is validated composed, from another directory", () => {
-    const dir = tree(true);
+  test("a tree with its own models.yaml is composed from that, from another directory", () => {
+    const { dir, runtime } = tree(true);
     const problems: string[] = [];
-    const found = definitionsToValidate(dir, problems);
-    expect(found.names).toEqual(["a"]);
+    const found = definitionsToValidate(dir, runtime, problems);
     expect(found.dir).not.toBe(join(dir, "agent-definitions"));
-    expect(readFileSync(join(found.dir, "a.md"), "utf8")).toContain("model: m");
-    expect(problems.join()).toContain("still sets");
-    rmSync(dir, { recursive: true, force: true });
+    expect(readFileSync(join(found.dir, "a.md"), "utf8")).toContain("model: own");
+    rmSync(join(dir, ".."), { recursive: true, force: true });
   });
 });
 
 describe("the script, run as a pull request's job runs it", () => {
   // The tree claims the release this checkout is, so its declaration is the one built in and
-  // nothing is downloaded. A definition and no models.yaml is what a run stops on.
-  test("a tree with definitions and no models.yaml exits 1 and names models.yaml", () => {
+  // nothing is downloaded. No models.yaml of its own and no shipped copy in the runtime: what a run stops on.
+  test("a tree with definitions and no models.yaml anywhere exits 1 and names models.yaml", () => {
     const deployed = JSON.parse(readFileSync(".github/atomaton-release.json", "utf8")).version;
     const root = tree(JSON.stringify({ version: deployed }));
     const atomaDir = join(root, ".github", "atomaton");

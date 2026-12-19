@@ -73,6 +73,7 @@ import { compareToolSet, describeMismatch, EXACT_TOOL_SETS } from "../../domain/
 import { resolveRoster } from "../../domain/machinery/delegates.ts";
 import {
   AGENT_DEFINITIONS_DIR,
+  RUNTIME_ROOT,
   USER_ROOT,
   CONFIG_FILE,
   DEFAULTS_FILE,
@@ -318,7 +319,7 @@ export async function main(): Promise<void> {
   // composed with its first row: this checks tool servers, not which provider has a secret.
   const composed = join(work, "composed");
   try {
-    writeDefinitionsForChecking(machineryPath(USER_ROOT), composed);
+    writeDefinitionsForChecking(machineryPath(USER_ROOT), machineryPath(RUNTIME_ROOT), composed);
   } catch (error) {
     console.error(`::error::the definitions could not be composed from models.yaml: ${(error as Error).message}`);
     process.exit(1);

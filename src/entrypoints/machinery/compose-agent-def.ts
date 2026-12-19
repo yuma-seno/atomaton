@@ -13,9 +13,9 @@
  */
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
-import { USER_ROOT } from "../../domain/machinery/machinery-layout.ts";
-import { ModelsConfigError, SelectionError, selectRow } from "../../domain/machinery/models-config.ts";
-import { firstRow, modelsProblemsOf, readDefinitions, readTreeModels, writeComposedDefinitions } from "../../adapters/runner/models.ts";
+import { RUNTIME_ROOT, USER_ROOT } from "../../domain/machinery/machinery-layout.ts";
+import { definitionProblems, ModelsConfigError, SelectionError, selectRow } from "../../domain/machinery/models-config.ts";
+import { firstRow, readDefinitions, readResolvedModels, writeComposedDefinitions } from "../../adapters/runner/models.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { requireFlags } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -41,14 +41,15 @@ function main(): void {
   const atomatonDir = machineryPath(USER_ROOT);
 
   try {
-    const problems = modelsProblemsOf(atomatonDir);
-    if (problems.length > 0) throw new ModelsConfigError(`${USER_ROOT}/models.yaml`, problems);
-    const config = readTreeModels(atomatonDir);
+    const { config, file } = readResolvedModels(atomatonDir, machineryPath(RUNTIME_ROOT));
+    const definitions = readDefinitions(atomatonDir);
+    const problems = definitionProblems(config, definitions);
+    if (problems.length > 0) throw new ModelsConfigError(file, problems);
     const entry = config.agents[agent];
-    if (entry === undefined) throw new SelectionError(`agent '${agent}' has no entry in ${USER_ROOT}/models.yaml`);
+    if (entry === undefined) throw new SelectionError(`agent '${agent}' has no entry in ${file}`);
 
     const row = selectRow(agent, entry, credentials);
-    const agents = readDefinitions(atomatonDir).filter((d) => d.kind === "agent");
+    const agents = definitions.filter((d) => d.kind === "agent");
     writeComposedDefinitions(agents, config, dirname(values.out!), (name) =>
       name === agent ? row : firstRow(config, name),
     );

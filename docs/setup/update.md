@@ -79,6 +79,13 @@ release's own. The second runs the release's own verifier over the definitions o
 branch, with no secret. A red result in either stage blocks the merge. A release that
 drops one of your `checks` entries is also left for a person to merge.
 
+When the update's CI is red and the thread names nobody, the `engineer` agent is started
+once, on the update branch. A comment carrying `atomaton:update-repair`, the end of the failed
+job's log and a brief says what to fix: only `.github/atomaton/` and your own code, the
+cause first looked for in the body's `## 定義の差分`, and a fault in the release itself
+handed back to a person. A second red, or a project with no `engineer` definition, mentions a person as
+for any other pull request. There is no setting for this.
+
 ## Appendix: by hand
 
 The workflow overwrites the machinery with the release's own files and leaves your

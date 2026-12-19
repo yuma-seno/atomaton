@@ -710,3 +710,64 @@ describe("a verdict that owes a person a mention", () => {
   });
 });
 
+
+/** A red update pull request: the one red that starts the engineer unasked, and once (#1749). */
+describe("an update pull request whose CI is red", () => {
+  const update = { updatePull: true, repairAgent: addressed("engineer"), engineerAgent: undefined };
+  const red = (extra: object = {}, hold: ThreadHold = free) =>
+    decideValidationOutcome({ conclusion: "failure", ...update, hold, ...extra });
+
+  test("starts the repair agent the first time, under free and parked alike", () => {
+    for (const hold of [free, { kind: "parked" } as ThreadHold]) {
+      const outcome = red({}, hold);
+      expect(outcome.verdict, hold.kind).toBe("failed");
+      expect(outcome.repair && addresseeName(outcome.repair), hold.kind).toBe("engineer");
+      expect(outcome.handOver, hold.kind).toBeUndefined();
+    }
+  });
+
+  test("mentions a person instead once it has been called", () => {
+    const outcome = red({ repairCalled: true });
+    expect(outcome.repair).toBeUndefined();
+    expect(outcome.next).toBeUndefined();
+    expect(outcome.handOver?.clause).toContain("Nobody was dispatched");
+  });
+
+  test("mentions a person when the definitions have no engineer", () => {
+    expect(red({ repairAgent: undefined }).repair).toBeUndefined();
+  });
+
+  test("starts nobody where the thread is not waiting for the work", () => {
+    for (const kind of ["in-flight", "chain", "with-person", "unreadable"] as const) {
+      expect(red({}, { kind }).repair, kind).toBeUndefined();
+    }
+  });
+
+  test("starts the repair agent for an inconsistent .github/atomaton/, once", () => {
+    const problems = { deliverableProblems: ["models.yaml is missing"] };
+    expect(red(problems).verdict).toBe("deliverable-invalid");
+    expect(red(problems).repair).toBeDefined();
+    expect(red({ ...problems, repairCalled: true }).repair).toBeUndefined();
+  });
+
+  test("leaves a request the thread already carries to be the one that runs", () => {
+    const outcome = red({ reviewerRequest: requested("reviewer") });
+    expect(outcome.repair).toBeUndefined();
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+  });
+
+  test("never starts it for a machinery mismatch, no conclusion, or an unchecked deliverable", () => {
+    expect(red({ machineryProblems: ["x"] }).repair).toBeUndefined();
+    expect(red({ conclusion: "" }).repair).toBeUndefined();
+    expect(red({ cannotCheck: "no rules" }).repair).toBeUndefined();
+  });
+
+  test("a pull request that is not an update is judged exactly as before", () => {
+    const plain = decideValidationOutcome({ conclusion: "failure", repairAgent: addressed("engineer"), engineerAgent: addressed("engineer"), hold: free });
+    expect(plain.repair).toBeUndefined();
+    expect(plain.next).toBeUndefined();
+    expect(plain.summary).toBe(
+      "CI concluded failure. Nobody was dispatched to fix it. Why: the thread names no agent to start. Comment /engineer on this pull request to ask for it.",
+    );
+  });
+});

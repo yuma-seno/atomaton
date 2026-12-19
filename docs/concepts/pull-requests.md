@@ -38,6 +38,10 @@ An agent merging into the base branch is blocked, and told why, when any of thes
 
 Why the whole of `.github/**`: that is where an agent's limits live. An agent that could merge a change there could widen its own reach, and the next run would already obey it.
 
+## One red that starts an agent unasked
+
+A red verdict starts the agent the thread's call names, and nobody otherwise. The exception is an update pull request (one whose machinery the first stage proved to be the release's own) with no call on its thread: its first red starts `engineer` on the update branch, once per pull request, so a release does not sit red until someone notices. Later reds mention a person. See [update](../setup/update.md).
+
 ## What it does not stop
 
 - **People.** A person can merge anything, and the gate is not a required status check on them. What GitHub itself enforces is in `.github/atomaton/rulesets/main.json`: no deletion or force-push of the default branch, merge commits only, and the `atomaton-check` context required.

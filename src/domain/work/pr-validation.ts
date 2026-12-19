@@ -124,6 +124,12 @@ export interface ValidationOutcome {
    */
   verdict: ValidationVerdict;
   /**
+   * An update pull request's one automatic repair: the agent to start. The call has no
+   * request on the thread to claim, so the caller posts the comment that carries it, and
+   * only then is `next` known.
+   */
+  repair?: Addressee;
+  /**
    * Who runs next, when anybody does, and the request that asks for it. Absent hands
    * back to a person.
    *
@@ -269,6 +275,16 @@ export interface ValidationInput {
    * an answer, or was not there at all. See `noConclusionLead`.
    */
   ciRunStatus?: string;
+  /**
+   * Whether this is an update pull request: the first stage found its machinery to be the
+   * release's own (`updateExempt` is non-empty). Never read off the body or title, which
+   * only claim to be one.
+   */
+  updatePull?: boolean;
+  /** The agent that repairs a red update pull request; absent when the definitions have none. */
+  repairAgent?: Addressee;
+  /** Whether this pull request has already been handed to the repair agent once. */
+  repairCalled?: boolean;
 }
 
 /**
@@ -432,6 +448,12 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   // a call that names nobody starts nothing either, and then the failure comment is
   // the only thing that can carry a name.
   const handedOn = next.next !== undefined;
+  // An update pull request nobody is waiting on is the one red that starts an agent
+  // unasked, and once: the engineer is the only one placed to fix what a release's
+  // definitions broke. Everything else here is unchanged.
+  const repair =
+    callWaiting && !handedOn && input.updatePull === true && !input.repairCalled ? input.repairAgent : undefined;
+  const repairNote = repair === undefined ? "" : `${addresseeName(repair)} was started to repair this update pull request.`;
 
   // First of all, because it is the one answer that was never about the work: the rules the
   // tree would be judged by could not be established, so there is no problem list and no
@@ -489,6 +511,9 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   if (deliverableProblems.length > 0) {
     const count = `${deliverableProblems.length} problem${deliverableProblems.length === 1 ? "" : "s"}`;
     const headline = `.github/atomaton/ is not internally consistent (${count}), so CI was not run.`;
+    if (repair !== undefined) {
+      return { verdict: "deliverable-invalid", repair, summary: `${headline} ${repairNote}` };
+    }
     return {
       verdict: "deliverable-invalid",
       ...next,
@@ -534,6 +559,9 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
     return { verdict: "failed", ...next, summary: `CI concluded ${normalised}.` };
   }
   const lead = `CI concluded ${normalised}.`;
+  if (repair !== undefined) {
+    return { verdict: "failed", repair, summary: `${lead} ${repairNote}` };
+  }
   const clause = `Nobody was dispatched to fix it. Why: ${notDispatchedBecause[hold.kind]}.${askFor(engineerAgent)}`;
   return {
     verdict: "failed",
