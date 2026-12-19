@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T02:23:06.165Z",
-  "runNumber": "385",
+  "generatedAt": "2026-12-19T02:23:09.160Z",
+  "runNumber": "2728",
   "issues": [
     {
       "number": 1634,
@@ -126,30 +126,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-18T11:05:19Z"
-        }
-      ]
-    },
-    {
-      "number": 1726,
-      "title": "atoma の pin を v0.12.2 に上げる（#1682 経路 A の修正を取り込む）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1726",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T02:23:05Z",
-      "prs": [
-        {
-          "number": 1729,
-          "title": "atoma の pin を v0.12.2 に上げる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1729",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T02:21:33Z"
         }
       ]
     },
@@ -279,8 +255,32 @@
         "done": 4,
         "total": 6
       },
-      "updatedAt": "2026-12-19T02:21:37Z",
+      "updatedAt": "2026-12-19T02:23:08Z",
       "prs": []
+    },
+    {
+      "number": 1726,
+      "title": "atoma の pin を v0.12.2 に上げる（#1682 経路 A の修正を取り込む）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1726",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T02:23:05Z",
+      "prs": [
+        {
+          "number": 1729,
+          "title": "atoma の pin を v0.12.2 に上げる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1729",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T02:21:33Z"
+        }
+      ]
     },
     {
       "number": 1618,
