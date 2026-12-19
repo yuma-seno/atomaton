@@ -41956,7 +41956,7 @@
   {
     "path": "sessions/issue-1401/architect.json",
     "agent": "architect",
-    "messages": 23,
+    "messages": 48,
     "calls": 9,
     "failed": 0,
     "refused": 0,
