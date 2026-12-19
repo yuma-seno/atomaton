@@ -71056,15 +71056,15 @@
   {
     "path": "sessions/issue-1759/engineer.json",
     "agent": "engineer",
-    "messages": 35,
-    "calls": 15,
+    "messages": 43,
+    "calls": 16,
     "failed": 1,
     "refused": 0,
     "skills": [],
-    "reported": false,
+    "reported": true,
     "tools": {
       "read": 1,
-      "bash": 9,
+      "bash": 10,
       "edit": 3,
       "commit_and_push": 1,
       "create_pr": 1
@@ -71073,7 +71073,7 @@
       "open": 3,
       "search": 1,
       "verify": 4,
-      "other": 1
+      "other": 2
     },
     "runs": [
       {
@@ -71095,6 +71095,21 @@
           },
           "shell": {
             "bash": 9
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-19T18:58:54Z",
+        "ended": "2026-12-19T18:59:03Z",
+        "seconds": 9,
+        "ended_because": "completed",
+        "messages": 43,
+        "compactions": 0,
+        "iterations": 2,
+        "server_calls": {
+          "shell": {
+            "bash": 1
           }
         },
         "loop_recoveries": 0
@@ -71466,6 +71481,31 @@
             "read": 7
           }
         },
+        "loop_recoveries": 0
+      }
+    ]
+  },
+  {
+    "path": "sessions/issue-1770/atomaton.json",
+    "agent": "atomaton",
+    "messages": 6,
+    "calls": 0,
+    "failed": 0,
+    "refused": 0,
+    "skills": [],
+    "reported": true,
+    "tools": {},
+    "acts": {},
+    "runs": [
+      {
+        "started": "2026-12-19T18:58:59Z",
+        "ended": "2026-12-19T18:59:09Z",
+        "seconds": 10,
+        "ended_because": "completed",
+        "messages": 6,
+        "compactions": 0,
+        "iterations": 1,
+        "server_calls": {},
         "loop_recoveries": 0
       }
     ]
