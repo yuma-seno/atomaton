@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T19:26:38.168Z",
-  "runNumber": "2812",
+  "generatedAt": "2026-12-19T19:29:53.370Z",
+  "runNumber": "2813",
   "issues": [
     {
       "number": 1759,
@@ -87,6 +87,30 @@
       ]
     },
     {
+      "number": 1763,
+      "title": "ツール用ユーザーが使うパスまでの通り抜け権限を、実際に使うパスから付ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1763",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T19:28:48Z",
+      "prs": [
+        {
+          "number": 1773,
+          "title": "Grant tool users traversal from the paths they actually use",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1773",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T19:29:04Z"
+        }
+      ]
+    },
+    {
       "number": 1769,
       "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1769",
@@ -129,32 +153,8 @@
           "url": "https://github.com/yuma-seno/atomaton/pull/1774",
           "state": "OPEN",
           "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T19:11:44Z"
-        }
-      ]
-    },
-    {
-      "number": 1763,
-      "title": "ツール用ユーザーが使うパスまでの通り抜け権限を、実際に使うパスから付ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1763",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T19:10:27Z",
-      "prs": [
-        {
-          "number": 1773,
-          "title": "Grant tool users traversal from the paths they actually use",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1773",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T19:26:36Z"
+          "checks": "FAILURE",
+          "updatedAt": "2026-12-19T19:29:51Z"
         }
       ]
     },
@@ -184,8 +184,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1772",
               "state": "OPEN",
               "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-12-19T19:20:48Z"
+              "checks": "PENDING",
+              "updatedAt": "2026-12-19T19:29:44Z"
             }
           ]
         },
