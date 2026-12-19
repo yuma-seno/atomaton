@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T01:35:21.715Z",
-  "runNumber": "1386",
+  "generatedAt": "2026-12-19T02:10:46.061Z",
+  "runNumber": "1390",
   "issues": [
     {
       "number": 1401,
@@ -209,7 +209,7 @@
           "state": "CLOSED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-19T01:33:54Z"
+          "updatedAt": "2026-12-19T01:43:10Z"
         },
         {
           "number": 1720,
@@ -471,6 +471,34 @@
           "updatedAt": "2026-12-18T11:05:19Z"
         }
       ]
+    },
+    {
+      "number": 1723,
+      "title": "【起動確認・変更なし】#1722 後に engineer と delegate が起動できるかの確認",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1723",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T02:10:45Z",
+      "prs": []
+    },
+    {
+      "number": 1724,
+      "title": "CI に「設定が pin した atoma で読めるか」のテストを足す（#1720 の再発防止）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1724",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T02:10:39Z",
+      "prs": []
     },
     {
       "number": 1618,
@@ -11369,55 +11397,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-29T05:26:19Z"
-        }
-      ]
-    },
-    {
-      "number": 693,
-      "title": "entrypoints の共通処理を共有ライブラリに寄せる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/693",
-      "state": "done",
-      "parent": null,
-      "children": [
-        {
-          "number": 698,
-          "title": "リポジトリスラグの解決を1つの共通モジュールに寄せる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/698",
-          "state": "done",
-          "parent": 693,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-11-29T04:13:08Z",
-          "prs": [
-            {
-              "number": 704,
-              "title": "リポジトリスラグの解決を repo-slug.ts の1定義に寄せる（動きは不変）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/704",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-29T04:11:53Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-11-29T04:25:43Z",
-      "prs": [
-        {
-          "number": 705,
-          "title": "entrypoints の共通処理を5つの共有ヘルパーに寄せる (#693)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/705",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-29T04:21:17Z"
         }
       ]
     }
