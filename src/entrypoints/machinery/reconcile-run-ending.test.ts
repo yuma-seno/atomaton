@@ -430,9 +430,8 @@ describe("reconcile-run-ending.ts", () => {
     const r = run(argv(), rulesFor({ comments }));
     expect(r.status).toBe(0);
     expect(r.ghCalls.filter((argv) => argv.includes("comment"))).toEqual([]);
-    // No label move either: the state step beside the inside writer already handed the
-    // node back, and this watch has nothing to reconcile.
-    expect(removedLabels(r.ghCalls)).toEqual([]);
+    // Nothing is written, but the labels are made to say what the thread says (#1769).
+    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
   });
 
   /** The same record for ANOTHER run settles nothing about the watched one. */
@@ -444,20 +443,39 @@ describe("reconcile-run-ending.ts", () => {
     expect(postedNotice(r)).toBeDefined();
   });
 
-  test("a waiting ending still releases the label; a hand-off keeps it", () => {
-    // The label follows the turn the thread had BEFORE the dead run took the ball:
-    // the last ending that is not the notice's own.
-    const waiting = [apiComment(ending("waiting", 41, 9)), apiComment(claim())];
-    const rWaiting = run(argv(), rulesFor({ comments: waiting }));
-    expect(rWaiting.status).toBe(0);
-    expect(postedNotice(rWaiting)).toBeDefined();
-    expect(removedLabels(rWaiting.ghCalls)).not.toEqual([]);
-
-    const handoff = [apiComment(ending("handoff", 41, 9)), apiComment(claim())];
-    const rHandoff = run(argv(), rulesFor({ comments: handoff }));
-    expect(rHandoff.status).toBe(0);
-    expect(removedLabels(rHandoff.ghCalls)).toEqual([]);
+  /**
+   * The label follows what the notice just did — the ball is a person's — not the ending
+   * the thread had before the dead run took it (#1769). A first request on a new node
+   * (the shape of a run that dies before writing anything) and a run started by a
+   * hand-off are the two the old rule left wearing `in-progress`.
+   */
+  test.each([
+    ["no earlier ending (a new node's first run)", []],
+    ["an earlier done", [apiComment(ending("done", 41, 9))]],
+    ["an earlier waiting", [apiComment(ending("waiting", 41, 9))]],
+    ["an earlier hand-off (the run was started by it)", [apiComment(ending("handoff", 41, 9))]],
+    ["an earlier stop", [apiComment(ending("stopped", 41, 9))]],
+    ["an earlier limit", [apiComment(ending("limit", 41, 9))]],
+  ])("a run that dies without its ending hands the labels to the person: %s", (_name, before) => {
+    const r = run(argv(), rulesFor({ comments: [...before, apiComment(claim())] }));
+    expect(r.status).toBe(0);
+    expect(postedNotice(r)).toBeDefined();
+    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
+    expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
   });
+
+  /** The ways a watched run ends with nothing of its own on the thread (#1769). */
+  test.each(["cancelled", "failure", "timed_out", "skipped"])(
+    "a handover run that %s before it took the turn leaves no in-progress label",
+    (conclusion) => {
+      const r = run(
+        argv({ "display-title": `#${NUMBER}`, conclusion }),
+        rulesFor({ comments: [command("/engineer\nfix the flake please", ASK)] }),
+      );
+      expect(r.status).toBe(0);
+      expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
+    },
+  );
 
   // #223's review removed the hasLabel early return: a run that fell over BEFORE
   // its labels were applied still ends with a person waiting, and the waiting side
@@ -603,7 +621,8 @@ describe("reconcile-run-ending.ts", () => {
     );
     expect(r.status).toBe(0);
     expect(r.ghCalls.filter((call) => call.includes("comment"))).toEqual([]);
-    expect(removedLabels(r.ghCalls)).toEqual([]);
+    // Nothing is written, but the labels are still made to say what the thread says.
+    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
   });
 
   test("the machinery's own marker is a dispatched run's ask, not this entry run's", () => {

@@ -788,7 +788,7 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
           `${validateStep.rawOutputs.next_agent} == '' && ` +
           `${validateStep.rawOutputs.conclusion} == '' && ` +
           `${validateStep.rawOutputs.cannot_check} != 'true' && ` +
-          `\${{ inputs.asked_by_person }} != 'true'`,
+          "inputs.asked_by_person != 'true'",
         shell: "bash",
         env: {
           GH_TOKEN: "${{ github.token }}",
