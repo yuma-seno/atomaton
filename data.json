@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T18:42:08.765Z",
-  "runNumber": "2797",
+  "generatedAt": "2026-12-19T18:43:36.789Z",
+  "runNumber": "2798",
   "issues": [
     {
       "number": 1740,
@@ -85,6 +85,20 @@
           "updatedAt": "2026-12-18T11:05:19Z"
         }
       ]
+    },
+    {
+      "number": 1763,
+      "title": "ツール用ユーザーが使うパスまでの通り抜け権限を、実際に使うパスから付ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1763",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T18:42:11Z",
+      "prs": []
     },
     {
       "number": 1760,
@@ -201,23 +215,9 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-19T18:24:57Z"
+          "updatedAt": "2026-12-19T18:43:34Z"
         }
       ]
-    },
-    {
-      "number": 1763,
-      "title": "ツール用ユーザーが使うパスまでの通り抜け権限を、実際に使うパスから付ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1763",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T18:42:03Z",
-      "prs": []
     },
     {
       "number": 1618,
