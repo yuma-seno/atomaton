@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T17:55:57.844Z",
+  "generatedAt": "2026-12-19T17:56:28.996Z",
   "issues": [
     {
       "number": 1740,
@@ -100,6 +100,30 @@
       "prs": []
     },
     {
+      "number": 1750,
+      "title": "更新 PR の検査を、PR の中の新しい機械で回す（#1463 (c) の未達分。hisho #410 が旧い機械で通った）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1750",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T17:56:09Z",
+      "prs": [
+        {
+          "number": 1753,
+          "title": "検査が models.yaml の無いツリーを赤にする（実行時と同じ読み込みに統一）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1753",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T17:22:56Z"
+        }
+      ]
+    },
+    {
       "number": 1746,
       "title": "v0.45.9 update PRs fail downstream: models.yaml required but not delivered",
       "url": "https://github.com/yuma-seno/atomaton/issues/1746",
@@ -145,30 +169,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-19T16:48:51Z"
-        }
-      ]
-    },
-    {
-      "number": 1750,
-      "title": "更新 PR の検査を、PR の中の新しい機械で回す（#1463 (c) の未達分。hisho #410 が旧い機械で通った）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1750",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T17:54:22Z",
-      "prs": [
-        {
-          "number": 1753,
-          "title": "検査が models.yaml の無いツリーを赤にする（実行時と同じ読み込みに統一）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1753",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T17:22:56Z"
         }
       ]
     },
