@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T18:47:54.551Z",
-  "runNumber": "395",
+  "generatedAt": "2026-12-19T18:49:16.323Z",
+  "runNumber": "2799",
   "issues": [
     {
       "number": 1682,
@@ -63,20 +63,6 @@
       ]
     },
     {
-      "number": 1769,
-      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T18:47:53Z",
-      "prs": []
-    },
-    {
       "number": 1757,
       "title": "機械の既定 models.yaml 同梱をやめ、無ければ止まる形に戻す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1757",
@@ -87,7 +73,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T18:47:26Z",
+      "updatedAt": "2026-12-19T18:49:15Z",
       "prs": [
         {
           "number": 1761,
@@ -111,7 +97,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T18:47:15Z",
+      "updatedAt": "2026-12-19T18:48:17Z",
+      "prs": []
+    },
+    {
+      "number": 1769,
+      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T18:47:53Z",
       "prs": []
     },
     {
@@ -218,6 +218,20 @@
           "updatedAt": "2026-12-19T18:33:58Z"
         }
       ]
+    },
+    {
+      "number": 1770,
+      "title": "生成した workflow の文法の誤りを公開前に CI で見つける（if: の書き方の誤りが警告で初めて分かった）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1770",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T18:48:00Z",
+      "prs": []
     },
     {
       "number": 1618,
@@ -11275,30 +11289,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-30T15:07:00Z"
-        }
-      ]
-    },
-    {
-      "number": 735,
-      "title": "workflows を層として定義する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/735",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-30T15:30:26Z",
-      "prs": [
-        {
-          "number": 746,
-          "title": "Define src/workflows/ as the generator layer, and pin how content's scripts are held",
-          "url": "https://github.com/yuma-seno/atomaton/pull/746",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T14:58:55Z"
         }
       ]
     }
