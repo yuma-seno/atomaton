@@ -73,7 +73,6 @@ import { compareToolSet, describeMismatch, EXACT_TOOL_SETS } from "../../domain/
 import { resolveRoster } from "../../domain/machinery/delegates.ts";
 import {
   AGENT_DEFINITIONS_DIR,
-  USER_ROOT,
   CONFIG_FILE,
   DEFAULTS_FILE,
   DELEGATES_FILE,
@@ -82,7 +81,6 @@ import {
   TOOLS_DIR,
 } from "../../domain/machinery/machinery-layout.ts";
 import { machineryPath, machineryRoot } from "../../adapters/runner/machinery.ts";
-import { firstRow, readDefinitions, readModelsConfig, writeComposedDefinitions } from "../../adapters/runner/models.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export const ref = defineScript(import.meta.url);
@@ -314,22 +312,6 @@ export async function main(): Promise<void> {
   // behind would describe an older build than the tree being checked.
   const work = mkdtempSync(join(tmpdir(), "atomaton-live-tools-"));
   const toolsFile = join(work, "tools.yaml");
-  // The definitions on disk name no model, which atoma refuses to parse, so each is
-  // composed with its first row: this checks tool servers, not which provider has a secret.
-  const composed = join(work, "composed");
-  try {
-    const atomatonDir = machineryPath(USER_ROOT);
-    const config = readModelsConfig(join(atomatonDir, "models.yaml"));
-    writeComposedDefinitions(
-      readDefinitions(atomatonDir).filter((d) => d.kind === "agent"),
-      config,
-      composed,
-      (name) => firstRow(config, name),
-    );
-  } catch (error) {
-    console.error(`::error::the definitions could not be composed from models.yaml: ${(error as Error).message}`);
-    process.exit(1);
-  }
   // `SCRIPTS_DIR`, not `${TOOLS_DIR}/../scripts`: the scripts directory is a constant
   // in this layout, and deriving it by walking up from a sibling made two constants
   // agree about their depth for the writer to be found at all.
@@ -364,7 +346,7 @@ export async function main(): Promise<void> {
     console.log(`::group::atoma validate --with-live-tools ${definition}`);
     const { GH_TOKEN: _dropped, ...env } = process.env;
     const result = Bun.spawnSync(
-      [atoma, "validate", "--agent-def", `${composed}/${definition}`, "--tools-file", toolsFile, "--with-live-tools"],
+      [atoma, "validate", "--agent-def", `${defs}/${definition}`, "--tools-file", toolsFile, "--with-live-tools"],
       // Set for the child even when nothing set it here. The server command lines
       // `write-tools-file.ts` writes are `bun run ${ATOMATON_MACHINERY_ROOT}/...`, so
       // an unset variable expands to nothing rather than to this tree, and every

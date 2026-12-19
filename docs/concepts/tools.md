@@ -37,7 +37,7 @@ Authorising a credential does not deliver it. To give a server a secret: add the
 - **Not a second agent.** It runs once, cannot reach GitHub, cannot dispatch anything, and cannot delegate again.
 - **Subset rule.** A sub-run's servers must be a subset of its caller's, checked at call time. A read-only agent such as the reviewer therefore uses `delegate_readonly`. If the caller's servers cannot be read, the call is refused.
 - **Your files.** Each delegate is a folder under `.github/atomaton/delegates/` with `agent.md` (model and role prompt) and `tools.yaml` (servers handed to it), listed in `delegates.yaml`. The folder name is the tool name. The two files' server names must match, or the server refuses to start.
-- **The model** is the delegate's entry in `.github/atomaton/models.yaml`. The shipped delegates use `orcarouter` first. Which provider works depends on the credential you hold (see [providers](../setup/providers.md)).
+- **The model** is the `provider:` and `model:` line in `agent.md`. The shipped delegates use `orcarouter`. Which provider works depends on the credential you hold (see [providers](../setup/providers.md)).
 - **Credentials.** The sub-run is given provider keys through a file that is deleted at start, not through its environment, and it receives no GitHub token.
 - **Time limit.** A sub-run stops after ten minutes and reports why.
 

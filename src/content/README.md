@@ -23,13 +23,12 @@ Then the paths, because the path of each thing here is how you know what it is.
 | Path | What it holds |
 | --- | --- |
 | `config.yaml` | Every setting this project declares. |
-| `models.yaml` | Which provider and model each agent and delegate runs, as rows in priority order; the first row whose provider has its secret set is used. Yours: an upgrade never overwrites it. |
-| `agent-definitions/<name>.md` | One agent: which tools, and the role prompt. `<name>` is what `/<name>` dispatches. |
+| `agent-definitions/<name>.md` | One agent: which model, which tools, and the role prompt. `<name>` is what `/<name>` dispatches. |
 | `prompt-template.md` | The system prompt each role prompt is placed into. |
 | `skills/<category>/<skill-name>/SKILL.md` | One skill: instructions loaded on demand, beside the `scripts/` and `assets/` they reach for. `<skill-name>` is the name an agent asks for, and the directory is named after it. |
 | `rulesets/main.json` | Branch protection, in GitHub's import format rather than ours. It ships already requiring the check the shipped workflow reports. |
 | `delegates/delegates.yaml` | Which server offers which delegate folders. Edit it to add one, or to change what they are called. |
-| `delegates/<name>/agent.md` | One delegate: the role prompt its sub-run is started with and the servers it names. Its model is chosen in `models.yaml`, **which is the thing you are most likely to want to change.** |
+| `delegates/<name>/agent.md` | One delegate: the provider, the model, and the role prompt its sub-run is started with. **The model is the field you are most likely to want.** |
 | `delegates/<name>/tools.yaml` | What that sub-run may reach. Narrowing it here is what makes a delegate safe to give to an agent that must not write. |
 | `scripts/` | Yours to create: the commands `config.yaml` names under `checks` and `deploy`. Nothing ships here, and nothing replaces it on upgrade. |
 
@@ -157,7 +156,7 @@ free tier can be used at all: a top-level run starts from the issue, every comme
 and the pull request's diff, which exceeds the tier's per-request cap before the
 model says anything, whereas a delegate is handed only the task its caller wrote.
 
-**Which of the two is free is read from the chosen `models.yaml` row's `model`, not from the name.** A
+**Which of the two is free is read from the `model:` line, not from the name.** A
 folder whose model ends in `/free` is described to the caller as free, with a limit
 shared across every agent on that tier, and the caller is told to try it and read a
 refusal as an answer. Point the folder at another model and the description moves
@@ -239,7 +238,7 @@ reach. Paths describe structure, and structure is what a name is for.
 
 ## Changing any of this
 
-Everything here except `config.yaml` and `models.yaml` is replaced wholesale on upgrade. Edit it and
+Everything here except `config.yaml` is replaced wholesale on upgrade. Edit it and
 the next upgrade takes your edit with it.
 
 The file `atoma --tools-file` reads is in neither directory, so there is nothing
@@ -256,7 +255,7 @@ runtime moved still has `.github/scripts/` and `.github/atomaton/tools/` sitting
 there, read by nothing — the workflows name the new paths. Delete them, so that
 nobody edits a copy that no run will ever load.
 
-`config.yaml` and `models.yaml` are yours: the upgrade deliberately restores them. If you need a
+`config.yaml` is yours: the upgrade deliberately restores it. If you need a
 different agent, a different skill or a different tool, that is what a fork is
 for — and `merge.governed_paths` is what puts such a change in front of a person
 first.

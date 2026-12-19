@@ -1,6 +1,13 @@
 ---
 name: delegate_readonly
 description: Does fast read-only searching, inspection, or candidate filtering on a lightweight model (haiku), changing nothing. Started by the `delegate_readonly` tool, never by a person.
+# Fast, quota-efficient read-only delegate (`haiku`) for targeted searches,
+# short file inspections, and candidate filtering. Reach for `delegate_readonly_large`
+# (`sonnet`) when evaluating large diffs or tracing complex cross-file invariants.
+provider: claude-code
+model: haiku
+context_limit: 200000
+vision: false
 knows_about: []
 mcp_servers:
   # The read-only half of the pair. `files_readonly` is the same program as `files`

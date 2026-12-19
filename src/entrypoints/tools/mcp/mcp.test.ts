@@ -8480,19 +8480,10 @@ describe("mcp/delegate.ts", () => {
    * named for a tier its model does not belong to would be the drift this catches.
    */
   test("the tier a caller is told about comes from the model, not from the name", async () => {
-    // The chosen row is read from the machinery root's models.yaml, so the shipped one is
-    // put there; this repository's own file would answer for this repository's models.
-    const root = mkdtempSync(join(tmpdir(), "atomaton-tier-"));
-    mkdirSync(join(root, ".github/atomaton"), { recursive: true });
-    writeFileSync(join(root, ".github/atomaton/models.yaml"), readFileSync("src/content/models.yaml"));
-    // The roster directory is resolved under the same root.
-    mkdirSync(join(root, "src/content"), { recursive: true });
-    symlinkSync(join(process.cwd(), ROSTER_DIR), join(root, ROSTER_DIR));
-    const rootEnv = { ATOMATON_MACHINERY_ROOT: root };
     const r = await sendRequest(
       "delegate.ts",
       { jsonrpc: "2.0", id: 4, method: "tools/list", params: {} },
-      rootEnv,
+      {},
       process.cwd(),
       ["--roster", "delegate", "--delegates-dir", ROSTER_DIR],
     );
@@ -8516,7 +8507,7 @@ describe("mcp/delegate.ts", () => {
     const ro = await sendRequest(
       "delegate.ts",
       { jsonrpc: "2.0", id: 5, method: "tools/list", params: {} },
-      rootEnv,
+      {},
       process.cwd(),
       ["--roster", "delegate_readonly", "--delegates-dir", ROSTER_DIR],
     );
@@ -8524,7 +8515,6 @@ describe("mcp/delegate.ts", () => {
       (ro.result.tools as { name: string; description: string }[]).map((t) => [t.name, t.description]),
     );
     expect(readOnly.get("delegate_readonly")).toContain("no task fits");
-    removeTemp(root);
   });
 
   test("refuses to start when the roster names no folders for this server", async () => {
@@ -8682,11 +8672,7 @@ describe("mcp/delegate.ts", () => {
     );
     writeFileSync(
       join(delegatesDir, "one/agent.md"),
-      "---\nname: one\nmcp_servers:\n  - files_readonly\n---\n\nRead and report.\n",
-    );
-    writeFileSync(
-      join(root, ".github/atomaton/models.yaml"),
-      "agents:\n  one:\n    models:\n      - { provider: orcarouter, model: orcarouter/free }\n",
+      "---\nname: one\nmodel: orcarouter/free\nmcp_servers:\n  - files_readonly\n---\n\nRead and report.\n",
     );
     writeFileSync(
       join(delegatesDir, "one/tools.yaml"),

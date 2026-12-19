@@ -14,7 +14,7 @@ Some names are reserved: you cannot put them in `tools.secrets`. A reserved name
 
 - The run's own credentials, such as `ORCAROUTER_API_KEY` and `CODEX_API_KEY`.
 - Variables the runner sets for the agent, such as `GH_TOKEN`, `GITHUB_RUN_ID`, `ATOMATON_RUN_DIR`, `ATOMATON_RUN_URL`, `ATOMATON_DISPATCHED_BY`, `ATOMATON_ASK_ID`, and the `XDG_*` and package-cache directory variables.
-- Anything that moves a credential: each provider's `*_BASE_URL` (`OPENROUTER`, `ORCAROUTER`, `ANTHROPIC`, `COPILOT`, `OPENAI`), `ATOMA_PROVIDER` (retired: nothing reads it, but the name stays reserved), the `ATOMA_*_BIN` variables and `ATOMA_ANTIGRAVITY_EFFORT`. The endpoint is where a key is sent and the binary is which program receives it, so letting a definition set either would let it redirect a key.
+- Anything that moves a credential: each provider's `*_BASE_URL` (`OPENROUTER`, `ORCAROUTER`, `ANTHROPIC`, `COPILOT`, `OPENAI`), `ATOMA_PROVIDER`, the `ATOMA_*_BIN` variables and `ATOMA_ANTIGRAVITY_EFFORT`. The endpoint is where a key is sent and the binary is which program receives it, so letting a definition set either would let it redirect a key.
 
 Checks and deployments have their own separate reserved lists.
 

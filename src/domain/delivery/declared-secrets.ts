@@ -238,6 +238,7 @@ export const AGENT_ENV_NAMES: readonly string[] = [
   // base URL to atoma, and an empty path names nothing, so passing `NAME=` would
   // defeat the check above it.
   "OPENAI_BASE_URL",
+  "ATOMA_PROVIDER",
   // Which program or effort a CLI provider uses, and therefore which binary a
   // provider credential reaches. A declared secret moving one would aim a key
   // this run holds at a binary of the project's choosing.
@@ -265,14 +266,11 @@ const RUN_STEP_NAMES: readonly string[] = [
   "ORCAROUTER_BASE_URL",
   "ANTHROPIC_BASE_URL",
   "COPILOT_BASE_URL",
-  // No longer given to any run: `models.yaml` chooses the provider. Still reserved, because
-  // the core lets it override the definition's provider, so a declared secret of this name
-  // would move a run off the row that was chosen.
-  "ATOMA_PROVIDER",
   // The repository-variable forms the step is actually given. The run script
   // promotes each to the unsuffixed name above once it has checked it is not
   // empty, so shadowing any of them would decide the provider, its host or the
   // binary it starts before that check ever runs.
+  "ATOMA_PROVIDER_IN",
   "OPENAI_BASE_URL_IN",
   "ATOMA_CLAUDE_BIN_IN",
   "ATOMA_CLAUDE_ACP_BIN_IN",

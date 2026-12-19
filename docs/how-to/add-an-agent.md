@@ -6,6 +6,9 @@
 ---
 name: triager
 description: Sorts incoming issues into the ones that are ready and the ones that need a decision.
+provider: orcarouter-responses
+model: deepseek/deepseek-v4.1-flash
+vision: true
 knows_about:
   - atomaton
   - engineer
@@ -18,7 +21,7 @@ mcp_servers:
 You sort incoming issues. ...
 ```
 
-The frontmatter is every field in [agent-definition.md](../reference/agent-definition.md); the body is the role prompt. The definition names no provider and no model: add an entry named `triager` to `.github/atomaton/models.yaml` (`vision`, and `models` with at least one row), or the agent does not start ([change-model-or-provider.md](change-model-or-provider.md)).
+The frontmatter is every field in [agent-definition.md](../reference/agent-definition.md); the body is the role prompt.
 
 ## Decide three things
 

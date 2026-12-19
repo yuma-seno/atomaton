@@ -122,16 +122,6 @@ export interface LaunchOpts {
   envEntries: string[];
 }
 
-/**
- * The definition atoma is given: the composed one the credential step wrote
- * (`compose-agent-def.ts`) and exported, which carries the row `models.yaml` chose.
- * The shipped file is the answer only when no step ran before this process, which is a
- * test or a hand-run; the runner's job always has the step.
- */
-export function agentDefinitionPath(agent: string, machineryRoot: string): string {
-  return process.env.ATOMA_COMPOSED_AGENT_DEF || join(machineryRoot, AGENT_DEFINITIONS_DIR, `${agent}.md`);
-}
-
 /** How many messages the saved session holds; 0 when there is none yet. */
 function sessionMessageCount(path: string): number {
   try {
@@ -158,7 +148,7 @@ export async function launchAtoma(opts: LaunchOpts): Promise<number> {
   const argv = [
     "sudo", "-n", "-u", TOOL_USER, "env", ...opts.envEntries,
     "atoma", "run",
-    "--agent-def", agentDefinitionPath(opts.agent, opts.machineryRoot),
+    "--agent-def", join(opts.machineryRoot, AGENT_DEFINITIONS_DIR, `${opts.agent}.md`),
     "--in-session", opts.session,
     "--out-session", opts.session,
     "--template", join(opts.machineryRoot, PROMPT_TEMPLATE),

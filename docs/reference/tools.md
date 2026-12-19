@@ -60,7 +60,7 @@ A delegate is a sub-run of a small model that does one piece of work and reports
 | `delegate_readonly` | `delegate_readonly` | `orcarouter/free` | `files_readonly` only |
 | `delegate_readonly` | `delegate_readonly_large` | `z-ai/glm-5.3-flash` | `files_readonly` only |
 
-All four list `orcarouter` first and fall back to `claude-code`. The first tool of each pair is on a free tier with a per-request size cap; the `_large` one takes a task the free tier refused. A folder whose chosen `models.yaml` model ends in `/free` is described to the caller as free. Change the folder's entry in `.github/atomaton/models.yaml` to change what it runs on. A sub-run's servers must be a subset of its caller's, which is why the read-only pair exists: an agent holding `files_readonly` cannot reach a write by delegating.
+All four use the `orcarouter` provider. The first tool of each pair is on a free tier with a per-request size cap; the `_large` one takes a task the free tier refused. A folder whose model ends in `/free` is described to the caller as free. Change the `model` line in the folder's `agent.md` to change what it runs on. A sub-run's servers must be a subset of its caller's, which is why the read-only pair exists: an agent holding `files_readonly` cannot reach a write by delegating.
 
 ## Related config keys
 

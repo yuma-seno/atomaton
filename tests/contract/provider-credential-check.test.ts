@@ -28,7 +28,7 @@
  * real binary when one is available.
  */
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { RUN_CREDENTIALS } from "../../src/domain/delivery/declared-secrets.ts";
@@ -81,6 +81,7 @@ function writeStubAtoma(dir: string): void {
 # "do not check".
 printf '[%s]' "$@" >> "$STUB_LOG"
 printf '\\n' >> "$STUB_LOG"
+printf 'ATOMA_PROVIDER=%s\\n' "\${ATOMA_PROVIDER-<unset>}" >> "$STUB_LOG"
 if [ "\${STUB_MODE:-ok}" = "unknown-flag" ]; then
   echo "error: unexpected argument '--credentials-present' found" >&2
   exit 2
@@ -140,6 +141,8 @@ interface StepResult {
   stderr: string;
   /** One entry per `atoma` invocation the step made, its argv with brackets around each element. */
   invocations: string[];
+  /** What `ATOMA_PROVIDER` held at each invocation, as the binary itself saw it. */
+  providerValues: string[];
 }
 
 /**
@@ -163,18 +166,8 @@ function runStep(
   const machinery = join(dir, "machinery");
   mkdirSync(join(machinery, ".github/atomaton/agent-definitions"), { recursive: true });
   writeFileSync(join(machinery, ".github/atomaton/agent-definitions/engineer.md"), "---\nname: engineer\n---\n");
-  // The step runs the machinery's own compose script, so the machinery has to hold it.
-  symlinkSync(join(process.cwd(), ".github/atomaton-runtime"), join(machinery, ".github/atomaton-runtime"));
-  // The step composes the definition from this list before asking atoma anything, so the
-  // list has to let each credential the cases below set select a row.
-  writeFileSync(
-    join(machinery, ".github/atomaton/models.yaml"),
-    "agents:\n  engineer:\n    models:\n      - { provider: orcarouter, model: m }\n      - { provider: openai, model: m }\n",
-  );
 
-  // A secret for the first row of the list, unless a case says otherwise: with none the
-  // composing stops the step before atoma is asked, which one case below is about.
-  const present = new Set(opts.present ?? ["ORCAROUTER_API_KEY"]);
+  const present = new Set(opts.present ?? []);
   const env: Record<string, string> = {
     ...hermeticEnv(),
     // The stub first, so what the step asks is observable. With no stub, the ambient
@@ -191,8 +184,7 @@ function runStep(
     STUB_LOG: log,
     AGENT: "engineer",
     ATOMATON_MACHINERY_ROOT: machinery,
-    RUNNER_TEMP: dir,
-    GITHUB_ENV: join(dir, "github-env"),
+    ATOMA_PROVIDER_IN: opts.providerVariable ?? "",
     ...Object.fromEntries(ASKED.map((name) => [`${name}_PRESENT`, present.has(name) ? "true" : "false"])),
   };
 
@@ -212,6 +204,9 @@ function runStep(
       stdout: result.stdout.toString(),
       stderr: result.stderr.toString(),
       invocations: logLines.filter((line) => line.startsWith("[")),
+      providerValues: logLines
+        .filter((line) => line.startsWith("ATOMA_PROVIDER="))
+        .map((line) => line.slice("ATOMA_PROVIDER=".length)),
     };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -290,16 +285,34 @@ describe("the provider credential check", () => {
     expect(asked, "the step must ask atoma about the credentials that exist").toContain(
       "[--credentials-present][OPENROUTER_API_KEY,ORCAROUTER_API_KEY]",
     );
+
+    // And with none set, the flag is still passed, with an empty value: an absent
+    // flag means "do not check", which is the opposite question, and it is the
+    // populated message that names every credential that would work.
+    const none = runStep({ present: [], mode: "none" });
+    expect(none.status).toBe(1);
+    expect(none.invocations.join(" ")).toContain("--credentials-present][]");
+    expect(none.stdout).toContain("::error::");
+    // Every name in one message is not one missing name. Picking one would send
+    // somebody to create a secret that may not be the one they need.
+    expect(none.stdout).not.toContain("authenticates with");
   });
 
-  test("stops before asking atoma when no row of the agent's list has its secret", () => {
-    const result = runStep({ present: [] });
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain("::error::");
-    expect(result.stderr).toContain("agent 'engineer'");
-    expect(result.stderr, "the secrets that would work are named").toContain("ORCAROUTER_API_KEY");
-    expect(result.stderr).toContain("before the environment was built");
-    expect(result.invocations, "atoma was not asked").toEqual([]);
+  test("passes ATOMA_PROVIDER through, promoted only when it is set", () => {
+    // The step and the agent must resolve the same provider. An empty
+    // ATOMA_PROVIDER reaching the core would defeat auto-detection entirely, so the
+    // `_IN` form is promoted only when non-empty — and the stub records what the
+    // core was actually given, which is what makes that checkable.
+    const withVariable = runStep({ providerVariable: "openai" });
+    expect(withVariable.status).toBe(0);
+    expect(withVariable.providerValues).toContain("openai");
+
+    const without = runStep({ providerVariable: "" });
+    expect(without.status).toBe(0);
+    expect(
+      without.providerValues,
+      "an unset repository variable must reach the core unset, not empty",
+    ).toContain("<unset>");
   });
 
   test("says nothing when the provider's credential is there", () => {
@@ -308,8 +321,7 @@ describe("the provider credential check", () => {
     // The core also prints its ordinary validation lines on this path. A run that
     // is fine must not grow a log block per run for a check that found nothing.
     expect(result.stdout).toBe("");
-    // The composing logs which row it chose; that one line is all this step says.
-    expect(result.stderr).toBe("compose-agent-def: engineer runs provider orcarouter, model m\n");
+    expect(result.stderr).toBe("");
   });
 
   test("stops, names the missing secret, and says nothing was built", () => {

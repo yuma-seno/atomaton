@@ -23,9 +23,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RUN_CREDENTIALS } from "../../src/domain/delivery/declared-secrets.ts";
-import { readModelsConfig } from "../../src/adapters/runner/models.ts";
-import { CREDENTIAL_OF_PROVIDER } from "../../src/domain/machinery/models-config.ts";
-import { AGENT_DEFINITIONS_DIR, DELEGATES_DIR } from "../../src/domain/machinery/machinery-layout.ts";
+import { AGENT_DEFINITIONS_DIR } from "../../src/domain/machinery/machinery-layout.ts";
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
 import { withPosixPath } from "./run-atoma.ts";
 
@@ -66,8 +64,9 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
   /**
    * Run the generated step's own bash, with the repository's real machinery.
    *
-   * The definitions and `models.yaml` come from `src/content` — the source the
-   * deliverable ships — so the row chosen is the one an adopter's run would choose.
+   * The agent definitions come from `src/content/agent-definitions` — the source the
+   * deliverable ships — so this reads the `provider:` those definitions actually
+   * declare rather than a fixture.
    */
   function runCheck(credentialsPresent: string[]) {
     const workflow = join(REPO_ROOT, "dist/.github/workflows/atomaton-runner.yml");
@@ -80,17 +79,10 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
 
     const dir = mkdtempSync(join(tmpdir(), "atomaton-credcheck-e2e-"));
     const machinery = join(dir, "machinery");
-    // The step reads its definition and the list that chooses its model from the machinery
-    // root, which on a runner is a checkout of the default branch, and runs that root's own
-    // compose script. Here the root holds the shipped source, so what is checked is what an
-    // adopter receives.
-    const stage = [
-      `mkdir -p "${machinery}/.github/atomaton"`,
-      `cp -r "${REPO_ROOT}/src/content/agent-definitions" "${machinery}/${AGENT_DEFINITIONS_DIR}"`,
-      `cp -r "${REPO_ROOT}/src/content/delegates" "${machinery}/${DELEGATES_DIR}"`,
-      `cp "${REPO_ROOT}/src/content/models.yaml" "${machinery}/.github/atomaton/models.yaml"`,
-      `ln -s "${REPO_ROOT}/.github/atomaton-runtime" "${machinery}/.github/atomaton-runtime"`,
-    ].join(" && ");
+    // The step reads its definition from the machinery root, which on a runner is a
+    // checkout of the default branch. Here that is the shipped source, so what is
+    // checked is what an adopter receives.
+    const stage = `mkdir -p "${machinery}/${AGENT_DEFINITIONS_DIR}" && cp "${REPO_ROOT}/src/content/agent-definitions/"*.md "${machinery}/${AGENT_DEFINITIONS_DIR}/"`;
     try {
       const result = Bun.spawnSync({
         // The flags GitHub's own `shell: bash` runs: `bash --noprofile --norc -eo pipefail {0}`.
@@ -102,8 +94,7 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
           ),
           AGENT: "engineer",
           ATOMATON_MACHINERY_ROOT: machinery,
-          RUNNER_TEMP: dir,
-          GITHUB_ENV: join(dir, "github-env"),
+          ATOMA_PROVIDER_IN: "",
           // The same list the step asks about, from the one place that decides it.
           ...Object.fromEntries(
             RUN_CREDENTIALS.map((name) => [
@@ -126,14 +117,29 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
   }
 
   /**
-   * The credential the shipped engineer's first row needs: the one a run holding only
-   * that secret composes its definition from, and the one the step names when none is set.
+   * The credential the shipped definitions need, as the CORE names it.
+   *
+   * Read from the core's own refusal rather than from a table here, which is the
+   * point of asking it at all: if the definition changes provider, or the core
+   * changes how it reports the missing credential, this test says so instead of
+   * quietly agreeing with a copy that has drifted.
    */
   function credentialTheShippedProviderNeeds(): string {
-    const provider = readModelsConfig(join(REPO_ROOT, "src/content/models.yaml")).agents.engineer?.models[0]
-      ?.provider;
-    expect(provider, "the shipped models.yaml has no row for engineer").toBeDefined();
-    return CREDENTIAL_OF_PROVIDER[provider!];
+    const definition = readFileSync(join(REPO_ROOT, AGENT_DEFINITIONS_DIR, "engineer.md"), "utf8");
+    const provider = /^provider:\s*(\S+)\s*$/m.exec(definition)?.[1];
+    expect(provider, "the shipped engineer definition names no provider").toBeDefined();
+
+    const absent = runCheck([]);
+    const named = /Error: (\S+) is not set, and the \S+ provider authenticates with it/.exec(
+      `${absent.stdout}${absent.stderr}`,
+    )?.[1];
+    expect(
+      named,
+      `the real binary did not name the credential for provider '${provider}'. Either the ` +
+        `definition changed or the core stopped reporting this, which is the case this test ` +
+        `exists to catch:\n${absent.stdout}${absent.stderr}`,
+    ).toBeDefined();
+    return named!;
   }
 
   test("the binary understands --credentials-present", () => {
@@ -152,9 +158,10 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
     const result = runCheck([]);
 
     expect(result.status, "a run with no provider credential must not continue").toBe(1);
-    // Stopped while composing the definition, which is before the environment is built:
-    // the message names the agent, its providers and the secrets set.
-    expect(`${result.stdout}${result.stderr}`, "the name to add must be in the message").toContain(credential);
+    expect(result.stdout, "the name to add must be in the annotation, which is the run summary").toContain(
+      `::error::this run's provider authenticates with ${credential}`,
+    );
+    expect(result.stdout).toContain("before the environment was built");
   });
 
   test("continues in silence when the provider's credential is there", () => {
@@ -165,9 +172,6 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
     // The core also prints its ordinary validation lines on this path; a healthy run
     // must not grow a log block for a check that found nothing.
     expect(result.stdout, "a satisfied check must say nothing").toBe("");
-    // The one line is the compose step saying which row it took; nothing else may follow it.
-    expect(result.stderr.trim().split("\n"), "only the composed choice is printed").toEqual([
-      expect.stringMatching(/^compose-agent-def: engineer runs provider \S+, model \S+$/),
-    ]);
+    expect(result.stderr).toBe("");
   });
 });

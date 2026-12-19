@@ -69,6 +69,7 @@ describe("buildAgentEnv", () => {
     const both = buildAgentEnv(
       source({
         OPENAI_BASE_URL_IN: "https://base.example",
+        ATOMA_PROVIDER_IN: "openrouter",
         ATOMA_CLAUDE_BIN_IN: "/opt/claude",
         ATOMA_CLAUDE_ACP_BIN_IN: "/opt/claude-agent-acp",
         ATOMA_ANTIGRAVITY_BIN_IN: "/opt/agy",
@@ -79,6 +80,7 @@ describe("buildAgentEnv", () => {
       { toolCache: "/c", runDir: "/r" },
     );
     expect(both, "a set base URL arrives under the name atoma reads").toContain("OPENAI_BASE_URL=https://base.example");
+    expect(both).toContain("ATOMA_PROVIDER=openrouter");
     expect(both).toContain("ATOMA_CLAUDE_BIN=/opt/claude");
     expect(both).toContain("ATOMA_CLAUDE_ACP_BIN=/opt/claude-agent-acp");
     expect(both).toContain("ATOMA_ANTIGRAVITY_BIN=/opt/agy");
@@ -90,6 +92,7 @@ describe("buildAgentEnv", () => {
     const empty = buildAgentEnv(
       source({
         OPENAI_BASE_URL_IN: "",
+        ATOMA_PROVIDER_IN: undefined,
         ATOMA_CLAUDE_BIN_IN: "",
         ATOMA_CLAUDE_ACP_BIN_IN: undefined,
         ATOMA_ANTIGRAVITY_BIN_IN: "",
@@ -104,6 +107,7 @@ describe("buildAgentEnv", () => {
     // arrives as no entry at all.
     for (const name of [
       "OPENAI_BASE_URL",
+      "ATOMA_PROVIDER",
       "ATOMA_CLAUDE_BIN",
       "ATOMA_CLAUDE_ACP_BIN",
       "ATOMA_ANTIGRAVITY_BIN",

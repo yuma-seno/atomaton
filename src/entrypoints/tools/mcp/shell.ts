@@ -59,8 +59,9 @@ function log(message: string): void {
  * the keys exported in the shell. There the literal pass is the stronger of the
  * two, since an exact value needs no pattern to guess at.
  *
- * The rest of the run's configuration is absent on purpose. It is not secret, and
- * redacting a value like `openai` would blank every mention of the word.
+ * `ATOMA_PROVIDER` and the rest of the run's configuration are absent on
+ * purpose. They are not secret, and redacting a value like `openai` would blank
+ * every mention of the word.
  */
 const SECRET_ENV_NAMES = [
   ...RUN_CREDENTIALS,

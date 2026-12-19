@@ -1,6 +1,12 @@
 ---
 name: engineer
 description: Implements one engineer-ready leaf task, validates it, and opens a pull request.
+# Claude Code over ACP (`claude-agent-acp`, `CLAUDE_CODE_OAUTH_TOKEN`).
+# Implementation workhorse: Sonnet with vision enabled for screenshot verification.
+provider: claude-code
+model: sonnet
+context_limit: 150000
+vision: true
 knows_about:
   - reviewer
   - atomaton

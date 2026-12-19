@@ -1,6 +1,12 @@
 ---
 name: designer
 description: Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, renders it at the sizes it must survive, looks at what it made, and publishes the finished work.
+# Claude Code over ACP (`claude-agent-acp`, `CLAUDE_CODE_OAUTH_TOKEN`).
+# Visual deliverable design & inline PNG inspection: Sonnet with vision enabled.
+provider: claude-code
+model: sonnet
+context_limit: 200000
+vision: true
 knows_about:
   - atomaton
 mcp_servers:
