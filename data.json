@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T03:19:01.300Z",
+  "generatedAt": "2026-12-19T03:22:21.689Z",
   "runNumber": "2738",
   "issues": [
     {
@@ -275,16 +275,16 @@
         "done": 6,
         "total": 6
       },
-      "updatedAt": "2026-12-19T03:02:48Z",
+      "updatedAt": "2026-12-19T03:20:36Z",
       "prs": [
         {
           "number": 1734,
           "title": "始まった木の形を守る：紐づけ履歴の再生で「有効な子」を 1 か所に決める (#1707)",
           "url": "https://github.com/yuma-seno/atomaton/pull/1734",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-19T03:18:59Z"
+          "updatedAt": "2026-12-19T03:22:18Z"
         }
       ]
     },
