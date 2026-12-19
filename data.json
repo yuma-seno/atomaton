@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T19:05:00.290Z",
-  "runNumber": "2808",
+  "generatedAt": "2026-12-19T19:07:48.099Z",
+  "runNumber": "2806",
   "issues": [
     {
       "number": 1759,
@@ -136,6 +136,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1767,
+          "title": "文書: ブランチ残存＝未マージと `!close_with_remove_branch`（#1760 子4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1767",
+          "state": "running",
+          "parent": 1760,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-19T19:06:00Z",
+          "prs": [
+            {
+              "number": 1768,
+              "title": "文書: ブランチ残存＝未マージと !close_with_remove_branch（#1760 子4）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1768",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-19T19:07:45Z"
+            }
+          ]
+        },
+        {
           "number": 1764,
           "title": "ブランチの有無の判定を新設し、閉じる時点の確認に使う（#1760 子1）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1764",
@@ -156,30 +180,6 @@
               "draft": false,
               "checks": "PENDING",
               "updatedAt": "2026-12-19T18:56:21Z"
-            }
-          ]
-        },
-        {
-          "number": 1767,
-          "title": "文書: ブランチ残存＝未マージと `!close_with_remove_branch`（#1760 子4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1767",
-          "state": "running",
-          "parent": 1760,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-19T18:46:23Z",
-          "prs": [
-            {
-              "number": 1768,
-              "title": "文書: ブランチ残存＝未マージと !close_with_remove_branch（#1760 子4）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1768",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-19T19:03:52Z"
             }
           ]
         },
