@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T02:45:25.818Z",
+  "generatedAt": "2026-12-19T02:48:41.543Z",
   "runNumber": "2733",
   "issues": [
     {
@@ -137,6 +137,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1727,
+          "title": "create_sub_issue：始まった Issue を奪えないようにする（replaceParent:false と linkToExisting の拒否）(#1707 手順5)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1727",
+          "state": "running",
+          "parent": 1707,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-19T02:46:56Z",
+          "prs": [
+            {
+              "number": 1730,
+              "title": "create_sub_issue: 始まった Issue・別の親を持つ Issue を奪えないようにする",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1730",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-19T02:48:38Z"
+            }
+          ]
+        },
+        {
           "number": 1728,
           "title": "後片付け：GitHub の見た目を再生結果に合わせ、無効にした子に一言残す (#1707 手順6)",
           "url": "https://github.com/yuma-seno/atomaton/issues/1728",
@@ -157,30 +181,6 @@
               "draft": false,
               "checks": "PENDING",
               "updatedAt": "2026-12-19T02:33:57Z"
-            }
-          ]
-        },
-        {
-          "number": 1727,
-          "title": "create_sub_issue：始まった Issue を奪えないようにする（replaceParent:false と linkToExisting の拒否）(#1707 手順5)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1727",
-          "state": "running",
-          "parent": 1707,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-19T02:29:38Z",
-          "prs": [
-            {
-              "number": 1730,
-              "title": "create_sub_issue: 始まった Issue・別の親を持つ Issue を奪えないようにする",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1730",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-19T02:45:24Z"
             }
           ]
         },
