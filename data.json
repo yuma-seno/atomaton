@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T02:10:46.061Z",
-  "runNumber": "1390",
+  "generatedAt": "2026-12-19T02:12:01.308Z",
   "issues": [
     {
       "number": 1401,
@@ -487,20 +486,6 @@
       "prs": []
     },
     {
-      "number": 1724,
-      "title": "CI に「設定が pin した atoma で読めるか」のテストを足す（#1720 の再発防止）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1724",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T02:10:39Z",
-      "prs": []
-    },
-    {
       "number": 1618,
       "title": "Atomaton: workflow runs are stuck in the queue",
       "url": "https://github.com/yuma-seno/atomaton/issues/1618",
@@ -512,6 +497,34 @@
         "total": 0
       },
       "updatedAt": "2026-12-19T01:32:03Z",
+      "prs": []
+    },
+    {
+      "number": 1725,
+      "title": "startup_failure の通知文を、pull_request_target のポリシー不足を名指しする文にする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1725",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T02:11:49Z",
+      "prs": []
+    },
+    {
+      "number": 1724,
+      "title": "CI に「設定が pin した atoma で読めるか」のテストを足す（#1720 の再発防止）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1724",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T02:11:47Z",
       "prs": []
     },
     {
@@ -11373,30 +11386,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-29T06:27:47Z"
-        }
-      ]
-    },
-    {
-      "number": 706,
-      "title": "atomaton 自身の config を checks.jobs 記法に移行する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/706",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-29T05:55:30Z",
-      "prs": [
-        {
-          "number": 707,
-          "title": "Migrate the checks block to checks.jobs in this repository's own config",
-          "url": "https://github.com/yuma-seno/atomaton/pull/707",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-29T05:26:19Z"
         }
       ]
     }
