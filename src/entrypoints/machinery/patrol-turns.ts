@@ -866,6 +866,21 @@ function recordAttempt(args: {
   return "redispatched";
 }
 
+/**
+ * The catch-all for a label a run's ending left wrong (#1769): whoever holds the node and
+ * whatever the pass did, the labels are made to say what the thread says. A watch that
+ * never ran, or failed, is healed here at the next sweep. It starts and tells nobody.
+ */
+function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListing): void {
+  try {
+    const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, runListing: runs() });
+    const move = projectTurnLabels(standing, "reconciling");
+    if (move.write) applyTurnLabels(move.phase, repo, String(node.number));
+  } catch (error) {
+    console.error(`[patrol-turns] #${node.number}: labels not reconciled: ${(error as Error).message}`);
+  }
+}
+
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -911,6 +926,7 @@ function main(): void {
       // never finish a sweep on a large repository.
       console.error(`[patrol-turns] #${node.number}: ${(error as Error).message}`);
     }
+    reconcileLabels(repo, node, runs);
   }
   log(
     `${nodes.length} open node(s): ${tally.skipped} left alone, ` +

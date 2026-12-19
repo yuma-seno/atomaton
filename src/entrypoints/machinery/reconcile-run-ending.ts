@@ -178,9 +178,7 @@ import {
   askAwaitingRun,
   askUnanswered,
   endingLeftBy,
-  lastEndingComment,
   parseRunTitle,
-  releasesLabel,
   runDied,
   turnClaimedBy,
 } from "../../domain/work/run-report.ts";
@@ -335,6 +333,7 @@ export function missingEndingNotice(
  * skip keeps it to runs that never worked; the alternative, settling nothing that cannot
  * name its own ask, is the silence this branch exists to end.
  */
+/** Whether the watch posted a record that gives the node back to a person. */
 function settleHandoverNeverTaken(args: {
   repo: string;
   number: number;
@@ -345,7 +344,7 @@ function settleHandoverNeverTaken(args: {
   startedAt: string | undefined;
   /** What the thread says now — the one read the caller made, for these gates and the judgment alike. */
   standing: ReadableStanding;
-}): void {
+}): boolean {
   const { repo, number, watchRunId, runUrl, standing } = args;
 
   // Has this run already said its piece? An ending carrying its run id, or the record
@@ -353,7 +352,7 @@ function settleHandoverNeverTaken(args: {
   // one fact and not two vocabularies for it.
   if (endingLeftBy(standing.comments, watchRunId, endingWalkReaders)) {
     console.error(`reconcile-run-ending: run ${watchRunId} already settled on #${number}; nothing to do`);
-    return;
+    return false;
   }
 
   // Did this run fail to work? A death is one answer, and `skipped` is the other: the
@@ -369,7 +368,7 @@ function settleHandoverNeverTaken(args: {
       `reconcile-run-ending: run ${watchRunId} claimed no ask on #${number} and did not die ` +
         `("${args.conclusion ?? ""}"); a run with nothing to do is not a failed handover`,
     );
-    return;
+    return false;
   }
 
   const ask = askAwaitingRun(standing.comments, readers, args.startedAt);
@@ -382,7 +381,7 @@ function settleHandoverNeverTaken(args: {
     console.error(
       `reconcile-run-ending: no request was placed on #${number} before run ${watchRunId} started; nothing to settle`,
     );
-    return;
+    return false;
   }
   // The ask's own standing, read at this moment (#1067): a run took it, an ending answered
   // it, a request was placed after it, or the thread moved past it — each is a newer word
@@ -395,7 +394,7 @@ function settleHandoverNeverTaken(args: {
       `reconcile-run-ending: ask ${ask.id} on #${number} reads ${standingOfAsk} on the thread; ` +
         `a settlement beside it would speak for a turn a later word owns, so nothing is settled`,
     );
-    return;
+    return false;
   }
 
   // A node that closed has nobody to resume: the record's two ways forward address a
@@ -406,13 +405,7 @@ function settleHandoverNeverTaken(args: {
     console.error(
       `reconcile-run-ending: #${number} is closed, so the handover run ${watchRunId} never took is not handed to a person; the labels come off`,
     );
-    // What the read already says the labels should be: a closed node wears neither
-    // (#352), and the projection is the one place that rule is written for a move
-    // that has no side of its own (`reconciling`).
-    const closed = projectTurnLabels(standing, "reconciling");
-    if (closed.write) applyTurnLabels(closed.phase, repo, String(number));
-    else console.error(`reconcile-run-ending: the labels on #${number} stay: ${closed.why}`);
-    return;
+    return false;
   }
 
   if (ask.marker && args.agent === undefined) {
@@ -426,7 +419,7 @@ function settleHandoverNeverTaken(args: {
         `own marker (${ask.id}), and this is an entry run over it; the run dispatched for it owns the claim, ` +
         `so nothing is settled`,
     );
-    return;
+    return false;
   }
 
   // The read before the write, over the same contract the inside writer uses: a claim on
@@ -443,7 +436,7 @@ function settleHandoverNeverTaken(args: {
   });
   if (!decision.write) {
     console.error(`reconcile-run-ending: no handover to settle on #${number} (${decision.why}); nothing to do`);
-    return;
+    return false;
   }
 
   // The agent the recovery lines name — the title's when the run was the runner's own,
@@ -466,19 +459,120 @@ function settleHandoverNeverTaken(args: {
       `::error::reconcile-run-ending: could not settle the failed handover on #${number}: ${posted.stderr || posted.stdout}`,
     );
     process.exitCode = 1;
-    return;
+    return false;
   }
   console.error(`reconcile-run-ending: settled the handover run ${watchRunId} never took on #${number} (ask ${ask.id})`);
 
-  // Unconditionally, and NOT through `releasesLabel`: that rule holds the label for a
-  // run whose claim is still open, and a handover nobody took has no claim to hold it.
-  // The predecessor's `handoff` ending is precisely the shape that leaves
-  // `atomaton/in-progress` on a node nothing is working, and the record just posted is
-  // the thread's own statement that the ball is a person's. A node that closed meanwhile
-  // gets neither label, which `applyTurnLabels` reads for itself. The phase is the
-  // projection's for the act this watch is taking (#1122 group 3), like every other
-  // label move: no read is needed to say a hand-back is a hand-back.
-  applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
+  return true;
+}
+
+/**
+ * What the watch writes for a run that ended without its ending: a notice, a settlement,
+ * or nothing. Returns whether it posted a record that gives the node back to a person.
+ * It moves no label — `main` does, once, whatever this returns.
+ */
+function watchEnding(args: {
+  repo: string;
+  number: number;
+  watchRunId: number;
+  titledAgent: string | undefined;
+  values: { "run-url"?: string; conclusion?: string; "started-at"?: string };
+  standing: ReadableStanding;
+}): boolean {
+  const { repo, number, watchRunId, titledAgent, values, standing } = args;
+
+  // The gate, one rule for every watched run (#285): the thread says who took the
+  // turn and who reported, both by run id. Claimed and unreported is the whole
+  // notice; anything else is silence.
+  const claimedAsk = turnClaimedBy(standing.comments, watchRunId, endingWalkReaders);
+  if (claimedAsk === undefined) {
+    // No claim: this run took no turn. That used to be silence whatever happened to
+    // it — a run the thread cannot name owes the thread nothing — but a handover the
+    // machinery placed and nobody took is exactly what a cancel, a timeout or a lost
+    // runner leaves behind when it happens before the claim step (#848). The inside
+    // writer cannot speak for that death (`failure()` is false for a cancelled job,
+    // and a vanished runner reaches no step at all), so the outside one asks the
+    // thread whether it owes a settlement.
+    return settleHandoverNeverTaken({
+      repo,
+      number,
+      watchRunId,
+      agent: titledAgent,
+      runUrl: values["run-url"] ?? "",
+      conclusion: values.conclusion,
+      startedAt: values["started-at"],
+      standing,
+    });
+  }
+  if (endingLeftBy(standing.comments, watchRunId, endingWalkReaders)) {
+    console.error(`reconcile-run-ending: run ${watchRunId} left its ending on #${number}; nothing to do`);
+    return false;
+  }
+  if (!askUnanswered(standing.comments, claimedAsk, endingWalkReaders)) {
+    // The claim is open on this run's side, but the ask has an answer — a watch
+    // that fired earlier, a notice that healed it while this one queued. Saying it
+    // again would be the second notice #252's residue is about; silence is the
+    // whole action.
+    console.error(
+      `reconcile-run-ending: the ask run ${watchRunId} claimed on #${number} is already answered; nothing to do`,
+    );
+    return false;
+  }
+
+  // The shared handover judgment (#998), before the notice and before the labels —
+  // the one gate every person-ward handover passes. The inner writer's shape: the
+  // ending this notice is ABOUT to write does not exist yet, so its claim's ask is
+  // its word — the comment id that must still be the thread's newest turn event,
+  // and the ask/run pair the ending would carry (`answers=<claimed ask>
+  // run=<this watch>`). `askUnanswered` above already refuses an answered ask,
+  // which is one of this judgment's own stand-downs; the judgment is passed
+  // through anyway, because one judgment for every handover is the rule (#998),
+  // not two gates that happen to agree.
+  const verdict = handbackStands({
+    // The same standing the gates read: one read, so no word can land between the gates
+    // that found this run's dead ask and the judgment that decides whether to speak for it.
+    // The head's checks are not this path's question — nothing machinery-side stands
+    // behind them here (#1020's parent decision: the check stand-down belongs to the
+    // expiry whose wait stands behind them) — and the node's closure IS: a closed node has
+    // nobody to resume, so the notice's recovery lines would address a person about work
+    // that is over (#1049).
+    standing,
+    checksScope: "none",
+    anchor: { newest: claimedAsk, ask: claimedAsk, run: watchRunId },
+  });
+  if (!verdict.stands) {
+    console.error(`reconcile-run-ending: the missing-ending notice on #${number} stands down: ${verdict.why}`);
+    return false;
+  }
+
+  // The agent the notice names for its recovery lines: the title's for a runner
+  // run; off the thread for an entry run — the person's command, or the marker the
+  // machinery posted — and `atomaton` when the thread names nobody, whose command
+  // is the one path that always resumes a node.
+  const agent = titledAgent ?? (mostRecentAgentOn(repo, number) || "atomaton");
+
+  // The ending the run owed. The notice IS that ending — it carries
+  // `answers=<claimed ask> run=<this watch>` — so posting it both tells a person
+  // and closes the ask, which is what keeps the notice a once-per-ask event.
+  // Posted before the label work, because the comment — not the label — is what
+  // the guard reads. The mention and the parent context are resolved here, at the
+  // write, because both are read off a thread that may have moved since the gates.
+  const body = missingEndingNotice(
+    agent,
+    values["run-url"] ?? "",
+    { ask: claimedAsk, watchRunId },
+    notifyOn(repo, number),
+    parkedParentOf(repo, number),
+  );
+  const posted = commentOnDetailed(repo, number, body);
+  if (!posted.ok) {
+    console.error(`::error::reconcile-run-ending: could not post the notice on #${number}: ${posted.stderr || posted.stdout}`);
+    process.exitCode = 1;
+    return false;
+  }
+  console.error(`reconcile-run-ending: posted the missing-ending notice on #${number}`);
+
+  return true;
 }
 
 function main(): void {
@@ -528,123 +622,21 @@ function main(): void {
     return;
   }
 
-  // The gate, one rule for every watched run (#285): the thread says who took the
-  // turn and who reported, both by run id. Claimed and unreported is the whole
-  // notice; anything else is silence.
-  const claimedAsk = turnClaimedBy(standing.comments, watchRunId, endingWalkReaders);
-  if (claimedAsk === undefined) {
-    // No claim: this run took no turn. That used to be silence whatever happened to
-    // it — a run the thread cannot name owes the thread nothing — but a handover the
-    // machinery placed and nobody took is exactly what a cancel, a timeout or a lost
-    // runner leaves behind when it happens before the claim step (#848). The inside
-    // writer cannot speak for that death (`failure()` is false for a cancelled job,
-    // and a vanished runner reaches no step at all), so the outside one asks the
-    // thread whether it owes a settlement.
-    settleHandoverNeverTaken({
-      repo,
-      number,
-      watchRunId,
-      agent: titledAgent,
-      runUrl: values["run-url"] ?? "",
-      conclusion: values.conclusion,
-      startedAt: values["started-at"],
-      standing,
-    });
-    return;
-  }
-  if (endingLeftBy(standing.comments, watchRunId, endingWalkReaders)) {
-    console.error(`reconcile-run-ending: run ${watchRunId} left its ending on #${number}; nothing to do`);
-    return;
-  }
-  if (!askUnanswered(standing.comments, claimedAsk, endingWalkReaders)) {
-    // The claim is open on this run's side, but the ask has an answer — a watch
-    // that fired earlier, a notice that healed it while this one queued. Saying it
-    // again would be the second notice #252's residue is about; silence is the
-    // whole action.
-    console.error(
-      `reconcile-run-ending: the ask run ${watchRunId} claimed on #${number} is already answered; nothing to do`,
-    );
-    return;
-  }
+  const posted = watchEnding({ repo, number, watchRunId, titledAgent, values, standing });
 
-  // The shared handover judgment (#998), before the notice and before the labels —
-  // the one gate every person-ward handover passes. The inner writer's shape: the
-  // ending this notice is ABOUT to write does not exist yet, so its claim's ask is
-  // its word — the comment id that must still be the thread's newest turn event,
-  // and the ask/run pair the ending would carry (`answers=<claimed ask>
-  // run=<this watch>`). `askUnanswered` above already refuses an answered ask,
-  // which is one of this judgment's own stand-downs; the judgment is passed
-  // through anyway, because one judgment for every handover is the rule (#998),
-  // not two gates that happen to agree.
-  const verdict = handbackStands({
-    // The same standing the gates read: one read, so no word can land between the gates
-    // that found this run's dead ask and the judgment that decides whether to speak for it.
-    // The head's checks are not this path's question — nothing machinery-side stands
-    // behind them here (#1020's parent decision: the check stand-down belongs to the
-    // expiry whose wait stands behind them) — and the node's closure IS: a closed node has
-    // nobody to resume, so the notice's recovery lines would address a person about work
-    // that is over (#1049).
-    standing,
-    checksScope: "none",
-    anchor: { newest: claimedAsk, ask: claimedAsk, run: watchRunId },
-  });
-  if (!verdict.stands) {
-    console.error(`reconcile-run-ending: the missing-ending notice on #${number} stands down: ${verdict.why}`);
-    // The record is off a closed node, but the label is not: `applyTurnLabels` strips a
-    // closed node of both (#352), and the dead run's `atomaton/in-progress` is a lie about
-    // a node nobody will work.
-    if (standing.nodeClosed) {
-      const closed = projectTurnLabels(standing, "reconciling");
-      if (closed.write) applyTurnLabels(closed.phase, repo, String(number));
-    }
+  // The one exit that moves the labels, whatever the watch did above — a path that stops
+  // early must not leave the dead run's `atomaton/in-progress` behind (#1769). A record
+  // the watch just posted is not yet visible to a read, so it says the ball is a person's;
+  // otherwise the thread is read again and the projection answers, a finished run being
+  // no holder.
+  if (posted) {
+    applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
     return;
   }
-
-  // The agent the notice names for its recovery lines: the title's for a runner
-  // run; off the thread for an entry run — the person's command, or the marker the
-  // machinery posted — and `atomaton` when the thread names nobody, whose command
-  // is the one path that always resumes a node.
-  const agent = titledAgent ?? (mostRecentAgentOn(repo, number) || "atomaton");
-
-  // The ending the run owed. The notice IS that ending — it carries
-  // `answers=<claimed ask> run=<this watch>` — so posting it both tells a person
-  // and closes the ask, which is what keeps the notice a once-per-ask event.
-  // Posted before the label work, because the comment — not the label — is what
-  // the guard reads. The mention and the parent context are resolved here, at the
-  // write, because both are read off a thread that may have moved since the gates.
-  const body = missingEndingNotice(
-    agent,
-    values["run-url"] ?? "",
-    { ask: claimedAsk, watchRunId },
-    notifyOn(repo, number),
-    parkedParentOf(repo, number),
-  );
-  const posted = commentOnDetailed(repo, number, body);
-  if (!posted.ok) {
-    console.error(`::error::reconcile-run-ending: could not post the notice on #${number}: ${posted.stderr || posted.stdout}`);
-    process.exitCode = 1;
-    return;
-  }
-  console.error(`reconcile-run-ending: posted the missing-ending notice on #${number}`);
-
-  // The labels the dead run left, judged by the turn the thread had BEFORE it took
-  // the ball — `thread` predates the notice above, so the notice's own ending
-  // cannot answer here. The notice gave the node back to a person, so the labels
-  // move to `with-person`: the in-progress guard comes off AND the
-  // waiting-for-person label goes on (#223) — the crash is the third way a turn
-  // reaches a person. Unless the node closed meanwhile, in which case
-  // `applyTurnLabels` takes both off and puts neither on (#352): the #223 filter
-  // of work stopped here is gone, because a closed node's thread tells that story
-  // and the label on it read as a question nobody could answer. The `hasLabel`
-  // early return is deliberately gone: a run that fell over before its labels were
-  // applied still ends with a person waiting, and the waiting side is what that
-  // node is missing. Best-effort: a warning, never a failed step, because the
-  // thread is healed and the labels are a cache of an answer the thread now gives.
-  if (!releasesLabel(lastEndingComment(standing.comments, endingWalkReaders), endingWalkReaders)) {
-    console.error(`reconcile-run-ending: the labels stay on #${number}; the thread's last ending keeps the turn with an agent`);
-    return;
-  }
-  applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, String(number));
+  const after = threadStandingOn({ repo, number, nodeClosed: true, runLiveness: true });
+  const move = projectTurnLabels(after, "reconciling");
+  if (move.write) applyTurnLabels(move.phase, repo, String(number));
+  else console.error(`reconcile-run-ending: the labels on #${number} stay: ${move.why}`);
 }
 
 if (import.meta.main) main();

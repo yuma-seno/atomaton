@@ -11,7 +11,7 @@ import {
   validationRecordBody,
 } from "./patrol-turns.ts";
 import { linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
-import { addedLabels } from "./testing/label-writes.ts";
+import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 
 const REPO = "acme/repo";
 
@@ -829,8 +829,8 @@ describe("patrol-turns.ts", () => {
     const r = run(PASS, rules([marker(900, "reviewer", 3), ending(901, "done", 890, 2)]));
     expect(r.status).toBe(0);
     expect(dispatched(r.ghCalls)).toBeUndefined();
-    // And not even a run listing was asked for: the pass stopped at the holder.
-    expect(r.ghCalls.some((call) => call[0] === "run")).toBe(false);
+    // The listing is read only for the label sweep; nothing is started from it.
+    expect(r.ghCalls.some((call) => call[0] === "run" && call[1] === "workflow")).toBe(false);
   });
 
   /**
@@ -1212,7 +1212,24 @@ describe("patrol-turns.ts", () => {
     const r = run(PASS, rules([comment(900, "I will look at this tomorrow.", 3)]));
     expect(r.status).toBe(0);
     expect(dispatched(r.ghCalls)).toBeUndefined();
-    expect(r.ghCalls.some((call) => call[0] === "run")).toBe(false);
+    expect(r.ghCalls.some((call) => call[0] === "run" && call[1] === "workflow")).toBe(false);
+  });
+
+  /**
+   * The catch-all for a run whose ending never reached the label (#1769): the sweep makes
+   * the labels say what the thread says, starts nothing, and tells nobody.
+   */
+  test("a node a person holds that still wears in-progress is relabelled, and nothing is started", () => {
+    const wearing = {
+      match: ["api", "issues/5"],
+      stdout: JSON.stringify({ state: "open", login: "alice", type: "User", labels: [{ name: "atomaton/in-progress" }] }),
+    };
+    const r = run(PASS, rules([marker(900, "reviewer", 3), ending(901, "done", 900, 2)], [wearing]));
+    expect(r.status).toBe(0);
+    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
+    expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(posted(r.ghCalls)).toEqual([]);
   });
 
   /**
