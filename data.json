@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T23:12:50.820Z",
+  "generatedAt": "2026-12-19T23:27:58.652Z",
   "runNumber": "2830",
   "issues": [
     {
@@ -128,8 +128,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-19T23:12:49Z",
-          "prs": []
+          "updatedAt": "2026-12-19T23:27:57Z",
+          "prs": [
+            {
+              "number": 1777,
+              "title": "Reopen an issue closed with its own branch still on the remote: branch-guard job (#1765)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1777",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-19T23:26:18Z"
+            }
+          ]
         },
         {
           "number": 1766,
@@ -199,7 +209,17 @@
         "total": 4
       },
       "updatedAt": "2026-12-19T23:12:25Z",
-      "prs": []
+      "prs": [
+        {
+          "number": 1777,
+          "title": "Reopen an issue closed with its own branch still on the remote: branch-guard job (#1765)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1777",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T23:26:18Z"
+        }
+      ]
     },
     {
       "number": 1763,
