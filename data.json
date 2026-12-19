@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T17:59:45.970Z",
+  "generatedAt": "2026-12-19T18:05:30.587Z",
   "runNumber": "391",
   "issues": [
     {
@@ -97,7 +97,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T17:59:45Z",
+      "updatedAt": "2026-12-19T18:05:29Z",
+      "prs": []
+    },
+    {
+      "number": 1758,
+      "title": "Restore the local changes v0.45.10 overwrote",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1758",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T18:03:30Z",
       "prs": []
     },
     {
@@ -111,7 +125,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T17:32:29Z",
+      "updatedAt": "2026-12-19T18:03:25Z",
       "prs": []
     },
     {
@@ -11099,35 +11113,11 @@
               "updatedAt": "2026-11-30T15:03:32Z"
             }
           ]
-        },
-        {
-          "number": 743,
-          "title": "machinery/post_result_comment.ts を局面ごとに分割する（振る舞い不変）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/743",
-          "state": "done",
-          "parent": 738,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-11-30T15:03:53Z",
-          "prs": [
-            {
-              "number": 753,
-              "title": "post_result_comment.ts を局面ごとのモジュールに分割する（振る舞い不変）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/753",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-30T15:02:15Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 4,
-        "total": 4
+        "done": 3,
+        "total": 3
       },
       "updatedAt": "2026-11-30T17:01:28Z",
       "prs": [
