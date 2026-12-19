@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T18:47:17.743Z",
-  "runNumber": "394",
+  "generatedAt": "2026-12-19T18:47:37.588Z",
+  "runNumber": "2798",
   "issues": [
     {
       "number": 1682,
@@ -59,6 +59,30 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-18T11:05:19Z"
+        }
+      ]
+    },
+    {
+      "number": 1757,
+      "title": "機械の既定 models.yaml 同梱をやめ、無ければ止まる形に戻す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1757",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T18:47:26Z",
+      "prs": [
+        {
+          "number": 1761,
+          "title": "models.yaml が無ければ止まる形に戻す（既定の同梱をやめる）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1761",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T18:47:23Z"
         }
       ]
     },
@@ -178,30 +202,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-19T18:33:58Z"
-        }
-      ]
-    },
-    {
-      "number": 1757,
-      "title": "機械の既定 models.yaml 同梱をやめ、無ければ止まる形に戻す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1757",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T18:26:35Z",
-      "prs": [
-        {
-          "number": 1761,
-          "title": "models.yaml が無ければ止まる形に戻す（既定の同梱をやめる）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1761",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T18:47:23Z"
         }
       ]
     },
