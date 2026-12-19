@@ -77,6 +77,29 @@ const CLOSE_WITH_REMOVE_BRANCH =
   "To close it anyway, comment `!close_with_remove_branch` on the issue: that deletes the branch and closes it.";
 
 /**
+ * The comment that reopens an issue closed while its branch is still on the remote.
+ *
+ * Written for the person, not the agent: the close it undoes may have been theirs, so it
+ * says why it was undone and the two ways out — merge the branch (and have it deleted),
+ * or `!close_with_remove_branch`. The automatic-deletion pointer is there because a branch
+ * a person merged by hand and left behind reads exactly like an unmerged one.
+ */
+export function reopenedNotice(
+  login: string,
+  issue: number,
+  branches: readonly string[],
+  unreadable?: string,
+): string {
+  return [
+    `${login ? `@${login} ` : ""}Issue #${issue} was closed and has been reopened: ${heldClause(branches, unreadable)}.`,
+    "",
+    "If the branch was merged, delete it and close this issue again. Turning on \"Automatically delete head branches\" " +
+      "in the repository settings does that after every merge.",
+    CLOSE_WITH_REMOVE_BRANCH,
+  ].join("\n");
+}
+
+/**
  * The refusal handed back to the agent that asked for the close.
  *
  * It is a tool error, so the run keeps its turn: the agent is the one caller that

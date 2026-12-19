@@ -1910,9 +1910,36 @@ describe("generated workflows", () => {
     expect(job, "closing an issue must be able to stop the run on it").toBeDefined();
     expect(job?.if ?? "", "an agent closing its own issue is how it finishes").toContain("sender.type != 'Bot'");
     expect((job?.steps ?? []).some((candidate) => scriptsOf(candidate).includes("stop-on-close.ts"))).toBe(true);
-    // It depends on nothing: the aggregation half of this workflow is gated on the
-    // issue being a tracked sub-issue, and a run is just as live on one that is not.
-    expect(job).not.toHaveProperty("needs");
+    // It does not wait for the aggregation half, which is gated on the issue being a
+    // tracked sub-issue: a run is just as live on one that is not. It waits only for the
+    // guard, so a close that was undone stops nothing.
+    expect(job?.needs).toEqual(["branch-guard"]);
+  });
+
+  /**
+   * A close that leaves the issue's own branch on the remote is undone (#1760), and then
+   * nothing else in this workflow may act on it. The first half is the guard, with its
+   * answer exposed; the second is that every other job waits for it and skips when it
+   * reopened — a job that forgot would aggregate a parent over work that never landed.
+   */
+  test("a close with the branch still there is reopened, and no other job runs over it", () => {
+    const jobs = load("atomaton-sub-issue-closed.yml").jobs ?? {};
+    const guard = jobs["branch-guard"];
+    expect(guard, "a close has to be checked against the branch").toBeDefined();
+    expect(guard).not.toHaveProperty("needs");
+    expect((guard?.steps ?? []).some((candidate) => scriptsOf(candidate).includes("reopen-if-branch-remains.ts"))).toBe(true);
+    expect(guard?.outputs?.reopened ?? "", "the other jobs read whether it reopened").toContain("outputs.reopened");
+
+    const others = Object.entries(jobs).filter(([name]) => name !== "branch-guard");
+    expect(others.length, "the workflow has jobs besides the guard").toBeGreaterThan(0);
+    for (const [name, job] of others) {
+      if (name === "aggregate") continue; // behind `check`, which is behind the guard
+      expect(job.needs, `${name} must wait for the guard`).toContain("branch-guard");
+      expect(job.if ?? "", `${name} must not run over a reopened issue`).toContain(
+        "needs.branch-guard.outputs.reopened != 'true'",
+      );
+    }
+    expect(jobs["aggregate"]?.needs).toEqual(["check"]);
   });
 
   /**
@@ -1920,7 +1947,7 @@ describe("generated workflows", () => {
    *
    * The page is otherwise written only at a run's start and end, so a close between two
    * runs left it stale until something else happened. It rides this event like `prune`
-   * and `stop-run` do, and depends on nothing: the render reads the closed state, not
+   * and `stop-run` do, and depends only on the guard: the render reads the closed state, not
    * the turn labels the job beside it is removing.
    *
    * `--run-number` is the other half. A run's own two steps name the run; the close step
@@ -1930,7 +1957,7 @@ describe("generated workflows", () => {
   test("a close regenerates the dashboard, with no run number to borrow", () => {
     const job = load("atomaton-sub-issue-closed.yml").jobs?.["dashboard"];
     expect(job, "closing an issue must regenerate the dashboard").toBeDefined();
-    expect(job).not.toHaveProperty("needs");
+    expect(job?.needs).toEqual(["branch-guard"]);
     const write = (job?.steps ?? []).find((candidate) =>
       scriptsOf(candidate).includes("write-issue-tree-dashboard.ts"),
     );

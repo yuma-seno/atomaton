@@ -13,6 +13,7 @@ import { ref as pruneAtomaDataRef } from "../entrypoints/machinery/prune-atomato
 import { ref as stopOnCloseRef } from "../entrypoints/machinery/stop-on-close.ts";
 import { ref as resumeWaitingIssueRef } from "../entrypoints/machinery/resume-waiting-issue.ts";
 import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
+import { ref as reopenIfBranchRemainsRef } from "../entrypoints/machinery/reopen-if-branch-remains.ts";
 import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
 
 // FALLBACK for manually closed sub-issues.
@@ -20,6 +21,7 @@ import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/writ
 // This handles the case where a human closes a sub-issue manually.
 //
 // Job graph:
+//   branch-guard --> every job below (skipped when it reopened the issue)
 //   check --> aggregate
 //   prune            (independent; every closed issue, not only sub-issues)
 //   stop-run         (independent; a person closing an issue an agent is working on)
@@ -178,6 +180,43 @@ const writeDashboardStep = new TypedOutputsStep(
   [] as const,
 );
 
+/**
+ * An issue closed with its own branch still on the remote is reopened (#1760).
+ *
+ * The first job, and every other job needs it: a close that was undone must not
+ * aggregate into the parent, stop a run, strip labels, resume a waiter, prune the
+ * session or mark the page `done`. It is a net under the tools' own check at the close,
+ * which an agent's close (`GITHUB_TOKEN`, no event here) never reaches, and which a
+ * person's close or a `not planned` one bypasses.
+ */
+const branchGuardStep = new TypedOutputsStep(
+  {
+    name: "Reopen the issue if its branch is still on the remote",
+    id: "guard",
+    shell: "bash",
+    env: {
+      GH_TOKEN: "${{ github.token }}",
+      GITHUB_REPOSITORY: "${{ github.repository }}",
+      NUMBER: githubEvent<IssuesClosedEvent>((e) => e.issue.number),
+    },
+    run: `${scriptCommand(WORKTREE_MACHINERY, reopenIfBranchRemainsRef)}\n`,
+  },
+  ["reopened"] as const,
+);
+
+const branchGuard = new DefinedJob(
+  "branch-guard",
+  {
+    "runs-on": runsOn("default"),
+    "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+    outputs: { reopened: branchGuardStep.outputs.reopened },
+  },
+  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), branchGuardStep],
+);
+
+/** The close stood: every other job runs only then. */
+const closeStood = JobCondition.isNot(branchGuard.rawOutputs.reopened, "true");
+
 export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", {
   name: "Atomaton Sub-Issue Closed",
   on: {
@@ -190,6 +229,8 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
     {
       "runs-on": runsOn("default"),
       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+      if: closeStood,
+      needs: [branchGuard],
       // No trust guard here, and none is needed. This workflow fires on
       // `issues: closed`, and GitHub starts no run for an event its own token
       // raised -- so an agent closing a sub-issue (GITHUB_TOKEN) never reaches
@@ -240,12 +281,14 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
     )
     .jobs()
     .concat([
+      branchGuard,
       new DefinedJob(
         "stop-run",
         {
           "runs-on": runsOn("default"),
           "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
-          if: JobCondition.isNot(githubEventRaw<IssuesClosedEvent>((e) => e.sender.type), "Bot"),
+          if: JobCondition.isNot(githubEventRaw<IssuesClosedEvent>((e) => e.sender.type), "Bot").and(closeStood),
+          needs: [branchGuard],
         },
         [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), stopOnCloseStep],
       ),
@@ -254,20 +297,22 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
         {
           "runs-on": runsOn("default"),
           "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+          if: closeStood,
+          needs: [branchGuard],
         },
         [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), stripTurnLabelsStep],
       ),
-      new DefinedJob("resume-waiting", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
+      new DefinedJob("resume-waiting", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
         ...setupBunSteps(),
         resumeWaitingStep,
       ]),
-      new DefinedJob("prune", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
+      new DefinedJob("prune", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
         ...setupBunSteps(),
         pruneStep,
       ]),
-      new DefinedJob("dashboard", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
+      new DefinedJob("dashboard", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
         ...setupBunSteps(),
         writeDashboardStep,
