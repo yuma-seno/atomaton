@@ -31,6 +31,8 @@ export interface ParentLinkEvent {
   at: string;
   /** Login of whoever did it. */
   actor: string;
+  /** The wire's id for the event, when the reader has one; the replay itself never uses it. */
+  id?: string;
 }
 
 /** Node number -> ISO-8601 time its work started. A node absent from the map has not started. */
