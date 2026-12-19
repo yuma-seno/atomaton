@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T18:42:00.551Z",
-  "runNumber": "2796",
+  "generatedAt": "2026-12-19T18:42:12.208Z",
+  "runNumber": "394",
   "issues": [
     {
       "number": 1740,
@@ -87,6 +87,20 @@
       ]
     },
     {
+      "number": 1763,
+      "title": "ツール用ユーザーが使うパスまでの通り抜け権限を、実際に使うパスから付ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1763",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-19T18:42:11Z",
+      "prs": []
+    },
+    {
       "number": 1760,
       "title": "自分のブランチが未マージのまま Issue を閉じさせない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1760",
@@ -94,9 +108,9 @@
       "parent": null,
       "children": [
         {
-          "number": 1764,
-          "title": "ブランチの有無の判定を新設し、閉じる時点の確認に使う（#1760 子1）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1764",
+          "number": 1767,
+          "title": "文書: ブランチ残存＝未マージと `!close_with_remove_branch`（#1760 子4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1767",
           "state": "running",
           "parent": 1760,
           "children": [],
@@ -104,14 +118,14 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-19T18:41:59Z",
+          "updatedAt": "2026-12-19T18:42:07Z",
           "prs": []
         },
         {
-          "number": 1767,
-          "title": "文書: ブランチ残存＝未マージと `!close_with_remove_branch`（#1760 子4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1767",
-          "state": "open",
+          "number": 1764,
+          "title": "ブランチの有無の判定を新設し、閉じる時点の確認に使う（#1760 子1）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1764",
+          "state": "running",
           "parent": 1760,
           "children": [],
           "progress": {
@@ -154,7 +168,7 @@
         "done": 0,
         "total": 4
       },
-      "updatedAt": "2026-12-19T18:40:11Z",
+      "updatedAt": "2026-12-19T18:42:01Z",
       "prs": []
     },
     {
@@ -204,20 +218,6 @@
           "updatedAt": "2026-12-19T18:24:57Z"
         }
       ]
-    },
-    {
-      "number": 1763,
-      "title": "ツール用ユーザーが使うパスまでの通り抜け権限を、実際に使うパスから付ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1763",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T18:39:15Z",
-      "prs": []
     },
     {
       "number": 1618,
