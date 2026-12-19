@@ -5,9 +5,6 @@
 import { parseArgs } from "util";
 
 // src/domain/work/closed-target.ts
-function mayStartWorkOn(target) {
-  return target.known && target.state === "open";
-}
 function isMerged(target) {
   return target.known && target.kind === "pr" && target.state === "done";
 }
@@ -24,7 +21,20 @@ function mentionList(logins) {
   return logins.length > 0 ? `${logins.map((l) => `@${l}`).join(" ")} ` : "";
 }
 function dispatchRefusedNotice(refused) {
-  const { agent, number, context, state, notify } = refused;
+  const { agent, number, context, state, notify, blocker } = refused;
+  if (blocker !== undefined && (blocker.node !== number || blocker.reason === "stopped")) {
+    const what = blocker.reason === "stopped" ? "stopped with `!stop`" : blocker.reason === "merged" ? "merged" : "closed";
+    return [
+      `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because #${blocker.node} is ${what}.`,
+      "",
+      `What was about to happen: ${context}.`,
+      "",
+      "Nothing will retry this.",
+      "",
+      blocker.reason === "stopped" ? `Comment \`!resume\` on #${blocker.node} to lift the stop, then \`/${agent}\` on #${number} to ask again.` : `Reopen #${blocker.node} and comment \`/${agent}\` on #${number} to ask again, or file the work as a new issue.`
+    ].join(`
+`);
+  }
   const why = !state.known ? `the state of #${number} could not be read (${state.why})` : `#${number} is closed`;
   return [
     `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because ${why}.`,
@@ -875,7 +885,6 @@ var AGENT_ENV_NAMES = [
   "PIP_CACHE_DIR",
   "CARGO_HOME",
   "OPENAI_BASE_URL",
-  "ATOMA_PROVIDER",
   "ATOMA_CLAUDE_BIN",
   "ATOMA_CLAUDE_ACP_BIN",
   "ATOMA_ANTIGRAVITY_BIN",
@@ -888,7 +897,7 @@ var RUN_STEP_NAMES = [
   "ORCAROUTER_BASE_URL",
   "ANTHROPIC_BASE_URL",
   "COPILOT_BASE_URL",
-  "ATOMA_PROVIDER_IN",
+  "ATOMA_PROVIDER",
   "OPENAI_BASE_URL_IN",
   "ATOMA_CLAUDE_BIN_IN",
   "ATOMA_CLAUDE_ACP_BIN_IN",
@@ -2154,9 +2163,10 @@ function lockVerdict(args) {
   if (args.parked) {
     if (args.openUnder === undefined)
       return "undetermined";
-    if (args.openUnder > 0)
+    const checkWait = args.awaitingChecks === true;
+    if (args.openUnder > 0 && !checkWait)
       return "hold";
-    const grace = args.awaitingChecks === true ? args.awaitingChecksGraceMinutes ?? AWAITING_CHECKS_GRACE_MINUTES : PARK_COLLECTION_MINUTES;
+    const grace = checkWait ? args.openUnder > 0 ? VALIDATION_HOLD_STALE_MINUTES : args.awaitingChecksGraceMinutes ?? AWAITING_CHECKS_GRACE_MINUTES : PARK_COLLECTION_MINUTES;
     if (!parkOverdue(args.parkedSince, args.nowMs, grace))
       return "hold";
     if (args.claim === undefined)
@@ -3241,59 +3251,6 @@ function nodeNumber() {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
-// src/adapters/github/target-state.ts
-function readTargetState(number, repo) {
-  const path = repo ? `repos/${repo}/issues/${number}` : `repos/{owner}/{repo}/issues/${number}`;
-  const { code, stdout, stderr } = ghRead("api", path);
-  if (code !== 0) {
-    return { known: false, why: (stderr || stdout || `gh exited ${code}`).trim().split(`
-`)[0] ?? "" };
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(stdout);
-  } catch {
-    return { known: false, why: "the response was not JSON" };
-  }
-  const isPr = parsed.pull_request !== undefined;
-  const kind = isPr ? "pr" : "issue";
-  const labels = (parsed.labels ?? []).map((label) => label.name ?? "").filter((name) => name !== "");
-  if (parsed.state === "open")
-    return { known: true, kind, state: "open", labels };
-  if (parsed.state === "closed") {
-    return {
-      known: true,
-      kind,
-      state: isPr ? pullRequestOutcome(Boolean(parsed.pull_request?.merged_at)) : issueOutcome(parsed.state_reason),
-      labels
-    };
-  }
-  return { known: false, why: `unrecognised state ${JSON.stringify(parsed.state ?? null)}` };
-}
-
-// src/adapters/github/repo-slug.ts
-var GITHUB_REMOTE_PREFIXES = ["https://github.com/", "git@github.com:"];
-function repoSlugFromRemoteUrl(url) {
-  const trimmed = url.trim();
-  const prefix = GITHUB_REMOTE_PREFIXES.find((candidate) => trimmed.startsWith(candidate));
-  if (prefix === undefined)
-    return;
-  const path = trimmed.slice(prefix.length);
-  const slug = path.endsWith(".git") ? path.slice(0, -4) : path;
-  return slug || undefined;
-}
-function resolveRepoSlug() {
-  const fromEnv = (process.env.GITHUB_REPOSITORY ?? "").trim();
-  if (fromEnv)
-    return fromEnv;
-  try {
-    const { code, stdout } = gitRun("remote", "get-url", "origin");
-    if (code === 0 && stdout)
-      return repoSlugFromRemoteUrl(stdout);
-  } catch {}
-  return;
-}
-
 // src/domain/work/thread-standing.ts
 function readThreadStanding(reads) {
   const thread = reads.thread();
@@ -3420,6 +3377,131 @@ function unreadableMergeSignals(why) {
 }
 function unreadableSiblings(why) {
   return { source: "issue-tree", read: false, why };
+}
+
+// src/adapters/github/target-state.ts
+function readTargetState(number, repo) {
+  const path = repo ? `repos/${repo}/issues/${number}` : `repos/{owner}/{repo}/issues/${number}`;
+  const { code, stdout, stderr } = ghRead("api", path);
+  if (code !== 0) {
+    return { known: false, why: (stderr || stdout || `gh exited ${code}`).trim().split(`
+`)[0] ?? "" };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return { known: false, why: "the response was not JSON" };
+  }
+  const isPr = parsed.pull_request !== undefined;
+  const kind = isPr ? "pr" : "issue";
+  const labels = (parsed.labels ?? []).map((label) => label.name ?? "").filter((name) => name !== "");
+  if (parsed.state === "open")
+    return { known: true, kind, state: "open", labels };
+  if (parsed.state === "closed") {
+    return {
+      known: true,
+      kind,
+      state: isPr ? pullRequestOutcome(Boolean(parsed.pull_request?.merged_at)) : issueOutcome(parsed.state_reason),
+      labels
+    };
+  }
+  return { known: false, why: `unrecognised state ${JSON.stringify(parsed.state ?? null)}` };
+}
+
+// src/adapters/github/start-chain.ts
+function readStartChain(repo, number, ownRun) {
+  const chain = [];
+  const read = (current) => {
+    const state = readTargetState(current, repo);
+    if (!state.known) {
+      return { data: { number: current, read: false, of: "state", why: state.why }, parent: { known: true, parent: 0 } };
+    }
+    const parent = state.kind === "pr" ? tagParentOf(repo, current) : parentIssueOf(repo, current);
+    const nodeState = state.state === "open" ? "open" : isMerged(state) ? "merged" : "closed";
+    const stopAt = nodeState === "open" ? standingStopAt(repo, current, current === number ? ownRun : undefined) : undefined;
+    if (stopAt === "unreadable") {
+      return { data: { number: current, read: false, of: "thread", why: `could not read the thread on #${current}` }, parent };
+    }
+    return { data: { number: current, read: true, kind: state.kind, state: nodeState, ...stopAt === undefined ? {} : { stopAt } }, parent };
+  };
+  let last;
+  for (const hop of parentChain(number, read)) {
+    chain.push(hop.data);
+    last = hop;
+  }
+  if (last !== undefined && !last.parent.known) {
+    chain.push({ number: 0, read: false, of: "parent", why: `the parent of #${last.number} could not be read: ${last.parent.why}` });
+  }
+  return chain;
+}
+function tagParentOf(repo, number) {
+  const { code, stdout, stderr } = ghRead("api", `repos/${repo}/issues/${number}`, "--jq", ".body");
+  if (code !== 0)
+    return { known: false, why: (stderr || stdout || `gh exited ${code}`).trim().split(`
+`)[0] ?? "" };
+  return { known: true, parent: PARENT_ISSUE_TAG.readProse(stdout) ?? 0 };
+}
+function standingStopAt(repo, number, ownRun) {
+  const entries = threadOrUnreadable(repo, number);
+  if (entries === undefined)
+    return "unreadable";
+  const standing = readThreadStanding({
+    readers: ownRun === undefined ? readers : {
+      ...readers,
+      claim: (body) => {
+        const claim = readers.claim(body);
+        return claim?.run === ownRun ? undefined : claim;
+      }
+    },
+    thread: () => entries,
+    stopRequested: (body) => STOP_TAG.hasProse(body)
+  });
+  if (!standing.readable || standing.standingStop === undefined)
+    return;
+  const id = standing.standingStop.id;
+  const at = entries.find((entry) => entry.id === id)?.createdAt;
+  return at === undefined ? undefined : Date.parse(at);
+}
+
+// src/domain/work/start-blocker.ts
+function startBlocker(chain, since) {
+  let unreadable;
+  for (const node of chain) {
+    if (!node.read) {
+      unreadable ??= { kind: "unreadable", node: node.number, of: node.of, why: node.why };
+      continue;
+    }
+    if (node.state !== "open")
+      return { kind: "blocked", node: node.number, reason: node.state };
+    if (node.stopAt !== undefined && node.stopAt > since) {
+      return { kind: "blocked", node: node.number, reason: "stopped" };
+    }
+  }
+  return unreadable ?? { kind: "clear" };
+}
+
+// src/adapters/github/repo-slug.ts
+var GITHUB_REMOTE_PREFIXES = ["https://github.com/", "git@github.com:"];
+function repoSlugFromRemoteUrl(url) {
+  const trimmed = url.trim();
+  const prefix = GITHUB_REMOTE_PREFIXES.find((candidate) => trimmed.startsWith(candidate));
+  if (prefix === undefined)
+    return;
+  const path = trimmed.slice(prefix.length);
+  const slug = path.endsWith(".git") ? path.slice(0, -4) : path;
+  return slug || undefined;
+}
+function resolveRepoSlug() {
+  const fromEnv = (process.env.GITHUB_REPOSITORY ?? "").trim();
+  if (fromEnv)
+    return fromEnv;
+  try {
+    const { code, stdout } = gitRun("remote", "get-url", "origin");
+    if (code === 0 && stdout)
+      return repoSlugFromRemoteUrl(stdout);
+  } catch {}
+  return;
 }
 
 // src/adapters/github/handover-record.ts
@@ -3556,9 +3638,17 @@ function refusalEndingLines(d) {
     ENDED_TAG.write({ verb: "refused", answers: d.refusalEnding.answers, run: d.refusalEnding.run })
   ];
 }
-function refuseClosedTarget(d, state) {
+function refuseClosedTarget(d, state, blocker, commandedByPerson) {
   const log = d.log ?? ((message) => console.error(message));
-  if (state.known && state.kind === "pr") {
+  if (!commandedByPerson && d.refusalEnding === undefined) {
+    log(`${d.context}: refused to dispatch onto #${d.number} (${describeBlock(blocker, state)}); no notice posted`);
+    closeAskOf(d, {
+      kind: "never-run",
+      reason: "Nothing is started while the issue, or an issue above it, is closed or stopped, so this command was never going to run."
+    });
+    return "refused-closed";
+  }
+  if (state.known && state.kind === "pr" && (blocker === undefined || blocker.node === Number(d.number))) {
     log(`${d.context}: refused to dispatch onto #${d.number} (pull request, not open); no notice posted`);
   } else {
     const body = [
@@ -3568,6 +3658,7 @@ function refuseClosedTarget(d, state) {
         number: Number(d.number),
         context: d.context,
         state,
+        ...blocker === undefined ? {} : { blocker: { node: blocker.node, reason: blocker.reason } },
         notify: d.notify ?? ""
       })
     ].join(`
@@ -3584,6 +3675,24 @@ function refuseClosedTarget(d, state) {
     reason: "Nothing is started on a closed issue or pull request, so this command was never going to run."
   });
   return "refused-closed";
+}
+function describeBlock(blocker, state) {
+  if (blocker !== undefined)
+    return `#${blocker.node} is ${blocker.reason}`;
+  return state.known ? "not open" : `state not readable: ${state.why}`;
+}
+function personCommandAt(d) {
+  const id = askIdOf(d) ?? d.fulfils;
+  if (id === undefined)
+    return;
+  try {
+    const found = listComments(d.repo ?? "{owner}/{repo}", d.number).find((comment) => comment.id === id);
+    if (found === undefined || actorOfUserType(found.user?.type) !== "person")
+      return;
+    return Date.parse(found.created_at ?? "");
+  } catch {
+    return;
+  }
 }
 function defers(d, cause) {
   return (d.refusalEnding !== undefined || d.onDeferred !== undefined) && classifyDispatchRejection(cause) === "transient";
@@ -3942,11 +4051,22 @@ function dispatchRunner(d) {
     log(`${d.context}: no agent was named, so nothing was dispatched (an empty agent is not a run).`);
     return "failed";
   }
-  const state = readTargetState(d.number, d.repo);
-  if (!state.known && defers(d, state.why))
-    return deferDispatch(d, state.why);
-  if (!mayStartWorkOn(state))
-    return refuseClosedTarget(d, state);
+  const target = Number(d.number);
+  const commandedAt = personCommandAt(d);
+  const chain = readStartChain(d.repo ?? "{owner}/{repo}", target);
+  const verdict = startBlocker(chain, commandedAt ?? Number.NEGATIVE_INFINITY);
+  const commandedByPerson = commandedAt !== undefined;
+  if (verdict.kind === "unreadable") {
+    if (defers(d, verdict.why))
+      return deferDispatch(d, verdict.why);
+    if (verdict.of === "state" && verdict.node === target)
+      return refuseClosedTarget(d, { known: false, why: verdict.why }, undefined, commandedByPerson);
+  } else if (verdict.kind === "blocked") {
+    const node = chain.find((entry) => entry.number === verdict.node);
+    const kind = node?.read ? node.kind : "issue";
+    const state = { known: true, kind, state: verdict.reason === "merged" ? "done" : "abandoned" };
+    return refuseClosedTarget(d, state, verdict, commandedByPerson);
+  }
   let ask;
   let markerId;
   if (d.claim !== undefined) {
@@ -4610,7 +4730,7 @@ function entryFailureLines(runUrl) {
 }
 function escalationBody(args) {
   const what = args.type === "pr" ? "pull request" : "issue";
-  const tried = args.recordFailed === true ? `Atomaton: the patrol tried to start \`${args.agent}\` on this ${what} and could not record the ` + "attempt, so it stopped there rather than start a run it could not keep count of." : `Atomaton: the patrol re-dispatched \`${args.agent}\` on this ${what} ${args.attempts} ` + `time${args.attempts === 1 ? "" : "s"} and nothing started.`;
+  const tried = args.strandedHold === true ? "Atomaton: this issue was held waiting for checks, which an issue never has, and nothing is running for it." : args.recordFailed === true ? `Atomaton: the patrol tried to start \`${args.agent}\` on this ${what} and could not record the ` + "attempt, so it stopped there rather than start a run it could not keep count of." : `Atomaton: the patrol re-dispatched \`${args.agent}\` on this ${what} ${args.attempts} ` + `time${args.attempts === 1 ? "" : "s"} and nothing started.`;
   return withLLMContext("exclude", [
     PATROL_TAG.write(PATROL_ESCALATED),
     "",
@@ -4646,7 +4766,8 @@ function escalate(args) {
     notify: resolveNotify(repo, number),
     recordFailed: args.recordFailed === true,
     lastRefusal: args.lastRefusal,
-    entryFailure: args.entryFailure
+    entryFailure: args.entryFailure,
+    strandedHold: args.strandedHold
   }));
   if (!posted)
     return false;
@@ -4741,6 +4862,33 @@ function headCommitTime(repo, sha) {
   const at = Date.parse(read.stdout.trim());
   return Number.isFinite(at) ? at : undefined;
 }
+function patrolStrandedIssueHold(repo, node, standing, runs) {
+  const number = node.number;
+  const heldAt = newestValidationHoldAt(listComments(repo, number));
+  if (heldAt === undefined || standing.holder !== "machine" || !validationHoldStale(heldAt, Date.now()))
+    return;
+  const live = liveRunForNode(repo, number, undefined, runs());
+  if (!live.read) {
+    log7(`#${number}: the run listing did not answer (${live.why}), so a hold on an issue is not released`);
+    return "skipped";
+  }
+  if (live.live)
+    return "skipped";
+  if (patrolRecords(standing.comments).escalated)
+    return;
+  const hold = standing.comments.findLast((entry) => !entry.isHuman && HOLD_TAG.hasProse(entry.body));
+  const told = escalate({
+    repo,
+    number,
+    type: "issue",
+    agent: "validation",
+    attempts: 0,
+    ask: hold?.id ?? number,
+    strandedHold: true
+  });
+  log7(`#${number}: a validation hold on an issue, ${told ? "a person was told" : "nothing was written"}`);
+  return told ? "escalated" : "skipped";
+}
 function patrolNode(repo, node, runs) {
   const number = node.number;
   const type = node.pull_request === undefined ? "issue" : "pr";
@@ -4752,6 +4900,10 @@ function patrolNode(repo, node, runs) {
     const restarted = patrolUnvalidatedHead(repo, node, standing, runs);
     if (restarted !== undefined)
       return restarted;
+  } else {
+    const released = patrolStrandedIssueHold(repo, node, standing, runs);
+    if (released !== undefined)
+      return released;
   }
   if (standing.holder === "person" && !settledPast)
     return "skipped";

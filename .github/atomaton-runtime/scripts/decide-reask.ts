@@ -1281,7 +1281,6 @@ var AGENT_ENV_NAMES = [
   "PIP_CACHE_DIR",
   "CARGO_HOME",
   "OPENAI_BASE_URL",
-  "ATOMA_PROVIDER",
   "ATOMA_CLAUDE_BIN",
   "ATOMA_CLAUDE_ACP_BIN",
   "ATOMA_ANTIGRAVITY_BIN",
@@ -1294,7 +1293,7 @@ var RUN_STEP_NAMES = [
   "ORCAROUTER_BASE_URL",
   "ANTHROPIC_BASE_URL",
   "COPILOT_BASE_URL",
-  "ATOMA_PROVIDER_IN",
+  "ATOMA_PROVIDER",
   "OPENAI_BASE_URL_IN",
   "ATOMA_CLAUDE_BIN_IN",
   "ATOMA_CLAUDE_ACP_BIN_IN",
@@ -3116,6 +3115,7 @@ function main() {
   const sessionBefore = join(runDir, "session_before_reask.json");
   const output = join(runDir, "atomaton_output.txt");
   const problemFile = join(runDir, "ending-problem.txt");
+  const routeFile = join(runDir, "ending-route.txt");
   const peopleFile = join(runDir, "callees.json");
   const root = machineryRoot() ?? ".";
   const exitCode = values["exit-code"];
@@ -3138,6 +3138,8 @@ function main() {
       if (reask === "ending") {
         console.error(`::warning::the closing message ${NOT_ONE_CALL}, and there is no time left to ask again; nothing it calls will be started`);
         endingInvalid = true;
+        writeFileSync(problemFile, endingCallProblem(record.calls) ?? "");
+        writeFileSync(routeFile, "no-time");
       } else {
         console.error("::warning::the loop guard stopped this run and there is no time left to ask again");
       }
