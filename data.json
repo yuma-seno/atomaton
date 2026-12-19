@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T16:22:26.186Z",
-  "runNumber": "2778",
+  "generatedAt": "2026-12-19T16:26:03.575Z",
+  "runNumber": "2777",
   "issues": [
     {
       "number": 1740,
@@ -97,14 +97,14 @@
           "number": 1747,
           "title": "Ship default models.yaml in the runtime and resolve it through one resolver",
           "url": "https://github.com/yuma-seno/atomaton/issues/1747",
-          "state": "running",
+          "state": "done",
           "parent": 1746,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-19T16:22:21Z",
+          "updatedAt": "2026-12-19T16:26:00Z",
           "prs": [
             {
               "number": 1751,
@@ -119,10 +119,10 @@
         }
       ],
       "progress": {
-        "done": 0,
+        "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-19T16:11:20Z",
+      "updatedAt": "2026-12-19T16:24:27Z",
       "prs": []
     },
     {
@@ -145,7 +145,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-19T16:22:20Z"
+          "updatedAt": "2026-12-19T16:26:11Z"
         }
       ]
     },
