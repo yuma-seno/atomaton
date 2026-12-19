@@ -23,6 +23,28 @@ export function readModelsConfig(path: string): ModelsConfig {
 }
 
 /**
+ * The `models.yaml` a run reads: the project's own in `atomatonDir` when it keeps one, else
+ * the copy the release ships in `runtimeDir`. Whole file or nothing — rows of the two are
+ * never merged, so a project that lists an agent owns that agent's rows and one that does not
+ * list a file gets exactly what was shipped.
+ *
+ * Both directories are the machinery tree's (the default branch), never the checkout: what
+ * decides which model runs must not be something a pull request supplied. Logs which file
+ * was used. Throws `ModelsConfigError` when neither exists, i.e. a runtime that lost its own
+ * file, so a caller reports it instead of crashing on a bare `ENOENT`.
+ */
+export function readResolvedModels(atomatonDir: string, runtimeDir: string): { config: ModelsConfig; file: string } {
+  const own = join(atomatonDir, "models.yaml");
+  const shipped = existsSync(own) ? undefined : join(runtimeDir, "models.yaml");
+  const file = shipped ?? own;
+  if (shipped !== undefined && !existsSync(shipped)) {
+    throw new ModelsConfigError(shipped, [`${shipped} is missing (no models.yaml of its own and no shipped copy in the runtime)`]);
+  }
+  console.error(`models: using ${shipped === undefined ? file : `shipped defaults (${file})`}`);
+  return { config: readModelsConfig(file), file };
+}
+
+/**
  * Every definition under a `.github/atomaton`-shaped directory: `agent-definitions/<name>.md`
  * and `delegates/<name>/agent.md`. A directory that is not there holds none.
  */
@@ -47,9 +69,8 @@ export function readDefinitions(atomatonDir: string): DefinitionFile[] {
 }
 
 /** The problems between `models.yaml` and the definitions of one tree, `[]` when consistent. */
-export function modelsProblemsOf(atomatonDir: string): string[] {
-  const definitions = readDefinitions(atomatonDir);
-  return definitionProblems(readModelsConfig(join(atomatonDir, "models.yaml")), definitions);
+export function modelsProblemsOf(atomatonDir: string, runtimeDir: string): string[] {
+  return definitionProblems(readResolvedModels(atomatonDir, runtimeDir).config, readDefinitions(atomatonDir));
 }
 
 /**
@@ -94,12 +115,12 @@ export function firstRow(config: ModelsConfig, name: string): ModelRow {
  * for the message: a definition with no entry is not written, so a check that loops over
  * `outDir` would pass without having looked at it.
  */
-export function writeDefinitionsForChecking(atomatonDir: string, outDir: string): string[] {
-  const modelsFile = join(atomatonDir, "models.yaml");
-  const problems = modelsProblemsOf(atomatonDir);
-  if (problems.length > 0) throw new ModelsConfigError(modelsFile, problems);
-  const config = readModelsConfig(modelsFile);
-  const agents = readDefinitions(atomatonDir).filter((d) => d.kind === "agent");
+export function writeDefinitionsForChecking(atomatonDir: string, runtimeDir: string, outDir: string): string[] {
+  const { config, file } = readResolvedModels(atomatonDir, runtimeDir);
+  const definitions = readDefinitions(atomatonDir);
+  const problems = definitionProblems(config, definitions);
+  if (problems.length > 0) throw new ModelsConfigError(file, problems);
+  const agents = definitions.filter((d) => d.kind === "agent");
   writeComposedDefinitions(agents, config, outDir, (name) => firstRow(config, name));
   return agents.map((d) => d.name);
 }
