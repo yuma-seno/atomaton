@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T23:49:17.509Z",
+  "generatedAt": "2026-12-19T23:53:31.410Z",
   "runNumber": "2832",
   "issues": [
     {
@@ -118,30 +118,6 @@
       "parent": null,
       "children": [
         {
-          "number": 1765,
-          "title": "閉じた後の開き直し: branch-guard ジョブ（#1760 子2）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1765",
-          "state": "running",
-          "parent": 1760,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-19T23:49:16Z",
-          "prs": [
-            {
-              "number": 1777,
-              "title": "Reopen an issue closed with its own branch still on the remote: branch-guard job (#1765)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1777",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-19T23:48:43Z"
-            }
-          ]
-        },
-        {
           "number": 1766,
           "title": "`!close_with_remove_branch` コマンド（#1760 子3）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1766",
@@ -154,6 +130,30 @@
           },
           "updatedAt": "2026-12-19T18:39:39Z",
           "prs": []
+        },
+        {
+          "number": 1765,
+          "title": "閉じた後の開き直し: branch-guard ジョブ（#1760 子2）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1765",
+          "state": "done",
+          "parent": 1760,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-19T23:53:29Z",
+          "prs": [
+            {
+              "number": 1777,
+              "title": "Reopen an issue closed with its own branch still on the remote: branch-guard job (#1765)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1777",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-19T23:48:43Z"
+            }
+          ]
         },
         {
           "number": 1764,
@@ -205,10 +205,10 @@
         }
       ],
       "progress": {
-        "done": 2,
+        "done": 3,
         "total": 4
       },
-      "updatedAt": "2026-12-19T23:12:25Z",
+      "updatedAt": "2026-12-19T23:51:57Z",
       "prs": [
         {
           "number": 1777,
