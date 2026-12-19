@@ -571,6 +571,19 @@ export function handsToPerson(outcome: ValidationOutcome, hold: ThreadHold): boo
 }
 
 /**
+ * Whether a verdict that starts nobody leaves the turn to a person who has not been told.
+ *
+ * `handsToPerson`'s wider sibling: every verdict, red included, because a mention only
+ * posts a comment and starts nothing, so it cannot feed the loop that keeps red out of
+ * the label write. The holds that get no mention say why: `in-flight` and `chain` are
+ * somebody else's turn, `with-person` was announced by the ending that gave it, and
+ * `unreadable` may hide a run in flight.
+ */
+export function owedToPerson(outcome: ValidationOutcome, hold: ThreadHold): boolean {
+  return outcome.next === undefined && (hold.kind === "free" || hold.kind === "parked");
+}
+
+/**
  * The failure brief's opening sentence, judged on the thread as it reads at the post
  * (#1041).
  *

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { addresseeName } from "./addressee.ts";
-import { contextsPassed, decideValidationOutcome, handsToPerson, noConclusionLead } from "./pr-validation.ts";
+import { contextsPassed, decideValidationOutcome, handsToPerson, noConclusionLead, owedToPerson } from "./pr-validation.ts";
 import { addressed } from "./testing/addressee.ts";
 import type { ThreadHold } from "./thread.ts";
 
@@ -677,6 +677,36 @@ describe("a verdict that hands the pull request to a person", () => {
     const outcome = decide("success");
     expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
     expect(handsToPerson(outcome, free)).toBe(false);
+  });
+});
+
+/**
+ * Whether a verdict that starts nobody leaves a person a turn they have not been told
+ * about. Wider than `handsToPerson` because it only mentions, which starts nothing.
+ */
+describe("a verdict that owes a person a mention", () => {
+  const nobodyToStart = (conclusion: string, hold: ThreadHold = free) =>
+    decideValidationOutcome({ conclusion, reviewerRequest: undefined, engineerAgent: addressed("engineer"), hold });
+
+  test("nobody to start, on a free or parked thread, whatever CI concluded", () => {
+    for (const conclusion of ["success", "failure", ""]) {
+      for (const hold of [free, { kind: "parked" as const }] as ThreadHold[]) {
+        const outcome = nobodyToStart(conclusion, hold);
+        // Only the verdicts that start nobody are asked about; a red one may name the engineer.
+        expect(owedToPerson(outcome, hold), `${conclusion || "no conclusion"} on ${hold.kind}`).toBe(outcome.next === undefined);
+      }
+    }
+  });
+
+  test("a thread whose ball is elsewhere is not owed a mention", () => {
+    for (const kind of ["in-flight", "chain", "with-person", "unreadable"] as const) {
+      expect(owedToPerson(nobodyToStart("success", { kind }), { kind }), kind).toBe(false);
+    }
+  });
+
+  test("an agent to start is not owed a mention", () => {
+    const outcome = decide("success");
+    expect(owedToPerson(outcome, free)).toBe(false);
   });
 });
 

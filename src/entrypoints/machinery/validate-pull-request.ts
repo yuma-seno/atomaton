@@ -147,7 +147,10 @@ import {
   decideValidationOutcome,
   failureBrief,
   handsToPerson,
+  owedToPerson,
 } from "../../domain/work/pr-validation.ts";
+import { mentionPrefix } from "../../domain/work/mention.ts";
+import { resolveNotify } from "../../adapters/github/notify.ts";
 import { dispatchWorkflowRetrying, gh, ghRead } from "../../adapters/github/gh.ts";
 import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
 import { readBranchRules } from "../../adapters/github/branch-rules.ts";
@@ -495,7 +498,7 @@ export function findReusableCiRun(runs: CiRun[], workflow: string, headSha: stri
  * comment is their words about the format, and editing a person's comment is not
  * something a marker in it licenses.
  */
-function reportCommentFor(repo: string, number: string, headSha: string): number | undefined {
+function reportCommentFor(repo: string, number: string, headSha: string): Comment | undefined {
   let comments: Comment[];
   try {
     comments = listComments(repo, number);
@@ -513,7 +516,7 @@ function reportCommentFor(repo: string, number: string, headSha: string): number
     (comment) =>
       actorOfUserType(comment.user?.type) !== "person" && REPORT_HEAD_TAG.readProse(comment.body ?? "") === headSha,
   );
-  return standing[standing.length - 1]?.id;
+  return standing[standing.length - 1];
 }
 
 /**
@@ -535,18 +538,31 @@ function reportCommentFor(repo: string, number: string, headSha: string): number
  * is — would lose the report of the verdict that just landed, which is the one thing a
  * caller came here to say.
  */
-function postReport(repo: string, number: string, headSha: string, text: string, what: string): void {
-  const body = withLLMContext("include", [REPORT_HEAD_TAG.write(headSha), text].join("\n"));
+function postReport(
+  repo: string,
+  number: string,
+  headSha: string,
+  text: string,
+  what: string,
+  /** The person the report tells it is their turn; empty when nobody is owed it. */
+  owner = "",
+): void {
+  const mention = mentionPrefix(owner);
+  const bodyWith = (lead: string) => withLLMContext("include", [REPORT_HEAD_TAG.write(headSha), lead + text].join("\n"));
   const standing = reportCommentFor(repo, number, headSha);
+  // The head's slot is edited in place, and GitHub notifies a mention only when it first
+  // appears, so keeping it in each edit tells the person once per head. A fresh comment
+  // after a failed edit would tell them again, so it leaves the mention out.
+  const told = mention !== "" && (standing?.body ?? "").includes(mention.trim());
   if (standing !== undefined) {
-    const updated = updateCommentDetailed(repo, standing, body);
+    const updated = updateCommentDetailed(repo, standing.id, bodyWith(mention));
     if (updated.ok) return;
     log(
-      `WARN could not update this head's ${what} comment ${standing}, so a new one is posted: ` +
+      `WARN could not update this head's ${what} comment ${standing.id}, so a new one is posted: ` +
         `${updated.stderr || updated.stdout}`,
     );
   }
-  const posted = commentOnDetailed(repo, number, body);
+  const posted = commentOnDetailed(repo, number, bodyWith(told ? "" : mention));
   if (!posted.ok) log(`WARN could not post the ${what} comment: ${posted.stderr}`);
 }
 
@@ -571,6 +587,7 @@ function reportFailure(
   /** The line the run URL carries: "Failing run", or the state a no-conclusion verdict's
    *  wait left the run in. See `runStatusLabel`. */
   runLabel = "Failing run",
+  owner = "",
 ): void {
   const runId = process.env.GITHUB_RUN_ID;
   const validateRunUrl = runId ? `https://github.com/${repo}/actions/runs/${runId}` : "";
@@ -596,6 +613,7 @@ function reportFailure(
       .filter(Boolean)
       .join("\n"),
     "failure",
+    owner,
   );
 }
 
@@ -1679,6 +1697,20 @@ function main(): void {
       );
     }
   } else if (outcome.verdict !== "passed") {
+    // The person this verdict leaves the turn to, told in the brief itself. Nothing was
+    // dispatched and a person is the only one who can move it, so a brief that mentions
+    // nobody is a stall nobody sees. Only where the brief still says what the verdict
+    // decided: a changed sentence means the thread moved and a run holds the turn (#1041).
+    // A mention posts a comment and starts nothing, so it cannot feed the loop that keeps
+    // red out of the label write (`handsToPerson`).
+    let owner = "";
+    if (owedToPerson(outcome, hold) && brief === outcome.summary) {
+      try {
+        owner = resolveNotify(repo, Number(values.number));
+      } catch (error) {
+        log(`WARN could not resolve who to notify, so the brief is posted without a mention: ${(error as Error).message}`);
+      }
+    }
     // Both lists: a verdict carries one of them, and whichever it is, the paths are what
     // its reader acts on.
     reportFailure(
@@ -1689,6 +1721,7 @@ function main(): void {
       brief,
       [...machineryProblems, ...deliverableProblems],
       runLabel,
+      owner,
     );
   }
 
