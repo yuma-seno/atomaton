@@ -1,9 +1,227 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T01:32:19.189Z",
+  "generatedAt": "2026-12-19T01:35:21.715Z",
   "runNumber": "1386",
   "issues": [
+    {
+      "number": 1401,
+      "title": "プロバイダを設定する際に定義ファイルを書き換えなくても動くようにしたい",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1401",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1571,
+          "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1571",
+          "state": "done",
+          "parent": 1401,
+          "children": [
+            {
+              "number": 1598,
+              "title": "文書: models.yaml 方式の書き方・選び方・移行を書く（#1483 の書き直し）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1598",
+              "state": "done",
+              "parent": 1571,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-18T16:12:59Z",
+              "prs": [
+                {
+                  "number": 1711,
+                  "title": "docs: models.yaml への移行と同梱モデルの扱いを追記",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1711",
+                  "state": "MERGED",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-18T16:09:27Z"
+                }
+              ]
+            },
+            {
+              "number": 1597,
+              "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1597",
+              "state": "done",
+              "parent": 1571,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-18T15:39:51Z",
+              "prs": [
+                {
+                  "number": 1601,
+                  "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1601",
+                  "state": "MERGED",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-18T15:36:54Z"
+                }
+              ]
+            }
+          ],
+          "progress": {
+            "done": 2,
+            "total": 2
+          },
+          "updatedAt": "2026-12-18T19:40:05Z",
+          "prs": [
+            {
+              "number": 1716,
+              "title": "モデル設定を models.yaml に一本化する（#1571）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1716",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T19:37:36Z"
+            }
+          ]
+        },
+        {
+          "number": 1483,
+          "title": "文書を新方式に合わせ、ATOMA_PROVIDER の優先順位の食い違いを直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1483",
+          "state": "done",
+          "parent": 1401,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T03:21:41Z",
+          "prs": []
+        },
+        {
+          "number": 1482,
+          "title": "同梱の定義と delegates から provider/model/extra_* を外し tier に置き換える",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1482",
+          "state": "done",
+          "parent": 1401,
+          "children": [
+            {
+              "number": 1499,
+              "title": "合成処理に API 方言指定を追加し、delegate を合成経由にし、free 階層を providers.yaml に載せる",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1499",
+              "state": "done",
+              "parent": 1482,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-16T12:19:53Z",
+              "prs": [
+                {
+                  "number": 1516,
+                  "title": "合成処理に API 方言指定を追加し、delegate を合成経由にし、free 階層を providers.yaml に載せる",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1516",
+                  "state": "MERGED",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-16T12:17:32Z"
+                }
+              ]
+            }
+          ],
+          "progress": {
+            "done": 1,
+            "total": 1
+          },
+          "updatedAt": "2026-12-16T13:35:24Z",
+          "prs": [
+            {
+              "number": 1525,
+              "title": "同梱の定義と delegates から provider/model/extra_* を外し tier に置き換える",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1525",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-16T13:39:16Z"
+            }
+          ]
+        },
+        {
+          "number": 1481,
+          "title": "atoma 呼び出し前にプロバイダ・表・上書きから定義を合成する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1481",
+          "state": "done",
+          "parent": 1401,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-16T09:30:46Z",
+          "prs": [
+            {
+              "number": 1494,
+              "title": "atoma 呼び出し前にプロバイダ・表・上書きから定義を合成する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1494",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-16T09:26:16Z"
+            }
+          ]
+        },
+        {
+          "number": 1480,
+          "title": "providers.yaml の形式と利用者上書きの置き場所を決め、読み込み処理を作る",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1480",
+          "state": "done",
+          "parent": 1401,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-16T02:36:28Z",
+          "prs": [
+            {
+              "number": 1484,
+              "title": "providers.yaml と利用者上書きの読み込みを追加する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1484",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-16T02:33:23Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 5,
+        "total": 5
+      },
+      "updatedAt": "2026-12-19T01:35:20Z",
+      "prs": [
+        {
+          "number": 1721,
+          "title": "Revert: プロバイダとモデルを定義から外す変更（#1720）。atoma が定義の model 欄を必須としていて engineer が起動できない",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1721",
+          "state": "CLOSED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T01:33:54Z"
+        },
+        {
+          "number": 1720,
+          "title": "プロバイダとモデルを定義から外し、models.yaml で決める（#1401）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1720",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T01:18:28Z"
+        }
+      ]
+    },
     {
       "number": 1680,
       "title": "atomaton-hub だけ Atomaton PR Entry が startup_failure になり、PR のチェックが自動で起動しない",
@@ -251,224 +469,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-18T11:05:19Z"
-        }
-      ]
-    },
-    {
-      "number": 1401,
-      "title": "プロバイダを設定する際に定義ファイルを書き換えなくても動くようにしたい",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1401",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1571,
-          "title": "プロバイダ設定をもっとシンプルにする：定義からプロバイダ/モデルを消し、優先度順の 1 つの表に集約する（tier をやめられるか）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1571",
-          "state": "done",
-          "parent": 1401,
-          "children": [
-            {
-              "number": 1598,
-              "title": "文書: models.yaml 方式の書き方・選び方・移行を書く（#1483 の書き直し）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1598",
-              "state": "done",
-              "parent": 1571,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-18T16:12:59Z",
-              "prs": [
-                {
-                  "number": 1711,
-                  "title": "docs: models.yaml への移行と同梱モデルの扱いを追記",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1711",
-                  "state": "MERGED",
-                  "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-18T16:09:27Z"
-                }
-              ]
-            },
-            {
-              "number": 1597,
-              "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1597",
-              "state": "done",
-              "parent": 1571,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-18T15:39:51Z",
-              "prs": [
-                {
-                  "number": 1601,
-                  "title": "モデル設定を models.yaml に一本化する（読み込み・選択・定義の移行）",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1601",
-                  "state": "MERGED",
-                  "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-18T15:36:54Z"
-                }
-              ]
-            }
-          ],
-          "progress": {
-            "done": 2,
-            "total": 2
-          },
-          "updatedAt": "2026-12-18T19:40:05Z",
-          "prs": [
-            {
-              "number": 1716,
-              "title": "モデル設定を models.yaml に一本化する（#1571）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1716",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T19:37:36Z"
-            }
-          ]
-        },
-        {
-          "number": 1483,
-          "title": "文書を新方式に合わせ、ATOMA_PROVIDER の優先順位の食い違いを直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1483",
-          "state": "done",
-          "parent": 1401,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T03:21:41Z",
-          "prs": []
-        },
-        {
-          "number": 1482,
-          "title": "同梱の定義と delegates から provider/model/extra_* を外し tier に置き換える",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1482",
-          "state": "done",
-          "parent": 1401,
-          "children": [
-            {
-              "number": 1499,
-              "title": "合成処理に API 方言指定を追加し、delegate を合成経由にし、free 階層を providers.yaml に載せる",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1499",
-              "state": "done",
-              "parent": 1482,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-16T12:19:53Z",
-              "prs": [
-                {
-                  "number": 1516,
-                  "title": "合成処理に API 方言指定を追加し、delegate を合成経由にし、free 階層を providers.yaml に載せる",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1516",
-                  "state": "MERGED",
-                  "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-16T12:17:32Z"
-                }
-              ]
-            }
-          ],
-          "progress": {
-            "done": 1,
-            "total": 1
-          },
-          "updatedAt": "2026-12-16T13:35:24Z",
-          "prs": [
-            {
-              "number": 1525,
-              "title": "同梱の定義と delegates から provider/model/extra_* を外し tier に置き換える",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1525",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-16T13:39:16Z"
-            }
-          ]
-        },
-        {
-          "number": 1481,
-          "title": "atoma 呼び出し前にプロバイダ・表・上書きから定義を合成する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1481",
-          "state": "done",
-          "parent": 1401,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-16T09:30:46Z",
-          "prs": [
-            {
-              "number": 1494,
-              "title": "atoma 呼び出し前にプロバイダ・表・上書きから定義を合成する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1494",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-16T09:26:16Z"
-            }
-          ]
-        },
-        {
-          "number": 1480,
-          "title": "providers.yaml の形式と利用者上書きの置き場所を決め、読み込み処理を作る",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1480",
-          "state": "done",
-          "parent": 1401,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-16T02:36:28Z",
-          "prs": [
-            {
-              "number": 1484,
-              "title": "providers.yaml と利用者上書きの読み込みを追加する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1484",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-16T02:33:23Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 5,
-        "total": 5
-      },
-      "updatedAt": "2026-12-19T01:32:18Z",
-      "prs": [
-        {
-          "number": 1721,
-          "title": "Revert: プロバイダとモデルを定義から外す変更（#1720）。atoma が定義の model 欄を必須としていて engineer が起動できない",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1721",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T01:29:12Z"
-        },
-        {
-          "number": 1720,
-          "title": "プロバイダとモデルを定義から外し、models.yaml で決める（#1401）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1720",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T01:18:28Z"
         }
       ]
     },
