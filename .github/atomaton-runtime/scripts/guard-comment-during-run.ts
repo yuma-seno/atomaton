@@ -890,7 +890,6 @@ var AGENT_ENV_NAMES = [
   "PIP_CACHE_DIR",
   "CARGO_HOME",
   "OPENAI_BASE_URL",
-  "ATOMA_PROVIDER",
   "ATOMA_CLAUDE_BIN",
   "ATOMA_CLAUDE_ACP_BIN",
   "ATOMA_ANTIGRAVITY_BIN",
@@ -903,7 +902,7 @@ var RUN_STEP_NAMES = [
   "ORCAROUTER_BASE_URL",
   "ANTHROPIC_BASE_URL",
   "COPILOT_BASE_URL",
-  "ATOMA_PROVIDER_IN",
+  "ATOMA_PROVIDER",
   "OPENAI_BASE_URL_IN",
   "ATOMA_CLAUDE_BIN_IN",
   "ATOMA_CLAUDE_ACP_BIN_IN",
@@ -1793,6 +1792,7 @@ var CLAIM_WITHOUT_RUN_MINUTES = 360;
 var PARK_COLLECTION_MINUTES = 30;
 var AWAITING_CHECKS_GRACE_MINUTES = 60;
 var ASK_RUN_GRACE_MINUTES = AWAITING_CHECKS_GRACE_MINUTES;
+var VALIDATION_HOLD_STALE_MINUTES = 20;
 function ageMinutes(at, nowMs) {
   const parsed = Date.parse(at);
   if (!Number.isFinite(parsed))
@@ -1831,9 +1831,10 @@ function lockVerdict(args) {
   if (args.parked) {
     if (args.openUnder === undefined)
       return "undetermined";
-    if (args.openUnder > 0)
+    const checkWait = args.awaitingChecks === true;
+    if (args.openUnder > 0 && !checkWait)
       return "hold";
-    const grace = args.awaitingChecks === true ? args.awaitingChecksGraceMinutes ?? AWAITING_CHECKS_GRACE_MINUTES : PARK_COLLECTION_MINUTES;
+    const grace = checkWait ? args.openUnder > 0 ? VALIDATION_HOLD_STALE_MINUTES : args.awaitingChecksGraceMinutes ?? AWAITING_CHECKS_GRACE_MINUTES : PARK_COLLECTION_MINUTES;
     if (!parkOverdue(args.parkedSince, args.nowMs, grace))
       return "hold";
     if (args.claim === undefined)

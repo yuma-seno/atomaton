@@ -1434,7 +1434,7 @@ function renderDashboardData(issues, meta, generatedAt) {
 }
 
 // assets/logo.svg
-var logo_default = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><style> .ink { stroke: #15191F } @media (prefers-color-scheme: dark) { .ink { stroke: #F7F7F5 } } </style><g class="ink" fill="none" stroke-width="17" stroke-linecap="round"><circle cx="47.25" cy="48" r="27.5"/><path d="M74.75 12 V84" stroke-linecap="butt"/></g></svg>
+var logo_default = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><style> .ink { stroke: #15191F } @media (prefers-color-scheme: dark) { .ink { stroke: #F7F7F5 } } </style><g class="ink" fill="none" stroke-width="17" stroke-linecap="round"><circle cx="47.25" cy="48" r="27.5"/><path d="M74.75 12 V84" stroke-linecap="butt"/></g></svg>\r
 `;
 
 // src/entrypoints/machinery/write-issue-tree-dashboard.ts

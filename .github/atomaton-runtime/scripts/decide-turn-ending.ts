@@ -600,7 +600,9 @@ function dispatchComing(standing) {
     return "unknown";
   return liveness.node.live ? "coming" : "gone";
 }
-function checksStanding(standing) {
+function checksStanding(standing, isPullRequest) {
+  if (!isPullRequest)
+    return "not-asked";
   if (!standing.readable)
     return "unread";
   const merge = standing.mergeSignals;
@@ -624,7 +626,7 @@ function standingFor(checks, context) {
 function endingFromStanding(standing, word) {
   const dispatch = dispatchComing(standing);
   const openUnder = openUnderOf(standing);
-  const checks = checksStanding(standing);
+  const checks = checksStanding(standing, word.isPullRequest);
   return {
     chainContinues: dispatch !== "gone",
     ending: endingOf({
@@ -1307,7 +1309,6 @@ var AGENT_ENV_NAMES = [
   "PIP_CACHE_DIR",
   "CARGO_HOME",
   "OPENAI_BASE_URL",
-  "ATOMA_PROVIDER",
   "ATOMA_CLAUDE_BIN",
   "ATOMA_CLAUDE_ACP_BIN",
   "ATOMA_ANTIGRAVITY_BIN",
@@ -1320,7 +1321,7 @@ var RUN_STEP_NAMES = [
   "ORCAROUTER_BASE_URL",
   "ANTHROPIC_BASE_URL",
   "COPILOT_BASE_URL",
-  "ATOMA_PROVIDER_IN",
+  "ATOMA_PROVIDER",
   "OPENAI_BASE_URL_IN",
   "ATOMA_CLAUDE_BIN_IN",
   "ATOMA_CLAUDE_ACP_BIN_IN",
@@ -2965,6 +2966,7 @@ function main() {
     endedBecause: values["ended-because"] ?? "",
     loopLimitReached: isTrue(values["loop-limit-reached"]),
     reported: isTrue(values.reported),
+    isPullRequest,
     directive: handedOffByRun(standing, runId)
   });
   const ending = decided.ending;
