@@ -155,7 +155,7 @@ import { dispatchWorkflowRetrying, gh, ghRead } from "../../adapters/github/gh.t
 import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
 import { readBranchRules } from "../../adapters/github/branch-rules.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
-import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import type { RequestClaim, ResolvedRequest, ThreadHold } from "../../domain/work/thread.ts";
 import type { Comment, ThreadRequest } from "../../adapters/github/thread.ts";
 import { latestRequestOn, listComments } from "../../adapters/github/thread.ts";
@@ -615,6 +615,54 @@ function reportFailure(
     "failure",
     owner,
   );
+}
+
+/** How many trailing lines of the failed job's log ride on the repair comment. Unmeasured: enough for a failing step's error, short enough to read whole. */
+const REPAIR_LOG_TAIL_LINES = 80;
+
+/** The brief the repair agent is started with; the reasons for each rule are in `docs/setup/update.md`. */
+const REPAIR_INSTRUCTIONS = [
+  "This is an update pull request and its CI is red. Fix it on this branch.",
+  "- Change only `.github/atomaton/` and this repository's own code. `.github/atomaton-runtime/` and `.github/workflows/` are the release's: touching them fails the first stage.",
+  "- Look for the cause first in this pull request's body, under `## 定義の差分`, as a change the definitions have to take in.",
+  "- If the cause is the machinery itself (a defect in the release), do not work around it: say so and hand the pull request back to a person.",
+].join("\n");
+
+/** Whether an earlier validation already called the repair agent on this pull request. A thread that cannot be read counts as yes: the safe side is the mention. */
+function repairAlreadyCalled(repo: string, number: string): boolean {
+  try {
+    return listComments(repo, number).some(
+      (comment) => actorOfUserType(comment.user?.type) !== "person" && UPDATE_REPAIR_TAG.hasProse(comment.body ?? ""),
+    );
+  } catch (error) {
+    log(`WARN could not read the thread to see whether the repair agent was called, so it is not: ${(error as Error).message}`);
+    return true;
+  }
+}
+
+/**
+ * The one comment that starts the repair agent: its mark, the `/<agent>` line, the
+ * brief, and the failed job's log tail. Returns the comment's id, which is the request
+ * the dispatch claims, or null when it did not land.
+ */
+function postRepairRequest(repo: string, number: string, agent: string, runId: number, summary: string): number | null {
+  let tail = "";
+  if (runId > 0) {
+    const log_ = ghRead("run", "view", String(runId), "--repo", repo, "--log-failed");
+    if (log_.code === 0) tail = log_.stdout.split("\n").slice(-REPAIR_LOG_TAIL_LINES).join("\n").trim();
+  }
+  const body = [
+    UPDATE_REPAIR_TAG.write("requested"),
+    `Atomaton: ${summary}`,
+    "",
+    `/${agent}`,
+    REPAIR_INSTRUCTIONS,
+    ...(tail === "" ? [] : ["", "<details><summary>End of the failed job's log</summary>", "", "```", tail, "```", "", "</details>"]),
+  ].join("\n");
+  const posted = commentOnWithIdDetailed(repo, number, withLLMContext("include", body));
+  if (!posted.ok) log(`WARN could not post the repair request: ${posted.stderr}`);
+  const id = Number(posted.id);
+  return Number.isInteger(id) && id > 0 ? id : null;
 }
 
 /** How many marker paths the comment names before it summarises the rest. */
@@ -1577,7 +1625,7 @@ function main(): void {
   // what it says about why. The other kind of refusal never reaches here -- it ends the
   // run in `runCiAndWait`, because a read that failed must not become a verdict. See
   // `CiDispatchForm` for which is which.
-  const outcome = decideValidationOutcome({
+  const decisionInput = {
     conclusion,
     reviewerRequest,
     engineerAgent,
@@ -1594,7 +1642,22 @@ function main(): void {
     // empty conclusion cannot say: whether CI never started, was still going, or was not
     // there at all.
     ciRunStatus: runStatus,
-  });
+    // The one red an update pull request answers with an agent (#1749). The mark is read
+    // only where the verdict could use it.
+    updatePull: updateExempt !== "",
+    repairAgent: addresseeOf(resolver("engineer")),
+    repairCalled: updateExempt !== "" && repairAlreadyCalled(repo, values.number ?? ""),
+  };
+  let outcome = decideValidationOutcome(decisionInput);
+  if (outcome.repair !== undefined) {
+    const id = postRepairRequest(repo, values.number ?? "", addresseeName(outcome.repair), runId, outcome.summary);
+    // A request that did not land is not a call: the mention a person gets is the same
+    // verdict the pull request would have had without this exception.
+    outcome =
+      id === null
+        ? decideValidationOutcome({ ...decisionInput, repairCalled: true })
+        : { ...outcome, next: { agent: outcome.repair, claim: { kind: "comment", id } } };
+  }
 
   // One check run per required context, all carrying the same conclusion. The list
   // is this script's — it read the ruleset — and the conclusion is the domain's, in
