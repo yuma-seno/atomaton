@@ -24,6 +24,7 @@ import {
   validatorProblems,
 } from "./validate-deliverable.ts";
 import { hermeticEnv } from "./testing/harness.ts";
+import { MODELS_MISSING_MESSAGE } from "../../adapters/runner/models.ts";
 import { DEPLOYED_CONFIG_DECLARATION, configDeclaration } from "../../domain/delivery/deliverable-integrity.ts";
 
 describe("validatorProblems", () => {
@@ -300,35 +301,31 @@ describe("downloadAtoma retry policy", () => {
 });
 
 describe("definitionsToValidate", () => {
-  const tree = (own: boolean): { dir: string; runtime: string } => {
+  const tree = (own: boolean): string => {
     const root = mkdtempSync(join(tmpdir(), "defs-to-validate-"));
     const dir = join(root, "atomaton");
-    const runtime = join(root, "runtime");
     mkdirSync(join(dir, "agent-definitions"), { recursive: true });
-    mkdirSync(runtime, { recursive: true });
     writeFileSync(join(dir, "agent-definitions", "a.md"), "---\nname: a\ndescription: d\n---\nbody\n");
-    const models = "agents:\n  a:\n    models: [{ provider: openai, model: m }]\n";
-    writeFileSync(join(runtime, "models.yaml"), models);
-    if (own) writeFileSync(join(dir, "models.yaml"), models.replace(": m }", ": own }"));
-    return { dir, runtime };
+    if (own) writeFileSync(join(dir, "models.yaml"), "agents:\n  a:\n    models: [{ provider: openai, model: own }]\n");
+    return dir;
   };
 
-  test("a tree with no models.yaml is composed from the runtime's shipped one", () => {
-    const { dir, runtime } = tree(false);
+  test("a tree with no models.yaml reports it as a problem and composes nothing", () => {
+    const dir = tree(false);
     const problems: string[] = [];
-    const found = definitionsToValidate(dir, runtime, problems);
-    expect(found.names).toEqual(["a"]);
-    expect(readFileSync(join(found.dir, "a.md"), "utf8")).toContain("model: m");
-    expect(problems).toEqual([]);
+    const found = definitionsToValidate(dir, problems);
+    expect(found.names).toEqual([]);
+    expect(problems.join("\n")).toContain(MODELS_MISSING_MESSAGE);
     rmSync(join(dir, ".."), { recursive: true, force: true });
   });
 
   test("a tree with its own models.yaml is composed from that, from another directory", () => {
-    const { dir, runtime } = tree(true);
+    const dir = tree(true);
     const problems: string[] = [];
-    const found = definitionsToValidate(dir, runtime, problems);
+    const found = definitionsToValidate(dir, problems);
     expect(found.dir).not.toBe(join(dir, "agent-definitions"));
     expect(readFileSync(join(found.dir, "a.md"), "utf8")).toContain("model: own");
+    expect(problems).toEqual([]);
     rmSync(join(dir, ".."), { recursive: true, force: true });
   });
 });

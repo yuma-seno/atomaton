@@ -46,7 +46,6 @@ import { fileURLToPath } from "node:url";
 import {
   CONFIG_DECLARATION,
   DEFAULTS_FILE,
-  SHIPPED_MODELS_FILE,
   RELEASE_MANIFEST,
   SCRIPTS_DIR,
   sourceOf,
@@ -152,7 +151,11 @@ function copyStaticAtomatonContent(): void {
   // `deployment-contract.test.ts` keeps this list in step with `src/content/`.
   // README.md is here for the same reason the rest is: an adopter who opens this
   // directory should find out what each path means without leaving it.
-  const filesCopiedVerbatim = ["README.md", "config.yaml", "prompt-template.md"];
+  //
+  // `models.yaml` is required and the project's own: it ships here so a new install
+  // (`unzip -n`) receives it, and an update never writes under `.github/atomaton/`, so it
+  // never replaces the project's copy. A tree without it stops, see `readProjectModels`.
+  const filesCopiedVerbatim = ["README.md", "config.yaml", "models.yaml", "prompt-template.md"];
 
   // A file dropped from that list, or renamed, is still sitting in `dist/` from
   // the last build -- `cpSync` adds and never removes. It then ships: the release
@@ -217,11 +220,6 @@ function copyStaticAtomatonContent(): void {
   // starts with no servers.
   mkdirSync(dirname(into(DEFAULTS_FILE)), { recursive: true });
   cpSync(from(DEFAULTS_FILE), into(DEFAULTS_FILE));
-  // The models file lands here and NOT under `.github/atomaton/`: a project's own copy
-  // there is an override, and a release that delivered one would be a copy the project
-  // never chose, read whole in place of whatever this release ships next. See
-  // `readResolvedModels`.
-  cpSync(join(srcAtomatonDir, "models.yaml"), into(SHIPPED_MODELS_FILE));
   // The delegate's own files: the roster, and each definition's `agent.md` and
   // `tools.yaml`. Copied rather than bundled, because they are data the server reads
   // at run time.

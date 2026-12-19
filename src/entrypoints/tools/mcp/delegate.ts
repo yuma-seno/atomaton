@@ -57,9 +57,9 @@ import { parseArgs } from "node:util";
 import { buildMcpTools, defineMcpTool, serveMcpServer, z, type BuiltMcpTool, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
 import { hardenCredentialHolder } from "../lib/harden.ts";
 import { machineryPath } from "../../../adapters/runner/machinery.ts";
-import { readResolvedModels } from "../../../adapters/runner/models.ts";
+import { readProjectModels } from "../../../adapters/runner/models.ts";
 import { composeDefinition, isFree, selectRow, type ModelRow } from "../../../domain/machinery/models-config.ts";
-import { AGENT_DEFINITIONS_DIR, DELEGATES_DIR, RUNTIME_ROOT, TOOLS_DIR, USER_ROOT } from "../../../domain/machinery/machinery-layout.ts";
+import { AGENT_DEFINITIONS_DIR, DELEGATES_DIR, TOOLS_DIR, USER_ROOT } from "../../../domain/machinery/machinery-layout.ts";
 import { absoluteHooks } from "../../../domain/machinery/tools-file.ts";
 import { asUntrustedServer } from "../../../domain/machinery/untrusted-servers.ts";
 import {
@@ -524,8 +524,8 @@ function subRunEnv(env: Record<string, string | undefined>): Record<string, stri
 }
 
 /** This delegate's entry in models.yaml, read where the machinery tree says it is. */
-function delegateModels(name: string): ReturnType<typeof readResolvedModels>["config"]["agents"][string] {
-  const { config, file } = readResolvedModels(machineryPath(USER_ROOT), machineryPath(RUNTIME_ROOT));
+function delegateModels(name: string): ReturnType<typeof readProjectModels>["config"]["agents"][string] {
+  const { config, file } = readProjectModels(machineryPath(USER_ROOT));
   const entry = config.agents[name];
   if (entry === undefined) throw new Error(`${file} has no entry for delegate '${name}'.`);
   return entry;
