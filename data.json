@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T17:19:08.939Z",
+  "generatedAt": "2026-12-19T17:23:00.231Z",
   "runNumber": "2789",
   "issues": [
     {
@@ -146,16 +146,16 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T16:05:13Z",
+      "updatedAt": "2026-12-19T17:21:10Z",
       "prs": [
         {
           "number": 1753,
           "title": "検査が models.yaml の無いツリーを赤にする（実行時と同じ読み込みに統一）",
           "url": "https://github.com/yuma-seno/atomaton/pull/1753",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-19T17:19:07Z"
+          "updatedAt": "2026-12-19T17:22:56Z"
         }
       ]
     },
