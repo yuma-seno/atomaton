@@ -97,6 +97,12 @@ export interface MergeExecution {
   stage: "not-ready" | "refused" | "merged";
   /** Why it did not merge: the blockers numbered, or one sentence. Empty when merged. */
   detail: string;
+  /**
+   * The head branch a merged pull request left behind because deleting it failed. The
+   * merge stands; the branch is what keeps the issue it belongs to from closing, so
+   * `merge_pr` says so rather than leaving it in a log.
+   */
+  branchRemains?: string;
 }
 
 /**
@@ -164,8 +170,9 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   // branch and the update branch are pushed again by the next run of the same job —
   // while an issue's branch is what the next piece of work on that issue wants the
   // plain name of. See `deleteMergedBranch`.
+  let branchRemains: string | undefined;
   if (actor === "agent") {
-    deleteMergedBranch(repo, refs.headRefName);
+    if (!deleteMergedBranch(repo, refs.headRefName)) branchRemains = refs.headRefName;
     // Nothing else will: this merge produced no `push` event, because GitHub starts no
     // workflow run for events the run's own token triggered.
     //
@@ -176,7 +183,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
     dispatchCd(refs.baseRefName);
   }
 
-  return { standing, declared, refs, readiness, stage: "merged", detail: "" };
+  return { standing, declared, refs, readiness, stage: "merged", detail: "", ...(branchRemains ? { branchRemains } : {}) };
 }
 
 /**
@@ -274,18 +281,19 @@ function mergeIdentity(token?: UpdateToken): string {
  * left to count up from, and the new branch is cut from the base rather than
  * from released history — the same outcome the suffix exists to produce.
  *
- * Never fails the merge. The merge is the outcome the agent was asked for, and a
- * branch that outlives it is untidy, not broken.
+ * Never fails the merge. The merge is the outcome the agent was asked for. A branch
+ * that outlives it keeps its issue from closing, so the answer says whether it is gone.
  */
-function deleteMergedBranch(repo: string, branch: string): void {
-  if (!branch) return;
+function deleteMergedBranch(repo: string, branch: string): boolean {
+  if (!branch) return true;
   const { code, stderr, stdout } = gh("api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${branch}`);
   if (code) {
     // The merge is done and this does not undo it, but a token that cannot delete
     // a ref is an environment fault -- and this repository accumulated 72 stray
     // branches once already.
     log(`WARN merged, but could not delete the branch ${branch}: ${stderr || stdout}`);
-    return;
+    return false;
   }
   log(`deleted merged branch ${branch}`);
+  return true;
 }

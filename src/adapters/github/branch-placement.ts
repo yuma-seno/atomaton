@@ -345,7 +345,7 @@ export type WorkBranchRead =
  *
  * A read that failed answers `known: false`, which is not a branch with no work in it.
  * `stackedBaseFor` cuts from the base on that answer, `stackedPrBase` refuses, and the
- * close gate in `branch-delivery.ts` holds the close — each decides for itself, because
+ * close gate in `remaining-branches.ts` holds the close — each decides for itself, because
  * only it knows which way its own guess would cost.
  */
 /** Where one branch's work went: the branch itself, then each branch a landing moved it to. */

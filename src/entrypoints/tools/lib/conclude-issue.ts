@@ -13,7 +13,7 @@ import {
   unlaunchedChildrenMessage,
 } from "../../../domain/work/close-readiness.ts";
 import { siblingsHoldingClose } from "../../../adapters/github/sibling-check.ts";
-import { readBranchDelivery } from "../../../adapters/github/branch-delivery.ts";
+import { remainingIssueBranches } from "../../../adapters/github/remaining-branches.ts";
 import { actorOfIsBot } from "../../../adapters/github/actor.ts";
 import { commentIdFromUrl } from "../../../adapters/github/ending-comment.ts";
 import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
@@ -84,11 +84,11 @@ export interface ConcludeIssueResult {
  * — see `domain/work/close-request.ts` for the reports that came out of answering it
  * the other way, and for why the state is read before anything is written (#1054).
  *
- * `force` is the agent asking to close over undelivered work. It is honoured
- * only as far as #1156 allows: the gate on the bot path below still refuses to
- * close, and instead posts the warning that asks a person to decide. The no-force
- * path through the gate refuses outright and the run keeps its turn — the agent is
- * the one caller that can deliver the branch.
+ * `force` is the agent asking to close over a branch that is still there. It is
+ * honoured only as far as #1156 allows: the branch gate still refuses to close, and
+ * instead posts the warning that asks a person to decide. The no-force path through
+ * the gate refuses outright and the run keeps its turn — the agent is the one caller
+ * that can deliver the branch.
  */
 export async function concludeIssue(
   issue: number,
@@ -117,6 +117,43 @@ export async function concludeIssue(
   // until #15: the two said the same thing, and a reader had to decide which of them
   // was the report.
   const body = `Atomaton: the agent on this issue considers its work complete.\n\n${summary}`;
+
+  // The branch gate (#1156, #1760), before the author is asked about: an issue is closed
+  // as complete only when its own branches are gone from the remote, and a merged branch
+  // is deleted. Pull requests are not consulted — #1069 closed with six children's
+  // pull requests merged into its branch and none out of it, and a branch that is still
+  // there is that state however the pull requests read.
+  //
+  // Ahead of the person branch because asking a person to close an issue whose branch
+  // is still there sends them to close the very thing the gate holds. A list that could
+  // not be read counts as "still there": closing on a guess is the direction that loses
+  // work.
+  const left = remainingIssueBranches(repo, issue);
+  if (left.remains) {
+    if (force) {
+      // Force is not a close either: it asks a person. The comment is the run's ending —
+      // the run is over, the issue stays open, and the ball is with the reader.
+      const request = forceCloseComment({
+        notify: resolveNotify(repo, issue),
+        issue,
+        branches: left.branches,
+        unreadable: left.unreadable,
+        body,
+      });
+      const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }));
+      mustSucceed(posted, `comment on issue #${issue}`);
+      console.error(`close held for a person: issue=#${issue} (branch remains, force asked)`);
+      return { outcome: "close-requested", commentId: commentIdFromUrl(posted.stdout) };
+    }
+    // Returned, not thrown: the caller turns it into the tool error, without the
+    // "Failed to conclude" prefix a thrown error would carry — this is the conclusion
+    // being refused until the branch is gone, not a failure to conclude.
+    console.error(`close blocked: issue=#${issue} (${left.unreadable ?? left.branches.join(", ")} remains)`);
+    return {
+      outcome: "blocked",
+      message: blockedCloseMessage(issue, left.branches, left.unreadable),
+    };
+  }
 
   let commentId: string | undefined;
 
@@ -155,8 +192,7 @@ export async function concludeIssue(
     // on this path — a close that already ran the gate answers `already-aggregated`,
     // because the gate's marker is per closed sub-issue.
   } else {
-    // The ordering gate (#1283), before the delivery gate below because it is the
-    // earlier step of the same sequence: what a child delivers cannot be in this
+    // The ordering gate (#1283): what a child delivers cannot be in this
     // issue's branch until that child has run. A close that lands while an open child
     // of this issue has no dispatch record is the parent finishing before its child:
     // palm #142 accepted its children's work with #144 unlaunched, concluded, and a
@@ -168,7 +204,7 @@ export async function concludeIssue(
     // could read: closing on a guess about the children is the direction this refuses.
     //
     // `force` does not stand down here. It is the agent's judgement that undelivered
-    // work is unwanted, and that judgement is taken below, against the branch. A child
+    // work is unwanted, and that judgement is taken above, against the branch. A child
     // nobody started is not a question about delivery: the way out is to start it, or
     // to close it if its work is not wanted, and the refusal says both.
     let held: { unlaunched: number[]; startedElsewhere: number[] };
@@ -188,56 +224,6 @@ export async function concludeIssue(
       return {
         outcome: "blocked",
         message: unlaunchedChildrenMessage(issue, held),
-      };
-    }
-
-    // The delivery gate (#1156). An issue is closed as complete only when its own
-    // branch has been taken in — a merged pull request from it, aimed at the
-    // branch its work merges into, has landed its current tip. #1069 closed
-    // without that check and left main without every commit its branch held, six
-    // children's pull requests having merged into it and none out of it. The gate
-    // lives on the bot-authored path only: this is the point the machinery itself
-    // closes, and the person-opened path never closes.
-    //
-    // A read that failed stops the close rather than answering it, whichever read
-    // it was — the branches, the pull requests, or the destination the work has
-    // to reach. Closing an issue on a guess about whether its work landed is the
-    // failure this exists for, in the one direction that loses work.
-    const delivery = readBranchDelivery(repo, issue);
-    if (!delivery.known) {
-      throw new Error(
-        `Could not read the branch delivery of issue #${issue} — its branches, and where their work ` +
-          `has to land — so this cannot tell whether closing it would leave undelivered work behind: ` +
-          `${delivery.why}`,
-      );
-    }
-    const undelivered = delivery.undelivered;
-    if (undelivered.length > 0) {
-      const to = delivery.destination!;
-      if (force) {
-        // Force is not a close either (#1156): it asks a person. The comment is the
-        // run's ending, as the person-opened path's is — the run is over, the issue
-        // stays open, and the ball is with the reader.
-        const request = forceCloseComment({
-          notify: resolveNotify(repo, issue),
-          issue,
-          branches: undelivered,
-          destination: to,
-          body,
-        });
-        const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }));
-        mustSucceed(posted, `comment on issue #${issue}`);
-        console.error(`close held for a person: issue=#${issue} (branch undelivered, force asked)`);
-        return { outcome: "close-requested", commentId: commentIdFromUrl(posted.stdout) };
-      }
-      // Returned, not thrown: the caller turns it into the tool error, without the
-      // "Failed to conclude" prefix a thrown error would carry — this is not a
-      // failure to conclude, it is the conclusion being refused until the branch
-      // is delivered.
-      console.error(`close blocked: issue=#${issue} (${undelivered.join(", ")} undelivered)`);
-      return {
-        outcome: "blocked",
-        message: blockedCloseMessage(issue, undelivered, to),
       };
     }
 

@@ -21,15 +21,6 @@ import { ordinalToResume, type OwnedBranch } from "../../domain/work/issue-branc
  */
 export interface IssueBranch extends OwnedBranch {
   name: string;
-  /**
-   * Why the `merged` flag could not be read, when it could not be.
-   *
-   * `collectIssueBranches` collapses a failed read into `merged: false`, which is
-   * the safe direction for the resume rule it feeds — but a caller that must not
-   * act on a guess (`branch-delivery.ts`, which gates the close on it) needs the
-   * failure named rather than flattened.
-   */
-  unreadable?: string;
 }
 
 function log(message: string): void {
@@ -84,11 +75,9 @@ export type IssueBranchesRead =
  * The remote branches this issue owns, with the tip each points at — the listing
  * and the ownership, and nothing about delivery.
  *
- * Split out of `collectIssueBranches` so a caller that asks the delivery
- * question differently (`branch-delivery.ts` filters the pull requests by the
- * branch the work merges into, where this one asks only whether a tip landed
- * anywhere) reads the same list once rather than keeping two copies of the
- * listing and the ownership.
+ * Split out of `collectIssueBranches` so a caller that only asks which branches
+ * exist (`remaining-branches.ts`) reads the same list once rather than keeping two
+ * copies of the listing and the ownership.
  */
 export interface ListedBranch {
   name: string;
@@ -140,13 +129,11 @@ export function collectIssueBranches(repo: string, issueNumber: number): IssueBr
     const read = tipDelivered(repo, entry.name, entry.tip);
     // A failed read stays "unmerged": resuming a branch that turned out to have
     // nothing new costs a run that starts one branch too early, and reporting a
-    // branch with undelivered work as landed loses it. The failure is carried so a
-    // caller that cannot act on a guess does not have to (`branch-delivery.ts`).
+    // branch with undelivered work as landed loses it.
     return {
       name: entry.name,
       ordinal: entry.ordinal,
       merged: read.known ? read.delivered : false,
-      ...(read.known ? {} : { unreadable: read.why }),
     };
   });
   return { known: true, branches };
