@@ -26,8 +26,10 @@ import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts"
 import {
   CONFIG_DECLARATION,
   DEFAULTS_FILE,
+  MODELS_FILE,
   RELEASE_MANIFEST,
   SCRIPTS_DIR,
+  SHIPPED_MODELS_FILE,
   sourceOf,
   TOOLS_DIR,
   USER_ROOT,
@@ -40,6 +42,12 @@ const ATOMA_SRC = join(process.cwd(), "src", sourceOf(USER_ROOT));
 const RUNTIME_TOOLS = join(process.cwd(), "src", sourceOf(TOOLS_DIR));
 const DEFAULTS_SRC = join(process.cwd(), "src", sourceOf(DEFAULTS_FILE));
 const BUILD_DIST = join(process.cwd(), "src/build-dist.ts");
+
+/**
+ * Shipped into the runtime, not `.github/atomaton/`: a copy there would be a project's own
+ * override that it never chose. So it is outside the verbatim-copy list on purpose.
+ */
+const MODELS_BASENAME = "models.yaml";
 
 /** Filenames in build-dist.ts's verbatim-copy list. */
 function copiedFiles(): string[] {
@@ -60,7 +68,7 @@ function copiedFiles(): string[] {
  */
 function staticFiles(): string[] {
   return readdirSync(ATOMA_SRC, { withFileTypes: true })
-    .filter((e) => e.isFile() && /\.(json|md|ya?ml)$/.test(e.name))
+    .filter((e) => e.isFile() && /\.(json|md|ya?ml)$/.test(e.name) && e.name !== MODELS_BASENAME)
     .map((e) => e.name);
 }
 
@@ -113,11 +121,20 @@ describe("deployment contract", () => {
     // Markdown and YAML are copied verbatim, so every one in src must ship.
     const sourceStatic = walk(ATOMA_SRC)
       .map((f) => f.replace("src/content/", ""))
-      .filter((f) => f.endsWith(".md") || f.endsWith(".yaml") || f.endsWith(".json"));
+      .filter((f) => f.endsWith(".md") || f.endsWith(".yaml") || f.endsWith(".json"))
+      .filter((f) => f !== MODELS_BASENAME);
 
     for (const file of sourceStatic) {
       expect(shipped.includes(file), `src/content/${file} never reaches dist/.github/atomaton/`).toBe(true);
     }
+  });
+
+  test("models.yaml ships in the runtime and never in .github/atomaton/", () => {
+    const dist = join(process.cwd(), "dist");
+    if (!existsSync(join(dist, ".github"))) return; // not built yet; ci.yml builds before `test`
+    expect(existsSync(join(dist, SHIPPED_MODELS_FILE)), `${SHIPPED_MODELS_FILE} missing from dist`).toBe(true);
+    expect(existsSync(join(dist, MODELS_FILE)), `${MODELS_FILE} must not be delivered`).toBe(false);
+    expect(copiedFiles()).not.toContain(MODELS_BASENAME);
   });
 
   test("build-dist.ts copies every static file in src/content/", () => {

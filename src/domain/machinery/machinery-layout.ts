@@ -88,11 +88,18 @@ export const CONFIG_FILE = `${USER_ROOT}/config.yaml`;
 /**
  * Which provider and model each agent runs, for the agent definitions and the delegates.
  *
- * Under [`USER_ROOT`]: it is the project's, installed once from the shipped copy and never
- * overwritten by an upgrade. Read by `models-config.ts`, from the machinery tree like every
- * file that decides what a run may do.
+ * Under [`USER_ROOT`]: it is the project's own and optional, never delivered by a release and
+ * never overwritten by an upgrade. Without it the shipped copy, [`SHIPPED_MODELS_FILE`], is
+ * used. Read from the machinery tree like every file that decides what a run may do.
  */
 export const MODELS_FILE = `${USER_ROOT}/models.yaml`;
+
+/**
+ * The copy of [`MODELS_FILE`] the release ships inside the runtime, which an upgrade
+ * replaces. Read only when the project keeps no models file of its own; the resolver in
+ * `adapters/runner/models.ts` takes one whole or the other, never rows of both.
+ */
+export const SHIPPED_MODELS_FILE = `${RUNTIME_ROOT}/models.yaml`;
 
 /** Agent definitions: one file per agent, frontmatter plus the role prompt. */
 export const AGENT_DEFINITIONS_DIR = `${USER_ROOT}/agent-definitions`;
