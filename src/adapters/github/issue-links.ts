@@ -15,7 +15,7 @@
  * the only way such a pull request appears at all.
  */
 import { ghGraphqlRead } from "./gh.ts";
-import { replayLinks, type NodeHistory, type Replay } from "./link-history.ts";
+import { replayLinks, type GraphqlRead, type NodeHistory, type Replay } from "./link-history.ts";
 import { PARENT_ISSUE_TAG } from "./tags.ts";
 import { issueOutcome, pullRequestOutcome, saysOpen } from "./outcome.ts";
 import {
@@ -153,6 +153,59 @@ function asPr(node: GqlPr): LinkedPr {
     number: node.number,
     title: node.title,
     state: saysOpen(node.state) ? "open" : pullRequestOutcome(Boolean(node.merged)),
+  };
+}
+
+/** A link event that the replay did not apply but GitHub's page still shows the effect of. */
+export interface InvalidLink {
+  parent: number;
+  /** The wire id of the event, or a stand-in naming kind, parent and time when the wire gave none. */
+  eventId: string;
+}
+
+/** How GitHub's page for an issue differs from what the replay says (`link-history.ts`). Empty when it does not. */
+export interface LinkDrift {
+  /** Shown under `parent`, though the replay has it elsewhere or nowhere: take it out. */
+  invalidAdd?: InvalidLink;
+  /** Shown out of `parent`, though the replay has it there: put it back. */
+  invalidRemove?: InvalidLink;
+}
+
+const VISIBLE_PARENT = `
+query($owner:String!, $name:String!, $number:Int!) {
+  repository(owner:$owner, name:$name) { issue(number:$number) { parent { number } } }
+}`;
+
+/**
+ * The difference between the parent GitHub shows for `number` and the one the replay gives.
+ *
+ * The only reader of the raw `parent` besides the model's own assembly above: everything
+ * that decides reads the replay, and this is for the one caller that makes the page agree
+ * with it. Throws when either side could not be read, because "no drift" must not mean
+ * "could not look".
+ */
+export function linkDrift(repo: string, number: number, read: GraphqlRead = ghGraphqlRead): LinkDrift {
+  const [owner, name] = repo.split("/");
+  if (!owner || !name) throw new Error(`"${repo}" is not an owner/name repository`);
+  const shown = read<{ repository?: { issue?: { parent?: { number: number } | null } | null } | null }>(
+    VISIBLE_PARENT,
+    { owner, name, number },
+  ).repository?.issue;
+  // Not an issue (a pull request, or gone): it has no link to put right.
+  if (!shown) return {};
+  const visible = shown.parent?.number;
+  const replay = replayLinks(repo, number, undefined, read);
+  if (visible === replay.parent) return {};
+
+  // The latest event of the kind that explains the difference, applied or not: the one a
+  // person's edit left on the page.
+  const causeOf = (kind: "added" | "removed", parent: number): InvalidLink => {
+    const cause = replay.events.filter((event) => event.kind === kind && event.parent === parent).at(-1);
+    return { parent, eventId: cause?.id ?? `${kind}:${parent}@${cause?.at ?? "unknown"}` };
+  };
+  return {
+    invalidAdd: visible === undefined ? undefined : causeOf("added", visible),
+    invalidRemove: replay.parent === undefined ? undefined : causeOf("removed", replay.parent),
   };
 }
 

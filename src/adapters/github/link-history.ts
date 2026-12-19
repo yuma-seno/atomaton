@@ -74,8 +74,8 @@ const LINK_EVENT_TYPES =
 const PAGE_INFO = "pageInfo { hasNextPage endCursor }";
 const EVENT_NODES = `nodes {
   __typename
-  ... on ParentIssueAddedEvent { createdAt actor { __typename login } parent { number } }
-  ... on ParentIssueRemovedEvent { createdAt actor { __typename login } parent { number } }
+  ... on ParentIssueAddedEvent { id createdAt actor { __typename login } parent { number } }
+  ... on ParentIssueRemovedEvent { id createdAt actor { __typename login } parent { number } }
   ... on SubIssueAddedEvent { createdAt actor { __typename login } subIssue { number } }
   ... on SubIssueRemovedEvent { createdAt actor { __typename login } subIssue { number } }
 }`;
@@ -120,6 +120,7 @@ interface GqlActor {
 
 interface GqlEvent {
   __typename: string;
+  id?: string;
   createdAt?: string;
   actor?: GqlActor | null;
   parent?: { number: number } | null;
@@ -194,6 +195,7 @@ function shape(raw: GqlHistory, events: GqlEvent[], comments: GqlComment[]): Nod
         parent: event.parent.number,
         at: at(),
         actor: actorName(event.actor),
+        id: event.id,
       });
     } else if (event.subIssue) {
       candidates.push(event.subIssue.number);
@@ -276,6 +278,8 @@ export interface Replay {
   parentHistory?: NodeHistory;
   /** Its children after the replay, each judged by its own history. */
   children: NodeHistory[];
+  /** The issue's own parent events, oldest first: what the replay was run over. */
+  events: ParentLinkEvent[];
 }
 
 /**
@@ -299,7 +303,7 @@ export function replayLinks(
   const { histories } = reading;
   readMissing(reading, [number]);
   const self = histories.get(number);
-  if (!self) return { children: [] };
+  if (!self) return { children: [], events: [] };
 
   const candidates = currentChildren === undefined ? [] : [...new Set([...currentChildren, ...self.candidates])];
   readMissing(reading, candidates);
@@ -317,7 +321,7 @@ export function replayLinks(
     if (!history) return [];
     return effectiveParent(history.events, candidate, startedAt, MACHINERY_ACTOR) === number ? [history] : [];
   });
-  return { parent, parentHistory: parent === undefined ? undefined : histories.get(parent), children };
+  return { parent, parentHistory: parent === undefined ? undefined : histories.get(parent), children, events: self.events };
 }
 
 /** Parent of `number` after the replay: `0` for none, matching `ParentIssue`'s root. Throws on a failed read. */
