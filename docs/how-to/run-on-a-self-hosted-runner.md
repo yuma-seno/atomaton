@@ -42,9 +42,8 @@ For the jobs that run your own commands — the entries of `checks.jobs` and
 [`runs_on`](../reference/pipeline-entries.md#runs_on), then `ATOMATON_RUNS_ON`, then
 `ubuntu-latest`. The `_AGENT` and `_WATCH` variables do not reach them.
 
-Two planning jobs, `plan-checks` and `plan-deploy`, stay on `ubuntu-latest` whatever the
-variables say. They read `config.yaml` to find out where the other jobs go, so
-`config.yaml` cannot place them.
+The two planning jobs, `plan-checks` and `plan-deploy`, read `config.yaml` to find out
+where the entries go, and run on `ATOMATON_RUNS_ON` themselves, like every other job.
 
 **To go back**, delete the variable (or variables). The next run is on `ubuntu-latest`.
 
@@ -143,10 +142,6 @@ repository, and the `runs_on` entries from the pull request's own `config.yaml`.
 
 ## What is not measured
 
-- Whether `github.event.repository.private` is present in the payload of `schedule` and
-  `workflow_dispatch` runs. If it is absent, the expression is false there and
-  `atomaton-patrol` and `atomaton-new-release` run on `ubuntu-latest` even for a private
-  repository. That fails safe, but those two stay off your pool.
 - Whether `vars` reaches `runs-on` inside the reusable workflow `atomaton-runner.yml`.
   GitHub's rule is that a called workflow sees the caller's variables; nothing here has
   confirmed that for `runs-on`.
