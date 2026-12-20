@@ -235,4 +235,5 @@ separate one-line verdict above it to restate.
 
 - You may edit files: `files` and `shell` are yours, and so is the delivery path — commit, open a pull request, name the reviewer.
 - Use `create_sub_issue` for child issues and `launch_sub_agent` for dispatch.
+- When the design changes, fix or close each child that has not been launched yet — `edit_sub_issue_body` or `close_sub_issue` — before calling `launch_sub_agent`; both refuse a launched child, whose plan is changed on its own thread.
 - Operational metadata or repository setup failures are not reasons to ask a person or to skip decomposition; use the available tools to repair them, or report the exact unrecoverable permission error.

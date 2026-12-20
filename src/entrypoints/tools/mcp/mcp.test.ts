@@ -3424,6 +3424,90 @@ describe("mcp/github.ts", () => {
     expect(r.result.content[0].text).toContain("create_root_issue");
   });
 
+  /**
+   * `edit_sub_issue_body` and `close_sub_issue` act only on a child of this run's issue that
+   * no agent has been started on. Every refusal has to leave `gh issue edit`/`close` unissued:
+   * a rewrite under a running agent cannot be taken back.
+   */
+  describe("edit_sub_issue_body and close_sub_issue", () => {
+    type Case = { name: string; rules: FakeGhRule[]; env?: Record<string, string>; says: string };
+    // A marker only counts from the machinery: a person quoting one is not a dispatch.
+    const DISPATCH = JSON.stringify([
+      { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { login: "bot", type: "Bot" }, created_at: "2026-01-02T00:00:00Z" },
+    ]);
+    const child = (comments: string, state = "open"): FakeGhRule[] => [
+      ...parentChain(7, 3),
+      { match: ["api", "issues/7"], notMatch: ["comments"], stdout: JSON.stringify({ state }) },
+      { match: ["api", "issues/7/comments"], stdout: comments },
+      { match: ["issue", "edit"] },
+      { match: ["issue", "close"] },
+    ];
+    const calls = (log: string): string[][] =>
+      existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]) : [];
+
+    const refusals: Case[] = [
+      { name: "a child of another issue", rules: [...parentChain(7, 9), ...child("[]").slice(2)], says: "not a child of #3" },
+      { name: "a root issue", rules: [linkHistoryRule(7, null), ...child("[]").slice(2)], says: "a root issue" },
+      { name: "a pull request run", rules: child("[]"), env: { TYPE: "pr" }, says: "pull request" },
+      { name: "an unreadable parent", rules: child("[]").slice(2), says: "Could not read the parent" },
+      { name: "a closed child", rules: child("[]", "closed"), says: "already closed" },
+      { name: "a launched child", rules: child(DISPATCH), says: "already launched" },
+      { name: "an unreadable thread", rules: child("[]").filter((r) => !r.match.includes("issues/7/comments")), says: "Could not read the thread" },
+    ];
+
+    for (const [tool, args] of [
+      ["edit_sub_issue_body", { issue: 7, body: "New plan." }],
+      ["close_sub_issue", { issue: 7, reason: "The design changed." }],
+    ] as const) {
+      const verb = tool === "edit_sub_issue_body" ? "edit" : "close";
+
+      for (const c of refusals) {
+        test(`${tool} refuses ${c.name} and changes nothing`, async () => {
+          const dir = mkdtempSync(join(tmpdir(), "atomaton-sub-issue-guard-"));
+          const log = join(dir, "gh.log");
+          try {
+            const r = await sendRequest(
+              "github.ts",
+              { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: args } },
+              { ...fakeGhSeam(), TYPE: "issue", NUMBER: "3", FAKE_GH_LOG: log, ...c.env, FAKE_GH_RESPONSES: JSON.stringify(c.rules) },
+            );
+            expect(r.result.isError).toBe(true);
+            expect(r.result.content[0].text).toContain(c.says);
+            expect(calls(log).some((argv) => argv[0] === "issue" && argv[1] === verb)).toBe(false);
+          } finally {
+            removeTemp(dir);
+          }
+        });
+      }
+
+      test(`${tool} acts on a child that has not been launched`, async () => {
+        const dir = mkdtempSync(join(tmpdir(), "atomaton-sub-issue-ok-"));
+        const log = join(dir, "gh.log");
+        try {
+          const r = await sendRequest(
+            "github.ts",
+            { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: args } },
+            { ...fakeGhSeam(), TYPE: "issue", NUMBER: "3", FAKE_GH_LOG: log, FAKE_GH_RESPONSES: JSON.stringify(child("[]")) },
+          );
+          expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+          const argv = calls(log).find((c) => c[0] === "issue" && c[1] === verb);
+          expect(argv, `gh issue ${verb} was issued`).toBeDefined();
+          expect(argv).toContain("7");
+          if (verb === "edit") {
+            expect(argv).toContain("--body");
+            expect(argv, "the title is not touched").not.toContain("--title");
+            expect(argv!.join("\n")).toContain("New plan.");
+          } else {
+            expect(argv).toContain("not planned");
+            expect(argv).toContain("The design changed.");
+          }
+        } finally {
+          removeTemp(dir);
+        }
+      });
+    }
+  });
+
   test("create_sub_issue provisions the sub-issue label before creating a child", async () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-create-sub-issue-"));
     const log = join(dir, "gh.log");

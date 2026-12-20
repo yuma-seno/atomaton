@@ -22,12 +22,13 @@ import { WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/t
 import { endingIdentity } from "../../../lib/turn-identity.ts";
 import { actorOfIsBot } from "../../../../../adapters/github/actor.ts";
 import type { GhIssueAuthor } from "../../../../../adapters/github/wire-types.ts";
-import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
+import { positiveInt, z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, MIN_COMMENT_BUDGET, TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
 import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
 import { issueLinks } from "../../../../../adapters/github/issue-links.ts";
 import { startedAtOf } from "../../../../../adapters/github/link-history.ts";
-import { parentIssueOf } from "../../../../../adapters/github/parent-issue.ts";
+import { childCheck, parentIssueOf } from "../../../../../adapters/github/parent-issue.ts";
+import { wasLaunchedOn } from "../../../../../adapters/github/thread.ts";
 import { commentCount, readComments } from "../../../../../adapters/github/issue-comments.ts";
 import { reportSubIssueToParent } from "../../../../../adapters/github/sub-issue-report.ts";
 import type { LinkedChild, LinkedIssue } from "../../../../../domain/work/issue-links.ts";
@@ -262,6 +263,100 @@ function refuseTakeover(existing: number, parent: number): void {
         `parent cannot be moved under #${parent}. Use a different title for a new sub-issue, or leave #${existing} where it is.`,
     );
   }
+}
+
+export const SUB_ISSUE_EDIT_SCHEMA = z.object({
+  issue: positiveInt("The sub-issue number."),
+  body: z.string().describe("The whole new body, replacing the old one. The title is not changed."),
+});
+
+export const SUB_ISSUE_CLOSE_SCHEMA = z.object({
+  issue: positiveInt("The sub-issue number."),
+  reason: z.string().describe("Why the sub-issue is no longer needed. Posted as a comment on it, because it has no other place to say so."),
+});
+
+/**
+ * The three refusals `edit_sub_issue_body` and `close_sub_issue` share: the target must be
+ * a child of this run's issue, still open, and never launched.
+ *
+ * Launched is read from the thread (`wasLaunchedOn`), not from the `atomaton/launched`
+ * label: only `launch_sub_agent` writes the label, so a child a person started with
+ * `/engineer` would pass a label check and have its body rewritten under a running agent.
+ * Every read that fails refuses, for the reason `launchRefusal` gives: a refusal can be
+ * retried, a rewrite cannot be taken back.
+ *
+ * Nothing is checked-then-changed atomically: a person can launch the child between this
+ * read and the `gh` call that follows, and the window is one `gh` call wide.
+ */
+function guardUnlaunchedChild(issue: number, doing: string): void {
+  const parentNum = nodeNumber();
+  if (isPrRun() || parentNum === undefined) {
+    mcpFail(
+      `#${issue} was not touched: ${doing} is for an issue run that knows its own number, because it acts only ` +
+        "on a child of the issue the run is on, and this run is on a pull request or has no node number.",
+    );
+  }
+  const checked = childCheck(REPO, issue, parentNum);
+  if (!checked.child) {
+    mcpFail(
+      checked.unreadable
+        ? `Could not read the parent of #${issue} (${checked.what}), so ${doing} did nothing. Try again.`
+        : `#${issue} is not a child of #${parentNum} (it is ${checked.what}), so ${doing} did nothing to it.`,
+    );
+  }
+  const state = readTargetState(issue, REPO);
+  if (!state.known) mcpFail(`Could not read the state of #${issue} (${state.why}), so ${doing} did nothing. Try again.`);
+  if (state.state !== "open") mcpFail(`#${issue} is already closed, so ${doing} did nothing to it.`);
+  let launched: boolean;
+  try {
+    launched = wasLaunchedOn(REPO, issue);
+  } catch (e) {
+    mcpFail(
+      `Could not read the thread of #${issue} (${e}), so it is not known whether an agent was started on it, ` +
+        `and ${doing} did nothing. Try again.`,
+    );
+  }
+  if (launched) {
+    mcpFail(
+      `#${issue} is already launched (its thread holds a dispatch record), so ${doing} did nothing to it. ` +
+        `If the plan changed, write it on #${issue}'s thread.`,
+    );
+  }
+}
+
+/**
+ * Replace the body of a sub-issue no agent has been started on.
+ *
+ * The title stays: `create_sub_issue` treats an open issue with the same title as the
+ * same issue, so a change big enough to need a new title is a close and a new child.
+ * No comment records the edit; GitHub keeps the body's edit history.
+ */
+export async function editSubIssueBody(a: z.infer<typeof SUB_ISSUE_EDIT_SCHEMA>): Promise<string> {
+  guardUnlaunchedChild(a.issue, "edit_sub_issue_body");
+  const body = checkedIssueBody(
+    a.body,
+    "Use `launch_sub_agent` to start an agent on a sub-issue.",
+    "A sub-issue's body is the work order the agent started on it is given.",
+  );
+  const { code, stdout, stderr } = gh("issue", "edit", String(a.issue), "--repo", REPO, "--body", body);
+  if (code) mcpFail(stderr || stdout);
+  logOp("edit_sub_issue_body", { number: a.issue });
+  return JSON.stringify({ number: a.issue, edited: true });
+}
+
+/** Close a sub-issue no agent has been started on, as not planned, with the reason as its last comment. */
+export async function closeSubIssue(a: z.infer<typeof SUB_ISSUE_CLOSE_SCHEMA>): Promise<string> {
+  guardUnlaunchedChild(a.issue, "close_sub_issue");
+  if (a.reason.trim() === "") {
+    mcpFail(`#${a.issue} was not closed: \`reason\` is empty, and the comment it becomes is the only record of why.`);
+  }
+  refuseCommandLines(a.reason, "close reason", "Say why in plain prose.");
+  const { code, stdout, stderr } = gh(
+    "issue", "close", String(a.issue), "--repo", REPO, "--reason", "not planned", "--comment", withCheckedMentions(a.reason),
+  );
+  if (code) mcpFail(stderr || stdout);
+  logOp("close_sub_issue", { number: a.issue });
+  return JSON.stringify({ number: a.issue, closed: true, reason: "not planned" });
 }
 
 /**

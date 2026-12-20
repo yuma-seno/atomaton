@@ -23,7 +23,7 @@ import { gh } from "../../../adapters/github/gh.ts";
 import { dispatchSubAgent } from "../lib/dispatch-sub-agent.ts";
 import { acceptedAddressee } from "../../../domain/work/addressee.ts";
 import { agentResolver, unresolvedAddresseeRefusal } from "../../../adapters/runner/agent-definitions.ts";
-import { parentIssueOf } from "../../../adapters/github/parent-issue.ts";
+import { childCheck } from "../../../adapters/github/parent-issue.ts";
 import { LLM_CONTEXT_TAG } from "../../../adapters/github/tags.ts";
 import { turnCommentBody, turnHeader } from "../../../adapters/github/turn-comment.ts";
 import { endingIdentity, runAgent } from "../lib/turn-identity.ts";
@@ -177,16 +177,16 @@ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): Mc
   const parentNum = parentIssue ?? 0;
   const unrelated: string[] = [];
   const tasks = parentNum === 0 ? validTasks : validTasks.filter(({ issue }) => {
-    const found = parentIssueOf(repo, issue);
-    if (!found.known) {
+    const checked = childCheck(repo, issue, parentNum);
+    if (checked.child) return true;
+    if (checked.unreadable) {
       // A parent that could not be read is not a parent that is absent. Dispatching
       // on a guess would be the defect this check exists for, so it is refused and
       // the atomaton is told why — it can retry, or create the link first.
-      errors.push(`#${issue}: could not read its parent (${found.why}), so nothing was dispatched onto it`);
+      errors.push(`#${issue}: could not read its parent (${checked.what}), so nothing was dispatched onto it`);
       return false;
     }
-    if (found.parent === parentNum) return true;
-    unrelated.push(found.parent === 0 ? `#${issue} (a root issue)` : `#${issue} (a child of #${found.parent})`);
+    unrelated.push(`#${issue} (${checked.what})`);
     return false;
   });
   if (unrelated.length) {
