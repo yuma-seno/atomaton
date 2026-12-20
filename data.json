@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T05:39:16.713Z",
+  "generatedAt": "2026-12-20T05:43:00.184Z",
   "runNumber": "2852",
   "issues": [
     {
@@ -140,12 +140,41 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1785",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1788,
+          "title": "閉じない dispatch 印を閉じる：!stop を消さない、取消し時に印を閉じる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1788",
+          "state": "open",
+          "parent": 1785,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T05:41:28Z",
+          "prs": []
+        },
+        {
+          "number": 1787,
+          "title": "引き継ぎの空回りを止める：自分宛て通知の抑止と、同じ引き継ぎ2回続きの人への上げ",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1787",
+          "state": "open",
+          "parent": 1785,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T05:41:22Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 2
       },
-      "updatedAt": "2026-12-20T05:39:16Z",
+      "updatedAt": "2026-12-20T05:42:59Z",
       "prs": []
     },
     {
@@ -11272,72 +11301,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-30T17:58:58Z"
-        }
-      ]
-    },
-    {
-      "number": 738,
-      "title": "巨大ファイルを責務で分割する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/738",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-30T17:01:28Z",
-      "prs": [
-        {
-          "number": 773,
-          "title": "マージで消えた 3 ファイルの分割を戻す（振る舞い不変）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/773",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T16:23:36Z"
-        },
-        {
-          "number": 765,
-          "title": "4 つの巨大ファイルを責務ごとに分割する（振る舞い不変）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/765",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T15:58:40Z"
-        },
-        {
-          "number": 754,
-          "title": "Split attachments.ts into one module per tool under lib/attachments",
-          "url": "https://github.com/yuma-seno/atomaton/pull/754",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T15:03:32Z"
-        }
-      ]
-    },
-    {
-      "number": 737,
-      "title": "テストを振る舞いだけを守る形に削る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/737",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-30T17:01:27Z",
-      "prs": [
-        {
-          "number": 774,
-          "title": "テストを振る舞いだけを守る形に削る",
-          "url": "https://github.com/yuma-seno/atomaton/pull/774",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T16:30:47Z"
         }
       ]
     }
