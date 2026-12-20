@@ -1,23 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T07:50:46.574Z",
-  "runNumber": "2875",
+  "generatedAt": "2026-12-20T07:52:33.974Z",
+  "runNumber": "1425",
   "issues": [
-    {
-      "number": 1799,
-      "title": "patrol の機能を棚卸しして見直す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1799",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T07:50:22Z",
-      "prs": []
-    },
     {
       "number": 1792,
       "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
@@ -29,14 +15,14 @@
           "number": 1794,
           "title": "通知本文を PAT の有無で出し分け、detection_scope 既定を all にし、docs を直す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1794",
-          "state": "running",
+          "state": "done",
           "parent": 1792,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T07:49:09Z",
+          "updatedAt": "2026-12-20T07:51:23Z",
           "prs": [
             {
               "number": 1796,
@@ -75,10 +61,10 @@
         }
       ],
       "progress": {
-        "done": 1,
+        "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T07:39:59Z",
+      "updatedAt": "2026-12-20T07:51:16Z",
       "prs": [
         {
           "number": 1797,
@@ -360,6 +346,34 @@
       ]
     },
     {
+      "number": 1799,
+      "title": "patrol の機能を棚卸しして見直す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1799",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:52:33Z",
+      "prs": []
+    },
+    {
+      "number": 1800,
+      "title": "run が途中の手順で失敗したときも in-progress を戻す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1800",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:51:35Z",
+      "prs": []
+    },
+    {
       "number": 1798,
       "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
       "url": "https://github.com/yuma-seno/atomaton/issues/1798",
@@ -382,20 +396,6 @@
           "updatedAt": "2026-12-20T07:49:06Z"
         }
       ]
-    },
-    {
-      "number": 1800,
-      "title": "run が途中の手順で失敗したときも in-progress を戻す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1800",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T07:50:02Z",
-      "prs": []
     },
     {
       "number": 1781,
