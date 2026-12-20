@@ -274,19 +274,33 @@ describe("renderDashboard", () => {
 
   test("the page searches, filters and sorts itself, and says how", () => {
     const html = renderDashboard([issue({ number: 1 })], META, NOW);
-    expect(html).toContain('<input type="search" placeholder="Search titles and #numbers"');
-    // Show: the six views, Active by default — open items only until asked otherwise.
-    for (const view of ["active", "needs", "running", "open", "done", "all"]) {
+    expect(html).toContain('<input type="search" placeholder="Search title, #number, author or agent"');
+    // Show: five chips, and Needs you is the one the page opens on.
+    for (const view of ["needs", "running", "open", "done", "all"]) {
       expect(html).toContain(`data-show="${view}"`);
     }
-    expect(html).toContain('Show: <span class="val">Active</span>');
-    // People: by author and by commenter, both single-select.
-    expect(html).toContain('data-mode="author"');
-    expect(html).toContain('data-mode="commenter"');
-    expect(html).toContain('data-login=""');
+    expect(html).not.toContain('data-show="active"');
+    expect(html).toMatch(/class="mitem on" href="#" data-show="needs"/);
+    // People is gone, from the markup, the script and the stylesheet.
+    expect(html).not.toMatch(/people|data-mode|data-login|data-commenters/i);
     for (const sort of ["needs", "newest", "oldest", "title"]) {
       expect(html).toContain(`data-sort="${sort}"`);
     }
+  });
+
+  test("a folded issue says what is under it", () => {
+    const html = renderDashboard(
+      [
+        issue({ number: 1, prs: [pr({ number: 9 })] }),
+        issue({ number: 2, parentNumber: 1 }),
+        issue({ number: 3, parentNumber: 1 }),
+      ],
+      META,
+      NOW,
+    );
+    expect(html).toContain('<span class="foldsum">2 children · 1 PR</span>');
+    // a bare issue has nothing to say
+    expect(html.match(/class="foldsum"/g)?.length).toBe(1);
   });
 
   test("the rows carry what the filters read", () => {
@@ -294,7 +308,7 @@ describe("renderDashboard", () => {
       [issue({
         number: 7,
         author: person("yuma-seno"),
-        commenters: [person("engineer"), person("reviewer")],
+        agent: "engineer",
         updatedAt: "2026-12-13T10:00:00Z",
         prs: [pr({ number: 8, author: person("engineer"), checks: "SUCCESS" })],
       })],
@@ -304,8 +318,19 @@ describe("renderDashboard", () => {
     expect(html).toContain('data-kind="issue" data-num="7" data-state="open"');
     expect(html).toContain(`data-updated="${Date.parse("2026-12-13T10:00:00Z")}"`);
     expect(html).toContain('data-author="yuma-seno"');
-    expect(html).toContain('data-commenters="engineer reviewer"');
+    expect(html).toContain('data-agent="engineer"');
     expect(html).toContain('data-kind="pr" data-num="8"');
+  });
+
+  // The behaviour itself runs in the browser; what a test can hold is the rules it is
+  // written by, since the script is a string.
+  test("the script opens what leads to a match, and lets a hand-made fold win", () => {
+    const html = renderDashboard([issue({ number: 1 })], META, NOW);
+    expect(html).toContain('el.dataset.want = below ? "1" : "0"');
+    expect(html).toContain('details.dataset.want === "1"');
+    expect(html).toContain("hasOwnProperty.call(state.folds, key)");
+    // a search matches author and agent as well as the title
+    expect(html).toContain("row.dataset.author, row.dataset.agent");
   });
 
   test("the theme, the two fold buttons and the refresh are in the page", () => {
@@ -320,7 +345,7 @@ describe("renderDashboard", () => {
     expect(html).toContain('data-build="42-');
     // What it remembers between visits.
     for (const key of ["atomaton-theme", "atomaton-dash.show", "atomaton-dash.sort",
-      "atomaton-dash.search", "atomaton-dash.people", "atomaton-dash.folded"]) {
+      "atomaton-dash.search", "atomaton-dash.folds"]) {
       expect(html).toContain(key);
     }
   });

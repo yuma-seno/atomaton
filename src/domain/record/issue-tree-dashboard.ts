@@ -231,7 +231,7 @@ interface Page {
  */
 function rowAttributes(
   kind: "issue" | "pr",
-  row: { number: number; state: TreeState; author?: Person; commenters: readonly Person[]; updatedAt: string },
+  row: { number: number; state: TreeState; author?: Person; agent?: string; updatedAt: string },
 ): string {
   return [
     `data-kind="${kind}"`,
@@ -239,7 +239,7 @@ function rowAttributes(
     `data-state="${row.state}"`,
     `data-updated="${Date.parse(row.updatedAt)}"`,
     `data-author="${escapeHtml(row.author?.login ?? "")}"`,
-    `data-commenters="${escapeHtml(row.commenters.map((c) => c.login).join(" "))}"`,
+    `data-agent="${escapeHtml(row.agent ?? "")}"`,
   ].join(" ");
 }
 
@@ -317,6 +317,18 @@ function meter(children: readonly TreeNode[]): string {
   return `<span class="meter">${segments}</span><span class="t">${done}/${children.length}</span>`;
 }
 
+/**
+ * What a folded issue holds, in one phrase: it is all a closed row says about what is
+ * under it, and the stylesheet shows it only while the `<details>` is closed.
+ */
+function foldSummary(node: TreeNode): string {
+  const parts = [
+    node.children.length > 0 ? `${node.children.length} ${node.children.length === 1 ? "child" : "children"}` : "",
+    node.issue.prs.length > 0 ? `${node.issue.prs.length} PR` : "",
+  ].filter((p) => p !== "");
+  return parts.length > 0 ? `<span class="foldsum">${parts.join(" · ")}</span>` : "";
+}
+
 function hasBody(node: TreeNode): boolean {
   return node.children.length > 0 || node.issue.prs.length > 0;
 }
@@ -333,14 +345,14 @@ function issueNode(node: TreeNode, page: Page, isRoot: boolean): string {
     number: issue.number,
     state: dominant,
     author: issue.author,
-    commenters: issue.commenters,
+    agent: issue.agent,
     updatedAt: issue.updatedAt,
   });
   const cells = [
     `<span class="caret"></span>`,
     `<span class="id"><a class="num" href="${issueUrl(page.repo, issue.number)}">#${issue.number}</a></span>`,
     stateChip(dominant),
-    `<span class="issue"><a class="ttl" href="${issueUrl(page.repo, issue.number)}">${escapeHtml(issue.title)}</a></span>`,
+    `<span class="issue"><a class="ttl" href="${issueUrl(page.repo, issue.number)}">${escapeHtml(issue.title)}</a>${foldSummary(node)}</span>`,
     `<span class="on">${agentCell(issue.agent, issue.labels)}</span>`,
     `<span class="prog">${meter(node.children)}</span>`,
     whoCell(issue.author, issue.commenters),
@@ -394,7 +406,7 @@ function prRow(pr: PrData, page: Page): string {
     number: pr.number,
     state,
     author: pr.author,
-    commenters: pr.commenters,
+    agent: pr.agent,
     updatedAt: pr.updatedAt,
   });
   const cells = [
@@ -412,58 +424,11 @@ function prRow(pr: PrData, page: Page): string {
   return `<div class="${classes}" ${attrs}>\n${cells}\n</div>`;
 }
 
-interface Tally {
-  person: Person;
-  count: number;
-}
-
-/** The people in the list, by how many rows they are on, for the People menu. */
-function peopleOf(issues: readonly IssueData[]): { authors: Tally[]; commenters: Tally[] } {
-  const authors = new Map<string, Tally>();
-  const commenters = new Map<string, Tally>();
-  const add = (into: Map<string, Tally>, person: Person): void => {
-    if (!person.login) return;
-    const seen = into.get(person.login);
-    if (seen) {
-      seen.count += 1;
-      seen.person = { login: person.login, avatarUrl: person.avatarUrl ?? seen.person.avatarUrl };
-    } else {
-      into.set(person.login, { person, count: 1 });
-    }
-  };
-  for (const issue of issues) {
-    if (issue.author) add(authors, issue.author);
-    for (const c of issue.commenters) add(commenters, c);
-    for (const pr of issue.prs) {
-      if (pr.author) add(authors, pr.author);
-      for (const c of pr.commenters) add(commenters, c);
-    }
-  }
-  const rank = (list: Map<string, Tally>): Tally[] =>
-    [...list.values()].sort((a, b) => b.count - a.count || a.person.login.localeCompare(b.person.login)).slice(0, 15);
-  return { authors: rank(authors), commenters: rank(commenters) };
-}
-
-function peopleItems(tallies: readonly Tally[], selected: string): string {
-  return tallies.map(({ person, count }) =>
-    [
-      `<a class="mitem${person.login === selected ? " on" : ""}" href="#" data-login="${escapeHtml(person.login)}">`,
-      avatar(person, " sm", "select"),
-      `<span class="mname">${escapeHtml(person.login)}</span><span class="n">${count}</span>`,
-      `</a>`,
-    ].join(""),
-  ).join("\n");
-}
-
-/** The Show menu: one control, the six views the issue asked for. */
+/** The state chips: one is on at a time, and Needs you is the one the page opens on. */
 const SHOW_ITEMS: readonly { id: string; word: string; pip?: string }[] = [
-  { id: "active", word: "Active" },
   { id: "needs", word: "Needs you", pip: "var(--need)" },
   { id: "running", word: "Running", pip: "var(--run)" },
   { id: "open", word: "Open", pip: "var(--open)" },
-];
-
-const SHOW_MORE: readonly { id: string; word: string; pip?: string }[] = [
   { id: "done", word: "Done", pip: "#A2AAB6" },
   { id: "all", word: "All" },
 ];
@@ -506,10 +471,8 @@ export function renderDashboard(
 
   const showCount = (id: string): number =>
     id === "all" ? issues.length
-      : id === "active" ? byState.needs + byState.running + byState.open
       : byState[id as TreeState];
 
-  const people = peopleOf(issues);
   const repoUrl = `https://github.com/${meta.repo}`;
   const [owner, name] = meta.repo.split("/");
   // A page a close regenerated names no run at all: there is none behind it (see
@@ -561,43 +524,18 @@ ${faviconLink(meta.logoSvg)}
 <div class="filters">
   <div class="wrap" style="position:relative">
     <div class="fbar">
-      <details class="scope" id="show">
-        <summary class="ctl">Show: <span class="val">Active</span> <span class="n">${showCount("active")}</span> <span class="caret-d"></span></summary>
-        <div class="menu">
-${SHOW_ITEMS.map((item) => `          ${menuItem(item, showCount(item.id), item.id === "active", "data-show")}`).join("\n")}
-          <div class="mrule"></div>
-${SHOW_MORE.map((item) => `          ${menuItem(item, showCount(item.id), false, "data-show")}`).join("\n")}
-        </div>
-      </details>
+      <div class="chips" id="show">
+${SHOW_ITEMS.map((item) => `        ${menuItem(item, showCount(item.id), item.id === "needs", "data-show")}`).join("\n")}
+      </div>
       <span class="result" data-live="counts"><b>${issues.length}</b> of ${issues.length} issues · <b>${prTotal}</b> of ${prTotal} pull requests</span>
     </div>
     <div class="fbar">
       <label class="search">
         <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.4 9.4L13 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-        <input type="search" placeholder="Search titles and #numbers" aria-label="Search issues by title or number">
+        <input type="search" placeholder="Search title, #number, author or agent" aria-label="Search issues by title, number, author or agent">
         <kbd>/</kbd>
       </label>
-      <details class="scope" id="people" style="margin-left:auto">
-        <summary class="ctl">
-          <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="4.2" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1.6 12c.5-2.4 2.5-3.8 4.9-3.8s4.4 1.4 4.9 3.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-          People <span class="caret-d"></span>
-        </summary>
-        <div class="menu">
-          <div class="pmodes">
-            <a class="pm on" href="#" data-mode="author">Author</a>
-            <a class="pm" href="#" data-mode="commenter">Commenter</a>
-          </div>
-          <div class="mrule"></div>
-          <a class="mitem on" href="#" data-login=""><span class="mname">Anyone</span></a>
-          <div class="mlist" data-mode="author">
-${peopleItems(people.authors, "")}
-          </div>
-          <div class="mlist" data-mode="commenter" hidden>
-${peopleItems(people.commenters, "")}
-          </div>
-        </div>
-      </details>
-      <details class="scope" id="sort">
+      <details class="scope" id="sort" style="margin-left:auto">
         <summary class="ctl"><span class="pre">Sort: </span><span class="val">Needs you first</span> <span class="caret-d"></span></summary>
         <div class="menu">
 ${SORT_ITEMS.map((item) => `          ${menuItem(item, undefined, item.id === "needs", "data-sort")}`).join("\n")}
@@ -735,7 +673,15 @@ const CSS = String.raw`
   .result{margin-left:auto;font-size:12px;color:var(--ink3);white-space:nowrap}
   .result b{color:var(--ink);font-weight:600;font-family:var(--mono)}
 
-  /* the scope dropdown — one control, six views */
+  /* the state chips: one is on, and each says how many issues it would show */
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chips .mitem{padding:5px 11px;border:1px solid var(--line);border-radius:999px;font-size:12.5px;text-decoration:none}
+  .chips .mitem.on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+  .chips .mitem.on .n{color:var(--paper);opacity:.75}
+  .foldsum{display:none;flex:none;font:11px/1 var(--mono);color:var(--ink3);white-space:nowrap}
+  details.node:not([open]) > summary .foldsum{display:inline}
+
+  /* the sort dropdown */
   .scope{position:relative;flex:none}
   .scope > summary{list-style:none;cursor:pointer}
   .scope > summary::-webkit-details-marker{display:none}
@@ -774,23 +720,6 @@ const CSS = String.raw`
   .caret-d{width:0;height:0;border-left:3.5px solid transparent;border-right:3.5px solid transparent;
            border-top:4px solid var(--ink3);margin-left:1px}
 
-  /* the people popover */
-  .pop{position:absolute;z-index:30;width:260px;padding:10px;border:1px solid var(--line);border-radius:10px;
-       background:var(--paper);box-shadow:var(--shadow)}
-  .pop h4{margin:0 0 6px;padding:0 6px;font:10.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
-  .pmodes{display:flex;gap:2px;padding:0 4px}
-  .pm{display:inline-block;padding:3px 7px;border-radius:6px;font-size:11.5px;color:var(--ink2);text-decoration:none}
-  .pm.on{background:var(--ink);color:var(--paper)}
-  .pm:hover{background:var(--hover)}
-  .pm.on:hover{filter:brightness(.92)}
-  .prow{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;text-decoration:none;color:var(--ink)}
-  .prow:hover{background:var(--hover)}
-  .prow .login{flex:1;font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .prow .c{font:11px/1 var(--mono);color:var(--ink3)}
-  .prow .tick{width:14px;height:14px;border-radius:4px;border:1.5px solid var(--edge);flex:none}
-  .prow.on .tick{background:var(--run);border-color:var(--run);box-shadow:inset 0 0 0 2px var(--paper)}
-  .pop .rule{height:1px;background:var(--line-soft);margin:8px 0}
-  .pop .foot{padding:4px 6px 0;font-size:11.5px;color:var(--ink3)}
 
   /* ---------- a tree ---------- */
   main.wrap{padding-top:14px}
@@ -889,7 +818,14 @@ const CSS = String.raw`
   .prrow:hover{background:var(--tint-pr-hover)}
   .prrow .id .num{color:var(--pr)}
   .prrow .id .num:hover{color:var(--pr-ink-hover)}
-  .prsum{display:none}
+  /* A group folds under one line at every width: a closed group has nothing else to open by. */
+  .prsum{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 10px;font-size:11.5px;color:var(--ink3);
+         cursor:pointer;list-style:none;border-top:1px solid var(--line-soft)}
+  .prsum::-webkit-details-marker{display:none}
+  .prsum .tri{width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;
+              border-top:5px solid var(--ink3);transition:transform .12s}
+  details.prfold:not([open]) > .prsum .tri{transform:rotate(-90deg)}
+  .prsum b{font-weight:600;color:var(--pr);font-family:var(--mono);font-size:11px}
 
   /* who opened it (full size) and who joined the thread (smaller) */
   .who{display:flex;align-items:center;justify-content:flex-end;gap:3px}
@@ -927,7 +863,6 @@ const CSS = String.raw`
     .fbar{gap:6px;flex-wrap:wrap}
     .result{order:9;width:100%;margin-left:0;text-align:right}
     .search{width:100%;order:-1;height:36px}
-    .pop{left:14px;right:14px;width:auto}
     .scope .menu{width:min(260px,calc(100vw - 28px))}
     main.wrap{padding-top:10px}
     .row{grid-template-columns:14px auto minmax(0,1fr);align-items:start;gap:4px 8px;padding:9px 12px 9px 8px}
@@ -944,14 +879,6 @@ const CSS = String.raw`
     .children .row{padding-left:8px}
     .children .children{margin-left:8px}
     .av{width:18px;height:18px}.av.sm{width:16px;height:16px}
-    /* the pull requests of an issue fold under one line */
-    .prsum{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 10px;font-size:11.5px;color:var(--ink3);
-           cursor:pointer;list-style:none;border-top:1px solid var(--line-soft)}
-    .prsum::-webkit-details-marker{display:none}
-    .prsum .tri{width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;
-                border-top:5px solid var(--ink3);transition:transform .12s}
-    details.prfold:not([open]) > .prsum .tri{transform:rotate(-90deg)}
-    .prsum b{font-weight:600;color:var(--pr);font-family:var(--mono);font-size:11px}
   }
 
   /* ---------- phone: one row becomes a card, four things wide and no more ---------- */
@@ -1000,6 +927,4 @@ const CSS = String.raw`
   .av img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
   /* The PR label went from a word to a link: the underline is the title's job. */
   a.plabel{text-decoration:none}
-  /* The People menu lists up to fifteen logins; it scrolls rather than covering the tree. */
-  #people .menu{max-height:60vh;overflow:auto}
 `;
