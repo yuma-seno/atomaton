@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T20:16:14.188Z",
-  "runNumber": "3042",
+  "generatedAt": "2026-12-20T20:16:59.074Z",
+  "runNumber": "3048",
   "issues": [
+    {
+      "number": 1875,
+      "title": "reviewer が大きな diff の一部しか読まずに「止める欠陥なし」と結論する（読んだ範囲が結論に出ない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1875",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T20:16:57Z",
+      "prs": [
+        {
+          "number": 1880,
+          "title": "reviewer: 大きな diff は全部読む／読めない範囲は結論に明記して続きの run を立てる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1880",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T20:11:18Z"
+        }
+      ]
+    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -419,7 +443,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "FAILURE",
-                  "updatedAt": "2026-12-20T20:14:57Z"
+                  "updatedAt": "2026-12-20T20:16:22Z"
                 }
               ]
             },
@@ -476,30 +500,6 @@
       },
       "updatedAt": "2026-12-20T20:04:46Z",
       "prs": []
-    },
-    {
-      "number": 1875,
-      "title": "reviewer が大きな diff の一部しか読まずに「止める欠陥なし」と結論する（読んだ範囲が結論に出ない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1875",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T20:15:23Z",
-      "prs": [
-        {
-          "number": 1880,
-          "title": "reviewer: 大きな diff は全部読む／読めない範囲は結論に明記して続きの run を立てる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1880",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T20:11:18Z"
-        }
-      ]
     },
     {
       "number": 1799,
