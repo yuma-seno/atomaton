@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:21:12.565Z",
-  "runNumber": "2908",
+  "generatedAt": "2026-12-20T10:23:38.317Z",
+  "runNumber": "2907",
   "issues": [
+    {
+      "number": 1818,
+      "title": "run 終了の出口：答えなしで終わった run を giving-back に決め打ちせず reconciling にする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1818",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T10:23:37Z",
+      "prs": []
+    },
     {
       "number": 1816,
       "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
@@ -46,16 +60,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T10:02:46Z",
+          "updatedAt": "2026-12-20T10:23:25Z",
           "prs": [
             {
               "number": 1813,
               "title": "patrol: 再起動を、依頼行・dispatch の印・記録を兼ねる 1 件の bot コメントにする",
               "url": "https://github.com/yuma-seno/atomaton/pull/1813",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T10:21:10Z"
+              "updatedAt": "2026-12-20T10:23:46Z"
             }
           ]
         },
@@ -454,20 +468,6 @@
           "updatedAt": "2026-12-20T08:11:21Z"
         }
       ]
-    },
-    {
-      "number": 1818,
-      "title": "run 終了の出口：答えなしで終わった run を giving-back に決め打ちせず reconciling にする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1818",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T10:19:41Z",
-      "prs": []
     },
     {
       "number": 1806,
