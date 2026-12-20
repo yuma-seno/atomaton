@@ -30,7 +30,7 @@ This is the same check that runs as the required check on an agent's pull reques
 | `merge.governed_paths` | `[".github/**"]` | list of path patterns |
 | `merge.gates` | `[]` | list of `reason` + `when` |
 | `update.on_new_release` | `pr` | `issue`, `pr` |
-| `update.detection_scope` | `marked` | `all`, `marked` |
+| `update.detection_scope` | `all` | `all`, `marked` |
 | `chain.after_runs_without_change` | `2` | whole number; `0` means the default |
 | `chain.labels.in_progress` | `atomaton/in-progress` | a label name |
 | `chain.labels.waiting_for_person` | `atomaton/waiting-for-person` | a label name |
@@ -49,7 +49,7 @@ This is the same check that runs as the required check on an agent's pull reques
 
 Notes on the table:
 
-- `update.detection_scope` is written outright in the shipped `config.yaml` as `marked`. An absent key means `all`, which is what a repository noticed before the key existed.
+- `update.detection_scope` is written outright in the shipped `config.yaml` as `all`, and an absent key means `all` too. An update does not overwrite your `config.yaml`, so a repository that already has `marked` keeps it until you change it.
 - `agents.on_config_finding` and `agents.on_agent_issue` must be set: a workflow starts them when no issue or pull request can name an agent, so there is nothing to fall back to. A missing key fails the pull request's own check.
 - The `tools.packages` lists are not in the shipped `config.yaml`.
 - `repositories` is not a `config.yaml` key; see [Repositories fetched before a run](#repositories-fetched-before-a-run).
