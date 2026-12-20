@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T13:53:34.808Z",
-  "runNumber": "1466",
+  "generatedAt": "2026-12-20T13:53:42.393Z",
+  "runNumber": "1468",
   "issues": [
     {
       "number": 1826,
@@ -660,10 +660,10 @@
           "number": 1853,
           "title": "GitHub の障害でジョブが作られなかった実行を、Atomaton が自分で気づいて立て直す",
           "url": "https://github.com/yuma-seno/atomaton/pull/1853",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T13:51:17Z"
+          "updatedAt": "2026-12-20T13:53:49Z"
         },
         {
           "number": 1841,
@@ -701,14 +701,14 @@
           "number": 1847,
           "title": "マージツールが、マージ先より遅れている PR を入れない",
           "url": "https://github.com/yuma-seno/atomaton/issues/1847",
-          "state": "needs",
+          "state": "running",
           "parent": 1845,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T13:53:33Z",
+          "updatedAt": "2026-12-20T13:53:41Z",
           "prs": []
         },
         {
