@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T07:48:47.288Z",
-  "runNumber": "2878",
+  "generatedAt": "2026-12-20T07:49:09.941Z",
+  "runNumber": "2879",
   "issues": [
     {
       "number": 1799,
@@ -29,14 +29,14 @@
           "number": 1794,
           "title": "通知本文を PAT の有無で出し分け、detection_scope 既定を all にし、docs を直す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1794",
-          "state": "needs",
+          "state": "running",
           "parent": 1792,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T07:47:00Z",
+          "updatedAt": "2026-12-20T07:49:09Z",
           "prs": [
             {
               "number": 1796,
@@ -360,6 +360,30 @@
       ]
     },
     {
+      "number": 1798,
+      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:49:04Z",
+      "prs": [
+        {
+          "number": 1801,
+          "title": "patrol: 起動歴のないノードに turn ラベルを付けない (#1798)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1801",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T07:49:06Z"
+        }
+      ]
+    },
+    {
       "number": 1800,
       "title": "run が途中の手順で失敗したときも in-progress を戻す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1800",
@@ -371,20 +395,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T07:48:35Z",
-      "prs": []
-    },
-    {
-      "number": 1798,
-      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T07:37:08Z",
       "prs": []
     },
     {
