@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:57:11.828Z",
-  "runNumber": "2963",
+  "generatedAt": "2026-12-20T12:57:23.014Z",
+  "runNumber": "2964",
   "issues": [
     {
       "number": 1826,
@@ -70,7 +70,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T12:55:15Z",
+          "updatedAt": "2026-12-20T12:57:22Z",
           "prs": []
         },
         {
@@ -769,6 +769,15 @@
       },
       "updatedAt": "2026-12-20T12:55:39Z",
       "prs": [
+        {
+          "number": 1853,
+          "title": "GitHub の障害でジョブが作られなかった実行を、Atomaton が自分で気づいて立て直す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1853",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T12:57:29Z"
+        },
         {
           "number": 1841,
           "title": "patrol: separate jobless queued runs from runner-wait and notify once",
