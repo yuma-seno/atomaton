@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T20:10:46.820Z",
-  "runNumber": "3047",
+  "generatedAt": "2026-12-20T20:11:26.524Z",
+  "runNumber": "3046",
   "issues": [
     {
       "number": 1759,
@@ -394,8 +394,8 @@
                   "url": "https://github.com/yuma-seno/atomaton/pull/1883",
                   "state": "OPEN",
                   "draft": false,
-                  "checks": "FAILURE",
-                  "updatedAt": "2026-12-20T20:05:56Z"
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-20T20:11:12Z"
                 }
               ]
             },
@@ -494,10 +494,10 @@
           "number": 1880,
           "title": "reviewer: 大きな diff は全部読む／読めない範囲は結論に明記して続きの run を立てる",
           "url": "https://github.com/yuma-seno/atomaton/pull/1880",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T20:09:48Z"
+          "updatedAt": "2026-12-20T20:11:18Z"
         }
       ]
     },
@@ -519,7 +519,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T20:05:07Z",
+          "updatedAt": "2026-12-20T20:11:15Z",
           "prs": [
             {
               "number": 1882,
@@ -528,7 +528,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T20:10:34Z"
+              "updatedAt": "2026-12-20T20:11:00Z"
             }
           ]
         },
