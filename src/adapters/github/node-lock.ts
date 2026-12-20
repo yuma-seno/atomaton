@@ -30,6 +30,7 @@
  * rather than a hunt through every judgement's own I/O.
  */
 import { openUnderOf } from "./issue-links.ts";
+import { reopenedAfter } from "./reopened.ts";
 import { awaitingChecksGraceMinutes } from "../runner/config.ts";
 import { readers, readAskState, endingWalkReaders, type AskComment, type ThreadLock } from "./thread.ts";
 import { askStanding, isRequest, newestEventEntry } from "../../domain/work/thread.ts";
@@ -66,6 +67,7 @@ export function lockAbandoned(
   if (lock.claim === undefined && lock.park === undefined) {
     return standingAskVerdict(repo, number, liveness, excludeCommentId).verdict === "release";
   }
+  const openUnder = lock.park !== undefined ? openUnderOf(repo, number) : 0;
   return (
     lockVerdict({
       claim: lock.claim,
@@ -76,7 +78,10 @@ export function lockAbandoned(
       // is waited for longer, and a grace written here would release a live
       // validation's lock while it was still polling.
       awaitingChecksGraceMinutes: awaitingChecksGraceMinutes(),
-      openUnder: lock.park !== undefined ? openUnderOf(repo, number) : 0,
+      openUnder,
+      // Read only for a park with nothing open: the one case the answer can change.
+      reopenedSincePark:
+        lock.park !== undefined && openUnder === 0 && reopenedAfter(repo, Number(number), lock.park.at),
       liveness,
       nowMs,
     }) === "release"

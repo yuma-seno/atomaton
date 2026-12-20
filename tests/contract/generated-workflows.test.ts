@@ -2039,6 +2039,17 @@ describe("generated workflows", () => {
   });
 
   /**
+   * A `!` control command acts on the node as it stands, so the in-progress guard must not
+   * delete it while the node waits: the guard runs only for a comment with no control command.
+   */
+  test("the in-progress guard never runs for a control command", () => {
+    const steps = stepsIn("atomaton-manual-comment.yml", "parse");
+    const condition = steps.find((candidate) => candidate.id === "guard")?.if ?? "";
+    expect(condition).toContain("steps.command.outputs.control == ''");
+    expect(condition).not.toContain("!= 'stop'");
+  });
+
+  /**
    * A comment whose first command is `/stop` skips the guard above, so the stop step
    * is the only reader of what else that comment asked for — and it removes the
    * comment, so the text has to travel with the step: a receipt naming a second

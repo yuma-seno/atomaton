@@ -60,6 +60,15 @@ query($owner:String!, $name:String!, $number:Int!) {
 }`;
 
 /**
+ * Whether `number` was reopened after `since`. An unreadable timeline is `false`: the
+ * caller's answer for it is to keep what it holds.
+ */
+export function reopenedAfter(repo: string, number: number, since: string): boolean {
+  const reopened = lastReopenedAt(repo, number);
+  return reopened.known && reopened.at !== undefined && reopened.at >= since;
+}
+
+/**
  * When `number` was last reopened, `at: undefined` when it never was, or why that could
  * not be read.
  *
