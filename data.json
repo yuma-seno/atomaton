@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T17:44:16.105Z",
-  "runNumber": "3018",
+  "generatedAt": "2026-12-20T17:46:39.339Z",
+  "runNumber": "3019",
   "issues": [
     {
       "number": 1759,
@@ -392,6 +392,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1869,
+          "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす（子待ちの guard に塞がれない）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1869",
+          "state": "needs",
+          "parent": 1867,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T17:46:25Z",
+          "prs": [
+            {
+              "number": 1871,
+              "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1871",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T17:46:46Z"
+            }
+          ]
+        },
+        {
           "number": 1868,
           "title": "base-sync gate: 子待ちで駐機中の祖先を「作業中」と数えず、解消を頼む",
           "url": "https://github.com/yuma-seno/atomaton/issues/1868",
@@ -411,31 +435,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T17:43:22Z"
-            }
-          ]
-        },
-        {
-          "number": 1869,
-          "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす（子待ちの guard に塞がれない）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1869",
-          "state": "needs",
-          "parent": 1867,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T17:32:19Z",
-          "prs": [
-            {
-              "number": 1871,
-              "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1871",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T17:44:14Z"
+              "updatedAt": "2026-12-20T17:46:37Z"
             }
           ]
         }
