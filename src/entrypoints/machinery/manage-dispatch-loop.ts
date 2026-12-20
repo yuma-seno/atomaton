@@ -102,7 +102,8 @@ function main(): void {
     comments,
     (body) => isResultComment(body) && CHANGED_TAG.readProse(body) === "no",
   );
-  // A result comment whose run named its own agent as the successor 
+  // Counts only result comments with no `changed=yes` whose `next` tag equals their `agent`
+  // tag, i.e. a run that named its own agent as the successor.
   // Any person's comment, any other agent and any commit ends the walk, as above.
   const selfHandoffs = runsWithoutChange(
     comments,
