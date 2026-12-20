@@ -287,7 +287,7 @@ function closeOlderCommands(
  */
 const CLAIM_NOTICE = "Atomaton: claimed this turn.";
 
-export function claimCommentBody(args: { ask: number; run: number }): string {
+export function claimCommentBody(args: { ask: number; run: number; head?: string }): string {
   return withLLMContext("exclude", [TOOK_TAG.write(args), CLAIM_NOTICE].join("\n"));
 }
 
@@ -301,8 +301,20 @@ export function claimCommentBody(args: { ask: number; run: number }): string {
  * directive from the run's context — the claim would delete the instruction it
  * exists to let the run take up.
  */
-export function claimOnMarkerBody(original: string, args: { ask: number; run: number }): string {
+export function claimOnMarkerBody(original: string, args: { ask: number; run: number; head?: string }): string {
   return `${original.replace(/\s+$/, "")}\n${TOOK_TAG.write(args)}`;
+}
+
+/**
+ * The commit a pull request stands at, for the claim to record; undefined on an issue or
+ * when it cannot be read. A claim without a head only costs the validation its repeat
+ * guard, so an unreadable head must not cost the run its claim.
+ */
+function headOf(repo: string, number: number, type: string): string | undefined {
+  if (type !== "pr") return undefined;
+  const { code, stdout } = gh("api", `repos/${repo}/pulls/${number}`, "--jq", ".head.sha");
+  const sha = stdout.trim();
+  return code === 0 && /^[0-9a-f]{7,64}$/.test(sha) ? sha : undefined;
 }
 
 /** Write a comment's body in place, as the footer append does. */
@@ -484,6 +496,7 @@ async function main(): Promise<void> {
     }
   }
 
+  const head = headOf(repo, number, values.type ?? "");
   const comments = readComments(repo, number);
   const askComment = comments.find((comment) => comment.id === ask);
   // The machinery's own dispatch marker: it is not a person's comment, and its
@@ -527,7 +540,7 @@ async function main(): Promise<void> {
         .split("\n")
         .filter((line) => !TOOK_TAG.hasProse(line))
         .join("\n");
-      const takenOver = patchCommentBody(repo, ask, claimOnMarkerBody(stripped, { ask, run: runId }));
+      const takenOver = patchCommentBody(repo, ask, claimOnMarkerBody(stripped, { ask, run: runId, head }));
       mustSucceed(takenOver, `claim the dispatch marker on #${number}`);
       const readBack = readComments(repo, number).find((comment) => comment.id === ask);
       const nowOurs = readBack === undefined ? undefined : TOOK_TAG.readProse(readBack.body);
@@ -546,7 +559,7 @@ async function main(): Promise<void> {
       return;
     }
 
-    const edited = patchCommentBody(repo, ask, claimOnMarkerBody(original, { ask, run: runId }));
+    const edited = patchCommentBody(repo, ask, claimOnMarkerBody(original, { ask, run: runId, head }));
     mustSucceed(edited, `claim the dispatch marker on #${number}`);
 
     // GitHub does not guarantee read-after-write, and that now applies to the
@@ -595,7 +608,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const posted = gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "POST", "-f", `body=${claimCommentBody({ ask, run: runId })}`, "--jq", ".id");
+  const posted = gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "POST", "-f", `body=${claimCommentBody({ ask, run: runId, head })}`, "--jq", ".id");
   mustSucceed(posted, `post the claim on #${number}`);
   const claimId = Number(posted.stdout.trim());
   if (!Number.isInteger(claimId) || claimId <= 0) throw new Error(`the claim's id came back unreadable: ${posted.stdout.trim()}`);

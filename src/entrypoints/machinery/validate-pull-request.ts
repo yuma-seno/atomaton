@@ -146,6 +146,7 @@ import {
   contextsPassed,
   decideValidationOutcome,
   failureBrief,
+  claimHandledAtHead,
   handsToPerson,
   owedToPerson,
 } from "../../domain/work/pr-validation.ts";
@@ -155,10 +156,11 @@ import { dispatchWorkflowRetrying, gh, ghRead } from "../../adapters/github/gh.t
 import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
 import { readBranchRules } from "../../adapters/github/branch-rules.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
-import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import type { RequestClaim, ResolvedRequest, ThreadHold } from "../../domain/work/thread.ts";
 import type { Comment, ThreadRequest } from "../../adapters/github/thread.ts";
 import { latestRequestOn, listComments } from "../../adapters/github/thread.ts";
+import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { closeAsk, takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
 import { commentOnWithIdDetailed } from "../../adapters/github/comments.ts";
@@ -627,6 +629,27 @@ const REPAIR_INSTRUCTIONS = [
   "- Look for the cause first in this pull request's body, under `## 定義の差分`, as a change the definitions have to take in.",
   "- If the cause is the machinery itself (a defect in the release), do not work around it: say so and hand the pull request back to a person.",
 ].join("\n");
+
+/**
+ * The finished run that already took up `ask` while the pull request stood at `head`, if
+ * any. A thread or run that cannot be read answers none: the guard only withholds a repeat,
+ * and a read failure must not swallow a first request.
+ */
+function askAlreadyRanAtHead(repo: string, number: string, ask: number, head: string): { run: number } | undefined {
+  try {
+    const claims = listComments(repo, number).flatMap((comment) => {
+      const claim = TOOK_TAG.readProse(comment.body ?? "");
+      return claim === undefined ? [] : [claim];
+    });
+    const claim = claimHandledAtHead(claims, ask, head);
+    if (claim === undefined) return undefined;
+    const status = claimLivenessOn(repo, claim.run).claim;
+    return status !== undefined && status.read && status.finished ? { run: claim.run } : undefined;
+  } catch (error) {
+    log(`WARN could not tell whether the request already ran on this commit: ${(error as Error).message}`);
+    return undefined;
+  }
+}
 
 /** Whether an earlier validation already called the repair agent on this pull request. A thread that cannot be read counts as yes: the safe side is the mention. */
 function repairAlreadyCalled(repo: string, number: string): boolean {
@@ -1625,6 +1648,8 @@ function main(): void {
   // what it says about why. The other kind of refusal never reaches here -- it ends the
   // run in `runCiAndWait`, because a read that failed must not become a verdict. See
   // `CiDispatchForm` for which is which.
+  const handled =
+    reviewerRequest?.claim.kind === "comment" ? askAlreadyRanAtHead(repo, values.number ?? "", reviewerRequest.claim.id, headSha) : undefined;
   const decisionInput = {
     conclusion,
     reviewerRequest,
@@ -1647,6 +1672,8 @@ function main(): void {
     updatePull: updateExempt !== "",
     repairAgent: addresseeOf(resolver("engineer")),
     repairCalled: updateExempt !== "" && repairAlreadyCalled(repo, values.number ?? ""),
+    // Red only: an ask that already ran on this commit is not started a second time.
+    ...(handled === undefined ? {} : { handledAtHead: handled }),
   };
   let outcome = decideValidationOutcome(decisionInput);
   if (outcome.repair !== undefined) {
@@ -1702,7 +1729,7 @@ function main(): void {
   // Only a park: a verdict on a thread whose turn is already a person's has nothing to
   // write off, and an ending posted there would be a new word about a settled node.
   const parkRecord =
-    handsToPerson(outcome, hold) && hold.kind === "parked"
+    owedToPerson(outcome, hold) && hold.kind === "parked"
       ? (liftChecksPark({ repo, number: values.number ?? "", askId }) ?? "")
       : "";
 

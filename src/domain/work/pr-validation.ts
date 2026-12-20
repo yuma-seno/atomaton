@@ -285,6 +285,32 @@ export interface ValidationInput {
   repairAgent?: Addressee;
   /** Whether this pull request has already been handed to the repair agent once. */
   repairCalled?: boolean;
+  /**
+   * The run that already took up the request this validation would start an agent for, on
+   * this same commit, and finished — from `claimHandledAtHead`. Absent is the normal case.
+   *
+   * Read by the red verdicts only: starting the same agent again for the same ask on a
+   * commit that did not move repeats work that changed nothing, and each repeat reruns CI
+   * and comes back here. Green is never judged by it — a reviewer that ended
+   * `awaiting-checks` returns for the same ask once CI is green, by design.
+   */
+  handledAtHead?: { run: number };
+}
+
+/** A claim as `TOOK_TAG` carries it. */
+export interface TookClaim {
+  readonly ask: number;
+  readonly run: number;
+  readonly head?: string;
+}
+
+/**
+ * The claim that says `ask` already ran on `head`: same ask, same commit. Whether its run
+ * is over is a read of the run infrastructure, so the caller asks that of the one claim
+ * returned here; claims written before `head` existed never match.
+ */
+export function claimHandledAtHead(claims: readonly TookClaim[], ask: number, head: string): TookClaim | undefined {
+  return claims.find((claim) => claim.ask === ask && claim.head === head);
 }
 
 /**
@@ -448,6 +474,13 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   // a call that names nobody starts nothing either, and then the failure comment is
   // the only thing that can carry a name.
   const handedOn = next.next !== undefined;
+  // A red verdict does not start an agent for a request that already ran on this commit.
+  const repeated = callWaiting && input.handledAtHead !== undefined && handedOn;
+  const redNext = repeated ? {} : next;
+  const redHandedOn = redNext.next !== undefined;
+  const repeatClause = repeated
+    ? `This request already started ${addresseeName(input.reviewerRequest!.agent)} on this commit (run ${input.handledAtHead!.run}) and the commit did not move, so nobody was started again.`
+    : "";
   // An update pull request nobody is waiting on is the one red that starts an agent
   // unasked, and once: the engineer is the only one placed to fix what a release's
   // definitions broke. Everything else here is unchanged.
@@ -502,8 +535,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
       `(${count}), so CI was not run.`;
     return {
       verdict: "machinery-mismatch",
-      ...next,
-      summary: handedOn ? headline : `${headline}${askFor(engineerAgent)}`,
+      ...redNext,
+      summary: redHandedOn ? headline : `${headline}${repeatClause && ` ${repeatClause}`}${askFor(engineerAgent)}`,
     };
   }
 
@@ -516,8 +549,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
     }
     return {
       verdict: "deliverable-invalid",
-      ...next,
-      summary: handedOn ? headline : `${headline}${askFor(engineerAgent)}`,
+      ...redNext,
+      summary: redHandedOn ? headline : `${headline}${repeatClause && ` ${repeatClause}`}${askFor(engineerAgent)}`,
     };
   }
 
@@ -555,14 +588,15 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   // posts, so a dispatched run gets the one line and reads the comment for the rest.
   // The automatic retry this replaced started the opener without a call, on a verdict
   // nobody had asked it to act on.
-  if (handedOn) {
-    return { verdict: "failed", ...next, summary: `CI concluded ${normalised}.` };
+  if (redHandedOn) {
+    return { verdict: "failed", ...redNext, summary: `CI concluded ${normalised}.` };
   }
   const lead = `CI concluded ${normalised}.`;
   if (repair !== undefined) {
     return { verdict: "failed", repair, summary: `${lead} ${repairNote}` };
   }
-  const clause = `Nobody was dispatched to fix it. Why: ${notDispatchedBecause[hold.kind]}.${askFor(engineerAgent)}`;
+  const why = repeated ? repeatClause : `Nobody was dispatched to fix it. Why: ${notDispatchedBecause[hold.kind]}.`;
+  const clause = `${why}${askFor(engineerAgent)}`;
   return {
     verdict: "failed",
     handOver: { lead, clause },
