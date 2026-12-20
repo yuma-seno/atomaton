@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T23:40:34.804Z",
+  "generatedAt": "2026-12-20T23:49:41.917Z",
   "runNumber": "3080",
   "issues": [
     {
@@ -557,8 +557,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1892",
               "state": "OPEN",
               "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T23:33:06Z"
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-20T23:47:48Z"
             }
           ]
         }
@@ -633,8 +633,18 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-20T23:40:33Z",
-              "prs": []
+              "updatedAt": "2026-12-20T23:49:40Z",
+              "prs": [
+                {
+                  "number": 1894,
+                  "title": "Pin the patrol's resumption of a temporary provider failure (#1893)",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1894",
+                  "state": "OPEN",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-20T23:47:30Z"
+                }
+              ]
             },
             {
               "number": 1889,
