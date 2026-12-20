@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:11:55.718Z",
-  "runNumber": "2940",
+  "generatedAt": "2026-12-20T12:14:36.148Z",
+  "runNumber": "2943",
   "issues": [
     {
       "number": 1839,
@@ -478,7 +478,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-20T12:11:27Z"
+              "updatedAt": "2026-12-20T12:14:34Z"
             }
           ]
         },
@@ -625,14 +625,14 @@
           "number": 1831,
           "title": "待ちの間に人のコメントと ! 操作が消される不具合の修正と試験",
           "url": "https://github.com/yuma-seno/atomaton/issues/1831",
-          "state": "needs",
+          "state": "running",
           "parent": 1826,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T12:11:55Z",
+          "updatedAt": "2026-12-20T12:14:17Z",
           "prs": [
             {
               "number": 1834,
@@ -664,7 +664,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T12:10:30Z",
+      "updatedAt": "2026-12-20T12:13:31Z",
       "prs": [
         {
           "number": 1817,
