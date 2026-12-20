@@ -675,6 +675,23 @@ describe("patrol-turns.ts", () => {
     expect(r.stdout).toContain("not counted");
   });
 
+  test("a restart refused for now leaves the node waiting for the retry, and no person is asked", () => {
+    const r = run(
+      PASS,
+      rulesWearing([markerVisible(), marker(900, "reviewer", 3)], ["atomaton/in-progress"]).concat([
+        { match: ["workflow", "run", "--field"], code: 1, stdout: RATE_LIMITED },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-retry"]);
+    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
+  });
+
+  test("a person's own request after the stranded one is not a decision to leave it", () => {
+    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3), comment(901, "/engineer", 2)]));
+    expect(r.stdout).not.toContain("human-commented");
+  });
+
   /** A run of the node that is over, as `gh run list` reports it. */
   const endedRun = (conclusion: string, hours: number): FakeGhRule => ({
     match: ["run", "list"],

@@ -44,14 +44,16 @@
  * `applyTurnLabels` — the one function every writer already calls, and the one that
  * verifies the move landed (#1125).
  */
+import { restartDecision, type RestartFacts } from "./patrol-restart.ts";
 import type { ThreadStanding } from "./thread-standing.ts";
 
 /**
- * Which of the four states the node's labels should show. `untouched` is an open node no
- * run was ever asked to take: neither label belongs on it, and unlike `closed` it is
- * applied to an open node.
+ * Which of the five states the node's labels should show. `untouched` is an open node no
+ * run was ever asked to take: no turn label belongs on it, and unlike `closed` it is
+ * applied to an open node. `waiting-for-retry` is a stopped turn the patrol will restart
+ * by itself: it is nobody's to act on, so it is neither `running` nor `with-person`.
  */
-export type TurnLabelPhase = "running" | "with-person" | "closed" | "untouched";
+export type TurnLabelPhase = "running" | "with-person" | "waiting-for-retry" | "closed" | "untouched";
 
 /**
  * What the caller is doing at the moment it asks.
@@ -97,8 +99,16 @@ export function projectTurnLabels(
   standing: ThreadStanding | undefined,
   act: "taking" | "giving-back" | "closing",
 ): Extract<TurnLabelMove, { readonly write: true }>;
-export function projectTurnLabels(standing: ThreadStanding | undefined, act: TurnLabelAct): TurnLabelMove;
-export function projectTurnLabels(standing: ThreadStanding | undefined, act: TurnLabelAct): TurnLabelMove {
+export function projectTurnLabels(
+  standing: ThreadStanding | undefined,
+  act: TurnLabelAct,
+  retry?: RestartFacts,
+): TurnLabelMove;
+export function projectTurnLabels(
+  standing: ThreadStanding | undefined,
+  act: TurnLabelAct,
+  retry?: RestartFacts,
+): TurnLabelMove {
   switch (act) {
     case "closing":
       // The caller's event is the closure. Whether the node is still open at the write is
@@ -112,7 +122,7 @@ export function projectTurnLabels(standing: ThreadStanding | undefined, act: Tur
     case "giving-back":
       return { write: true, phase: "with-person", why: "the caller is handing the turn to a person" };
     case "reconciling":
-      return reconciled(standing);
+      return reconciled(standing, retry);
   }
 }
 
@@ -124,7 +134,7 @@ export function projectTurnLabels(standing: ThreadStanding | undefined, act: Tur
  * that answers whose the ball is: a person's is the release, the machinery's and an
  * agent's are work in flight.
  */
-function reconciled(standing: ThreadStanding | undefined): TurnLabelMove {
+function reconciled(standing: ThreadStanding | undefined, retry: RestartFacts | undefined): TurnLabelMove {
   if (standing === undefined) {
     return { write: false, why: "no read of the thread stands behind this move" };
   }
@@ -151,11 +161,13 @@ function reconciled(standing: ThreadStanding | undefined): TurnLabelMove {
       // An ask nobody has claimed is a run on its way (#965), so the work is still in
       // flight: this is also the state a hand-off ending leaves, which is why a chain
       // that continues keeps the guard without a step naming the ending to it.
-      return {
-        write: true,
-        phase: "running",
-        why: "a request stands that no run has claimed yet, so a run is on its way (#965)",
-      };
+      return (
+        stopped(retry) ?? {
+          write: true,
+          phase: "running",
+          why: "a request stands that no run has claimed yet, so a run is on its way (#965)",
+        }
+      );
     case "agent":
       return claimed(standing);
   }
@@ -190,5 +202,33 @@ function claimed(standing: Extract<ThreadStanding, { readonly readable: true }>)
     write: true,
     phase: "with-person",
     why: "the run that claimed the turn has finished, so nothing is working and the turn is a person's",
+  };
+}
+
+/**
+ * Whether a request nobody has claimed is waiting for the patrol's restart.
+ *
+ * `retry` is the caller's word that the request is stranded (no run can take it up) and
+ * carries what the patrol judges that on. A claimed turn is not here: the patrol does not
+ * restart one, so `waiting-for-retry` would promise a restart nothing makes. It is
+ * judged by `restartDecision`, the function the patrol acts on, so the label says exactly
+ * what the next pass will do: a restart is `waiting-for-retry`, and everything else is left
+ * to the caller's own reading, because `waiting-for-person` belongs only where a person is
+ * really asked (the budget spent, a failure a restart cannot fix) or has already decided.
+ * `undefined` when the caller made no such judgement.
+ */
+function stopped(retry: RestartFacts | undefined): TurnLabelMove | undefined {
+  if (retry === undefined) return undefined;
+  const decision = restartDecision(retry);
+  if (decision.action === "restart") {
+    return { write: true, phase: "waiting-for-retry", why: "the turn is stopped and the patrol will restart it" };
+  }
+  return {
+    write: true,
+    phase: "with-person",
+    why:
+      decision.action === "person"
+        ? `the patrol will not restart it (${decision.why}), so a person is asked`
+        : `the patrol leaves it (${decision.why}), so the turn is a person's`,
   };
 }
