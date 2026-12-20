@@ -2800,7 +2800,7 @@ describe("post-result-comment.ts on a hard crash", () => {
       expect(r.status, r.stderr).toBe(0);
       const posted = r.ghCalls.find((call) => call.includes("--method") && call.includes("POST")) ?? [];
       const body = postedBody(posted);
-      expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 -->");
+      expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 to=subtree -->");
       // The tag is `waiting` and the sentence agrees with it: a park neither mentions the
       // person nor claims that nothing runs next, and it does not ask the handover
       // judgment — a judgment that could stand the ending down would leave the thread
@@ -3193,7 +3193,7 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     const r = run(PARK_ARGS, [parkListing([claimedMarker(810), hold(811)]), PR_VIEW, BRANCH_RULES, checkRuns("in_progress"), post]);
     expect(r.status, r.stderr).toBe(0);
     expect(r.post, "the park is written").toHaveLength(1);
-    expect(r.body).toContain("<!-- atomaton:ended=waiting answers=810 run=42 -->");
+    expect(r.body).toContain("<!-- atomaton:ended=waiting answers=810 run=42 to=subtree -->");
   });
 
   test("the park stands down when the checks have their conclusion — the verdict owns the hand-off", () => {
