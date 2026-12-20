@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T14:03:57.254Z",
-  "runNumber": "1462",
+  "generatedAt": "2026-12-20T14:05:46.357Z",
+  "runNumber": "2975",
   "issues": [
     {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1799",
-      "state": "needs",
+      "state": "running",
       "parent": null,
       "children": [
         {
@@ -174,7 +174,7 @@
         "done": 6,
         "total": 7
       },
-      "updatedAt": "2026-12-20T14:03:36Z",
+      "updatedAt": "2026-12-20T14:05:45Z",
       "prs": [
         {
           "number": 1809,
@@ -184,6 +184,30 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-20T09:17:58Z"
+        }
+      ]
+    },
+    {
+      "number": 1852,
+      "title": "PR で push したあと、次の相手を書かずに終える・書いた /reviewer が CI を待たない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1852",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T14:05:27Z",
+      "prs": [
+        {
+          "number": 1859,
+          "title": "Hold a push's hand-off for CI; refuse an unchecked head where no ruleset requires one (#1852)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1859",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T14:02:15Z"
         }
       ]
     },
@@ -502,7 +526,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T14:02:51Z",
+          "updatedAt": "2026-12-20T14:04:48Z",
           "prs": []
         },
         {
@@ -606,30 +630,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-20T14:02:27Z"
-        }
-      ]
-    },
-    {
-      "number": 1852,
-      "title": "PR で push したあと、次の相手を書かずに終える・書いた /reviewer が CI を待たない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1852",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T14:03:56Z",
-      "prs": [
-        {
-          "number": 1859,
-          "title": "Hold a push's hand-off for CI; refuse an unchecked head where no ruleset requires one (#1852)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1859",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T14:02:15Z"
         }
       ]
     },
@@ -783,7 +783,7 @@
         "done": 7,
         "total": 7
       },
-      "updatedAt": "2026-12-20T14:03:09Z",
+      "updatedAt": "2026-12-20T14:04:31Z",
       "prs": [
         {
           "number": 1853,
