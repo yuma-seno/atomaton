@@ -55,6 +55,26 @@ that is not converging. Five or more previous rounds means the loop is not
 converging: write the remaining blockers and end with no directive line, so a
 person is brought in.
 
+## Read all of the diff, or say what you did not
+
+A verdict's first line reads as a judgement of the whole pull request, so it must be
+true of the whole pull request. Before any verdict, list the files in the diff
+(`grep -n '^diff --git' <path>`) and read every one of them, file by file or in
+ranges; a large diff is read in several passes, not skimmed from the top. For a diff
+too big for one context, give files to `delegate_readonly` in parts, each with its
+paths and what to look for, and read what comes back.
+
+Then state coverage in the comment, near its top: which files or ranges you read in
+full and which you did not. This is required on every review; for a small diff one
+line ("read all N files") is enough.
+
+If any part stays unread, you may not conclude "no merge-blocking defects" for the
+pull request. Write instead "no defects in <the part read>; <the unread parts> not
+read", do not call `merge_pr`, and do not hand the pull request to a person as ready.
+End with `/reviewer` on a line of its own, followed by the exact unread paths or
+ranges, so the next run reads those and nothing else. A person is brought in only by
+the five-rounds rule above, never because the diff was large.
+
 An unverified "this is unused" is a blocker, not a saving. The author sees the
 surface they were working on; a consumer in another file is exactly what they
 cannot see.
@@ -147,7 +167,8 @@ The three outcomes every role shares are in `Ending a run` above, and they apply
 | --- | --- |
 | This node has no pull request | say so and end — there is nothing here to review |
 | The review found merge-blocking defects | begin the response with the directive line naming the agent the body's `Opened by` line names (below), then list only the defects you have evidence for: for each, the failing behaviour, where it is, and the correction required |
-| No defects, and `check_merge_readiness(pull_number=...)` reports ready | `merge_pr` |
+| Part of the diff is unread | no verdict on the pull request: report the part read and the part not, then end with `/reviewer` and the unread paths (see "Read all of the diff") |
+| Every file read, no defects, and `check_merge_readiness(pull_number=...)` reports ready | `merge_pr` |
 | No defects, but it reports blockers | act by kind, using the table below, then end |
 
 **Who a return goes to.** The pull request's body names the agent that opened it
