@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:58:11.505Z",
-  "runNumber": "2962",
+  "generatedAt": "2026-12-20T13:00:09.679Z",
+  "runNumber": "2956",
   "issues": [
     {
       "number": 1782,
@@ -15,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T12:57:57Z",
+      "updatedAt": "2026-12-20T12:59:30Z",
       "prs": [
         {
           "number": 1784,
@@ -77,14 +77,14 @@
           "number": 1847,
           "title": "マージツールが、マージ先より遅れている PR を入れない",
           "url": "https://github.com/yuma-seno/atomaton/issues/1847",
-          "state": "running",
+          "state": "open",
           "parent": 1845,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T12:49:48Z",
+          "updatedAt": "2026-12-20T13:00:08Z",
           "prs": []
         },
         {
@@ -586,8 +586,18 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-20T12:57:30Z",
-      "prs": []
+      "updatedAt": "2026-12-20T12:59:56Z",
+      "prs": [
+        {
+          "number": 1854,
+          "title": "待ちの間に ! 操作を消さない・開き直した park を保持しない (#1826)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1854",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T12:59:37Z"
+        }
+      ]
     },
     {
       "number": 1852,
