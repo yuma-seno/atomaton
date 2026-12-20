@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T22:49:27.074Z",
-  "runNumber": "3074",
+  "generatedAt": "2026-12-20T22:52:54.364Z",
+  "runNumber": "3073",
   "issues": [
     {
       "number": 1759,
@@ -497,16 +497,16 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-20T22:32:59Z",
+              "updatedAt": "2026-12-20T22:50:52Z",
               "prs": [
                 {
                   "number": 1891,
                   "title": "一時的な provider 障害の run は ending とメンションを書かず patrol に任せる",
                   "url": "https://github.com/yuma-seno/atomaton/pull/1891",
-                  "state": "OPEN",
+                  "state": "MERGED",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-20T22:48:40Z"
+                  "updatedAt": "2026-12-20T22:52:51Z"
                 }
               ]
             }
@@ -726,14 +726,14 @@
               "number": 1879,
               "title": "経路試験: 1 本のスレッドで post-result-comment → decide-turn-ending → Dispatch next agent → validate-pull-request（fake gh）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1879",
-              "state": "running",
+              "state": "done",
               "parent": 1874,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-20T22:49:25Z",
+              "updatedAt": "2026-12-20T22:51:43Z",
               "prs": [
                 {
                   "number": 1890,
@@ -820,10 +820,10 @@
             }
           ],
           "progress": {
-            "done": 3,
+            "done": 4,
             "total": 4
           },
-          "updatedAt": "2026-12-20T22:33:42Z",
+          "updatedAt": "2026-12-20T22:51:35Z",
           "prs": []
         }
       ],
