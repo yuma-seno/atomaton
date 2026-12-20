@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T22:44:46.572Z",
-  "runNumber": "3072",
+  "generatedAt": "2026-12-20T22:48:42.115Z",
+  "runNumber": "3073",
   "issues": [
     {
       "number": 1759,
@@ -459,16 +459,16 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-20T22:33:23Z",
+              "updatedAt": "2026-12-20T22:46:55Z",
               "prs": [
                 {
                   "number": 1890,
                   "title": "Path test: post-result-comment → decide-turn-ending → Dispatch next agent → Validate PR on one thread",
                   "url": "https://github.com/yuma-seno/atomaton/pull/1890",
-                  "state": "OPEN",
+                  "state": "MERGED",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-20T22:44:44Z"
+                  "updatedAt": "2026-12-20T22:47:20Z"
                 }
               ]
             },
@@ -632,7 +632,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-20T22:32:46Z"
+                  "updatedAt": "2026-12-20T22:48:40Z"
                 }
               ]
             }
