@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:18:09.355Z",
-  "runNumber": "2905",
+  "generatedAt": "2026-12-20T10:19:49.754Z",
+  "runNumber": "2906",
   "issues": [
     {
       "number": 1816,
@@ -55,7 +55,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T10:18:07Z"
+              "updatedAt": "2026-12-20T10:19:06Z"
             }
           ]
         },
@@ -70,7 +70,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T10:17:56Z",
+          "updatedAt": "2026-12-20T10:19:48Z",
           "prs": [
             {
               "number": 1814,
@@ -459,14 +459,14 @@
       "number": 1818,
       "title": "run 終了の出口：答えなしで終わった run を giving-back に決め打ちせず reconciling にする",
       "url": "https://github.com/yuma-seno/atomaton/issues/1818",
-      "state": "open",
+      "state": "running",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:17:43Z",
+      "updatedAt": "2026-12-20T10:19:41Z",
       "prs": []
     },
     {
