@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T17:53:24.538Z",
-  "runNumber": "3020",
+  "generatedAt": "2026-12-20T18:00:28.526Z",
+  "runNumber": "3021",
   "issues": [
     {
       "number": 1867,
@@ -31,7 +31,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T17:46:37Z"
+              "updatedAt": "2026-12-20T18:00:09Z"
             }
           ]
         },
@@ -316,7 +316,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T17:32:46Z"
+              "updatedAt": "2026-12-20T18:00:25Z"
             }
           ]
         },
@@ -599,6 +599,20 @@
         "total": 8
       },
       "updatedAt": "2026-12-20T17:33:47Z",
+      "prs": []
+    },
+    {
+      "number": 1872,
+      "title": "push 後の /reviewer が CI の緑のあと起動されない：Validate PR は保留を外し、ガードは依頼待ちと見て人のコメントを消す（依頼の状態が場所ごとに食い違う）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1872",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T17:57:03Z",
       "prs": []
     },
     {
@@ -10487,35 +10501,10 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/829",
       "state": "done",
       "parent": null,
-      "children": [
-        {
-          "number": 848,
-          "title": "run watch を claim に至らない死の拾い手に外側で足す（#847 のレコードを契約に）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/848",
-          "state": "done",
-          "parent": 829,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-03T05:44:19Z",
-          "prs": [
-            {
-              "number": 911,
-              "title": "Settle a handover a run died before it could take",
-              "url": "https://github.com/yuma-seno/atomaton/pull/911",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-03T05:42:12Z"
-            }
-          ]
-        }
-      ],
+      "children": [],
       "progress": {
-        "done": 1,
-        "total": 1
+        "done": 0,
+        "total": 0
       },
       "updatedAt": "2026-12-03T12:22:36Z",
       "prs": [
