@@ -26,9 +26,9 @@
  */
 import type { AncestorSync } from "../../../adapters/github/ancestor-sync.ts";
 import { readBaseSyncHolds, writeBaseSyncHold } from "../../../adapters/github/base-sync-hold.ts";
-import { withLLMContext } from "../../../adapters/github/tags.ts";
+import { isResultComment, withLLMContext } from "../../../adapters/github/tags.ts";
 import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
-import type { ThreadStanding } from "../../../domain/work/thread-standing.ts";
+import type { ReadableStanding, ThreadStanding } from "../../../domain/work/thread-standing.ts";
 
 /**
  * The agent asked to resolve a conflicted ancestor branch. Named here because the request
@@ -38,17 +38,41 @@ import type { ThreadStanding } from "../../../domain/work/thread-standing.ts";
 export const RESOLVER_AGENT = "engineer";
 
 /**
+ * Is the node's turn parked on the agents under it? The newest `waiting` ending that is
+ * not a validation's hold on its checks, with no claim written after it (a claim is the
+ * run that took the park back up). Later comments do not matter: a child's start lands
+ * on the parent's thread after the park and reads as an `asked` event.
+ */
+function parkedOnChildren(standing: ReadableStanding): boolean {
+  const { comments, readers } = standing;
+  for (let index = comments.length - 1; index >= 0; index -= 1) {
+    const body = comments[index]!.body;
+    if (readers.claim(body) !== undefined) return false;
+    const ending = readers.ending(body);
+    if (ending === "") continue;
+    return ending === "waiting" && !isResultComment(body);
+  }
+  return false;
+}
+
+/**
  * Is a resolution request or a run already on its way on a node? undefined when nobody can tell.
  *
  * Only an unclaimed request (a dispatch nobody has taken yet) or a live claim counts. The
  * machinery's turn while it waits for a validation verdict is also `holder === "machine"`,
  * but it holds nothing a resolution would collide with, and it does not expire while work
  * is open below the node — counting it meant a conflicted ancestor was never asked.
+ * A node parked on its sub-issues is the same: it has no run of its own on the branch.
+ * Its newest turn event may be a child's start (`asked`) rather than the park's `waiting`
+ * ending, so the park is read from the ending and the claims, not from the newest event.
  */
 export function inFlightFrom(standing: ThreadStanding): boolean | undefined {
   if (!standing.readable) return undefined;
   if (standing.holder === "person") return false;
-  if (standing.holder === "machine") return standing.newestTurnEvent?.id !== standing.machineryHold;
+  if (standing.holder === "machine") {
+    if (parkedOnChildren(standing)) return false;
+    return standing.newestTurnEvent?.id !== standing.machineryHold;
+  }
   const claim = standing.runLiveness?.claim;
   if (claim === undefined || !claim.read) return undefined;
   return !claim.finished;

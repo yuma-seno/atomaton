@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { AncestorSync } from "../../../adapters/github/ancestor-sync.ts";
 import { readBaseSyncHolds, writeBaseSyncHold } from "../../../adapters/github/base-sync-hold.ts";
-import { ENDED_TAG } from "../../../adapters/github/tags.ts";
+import { DISPATCH_TAG, ENDED_TAG, TOOK_TAG } from "../../../adapters/github/tags.ts";
 import { shapedThread } from "../../../domain/work/thread.ts";
 import { readers } from "../../../adapters/github/thread.ts";
+import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
 import type { ThreadStanding } from "../../../domain/work/thread-standing.ts";
 import { gateRun, inFlightFrom, type GateEffects, type GateRun } from "./base-sync-gate.ts";
 
@@ -185,11 +186,47 @@ describe("what a held run leaves on the thread", () => {
 });
 
 describe("inFlightFrom", () => {
-  const standing = (facts: object) => ({ readable: true, ...facts }) as unknown as ThreadStanding;
+  const standing = (facts: object) => ({ readable: true, comments: [], readers, ...facts }) as unknown as ThreadStanding;
 
   test("a machine turn that is only the wait for a validation verdict is not work in flight", () => {
     const waiting = standing({ holder: "machine", newestTurnEvent: { id: 7, event: "asked" }, machineryHold: 7 });
     expect(inFlightFrom(waiting)).toBe(false);
+  });
+
+  /** The comments of a node parked on a child, whose newest turn event is the child's start. */
+  const parkedThread = (...after: string[]) => {
+    const bodies = [
+      DISPATCH_TAG.write("atomaton"),
+      TOOK_TAG.write({ ask: 1, run: 2 }),
+      turnCommentBody({ ended: "waiting", audience: "person", agent: "atomaton", answers: 1, run: 2, body: "parked" }),
+      DISPATCH_TAG.write("engineer"),
+      ...after,
+    ];
+    const comments = bodies.map((body, index) => ({ id: index + 1, body, quoted: false }));
+    const shaped = shapedThread(comments as never, readers);
+    return standing({
+      holder: "machine",
+      comments: shaped.comments,
+      readers,
+      newestTurnEvent: { id: 4, event: "asked" },
+      machineryHold: 3,
+    });
+  };
+
+  test("an ancestor parked on its sub-issues is not work in flight, though a child's start is its newest event", () => {
+    expect(inFlightFrom(parkedThread())).toBe(false);
+  });
+
+  test("an ancestor parked on its sub-issues is asked to resolve the conflict", () => {
+    const parked = parkedThread();
+    const { fx, trace } = fake({ sync: { kind: "held", at: 20 } });
+    fx.inFlight = () => inFlightFrom(parked);
+    expect(gateRun(fx, RUN)).toEqual({ held: true });
+    expect(trace.requests).toEqual([{ ancestor: 20, child: 30 }]);
+  });
+
+  test("a parent that took its park back up with a claim is work in flight", () => {
+    expect(inFlightFrom(parkedThread(TOOK_TAG.write({ ask: 4, run: 5 })))).toBe(true);
   });
 
   test("an unclaimed request after that hold is work in flight", () => {

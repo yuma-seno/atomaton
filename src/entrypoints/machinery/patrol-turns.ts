@@ -161,7 +161,11 @@ import { getPatrolMode } from "../../adapters/runner/config.ts";
 import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
-import { validationHoldStale } from "../../domain/work/stale-lock.ts";
+import { ASK_RUN_GRACE_MINUTES, validationHoldStale } from "../../domain/work/stale-lock.ts";
+import { actorOfUserType } from "../../adapters/github/actor.ts";
+import { readBaseSyncHolds } from "../../adapters/github/base-sync-hold.ts";
+import { RESOLVER_AGENT } from "./lib/base-sync-gate.ts";
+import { requestResolution } from "./lib/request-resolution.ts";
 import type { IdentifiedComment } from "../../domain/work/thread.ts";
 import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -353,9 +357,14 @@ export function escalationBody(args: {
   entryFailure?: string;
   /** A validation hold on an issue, which no check can ever resolve: no re-dispatch was tried. */
   strandedHold?: boolean;
+  /** The ancestor this issue is held on, when the attempts were resolution requests to it. */
+  heldOn?: number;
 }): string {
   const what = args.type === "pr" ? "pull request" : "issue";
-  const tried = args.strandedHold === true
+  const tried = args.heldOn !== undefined
+    ? `Atomaton: this issue is held on #${args.heldOn}, whose branch would not take the base. The patrol asked ` +
+      `\`${args.agent}\` to resolve it ${args.attempts} time${args.attempts === 1 ? "" : "s"} and no run is working on it.`
+    : args.strandedHold === true
     ? "Atomaton: this issue was held waiting for checks, which an issue never has, and nothing is running for it."
     : args.recordFailed === true
       ? `Atomaton: the patrol tried to start \`${args.agent}\` on this ${what} and could not record the ` +
@@ -420,6 +429,7 @@ function escalate(args: {
   lastRefusal?: string;
   entryFailure?: string;
   strandedHold?: boolean;
+  heldOn?: number;
 }): boolean {
   const { repo, number, type, agent, attempts, ask } = args;
   // The node's closure is read here, at the handover, and not at the top of the pass: a node
@@ -450,6 +460,7 @@ function escalate(args: {
       lastRefusal: args.lastRefusal,
       entryFailure: args.entryFailure,
       strandedHold: args.strandedHold,
+      heldOn: args.heldOn,
     }),
   );
   // Nothing is written as a fallback when the notice does not land, and the label is not moved
@@ -646,6 +657,103 @@ function patrolStrandedIssueHold(repo: string, node: OpenNode, standing: Readabl
   return told ? "escalated" : "skipped";
 }
 
+/**
+ * The record the patrol leaves on a held issue after it asks its ancestor to resolve the
+ * base conflict. The same tag and the same count as every other attempt (`patrolRecords`).
+ */
+export function holdWakeRecordBody(on: number, attempt: number, refusal?: string): string {
+  return withLLMContext(
+    "exclude",
+    [
+      PATROL_TAG.write(PATROL_REDISPATCHED),
+      "",
+      `Atomaton: this issue is held on #${on} and no run was working on it, so the patrol asked ` +
+        `\`${RESOLVER_AGENT}\` there to resolve the base conflict (attempt ${attempt} of ${PATROL_ATTEMPT_LIMIT}).`,
+      ...(refusal === undefined ? [] : ["", "GitHub refused this attempt:", "", "```text", refusal.replaceAll("```", "'''"), "```"]),
+    ].join("\n"),
+  );
+}
+
+/**
+ * An issue that declared `base-sync-hold on=#P` and has waited past the grace with no run
+ * on #P: #P is asked to resolve its branch, whatever else #P is doing.
+ *
+ * The trigger is the waiting side's declaration alone. Whether anybody asked #P, and why,
+ * is not read: the one thing known is that a hold is standing and nothing is working on
+ * what it waits for. The grace is `ASK_RUN_GRACE_MINUTES`, the wait the other patrol
+ * restarts use, counted from the newest of the hold and the patrol's last attempt, so an
+ * attempt's run has its window before the next one.
+ *
+ * This is not the re-dispatch path below and does not pass its "waiting on children" guard:
+ * #P is usually a parent parked on exactly the work that is held, and that park is why
+ * nobody was asked. The request is the machinery's own and goes to #P through the same
+ * dispatch the gate uses (`requestResolution`).
+ *
+ * `undefined` is "not this node": no hold, or not yet old enough. An unreadable run
+ * listing is `skipped`, never an empty one.
+ */
+function patrolBaseSyncHold(repo: string, node: OpenNode, standing: ReadableStanding, runs: () => LiveRunListing): Verdict | undefined {
+  const number = node.number;
+  if (!standing.comments.some((entry) => !entry.isHuman && entry.quoted !== true && readBaseSyncHolds(entry.body).length > 0)) {
+    return undefined;
+  }
+  let hold: { on: number; id: number; at: number } | undefined;
+  let lastAttemptAt = 0;
+  for (const comment of listComments(repo, number)) {
+    if (actorOfUserType(comment.user?.type) === "person") continue;
+    const written = Date.parse(comment.created_at ?? "");
+    const holds = readBaseSyncHolds(comment.body ?? "");
+    if (holds.length > 0) hold = { on: holds.at(-1)!.on, id: comment.id, at: written };
+    if (PATROL_TAG.readProse(comment.body ?? "") === PATROL_REDISPATCHED) lastAttemptAt = written;
+  }
+  if (hold === undefined || !Number.isFinite(hold.at)) return undefined;
+  const since = Math.max(hold.at, lastAttemptAt);
+  if (Date.now() - since < ASK_RUN_GRACE_MINUTES * 60_000) return undefined;
+
+  const live = liveRunForNode(repo, hold.on, undefined, runs());
+  if (!live.read) {
+    log(`#${number}: the run listing did not answer (${live.why}), so #${hold.on} is not asked to resolve`);
+    return "skipped";
+  }
+  if (live.live) return "skipped";
+
+  const records = patrolRecords(standing.comments);
+  if (records.escalated) return "skipped";
+  if (records.attempts >= PATROL_ATTEMPT_LIMIT) {
+    const told = escalate({
+      repo,
+      number,
+      type: "issue",
+      agent: RESOLVER_AGENT,
+      attempts: records.attempts,
+      ask: hold.id,
+      lastRefusal: records.lastRefusal,
+      heldOn: hold.on,
+    });
+    log(`#${number}: held on #${hold.on}, ${records.attempts} resolution requests and no run, so ${told ? "a person was told" : "nothing was written"}`);
+    return told ? "escalated" : "skipped";
+  }
+
+  const outcome = requestResolution(repo, hold.on, number, log);
+  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed") {
+    log(`#${number}: the request to resolve #${hold.on} was not started — ${outcome}`);
+    return "refused";
+  }
+  const attempt = records.attempts + 1;
+  return recordAttempt({
+    repo,
+    number,
+    type: "issue",
+    agent: RESOLVER_AGENT,
+    ask: hold.id,
+    attempt,
+    started: outcome === "dispatched",
+    body: holdWakeRecordBody(hold.on, attempt),
+    done: `held on #${hold.on}, which was asked to resolve the base conflict`,
+    heldOn: hold.on,
+  });
+}
+
 function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): Verdict {
   const number = node.number;
   const type: "issue" | "pr" = node.pull_request === undefined ? "issue" : "pr";
@@ -682,6 +790,11 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
   } else {
     const released = patrolStrandedIssueHold(repo, node, standing, runs);
     if (released !== undefined) return released;
+    // Before the person check and the "waiting on children" guard below: a held issue has
+    // given its turn back and the ancestor it waits on is usually parked, so neither would
+    // let this through.
+    const woken = patrolBaseSyncHold(repo, node, standing, runs);
+    if (woken !== undefined) return woken;
   }
   if (standing.holder === "person" && !settledPast) return "skipped";
 
@@ -818,6 +931,8 @@ function recordAttempt(args: {
   lastRefusal?: string;
   /** The log line for an attempt whose record landed. */
   done: string;
+  /** The ancestor the attempt asked, when it was a resolution request for a held issue. */
+  heldOn?: number;
 }): Verdict {
   const { repo, number, type, agent, ask, attempt } = args;
   // The count IS those records, so an attempt that could not be recorded is an attempt the
@@ -851,6 +966,7 @@ function recordAttempt(args: {
       ask,
       recordFailed: true,
       lastRefusal: args.lastRefusal,
+      heldOn: args.heldOn,
     });
     if (told) {
       log(`#${number}: ${agent} was attempted and the attempt could not be recorded, so a person was told instead`);
