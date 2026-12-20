@@ -46,8 +46,12 @@
  */
 import type { ThreadStanding } from "./thread-standing.ts";
 
-/** Which of the three states the node's labels should show. */
-export type TurnLabelPhase = "running" | "with-person" | "closed";
+/**
+ * Which of the four states the node's labels should show. `untouched` is an open node no
+ * run was ever asked to take: neither label belongs on it, and unlike `closed` it is
+ * applied to an open node.
+ */
+export type TurnLabelPhase = "running" | "with-person" | "closed" | "untouched";
 
 /**
  * What the caller is doing at the moment it asks.
@@ -129,6 +133,12 @@ function reconciled(standing: ThreadStanding | undefined): TurnLabelMove {
   }
   if (!standing.readable) {
     return { write: false, why: "the thread could not be read, so nobody can say whose turn this is" };
+  }
+  // No turn event and no open claim: nothing ever started on this node, so its empty
+  // thread's "person" holder is not a hand-back. Decided here, before the holder, so no
+  // caller carries a condition of its own.
+  if (standing.newestTurnEvent === undefined && standing.openClaim === undefined) {
+    return { write: true, phase: "untouched", why: "the thread holds no turn event, so Atomaton never started on this node" };
   }
   switch (standing.holder) {
     case "person":

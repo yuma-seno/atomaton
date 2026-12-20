@@ -148,6 +148,25 @@ describe("projectTurnLabels", () => {
     expect(move).toMatchObject({ write: true, phase: "running" });
   });
 
+  /** Nobody ever asked Atomaton for anything: an empty thread's "person" is not a hand-back. */
+  test("an open node with no turn event and no claim is untouched, whatever its holder", () => {
+    expect(projectTurnLabels(standing([]), "reconciling")).toMatchObject({ write: true, phase: "untouched" });
+    expect(projectTurnLabels(standing([entry(7, "please look", { human: true })]), "reconciling")).toMatchObject({
+      write: true,
+      phase: "untouched",
+    });
+  });
+
+  test("a closed node is closed, not untouched", () => {
+    expect(projectTurnLabels(standing([], { nodeClosed: true }), "reconciling")).toMatchObject({ phase: "closed" });
+  });
+
+  test("a dispatch marker alone is a turn event, so the node is not untouched", () => {
+    const move = projectTurnLabels(standing([entry(8, "DISPATCH reviewer")]), "reconciling");
+    expect(move).toMatchObject({ write: true });
+    expect((move as { phase: string }).phase).not.toBe("untouched");
+  });
+
   test("a closed node wears neither label, whatever the thread says", () => {
     const move = projectTurnLabels(standing([ask, claim, done], { nodeClosed: true }), "reconciling");
     expect(move).toMatchObject({ write: true, phase: "closed" });
