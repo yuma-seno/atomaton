@@ -175,6 +175,23 @@ function mergeVerdict(reported: string): MergeVerdict {
   return MERGE_VERDICTS[reported.toUpperCase()] ?? "unknown";
 }
 
+/**
+ * How many commits `base` holds that `head` does not, or `undefined` when it could not be read.
+ *
+ * Unreadable is not blocking: GitHub's own `behind` verdict is still read where a ruleset
+ * asks for it, and a transient compare failure must not refuse a merge that is current.
+ */
+function readBehindBy(repo: string, base: string, head: string): number | undefined {
+  if (!base || !head) return undefined;
+  const { code, stdout, stderr } = ghRead("api", `repos/${repo}/compare/${base}...${head}`, "--jq", ".behind_by");
+  const behind = Number(stdout.trim());
+  if (code || stdout.trim() === "" || !Number.isInteger(behind)) {
+    log(`WARN could not compare ${base} with ${head}: ${stderr.trim()}`);
+    return undefined;
+  }
+  return behind;
+}
+
 interface ChangedFilesRead {
   readonly files: readonly ChangedFile[];
   /** Why the read cannot be trusted, or "" when it can. */
@@ -568,6 +585,8 @@ export function gatherMergeSignals(
   const required = readBranchRules(repo, baseRefName);
   if (!required.known) log(`WARN ${required.why}; blockers will be less specific`);
 
+  const behindBy = readBehindBy(repo, baseRefName, sha);
+
   const changed = readChangedFiles(repo, num);
   const gates = getMergeGates();
   const gateProblems = [...gates.problems, ...governedPathProblems()];
@@ -594,6 +613,7 @@ export function gatherMergeSignals(
       // Unknown reads as enforceable, which is the cautious direction: it keeps Atomaton
       // from standing in for GitHub on a repository where GitHub is in fact blocking,
       // and so from reporting one refusal twice.
+      behindBy,
       requiredChecksEnforceable: required.known ? required.enforceable : true,
       checks,
       activeRuns,
