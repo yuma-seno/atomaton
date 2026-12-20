@@ -69,14 +69,22 @@
  *   never became visible is caught by the same rule from the record's side: the patrol's
  *   record is newer than the grace, and the record list is read before anything starts.
  *
- * ## When it gives up
+ * ## When it gives up, and when it leaves
  *
- * `PATROL_ATTEMPT_LIMIT` re-dispatches, counted from the `redispatched` records since
- * the last thing that made progress — a person's comment, a claim, or an ending. Then
- * the pass writes one notice that mentions the person `notify` resolves and moves the
- * labels to `with-person`, and the notice itself carries `atomaton:patrol=escalated` so
- * the next pass sees a person has already been told rather than telling them again every
- * half hour.
+ * The judgement is `restartDecision` (`domain/work/patrol-restart.ts`), which says why each
+ * rule is there. A restart is counted when the run it started vanished without an ending;
+ * `PATROL_ATTEMPT_LIMIT` of them since a person's comment or an
+ * ending, and the pass writes one notice that mentions the person `notify` resolves and moves
+ * the labels to `with-person`. The notice carries `atomaton:patrol=escalated`, so the next pass
+ * sees a person has already been told rather than telling them again every half hour.
+ *
+ * Three things reach a person without the count: a refusal that will repeat (a 403, 404 or 422,
+ * a disabled workflow), a runner run that ended `startup_failure`, and a request that has hung
+ * for six hours. The last is what bounds a refusal that is NOT counted — a rate limit or a 5xx
+ * (`deferred`) is GitHub saying "not now", leaves no record and is tried again next pass.
+ *
+ * A person's decision after the request (a stop, a `stopped` ending, a cancelled run, a
+ * comment) and a closed node leave the node alone: restarting would undo what somebody chose. The restart's own record mentions nobody; only the notice does.
  *
  * The label move passes `handbackStands` first, the judgment every person-ward handover
  * passes (`dispatch-agent.ts`'s refusal path is the shape): the read the decision was
@@ -85,10 +93,6 @@
  * node can close while the pass walks the listing it took at the top: a closed node is
  * nobody's turn, so it gets no notice and no label move — rather than a thread saying "a
  * person has this" on a node `applyTurnLabels` has just stripped both labels off.
- *
- * A re-dispatch GitHub refused is one of those attempts, whatever the reason: a rate limit
- * `dispatchRunner` answers `deferred` is counted like a permanent refusal, and the record
- * quotes what GitHub printed so the escalation can quote the last of it.
  *
  * ## When the record cannot be written
  *
@@ -115,7 +119,7 @@
  * are the count — the same reading `progress.ts` gives its counters, where a number
  * nobody can recompute is the number that goes stale. Every re-dispatch posts a fresh
  * marker, which is a new ask rather than progress, so the reset points are the person's
- * comments, the claims and the endings, and nothing the patrol wrote itself.
+ * comments and the endings, and nothing the patrol wrote itself.
  *
  * ## The gap, stated rather than hidden
  *
@@ -140,15 +144,17 @@ import { parseArgs } from "node:util";
 import { ghPaginated, ghRead } from "../../adapters/github/gh.ts";
 import { openUnderOf } from "../../adapters/github/issue-links.ts";
 import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
-import { listLiveRuns, type LiveRunListing } from "../../adapters/github/run-status.ts";
+import { listLiveRuns, runOutcomeFor, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import {
+  ENDED_TAG,
   PATROL_ESCALATED,
   PATROL_REDISPATCHED,
   HOLD_TAG,
   PATROL_TAG,
+  STOP_TAG,
   VALIDATION_REFUSED_TAG,
   withLLMContext,
 } from "../../adapters/github/tags.ts";
@@ -160,6 +166,7 @@ import { deferReason } from "../../adapters/github/quota-gate.ts";
 import { getPatrolMode } from "../../adapters/runner/config.ts";
 import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+import { PATROL_ATTEMPT_LIMIT, restartDecision } from "../../domain/work/patrol-restart.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { validationHoldStale } from "../../domain/work/stale-lock.ts";
 import type { IdentifiedComment } from "../../domain/work/thread.ts";
@@ -176,15 +183,7 @@ export interface PatrolTurnsArgs {
 
 export const ref = defineScript<PatrolTurnsArgs>(import.meta.url);
 
-/**
- * How many times one stranded chain is re-dispatched before a person is told.
- *
- * Three, which is the same "a few, then stop" `environment.max_reloads` ships: enough
- * for a GitHub blip or a token that had not propagated, few enough that a node whose
- * dispatch is broken in some other way reaches a person inside a couple of hours instead
- * of being retried every half hour forever.
- */
-export const PATROL_ATTEMPT_LIMIT = 3;
+export { PATROL_ATTEMPT_LIMIT };
 
 /** One open node, as the issues listing returns it. A pull request is an issue with this key. */
 interface OpenNode {
@@ -192,6 +191,7 @@ interface OpenNode {
   pull_request?: unknown;
   body?: string | null;
   created_at?: string;
+  state?: string;
 }
 
 /** What the thread's patrol records say about this chain, oldest first. */
@@ -216,11 +216,14 @@ const REFUSAL_FENCE = /```text\n([\s\S]*?)\n```/;
 /**
  * The patrol's own record of its attempts, reset by anything that made progress.
  *
- * A reset point is a person's comment (they have spoken, so the budget is theirs again),
- * a claim (a run took a turn up), or an ending (a run finished). None of them is the
- * patrol's, and a fresh dispatch marker is NOT one by design: it is the same stranded
- * chain one attempt further on, and counting it as progress is what would let the patrol
- * try forever.
+ * A reset point is a person's comment (they have spoken, so the budget is theirs again) or
+ * an ending (a run finished). Neither is the patrol's, and a fresh dispatch marker is NOT
+ * one by design: it is the same stranded chain one attempt further on, and counting it as
+ * progress is what would let the patrol try forever.
+ *
+ * A claim is not progress either. A run that took the turn and vanished without writing an
+ * ending is exactly the attempt this count exists for; resetting on its claim would let a
+ * run that dies every time be restarted for ever.
  */
 export function patrolRecords(comments: readonly IdentifiedComment[]): PatrolRecords {
   let attempts = 0;
@@ -239,8 +242,7 @@ export function patrolRecords(comments: readonly IdentifiedComment[]): PatrolRec
       escalated = true;
       continue;
     }
-    const progressed =
-      entry.isHuman || readers.claim(entry.body) !== undefined || readers.ending(entry.body) !== "";
+    const progressed = entry.isHuman || readers.ending(entry.body) !== "";
     if (progressed) {
       attempts = 0;
       escalated = false;
@@ -325,6 +327,52 @@ function entryFailureLines(runUrl: string | undefined): string[] {
   ];
 }
 
+/** Why a person is told without three restarts having been spent: the rule that took the pass there. */
+type ImmediateReason = "stalled" | "refused" | "startup-failure";
+
+/** The sentence that opens a notice: what the patrol did, or what it was spared from doing. */
+function triedSentence(
+  args: {
+    agent: string;
+    attempts: number;
+    recordFailed?: boolean;
+    strandedHold?: boolean;
+    reason?: ImmediateReason;
+    runnerFailure?: string;
+  },
+  what: string,
+): string {
+  if (args.strandedHold === true) {
+    return "Atomaton: this issue was held waiting for checks, which an issue never has, and nothing is running for it.";
+  }
+  switch (args.reason) {
+    case "stalled":
+      return (
+        `Atomaton: \`${args.agent}\` was asked for on this ${what} more than 6 hours ago, and GitHub kept ` +
+        "refusing to start it for reasons that pass (a rate limit or a server error)."
+      );
+    case "refused":
+      return `Atomaton: GitHub refused to start \`${args.agent}\` on this ${what}, and the same answer would come back.`;
+    case "startup-failure":
+      return (
+        `Atomaton: the run for \`${args.agent}\` on this ${what} failed to start (\`startup_failure\`)` +
+        `${args.runnerFailure === undefined || args.runnerFailure === "" ? "" : `: ${args.runnerFailure}`}.`
+      );
+    case undefined:
+      break;
+  }
+  if (args.recordFailed === true) {
+    return (
+      `Atomaton: the patrol tried to start \`${args.agent}\` on this ${what} and could not record the ` +
+      "attempt, so it stopped there rather than start a run it could not keep count of."
+    );
+  }
+  return (
+    `Atomaton: the patrol re-dispatched \`${args.agent}\` on this ${what} ${args.attempts} ` +
+    `time${args.attempts === 1 ? "" : "s"} and nothing came of it.`
+  );
+}
+
 /**
  * The comment that tells a person the patrol has stopped trying.
  *
@@ -353,15 +401,17 @@ export function escalationBody(args: {
   entryFailure?: string;
   /** A validation hold on an issue, which no check can ever resolve: no re-dispatch was tried. */
   strandedHold?: boolean;
+  /**
+   * Why a person is told without the attempts running out: the request hung past the stall
+   * limit while restarts were refused for reasons that pass, GitHub refused for good, or the
+   * runner workflow cannot start. `attempts` is then not what the sentence says.
+   */
+  reason?: ImmediateReason;
+  /** The runner run that ended in `startup_failure`. */
+  runnerFailure?: string;
 }): string {
   const what = args.type === "pr" ? "pull request" : "issue";
-  const tried = args.strandedHold === true
-    ? "Atomaton: this issue was held waiting for checks, which an issue never has, and nothing is running for it."
-    : args.recordFailed === true
-      ? `Atomaton: the patrol tried to start \`${args.agent}\` on this ${what} and could not record the ` +
-        "attempt, so it stopped there rather than start a run it could not keep count of."
-      : `Atomaton: the patrol re-dispatched \`${args.agent}\` on this ${what} ${args.attempts} ` +
-        `time${args.attempts === 1 ? "" : "s"} and nothing started.`;
+  const tried = triedSentence(args, what);
   return withLLMContext(
     "exclude",
     [
@@ -420,6 +470,8 @@ function escalate(args: {
   lastRefusal?: string;
   entryFailure?: string;
   strandedHold?: boolean;
+  reason?: ImmediateReason;
+  runnerFailure?: string;
 }): boolean {
   const { repo, number, type, agent, attempts, ask } = args;
   // The node's closure is read here, at the handover, and not at the top of the pass: a node
@@ -450,6 +502,8 @@ function escalate(args: {
       lastRefusal: args.lastRefusal,
       entryFailure: args.entryFailure,
       strandedHold: args.strandedHold,
+      reason: args.reason,
+      runnerFailure: args.runnerFailure,
     }),
   );
   // Nothing is written as a fallback when the notice does not land, and the label is not moved
@@ -731,7 +785,30 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
 
   const records = patrolRecords(standing.comments);
   if (records.escalated) return "skipped";
-  if (records.attempts >= PATROL_ATTEMPT_LIMIT) {
+
+  // What a person decided after the request is theirs, and the patrol does not undo it;
+  // and what restarting can no longer fix is theirs to be told. See `restartDecision`.
+  const askIndex = standing.comments.findIndex((comment) => comment.id === ask);
+  const since = standing.comments.slice(askIndex + 1);
+  // The shaped thread drops a person's comment that is no command, so "a person spoke" is read
+  // off the raw listing.
+  const raw = listComments(repo, number);
+  const rawAskIndex = raw.findIndex((comment) => comment.id === ask);
+  const askedAt = Date.parse(raw[rawAskIndex]?.created_at ?? "");
+  const decision = restartDecision({
+    nodeClosed: node.state === "closed",
+    stopRequested: since.some((comment) => STOP_TAG.hasProse(comment.body)),
+    endedStopped: since.some((comment) => comment.quoted !== true && ENDED_TAG.readProse(comment.body)?.verb === "stopped"),
+    humanSpokeSince: raw.slice(rawAskIndex + 1).some((comment) => comment.user?.type !== "Bot"),
+    runOutcome: Number.isFinite(askedAt) ? runOutcomeFor(runs(), number, askedAt) : undefined,
+    attempts: records.attempts,
+    askAgeMs: Number.isFinite(askedAt) ? Date.now() - askedAt : 0,
+  });
+  if (decision.action === "leave") {
+    log(`#${number}: the patrol does not restart this request — ${decision.why}`);
+    return "skipped";
+  }
+  if (decision.action === "person") {
     const told = escalate({
       repo,
       number,
@@ -740,16 +817,14 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
       attempts: records.attempts,
       ask,
       lastRefusal: records.lastRefusal,
+      reason: decision.why === "attempts" ? undefined : decision.why,
+      runnerFailure: decision.runUrl,
     });
-    log(
-      `#${number}: ${records.attempts} re-dispatches and nothing started, so ` +
-        `${told ? "a person was told" : "nothing was written"}`,
-    );
+    log(`#${number}: ${decision.why}, so ${told ? "a person was told" : "nothing was written"}`);
     return told ? "escalated" : "skipped";
   }
 
   // What GitHub printed if it refused this attempt, kept for the record and the escalation.
-  // A transient refusal is `deferred` and a permanent one `failed`; both are attempts.
   let refusal: string | undefined;
   const outcome: DispatchOutcome = dispatchRunner({
     onDeferred: (cause) => {
@@ -774,14 +849,24 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
     fulfils: ask,
   });
 
-  // `dispatched` is the attempt the record is for. `unconfirmed` and `failed` are
-  // attempts too — the patrol tried and nothing started, which is exactly the fact a
-  // person has to be told about once there have been three. The other three are the
-  // thread having moved under the decision (`superseded`, `refused-outstanding`) or the
-  // node having closed, and none of them is this chain failing again.
+  // `dispatched`, `unconfirmed` and `unidentified` are restarts: the patrol tried and no ending
+  // came of it, which is what the limit counts. The thread having moved under the decision
+  // (`superseded`, `refused-outstanding`) or the node having closed is not this chain failing.
   if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed") {
     log(`#${number}: ${agent} was not started — ${outcome}`);
     return "refused";
+  }
+  // A refusal that can pass (a rate limit, a 5xx) is not a restart and leaves no record: the
+  // request stays as it is, and `PATROL_STALL_MS` is what ends the wait.
+  if (outcome === "deferred") {
+    log(`#${number}: GitHub refused for a reason that can pass, so this is not counted — ${refusal ?? "no text"}`);
+    return "skipped";
+  }
+  // A refusal GitHub will repeat is a person's to hear about now, not after two more tries.
+  if (outcome === "failed") {
+    const told = escalate({ repo, number, type, agent, attempts: records.attempts, ask, lastRefusal: refusal, reason: "refused" });
+    log(`#${number}: GitHub refused the dispatch for good, so ${told ? "a person was told" : "nothing was written"}`);
+    return told ? "escalated" : "skipped";
   }
   return recordAttempt({
     repo,

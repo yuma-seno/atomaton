@@ -587,7 +587,7 @@ function defers(d: RunnerDispatch, cause: string): boolean {
  * Leave the dispatch for the patrol: write nothing, end no turn, tell nobody.
  *
  * A thread that reads "an agent was asked for" with no run coming is what the patrol
- * exists to collect, and it counts attempts and tells a person when they run out. The
+ * exists to collect, and it counts the restarts that came to nothing, and tells a person when they run out. The
  * ops log is the only record here, so a transient refusal that clears on its own leaves
  * no notice behind.
  */
