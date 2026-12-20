@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T19:22:48.852Z",
-  "runNumber": "3037",
+  "generatedAt": "2026-12-20T19:23:20.282Z",
+  "runNumber": "3039",
   "issues": [
     {
       "number": 1759,
@@ -357,7 +357,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-20T19:22:42Z"
+          "updatedAt": "2026-12-20T19:23:26Z"
         }
       ]
     },
@@ -653,28 +653,28 @@
               "number": 1878,
               "title": "Validate PR を sha 条件の待ちの依頼だけを進める形に置き換え、chain の推測と takeDownUnclaimedHoldMarkers を消す",
               "url": "https://github.com/yuma-seno/atomaton/issues/1878",
-              "state": "open",
+              "state": "running",
               "parent": 1874,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-20T19:21:05Z",
+              "updatedAt": "2026-12-20T19:23:19Z",
               "prs": []
             },
             {
               "number": 1877,
               "title": "endingOf と post-result-comment が to= / when=checks@sha を書く（sha は commit_and_push の値）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1877",
-              "state": "open",
+              "state": "running",
               "parent": 1874,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-20T19:20:57Z",
+              "updatedAt": "2026-12-20T19:23:18Z",
               "prs": []
             },
             {
@@ -720,7 +720,7 @@
             "done": 1,
             "total": 4
           },
-          "updatedAt": "2026-12-20T19:21:08Z",
+          "updatedAt": "2026-12-20T19:22:53Z",
           "prs": []
         }
       ],
