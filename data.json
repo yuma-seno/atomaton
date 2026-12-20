@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T21:28:43.126Z",
-  "runNumber": "3062",
+  "generatedAt": "2026-12-20T21:32:10.871Z",
+  "runNumber": "3061",
   "issues": [
     {
       "number": 1759,
@@ -357,7 +357,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T21:28:10Z"
+          "updatedAt": "2026-12-20T21:32:08Z"
         }
       ]
     },
@@ -585,14 +585,14 @@
           "number": 1861,
           "title": "環境由来の出口を「印だけ残して patrol に任せる」形にし、メンションを外す（#1818 を含む）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1861",
-          "state": "running",
+          "state": "done",
           "parent": 1799,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T21:28:42Z",
+          "updatedAt": "2026-12-20T21:30:48Z",
           "prs": [
             {
               "number": 1882,
@@ -765,10 +765,10 @@
         }
       ],
       "progress": {
-        "done": 7,
+        "done": 8,
         "total": 8
       },
-      "updatedAt": "2026-12-20T21:04:15Z",
+      "updatedAt": "2026-12-20T21:30:42Z",
       "prs": []
     },
     {
