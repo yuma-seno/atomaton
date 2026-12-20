@@ -1,123 +1,13 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T11:03:01.449Z",
-  "runNumber": "2917",
+  "generatedAt": "2026-12-20T11:06:23.516Z",
+  "runNumber": "2918",
   "issues": [
     {
-      "number": 1825,
-      "title": "GitHub の障害でジョブが作られなかった実行を、Atomaton が自分で気づいて立て直す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1825",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1827,
-          "title": "実行にジョブが作られたかを読む共通の読み取り（runHasJobs）を足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1827",
-          "state": "needs",
-          "parent": 1825,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T11:02:42Z",
-          "prs": [
-            {
-              "number": 1833,
-              "title": "実行にジョブが作られたかを読む runHasJobs を足す",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1833",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T11:02:31Z"
-            }
-          ]
-        },
-        {
-          "number": 1830,
-          "title": "patrol: ジョブ 0 のまま止まった実行を「ランナー待ち」と分けて、一度だけ知らせる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1830",
-          "state": "done",
-          "parent": 1825,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T10:52:06Z",
-          "prs": []
-        },
-        {
-          "number": 1829,
-          "title": "再起動の判定（listLiveRuns）が、ジョブ 0 のまま止まった実行を「動いている」と数えない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1829",
-          "state": "done",
-          "parent": 1825,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T10:52:01Z",
-          "prs": []
-        },
-        {
-          "number": 1828,
-          "title": "workflow_dispatch のあと、実行にジョブが作られたか確かめ、作られていなければ起動し直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1828",
-          "state": "done",
-          "parent": 1825,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T10:51:57Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 3,
-        "total": 4
-      },
-      "updatedAt": "2026-12-20T11:02:48Z",
-      "prs": []
-    },
-    {
-      "number": 1826,
-      "title": "子 Issue が無いのに「子の終わり待ち」として、人のコメントと ! の操作を消す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1826",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1831,
-          "title": "待ちの間に人のコメントと ! 操作が消される不具合の修正と試験",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1831",
-          "state": "running",
-          "parent": 1826,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T11:02:38Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 1
-      },
-      "updatedAt": "2026-12-20T11:02:45Z",
-      "prs": []
-    },
-    {
-      "number": 1816,
-      "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1816",
+      "number": 1759,
+      "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1759",
       "state": "needs",
       "parent": null,
       "children": [],
@@ -125,16 +15,228 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:42:00Z",
+      "updatedAt": "2026-12-20T11:03:22Z",
       "prs": [
         {
-          "number": 1817,
-          "title": "dashboard: sub-issue PRs no longer also appear under the parent",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1817",
+          "number": 1762,
+          "title": "Give the untrusted tool user its own USER, LOGNAME and XDG_RUNTIME_DIR",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1762",
           "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T10:37:45Z"
+          "updatedAt": "2026-12-19T18:57:06Z"
+        }
+      ]
+    },
+    {
+      "number": 1782,
+      "title": "CI が失敗したままの PR で、同じ依頼を何度も受け取るだけで直さずに回り続ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1782",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T11:03:17Z",
+      "prs": [
+        {
+          "number": 1784,
+          "title": "Stop restarting the same ask on an unmoved red head; lift the park when nobody is started (#1782)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1784",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T05:15:58Z"
+        }
+      ]
+    },
+    {
+      "number": 1785,
+      "title": "atomaton が engineer に渡すと結論したまま自分に /atomaton を返し続ける。止めたあと新しいコメントが全部削除される詰まりが残る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1785",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1788,
+          "title": "閉じない dispatch 印を閉じる：!stop を消さない、取消し時に印を閉じる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1788",
+          "state": "done",
+          "parent": 1785,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T06:42:14Z",
+          "prs": [
+            {
+              "number": 1790,
+              "title": "request-stop: !stop closes an unclaimed marker inside the grace and cancels its queued run",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1790",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T06:38:30Z"
+            }
+          ]
+        },
+        {
+          "number": 1787,
+          "title": "引き継ぎの空回りを止める：自分宛て通知の抑止と、同じ引き継ぎ2回続きの人への上げ",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1787",
+          "state": "done",
+          "parent": 1785,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T06:34:33Z",
+          "prs": [
+            {
+              "number": 1789,
+              "title": "Stop self-handoff loops: skip self-addressed notice, withhold third self hand-off",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1789",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T06:37:27Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 2
+      },
+      "updatedAt": "2026-12-20T11:03:15Z",
+      "prs": [
+        {
+          "number": 1795,
+          "title": "Stop self-handoff loops and close stranded dispatch markers on !stop (#1785)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1795",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T07:08:47Z"
+        },
+        {
+          "number": 1790,
+          "title": "request-stop: !stop closes an unclaimed marker inside the grace and cancels its queued run",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1790",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T06:38:30Z"
+        }
+      ]
+    },
+    {
+      "number": 1792,
+      "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1792",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1794,
+          "title": "通知本文を PAT の有無で出し分け、detection_scope 既定を all にし、docs を直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1794",
+          "state": "done",
+          "parent": 1792,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T07:52:56Z",
+          "prs": [
+            {
+              "number": 1796,
+              "title": "Notice: offer !upgrade or update.ts by PAT presence; detection_scope defaults to all",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1796",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T07:48:44Z"
+            }
+          ]
+        },
+        {
+          "number": 1793,
+          "title": "ローカル更新の入口 update.ts を足す（update-atomaton.ts の PR 作成までを切り出す）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1793",
+          "state": "done",
+          "parent": 1792,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T07:41:53Z",
+          "prs": [
+            {
+              "number": 1797,
+              "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1797",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T07:37:52Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 2
+      },
+      "updatedAt": "2026-12-20T11:03:13Z",
+      "prs": [
+        {
+          "number": 1802,
+          "title": "PAT なしでもローカルで更新できるようにする: local-scripts/update.ts、通知の出し分け、detection_scope 既定 all",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1802",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T08:19:21Z"
+        },
+        {
+          "number": 1797,
+          "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1797",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T07:37:52Z"
+        }
+      ]
+    },
+    {
+      "number": 1798,
+      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T11:03:10Z",
+      "prs": [
+        {
+          "number": 1801,
+          "title": "patrol: 起動歴のないノードに turn ラベルを付けない (#1798)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1801",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T08:11:21Z"
         }
       ]
     },
@@ -142,7 +244,7 @@
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1799",
-      "state": "running",
+      "state": "needs",
       "parent": null,
       "children": [
         {
@@ -189,7 +291,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-20T11:02:59Z"
+              "updatedAt": "2026-12-20T11:06:21Z"
             }
           ]
         },
@@ -308,7 +410,7 @@
         "done": 5,
         "total": 7
       },
-      "updatedAt": "2026-12-20T10:34:53Z",
+      "updatedAt": "2026-12-20T11:03:08Z",
       "prs": [
         {
           "number": 1809,
@@ -322,9 +424,9 @@
       ]
     },
     {
-      "number": 1778,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1778",
+      "number": 1816,
+      "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1816",
       "state": "needs",
       "parent": null,
       "children": [],
@@ -332,284 +434,16 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:33:11Z",
-      "prs": []
-    },
-    {
-      "number": 10,
-      "title": "セルフホステッドランナーの現実的な構成を決めてドキュメントにする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/10",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T10:33:08Z",
-      "prs": []
-    },
-    {
-      "number": 390,
-      "title": "新しいツールを本物の secrets で事前検証する経路が無い（machinery は常に default branch から）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/390",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T10:33:04Z",
-      "prs": []
-    },
-    {
-      "number": 430,
-      "title": "大きなファイルをエージェントに渡す一般経路の検討",
-      "url": "https://github.com/yuma-seno/atomaton/issues/430",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T10:33:00Z",
-      "prs": []
-    },
-    {
-      "number": 1759,
-      "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1759",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T10:32:55Z",
+      "updatedAt": "2026-12-20T11:03:04Z",
       "prs": [
         {
-          "number": 1762,
-          "title": "Give the untrusted tool user its own USER, LOGNAME and XDG_RUNTIME_DIR",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1762",
+          "number": 1817,
+          "title": "dashboard: sub-issue PRs no longer also appear under the parent",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1817",
           "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-19T18:57:06Z"
-        }
-      ]
-    },
-    {
-      "number": 1782,
-      "title": "CI が失敗したままの PR で、同じ依頼を何度も受け取るだけで直さずに回り続ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1782",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T10:32:47Z",
-      "prs": [
-        {
-          "number": 1784,
-          "title": "Stop restarting the same ask on an unmoved red head; lift the park when nobody is started (#1782)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1784",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T05:15:58Z"
-        }
-      ]
-    },
-    {
-      "number": 1785,
-      "title": "atomaton が engineer に渡すと結論したまま自分に /atomaton を返し続ける。止めたあと新しいコメントが全部削除される詰まりが残る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1785",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1788,
-          "title": "閉じない dispatch 印を閉じる：!stop を消さない、取消し時に印を閉じる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1788",
-          "state": "done",
-          "parent": 1785,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T06:42:14Z",
-          "prs": [
-            {
-              "number": 1790,
-              "title": "request-stop: !stop closes an unclaimed marker inside the grace and cancels its queued run",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1790",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T06:38:30Z"
-            }
-          ]
-        },
-        {
-          "number": 1787,
-          "title": "引き継ぎの空回りを止める：自分宛て通知の抑止と、同じ引き継ぎ2回続きの人への上げ",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1787",
-          "state": "done",
-          "parent": 1785,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T06:34:33Z",
-          "prs": [
-            {
-              "number": 1789,
-              "title": "Stop self-handoff loops: skip self-addressed notice, withhold third self hand-off",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1789",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T06:37:27Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 2
-      },
-      "updatedAt": "2026-12-20T10:32:43Z",
-      "prs": [
-        {
-          "number": 1795,
-          "title": "Stop self-handoff loops and close stranded dispatch markers on !stop (#1785)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1795",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T07:08:47Z"
-        },
-        {
-          "number": 1790,
-          "title": "request-stop: !stop closes an unclaimed marker inside the grace and cancels its queued run",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1790",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T06:38:30Z"
-        }
-      ]
-    },
-    {
-      "number": 1792,
-      "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1792",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1794,
-          "title": "通知本文を PAT の有無で出し分け、detection_scope 既定を all にし、docs を直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1794",
-          "state": "done",
-          "parent": 1792,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T07:52:56Z",
-          "prs": [
-            {
-              "number": 1796,
-              "title": "Notice: offer !upgrade or update.ts by PAT presence; detection_scope defaults to all",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1796",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T07:48:44Z"
-            }
-          ]
-        },
-        {
-          "number": 1793,
-          "title": "ローカル更新の入口 update.ts を足す（update-atomaton.ts の PR 作成までを切り出す）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1793",
-          "state": "done",
-          "parent": 1792,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T07:41:53Z",
-          "prs": [
-            {
-              "number": 1797,
-              "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1797",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T07:37:52Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 2
-      },
-      "updatedAt": "2026-12-20T10:32:39Z",
-      "prs": [
-        {
-          "number": 1802,
-          "title": "PAT なしでもローカルで更新できるようにする: local-scripts/update.ts、通知の出し分け、detection_scope 既定 all",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1802",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T08:19:21Z"
-        },
-        {
-          "number": 1797,
-          "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1797",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T07:37:52Z"
-        }
-      ]
-    },
-    {
-      "number": 1798,
-      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T10:32:35Z",
-      "prs": [
-        {
-          "number": 1801,
-          "title": "patrol: 起動歴のないノードに turn ラベルを付けない (#1798)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1801",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T08:11:21Z"
+          "updatedAt": "2026-12-20T10:37:45Z"
         }
       ]
     },
@@ -624,7 +458,183 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:32:12Z",
+      "updatedAt": "2026-12-20T11:03:02Z",
+      "prs": []
+    },
+    {
+      "number": 1825,
+      "title": "GitHub の障害でジョブが作られなかった実行を、Atomaton が自分で気づいて立て直す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1825",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1827,
+          "title": "実行にジョブが作られたかを読む共通の読み取り（runHasJobs）を足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1827",
+          "state": "needs",
+          "parent": 1825,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T11:02:42Z",
+          "prs": [
+            {
+              "number": 1833,
+              "title": "実行にジョブが作られたかを読む runHasJobs を足す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1833",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T11:02:31Z"
+            }
+          ]
+        },
+        {
+          "number": 1830,
+          "title": "patrol: ジョブ 0 のまま止まった実行を「ランナー待ち」と分けて、一度だけ知らせる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1830",
+          "state": "done",
+          "parent": 1825,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T10:52:06Z",
+          "prs": []
+        },
+        {
+          "number": 1829,
+          "title": "再起動の判定（listLiveRuns）が、ジョブ 0 のまま止まった実行を「動いている」と数えない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1829",
+          "state": "done",
+          "parent": 1825,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T10:52:01Z",
+          "prs": []
+        },
+        {
+          "number": 1828,
+          "title": "workflow_dispatch のあと、実行にジョブが作られたか確かめ、作られていなければ起動し直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1828",
+          "state": "done",
+          "parent": 1825,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T10:51:57Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 3,
+        "total": 4
+      },
+      "updatedAt": "2026-12-20T11:02:48Z",
+      "prs": []
+    },
+    {
+      "number": 1826,
+      "title": "子 Issue が無いのに「子の終わり待ち」として、人のコメントと ! の操作を消す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1826",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1831,
+          "title": "待ちの間に人のコメントと ! 操作が消される不具合の修正と試験",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1831",
+          "state": "running",
+          "parent": 1826,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T11:06:09Z",
+          "prs": [
+            {
+              "number": 1834,
+              "title": "待ちの間に ! 操作を消さない・開き直した park を保持しない (#1831)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1834",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T11:06:12Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 1
+      },
+      "updatedAt": "2026-12-20T11:02:45Z",
+      "prs": []
+    },
+    {
+      "number": 1778,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1778",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T11:03:30Z",
+      "prs": []
+    },
+    {
+      "number": 10,
+      "title": "セルフホステッドランナーの現実的な構成を決めてドキュメントにする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/10",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T11:03:28Z",
+      "prs": []
+    },
+    {
+      "number": 390,
+      "title": "新しいツールを本物の secrets で事前検証する経路が無い（machinery は常に default branch から）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/390",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T11:03:26Z",
+      "prs": []
+    },
+    {
+      "number": 430,
+      "title": "大きなファイルをエージェントに渡す一般経路の検討",
+      "url": "https://github.com/yuma-seno/atomaton/issues/430",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
     },
     {
