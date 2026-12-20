@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T22:12:33.321Z",
-  "runNumber": "3068",
+  "generatedAt": "2026-12-20T22:14:23.746Z",
+  "runNumber": "3067",
   "issues": [
     {
       "number": 1759,
@@ -698,30 +698,6 @@
           "parent": 1872,
           "children": [
             {
-              "number": 1878,
-              "title": "Validate PR を sha 条件の待ちの依頼だけを進める形に置き換え、chain の推測と takeDownUnclaimedHoldMarkers を消す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1878",
-              "state": "running",
-              "parent": 1874,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-20T22:10:44Z",
-              "prs": [
-                {
-                  "number": 1884,
-                  "title": "Validate PR advances only sha-conditioned waiting requests; remove chain guessing and takeDownUnclaimedHoldMarkers",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1884",
-                  "state": "MERGED",
-                  "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-20T22:10:24Z"
-                }
-              ]
-            },
-            {
               "number": 1879,
               "title": "経路試験: 1 本のスレッドで post-result-comment → decide-turn-ending → Dispatch next agent → validate-pull-request（fake gh）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1879",
@@ -734,6 +710,30 @@
               },
               "updatedAt": "2026-12-20T18:44:09Z",
               "prs": []
+            },
+            {
+              "number": 1878,
+              "title": "Validate PR を sha 条件の待ちの依頼だけを進める形に置き換え、chain の推測と takeDownUnclaimedHoldMarkers を消す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1878",
+              "state": "done",
+              "parent": 1874,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-20T22:14:22Z",
+              "prs": [
+                {
+                  "number": 1884,
+                  "title": "Validate PR advances only sha-conditioned waiting requests; remove chain guessing and takeDownUnclaimedHoldMarkers",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1884",
+                  "state": "MERGED",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-20T22:10:24Z"
+                }
+              ]
             },
             {
               "number": 1877,
@@ -785,10 +785,10 @@
             }
           ],
           "progress": {
-            "done": 2,
+            "done": 3,
             "total": 4
           },
-          "updatedAt": "2026-12-20T22:04:56Z",
+          "updatedAt": "2026-12-20T22:12:44Z",
           "prs": []
         }
       ],
