@@ -21,7 +21,7 @@ import type { RunStateRead } from "./run-status.ts";
 const MODULE = join(import.meta.dir, "run-status.ts");
 
 /** A read of one run in a child process, with a fake `gh` that answers as given. */
-function call<T>(fn: "readRunStatus" | "readRunState", answer: { stdout?: string; code?: number; stderr?: string }): T {
+function call<T>(fn: "readRunStatus" | "readRunState" | "runHasJobs", answer: { stdout?: string; code?: number; stderr?: string }): T {
   const dir = mkdtempSync(join(tmpdir(), "run-status-"));
   const impl = join(dir, "fake-gh.ts");
   writeFileSync(
@@ -115,5 +115,22 @@ describe("readRunState", () => {
       conclusion: "",
       why: "HTTP 404: Not Found",
     });
+  });
+});
+
+describe("runHasJobs", () => {
+  const jobs = (answer: Parameters<typeof call>[1]): { read: boolean; hasJobs?: boolean; why?: string } =>
+    call("runHasJobs", answer);
+
+  test("a run with a job has jobs, and a run with none has none", () => {
+    expect(jobs({ stdout: JSON.stringify({ total_count: 1, jobs: [{}] }) })).toEqual({ read: true, hasJobs: true });
+    expect(jobs({ stdout: JSON.stringify({ total_count: 0, jobs: [] }) })).toEqual({ read: true, hasJobs: false });
+  });
+
+  // An unreadable answer must never look like "zero jobs": that would call a healthy run stuck.
+  test("a failed read and a non-JSON answer are not an answer", () => {
+    expect(jobs({ code: 1, stderr: "HTTP 404: Not Found" })).toEqual({ read: false, why: "HTTP 404: Not Found" });
+    expect(jobs({ stdout: "<html>oops</html>" })).toEqual({ read: false, why: "the jobs read did not answer JSON" });
+    expect(jobs({ stdout: "{}" }).read).toBe(false);
   });
 });

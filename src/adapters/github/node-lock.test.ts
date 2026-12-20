@@ -254,6 +254,31 @@ describe("liveRunForNode", () => {
     expect(finished.result).toEqual({ read: true, live: false });
   });
 
+  describe("a queued run that GitHub never gave a job", () => {
+    const stuck = (createdAt: string) =>
+      JSON.stringify([{ databaseId: 777, displayTitle: "engineer on #42", status: "queued", createdAt }]);
+    const old = "2020-01-01T00:00:00Z";
+    const jobs = (stdout: string, code = 0): Rule => ({ match: ["actions/runs/777/jobs"], stdout, code });
+
+    test("an old one with zero jobs is not a run that is coming", () => {
+      const read = withFakeGh([jobs('{"total_count":0}'), ...runs({ runner: stuck(old) })], () => presence(42, undefined));
+      expect(read.result).toEqual({ read: true, live: false });
+    });
+
+    test("an old one with a job, and a young one (not even read), stay live", () => {
+      const withJob = withFakeGh([jobs('{"total_count":1}'), ...runs({ runner: stuck(old) })], () => presence(42, undefined));
+      expect(withJob.result).toEqual({ read: true, live: true });
+      const young = withFakeGh(runs({ runner: stuck(new Date().toISOString()) }), () => presence(42, undefined));
+      expect(young.result).toEqual({ read: true, live: true });
+      expect(young.calls.some((argv) => argv.join(" ").includes("/jobs"))).toBe(false);
+    });
+
+    test("a jobs read that failed stays live", () => {
+      const read = withFakeGh([jobs("", 1), ...runs({ runner: stuck(old) })], () => presence(42, undefined));
+      expect(read.result).toEqual({ read: true, live: true });
+    });
+  });
+
   test("a listing that failed is not 'no run'", () => {
     const read = withFakeGh(
       [{ match: ["run", "list", "atomaton-runner.yml"], code: 1, stderr: "HTTP 403: Resource not accessible\n" }],

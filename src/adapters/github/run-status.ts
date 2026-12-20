@@ -29,6 +29,7 @@
  * this module and the canonical read's wiring and nothing else.
  */
 import { ghRead } from "./gh.ts";
+import { QUEUED_ALERT_MINUTES } from "../../domain/delivery/runner-health.ts";
 import { parseRunTitle } from "../../domain/work/run-report.ts";
 import type { ClaimLiveness, RunPresenceRead, RunStatusRead } from "../../domain/work/stale-lock.ts";
 import type { OpenClaim, RunLiveness } from "../../domain/work/thread-standing.ts";
@@ -107,6 +108,35 @@ export function readRunState(repo: string, runId: number): RunStateRead {
 export function readRunStatus(repo: string, runId: number): RunStatusRead {
   const state = readRunState(repo, runId);
   return state.read ? { read: true, finished: runFinished(state.status) } : { read: false, why: state.why };
+}
+
+/** Whether GitHub created any job for a run; `read:false` is "not an answer", never "no jobs". */
+export type RunJobsRead = { read: true; hasJobs: boolean } | { read: false; why: string };
+
+/**
+ * Whether the run has at least one job.
+ *
+ * A run GitHub accepted but never gave a job to (an outage) looks like a live run from its
+ * status alone. An unreadable answer must not resolve to `hasJobs:false`: that would call
+ * a healthy run stuck.
+ */
+export function runHasJobs(repo: string, runId: number): RunJobsRead {
+  const read = ghRead("api", `repos/${repo}/actions/runs/${runId}/jobs?per_page=1`);
+  if (read.code !== 0) {
+    const why = (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split("\n")[0] ?? "";
+    return { read: false, why };
+  }
+  let body: { total_count?: unknown };
+  try {
+    body = JSON.parse(read.stdout || "{}") as typeof body;
+  } catch {
+    return { read: false, why: "the jobs read did not answer JSON" };
+  }
+  const count = body.total_count;
+  if (typeof count !== "number" || !Number.isInteger(count) || count < 0) {
+    return { read: false, why: "the jobs read returned no total_count" };
+  }
+  return { read: true, hasJobs: count > 0 };
 }
 
 /**
@@ -222,6 +252,48 @@ export function liveValidationRun(repo: string, number: number, ownRunId: number
   return { read: true, live: listed.runs.length > 0, createdAt };
 }
 
+/** The newest validation run for a pull request created at or after `sinceMs`, finished or not. */
+export type StartedValidationRead =
+  | { read: true; run: { id: number; status: string; conclusion: string } | null }
+  | { read: false; why: string };
+
+/**
+ * The validation run a dispatch just started, found by its `run-name` (`#N`) and its creation time.
+ *
+ * Finished runs count, unlike `liveValidationRun`: a run that died at startup is complete and
+ * is exactly the one the caller must see. `null` is "no such run yet", `read:false` is "could
+ * not ask" — neither is a verdict about the run.
+ */
+export function startedValidationRun(repo: string, number: number, sinceMs: number): StartedValidationRead {
+  const read = ghRead(
+    "run", "list", "--repo", repo, "--workflow", VALIDATION_WORKFLOW, "--limit", "50",
+    "--json", "databaseId,displayTitle,status,conclusion,createdAt",
+  );
+  if (read.code !== 0) {
+    return { read: false, why: (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split("\n")[0] ?? "" };
+  }
+  let runs: unknown;
+  try {
+    runs = JSON.parse(read.stdout || "[]");
+  } catch {
+    return { read: false, why: "the run listing was not JSON" };
+  }
+  if (!Array.isArray(runs)) return { read: false, why: "the run listing was not a list" };
+  let newest: { id: number; status: string; conclusion: string; at: number } | null = null;
+  for (const raw of runs) {
+    if (typeof raw !== "object" || raw === null) continue;
+    const run = raw as Record<string, unknown>;
+    if (typeof run.databaseId !== "number" || typeof run.status !== "string" || typeof run.displayTitle !== "string") continue;
+    if (parseRunTitle(run.displayTitle)?.number !== number) continue;
+    const at = Date.parse(typeof run.createdAt === "string" ? run.createdAt : "");
+    if (!Number.isFinite(at) || at < sinceMs) continue;
+    if (newest === null || at > newest.at) {
+      newest = { id: run.databaseId, status: run.status, conclusion: typeof run.conclusion === "string" ? run.conclusion : "", at };
+    }
+  }
+  return { read: true, run: newest && { id: newest.id, status: newest.status, conclusion: newest.conclusion } };
+}
+
 /** One run a listing said has not finished: its id, the node its title names, and when GitHub created it. */
 interface LiveRun {
   readonly id: number | undefined;
@@ -235,6 +307,12 @@ interface LiveRun {
  * grow with the number of nodes.
  */
 export type LiveRunListing = { readonly read: true; readonly runs: readonly LiveRun[] } | { readonly read: false; readonly why: string };
+
+/** Whether a run created at `createdAt` has been queued past the patrol's alert threshold; an unreadable time is young. */
+function queuedPastAlert(createdAt: string): boolean {
+  const created = Date.parse(createdAt);
+  return !Number.isNaN(created) && (Date.now() - created) / 60_000 > QUEUED_ALERT_MINUTES;
+}
 
 /** One read per workflow, folded here so the questions above cannot disagree about what a listing means. */
 export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_WORKFLOWS): LiveRunListing {
@@ -267,11 +345,16 @@ export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_W
       const run = raw as Record<string, unknown>;
       if (typeof run.displayTitle !== "string" || typeof run.status !== "string") continue;
       if (runFinished(run.status)) continue;
-      found.push({
-        id: typeof run.databaseId === "number" ? run.databaseId : undefined,
-        number: parseRunTitle(run.displayTitle)?.number,
-        createdAt: typeof run.createdAt === "string" ? run.createdAt : "",
-      });
+      const id = typeof run.databaseId === "number" ? run.databaseId : undefined;
+      const number = parseRunTitle(run.displayTitle)?.number;
+      const createdAt = typeof run.createdAt === "string" ? run.createdAt : "";
+      if (id !== undefined && number !== undefined && run.status === "queued" && queuedPastAlert(createdAt)) {
+        // GitHub cannot cancel or delete such a run, and counting it would answer "a run is
+        // coming" for ever. Only a read that SAYS zero jobs drops it: `read:false` stays live.
+        const jobs = runHasJobs(repo, id);
+        if (jobs.read && !jobs.hasJobs) continue;
+      }
+      found.push({ id, number, createdAt });
     }
   }
   return { read: true, runs: found };
