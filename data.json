@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T11:14:59.926Z",
-  "runNumber": "2921",
+  "generatedAt": "2026-12-20T11:15:44.813Z",
+  "runNumber": "2919",
   "issues": [
+    {
+      "number": 1835,
+      "title": "patrol-turns test \"a person's command after a restart marker is not started a second time by the pass\" fails on atomaton/issue-1799",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1835",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T11:15:43Z",
+      "prs": []
+    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -579,20 +593,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-20T11:02:45Z",
-      "prs": []
-    },
-    {
-      "number": 1835,
-      "title": "patrol-turns test \"a person's command after a restart marker is not started a second time by the pass\" fails on atomaton/issue-1799",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1835",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T11:14:09Z",
       "prs": []
     },
     {
