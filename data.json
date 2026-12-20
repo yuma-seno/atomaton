@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T01:04:30.406Z",
-  "runNumber": "2839",
+  "generatedAt": "2026-12-20T01:07:05.345Z",
   "issues": [
     {
       "number": 1769,
@@ -111,10 +110,24 @@
       ]
     },
     {
+      "number": 1778,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1778",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T01:03:29Z",
+      "prs": []
+    },
+    {
       "number": 1760,
       "title": "自分のブランチが未マージのまま Issue を閉じさせない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1760",
-      "state": "running",
+      "state": "done",
       "parent": null,
       "children": [
         {
@@ -218,7 +231,7 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-20T01:04:29Z",
+      "updatedAt": "2026-12-20T01:07:05Z",
       "prs": [
         {
           "number": 1780,
@@ -239,20 +252,6 @@
           "updatedAt": "2026-12-19T23:48:43Z"
         }
       ]
-    },
-    {
-      "number": 1778,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1778",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T01:03:29Z",
-      "prs": []
     },
     {
       "number": 1763,
