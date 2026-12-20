@@ -1689,6 +1689,24 @@ describe("generated workflows", () => {
   });
 
   /**
+   * "Required" means required against the latest base: a green run on a stale branch
+   * says nothing about the merged result. Only the default branch carries the rule;
+   * a working branch (`atomaton/issue-*`) must stay pushable before CI has run.
+   */
+  test("the shipped ruleset requires the check to be up to date, for the default branch only", () => {
+    const shipped = readFileSync("dist/.github/atomaton/rulesets/main.json", "utf8");
+    const ruleset = JSON.parse(shipped) as {
+      conditions?: { ref_name?: { include?: string[] } };
+      rules?: { type?: string; parameters?: { strict_required_status_checks_policy?: boolean } }[];
+    };
+    const rule = (ruleset.rules ?? []).find((r) => r.type === "required_status_checks");
+    expect(rule?.parameters?.strict_required_status_checks_policy).toBe(true);
+    expect(ruleset.conditions?.ref_name?.include).toEqual(["~DEFAULT_BRANCH"]);
+    // The file in the tree is the one people import; it must say what the build writes.
+    expect(JSON.parse(readFileSync(".github/atomaton/rulesets/main.json", "utf8"))).toEqual(ruleset);
+  });
+
+  /**
    * The two files are joined by a string and nothing else. A ruleset requires a
    * status check by `context`, which for an Actions job is the job's name — so
    * renaming the job leaves the ruleset waiting for a check that will never report
