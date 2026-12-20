@@ -1,9 +1,90 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:52:51.073Z",
-  "runNumber": "2960",
+  "generatedAt": "2026-12-20T12:53:30.246Z",
+  "runNumber": "2955",
   "issues": [
+    {
+      "number": 1845,
+      "title": "子の PR が、遅れた枝のまま親に入り、親の枝で初めてテストが食い違う",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1845",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1846,
+          "title": "配るルールセットで main の「チェック必須」を最新要求にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1846",
+          "state": "running",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:53:29Z",
+          "prs": [
+            {
+              "number": 1851,
+              "title": "配るルールセットで main の「チェック必須」を最新要求にする",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1851",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T12:51:53Z"
+            }
+          ]
+        },
+        {
+          "number": 1848,
+          "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1848",
+          "state": "running",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:52:34Z",
+          "prs": []
+        },
+        {
+          "number": 1847,
+          "title": "マージツールが、マージ先より遅れている PR を入れない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1847",
+          "state": "running",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:49:48Z",
+          "prs": []
+        },
+        {
+          "number": 1849,
+          "title": "木の中で気づいた不具合は、持ち主のスレッドに返し、親の無い Issue にしない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1849",
+          "state": "done",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:52:52Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 4
+      },
+      "updatedAt": "2026-12-20T12:52:55Z",
+      "prs": []
+    },
     {
       "number": 1816,
       "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
@@ -36,87 +117,6 @@
           "updatedAt": "2026-12-20T10:37:45Z"
         }
       ]
-    },
-    {
-      "number": 1845,
-      "title": "子の PR が、遅れた枝のまま親に入り、親の枝で初めてテストが食い違う",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1845",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1848,
-          "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1848",
-          "state": "running",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T12:52:34Z",
-          "prs": []
-        },
-        {
-          "number": 1846,
-          "title": "配るルールセットで main の「チェック必須」を最新要求にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1846",
-          "state": "running",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T12:51:56Z",
-          "prs": [
-            {
-              "number": 1851,
-              "title": "配るルールセットで main の「チェック必須」を最新要求にする",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1851",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:51:53Z"
-            }
-          ]
-        },
-        {
-          "number": 1849,
-          "title": "木の中で気づいた不具合は、持ち主のスレッドに返し、親の無い Issue にしない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1849",
-          "state": "running",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T12:49:58Z",
-          "prs": []
-        },
-        {
-          "number": 1847,
-          "title": "マージツールが、マージ先より遅れている PR を入れない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1847",
-          "state": "running",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T12:49:48Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 4
-      },
-      "updatedAt": "2026-12-20T12:51:45Z",
-      "prs": []
     },
     {
       "number": 1759,
@@ -538,14 +538,14 @@
           "number": 1836,
           "title": "workflow_dispatch のあと、実行にジョブが作られたか確かめ、作られていなければ起動し直す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1836",
-          "state": "running",
+          "state": "done",
           "parent": 1825,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T12:51:32Z",
+          "updatedAt": "2026-12-20T12:53:27Z",
           "prs": [
             {
               "number": 1842,
@@ -674,7 +674,7 @@
         }
       ],
       "progress": {
-        "done": 6,
+        "done": 7,
         "total": 7
       },
       "updatedAt": "2026-12-20T12:34:22Z",
@@ -708,7 +708,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T12:51:27Z",
+          "updatedAt": "2026-12-20T12:53:26Z",
           "prs": [
             {
               "number": 1844,
@@ -717,7 +717,7 @@
               "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:51:48Z"
+              "updatedAt": "2026-12-20T12:53:23Z"
             },
             {
               "number": 1834,
