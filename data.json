@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T06:38:47.296Z",
-  "runNumber": "2863",
+  "generatedAt": "2026-12-20T06:41:39.422Z",
+  "runNumber": "2864",
   "issues": [
     {
       "number": 1782,
@@ -145,7 +145,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T06:37:25Z",
+      "updatedAt": "2026-12-20T06:41:38Z",
       "prs": []
     },
     {
@@ -159,14 +159,14 @@
           "number": 1788,
           "title": "閉じない dispatch 印を閉じる：!stop を消さない、取消し時に印を閉じる",
           "url": "https://github.com/yuma-seno/atomaton/issues/1788",
-          "state": "running",
+          "state": "done",
           "parent": 1785,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T06:38:46Z",
+          "updatedAt": "2026-12-20T06:40:50Z",
           "prs": [
             {
               "number": 1790,
@@ -205,10 +205,10 @@
         }
       ],
       "progress": {
-        "done": 1,
+        "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T06:32:37Z",
+      "updatedAt": "2026-12-20T06:40:45Z",
       "prs": [
         {
           "number": 1790,
