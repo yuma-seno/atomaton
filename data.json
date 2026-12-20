@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T07:24:58.042Z",
-  "runNumber": "2871",
+  "generatedAt": "2026-12-20T07:27:31.153Z",
+  "runNumber": "401",
   "issues": [
     {
       "number": 1785,
@@ -298,8 +298,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1796",
               "state": "OPEN",
               "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-12-20T07:24:56Z"
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T07:27:09Z"
             }
           ]
         },
@@ -356,7 +356,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T07:21:27Z",
+      "updatedAt": "2026-12-20T07:27:30Z",
+      "prs": []
+    },
+    {
+      "number": 1799,
+      "title": "patrol の機能を棚卸しして見直す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1799",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:26:50Z",
       "prs": []
     },
     {
@@ -11259,30 +11273,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-12-01T11:11:27Z"
-        }
-      ]
-    },
-    {
-      "number": 791,
-      "title": "claim 前に失敗した run が痕跡なく消え、in-progress ラベルが嘘をつく",
-      "url": "https://github.com/yuma-seno/atomaton/issues/791",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-01T06:01:53Z",
-      "prs": [
-        {
-          "number": 792,
-          "title": "Report a run that died before it claimed the turn, and take its stale label back",
-          "url": "https://github.com/yuma-seno/atomaton/pull/792",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-01T05:38:20Z"
         }
       ]
     }
