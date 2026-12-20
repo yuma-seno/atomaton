@@ -122,6 +122,7 @@ import { gh, mustSucceed } from "../../adapters/github/gh.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
 import { listComments, readers } from "../../adapters/github/thread.ts";
+import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
 import { commandsIn } from "../../domain/work/comment-command.ts";
 import { readStartChain } from "../../adapters/github/start-chain.ts";
@@ -312,9 +313,9 @@ export function claimOnMarkerBody(original: string, args: { ask: number; run: nu
  */
 function headOf(repo: string, number: number, type: string): string | undefined {
   if (type !== "pr") return undefined;
-  const { code, stdout } = gh("api", `repos/${repo}/pulls/${number}`, "--jq", ".head.sha");
-  const sha = stdout.trim();
-  return code === 0 && /^[0-9a-f]{7,64}$/.test(sha) ? sha : undefined;
+  const read = readPullRequest<{ headRefOid?: string }>(repo, number, ["headRefOid"]);
+  const sha = read.known ? (read.value.headRefOid ?? "") : "";
+  return /^[0-9a-f]{7,64}$/.test(sha) ? sha : undefined;
 }
 
 /** Write a comment's body in place, as the footer append does. */

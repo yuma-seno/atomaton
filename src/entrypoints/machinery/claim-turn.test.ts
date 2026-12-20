@@ -259,6 +259,50 @@ describe("claim-turn.ts on a dispatch marker", () => {
     expect(body.match(/llm-context/g)).toHaveLength(1);
   });
 
+  describe("on a pull request the claim records the head it started on", () => {
+    const HEAD = "8b67a0908b67a0908b67a0908b67a0908b67a090";
+    const prRun = (view: FakeGhRule) => {
+      const claimed = claimOnMarkerBody(MARKER, { ask: 55, run: 7, head: HEAD });
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-"));
+      try {
+        const result = runWithFakeGh(
+          scriptPath("claim-turn.ts"),
+          ["--number", "5", "--ask", "55", "--run-id", "7", "--type", "pr"],
+          {
+            rules: [
+              view,
+              { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
+              { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
+              { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
+              { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
+            ],
+            env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: join(dir, "github_output") },
+          },
+        );
+        return result;
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+    const patched = (r: ReturnType<typeof prRun>) => {
+      const patch = r.ghCalls.find((c) => c.includes("PATCH")) ?? [];
+      return patch[patch.indexOf("-f") + 1] ?? "";
+    };
+
+    test("a head that could be read is written on the claim", () => {
+      const r = prRun({ match: ["pr", "view", "5"], stdout: JSON.stringify({ headRefOid: HEAD }) });
+      expect(r.status).toBe(0);
+      expect(patched(r)).toContain(`atomaton:took=55 run=7 head=${HEAD}`);
+    });
+
+    test("a head that could not be read still leaves the claim, without a head", () => {
+      const r = prRun({ match: ["pr", "view", "5"], stdout: "", stderr: "boom", code: 1 });
+      expect(r.status).toBe(0);
+      expect(patched(r)).toContain("atomaton:took=55 run=7");
+      expect(patched(r)).not.toContain("head=");
+    });
+  });
+
   test("a pull request merged before the claim: the claim is released, no agent turn, nothing is posted", () => {
     const claimed = claimOnMarkerBody(MARKER, { ask: 55, run: 7 });
     const r = run([
