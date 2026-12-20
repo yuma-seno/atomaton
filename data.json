@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T06:42:47.286Z",
-  "runNumber": "2865",
+  "generatedAt": "2026-12-20T06:45:46.668Z",
+  "runNumber": "2864",
   "issues": [
     {
       "number": 1782,
@@ -135,6 +135,49 @@
       ]
     },
     {
+      "number": 1792,
+      "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1792",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1794,
+          "title": "通知本文を PAT の有無で出し分け、detection_scope 既定を all にし、docs を直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1794",
+          "state": "open",
+          "parent": 1792,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T06:44:10Z",
+          "prs": []
+        },
+        {
+          "number": 1793,
+          "title": "ローカル更新の入口 update.ts を足す（update-atomaton.ts の PR 作成までを切り出す）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1793",
+          "state": "open",
+          "parent": 1792,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T06:44:04Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 2
+      },
+      "updatedAt": "2026-12-20T06:45:44Z",
+      "prs": []
+    },
+    {
       "number": 1785,
       "title": "atomaton が engineer に渡すと結論したまま自分に /atomaton を返し続ける。止めたあと新しいコメントが全部削除される詰まりが残る",
       "url": "https://github.com/yuma-seno/atomaton/issues/1785",
@@ -194,8 +237,17 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T06:42:46Z",
+      "updatedAt": "2026-12-20T06:44:56Z",
       "prs": [
+        {
+          "number": 1795,
+          "title": "Stop self-handoff loops and close stranded dispatch markers on !stop (#1785)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1795",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T06:44:53Z"
+        },
         {
           "number": 1790,
           "title": "request-stop: !stop closes an unclaimed marker inside the grace and cancels its queued run",
@@ -206,20 +258,6 @@
           "updatedAt": "2026-12-20T06:38:30Z"
         }
       ]
-    },
-    {
-      "number": 1792,
-      "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1792",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T06:41:38Z",
-      "prs": []
     },
     {
       "number": 1778,
@@ -11225,25 +11263,10 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/767",
       "state": "done",
       "parent": null,
-      "children": [
-        {
-          "number": 775,
-          "title": "フィールドトライアル:designer で献立アプリのマスコットとロゴを生成・添付する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/775",
-          "state": "done",
-          "parent": 767,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-01T01:24:33Z",
-          "prs": []
-        }
-      ],
+      "children": [],
       "progress": {
-        "done": 1,
-        "total": 1
+        "done": 0,
+        "total": 0
       },
       "updatedAt": "2026-12-01T01:59:17Z",
       "prs": [
@@ -11288,39 +11311,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-12-01T00:31:32Z"
-        }
-      ]
-    },
-    {
-      "number": 777,
-      "title": "untrusted 分離が効いていない:ATOMATON_UNTRUSTED_USER が未設定、かつ sudo -E が無視される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/777",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-30T18:37:41Z",
-      "prs": [
-        {
-          "number": 781,
-          "title": "Align the sudoers grant with the argv-borne environment carry (follow-up of #780)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/781",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T18:35:23Z"
-        },
-        {
-          "number": 780,
-          "title": "#777: untrusted 分離が効いていない (ATOMATON_UNTRUSTED_USER 不搬送) + sudo -E 無視の対処",
-          "url": "https://github.com/yuma-seno/atomaton/pull/780",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T18:22:49Z"
         }
       ]
     }
