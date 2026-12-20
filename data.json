@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:48:58.353Z",
-  "runNumber": "406",
+  "generatedAt": "2026-12-20T10:50:42.807Z",
+  "runNumber": "407",
   "issues": [
     {
       "number": 1816,
@@ -335,6 +335,20 @@
       "prs": []
     },
     {
+      "number": 1826,
+      "title": "子 Issue が無いのに「子の終わり待ち」として、人のコメントと ! の操作を消す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1826",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T10:50:42Z",
+      "prs": []
+    },
+    {
       "number": 1825,
       "title": "GitHub の障害でジョブが作られなかった実行を、Atomaton が自分で気づいて立て直す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1825",
@@ -522,20 +536,6 @@
       ]
     },
     {
-      "number": 1826,
-      "title": "子 Issue が無いのに「子の終わり待ち」として、人のコメントと ! の操作を消す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1826",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T10:48:34Z",
-      "prs": []
-    },
-    {
       "number": 1822,
       "title": "patrol が、ジョブが 1 つもない「待ち行列のまま」の実行を、止まっている実行として知らせ続ける",
       "url": "https://github.com/yuma-seno/atomaton/issues/1822",
@@ -546,7 +546,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:48:54Z",
+      "updatedAt": "2026-12-20T10:49:14Z",
       "prs": [
         {
           "number": 1823,
@@ -555,7 +555,7 @@
           "state": "CLOSED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T10:48:22Z"
+          "updatedAt": "2026-12-20T10:49:13Z"
         }
       ]
     },
