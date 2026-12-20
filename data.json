@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T05:57:05.139Z",
+  "generatedAt": "2026-12-20T06:10:40.411Z",
   "runNumber": "2856",
   "issues": [
     {
@@ -152,8 +152,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T05:57:04Z",
-          "prs": []
+          "updatedAt": "2026-12-20T06:10:38Z",
+          "prs": [
+            {
+              "number": 1790,
+              "title": "request-stop: !stop closes an unclaimed marker inside the grace and cancels its queued run",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1790",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T06:09:05Z"
+            }
+          ]
         },
         {
           "number": 1787,
@@ -185,7 +195,17 @@
         "total": 2
       },
       "updatedAt": "2026-12-20T05:42:59Z",
-      "prs": []
+      "prs": [
+        {
+          "number": 1790,
+          "title": "request-stop: !stop closes an unclaimed marker inside the grace and cancels its queued run",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1790",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T06:09:05Z"
+        }
+      ]
     },
     {
       "number": 1778,
@@ -198,7 +218,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T05:32:15Z",
+      "updatedAt": "2026-12-20T06:03:52Z",
       "prs": []
     },
     {
