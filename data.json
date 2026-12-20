@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T07:11:56.360Z",
-  "runNumber": "2869",
+  "generatedAt": "2026-12-20T07:15:36.883Z",
+  "runNumber": "2866",
   "issues": [
     {
       "number": 1785,
@@ -298,8 +298,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1796",
               "state": "OPEN",
               "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T07:02:58Z"
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-20T07:14:56Z"
             }
           ]
         },
@@ -314,8 +314,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T07:03:18Z",
-          "prs": []
+          "updatedAt": "2026-12-20T07:15:35Z",
+          "prs": [
+            {
+              "number": 1797,
+              "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1797",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T07:13:57Z"
+            }
+          ]
         }
       ],
       "progress": {
@@ -323,7 +333,17 @@
         "total": 2
       },
       "updatedAt": "2026-12-20T07:03:24Z",
-      "prs": []
+      "prs": [
+        {
+          "number": 1797,
+          "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1797",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T07:13:57Z"
+        }
+      ]
     },
     {
       "number": 1781,
