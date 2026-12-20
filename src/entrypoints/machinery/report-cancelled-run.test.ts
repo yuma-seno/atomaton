@@ -18,7 +18,8 @@ import { recoveryLines } from "../../domain/work/comment-command.ts";
  * the step red, because the job's log is the only place left to say so.
  */
 describe("report-cancelled-run.ts", () => {
-  const args = ["--number", "9", "--agent", "engineer", "--ask", "55", "--run-id", "4359"];
+  const args = ["--number", "9", "--agent", "engineer", "--ask", "55", "--run-id", "4359", "--cancelled", "true"];
+  const notCancelled = args.slice(0, -2);
 
   /**
    * The thread and the node state the shared handover judgment reads before the
@@ -204,7 +205,7 @@ describe("report-cancelled-run.ts", () => {
    * from the step for the claimless shape (#636).
    */
   test("a run that claimed no ask posts the record without reading the thread", () => {
-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), ["--number", "9", "--agent", "engineer"], {
+    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), ["--number", "9", "--agent", "engineer", "--cancelled", "true"], {
       rules: [endingPost()],
     });
     expect(r.status).toBe(0);
@@ -216,5 +217,40 @@ describe("report-cancelled-run.ts", () => {
       answers: 0,
       run: 0,
     });
+  });
+
+  /**
+   * A run that claimed and then failed in a setup step, so "Run agent" was skipped and no
+   * writer reached it: the step writes the missing-ending notice, naming the ask and the
+   * run, with a log link that is never empty.
+   */
+  test("a run that ended without cancelling and left no ending posts the missing-ending notice with its run URL", () => {
+    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), notCancelled, {
+      env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_SERVER_URL: "https://github.example" },
+      rules: [standingThread, endingPost(), openNode],
+    });
+    expect(r.status).toBe(0);
+    // The notice's own reads (who to notify, the parent) also go through `-f`, so take the POST.
+    const post = r.ghCalls.find((c) => c.includes("--method")) ?? [];
+    const body = (post[post.indexOf("-f") + 1] ?? "").replace(/^body=/, "");
+    expect(ENDED_TAG.readProse(body)).toEqual({ verb: "done", answers: 55, run: 4359 });
+    expect(body).toContain("no answer was posted for it");
+    expect(body).toContain("https://github.example/owner/repo/actions/runs/4359");
+  });
+
+  test("a run that already left its ending on the thread writes nothing", () => {
+    const answered = {
+      match: ["repos/owner/repo/issues/9/comments", "--paginate"],
+      stdout: JSON.stringify([
+        { id: 55, body: "/engineer", created_at: "2024-01-01T00:00:00Z", user: { type: "User" } },
+        { id: 56, body: "<!-- atomaton:ended=done answers=55 run=4359 -->\nDone.", created_at: "2024-01-01T00:01:00Z", user: { type: "Bot" } },
+      ]),
+    };
+    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), notCancelled, {
+      env: { GITHUB_REPOSITORY: "owner/repo" },
+      rules: [answered, endingPost(), openNode],
+    });
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.some((call) => call.includes("--method"))).toBe(false);
   });
 });

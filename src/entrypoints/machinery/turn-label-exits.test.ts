@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { COMMENT_READBACK_RULES, commentWrites, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 
 /**
@@ -34,6 +34,13 @@ const rows: [string, Record<string, unknown>[]][] = [
   ["limit", [request, bot(claim, 56), bot(ended("limit"), 57)]],
   ["tool failure / agent error: claimed, never reported", [request, bot(claim, 56)]],
   ["cancelled, runner lost or timed out: claimed, never reported", [request, bot(claim, 56)]],
+  // Setup failed after the claim, so "Run agent" was skipped. The step that closes the claim
+  // writes this notice (`report-cancelled-run.ts`, see the test below); the release step
+  // then reads it and hands the node to a person.
+  [
+    "claimed, Run agent skipped by a setup failure: the claim is closed by the notice",
+    [request, bot(claim, 56), bot(ended("done"), 57)],
+  ],
   [
     "died after a hand-off started it",
     [bot(ended("handoff", 41, 9), 40), request, bot(claim, 56)],
@@ -64,7 +71,7 @@ const entrypoints: [string, string, string[]][] = [
   [
     "the watch over the finished run",
     "reconcile-run-ending.ts",
-    ["--display-title", `engineer on #${NUMBER}`, "--run-id", String(RUN), "--run-url", "https://github.com/o/r/actions/runs/1", "--started-at", "2026-12-03T05:00:00Z", "--conclusion", "cancelled"],
+    ["--display-title", `engineer on #${NUMBER}`, "--run-id", String(RUN), "--started-at", "2026-12-03T05:00:00Z", "--conclusion", "cancelled"],
   ],
   ["the patrol pass", "patrol-turns.ts", ["--repo", REPO]],
 ];
@@ -85,4 +92,35 @@ describe("turn labels after a run ends", () => {
       });
     }
   }
+});
+
+describe("a claimed run whose Run agent was skipped", () => {
+  test("the closing step writes a notice with a run URL, and the thread it leaves frees the node", () => {
+    const dir = makeConfigDir({});
+    try {
+      const claimed = [request, bot(claim, 56)];
+      const posted = runWithFakeGh(
+        scriptPath("report-cancelled-run.ts"),
+        ["--number", String(NUMBER), "--agent", "engineer", "--ask", String(ASK), "--run-id", String(RUN)],
+        { rules: [...COMMENT_READBACK_RULES, ...rulesFor(claimed)], env: { GITHUB_REPOSITORY: REPO, GITHUB_SERVER_URL: "https://github.com" }, cwd: dir },
+      );
+      expect(posted.status).toBe(0);
+      const body = commentWrites(posted.ghCalls)[0]?.body ?? "";
+      expect(body).toContain(ended("done").slice(0, 25));
+      expect(body).toContain(`answers=${ASK} run=${RUN}`);
+      expect(body).toContain(`https://github.com/${REPO}/actions/runs/${RUN}`);
+      // What the notice writes, the release step reads: with the notice as the newest word
+      // the label move gives the node back instead of keeping the run's own claim.
+      const after = runWithFakeGh(
+        scriptPath("manage-turn-labels.ts"),
+        ["--act", "reconciling", "--number", String(NUMBER), "--repo", REPO],
+        { rules: rulesFor([...claimed, bot(body, 57)]), env: { GITHUB_REPOSITORY: REPO }, cwd: dir },
+      );
+      expect(after.status).toBe(0);
+      expect(removedLabels(after.ghCalls)).toEqual(["atomaton/in-progress"]);
+      expect(addedLabels(after.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
+    } finally {
+      removeTemp(dir);
+    }
+  });
 });

@@ -92,8 +92,8 @@ export const reaskStep = new TypedOutputsStep(
     id: "reask",
     // Whenever the agent step ran -- success or failure, because a first-turn
     // failure is exactly how the loop guard's abort arrives. Not on a cancellation:
-    // a run a person stopped is not asked for anything, and "Report a cancelled
-    // run" is what speaks for it.
+    // a run a person stopped is not asked for anything, and "Close the claim of a
+    // run that left no ending" is what speaks for it.
     if: `always() && (${runAgentStep.rawOutcome} == 'success' || ${runAgentStep.rawOutcome} == 'failure') && ${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
     shell: "bash",
     env: {
@@ -173,7 +173,7 @@ export const finishStep = new TypedOutputsStep(
     // and the asking step's, because the exit code read below is ITS output. A person
     // cancelling the second turn leaves that output unwritten, and this step would
     // then report a machinery failure for a run somebody stopped on purpose, beside
-    // the handback "Report a cancelled run" posts for the same run. One stopped run
+    // the handback "Close the claim of a run that left no ending" posts for the same run. One stopped run
     // gets one comment, and for a cancellation it is the handback's.
     if: `always() && (${runAgentStep.rawOutcome} == 'success' || ${runAgentStep.rawOutcome} == 'failure') && ${reaskStep.rawOutcome} != 'cancelled' && ${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
     shell: "bash",
@@ -428,7 +428,20 @@ export const postResultCommentStep = new TypedOutputsStep(
 );
 
 /**
- * The one inside report a CANCELLED run leaves.
+ * The one place a run that claimed the turn closes it when it left no ending.
+ *
+ * Every other writer is gated on how "Run agent" ended (succeeded, failed, cancelled), so
+ * a run that claimed and then failed in a setup step after the claim — "Run agent" is
+ * `skipped` — reaches none of them. Nothing else rescues it from inside: the release
+ * step reads the thread, finds this run's own claim newest, and asks GitHub about the
+ * run, which is itself and still `in_progress` (`domain/work/turn-labels.ts`: "the run
+ * that claimed the turn is still running"), so it keeps `atomaton/in-progress`. And a
+ * run `GITHUB_TOKEN` dispatched is not announced to the outside watch. So the gate is the
+ * claim alone; the script asks the thread whether this run already spoke, and writes the
+ * `stopped` handback for a cancellation or the missing-ending notice for any other end.
+ * Either carries `answers=<ask> run=<run id>`, which also closes the dispatch's record.
+ *
+ * What follows is the cancelled case's reasoning, which holds for both.
  *
  * `Post result comment` is gated on the agent step succeeding or failing, and a
  * cancellation is neither — deliberately, so a run a person stopped on purpose is
@@ -449,7 +462,7 @@ export const postResultCommentStep = new TypedOutputsStep(
  * the claim through.
  */
 export const reportCancelledStep = new TypedOutputsStep({
-  name: "Report a cancelled run",
+  name: "Close the claim of a run that left no ending",
   // The id the release step's anchor reads: the ending THIS run wrote on a
   // cancellation is the comment whose id the label move rides behind, the same
   // anchor the result step publishes as `comment_id` on the ordinary endings.
@@ -463,7 +476,7 @@ export const reportCancelledStep = new TypedOutputsStep({
   // one did neither), so the run died with no writer at all. Every reader then treats
   // the claim as a live run — the guard deletes what a person writes next, a verdict
   // refuses to dispatch — and nothing was coming.
-  if: `always() && (${runAgentStep.rawOutcome} == 'cancelled' || ${reaskStep.rawOutcome} == 'cancelled' || ${finishStep.rawOutcome} == 'cancelled') && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
+  if: `always() && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
   shell: "bash",
   env: {
     GH_TOKEN: "${{ github.token }}",
@@ -473,12 +486,15 @@ export const reportCancelledStep = new TypedOutputsStep({
     // step wrote (#636): the cancellation's ending closes the claim that was taken.
     ASK: `\${{ inputs.ask || ${claimTurnStep.rawOutputs.ask} }}`,
     RUN_ID: "${{ github.run_id }}",
+    // Which of the two endings to write; the script decides whether one is owed at all.
+    CANCELLED: `\${{ ${runAgentStep.rawOutcome} == 'cancelled' || ${reaskStep.rawOutcome} == 'cancelled' || ${finishStep.rawOutcome} == 'cancelled' }}`,
   },
   run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, reportCancelledRunRef, {
     number: "\${NUMBER}",
     agent: "\${AGENT}",
     ask: "\${ASK}",
     "run-id": "\${RUN_ID}",
+    cancelled: "\${CANCELLED}",
   })}\n`,
   // `comment_id` is the anchor the release step names on a cancellation: the ending
   // this run wrote, which the label move rides behind. The result step publishes the
@@ -514,12 +530,11 @@ export const reportCancelledStep = new TypedOutputsStep({
  * claim is still this pair's non-business — its claim step succeeded, and "Report a
  * cancelled run" closes the claim it took.
  *
- * The run that claimed and then died before the agent is not this pair's either: "Move
- * the turn labels: the labels the thread now says" reconciles the labels against the
- * thread whatever ending the run left, so a node it claimed does not keep
- * `atomaton/in-progress` for want of a comment. That run does lose a comment, and this
- * pair deliberately does not cover it: it took a turn, so its silence is the watch's
- * question rather than a failed setup's.
+ * The run that claimed and then died before the agent is not this pair's either: "Close
+ * the claim of a run that left no ending" writes its ending, and the release step then
+ * reads that ending off the thread. The release step alone cannot do it — it sees the
+ * run's own claim as the newest word and the run as still running, so it keeps
+ * `atomaton/in-progress`.
  */
 const diedBeforeClaim = `always() && (failure() || cancelled()) && ${claimTurnStep.rawOutcome} != 'success'`;
 

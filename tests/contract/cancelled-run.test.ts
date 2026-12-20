@@ -30,10 +30,10 @@ describe("the cancelled run's inside report", () => {
   const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []);
 
   test("the runner carries the step, gated on a cancellation that claimed the turn", () => {
-    const step = steps.find((s) => s.name === "Report a cancelled run");
+    const step = steps.find((s) => s.name === "Close the claim of a run that left no ending");
     expect(step, "the step must exist").toBeDefined();
-    expect(step?.if ?? "").toContain("steps.atoma.outcome == 'cancelled'");
     expect(step?.if ?? "").toContain("always()");
+    expect(step?.env?.CANCELLED ?? "").toContain("steps.atoma.outcome == 'cancelled'");
     expect(step?.if ?? "").toContain("steps.claim.outputs.claimed == 'true'");
   });
 
@@ -66,14 +66,14 @@ describe("the cancelled run's inside report", () => {
    * on work nothing was doing.
    */
   test("a cancellation of the step that reads the ending is reported too", () => {
-    const step = steps.find((s) => s.name === "Report a cancelled run");
-    expect(step?.if ?? "").toContain("steps.finish.outcome == 'cancelled'");
+    const step = steps.find((s) => s.name === "Close the claim of a run that left no ending");
+    expect(step?.env?.CANCELLED ?? "").toContain("steps.finish.outcome == 'cancelled'");
     // Still behind the claim: a run that never took the turn owns nothing to report.
     expect(step?.if ?? "").toContain("steps.claim.outputs.claimed == 'true'");
   });
 
   test("the report carries the turn's identity, so it closes the claim it answers", () => {
-    const step = steps.find((s) => s.name === "Report a cancelled run");
+    const step = steps.find((s) => s.name === "Close the claim of a run that left no ending");
     expect(step?.run ?? "").toContain("report-cancelled-run.ts");
     // The ending answers the ask the run claimed (#285): without `--ask`/`--run-id`
     // the comment would be an answer to nothing, matching no real claim.

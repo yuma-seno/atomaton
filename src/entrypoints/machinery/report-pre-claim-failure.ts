@@ -6,7 +6,7 @@
  * ## Why this writer exists
  *
  * Every other report a run makes is written by a step gated on the claim: "Post result
- * comment" names the ask the claim took, "Report a cancelled run" closes it, and the
+ * comment" names the ask the claim took, "Close the claim of a run that left no ending" closes it, and the
  * run watch's notice matches a claim by run id. A run that dies in setup — the checkout,
  * the CLI install, the environment, or the job being cancelled — claims nothing, so all
  * of them skip, and the thread says nothing at all.

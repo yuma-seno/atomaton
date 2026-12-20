@@ -1,6 +1,8 @@
 #!/usr/bin/env bun
 /**
- * report-cancelled-run.ts — the one inside report a CANCELLED run leaves.
+ * report-cancelled-run.ts — the one inside report a run that claimed the turn and left
+ * no ending leaves: a cancelled run's `stopped`, or the missing-ending notice for any
+ * other (`--cancelled` absent). A run that already left its ending writes nothing.
  *
  * ## Why cancellation needs its own writer
  *
@@ -51,13 +53,17 @@
  * `stopped` ending stands newer than it and the release wrongly stands down. So the
  * id travels, the same way the result step publishes its `comment_id`.
  *
- * Usage: report-cancelled-run.ts --number N --agent AGENT --ask ID --run-id ID
+ * Usage: report-cancelled-run.ts --number N --agent AGENT --ask ID --run-id ID [--cancelled true]
  */
 import { parseArgs } from "node:util";
 import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
 import { postCommentVerified } from "./lib/posted-comment.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
+import { endingWalkReaders } from "../../adapters/github/thread.ts";
+import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
+import { endingLeftBy } from "../../domain/work/run-report.ts";
+import { missingEndingNotice, notifyOn } from "./reconcile-run-ending.ts";
 import { recoveryLines } from "../../domain/work/comment-command.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -68,6 +74,8 @@ export interface ReportCancelledRunArgs {
   /** The ask this run claimed; `0` when it claimed none, which writes an answer to nothing. */
   ask?: string;
   "run-id"?: string;
+  /** `true` when the run was cancelled; any other value is a run that ended without reporting. */
+  cancelled?: string;
 }
 
 export const ref = defineScript<ReportCancelledRunArgs>(import.meta.url);
@@ -90,6 +98,7 @@ async function main(): Promise<void> {
       agent: { type: "string" },
       ask: { type: "string" },
       "run-id": { type: "string" },
+      cancelled: { type: "string" },
     },
   });
 
@@ -105,9 +114,19 @@ async function main(): Promise<void> {
   // names no anchor, so the judgment is not asked and the plain record of a run that
   // stopped posts as it always did.
   const askId = Number(values.ask ?? 0) || 0;
+  const runId = Number(values["run-id"] ?? 0) || 0;
+  const repo = process.env.GITHUB_REPOSITORY ?? "";
   if (askId > 0) {
+    const standing = threadStandingOn({ repo, number: values.number });
+    // The step runs for every claimed run, so most of the time this run has already
+    // spoken: its result comment, or a hand-off record, carries its run id. That is
+    // `endingLeftBy`'s question, asked of the same read the judgment below uses.
+    if (standing.readable && runId > 0 && endingLeftBy(standing.comments, runId, endingWalkReaders)) {
+      console.log(`info: run ${runId} already left its ending on #${values.number}. Nothing to do.`);
+      return;
+    }
     const verdict = handbackStands({
-      standing: threadStandingOn({ repo: process.env.GITHUB_REPOSITORY ?? "", number: values.number }),
+      standing,
       // Nothing machinery-side stands behind the head's checks for a stopped run.
       checksScope: "none",
       anchor: { newest: askId, ask: askId, ...(Number(values["run-id"] ?? 0) > 0 ? { run: Number(values["run-id"]) } : {}) },
@@ -124,14 +143,26 @@ async function main(): Promise<void> {
   // at start, which is exactly what no other writer does on this path. The ending
   // carries the ask and the run id — the turn's identity closing (#285) — so the
   // thread's fold releases the claim instead of leaving it standing.
-  const body = turnCommentBody({
-    ended: "stopped",
-    audience: "person",
-    agent: values.agent,
-    answers: Number(values.ask ?? 0) || 0,
-    run: Number(values["run-id"] ?? 0) || 0,
-    body: cancelledNotice(values.agent).join("\n"),
-  });
+  //
+  // A run that ended any other way without reporting — setup failed after the claim, so
+  // "Run agent" was skipped — gets the missing-ending notice the outside watch writes
+  // for a vanished runner: one wording for the one fact, `answers=<ask> run=<run>` on it.
+  const body =
+    values.cancelled === "true"
+      ? turnCommentBody({
+          ended: "stopped",
+          audience: "person",
+          agent: values.agent,
+          answers: askId,
+          run: runId,
+          body: cancelledNotice(values.agent).join("\n"),
+        })
+      : missingEndingNotice(
+          values.agent,
+          { ask: askId, watchRunId: runId },
+          notifyOn(repo, Number(values.number)),
+          parkedParentOf(repo, Number(values.number)),
+        );
 
   // The header carries `llm-context=exclude` already: this is addressed to the person
   // who stopped the run, and the next run can do nothing with it but carry it.
@@ -148,7 +179,7 @@ async function main(): Promise<void> {
   // anything, and that run then reported success with the claim standing and no comment
   // anywhere — the state this module exists to remove.
   const posted = await postCommentVerified({
-    repo: process.env.GITHUB_REPOSITORY ?? "",
+    repo,
     number: values.number,
     body,
     what: `the cancelled run's ending on #${values.number}`,
