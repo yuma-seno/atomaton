@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T13:44:57.022Z",
-  "runNumber": "1459",
+  "generatedAt": "2026-12-20T13:51:10.942Z",
+  "runNumber": "2969",
   "issues": [
+    {
+      "number": 1855,
+      "title": "Actions が混んでいるだけで、リリースが必須チェックの待ち 15 分を過ぎて失敗する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1855",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T13:51:02Z",
+      "prs": []
+    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -605,7 +619,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T13:33:33Z"
+          "updatedAt": "2026-12-20T13:51:17Z"
         },
         {
           "number": 1841,
@@ -672,7 +686,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T13:33:21Z"
+          "updatedAt": "2026-12-20T13:51:08Z"
         }
       ]
     },
@@ -708,21 +722,21 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T13:44:55Z",
+          "updatedAt": "2026-12-20T13:51:08Z",
           "prs": []
         },
         {
           "number": 1847,
           "title": "マージツールが、マージ先より遅れている PR を入れない",
           "url": "https://github.com/yuma-seno/atomaton/issues/1847",
-          "state": "running",
+          "state": "needs",
           "parent": 1845,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T13:33:48Z",
+          "updatedAt": "2026-12-20T13:50:39Z",
           "prs": []
         },
         {
@@ -772,6 +786,30 @@
       "prs": []
     },
     {
+      "number": 1850,
+      "title": "子の完了を待っている親に「人待ち」が付く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T13:50:40Z",
+      "prs": [
+        {
+          "number": 1856,
+          "title": "Keep a parent waiting on launched children off waiting-for-person (#1850)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1856",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T13:50:30Z"
+        }
+      ]
+    },
+    {
       "number": 1852,
       "title": "PR で push したあと、次の相手を書かずに終える・書いた /reviewer が CI を待たない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1852",
@@ -783,34 +821,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T13:41:22Z",
-      "prs": []
-    },
-    {
-      "number": 1850,
-      "title": "子の完了を待っている親に「人待ち」が付く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T13:41:16Z",
-      "prs": []
-    },
-    {
-      "number": 1855,
-      "title": "Actions が混んでいるだけで、リリースが必須チェックの待ち 15 分を過ぎて失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1855",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T13:33:12Z",
       "prs": []
     },
     {
