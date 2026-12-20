@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T11:11:01.392Z",
-  "runNumber": "2918",
+  "generatedAt": "2026-12-20T11:11:41.026Z",
+  "runNumber": "2919",
   "issues": [
     {
       "number": 1759,
@@ -585,14 +585,14 @@
       "number": 1835,
       "title": "patrol-turns test \"a person's command after a restart marker is not started a second time by the pass\" fails on atomaton/issue-1799",
       "url": "https://github.com/yuma-seno/atomaton/issues/1835",
-      "state": "open",
+      "state": "running",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T11:08:55Z",
+      "updatedAt": "2026-12-20T11:11:39Z",
       "prs": []
     },
     {
