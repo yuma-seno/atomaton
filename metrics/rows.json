@@ -75784,8 +75784,8 @@
   {
     "path": "sessions/issue-1820/reviewer.json",
     "agent": "reviewer",
-    "messages": 17,
-    "calls": 5,
+    "messages": 26,
+    "calls": 7,
     "failed": 1,
     "refused": 0,
     "skills": [],
@@ -75794,7 +75794,9 @@
       "get_workflow_run": 1,
       "get_job_log": 1,
       "grep": 2,
-      "list_workflow_runs": 1
+      "list_workflow_runs": 1,
+      "check_merge_readiness": 1,
+      "merge_pr": 1
     },
     "acts": {},
     "runs": [
@@ -75814,6 +75816,22 @@
             "get_job_log": 1,
             "get_workflow_run": 1,
             "list_workflow_runs": 1
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-20T15:08:14Z",
+        "ended": "2026-12-20T15:08:41Z",
+        "seconds": 27,
+        "ended_because": "completed",
+        "messages": 26,
+        "compactions": 0,
+        "iterations": 3,
+        "server_calls": {
+          "github": {
+            "check_merge_readiness": 1,
+            "merge_pr": 1
           }
         },
         "loop_recoveries": 0
@@ -78332,19 +78350,19 @@
   {
     "path": "sessions/issue-1852/engineer.json",
     "agent": "engineer",
-    "messages": 234,
-    "calls": 113,
-    "failed": 6,
+    "messages": 258,
+    "calls": 120,
+    "failed": 8,
     "refused": 0,
     "skills": [],
     "reported": true,
     "tools": {
       "read": 19,
       "grep": 6,
-      "bash": 60,
+      "bash": 66,
       "edit": 18,
       "delegate": 1,
-      "commit_and_push": 2,
+      "commit_and_push": 3,
       "create_pr": 2,
       "get_issue": 1,
       "get_issue_comments": 2,
@@ -78352,7 +78370,7 @@
       "update_pr": 1
     },
     "acts": {
-      "other": 49,
+      "other": 55,
       "edit": 9,
       "open": 2
     },
@@ -78405,6 +78423,24 @@
           },
           "shell": {
             "bash": 28
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-20T15:05:53Z",
+        "ended": "2026-12-20T15:08:36Z",
+        "seconds": 163,
+        "ended_because": "completed",
+        "messages": 258,
+        "compactions": 0,
+        "iterations": 9,
+        "server_calls": {
+          "github": {
+            "commit_and_push": 1
+          },
+          "shell": {
+            "bash": 6
           }
         },
         "loop_recoveries": 0
