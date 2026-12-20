@@ -71,10 +71,12 @@ function confirmedComment(number: number, id = 9001): { match: string[]; stdout?
  * state rule from answering the thread read with an object no comment list can be made
  * of.
  */
-function launchableParent(number: number): { match: string[]; notMatch?: string[]; stdout: string }[] {
+function launchableParent(number: number): FakeGhRule[] {
   return [
     { match: ["api", `issues/${number}`], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
     { match: ["api", `issues/${number}/comments`], stdout: "[]" },
+    // The parent has no branch on origin, so the launch is not held for CI and dispatches as it always did.
+    { match: ["api", `git/ref/heads/atomaton/issue-${number}`], code: 1, stderr: "gh: Not Found (HTTP 404)" },
   ];
 }
 
@@ -7379,6 +7381,7 @@ describe("mcp/atomaton.ts", () => {
               { id: 911, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" }, created_at: "2026-01-02T00:00:00Z" },
             ]) },
             { match: ["api", "issues/3"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
+            { match: ["api", "git/ref/heads/atomaton/issue-3"], code: 1, stderr: "gh: Not Found (HTTP 404)" },
             ...parentChain(7, 3),
             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
             { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },

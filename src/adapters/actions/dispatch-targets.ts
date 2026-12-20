@@ -16,7 +16,8 @@
  * |---|---|
  * | `dispatchPrValidation` | `pull_request.opened`, for an agent's pull request |
  * | `dispatchCi` | `push` to a pull request's head branch -- the `workflow_dispatch` that names the head commit, for the one script that still starts the checks without a verdict behind them |
- * | `dispatchCd` | `push` to the branch a merge landed on |
+ * | `startCi` | `push` to the parent's branch, for the CI a launch waits on -- never exits, because it runs inside an MCP server |
+| `dispatchCd` | `push` to the branch a merge landed on |
  * | `dispatchDeployForPush` | `push`, for the deploy that must not be started by the pushed tree |
  * | `dispatchTagDeploy` | `push` of a tag a deployment created, and the publish that follows |
  * | `dispatchPostMergeAgent` | `pull_request.closed`, when an agent did the merging |
@@ -975,4 +976,18 @@ function dispatchDirective(
     ...(request.continuesChain === true ? { continuesChain: true } : {}),
     log,
   });
+}
+
+export type CiStart = { started: true } | { started: false; reason: string };
+
+/**
+ * Start CI for one commit, in the form `ciDispatchArgs` says is valid, and report why not
+ * where it cannot. Never exits: the pull request validation maps a refusal onto its own exit
+ * codes, and `launch_sub_agent` runs inside an MCP server.
+ */
+export function startCi(repo: string, workflow: DispatchableWorkflow, headSha: string, branch: string): CiStart {
+  const dispatch = ciDispatchArgs(repo, workflow, headSha, branch);
+  if (dispatch.form === "refused") return { started: false, reason: dispatch.reason };
+  const started = dispatchWorkflowRetrying(`CI for ${branch}`, workflow, dispatch.args);
+  return started.started ? { started: true } : { started: false, reason: started.cause };
 }
