@@ -109,6 +109,35 @@ export function readRunStatus(repo: string, runId: number): RunStatusRead {
   return state.read ? { read: true, finished: runFinished(state.status) } : { read: false, why: state.why };
 }
 
+/** Whether GitHub created any job for a run; `read:false` is "not an answer", never "no jobs". */
+export type RunJobsRead = { read: true; hasJobs: boolean } | { read: false; why: string };
+
+/**
+ * Whether the run has at least one job.
+ *
+ * A run GitHub accepted but never gave a job to (an outage) looks like a live run from its
+ * status alone. An unreadable answer must not resolve to `hasJobs:false`: that would call
+ * a healthy run stuck.
+ */
+export function runHasJobs(repo: string, runId: number): RunJobsRead {
+  const read = ghRead("api", `repos/${repo}/actions/runs/${runId}/jobs?per_page=1`);
+  if (read.code !== 0) {
+    const why = (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split("\n")[0] ?? "";
+    return { read: false, why };
+  }
+  let body: { total_count?: unknown };
+  try {
+    body = JSON.parse(read.stdout || "{}") as typeof body;
+  } catch {
+    return { read: false, why: "the jobs read did not answer JSON" };
+  }
+  const count = body.total_count;
+  if (typeof count !== "number" || !Number.isInteger(count) || count < 0) {
+    return { read: false, why: "the jobs read returned no total_count" };
+  }
+  return { read: true, hasJobs: count > 0 };
+}
+
 /**
  * The workflows whose runs can take a node's turn, by file name.
  *
