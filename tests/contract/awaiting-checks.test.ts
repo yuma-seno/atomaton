@@ -337,14 +337,14 @@ describe("the recovery, from the thread the ending left (#937)", () => {
   });
 
   /** Red and no-conclusion are the paths they already were. */
-  test("red still hands the fix to the agent the thread names, and a missing conclusion still stops", () => {
+  test("red gives the request back to the agent that made it, and a missing conclusion still stops", () => {
     const red = decideValidationOutcome({
       conclusion: "failure",
       request: REVIEW_REQUEST,
       engineerAgent: ENGINEER,
     });
     expect(red.verdict).toBe("failed");
-    expect(red.next && addresseeName(red.next.agent)).toBe("reviewer");
+    expect(red.next && addresseeName(red.next.agent)).toBe("engineer");
 
     const silent = decideValidationOutcome({
       conclusion: "",
