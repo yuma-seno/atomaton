@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T13:00:09.679Z",
-  "runNumber": "2956",
+  "generatedAt": "2026-12-20T13:00:43.624Z",
+  "runNumber": "2965",
   "issues": [
     {
       "number": 1782,
@@ -542,10 +542,38 @@
       "prs": []
     },
     {
+      "number": 1852,
+      "title": "PR で push したあと、次の相手を書かずに終える・書いた /reviewer が CI を待たない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1852",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T13:00:29Z",
+      "prs": []
+    },
+    {
+      "number": 1850,
+      "title": "子の完了を待っている親に「人待ち」が付く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T12:57:04Z",
+      "prs": []
+    },
+    {
       "number": 1826,
       "title": "子 Issue が無いのに「子の終わり待ち」として、人のコメントと ! の操作を消す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1826",
-      "state": "running",
+      "state": "open",
       "parent": null,
       "children": [
         {
@@ -586,7 +614,7 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-20T12:59:56Z",
+      "updatedAt": "2026-12-20T13:00:42Z",
       "prs": [
         {
           "number": 1854,
@@ -598,34 +626,6 @@
           "updatedAt": "2026-12-20T12:59:37Z"
         }
       ]
-    },
-    {
-      "number": 1852,
-      "title": "PR で push したあと、次の相手を書かずに終える・書いた /reviewer が CI を待たない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1852",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T12:57:24Z",
-      "prs": []
-    },
-    {
-      "number": 1850,
-      "title": "子の完了を待っている親に「人待ち」が付く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T12:57:04Z",
-      "prs": []
     },
     {
       "number": 1825,
