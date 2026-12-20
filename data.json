@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T18:43:54.217Z",
-  "runNumber": "3032",
+  "generatedAt": "2026-12-20T18:46:31.818Z",
+  "runNumber": "3033",
   "issues": [
     {
       "number": 1759,
@@ -435,8 +435,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T18:43:04Z",
-      "prs": []
+      "updatedAt": "2026-12-20T18:46:25Z",
+      "prs": [
+        {
+          "number": 1880,
+          "title": "reviewer: 大きな diff は全部読む／読めない範囲は結論に明記して続きの run を立てる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1880",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T18:46:23Z"
+        }
+      ]
     },
     {
       "number": 1799,
@@ -643,6 +653,20 @@
               "number": 1876,
               "title": "requestOf(thread) の純粋関数と、to=/when= タグの読み書き、古いタグの読み替え",
               "url": "https://github.com/yuma-seno/atomaton/issues/1876",
+              "state": "running",
+              "parent": 1874,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-20T18:46:31Z",
+              "prs": []
+            },
+            {
+              "number": 1879,
+              "title": "経路試験: 1 本のスレッドで post-result-comment → decide-turn-ending → Dispatch next agent → validate-pull-request（fake gh）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1879",
               "state": "open",
               "parent": 1874,
               "children": [],
@@ -650,15 +674,43 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-20T18:43:52Z",
+              "updatedAt": "2026-12-20T18:44:09Z",
+              "prs": []
+            },
+            {
+              "number": 1878,
+              "title": "Validate PR を sha 条件の待ちの依頼だけを進める形に置き換え、chain の推測と takeDownUnclaimedHoldMarkers を消す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1878",
+              "state": "open",
+              "parent": 1874,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-20T18:44:04Z",
+              "prs": []
+            },
+            {
+              "number": 1877,
+              "title": "endingOf と post-result-comment が to= / when=checks@sha を書く（sha は commit_and_push の値）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1877",
+              "state": "open",
+              "parent": 1874,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-20T18:43:59Z",
               "prs": []
             }
           ],
           "progress": {
             "done": 0,
-            "total": 1
+            "total": 4
           },
-          "updatedAt": "2026-12-20T18:41:33Z",
+          "updatedAt": "2026-12-20T18:46:30Z",
           "prs": []
         }
       ],
@@ -10919,78 +10971,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-03T07:07:43Z"
-        }
-      ]
-    },
-    {
-      "number": 833,
-      "title": "チェックが走らなかったことを緑にしない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/833",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-03T06:29:42Z",
-      "prs": [
-        {
-          "number": 908,
-          "title": "Required checks that could not run fail instead of passing green",
-          "url": "https://github.com/yuma-seno/atomaton/pull/908",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-03T06:08:30Z"
-        }
-      ]
-    },
-    {
-      "number": 828,
-      "title": "standing verdict を一つの対象にし、読みを一本化する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/828",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-03T06:29:29Z",
-      "prs": [
-        {
-          "number": 858,
-          "title": "Standing verdict on (commit, context) as one domain object",
-          "url": "https://github.com/yuma-seno/atomaton/pull/858",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-03T05:53:06Z"
-        }
-      ]
-    },
-    {
-      "number": 910,
-      "title": "CI validation never lands on stacked checkpoint pull requests (create_pr reports \"Running CI\"; no check run ever appears)",
-      "url": "https://github.com/yuma-seno/atomaton/issues/910",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-03T06:29:04Z",
-      "prs": [
-        {
-          "number": 915,
-          "title": "Record the CI verdict on the head, and give a slow run a verdict again",
-          "url": "https://github.com/yuma-seno/atomaton/pull/915",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-03T06:24:49Z"
         }
       ]
     }
