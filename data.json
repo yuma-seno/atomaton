@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T16:05:22.200Z",
-  "runNumber": "3006",
+  "generatedAt": "2026-12-20T16:05:42.834Z",
+  "runNumber": "3008",
   "issues": [
     {
       "number": 1759,
@@ -464,7 +464,7 @@
       "number": 1845,
       "title": "子の PR が、遅れた枝のまま親に入り、親の枝で初めてテストが食い違う",
       "url": "https://github.com/yuma-seno/atomaton/issues/1845",
-      "state": "needs",
+      "state": "running",
       "parent": null,
       "children": [
         {
@@ -558,7 +558,7 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-20T16:03:34Z",
+      "updatedAt": "2026-12-20T16:05:42Z",
       "prs": [
         {
           "number": 1860,
