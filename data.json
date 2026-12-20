@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T05:53:52.900Z",
-  "runNumber": "2855",
+  "generatedAt": "2026-12-20T05:54:20.396Z",
+  "runNumber": "2853",
   "issues": [
     {
       "number": 1782,
@@ -142,6 +142,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1787,
+          "title": "引き継ぎの空回りを止める：自分宛て通知の抑止と、同じ引き継ぎ2回続きの人への上げ",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1787",
+          "state": "running",
+          "parent": 1785,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T05:54:19Z",
+          "prs": [
+            {
+              "number": 1789,
+              "title": "Stop self-handoff loops: skip self-addressed notice, withhold third self hand-off",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1789",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T05:52:29Z"
+            }
+          ]
+        },
+        {
           "number": 1788,
           "title": "閉じない dispatch 印を閉じる：!stop を消さない、取消し時に印を閉じる",
           "url": "https://github.com/yuma-seno/atomaton/issues/1788",
@@ -154,30 +178,6 @@
           },
           "updatedAt": "2026-12-20T05:53:51Z",
           "prs": []
-        },
-        {
-          "number": 1787,
-          "title": "引き継ぎの空回りを止める：自分宛て通知の抑止と、同じ引き継ぎ2回続きの人への上げ",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1787",
-          "state": "running",
-          "parent": 1785,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T05:52:37Z",
-          "prs": [
-            {
-              "number": 1789,
-              "title": "Stop self-handoff loops: skip self-addressed notice, withhold third self hand-off",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1789",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T05:52:29Z"
-            }
-          ]
         }
       ],
       "progress": {
