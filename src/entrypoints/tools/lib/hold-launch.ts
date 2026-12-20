@@ -61,6 +61,11 @@ export function holdLaunchForCi(
 
   // A run still going will find the record. One that finished in the gap may not have, so
   // it is not relied on and CI is asked again.
+  //
+  // Left as is: a run that already read the thread before the record landed, and is still
+  // "going" here, never sees it. The patrol settles that launch once the record is stale
+  // (30 minutes). Closing it needs a record that CI-side jobs and this tool agree on
+  // atomically; the gap is one job's length wide and the patrol is its backstop.
   const going = findReusableCiRun(deps.runs(), deps.workflow, sha);
   if (going !== undefined && going.status !== "completed") return { held: true, sha };
   const started = deps.startCi(sha);

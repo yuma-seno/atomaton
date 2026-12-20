@@ -38,10 +38,11 @@ import { childCheck } from "../../adapters/github/parent-issue.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
 import { aboutHead, findReusableCiRun, listCiRuns, type CiRun } from "../../adapters/actions/ci-run.ts";
-import { startCi } from "../../adapters/actions/dispatch-targets.ts";
+import { startCi, type CiStart } from "../../adapters/actions/dispatch-targets.ts";
 import { getWorkflowName } from "../../adapters/runner/config.ts";
 import { agentResolver, unresolvedAddresseeRefusal } from "../../adapters/runner/agent-definitions.ts";
 import { acceptedAddressee } from "../../domain/work/addressee.ts";
+import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import {
   decideLaunchGate,
@@ -113,11 +114,28 @@ export type SettleOutcome =
  */
 export function settleLaunchGate(run: GateRun, deps: GateDeps): SettleOutcome {
   const standing = gateStanding(gateEntries(deps.comments()));
-  const action = decideLaunchGate({ standing, runSha: run.sha, conclusion: run.conclusion, branchHead: deps.branchHead() });
+  // The branch head is read only when a launch is actually waiting: this runs at the end of
+  // every CI run of a parent's head, and a run with nothing to settle must not depend on an
+  // API read that can fail.
+  const waiting = standing !== undefined && standing.done === undefined;
+  const action = decideLaunchGate({
+    standing,
+    runSha: run.sha,
+    conclusion: run.conclusion,
+    branchHead: waiting ? deps.branchHead() : undefined,
+  });
   if (action.kind === "ignore") return { kind: "ignored", why: action.why };
   const { record, recordedAt } = standing!;
   const settle = (outcome: LaunchGateDoneFields["outcome"], reds: number, text: string): void =>
     deps.post(doneBody({ id: record.id, outcome, reds }, text));
+  // The settled mark is written first, so a failed start would leave nobody holding the
+  // launch. Nothing was launched on these paths, so the request is written down again as a
+  // new record: the patrol finds it unsettled, starts CI again and, after enough tries,
+  // hands it to a person (`unsettledTail`).
+  const wakeOrRetry = (text: string): void => {
+    if (deps.startAgent(record.by, text)) return;
+    deps.post(recordBody({ ...record, id: newGateId() }, "The parent's agent could not be started to take up the last result; the launch is held again."));
+  };
 
   if (action.kind === "no-conclusion") {
     settle("no-conclusion", record.reds, `CI did not conclude for \`${run.sha.slice(0, 7)}\` (${run.conclusion || "no verdict"}): ${run.url}`);
@@ -138,8 +156,7 @@ export function settleLaunchGate(run: GateRun, deps: GateDeps): SettleOutcome {
       return { kind: "red", reds: action.reds, escalated: true };
     }
     settle("red", action.reds, text);
-    deps.startAgent(
-      record.by,
+    wakeOrRetry(
       `${text}\n\nFix this on your branch, \`commit_and_push\`, then call \`launch_sub_agent\` again with the same tasks.`,
     );
     return { kind: "red", reds: action.reds, escalated: false };
@@ -157,7 +174,7 @@ export function settleLaunchGate(run: GateRun, deps: GateDeps): SettleOutcome {
   if (problems.length > 0) {
     const reason = problems.join("; ");
     settle("refused", record.reds, `CI is green, but nothing was launched: ${reason}`);
-    deps.startAgent(record.by, `CI is green on \`${run.sha.slice(0, 7)}\`, but the launch was refused and nothing was started: ${reason}`);
+    wakeOrRetry(`CI is green on \`${run.sha.slice(0, 7)}\`, but the launch was refused and nothing was started: ${reason}`);
     return { kind: "refused", reason };
   }
 
@@ -180,7 +197,12 @@ export function settleLaunchGate(run: GateRun, deps: GateDeps): SettleOutcome {
   if (failed.length > 0) {
     const reason = `some children could not be started (${failed.join("; ")}). Started: ${list(launched)}; already started: ${list(skipped)}.`;
     settle("refused", record.reds, `CI is green. ${reason}`);
-    deps.startAgent(record.by, `CI is green on \`${run.sha.slice(0, 7)}\`, but ${reason} Launch the rest with \`launch_sub_agent\`.`);
+    // Not `wakeOrRetry`: a new record would put the children that did start back among the
+    // ones a launch may still make, so a failed wake-up here goes to a person instead.
+    const text = `CI is green on \`${run.sha.slice(0, 7)}\`, but ${reason} Launch the rest with \`launch_sub_agent\`.`;
+    if (!deps.startAgent(record.by, text)) {
+      deps.tellPerson(`${text}\nThe parent's agent could not be started to take it up.`);
+    }
     return { kind: "refused", reason };
   }
   settle("launched", record.reds, `CI is green on \`${run.sha.slice(0, 7)}\` (${run.url}). Launched: ${list(launched)}; already started: ${list(skipped)}.`);
@@ -285,20 +307,21 @@ export function patrolLaunchGate(
   parent: number,
   attemptLimit: number,
   now: number = Date.now(),
+  io: PatrolIo = livePatrolIo(repo, parent),
 ): string | undefined {
-  const entries = gateEntries(listComments(repo, parent));
+  const entries = gateEntries(io.deps.comments());
   const standing: GateStanding | undefined = gateStanding(entries);
   if (standing === undefined || standing.done !== undefined) return undefined;
   const recordedAt = standing.recordedAt === undefined ? NaN : Date.parse(standing.recordedAt);
   if (!Number.isFinite(recordedAt) || now - recordedAt < LAUNCH_GATE_STALE_MS) return undefined;
 
   const workflow = ciWorkflow();
-  const runs = listCiRuns(repo, workflow);
+  const runs = io.runs(workflow);
   const { record } = standing;
   const unresolved = findReusableCiRun(runs, workflow, record.sha);
   if (unresolved !== undefined && unresolved.status !== "completed") return undefined; // CI is going: its last job settles it.
 
-  const deps = liveDeps(repo, parent, "");
+  const deps = io.deps;
   let head: string | undefined;
   try {
     head = deps.branchHead();
@@ -309,8 +332,8 @@ export function patrolLaunchGate(
 
   const finished = latestFinishedRun(runs, record.sha, standing.recordedAt);
   if (head === record.sha && finished !== undefined) {
-    const run: GateRun = { sha: record.sha, conclusion: finished.conclusion ?? "", url: `https://github.com/${repo}/actions/runs/${finished.id}` };
-    const outcome = settleLaunchGate(run, { ...deps, failureSummary: () => failureSummaryOf(repo, String(finished.id)) });
+    const run: GateRun = { sha: record.sha, conclusion: io.verdictOf(finished), url: `https://github.com/${repo}/actions/runs/${finished.id}` };
+    const outcome = settleLaunchGate(run, { ...deps, failureSummary: () => io.failureSummary(finished) });
     return `settled from run ${finished.id}: ${outcome.kind}`;
   }
 
@@ -322,12 +345,52 @@ export function patrolLaunchGate(
   }
   if (head === undefined) {
     deps.post(doneBody({ id: record.id, outcome: "refused", reds: record.reds }, `The parent branch ${parentBranch(parent)} no longer exists, so the launch was dropped.`));
-    deps.startAgent(record.by, `The launch was held for CI, but ${parentBranch(parent)} no longer exists on origin. Launch again once it does.`);
+    const text = `The launch was held for CI, but ${parentBranch(parent)} no longer exists on origin. Launch again once it does.`;
+    if (!deps.startAgent(record.by, text)) deps.tellPerson(`${text}\nThe parent's agent could not be started to take it up.`);
     return "branch gone";
   }
   deps.post(recordBody({ ...record, id: newGateId(), sha: head }, `CI is started again on \`${head.slice(0, 7)}\`${head === record.sha ? "" : " (the branch moved)"}; the children launch when it is green.`));
-  const started = startCi(repo, ciWorkflow(), head, parentBranch(parent));
+  const started = io.startCi(head);
   return started.started ? "CI started again" : `CI could not be started: ${started.reason}`;
+}
+
+/** What the patrol reads and does outside the thread, so it can be run without GitHub. */
+export interface PatrolIo {
+  readonly deps: GateDeps;
+  readonly runs: (workflow: string) => CiRun[];
+  /** The run's verdict, as `GateRun.conclusion` reads it. */
+  readonly verdictOf: (run: CiRun) => string;
+  readonly failureSummary: (run: CiRun) => string;
+  readonly startCi: (head: string) => CiStart;
+}
+
+function livePatrolIo(repo: string, parent: number): PatrolIo {
+  return {
+    deps: liveDeps(repo, parent, ""),
+    runs: (workflow) => listCiRuns(repo, workflow),
+    verdictOf: (run) => verdictOfRun(run, readJobs(repo, run.id)),
+    failureSummary: (run) => failureSummaryOf(repo, String(run.id)),
+    startCi: (head) => startCi(repo, ciWorkflow(), head, parentBranch(parent)),
+  };
+}
+
+/**
+ * What a finished run says about the commit: the verdict job's own result, as the
+ * `launch-gate` job reads it. The run's conclusion is not it -- a run is red when the
+ * launch-gate job itself failed, or went down after launching the children, with every
+ * check green, and reading that as a red CI would wake the parent over a defect it does not have.
+ * A CI that has no verdict job (a project's own) has only the run's conclusion to go on.
+ */
+export function verdictOfRun(run: CiRun, jobs: readonly { name: string; conclusion: string | null }[] | undefined): string {
+  const verdict = jobs?.find((job) => job.name === CHECK_JOB_NAME);
+  const conclusion = verdict === undefined ? run.conclusion : verdict.conclusion;
+  return conclusion === "success" || conclusion === "failure" ? conclusion : "";
+}
+
+function readJobs(repo: string, runId: number): { name: string; conclusion: string | null }[] | undefined {
+  const read = ghRead("api", `repos/${repo}/actions/runs/${runId}/jobs?per_page=100`);
+  if (read.code !== 0) throw new Error(`could not read the jobs of run ${runId}: ${read.stderr.trim()}`);
+  return (JSON.parse(read.stdout || "{}") as { jobs?: { name: string; conclusion: string | null }[] }).jobs;
 }
 
 /** The newest finished run of `sha` that began after the record was written. */
@@ -375,8 +438,22 @@ function main(): void {
     conclusion: values.result === "success" ? "success" : values.result === "failure" ? "failure" : "",
     url: `https://github.com/${repo}/actions/runs/${runId}`,
   };
-  const outcome = settleLaunchGate(run, liveDeps(repo, parent, runId));
-  log(`#${parent}: ${JSON.stringify(outcome)}`);
+  log(`#${parent}: ${JSON.stringify(settleWithoutFailing(run, liveDeps(repo, parent, runId)))}`);
+}
+
+/**
+ * `settleLaunchGate`, never throwing. This runs as a job of the pull request's CI, whose
+ * conclusion is the whole run's: a launch that could not be settled must not turn checks
+ * that all passed into a red pull request. The record stays unsettled and the patrol takes it.
+ */
+export function settleWithoutFailing(run: GateRun, deps: GateDeps): SettleOutcome | { readonly kind: "error"; readonly message: string } {
+  try {
+    return settleLaunchGate(run, deps);
+  } catch (error) {
+    const message = (error as Error).message;
+    console.error(`::warning::launch-gate could not settle the launch on ${run.sha}: ${message}`);
+    return { kind: "error", message };
+  }
 }
 
 if (import.meta.main) main();

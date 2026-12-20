@@ -43,7 +43,7 @@ import { describeGateResult, needsAttention } from "../../../adapters/aggregatio
 import { buildMcpTools, defineMcpTool, positiveInt, serveMcpServer, z, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
 import { hardenCredentialHolder } from "../lib/harden.ts";
 import { dispatchRunner } from "../../../adapters/actions/dispatch.ts";
-import { getReloadLimit } from "../../../adapters/runner/config.ts";
+import { getPatrolMode, getReloadLimit } from "../../../adapters/runner/config.ts";
 import { isPrRun, nodeNumber, nodeType, refusePrRun } from "../../../adapters/runner/run-node.ts";
 import {
   reloadAccepted,
@@ -180,6 +180,12 @@ function holdOrStart(
     ...turnHeader({ ended: "waiting", audience: "person", agent: runAgent(), ...endingIdentity() }),
     `Atomaton: Launch held until CI is green on \`${result.sha.slice(0, 7)}\`:`,
     ...list,
+    // The launch job does not run for a project's own CI, on a private repository where the
+    // branch-head lookup is unavailable, or when two parents share a head. Those are settled
+    // only by the patrol, so with it off the hold would stall with nothing saying so.
+    ...(getPatrolMode() === "off"
+      ? ["", "The patrol is off. If the children have not started after CI has finished, call `launch_sub_agent` again."]
+      : []),
   ];
   postTurnComment({ number: String(parent), body: bodyLines.join("\n"), sessionEnds: true });
   return {
@@ -192,6 +198,9 @@ function holdOrStart(
         "No child was started. CI runs on the pushed head of your branch; the children start when it is green, " +
         "and if it is red you are started again with what failed. Work that is not pushed is not tested. " +
         "This session ends here." +
+        (getPatrolMode() === "off"
+          ? " The patrol is off: if CI finishes and no child starts, call launch_sub_agent again."
+          : "") +
         (result.ciRefusal !== undefined
           ? ` CI could not be started now (${result.ciRefusal}); the patrol will start it again.`
           : ""),

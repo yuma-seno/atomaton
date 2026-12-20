@@ -596,6 +596,14 @@ export const checkResultJob = new DefinedJob<Record<"parent", string>>(
           '  parent=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${PR_HEAD}/branches-where-head" \\',
           `    --jq '[.[].name | select(test("^atomaton/issue-[0-9]+$")) | ltrimstr("atomaton/issue-")] | .[0] // ""') || parent=""`,
           "fi",
+          // Only a parent whose thread carries a launch record is worth a job. Every agent's
+          // pull request has its own `atomaton/issue-N` as its head, so without this the
+          // launch-gate job -- and its concurrency group, which cancels a queued run -- would
+          // be part of every pull request's CI. An unreadable thread skips the job; the patrol
+          // settles a record nothing else did.
+          'if [ -n "${parent}" ]; then',
+          '  gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${parent}/comments" --jq ".[].body" 2>/dev/null | grep -q "atomaton:launch-gate=" || parent=""',
+          "fi",
           'echo "parent=${parent}" >> "${GITHUB_OUTPUT}"',
           "",
         ].join("\n"),
@@ -654,8 +662,10 @@ export const checkResultJob = new DefinedJob<Record<"parent", string>>(
  *
  * ## Why a job here, and why this job is what holds the permissions
  *
- * It runs only when the previous job found a parent, so the great majority of runs --
- * every pull request's -- skip it and pay nothing. `actions: write` and `issues: write`
+ * It runs only when the previous job found a parent whose thread holds a launch record,
+ * so the great majority of runs -- every pull request's, an agent's own included -- skip it
+ * and pay nothing. The script never fails the job (`settleWithoutFailing`): the run's
+ * conclusion is the pull request's verdict. `actions: write` and `issues: write`
  * are on this job alone, and it checks out the default branch's machinery only: nothing
  * of the branch under test runs in it, so a branch's code cannot reach those permissions.
  *

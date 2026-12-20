@@ -3,7 +3,16 @@ import type { Comment } from "../../adapters/github/thread.ts";
 import { LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG } from "../../adapters/github/tags.ts";
 import type { LaunchGateRecordFields } from "../../domain/work/launch-gate.ts";
 import { gateEntries } from "../../adapters/github/launch-gate-thread.ts";
-import { settleLaunchGate, unsettledTail, type GateDeps } from "./launch-gate.ts";
+import type { CiRun } from "../../adapters/actions/ci-run.ts";
+import {
+  patrolLaunchGate,
+  settleLaunchGate,
+  settleWithoutFailing,
+  unsettledTail,
+  verdictOfRun,
+  type GateDeps,
+  type PatrolIo,
+} from "./launch-gate.ts";
 
 const SHA = "abc1234";
 const RUN = (conclusion: string, sha = SHA) => ({ sha, conclusion, url: "https://github.com/o/r/actions/runs/9" });
@@ -166,5 +175,96 @@ describe("gateEntries and unsettledTail", () => {
       bot(4, LAUNCH_GATE_TAG.write(record({ id: "c" }))),
     ]);
     expect(unsettledTail(entries)).toBe(2);
+  });
+});
+
+describe("a launch gate that cannot do its work", () => {
+  test("a job whose reads fail does not throw, so the pull request's checks stay what they were", () => {
+    const w = world([held()], {
+      branchHead: () => {
+        throw new Error("API blip");
+      },
+    });
+    expect(settleWithoutFailing(RUN("success"), w.deps)).toEqual({ kind: "error", message: "API blip" });
+    expect(w.launched).toEqual([]);
+  });
+
+  test("a thread with no launch waiting settles without reading the branch", () => {
+    const w = world([], {
+      branchHead: () => {
+        throw new Error("must not be read");
+      },
+    });
+    expect(settleLaunchGate(RUN("success"), w.deps).kind).toBe("ignored");
+  });
+
+  test("a red whose agent could not be started is held again, not left settled with nobody on it", () => {
+    const w = world([held()], { startAgent: () => false });
+    settleLaunchGate(RUN("failure"), w.deps);
+    expect(unsettledTail(gateEntries(w.thread))).toBe(1);
+  });
+
+  test("a green whose children started but whose agent could not be told goes to a person", () => {
+    const w = world([held()], {
+      launch: (task) => {
+        if (task.issue === 12) throw new Error("refused");
+        w.launched.push(task.issue);
+      },
+      startAgent: () => false,
+    });
+    settleLaunchGate(RUN("success"), w.deps);
+    expect(w.told).toHaveLength(1);
+    expect(unsettledTail(gateEntries(w.thread))).toBe(0);
+  });
+});
+
+describe("the patrol reads the verdict job, not the run", () => {
+  const finishedRun: CiRun = {
+    id: 9,
+    status: "completed",
+    conclusion: "failure",
+    head_sha: SHA,
+    display_title: `Atomaton Check on ${SHA}`,
+    path: ".github/workflows/atomaton-check.yml",
+    created_at: "2026-01-01T01:00:00Z",
+    event: "workflow_dispatch",
+  };
+  const patrolWith = (w: ReturnType<typeof world>, jobs: { name: string; conclusion: string | null }[]): PatrolIo => ({
+    deps: w.deps,
+    runs: () => [finishedRun],
+    verdictOf: (run) => verdictOfRun(run, jobs),
+    failureSummary: () => "",
+    startCi: () => ({ started: true }),
+  });
+
+  test("a run red only because the launch job fell over launches the children and does not wake the parent", () => {
+    const w = world([held()]);
+    const io = patrolWith(w, [
+      { name: "atomaton-check", conclusion: "success" },
+      { name: "launch-gate", conclusion: "failure" },
+    ]);
+    expect(patrolLaunchGate("o/r", 1, 3, Date.now(), io)).toContain("launched");
+    expect(w.launched).toEqual([11, 12]);
+    expect(w.started).toEqual([]);
+  });
+
+  test("children already started before the job fell over are not started twice", () => {
+    const w = world([held()]);
+    w.alreadyDispatched.add(11);
+    patrolLaunchGate("o/r", 1, 3, Date.now(), patrolWith(w, [{ name: "atomaton-check", conclusion: "success" }]));
+    expect(w.launched).toEqual([12]);
+    expect(w.started).toEqual([]);
+  });
+
+  test("a failed verdict job is still a red", () => {
+    const w = world([held()]);
+    patrolLaunchGate("o/r", 1, 3, Date.now(), patrolWith(w, [{ name: "atomaton-check", conclusion: "failure" }]));
+    expect(w.launched).toEqual([]);
+    expect(w.started).toHaveLength(1);
+  });
+
+  test("a CI without a verdict job is judged by its run", () => {
+    expect(verdictOfRun(finishedRun, [{ name: "build", conclusion: "success" }])).toBe("failure");
+    expect(verdictOfRun({ ...finishedRun, conclusion: "cancelled" }, [])).toBe("");
   });
 });
