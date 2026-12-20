@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:48:50.871Z",
+  "generatedAt": "2026-12-20T10:48:58.353Z",
+  "runNumber": "406",
   "issues": [
     {
       "number": 1816,
@@ -334,6 +335,20 @@
       "prs": []
     },
     {
+      "number": 1825,
+      "title": "GitHub の障害でジョブが作られなかった実行を、Atomaton が自分で気づいて立て直す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1825",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T10:48:57Z",
+      "prs": []
+    },
+    {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1799",
@@ -507,20 +522,6 @@
       ]
     },
     {
-      "number": 1825,
-      "title": "GitHub の障害でジョブが作られなかった実行を、Atomaton が自分で気づいて立て直す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1825",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T10:48:51Z",
-      "prs": []
-    },
-    {
       "number": 1826,
       "title": "子 Issue が無いのに「子の終わり待ち」として、人のコメントと ! の操作を消す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1826",
@@ -545,7 +546,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:48:23Z",
+      "updatedAt": "2026-12-20T10:48:54Z",
       "prs": [
         {
           "number": 1823,
