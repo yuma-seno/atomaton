@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T15:06:35.738Z",
-  "runNumber": "2992",
+  "generatedAt": "2026-12-20T15:09:03.860Z",
+  "runNumber": "2991",
   "issues": [
     {
       "number": 1759,
@@ -234,16 +234,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T15:04:42Z",
+          "updatedAt": "2026-12-20T15:08:33Z",
           "prs": [
             {
               "number": 1832,
               "title": "patrol: restart a claimed request whose run failed without an ending (#1820)",
               "url": "https://github.com/yuma-seno/atomaton/pull/1832",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T15:06:34Z"
+              "updatedAt": "2026-12-20T15:08:51Z"
             }
           ]
         },
@@ -600,7 +600,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T15:05:02Z"
+          "updatedAt": "2026-12-20T15:08:59Z"
         }
       ]
     },
@@ -623,8 +623,8 @@
           "url": "https://github.com/yuma-seno/atomaton/pull/1859",
           "state": "OPEN",
           "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-20T15:03:45Z"
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T15:08:48Z"
         }
       ]
     },
