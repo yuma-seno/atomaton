@@ -75793,9 +75793,9 @@
   {
     "path": "sessions/issue-1821/engineer.json",
     "agent": "engineer",
-    "messages": 66,
-    "calls": 26,
-    "failed": 1,
+    "messages": 75,
+    "calls": 28,
+    "failed": 8,
     "refused": 1,
     "skills": [],
     "reported": true,
@@ -75808,7 +75808,8 @@
       "create_root_issue": 1,
       "merge_base_into_branch": 1,
       "update_pr": 1,
-      "check_merge_readiness": 1
+      "check_merge_readiness": 1,
+      "get_workflow_run": 2
     },
     "acts": {
       "other": 11,
@@ -75869,6 +75870,21 @@
             "commit_and_push": 1,
             "merge_base_into_branch": 1,
             "update_pr": 1
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-20T12:59:04Z",
+        "ended": "2026-12-20T13:05:07Z",
+        "seconds": 363,
+        "ended_because": "completed",
+        "messages": 75,
+        "compactions": 0,
+        "iterations": 4,
+        "server_calls": {
+          "github": {
+            "get_workflow_run": 2
           }
         },
         "loop_recoveries": 0
