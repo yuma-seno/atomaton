@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:53:30.246Z",
-  "runNumber": "2955",
+  "generatedAt": "2026-12-20T12:53:27.864Z",
+  "runNumber": "2954",
   "issues": [
     {
       "number": 1845,
@@ -11,30 +11,6 @@
       "state": "needs",
       "parent": null,
       "children": [
-        {
-          "number": 1846,
-          "title": "配るルールセットで main の「チェック必須」を最新要求にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1846",
-          "state": "running",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T12:53:29Z",
-          "prs": [
-            {
-              "number": 1851,
-              "title": "配るルールセットで main の「チェック必須」を最新要求にする",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1851",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:51:53Z"
-            }
-          ]
-        },
         {
           "number": 1848,
           "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
@@ -48,6 +24,30 @@
           },
           "updatedAt": "2026-12-20T12:52:34Z",
           "prs": []
+        },
+        {
+          "number": 1846,
+          "title": "配るルールセットで main の「チェック必須」を最新要求にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1846",
+          "state": "running",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:51:56Z",
+          "prs": [
+            {
+              "number": 1851,
+              "title": "配るルールセットで main の「チェック必須」を最新要求にする",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1851",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T12:51:53Z"
+            }
+          ]
         },
         {
           "number": 1847,
@@ -708,7 +708,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T12:53:26Z",
+          "updatedAt": "2026-12-20T12:51:27Z",
           "prs": [
             {
               "number": 1844,
