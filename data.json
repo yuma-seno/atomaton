@@ -1,9 +1,86 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T08:50:23.306Z",
-  "runNumber": "2893",
+  "generatedAt": "2026-12-20T08:55:46.166Z",
+  "runNumber": "2892",
   "issues": [
+    {
+      "number": 1799,
+      "title": "patrol の機能を棚卸しして見直す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1799",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1804,
+          "title": "patrol の runner 変数の警告を消し、queued 滞留の通知 Issue 作成時にメンションを足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1804",
+          "state": "running",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T08:55:44Z",
+          "prs": [
+            {
+              "number": 1809,
+              "title": "patrol: drop runner-variable warnings; mention the owner when the queued-runs issue is opened",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1809",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T08:54:15Z"
+            }
+          ]
+        },
+        {
+          "number": 1808,
+          "title": "設計：patrol の再起動を「人と同じスラッシュコマンドのコメント」にし、waiting-for-retry ラベルを足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1808",
+          "state": "running",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T08:50:22Z",
+          "prs": []
+        },
+        {
+          "number": 1803,
+          "title": "patrol の再起動の数え方を変え、人へ上げる条件と cancel を覆さない条件を入れる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1803",
+          "state": "running",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T08:50:11Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 3
+      },
+      "updatedAt": "2026-12-20T08:51:40Z",
+      "prs": [
+        {
+          "number": 1809,
+          "title": "patrol: drop runner-variable warnings; mention the owner when the queued-runs issue is opened",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1809",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T08:54:15Z"
+        }
+      ]
+    },
     {
       "number": 1806,
       "title": "launch_sub_agent が open な sub-issue を「not open」と拒否する",
@@ -425,63 +502,6 @@
           "updatedAt": "2026-12-20T08:11:21Z"
         }
       ]
-    },
-    {
-      "number": 1799,
-      "title": "patrol の機能を棚卸しして見直す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1799",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1808,
-          "title": "設計：patrol の再起動を「人と同じスラッシュコマンドのコメント」にし、waiting-for-retry ラベルを足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1808",
-          "state": "running",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T08:50:22Z",
-          "prs": []
-        },
-        {
-          "number": 1804,
-          "title": "patrol の runner 変数の警告を消し、queued 滞留の通知 Issue 作成時にメンションを足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1804",
-          "state": "running",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T08:50:12Z",
-          "prs": []
-        },
-        {
-          "number": 1803,
-          "title": "patrol の再起動の数え方を変え、人へ上げる条件と cancel を覆さない条件を入れる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1803",
-          "state": "running",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T08:50:11Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 3
-      },
-      "updatedAt": "2026-12-20T08:50:08Z",
-      "prs": []
     },
     {
       "number": 1781,
