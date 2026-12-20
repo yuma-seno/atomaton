@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T07:46:24.140Z",
-  "runNumber": "1424",
+  "generatedAt": "2026-12-20T07:48:47.288Z",
+  "runNumber": "2878",
   "issues": [
     {
       "number": 1799,
@@ -36,16 +36,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T07:32:35Z",
+          "updatedAt": "2026-12-20T07:47:00Z",
           "prs": [
             {
               "number": 1796,
               "title": "Notice: offer !upgrade or update.ts by PAT presence; detection_scope defaults to all",
               "url": "https://github.com/yuma-seno/atomaton/pull/1796",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T07:45:00Z"
+              "updatedAt": "2026-12-20T07:48:44Z"
             }
           ]
         },
@@ -370,7 +370,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T07:46:23Z",
+      "updatedAt": "2026-12-20T07:48:35Z",
       "prs": []
     },
     {
