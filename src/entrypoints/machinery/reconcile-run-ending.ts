@@ -172,7 +172,10 @@ import { mentionPrefix } from "../../domain/work/mention.ts";
 import { parkedParentLine, type ParentWait } from "../../domain/work/parked-parent.ts";
 import { askStanding } from "../../domain/work/thread.ts";
 import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
+import { listLiveRuns } from "../../adapters/github/run-status.ts";
+import { restartDecision } from "../../domain/work/patrol-restart.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { strandedRetryFacts } from "./patrol-turns.ts";
 import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import {
   askAwaitingRun,
@@ -465,8 +468,9 @@ function settleHandoverNeverTaken(args: {
 
 /**
  * What the watch writes for a run that ended without its ending: a notice, a settlement,
- * or nothing. Returns whether it posted a record that gives the node back to a person.
- * It moves no label — `main` does, once, whatever this returns.
+ * or nothing. Returns `"handover"` when it posted a record that gives the node back to a
+ * person the thread cannot yet show, and `"none"` otherwise — a missing-ending notice reads
+ * back through the projection like any other word. It moves no label — `main` does, once.
  */
 function watchEnding(args: {
   repo: string;
@@ -475,7 +479,7 @@ function watchEnding(args: {
   titledAgent: string | undefined;
   values: { conclusion?: string; "started-at"?: string };
   standing: ReadableStanding;
-}): boolean {
+}): "handover" | "none" {
   const { repo, number, watchRunId, titledAgent, values, standing } = args;
 
   // The gate, one rule for every watched run (#285): the thread says who took the
@@ -498,11 +502,13 @@ function watchEnding(args: {
       conclusion: values.conclusion,
       startedAt: values["started-at"],
       standing,
-    });
+    })
+      ? "handover"
+      : "none";
   }
   if (endingLeftBy(standing.comments, watchRunId, endingWalkReaders)) {
     console.error(`reconcile-run-ending: run ${watchRunId} left its ending on #${number}; nothing to do`);
-    return false;
+    return "none";
   }
   if (!askUnanswered(standing.comments, claimedAsk, endingWalkReaders)) {
     // The claim is open on this run's side, but the ask has an answer — a watch
@@ -512,7 +518,19 @@ function watchEnding(args: {
     console.error(
       `reconcile-run-ending: the ask run ${watchRunId} claimed on #${number} is already answered; nothing to do`,
     );
-    return false;
+    return "none";
+  }
+
+  // A run that ended `failure` after it claimed is what the patrol restarts (the dispatch
+  // hold reads its ask as stale), so while that is what the patrol would do nothing is written
+  // here: no notice, no mention, and the labels follow the projection. Anything else — the
+  // budget spent, a person's decision, a run that did not end `failure` — is told as before.
+  if ((values.conclusion ?? "").trim() === "failure") {
+    const facts = strandedRetryFacts(repo, { number, state: "open" }, standing, () => listLiveRuns(repo));
+    if (facts !== undefined && restartDecision(facts).action === "restart") {
+      console.error(`reconcile-run-ending: run ${watchRunId} failed after claiming on #${number}; the patrol restarts it, so no notice`);
+      return "none";
+    }
   }
 
   // The shared handover judgment (#998), before the notice and before the labels —
@@ -538,7 +556,7 @@ function watchEnding(args: {
   });
   if (!verdict.stands) {
     console.error(`reconcile-run-ending: the missing-ending notice on #${number} stands down: ${verdict.why}`);
-    return false;
+    return "none";
   }
 
   // The agent the notice names for its recovery lines: the title's for a runner
@@ -563,11 +581,11 @@ function watchEnding(args: {
   if (!posted.ok) {
     console.error(`::error::reconcile-run-ending: could not post the notice on #${number}: ${posted.stderr || posted.stdout}`);
     process.exitCode = 1;
-    return false;
+    return "none";
   }
   console.error(`reconcile-run-ending: posted the missing-ending notice on #${number}`);
 
-  return true;
+  return "none";
 }
 
 function main(): void {
@@ -616,15 +634,17 @@ function main(): void {
     return;
   }
 
-  const posted = watchEnding({ repo, number, watchRunId, titledAgent, values, standing });
+  const ending = watchEnding({ repo, number, watchRunId, titledAgent, values, standing });
 
   // The one exit that moves the labels, whatever the watch did above — a path that stops
   // early must not leave the dead run's `atomaton/in-progress` behind (#1769). A record
   // the watch just posted is not yet visible to a read, so it says the ball is a person's;
   // otherwise the thread is read again and the projection answers, a finished run being
-  // no holder.
-  if (posted) {
-    // The children are not the notice's to change, so the first read's answer stands.
+  // no holder. Only the settlement of a handover nobody took is such a record: the
+  // missing-ending notice is read back by the projection like the patrol's own reconcile, so
+  // a run that is to be restarted reads `waiting-for-retry` and one that is not, a person's.
+  if (ending === "handover") {
+    // The children are not the record's to change, so the first read's answer stands.
     applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, String(number));
     return;
   }

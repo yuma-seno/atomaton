@@ -1021,6 +1021,53 @@ function recordAttempt(args: {
 }
 
 /**
+ * What the patrol would judge about the request stranded on `node`, for a caller that is
+ * deciding the labels or whether to tell a person: the run that held it is over, so the run
+ * listing answers. `undefined` where the patrol would not act at all — a person holds the
+ * turn, the node is closed, the patrol is off, a person has already been told, or no request
+ * is stranded. Exported so the exits of a run read the same facts the patrol acts on.
+ */
+export function strandedRetryFacts(
+  repo: string,
+  node: OpenNode,
+  standing: ReadableStanding,
+  runs: () => LiveRunListing,
+): RestartFacts | undefined {
+  if (standing.nodeClosed || standing.holder === "person" || getPatrolMode() === PATROL_OFF) return undefined;
+  const stranded = strandedAsk(repo, node, standing, runs);
+  const records = patrolRecords(standing.comments);
+  if (typeof stranded === "string" || records.escalated) return undefined;
+  return restartFacts(repo, node, standing, stranded.ask, records, runs);
+}
+
+/**
+ * The same facts for a run that is still inside its own failing job and named the request
+ * it was started for. The run listing cannot call its own request stranded (it is live
+ * itself), so the ask is the caller's word; the checks `strandedAsk` makes on the request's
+ * author and agent are made here too, because a restart nobody will make must not be left
+ * unsaid. `cancelled` is the caller's word that GitHub cancelled its job — a stop the patrol
+ * leaves alone, which the listing cannot show while the job is still running. `undefined`
+ * when the patrol would not act on the request at all.
+ */
+export function restartFactsForAsk(
+  repo: string,
+  number: number,
+  standing: ReadableStanding,
+  ask: number,
+  cancelled = false,
+): RestartFacts | undefined {
+  if (ask <= 0 || standing.nodeClosed || getPatrolMode() === PATROL_OFF) return undefined;
+  const entry = standing.comments.find((comment) => comment.id === ask);
+  if (entry === undefined || !readers.requestedAgent(entry.body)) return undefined;
+  if (entry.isHuman && !authorCanWrite(repo, entry.authorLogin)) return undefined;
+  const records = patrolRecords(standing.comments);
+  if (records.escalated) return undefined;
+  let listing: LiveRunListing | undefined;
+  const facts = restartFacts(repo, { number, state: "open" }, standing, ask, records, () => (listing ??= listLiveRuns(repo)));
+  return cancelled ? { ...facts, runOutcome: { kind: "cancelled", url: "" } } : facts;
+}
+
+/**
  * The catch-all for a label a run's ending left wrong (#1769): whoever holds the node and
  * whatever the pass did, the labels are made to say what the thread says. A watch that
  * never ran, or failed, is healed here at the next sweep. It starts and tells nobody.
@@ -1031,17 +1078,10 @@ function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListin
   if (worn.length === 0 && node.comments === 0) return;
   try {
     const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, siblings: true, runListing: runs() });
-    // Judged only where the pass could restart: an unclaimed request nobody can take up.
-    // A restart this pass has just made leaves a fresh marker, which `strandedAsk` does not
-    // call stranded, so the node reads as running.
-    let retry: RestartFacts | undefined;
-    if (standing.readable && !standing.nodeClosed && standing.holder !== "person" && getPatrolMode() !== PATROL_OFF) {
-      const stranded = strandedAsk(repo, node, standing, runs);
-      const records = patrolRecords(standing.comments);
-      if (typeof stranded !== "string" && !records.escalated) {
-        retry = restartFacts(repo, node, standing, stranded.ask, records, runs);
-      }
-    }
+    // Judged only where the pass could restart: a request nobody can take up. A restart this
+    // pass has just made leaves a fresh marker, which `strandedAsk` does not call stranded,
+    // so the node reads as running.
+    const retry = standing.readable ? strandedRetryFacts(repo, node, standing, runs) : undefined;
     const move = projectTurnLabels(standing, "reconciling", retry);
     if (!move.write) return;
     // Only a difference is written. A write refused (a rate limit among them) is left for

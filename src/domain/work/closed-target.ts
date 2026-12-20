@@ -610,24 +610,24 @@ function standingLines(standing: DispatchNoticeStanding | undefined, agent: stri
  * for, and a run started without it would be one the thread cannot account for. Starting
  * one anyway risks two runs on one node.
  *
- * The advice is to retry, because the condition is transient by nature: a rate limit
- * clears, the thread catches up, and the next attempt's marker goes out. It names the
- * command so the person does not have to work out how to start the run again.
+ * The condition is transient by nature: a rate limit clears, the thread catches up, and
+ * the next attempt's marker goes out. So nobody is mentioned — the patrol restarts a request
+ * nothing takes up and tells a person when its budget is spent. The notice names the command
+ * for a person who wants it sooner.
  */
 export function dispatchUnconfirmedNotice(unconfirmed: {
   agent: string;
   number: number;
   context: string;
-  notify: string;
 }): string {
-  const { agent, number, context, notify } = unconfirmed;
+  const { agent, number, context } = unconfirmed;
   return [
-    `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because the dispatch could not be confirmed.`,
+    `Atomaton: \`${agent}\` was not started on #${number}, because the dispatch could not be confirmed.`,
     "",
     `What was about to happen: ${context}.`,
     "",
     "The comment that records a dispatch could not be posted or was not visible in the thread, so the machinery could not tell whether another run had already been asked for. Starting one anyway would leave a run nothing on this issue accounts for.",
     "",
-    "This is usually transient. Retry shortly by commenting `/`" + agent + "` on this issue.",
+    "This is usually transient, and it mentions nobody: the patrol starts a request that nothing takes up, and a person is told only if it does not get going. To start it sooner, comment `/" + agent + "` on this issue.",
   ].join("\n");
 }
