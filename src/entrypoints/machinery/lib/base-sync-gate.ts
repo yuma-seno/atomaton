@@ -44,11 +44,16 @@ export const RESOLVER_AGENT = "engineer";
  * machinery's turn while it waits for a validation verdict is also `holder === "machine"`,
  * but it holds nothing a resolution would collide with, and it does not expire while work
  * is open below the node — counting it meant a conflicted ancestor was never asked.
+ * A node parked on its sub-issues is the same: its newest turn event is a `waiting` ending
+ * (the park) or a child's start, and no run of its own is on the branch.
  */
 export function inFlightFrom(standing: ThreadStanding): boolean | undefined {
   if (!standing.readable) return undefined;
   if (standing.holder === "person") return false;
-  if (standing.holder === "machine") return standing.newestTurnEvent?.id !== standing.machineryHold;
+  if (standing.holder === "machine") {
+    if (standing.newestTurnEvent?.event === "waiting") return false;
+    return standing.newestTurnEvent?.id !== standing.machineryHold;
+  }
   const claim = standing.runLiveness?.claim;
   if (claim === undefined || !claim.read) return undefined;
   return !claim.finished;

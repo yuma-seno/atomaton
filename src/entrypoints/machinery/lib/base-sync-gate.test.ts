@@ -192,6 +192,19 @@ describe("inFlightFrom", () => {
     expect(inFlightFrom(waiting)).toBe(false);
   });
 
+  test("an ancestor parked on its sub-issues is not work in flight", () => {
+    const parked = standing({ holder: "machine", newestTurnEvent: { id: 12, event: "waiting" }, machineryHold: 7 });
+    expect(inFlightFrom(parked)).toBe(false);
+  });
+
+  test("an ancestor parked on its sub-issues is asked to resolve the conflict", () => {
+    const parked = standing({ holder: "machine", newestTurnEvent: { id: 12, event: "waiting" }, machineryHold: 7 });
+    const { fx, trace } = fake({ sync: { kind: "held", at: 20 } });
+    fx.inFlight = () => inFlightFrom(parked);
+    expect(gateRun(fx, RUN)).toEqual({ held: true });
+    expect(trace.requests).toEqual([{ ancestor: 20, child: 30 }]);
+  });
+
   test("an unclaimed request after that hold is work in flight", () => {
     const requested = standing({ holder: "machine", newestTurnEvent: { id: 9, event: "asked" }, machineryHold: 7 });
     expect(inFlightFrom(requested)).toBe(true);
