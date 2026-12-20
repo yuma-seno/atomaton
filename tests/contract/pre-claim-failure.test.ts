@@ -84,6 +84,28 @@ describe("a run that stopped before it claimed the turn", () => {
   });
 
   /**
+   * The order the patrol's restart depends on (#1861). A run that reports writes its ending
+   * BEFORE the session is saved, and the label move reads the thread AFTER both, so a run
+   * that dies in between leaves a claim with no ending (which the patrol restarts) and
+   * never a label that says a person's turn over an ending nobody wrote. On the pre-claim
+   * pair the comment comes before the label, for the same reason: the comment step may
+   * write nothing (the patrol restarts), and the label then follows the projection.
+   */
+  test("the ending is written before the session is saved, and the labels follow both", () => {
+    const at = (name: string) => {
+      const index = steps.findIndex((s) => s.name === name);
+      expect(index, `step "${name}" must exist`).toBeGreaterThanOrEqual(0);
+      return index;
+    };
+    const comment = at("Post result comment");
+    const save = at("Save session to atomaton-data branch");
+    const labels = at("Move the turn labels: the labels the thread now says");
+    expect(comment).toBeLessThan(save);
+    expect(save).toBeLessThan(labels);
+    expect(at(REPORT)).toBeLessThan(at(LABELS));
+  });
+
+  /**
    * And nothing runs the pair on a run that DID take the turn.
    *
    * A run that claimed and then reported has its own ending and its own release step;

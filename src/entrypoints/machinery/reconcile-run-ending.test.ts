@@ -889,3 +889,90 @@ describe("reconcile-run-ending.ts", () => {
     expect(removedLabels(r.ghCalls)).toEqual([]);
   });
 });
+
+/**
+ * #1861: a run that claimed the turn and then ended `failure` is what the patrol restarts,
+ * so the watch writes nothing and the labels say `waiting-for-retry` and nothing else. The
+ * same run past the patrol's budget, or after a person's word, is the person's: the notice
+ * is posted as before and the label is `waiting-for-person` alone.
+ */
+describe("reconcile-run-ending.ts: a claimed run that ended failure", () => {
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const DISPATCH = 900;
+  const marker = {
+    id: DISPATCH,
+    body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
+    user: { type: "Bot" },
+    created_at: hoursAgo(3),
+  };
+  const took = {
+    id: 901,
+    body: `<!-- atomaton:took=${DISPATCH} run=${RUN_ID} -->`,
+    user: { type: "Bot" },
+    created_at: hoursAgo(2.9),
+  };
+  const links = JSON.stringify({
+    data: {
+      repository: {
+        issueOrPullRequest: {
+          __typename: "Issue",
+          parent: null,
+          subIssues: { nodes: [] },
+          closedByPullRequestsReferences: { nodes: [] },
+          timelineItems: { nodes: [] },
+        },
+      },
+    },
+  });
+
+  function watch(comments: Record<string, unknown>[]) {
+    const dir = makeConfigDir({
+      patrol: { mode: "on" },
+      chain: { labels: { in_progress: "atomaton/in-progress", waiting_for_person: "atomaton/waiting-for-person", waiting_for_retry: "atomaton/waiting-for-retry" } },
+    });
+    try {
+      return runWithFakeGh(scriptPath("reconcile-run-ending.ts"), argv({ conclusion: "failure" }), {
+        cwd: dir,
+        env: { GITHUB_REPOSITORY: REPO },
+        rules: [
+          {
+            match: ["run", "list"],
+            stdout: JSON.stringify([
+              {
+                databaseId: RUN_ID,
+                displayTitle: `${AGENT} on #${NUMBER}`,
+                status: "completed",
+                conclusion: "failure",
+                createdAt: hoursAgo(2.9),
+                url: RUN_URL,
+              },
+            ]),
+          },
+          { match: ["actions/runs/" + RUN_ID], stdout: JSON.stringify({ status: "completed", conclusion: "failure" }) },
+          { match: ["api", "graphql"], stdout: links },
+          ...(rulesFor({ comments, wearing: ["atomaton/in-progress"] }) ?? []),
+        ],
+      });
+    } finally {
+      removeTemp(dir);
+    }
+  }
+
+  test("the patrol will restart it: no notice, and the node ends waiting-for-retry only", () => {
+    const r = watch([marker, took]);
+    expect(r.status).toBe(0);
+    expect(postedNotice(r)).toBeUndefined();
+    expect(r.stderr).toContain("the patrol restarts it, so no notice");
+    expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-retry"]);
+    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
+  });
+
+  test("a person spoke after the request: the notice is posted and the node ends waiting-for-person only", () => {
+    const spoke = { id: 902, body: "please stop", user: { type: "User", login: "alice" }, created_at: hoursAgo(2.8) };
+    const r = watch([marker, took, spoke]);
+    expect(r.status).toBe(0);
+    expect(postedNotice(r)).toContain(`atomaton:ended=done answers=${DISPATCH} run=${RUN_ID}`);
+    expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
+    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
+  });
+});
