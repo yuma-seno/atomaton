@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T08:08:58.850Z",
-  "runNumber": "1426",
+  "generatedAt": "2026-12-20T08:11:25.272Z",
+  "runNumber": "2882",
   "issues": [
+    {
+      "number": 1798,
+      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T08:09:41Z",
+      "prs": [
+        {
+          "number": 1801,
+          "title": "patrol: 起動歴のないノードに turn ラベルを付けない (#1798)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1801",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T08:11:21Z"
+        }
+      ]
+    },
     {
       "number": 1778,
       "title": "Atomaton: workflow runs are stuck in the queue",
@@ -355,41 +379,32 @@
       ]
     },
     {
-      "number": 1798,
-      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T08:03:58Z",
-      "prs": [
-        {
-          "number": 1801,
-          "title": "patrol: 起動歴のないノードに turn ラベルを付けない (#1798)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1801",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T08:07:35Z"
-        }
-      ]
-    },
-    {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1799",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1803,
+          "title": "patrol の再起動の数え方を変え、人へ上げる条件と cancel を覆さない条件を入れる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1803",
+          "state": "open",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T08:11:22Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 1
       },
-      "updatedAt": "2026-12-20T08:08:57Z",
+      "updatedAt": "2026-12-20T08:11:16Z",
       "prs": []
     },
     {
@@ -11258,30 +11273,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-12-01T11:27:27Z"
-        }
-      ]
-    },
-    {
-      "number": 798,
-      "title": "machinery: 生成 workflow の machinery script 呼び出しに改名 skew の解決を入れる（src 側、次リリース配信）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/798",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-01T11:16:37Z",
-      "prs": [
-        {
-          "number": 801,
-          "title": "Resolve one-release rename skew when generated workflows call machinery scripts (#798)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/801",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-01T11:11:27Z"
         }
       ]
     }
