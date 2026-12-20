@@ -475,6 +475,11 @@ function escalate(args: {
   strandedHold?: boolean;
   reason?: ImmediateReason;
   runnerFailure?: string;
+  /**
+   * The run that took the ask and is over. Without it any claim on the ask reads as "a newer
+   * claim holds the turn" and stands the notice down; with it only a claim by ANOTHER run does.
+   */
+  claimedRun?: number;
 }): boolean {
   const { repo, number, type, agent, attempts, ask } = args;
   // The node's closure is read here, at the handover, and not at the top of the pass: a node
@@ -488,7 +493,11 @@ function escalate(args: {
   // The ask is named too, so a claim on it — or a sweep record superseding it — stands
   // the notice down.
   const newest = standing.readable && standing.newestTurnEvent !== undefined ? standing.newestTurnEvent.id : ask;
-  const verdict = handbackStands({ standing, checksScope: "none", anchor: { newest, ask } });
+  const verdict = handbackStands({
+    standing,
+    checksScope: "none",
+    anchor: { newest, ask, ...(args.claimedRun === undefined ? {} : { run: args.claimedRun }) },
+  });
   if (!verdict.stands) {
     log(`#${number}: the escalation stands down — ${verdict.why}`);
     return false;
@@ -756,7 +765,8 @@ function strandedAsk(
   const number = node.number;
   // The dispatch hold's own judgement, from its own read: `release` means nothing can
   // still take this ask up. It owns the rest of the rules on its own — an unclaimed,
-  // answered or settled ask is `fresh`, a live run is `fresh`, a claimed ask is `fresh`, a
+  // answered or settled ask is `fresh`, a live run is `fresh`, a claimed ask is `fresh` unless its run
+  // ended `failure` and left no ending (that run vanished, and only a restart answers it), a
   // machinery hold leaves no standing ask at all, and a run listing that failed is
   // `undetermined` rather than stale.
   const judgement = standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs()));
@@ -862,6 +872,7 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
       lastRefusal: records.lastRefusal,
       reason: decision.why === "attempts" ? undefined : decision.why,
       runnerFailure: decision.runUrl,
+      ...(standing.openClaim?.ask === ask && standing.openClaim.run > 0 ? { claimedRun: standing.openClaim.run } : {}),
     });
     log(`#${number}: ${decision.why}, so ${told ? "a person was told" : "nothing was written"}`);
     return told ? "escalated" : "skipped";
@@ -1017,7 +1028,7 @@ function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListin
     // A restart this pass has just made leaves a fresh marker, which `strandedAsk` does not
     // call stranded, so the node reads as running.
     let retry: RestartFacts | undefined;
-    if (standing.readable && !standing.nodeClosed && standing.holder === "machine" && getPatrolMode() !== PATROL_OFF) {
+    if (standing.readable && !standing.nodeClosed && standing.holder !== "person" && getPatrolMode() !== PATROL_OFF) {
       const stranded = strandedAsk(repo, node, standing, runs);
       const records = patrolRecords(standing.comments);
       if (typeof stranded !== "string" && !records.escalated) {

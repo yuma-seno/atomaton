@@ -12,6 +12,7 @@ import {
   VALIDATION_HOLD_STALE_MINUTES,
   type ClaimLiveness,
   type ClaimLock,
+  type EndedRunFact,
   type RunPresenceRead,
   type RunStatusRead,
   type StandingAsk,
@@ -336,6 +337,11 @@ describe("the machinery's standing ask (#985)", () => {
   const RUN_QUEUED: RunPresenceRead = { read: true, live: true };
   const PRESENCE_UNREAD: RunPresenceRead = { read: false, why: "HTTP 403: Resource not accessible" };
 
+  const ended = (conclusion: string, minutesAfterAsk = 1): EndedRunFact => ({
+    failure: conclusion === "failure",
+    at: ago(ASK_RUN_GRACE_MINUTES + 1 - minutesAfterAsk),
+  });
+
   const standing = (over: Partial<StandingAsk> = {}): StandingAsk => ({
     ask: 60,
     agent: "engineer",
@@ -387,8 +393,24 @@ describe("the machinery's standing ask (#985)", () => {
     // the node back (a refused dispatch writes one), a settlement says the run that was
     // to take it is over.
     expect(verdictOf(standing({ claimed: true }))).toBe("hold");
+    expect(verdictOf(standing({ claimed: true, run: { read: true, live: false, lastEnded: ended("success") } }))).toBe(
+      "hold",
+    );
+    expect(verdictOf(standing({ claimed: true, run: { read: true, live: false, lastEnded: ended("cancelled") } }))).toBe(
+      "hold",
+    );
     expect(verdictOf(standing({ answered: true }))).toBe("hold");
     expect(verdictOf(standing({ settled: true }))).toBe("hold");
+  });
+
+  test("a claimed ask whose run failed and left no ending is stranded", () => {
+    const failed = (run: RunPresenceRead, over: Partial<StandingAsk> = {}) =>
+      verdictOf(standing({ claimed: true, run, ...over }));
+    expect(failed({ read: true, live: false, lastEnded: ended("failure") })).toBe("release");
+    // A run still going, an answered ask and a failure older than the ask are not it.
+    expect(failed({ read: true, live: true, lastEnded: ended("failure") })).toBe("hold");
+    expect(failed({ read: true, live: false, lastEnded: ended("failure") }, { answered: true })).toBe("hold");
+    expect(failed({ read: true, live: false, lastEnded: ended("failure", -5) })).toBe("hold");
   });
 
   test("a run listing that could not be read is undetermined, never released", () => {

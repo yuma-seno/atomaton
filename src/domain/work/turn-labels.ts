@@ -169,7 +169,7 @@ function reconciled(standing: ThreadStanding | undefined, retry: RestartFacts | 
         }
       );
     case "agent":
-      return claimed(standing);
+      return claimed(standing, retry);
   }
 }
 
@@ -183,7 +183,7 @@ function reconciled(standing: ThreadStanding | undefined, retry: RestartFacts | 
  * answer, and a read that was not asked for, or could not be made, decides nothing —
  * standing down is how a label is not moved over a state nobody measured.
  */
-function claimed(standing: Extract<ThreadStanding, { readonly readable: true }>): TurnLabelMove {
+function claimed(standing: Extract<ThreadStanding, { readonly readable: true }>, retry: RestartFacts | undefined): TurnLabelMove {
   const liveness = standing.runLiveness;
   if (liveness === undefined) {
     return { write: false, why: "the standing carries no word on the run holding the turn, so nothing can be decided" };
@@ -198,19 +198,23 @@ function claimed(standing: Extract<ThreadStanding, { readonly readable: true }>)
   if (!claim.finished) {
     return { write: true, phase: "running", why: "the run that claimed the turn is still running" };
   }
-  return {
-    write: true,
-    phase: "with-person",
-    why: "the run that claimed the turn has finished, so nothing is working and the turn is a person's",
-  };
+  // A run that ended `failure` without an ending is one the patrol restarts: the caller passes
+  // `retry` for exactly that state, and `stopped` answers what the next pass will do.
+  return (
+    stopped(retry) ?? {
+      write: true,
+      phase: "with-person",
+      why: "the run that claimed the turn has finished, so nothing is working and the turn is a person's",
+    }
+  );
 }
 
 /**
  * Whether a request nobody has claimed is waiting for the patrol's restart.
  *
- * `retry` is the caller's word that the request is stranded (no run can take it up) and
- * carries what the patrol judges that on. A claimed turn is not here: the patrol does not
- * restart one, so `waiting-for-retry` would promise a restart nothing makes. It is
+ * `retry` is the caller's word that the request is stranded (no run can take it up, or the
+ * run that claimed it ended `failure` with no ending) and carries what the patrol judges that
+ * on. A claimed turn whose run is still running is not here. It is
  * judged by `restartDecision`, the function the patrol acts on, so the label says exactly
  * what the next pass will do: a restart is `waiting-for-retry`, and everything else is left
  * to the caller's own reading, because `waiting-for-person` belongs only where a person is

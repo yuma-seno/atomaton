@@ -220,6 +220,17 @@ export interface ClaimLock {
 }
 
 /**
+ * How the newest finished run for a node ended: whether GitHub concluded it `failure` (and not
+ * `cancelled`, `stopped`, `success`), and when it was created. A claim whose run ended this
+ * way and wrote no ending is a run that vanished, which a restart can fix.
+ */
+export interface EndedRunFact {
+  readonly failure: boolean;
+  /** GitHub's `created_at` of that run. */
+  readonly at: string;
+}
+
+/**
  * What is known about a run for a node that has not finished — or why it could not be read.
  *
  * The same two answers as `RunStatusRead`, for the same reason: a read that failed is not
@@ -228,7 +239,7 @@ export interface ClaimLock {
  * progress, so somebody may still arrive.
  */
 export type RunPresenceRead =
-  | { readonly read: true; readonly live: boolean }
+  | { readonly read: true; readonly live: boolean; readonly lastEnded?: EndedRunFact }
   | { readonly read: false; readonly why: string };
 
 /**
@@ -325,6 +336,23 @@ export function claimFreshness(claim: ClaimLock, liveness: ClaimLiveness, nowMs:
 }
 
 /**
+ * A claimed ask whose run is over: it ended `failure` after the ask, nothing for the node is
+ * running, and (the caller has checked) no ending answers the ask. Nothing is left that could
+ * write the ending, so the ask is as stranded as one nobody took up.
+ *
+ * Only `failure`: a run that succeeded without an ending, or was cancelled or stopped, is not
+ * one a restart is known to fix. A run that cannot be dated after the ask is not this ask's.
+ */
+function claimedRunVanished(ask: StandingAsk): boolean {
+  if (!ask.run.read || ask.run.live) return false;
+  const ended = ask.run.lastEnded;
+  if (ended === undefined || !ended.failure) return false;
+  const endedAt = Date.parse(ended.at);
+  const askedAt = Date.parse(ask.at);
+  return Number.isFinite(endedAt) && Number.isFinite(askedAt) && endedAt >= askedAt;
+}
+
+/**
  * Whether a run may still take up an ask nobody has claimed (#985).
  *
  * The state this answers is the one `claimFreshness` cannot: there is no claim to ask a
@@ -344,7 +372,8 @@ export function claimFreshness(claim: ClaimLock, liveness: ClaimLiveness, nowMs:
  * coming. The same goes for an ask whose time cannot be read: it may be a second old.
  */
 export function askFreshness(ask: StandingAsk, nowMs: number): LockFreshness {
-  if (ask.claimed || ask.answered || ask.settled) return "fresh";
+  if (ask.answered || ask.settled) return "fresh";
+  if (ask.claimed) return claimedRunVanished(ask) ? "stale" : "fresh";
   if (!ask.run.read) return "unknown";
   if (ask.run.live) return "fresh";
   const age = ageMinutes(ask.at, nowMs);

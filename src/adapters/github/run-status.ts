@@ -30,7 +30,7 @@
  */
 import { ghRead } from "./gh.ts";
 import { parseRunTitle } from "../../domain/work/run-report.ts";
-import type { ClaimLiveness, RunPresenceRead, RunStatusRead } from "../../domain/work/stale-lock.ts";
+import type { ClaimLiveness, EndedRunFact, RunPresenceRead, RunStatusRead } from "../../domain/work/stale-lock.ts";
 import type { OpenClaim, RunLiveness } from "../../domain/work/thread-standing.ts";
 import { runOutcomeSince, type EndedRun, type RunOutcome } from "../../domain/work/patrol-restart.ts";
 
@@ -186,9 +186,25 @@ export function liveRunForNode(
   ownRunId: number | undefined,
   listing?: LiveRunListing,
 ): RunPresenceRead {
-  const listed = liveRunsFor(TURN_WORKFLOWS, repo, number, ownRunId, listing);
+  const read = listing ?? listLiveRuns(repo);
+  if (!read.read) return { read: false, why: read.why };
+  const listed = liveRunsFor(TURN_WORKFLOWS, repo, number, ownRunId, read);
   if (!listed.read) return { read: false, why: listed.why };
-  return { read: true, live: listed.runs.length > 0 };
+  const lastEnded = newestEndedFor(read.ended, number);
+  return { read: true, live: listed.runs.length > 0, ...(lastEnded === undefined ? {} : { lastEnded }) };
+}
+
+/**
+ * The newest finished run of a request's workflows for `number`. A validation is not a run of
+ * the request, the same exclusion `runOutcomeFor` makes.
+ */
+function newestEndedFor(ended: readonly EndedRun[], number: number): EndedRunFact | undefined {
+  let newest: EndedRun | undefined;
+  for (const run of ended) {
+    if (run.number !== number || run.workflow === VALIDATION_WORKFLOW) continue;
+    if (newest === undefined || Date.parse(run.createdAt) > Date.parse(newest.createdAt)) newest = run;
+  }
+  return newest === undefined ? undefined : { failure: newest.conclusion === "failure", at: newest.createdAt };
 }
 
 /**

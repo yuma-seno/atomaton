@@ -807,6 +807,54 @@ describe("patrol-turns.ts", () => {
     expect(r.stdout).toContain("cancelled");
   });
 
+  describe("a run that took the request and vanished without an ending", () => {
+    const took = (id: number, ask: number, hours: number) => ({
+      id,
+      body: `<!-- atomaton:took=${ask} run=42 -->`,
+      user: { type: "Bot" },
+      created_at: hoursAgo(hours),
+    });
+    const claimedAsk = () => [markerVisible(), marker(900, "reviewer", 3), took(901, 900, 2.9)];
+
+    test("is restarted for the same agent and the same request, with a record that mentions nobody", () => {
+      const r = run(PASS, rules(claimedAsk(), [endedRun("failure", 2.9)]));
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toBeDefined();
+      const marked = markersPosted(r.ghCalls).join("\n");
+      expect(marked).toContain("dispatch=reviewer");
+      expect(marked).toContain("atomaton:dispatches=900");
+      expect(marked).not.toContain("@");
+    });
+
+    test("is left alone when the run was cancelled", () => {
+      const r = run(PASS, rules(claimedAsk(), [endedRun("cancelled", 2.9)]));
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+      expect(posted(r.ghCalls)).toEqual([]);
+    });
+
+    test("is left alone when the run succeeded: only a failure is known to be mended by a restart", () => {
+      const r = run(PASS, rules(claimedAsk(), [endedRun("success", 2.9)]));
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+    });
+
+    test("is left alone when its ending was written", () => {
+      const r = run(PASS, rules([...claimedAsk(), ending(902, "done", 900, 2.8)], [endedRun("failure", 2.9)]));
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+    });
+
+    test("is left alone when a person commented after the request", () => {
+      const r = run(PASS, rules([...claimedAsk(), comment(902, "hold on", 2.5)], [endedRun("failure", 2.9)]));
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+      expect(posted(r.ghCalls)).toEqual([]);
+    });
+
+    test("goes to a person after three restarts whose runs vanished the same way", () => {
+      const r = run(PASS, rules([...afterAttempts(3), took(950, 907, 1.5)], [endedRun("failure", 1.4)]));
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+      expect(escalationOf(r)).toBeDefined();
+    });
+  });
+
   test("a run cancelled before the request is another request's", () => {
     const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3)], [endedRun("cancelled", 4)]));
     expect(dispatched(r.ghCalls), "the older cancel does not answer this request").toBeDefined();
