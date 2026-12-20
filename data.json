@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T07:04:12.863Z",
-  "runNumber": "2868",
+  "generatedAt": "2026-12-20T07:08:33.098Z",
+  "runNumber": "2869",
   "issues": [
     {
       "number": 1778,
@@ -191,10 +191,63 @@
       ]
     },
     {
+      "number": 1792,
+      "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1792",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1794,
+          "title": "通知本文を PAT の有無で出し分け、detection_scope 既定を all にし、docs を直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1794",
+          "state": "needs",
+          "parent": 1792,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T07:03:12Z",
+          "prs": [
+            {
+              "number": 1796,
+              "title": "Notice: offer !upgrade or update.ts by PAT presence; detection_scope defaults to all",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1796",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T07:02:58Z"
+            }
+          ]
+        },
+        {
+          "number": 1793,
+          "title": "ローカル更新の入口 update.ts を足す（update-atomaton.ts の PR 作成までを切り出す）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1793",
+          "state": "running",
+          "parent": 1792,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T07:03:18Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 2
+      },
+      "updatedAt": "2026-12-20T07:03:24Z",
+      "prs": []
+    },
+    {
       "number": 1785,
       "title": "atomaton が engineer に渡すと結論したまま自分に /atomaton を返し続ける。止めたあと新しいコメントが全部削除される詰まりが残る",
       "url": "https://github.com/yuma-seno/atomaton/issues/1785",
-      "state": "needs",
+      "state": "running",
       "parent": null,
       "children": [
         {
@@ -250,16 +303,16 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T07:03:29Z",
+      "updatedAt": "2026-12-20T07:08:32Z",
       "prs": [
         {
           "number": 1795,
           "title": "Stop self-handoff loops and close stranded dispatch markers on !stop (#1785)",
           "url": "https://github.com/yuma-seno/atomaton/pull/1795",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T07:04:10Z"
+          "updatedAt": "2026-12-20T07:06:58Z"
         },
         {
           "number": 1790,
@@ -271,59 +324,6 @@
           "updatedAt": "2026-12-20T06:38:30Z"
         }
       ]
-    },
-    {
-      "number": 1792,
-      "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1792",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1794,
-          "title": "通知本文を PAT の有無で出し分け、detection_scope 既定を all にし、docs を直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1794",
-          "state": "needs",
-          "parent": 1792,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T07:03:12Z",
-          "prs": [
-            {
-              "number": 1796,
-              "title": "Notice: offer !upgrade or update.ts by PAT presence; detection_scope defaults to all",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1796",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T07:02:58Z"
-            }
-          ]
-        },
-        {
-          "number": 1793,
-          "title": "ローカル更新の入口 update.ts を足す（update-atomaton.ts の PR 作成までを切り出す）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1793",
-          "state": "running",
-          "parent": 1792,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T07:03:18Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 2
-      },
-      "updatedAt": "2026-12-20T07:03:24Z",
-      "prs": []
     },
     {
       "number": 1781,
