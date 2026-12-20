@@ -44,7 +44,7 @@
  * `applyTurnLabels` — the one function every writer already calls, and the one that
  * verifies the move landed (#1125).
  */
-import type { ThreadStanding } from "./thread-standing.ts";
+import { childStillWorking, type ThreadStanding } from "./thread-standing.ts";
 
 /**
  * Which of the four states the node's labels should show. `untouched` is an open node no
@@ -110,7 +110,7 @@ export function projectTurnLabels(standing: ThreadStanding | undefined, act: Tur
       // read taken now may not show it (see the header's "the act").
       return { write: true, phase: "running", why: "a run took the turn" };
     case "giving-back":
-      return { write: true, phase: "with-person", why: "the caller is handing the turn to a person" };
+      return handedToPerson(standing, "the caller is handing the turn to a person");
     case "reconciling":
       return reconciled(standing);
   }
@@ -142,11 +142,7 @@ function reconciled(standing: ThreadStanding | undefined): TurnLabelMove {
   }
   switch (standing.holder) {
     case "person":
-      return {
-        write: true,
-        phase: "with-person",
-        why: "the thread's newest word leaves the turn with a person",
-      };
+      return handedToPerson(standing, "the thread's newest word leaves the turn with a person");
     case "machine":
       // An ask nobody has claimed is a run on its way (#965), so the work is still in
       // flight: this is also the state a hand-off ending leaves, which is why a chain
@@ -186,9 +182,22 @@ function claimed(standing: Extract<ThreadStanding, { readonly readable: true }>)
   if (!claim.finished) {
     return { write: true, phase: "running", why: "the run that claimed the turn is still running" };
   }
-  return {
-    write: true,
-    phase: "with-person",
-    why: "the run that claimed the turn has finished, so nothing is working and the turn is a person's",
-  };
+  return handedToPerson(standing, "the run that claimed the turn has finished, so nothing is working and the turn is a person's");
+}
+
+/**
+ * The turn leaves the run: a person's, unless a child an agent launched is still working
+ * under the node (#1850). A parent waiting on its children is not waiting on a person, so
+ * it keeps `running` — `atomaton/in-progress` already covers "a turn parked on agents
+ * working under it" — and the label that asks a person to act waits for the children's
+ * reports to wake the parent. Decided on the same `childStillWorking` the park and the
+ * aggregation gate use; a standing with no children read (or none readable) decides
+ * nothing here, so the caller that wants this answer reads `siblings`.
+ */
+function handedToPerson(standing: ThreadStanding | undefined, why: string): Extract<TurnLabelMove, { readonly write: true }> {
+  const siblings = standing?.readable === true ? standing.siblings : undefined;
+  if (siblings?.read === true && siblings.children.some(childStillWorking)) {
+    return { write: true, phase: "running", why: "a child an agent launched is still working under this node, so the turn waits on it, not on a person (#1850)" };
+  }
+  return { write: true, phase: "with-person", why };
 }
