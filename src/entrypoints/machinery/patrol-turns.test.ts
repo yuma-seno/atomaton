@@ -1612,3 +1612,82 @@ describe("the label reconcile reaches only nodes with a turn history", () => {
     expect(r.stderr).toContain("left for the next pass");
   });
 });
+
+describe("an issue held on an ancestor whose branch conflicts (`base-sync-hold`)", () => {
+  /** The gate's record on the held issue: the declaration, inside its `waiting` ending. */
+  function hold(id: number, on: number, hours: number) {
+    return {
+      id,
+      body: `<!-- atomaton:base-sync-hold on=#${on} agent=engineer by= -->\n<!-- atomaton:ended=waiting answers=800 run=42 -->\n\nAtomaton: on hold.`,
+      user: { type: "Bot" },
+      created_at: hoursAgo(hours),
+    };
+  }
+
+  /** #5 is the ancestor, parked on its open child #9, which is the held issue. */
+  function nodes(child: unknown[], ancestor: unknown[] = [ending(700, "waiting", 600, 30)]) {
+    return rulesForNodes([
+      { number: 5, comments: ancestor, open: { subIssues: [9] } },
+      { number: 9, comments: child },
+    ]);
+  }
+
+  const liveOn5 = { match: ["run", "list"], stdout: JSON.stringify([{ databaseId: 77, displayTitle: "#5", status: "in_progress", createdAt: hoursAgo(0.1) }]) };
+
+  function requestsOn5(calls: readonly (readonly string[])[]): string[] {
+    return markersPosted(calls).filter((body) => body.includes("merge_base_into_branch"));
+  }
+
+  test("the ancestor is asked to resolve, though it is parked on the very child that waits", () => {
+    const r = run(PASS, nodes([hold(900, 5, 3)]));
+    expect(r.status).toBe(0);
+    expect(requestsOn5(r.ghCalls).length, "the resolution request is posted on #5").toBe(1);
+    const started = dispatches(r.ghCalls);
+    expect(started.length).toBe(1);
+    expect(started[0]).toContain("agent=engineer");
+    expect(started[0]).toContain("number=5");
+    const record = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
+    expect(record, "the attempt is recorded on the held issue").toContain(`attempt 1 of ${PATROL_ATTEMPT_LIMIT}`);
+  });
+
+  test("a hold younger than the grace asks nobody", () => {
+    const r = run(PASS, nodes([hold(900, 5, 0.2)]));
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    expect(requestsOn5(r.ghCalls)).toEqual([]);
+  });
+
+  test("an ancestor with a live run asks nobody", () => {
+    const r = run(PASS, [liveOn5, ...nodes([hold(900, 5, 3)])]);
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    expect(requestsOn5(r.ghCalls)).toEqual([]);
+  });
+
+  test("an ancestor asked a moment ago is not asked again", () => {
+    const r = run(PASS, nodes([hold(900, 5, 3), record(901, "redispatched", 0.2)]));
+    expect(dispatches(r.ghCalls)).toEqual([]);
+  });
+
+  test("an attempt older than the grace is followed by the next, counted", () => {
+    const r = run(PASS, nodes([hold(900, 5, 5), record(901, "redispatched", 3)]));
+    expect(dispatches(r.ghCalls).length).toBe(1);
+    const recorded = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
+    expect(recorded).toContain(`attempt 2 of ${PATROL_ATTEMPT_LIMIT}`);
+  });
+
+  test("past the attempt limit a person is told, and nothing more is asked", () => {
+    const spent = Array.from({ length: PATROL_ATTEMPT_LIMIT }, (_, i) => record(901 + i, "redispatched", 4 - i * 0.5 - 0.5));
+    const r = run(PASS, nodes([hold(900, 5, 5), ...spent]));
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    expect(requestsOn5(r.ghCalls)).toEqual([]);
+    const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+    expect(notice).toContain("held on #5");
+    expect(notice).toContain("@alice");
+  });
+
+  test("once a person has been told it is not repeated", () => {
+    const spent = Array.from({ length: PATROL_ATTEMPT_LIMIT }, (_, i) => record(901 + i, "redispatched", 4 - i * 0.5 - 0.5));
+    const r = run(PASS, nodes([hold(900, 5, 5), ...spent, record(950, "escalated", 0.1)]));
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    expect(posted(r.ghCalls).filter((body) => body.includes("atomaton:patrol="))).toEqual([]);
+  });
+});
