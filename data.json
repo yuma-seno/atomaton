@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:34:44.575Z",
-  "runNumber": "2912",
+  "generatedAt": "2026-12-20T10:34:55.690Z",
+  "runNumber": "2913",
   "issues": [
     {
       "number": 1778,
@@ -342,6 +342,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1821,
+          "title": "patrol のラベル付け直しを、ターン歴のあるノードだけに絞る",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1821",
+          "state": "running",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T10:34:54Z",
+          "prs": []
+        },
+        {
           "number": 1820,
           "title": "受け取り後に消えた run（claim 済み・終了コメントなし）を patrol の再起動対象にする",
           "url": "https://github.com/yuma-seno/atomaton/issues/1820",
@@ -353,20 +367,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-20T10:34:43Z",
-          "prs": []
-        },
-        {
-          "number": 1821,
-          "title": "patrol のラベル付け直しを、ターン歴のあるノードだけに絞る",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1821",
-          "state": "open",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T10:32:46Z",
           "prs": []
         },
         {
@@ -484,7 +484,7 @@
         "done": 5,
         "total": 7
       },
-      "updatedAt": "2026-12-20T10:32:50Z",
+      "updatedAt": "2026-12-20T10:34:53Z",
       "prs": [
         {
           "number": 1809,
