@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T16:50:11.454Z",
-  "runNumber": "3013",
+  "generatedAt": "2026-12-20T16:53:37.873Z",
+  "runNumber": "3014",
   "issues": [
     {
       "number": 1759,
@@ -272,7 +272,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-20T16:50:09Z"
+              "updatedAt": "2026-12-20T16:53:36Z"
             }
           ]
         },
@@ -368,20 +368,6 @@
         "total": 5
       },
       "updatedAt": "2026-12-20T16:35:26Z",
-      "prs": []
-    },
-    {
-      "number": 1839,
-      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T16:50:06Z",
       "prs": []
     },
     {
@@ -568,7 +554,21 @@
         "done": 7,
         "total": 8
       },
-      "updatedAt": "2026-12-20T16:36:05Z",
+      "updatedAt": "2026-12-20T16:53:17Z",
+      "prs": []
+    },
+    {
+      "number": 1839,
+      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T16:52:25Z",
       "prs": []
     },
     {
