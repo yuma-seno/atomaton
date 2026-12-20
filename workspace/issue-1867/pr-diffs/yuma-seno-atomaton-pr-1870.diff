@@ -1,0 +1,127 @@
+diff --git a/src/entrypoints/machinery/lib/base-sync-gate.test.ts b/src/entrypoints/machinery/lib/base-sync-gate.test.ts
+index e821a6c0d..ecf00655c 100644
+--- a/src/entrypoints/machinery/lib/base-sync-gate.test.ts
++++ b/src/entrypoints/machinery/lib/base-sync-gate.test.ts
+@@ -1,9 +1,10 @@
+ import { describe, expect, test } from "bun:test";
+ import type { AncestorSync } from "../../../adapters/github/ancestor-sync.ts";
+ import { readBaseSyncHolds, writeBaseSyncHold } from "../../../adapters/github/base-sync-hold.ts";
+-import { ENDED_TAG } from "../../../adapters/github/tags.ts";
++import { DISPATCH_TAG, ENDED_TAG, TOOK_TAG } from "../../../adapters/github/tags.ts";
+ import { shapedThread } from "../../../domain/work/thread.ts";
+ import { readers } from "../../../adapters/github/thread.ts";
++import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
+ import type { ThreadStanding } from "../../../domain/work/thread-standing.ts";
+ import { gateRun, inFlightFrom, type GateEffects, type GateRun } from "./base-sync-gate.ts";
+ 
+@@ -185,13 +186,49 @@ describe("what a held run leaves on the thread", () => {
+ });
+ 
+ describe("inFlightFrom", () => {
+-  const standing = (facts: object) => ({ readable: true, ...facts }) as unknown as ThreadStanding;
++  const standing = (facts: object) => ({ readable: true, comments: [], readers, ...facts }) as unknown as ThreadStanding;
+ 
+   test("a machine turn that is only the wait for a validation verdict is not work in flight", () => {
+     const waiting = standing({ holder: "machine", newestTurnEvent: { id: 7, event: "asked" }, machineryHold: 7 });
+     expect(inFlightFrom(waiting)).toBe(false);
+   });
+ 
++  /** The comments of a node parked on a child, whose newest turn event is the child's start. */
++  const parkedThread = (...after: string[]) => {
++    const bodies = [
++      DISPATCH_TAG.write("atomaton"),
++      TOOK_TAG.write({ ask: 1, run: 2 }),
++      turnCommentBody({ ended: "waiting", audience: "person", agent: "atomaton", answers: 1, run: 2, body: "parked" }),
++      DISPATCH_TAG.write("engineer"),
++      ...after,
++    ];
++    const comments = bodies.map((body, index) => ({ id: index + 1, body, quoted: false }));
++    const shaped = shapedThread(comments as never, readers);
++    return standing({
++      holder: "machine",
++      comments: shaped.comments,
++      readers,
++      newestTurnEvent: { id: 4, event: "asked" },
++      machineryHold: 3,
++    });
++  };
++
++  test("an ancestor parked on its sub-issues is not work in flight, though a child's start is its newest event", () => {
++    expect(inFlightFrom(parkedThread())).toBe(false);
++  });
++
++  test("an ancestor parked on its sub-issues is asked to resolve the conflict", () => {
++    const parked = parkedThread();
++    const { fx, trace } = fake({ sync: { kind: "held", at: 20 } });
++    fx.inFlight = () => inFlightFrom(parked);
++    expect(gateRun(fx, RUN)).toEqual({ held: true });
++    expect(trace.requests).toEqual([{ ancestor: 20, child: 30 }]);
++  });
++
++  test("a parent that took its park back up with a claim is work in flight", () => {
++    expect(inFlightFrom(parkedThread(TOOK_TAG.write({ ask: 4, run: 5 })))).toBe(true);
++  });
++
+   test("an unclaimed request after that hold is work in flight", () => {
+     const requested = standing({ holder: "machine", newestTurnEvent: { id: 9, event: "asked" }, machineryHold: 7 });
+     expect(inFlightFrom(requested)).toBe(true);
+diff --git a/src/entrypoints/machinery/lib/base-sync-gate.ts b/src/entrypoints/machinery/lib/base-sync-gate.ts
+index 993d4dff9..c4921f8ca 100644
+--- a/src/entrypoints/machinery/lib/base-sync-gate.ts
++++ b/src/entrypoints/machinery/lib/base-sync-gate.ts
+@@ -26,9 +26,9 @@
+  */
+ import type { AncestorSync } from "../../../adapters/github/ancestor-sync.ts";
+ import { readBaseSyncHolds, writeBaseSyncHold } from "../../../adapters/github/base-sync-hold.ts";
+-import { withLLMContext } from "../../../adapters/github/tags.ts";
++import { isResultComment, withLLMContext } from "../../../adapters/github/tags.ts";
+ import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
+-import type { ThreadStanding } from "../../../domain/work/thread-standing.ts";
++import type { ReadableStanding, ThreadStanding } from "../../../domain/work/thread-standing.ts";
+ 
+ /**
+  * The agent asked to resolve a conflicted ancestor branch. Named here because the request
+@@ -37,6 +37,24 @@ import type { ThreadStanding } from "../../../domain/work/thread-standing.ts";
+  */
+ export const RESOLVER_AGENT = "engineer";
+ 
++/**
++ * Is the node's turn parked on the agents under it? The newest `waiting` ending that is
++ * not a validation's hold on its checks, with no claim written after it (a claim is the
++ * run that took the park back up). Later comments do not matter: a child's start lands
++ * on the parent's thread after the park and reads as an `asked` event.
++ */
++function parkedOnChildren(standing: ReadableStanding): boolean {
++  const { comments, readers } = standing;
++  for (let index = comments.length - 1; index >= 0; index -= 1) {
++    const body = comments[index]!.body;
++    if (readers.claim(body) !== undefined) return false;
++    const ending = readers.ending(body);
++    if (ending === "") continue;
++    return ending === "waiting" && !isResultComment(body);
++  }
++  return false;
++}
++
+ /**
+  * Is a resolution request or a run already on its way on a node? undefined when nobody can tell.
+  *
+@@ -44,11 +62,17 @@ export const RESOLVER_AGENT = "engineer";
+  * machinery's turn while it waits for a validation verdict is also `holder === "machine"`,
+  * but it holds nothing a resolution would collide with, and it does not expire while work
+  * is open below the node — counting it meant a conflicted ancestor was never asked.
++ * A node parked on its sub-issues is the same: it has no run of its own on the branch.
++ * Its newest turn event may be a child's start (`asked`) rather than the park's `waiting`
++ * ending, so the park is read from the ending and the claims, not from the newest event.
+  */
+ export function inFlightFrom(standing: ThreadStanding): boolean | undefined {
+   if (!standing.readable) return undefined;
+   if (standing.holder === "person") return false;
+-  if (standing.holder === "machine") return standing.newestTurnEvent?.id !== standing.machineryHold;
++  if (standing.holder === "machine") {
++    if (parkedOnChildren(standing)) return false;
++    return standing.newestTurnEvent?.id !== standing.machineryHold;
++  }
+   const claim = standing.runLiveness?.claim;
+   if (claim === undefined || !claim.read) return undefined;
+   return !claim.finished;
