@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T18:09:55.568Z",
-  "runNumber": "1485",
+  "generatedAt": "2026-12-20T18:12:12.773Z",
+  "runNumber": "3025",
   "issues": [
     {
       "number": 1759,
@@ -253,7 +253,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T18:09:55Z"
+              "updatedAt": "2026-12-20T18:12:11Z"
             }
           ]
         },
@@ -300,7 +300,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T18:09:54Z",
+      "updatedAt": "2026-12-20T18:12:02Z",
       "prs": []
     },
     {
@@ -425,8 +425,18 @@
         "done": 5,
         "total": 5
       },
-      "updatedAt": "2026-12-20T18:09:18Z",
-      "prs": []
+      "updatedAt": "2026-12-20T18:11:18Z",
+      "prs": [
+        {
+          "number": 1873,
+          "title": "遅れた枝の PR を親・main に入れない（#1845）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1873",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T18:11:17Z"
+        }
+      ]
     },
     {
       "number": 1799,
