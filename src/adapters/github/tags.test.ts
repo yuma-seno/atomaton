@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, REPORT_HEAD_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from "./tags.ts";
+import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, REPORT_HEAD_TAG, SUPERSEDE_TAG, TOOK_TAG, withLLMContext, withoutTags } from "./tags.ts";
 
 /**
  * These markers carry state between workflow runs through GitHub, so they live in the
@@ -633,5 +633,14 @@ describe("isQuotation", () => {
   test("a body with no marker, or with no ending beside it, is told apart by the marker alone", () => {
     expect(isQuotation("just a remark")).toBe(false);
     expect(isQuotation(ENDED_TAG.write({ verb: "done", answers: 0, run: 1 }))).toBe(false);
+  });
+});
+
+describe("TOOK_TAG head", () => {
+  test("round-trips a claim with a head and reads the older form without one", () => {
+    const head = "8b67a0908b67a0908b67a0908b67a0908b67a090";
+    expect(TOOK_TAG.read(TOOK_TAG.write({ ask: 7, run: 9, head }))).toEqual({ ask: 7, run: 9, head });
+    expect(TOOK_TAG.write({ ask: 7, run: 9 })).toBe("<!-- atomaton:took=7 run=9 -->");
+    expect(TOOK_TAG.read("<!-- atomaton:took=7 run=9 -->")).toEqual({ ask: 7, run: 9 });
   });
 });

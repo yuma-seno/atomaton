@@ -251,17 +251,22 @@ export const ENDED_TAG = makeCompoundTag<{ verb: string; answers: number; run: n
  * comment (a new issue's body) mints one: it posts the dispatch marker its own
  * agent would have had and claims that, so every claim on the thread names a
  * comment a later ending can answer (#636).
+ *
+ * `head` is optional: on a pull request the claim names the commit the run started on, so
+ * a validation can tell "this ask already ran on this commit" from "this ask is new here".
+ * Claims written before it existed, and claims on issues, carry none and still parse.
  */
-export const TOOK_TAG = makeCompoundTag<{ ask: number; run: number }>(
+export const TOOK_TAG = makeCompoundTag<{ ask: number; run: number; head?: string }>(
   "took",
-  String.raw`(\d+) run=(\d+)`,
+  String.raw`(\d+) run=(\d+)(?: head=([0-9a-f]{7,64}))?`,
   (match) => {
     const ask = match[1];
     const run = match[2];
     if (ask === undefined || run === undefined) return undefined;
-    return { ask: Number(ask), run: Number(run) };
+    const head = match[3];
+    return { ask: Number(ask), run: Number(run), ...(head === undefined ? {} : { head }) };
   },
-  ({ ask, run }) => `${ask} run=${run}`,
+  ({ ask, run, head }) => `${ask} run=${run}${head === undefined ? "" : ` head=${head}`}`,
   ({ ask }) => `atomaton:took=${ask}`,
 );
 

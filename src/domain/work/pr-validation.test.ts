@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { addresseeName } from "./addressee.ts";
-import { contextsPassed, decideValidationOutcome, handsToPerson, noConclusionLead, owedToPerson } from "./pr-validation.ts";
+import { claimHandledAtHead, contextsPassed, decideValidationOutcome, handsToPerson, noConclusionLead, owedToPerson } from "./pr-validation.ts";
 import { addressed } from "./testing/addressee.ts";
 import type { ThreadHold } from "./thread.ts";
 
@@ -769,5 +769,56 @@ describe("an update pull request whose CI is red", () => {
     expect(plain.summary).toBe(
       "CI concluded failure. Nobody was dispatched to fix it. Why: the thread names no agent to start. Comment /engineer on this pull request to ask for it.",
     );
+  });
+});
+
+describe("a request that already ran on this commit", () => {
+  const handledAtHead = { run: 99 };
+  const decideRepeat = (conclusion: string, hold: ThreadHold = free, extra = {}) =>
+    decideValidationOutcome({ conclusion, ...agents, hold, handledAtHead, ...extra });
+
+  test("the first red verdict starts the agent", () => {
+    expect(decide("failure").next).toBeDefined();
+  });
+
+  test("a second red verdict starts nobody, hands over with the reason, and owes a person a mention", () => {
+    for (const hold of [free, { kind: "parked" } as ThreadHold]) {
+      const outcome = decideRepeat("failure", hold);
+      expect(outcome.verdict).toBe("failed");
+      expect(outcome.next).toBeUndefined();
+      expect(outcome.handOver?.clause).toContain("did not move");
+      expect(owedToPerson(outcome, hold)).toBe(true);
+    }
+  });
+
+  test("the other red verdicts stop the same way", () => {
+    const deliverable = decideRepeat("failure", free, { deliverableProblems: ["x"] });
+    expect(deliverable.verdict).toBe("deliverable-invalid");
+    expect(deliverable.next).toBeUndefined();
+    expect(deliverable.summary).toContain("did not move");
+    const machinery = decideRepeat("failure", free, { machineryProblems: ["x"] });
+    expect(machinery.verdict).toBe("machinery-mismatch");
+    expect(machinery.next).toBeUndefined();
+  });
+
+  test("a green verdict still hands the turn back to the agent", () => {
+    expect(addresseeName(decideRepeat("success").next!.agent)).toBe("reviewer");
+  });
+
+  test("a run in flight is not rewritten as a repeat", () => {
+    const outcome = decideRepeat("failure", { kind: "in-flight" } as ThreadHold);
+    expect(outcome.summary).not.toContain("did not move");
+  });
+});
+
+describe("claimHandledAtHead", () => {
+  const claims = [{ ask: 5, run: 1 }, { ask: 5, run: 2, head: "abc1234" }, { ask: 6, run: 3, head: "abc1234" }];
+  test("matches the same ask on the same head only", () => {
+    expect(claimHandledAtHead(claims, 5, "abc1234")?.run).toBe(2);
+    expect(claimHandledAtHead(claims, 5, "def5678")).toBeUndefined();
+    expect(claimHandledAtHead(claims, 7, "abc1234")).toBeUndefined();
+  });
+  test("a claim from before heads were recorded never matches", () => {
+    expect(claimHandledAtHead([{ ask: 5, run: 1 }], 5, "abc1234")).toBeUndefined();
   });
 });
