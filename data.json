@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T07:00:50.236Z",
-  "runNumber": "2867",
+  "generatedAt": "2026-12-20T07:04:12.863Z",
+  "runNumber": "2868",
   "issues": [
     {
-      "number": 1782,
-      "title": "CI が失敗したままの PR で、同じ依頼を何度も受け取るだけで直さずに回り続ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1782",
+      "number": 1778,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1778",
       "state": "needs",
       "parent": null,
       "children": [],
@@ -15,23 +15,13 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T05:19:22Z",
-      "prs": [
-        {
-          "number": 1784,
-          "title": "Stop restarting the same ask on an unmoved red head; lift the park when nobody is started (#1782)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1784",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T05:15:58Z"
-        }
-      ]
+      "updatedAt": "2026-12-20T07:04:05Z",
+      "prs": []
     },
     {
-      "number": 1769,
-      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
+      "number": 10,
+      "title": "セルフホステッドランナーの現実的な構成を決めてドキュメントにする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/10",
       "state": "needs",
       "parent": null,
       "children": [],
@@ -39,23 +29,13 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T20:12:05Z",
-      "prs": [
-        {
-          "number": 1776,
-          "title": "Release atomaton/in-progress after any run ending (#1769)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1776",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T20:08:32Z"
-        }
-      ]
+      "updatedAt": "2026-12-20T07:04:02Z",
+      "prs": []
     },
     {
-      "number": 1759,
-      "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1759",
+      "number": 390,
+      "title": "新しいツールを本物の secrets で事前検証する経路が無い（machinery は常に default branch から）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/390",
       "state": "needs",
       "parent": null,
       "children": [],
@@ -63,18 +43,22 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T19:00:52Z",
-      "prs": [
-        {
-          "number": 1762,
-          "title": "Give the untrusted tool user its own USER, LOGNAME and XDG_RUNTIME_DIR",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1762",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T18:57:06Z"
-        }
-      ]
+      "updatedAt": "2026-12-20T07:03:58Z",
+      "prs": []
+    },
+    {
+      "number": 430,
+      "title": "大きなファイルをエージェントに渡す一般経路の検討",
+      "url": "https://github.com/yuma-seno/atomaton/issues/430",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:03:54Z",
+      "prs": []
     },
     {
       "number": 1682,
@@ -121,7 +105,7 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-18T19:19:34Z",
+      "updatedAt": "2026-12-20T07:03:50Z",
       "prs": [
         {
           "number": 1692,
@@ -135,10 +119,82 @@
       ]
     },
     {
+      "number": 1759,
+      "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1759",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:03:46Z",
+      "prs": [
+        {
+          "number": 1762,
+          "title": "Give the untrusted tool user its own USER, LOGNAME and XDG_RUNTIME_DIR",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1762",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T18:57:06Z"
+        }
+      ]
+    },
+    {
+      "number": 1769,
+      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:03:42Z",
+      "prs": [
+        {
+          "number": 1776,
+          "title": "Release atomaton/in-progress after any run ending (#1769)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1776",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T20:08:32Z"
+        }
+      ]
+    },
+    {
+      "number": 1782,
+      "title": "CI が失敗したままの PR で、同じ依頼を何度も受け取るだけで直さずに回り続ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1782",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:03:34Z",
+      "prs": [
+        {
+          "number": 1784,
+          "title": "Stop restarting the same ask on an unmoved red head; lift the park when nobody is started (#1782)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1784",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T05:15:58Z"
+        }
+      ]
+    },
+    {
       "number": 1785,
       "title": "atomaton が engineer に渡すと結論したまま自分に /atomaton を返し続ける。止めたあと新しいコメントが全部削除される詰まりが残る",
       "url": "https://github.com/yuma-seno/atomaton/issues/1785",
-      "state": "running",
+      "state": "needs",
       "parent": null,
       "children": [
         {
@@ -194,7 +250,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T06:46:40Z",
+      "updatedAt": "2026-12-20T07:03:29Z",
       "prs": [
         {
           "number": 1795,
@@ -203,7 +259,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T06:44:53Z"
+          "updatedAt": "2026-12-20T07:04:10Z"
         },
         {
           "number": 1790,
@@ -220,21 +276,21 @@
       "number": 1792,
       "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1792",
-      "state": "running",
+      "state": "needs",
       "parent": null,
       "children": [
         {
           "number": 1794,
           "title": "通知本文を PAT の有無で出し分け、detection_scope 既定を all にし、docs を直す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1794",
-          "state": "running",
+          "state": "needs",
           "parent": 1792,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T07:00:49Z",
+          "updatedAt": "2026-12-20T07:03:12Z",
           "prs": [
             {
               "number": 1796,
@@ -243,7 +299,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T06:59:08Z"
+              "updatedAt": "2026-12-20T07:02:58Z"
             }
           ]
         },
@@ -258,7 +314,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T06:46:08Z",
+          "updatedAt": "2026-12-20T07:03:18Z",
           "prs": []
         }
       ],
@@ -266,21 +322,7 @@
         "done": 0,
         "total": 2
       },
-      "updatedAt": "2026-12-20T06:45:44Z",
-      "prs": []
-    },
-    {
-      "number": 1778,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1778",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T06:36:33Z",
+      "updatedAt": "2026-12-20T07:03:24Z",
       "prs": []
     },
     {
@@ -11240,87 +11282,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-12-01T05:05:40Z"
-        }
-      ]
-    },
-    {
-      "number": 766,
-      "title": "削ったメタテストを指す src のコメントが、いまは無い検証を「PRで保持している」と書いたまま",
-      "url": "https://github.com/yuma-seno/atomaton/issues/766",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-01T04:34:17Z",
-      "prs": [
-        {
-          "number": 770,
-          "title": "現状固定メタテストを削った後の事実に、src のコメントを合わせる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/770",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-01T04:32:09Z"
-        }
-      ]
-    },
-    {
-      "number": 767,
-      "title": "designer エージェントを追加する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/767",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-01T01:59:17Z",
-      "prs": [
-        {
-          "number": 772,
-          "title": "Add the designer agent: an image server, the definition, and the craft to use them",
-          "url": "https://github.com/yuma-seno/atomaton/pull/772",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T17:28:32Z"
-        }
-      ]
-    },
-    {
-      "number": 783,
-      "title": "designer を SVG 主軸にする（描画確認の道具とベクターデザインのスキル）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/783",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-01T01:31:36Z",
-      "prs": [
-        {
-          "number": 786,
-          "title": "prose: designer makes a mark with the vector tool, not the image tool",
-          "url": "https://github.com/yuma-seno/atomaton/pull/786",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-01T01:29:22Z"
-        },
-        {
-          "number": 784,
-          "title": "designer: make SVG the primary way a mark is made",
-          "url": "https://github.com/yuma-seno/atomaton/pull/784",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-01T00:31:32Z"
         }
       ]
     }
