@@ -156,3 +156,48 @@ export function forceCloseComment(request: {
     request.body,
   ].join("\n");
 }
+
+/**
+ * The receipt for `!close_with_remove_branch`: the branches that were deleted, named, and
+ * what happens next. Posted before the close, so a reader of the thread sees what was
+ * thrown away even when the close that follows fails.
+ */
+export function branchesRemovedNotice(issue: number, branches: readonly string[]): string {
+  const named =
+    branches.length === 0
+      ? `Neither #${issue} nor anything under it had a branch left on the remote, so none was deleted.`
+      : `Deleted ${branches.length === 1 ? "this branch" : "these branches"}, whose work was not merged: ` +
+        `${branches.map((name) => `\`${name}\``).join(", ")}.`;
+  return `${named}\n\nClosing #${issue} as not planned.`;
+}
+
+/**
+ * Why `!close_with_remove_branch` did nothing. Nothing was deleted and nothing was closed,
+ * and each reason names its own way forward.
+ */
+export function closeWithRemoveBranchRefusal(
+  issue: number,
+  why:
+    | { readonly kind: "pull-request" }
+    | { readonly kind: "running"; readonly nodes: readonly number[] }
+    | { readonly kind: "unreadable"; readonly detail: string }
+    | { readonly kind: "not-deleted"; readonly branches: readonly string[]; readonly deleted: readonly string[] },
+): string {
+  const head = "`!close_with_remove_branch` did nothing";
+  switch (why.kind) {
+    case "pull-request":
+      return `${head}: it acts on an issue, and #${issue} is a pull request. Comment it on the issue the pull request belongs to.`;
+    case "running":
+      return (
+        `${head}: a run is working on ${why.nodes.map((n) => `#${n}`).join(", ")}, and a branch deleted under a running ` +
+        "agent is created again by its next push. Comment `!stop` on the issue first, then `!close_with_remove_branch` again."
+      );
+    case "unreadable":
+      return `${head}: ${why.detail}. Nothing was deleted and #${issue} is still open. Comment it again to retry.`;
+    case "not-deleted": {
+      const left = why.branches.map((name) => `\`${name}\``).join(", ");
+      const gone = why.deleted.length > 0 ? ` Already deleted: ${why.deleted.map((name) => `\`${name}\``).join(", ")}.` : "";
+      return `${head} to the end: could not delete ${left}.${gone} #${issue} is still open. Comment it again to retry.`;
+    }
+  }
+}

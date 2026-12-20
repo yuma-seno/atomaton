@@ -16,6 +16,15 @@ import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn
 import { ref as reopenIfBranchRemainsRef } from "../entrypoints/machinery/reopen-if-branch-remains.ts";
 import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
 
+// The closed issue's number, from whichever way this ran. `!close_with_remove_branch` closes
+// with `GITHUB_TOKEN`, which raises no `issues: closed` event, so it starts this workflow by
+// name with the number as an input; there is then no `issue` in the payload.
+const ISSUE_NUMBER = "${{ github.event.issue.number || github.event.inputs.number }}";
+
+// Whether this is that dispatch. Its sender is the dispatching token's bot, so what the event
+// says about the closer is not the person: the command passes them as `closer`.
+const DISPATCHED = "github.event_name == 'workflow_dispatch'";
+
 // FALLBACK for manually closed sub-issues.
 // Primary aggregation happens in atomaton-pr-closed.wac.ts (pull_request_target).
 // This handles the case where a human closes a sub-issue manually.
@@ -71,9 +80,9 @@ const stopOnCloseStep = new TypedOutputsStep(
     env: {
       GH_TOKEN: "${{ github.token }}",
       GITHUB_REPOSITORY: "${{ github.repository }}",
-      NUMBER: githubEvent<IssuesClosedEvent>((e) => e.issue.number),
-      CLOSER: githubEvent<IssuesClosedEvent>((e) => e.sender.login),
-      CLOSER_TYPE: githubEvent<IssuesClosedEvent>((e) => e.sender.type),
+      NUMBER: ISSUE_NUMBER,
+      CLOSER: `\${{ ${DISPATCHED} && github.event.inputs.closer || github.event.sender.login }}`,
+      CLOSER_TYPE: `\${{ ${DISPATCHED} && 'User' || github.event.sender.type }}`,
     },
     run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, stopOnCloseRef, {
       number: "\${NUMBER}",
@@ -99,7 +108,7 @@ const resumeWaitingStep = new TypedOutputsStep(
     env: {
       GH_TOKEN: "${{ github.token }}",
       GITHUB_REPOSITORY: "${{ github.repository }}",
-      NUMBER: githubEvent<IssuesClosedEvent>((e) => e.issue.number),
+      NUMBER: ISSUE_NUMBER,
     },
     run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, resumeWaitingIssueRef, { number: "\${NUMBER}" })}
 `,
@@ -113,7 +122,7 @@ const checkStep = new TypedOutputsStep(
     id: "check",
     shell: "bash",
     env: {
-      CLOSED_NUM: githubEvent<IssuesClosedEvent>((e) => e.issue.number),
+      CLOSED_NUM: ISSUE_NUMBER,
       GH_TOKEN: "${{ github.token }}",
       OWNER: "${{ github.repository_owner }}",
       REPO: githubEvent<IssuesClosedEvent>((e) => e.repository.name),
@@ -140,7 +149,7 @@ const stripTurnLabelsStep = new TypedOutputsStep(
     shell: "bash",
     env: {
       GH_TOKEN: "${{ github.token }}",
-      NUMBER: githubEvent<IssuesClosedEvent>((e) => e.issue.number),
+      NUMBER: ISSUE_NUMBER,
     },
     run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { act: "closing", number: "\${NUMBER}" })}
 `,
@@ -193,11 +202,13 @@ const branchGuardStep = new TypedOutputsStep(
   {
     name: "Reopen the issue if its branch is still on the remote",
     id: "guard",
+    // Not for `!close_with_remove_branch`: it deleted the branches first, and the person asked.
+    if: `!(${DISPATCHED})`,
     shell: "bash",
     env: {
       GH_TOKEN: "${{ github.token }}",
       GITHUB_REPOSITORY: "${{ github.repository }}",
-      NUMBER: githubEvent<IssuesClosedEvent>((e) => e.issue.number),
+      NUMBER: ISSUE_NUMBER,
     },
     run: `${scriptCommand(WORKTREE_MACHINERY, reopenIfBranchRemainsRef)}\n`,
   },
@@ -221,6 +232,12 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
   name: "Atomaton Sub-Issue Closed",
   on: {
     issues: { types: ["closed"] },
+    workflow_dispatch: {
+      inputs: {
+        number: { description: "The issue that was closed.", required: true, type: "string" },
+        closer: { description: "The person whose command closed it.", required: true, type: "string" },
+      },
+    },
   },
   permissions: ATOMATON_WORKFLOW_PERMISSIONS,
 }).addJobs(
@@ -271,7 +288,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
                 OWNER: "${{ github.repository_owner }}",
                 REPO: githubEvent<IssuesClosedEvent>((e) => e.repository.name),
                 PARENT: checkJob.outputs.parent_number,
-                CLOSED_NUM: githubEvent<IssuesClosedEvent>((e) => e.issue.number),
+                CLOSED_NUM: ISSUE_NUMBER,
               },
               run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchIfSiblingsDoneRef, { repo: "\${OWNER}/\${REPO}", parent: "\${PARENT}", "closed-num": "\${CLOSED_NUM}" })}
 `,
@@ -287,7 +304,9 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
         {
           "runs-on": runsOn("default"),
           "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
-          if: JobCondition.isNot(githubEventRaw<IssuesClosedEvent>((e) => e.sender.type), "Bot").and(closeStood),
+          // A person's close. The dispatch is the command's close, made by a bot token on a
+          // person's behalf, so it counts as a person's.
+          if: JobCondition.isNot(githubEventRaw<IssuesClosedEvent>((e) => e.sender.type), "Bot").or(JobCondition.of(DISPATCHED)).and(closeStood),
           needs: [branchGuard],
         },
         [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), stopOnCloseStep],

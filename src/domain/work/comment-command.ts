@@ -41,7 +41,7 @@ const COMMAND_RE = new RegExp(`^\\/(${AGENT_NAME_PATTERN})(?:\\s+(.*))?$`);
  * slash stays the agent's, and `/stop` asks for an agent by that name rather than
  * reaching here.
  */
-const CONTROL_RE = /^!([a-z][a-z0-9-]*)(?:\s+(.*))?$/;
+const CONTROL_RE = /^!([a-z][a-z0-9_-]*)(?:\s+(.*))?$/;
 // Deliberately NOT `DISPATCH_TAG.read` from `adapters/github/tags.ts`, and the
 // difference is load-bearing: this must be anchored to the start of a line so a
 // dispatch marker quoted inside a human's comment cannot trigger a run, whereas

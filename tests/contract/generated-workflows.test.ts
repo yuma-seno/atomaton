@@ -1943,6 +1943,42 @@ describe("generated workflows", () => {
   });
 
   /**
+   * `!close_with_remove_branch` closes with `GITHUB_TOKEN`, which raises no `issues: closed`
+   * event, so the close workflow is started by name (#1760). Three things have to hold: the
+   * dispatch takes the issue and the person, the branch guard stays out of it (the branches
+   * are deleted and the issue must not be reopened), and `stop-run` still runs although the
+   * dispatching sender is a bot.
+   */
+  test("the close workflow can be dispatched for a command's close, without the branch guard reopening it", () => {
+    const workflow = load("atomaton-sub-issue-closed.yml");
+    const inputs = (workflow.on as { workflow_dispatch?: { inputs?: Record<string, { required?: boolean }> } }).workflow_dispatch?.inputs;
+    expect(Object.keys(inputs ?? {}).sort()).toEqual(["closer", "number"]);
+    const guardStep = (workflow.jobs?.["branch-guard"]?.steps ?? []).find((candidate) =>
+      scriptsOf(candidate).includes("reopen-if-branch-remains.ts"),
+    );
+    expect(guardStep?.if ?? "", "the guard must not run for the dispatch").toContain("workflow_dispatch");
+    expect(workflow.jobs?.["stop-run"]?.if ?? "", "a dispatched close is a person's").toContain("workflow_dispatch");
+    for (const [name, job] of Object.entries(workflow.jobs ?? {})) {
+      for (const step of job.steps ?? []) {
+        for (const value of Object.values(step.env ?? {})) {
+          expect(String(value), `${name} must read the issue number from the dispatch too`).not.toContain("github.event.issue.number }}");
+        }
+      }
+    }
+  });
+
+  test("`!close_with_remove_branch` is behind both comment guards, and the in-progress guard does not exempt it", () => {
+    const steps = load("atomaton-manual-comment.yml").jobs?.["parse"]?.steps ?? [];
+    const command = steps.find((candidate) => scriptsOf(candidate).includes("close-with-remove-branch.ts"));
+    expect(command, "the command needs a step").toBeDefined();
+    expect(command?.if ?? "").toContain("== 'close_with_remove_branch'");
+    expect(command?.if ?? "").toContain("steps.guard.outputs.blocked != 'true'");
+    expect(command?.if ?? "").toContain("steps.closed-guard.outputs.blocked != 'true'");
+    const guard = steps.find((candidate) => candidate.id === "guard");
+    expect(guard?.if ?? "", "only `!stop` is let through a running node").not.toContain("close_with_remove_branch");
+  });
+
+  /**
    * A closed issue stops reading `needs you` the moment it closes (#1417).
    *
    * The page is otherwise written only at a run's start and end, so a close between two

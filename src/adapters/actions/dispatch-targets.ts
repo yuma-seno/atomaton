@@ -20,6 +20,7 @@
  * | `dispatchDeployForPush` | `push`, for the deploy that must not be started by the pushed tree |
  * | `dispatchTagDeploy` | `push` of a tag a deployment created, and the publish that follows |
  * | `dispatchPostMergeAgent` | `pull_request.closed`, when an agent did the merging |
+ * | `dispatchIssueClosed` | `issues.closed`, which GitHub does not deliver for the close `!close_with_remove_branch` makes |
  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |
  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |
  * | `dispatchAgentOnResumedIssue` | `issues.closed`, which GitHub does not deliver to the issue that was waiting on the one just closed |
@@ -72,7 +73,7 @@ import { mentionPrefix } from "../../domain/work/mention.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { isIssueBranch } from "../../adapters/github/branch-placement.ts";
 import { mergeMightDeploy, resolveDeployJobs, type DeployTrigger } from "../../domain/delivery/deploy-jobs.ts";
-import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, ISSUE_CLOSED_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 
 // Every workflow name this module starts is a constant in
 // `domain/delivery/shipped-workflows.ts`, not a string here. They were declared here, in
@@ -500,6 +501,21 @@ export function dispatchUpdate(repo: string, source: number): boolean {
     `dispatchUpdate: taking a newer release onto ${repo}`,
     UPDATE_WORKFLOW,
     ["--repo", repo, "-f", `source=${source > 0 ? String(source) : ""}`],
+    log,
+  );
+}
+
+/**
+ * Run what an issue's close sets going, for a close made with the run's own token.
+ *
+ * `closer` is the person whose command made the close: the workflow stops the run on the
+ * issue only for a person's close, and the dispatching token is a bot's.
+ */
+export function dispatchIssueClosed(repo: string, issue: number, closer: string): boolean {
+  return dispatchWorkflow(
+    `dispatchIssueClosed: #${issue} was closed by ${closer}`,
+    ISSUE_CLOSED_WORKFLOW,
+    ["--repo", repo, "-f", `number=${issue}`, "-f", `closer=${closer}`],
     log,
   );
 }
