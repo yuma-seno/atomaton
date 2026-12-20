@@ -252,6 +252,48 @@ export function liveValidationRun(repo: string, number: number, ownRunId: number
   return { read: true, live: listed.runs.length > 0, createdAt };
 }
 
+/** The newest validation run for a pull request created at or after `sinceMs`, finished or not. */
+export type StartedValidationRead =
+  | { read: true; run: { id: number; status: string; conclusion: string } | null }
+  | { read: false; why: string };
+
+/**
+ * The validation run a dispatch just started, found by its `run-name` (`#N`) and its creation time.
+ *
+ * Finished runs count, unlike `liveValidationRun`: a run that died at startup is complete and
+ * is exactly the one the caller must see. `null` is "no such run yet", `read:false` is "could
+ * not ask" — neither is a verdict about the run.
+ */
+export function startedValidationRun(repo: string, number: number, sinceMs: number): StartedValidationRead {
+  const read = ghRead(
+    "run", "list", "--repo", repo, "--workflow", VALIDATION_WORKFLOW, "--limit", "50",
+    "--json", "databaseId,displayTitle,status,conclusion,createdAt",
+  );
+  if (read.code !== 0) {
+    return { read: false, why: (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split("\n")[0] ?? "" };
+  }
+  let runs: unknown;
+  try {
+    runs = JSON.parse(read.stdout || "[]");
+  } catch {
+    return { read: false, why: "the run listing was not JSON" };
+  }
+  if (!Array.isArray(runs)) return { read: false, why: "the run listing was not a list" };
+  let newest: { id: number; status: string; conclusion: string; at: number } | null = null;
+  for (const raw of runs) {
+    if (typeof raw !== "object" || raw === null) continue;
+    const run = raw as Record<string, unknown>;
+    if (typeof run.databaseId !== "number" || typeof run.status !== "string" || typeof run.displayTitle !== "string") continue;
+    if (parseRunTitle(run.displayTitle)?.number !== number) continue;
+    const at = Date.parse(typeof run.createdAt === "string" ? run.createdAt : "");
+    if (!Number.isFinite(at) || at < sinceMs) continue;
+    if (newest === null || at > newest.at) {
+      newest = { id: run.databaseId, status: run.status, conclusion: typeof run.conclusion === "string" ? run.conclusion : "", at };
+    }
+  }
+  return { read: true, run: newest && { id: newest.id, status: newest.status, conclusion: newest.conclusion } };
+}
+
 /** One run a listing said has not finished: its id, the node its title names, and when GitHub created it. */
 interface LiveRun {
   readonly id: number | undefined;
