@@ -1,23 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T16:58:11.849Z",
-  "runNumber": "3014",
+  "generatedAt": "2026-12-20T17:05:36.260Z",
+  "runNumber": "1479",
   "issues": [
-    {
-      "number": 1839,
-      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T16:53:55Z",
-      "prs": []
-    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -29,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T16:36:34Z",
+      "updatedAt": "2026-12-20T17:04:37Z",
       "prs": [
         {
           "number": 1762,
@@ -53,7 +39,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T16:36:29Z",
+      "updatedAt": "2026-12-20T17:04:32Z",
       "prs": [
         {
           "number": 1784,
@@ -126,7 +112,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T16:36:24Z",
+      "updatedAt": "2026-12-20T17:04:28Z",
       "prs": [
         {
           "number": 1795,
@@ -199,7 +185,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T16:36:14Z",
+      "updatedAt": "2026-12-20T17:04:17Z",
       "prs": [
         {
           "number": 1802,
@@ -223,7 +209,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T16:35:42Z",
+      "updatedAt": "2026-12-20T17:03:42Z",
       "prs": [
         {
           "number": 1843,
@@ -256,7 +242,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T16:35:38Z",
+      "updatedAt": "2026-12-20T17:03:37Z",
+      "prs": []
+    },
+    {
+      "number": 1839,
+      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T17:03:32Z",
       "prs": []
     },
     {
@@ -277,7 +277,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T16:35:04Z",
+          "updatedAt": "2026-12-20T17:03:02Z",
           "prs": [
             {
               "number": 1865,
@@ -286,7 +286,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T16:58:09Z"
+              "updatedAt": "2026-12-20T17:02:54Z"
             }
           ]
         },
@@ -381,7 +381,7 @@
         "done": 4,
         "total": 5
       },
-      "updatedAt": "2026-12-20T16:35:26Z",
+      "updatedAt": "2026-12-20T17:03:26Z",
       "prs": []
     },
     {
@@ -402,7 +402,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T16:35:09Z",
+          "updatedAt": "2026-12-20T17:03:08Z",
           "prs": []
         },
         {
@@ -568,7 +568,21 @@
         "done": 7,
         "total": 8
       },
-      "updatedAt": "2026-12-20T16:54:46Z",
+      "updatedAt": "2026-12-20T17:05:35Z",
+      "prs": []
+    },
+    {
+      "number": 1867,
+      "title": "子が親に頼んで保留したのに親が起きず、親子でお互いを待ったまま止まる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1867",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T17:05:08Z",
       "prs": []
     },
     {
@@ -10280,35 +10294,11 @@
               "updatedAt": "2026-12-03T12:27:49Z"
             }
           ]
-        },
-        {
-          "number": 852,
-          "title": "shell-guard を delegated sub-run に揃える（位置づけ 3-1）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/852",
-          "state": "done",
-          "parent": 840,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-03T05:17:34Z",
-          "prs": [
-            {
-              "number": 865,
-              "title": "shell-guard: run the same rules in a delegated sub-run, in its own words",
-              "url": "https://github.com/yuma-seno/atomaton/pull/865",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-03T05:15:16Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 2,
-        "total": 2
+        "done": 1,
+        "total": 1
       },
       "updatedAt": "2026-12-03T14:01:03Z",
       "prs": [
