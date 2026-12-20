@@ -483,6 +483,16 @@ tool is called rather than written, so a tool name on a line of its own is text
 and nothing runs, and a skill is an argument to `load_skill` rather
 than a tool, so called as one it loads nothing and little about the reply says so.
 
+**On a pull request, name who goes next.** A run that ends its work on a pull request
+ends with a call: the agent that takes it from here, as a line holding nothing but `/`
+and its name — a reviewer after a push that fixes findings, the author after a review
+that asks for changes. "CI will pass and the reviewer will come" is true only of
+`create_pr(reviewer=...)`, which names its agent when the pull request opens. After a
+later push nothing is scheduled for anyone: unless your closing message names the next
+agent, nobody is called, and once CI finishes the pull request waits for a person. Write
+the call even though CI has not finished — it is held until CI is green on your head, and
+a red result comes back to you.
+
 **After a pull request you opened has merged**, you are started again on the issue,
 and the question you are here to answer is whether what merged satisfies what the
 issue asked for — not whether it merged, which the thread already shows. Read the

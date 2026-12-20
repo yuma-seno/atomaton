@@ -234,6 +234,39 @@ describe("where the ball sits decides whether a green verdict starts anything", 
  * red too -- and where the thread names nobody, the failure comment is what carries
  * the name a person can ask.
  */
+/**
+ * #1852: a hand-off written after a push is held for the head's CI. Green starts the agent
+ * it named; red goes back to the agent that pushed, because the reviewer was promised a
+ * green head.
+ */
+describe("a hand-off held for the head's checks", () => {
+  const held = (conclusion: string) =>
+    decideValidationOutcome({
+      conclusion,
+      reviewerRequest: requested("reviewer"),
+      heldFrom: addressed("engineer"),
+      engineerAgent: addressed("engineer"),
+      hold: { kind: "parked" },
+    });
+
+  test("starts the named agent on green", () => {
+    const outcome = held("success");
+    expect(outcome.verdict).toBe("passed");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+  });
+
+  test("goes back to the agent that pushed on red, and does not start the reviewer", () => {
+    const outcome = held("failure");
+    expect(outcome.verdict).toBe("failed");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("engineer");
+  });
+
+  test("a call that was not held keeps its named agent on red", () => {
+    const outcome = decide("failure", { kind: "parked" });
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+  });
+});
+
 describe("a red verdict meets the same gate as a green one", () => {
   test("a run in flight, a chain, or a person holding the turn starts nothing", () => {
     const holds = [

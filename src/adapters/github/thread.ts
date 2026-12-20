@@ -1152,6 +1152,8 @@ export interface ThreadRequest {
    * a person starts nothing.
    */
   hold: ThreadHold;
+  /** The agent that wrote `newestRequest` as a hand-off held for CI, if that is what it is. */
+  heldFrom?: Addressee;
 }
 
 /** What one read of a node's thread says about the request it carries and the turn's hold. */
@@ -1160,6 +1162,8 @@ export interface ThreadRequestRead {
   newest?: LatestRequest;
   /** The turn's hold, from the same walk — see `ThreadRequest.hold`. */
   hold: ThreadHold;
+  /** The author of `newest`, when it is a hand-off held for CI — see `ValidationInput.heldFrom`. */
+  heldFrom?: string;
 }
 
 /**
@@ -1184,7 +1188,30 @@ function requestRead(repo: string, number: string | number, forAgent: TurnReader
   // written under it, so the request is read from the thread with nothing dropped: shaped
   // as it stood, the command was gone and a verdict dispatched nobody for it (#1537).
   const released = hold.kind === "free" && threadHold(shaped.events, shaped.openClaim).kind !== "free";
-  return { newest: latestRequest(body, released ? entries : shaped.comments, forAgent, released), hold };
+  const comments = released ? entries : shaped.comments;
+  const newest = latestRequest(body, comments, forAgent, released);
+  const heldFrom = heldHandOffAuthor(comments, newest);
+  return { newest, hold, ...(heldFrom === undefined ? {} : { heldFrom }) };
+}
+
+/**
+ * The agent that wrote the request, when the request is a hand-off its turn held for CI.
+ *
+ * Such a turn ends `waiting` and still carries the `/<agent>` line it closed with, so the
+ * verdict that collects the wait reads it like any call. What marks it is the comment's
+ * own shape: a result comment (`isResultComment`) whose ending is `waiting`. A
+ * `create_pr` call lives in the body, and an ordinary hand-off ends `handoff`.
+ */
+function heldHandOffAuthor(
+  comments: readonly IdentifiedComment[],
+  newest: LatestRequest | undefined,
+): string | undefined {
+  if (newest?.claim.kind !== "comment") return undefined;
+  const id = newest.claim.id;
+  const entry = comments.find((comment) => comment.id === id);
+  if (entry === undefined || !isResultComment(entry.body)) return undefined;
+  if (ENDED_TAG.readProse(entry.body)?.verb !== "waiting") return undefined;
+  return AGENT_TAG.readProse(entry.body);
 }
 
 /**
@@ -1222,7 +1249,12 @@ export function latestRequestOn(
   const agent = newest === undefined ? undefined : addresseeOf(resolve(newest.agent));
   const request: ResolvedRequest | undefined =
     agent === undefined || newest === undefined ? undefined : { agent, claim: newest.claim };
-  return { ...(request === undefined ? {} : { newestRequest: request }), hold: read.hold };
+  const heldFrom = read.heldFrom === undefined ? undefined : addresseeOf(resolve(read.heldFrom));
+  return {
+    ...(request === undefined ? {} : { newestRequest: request }),
+    hold: read.hold,
+    ...(heldFrom === undefined ? {} : { heldFrom }),
+  };
 }
 
 /**

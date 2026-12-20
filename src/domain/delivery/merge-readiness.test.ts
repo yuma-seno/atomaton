@@ -268,7 +268,7 @@ describe("decideMergeReadiness", () => {
       signals({
         verdict: "blocked",
         requiredChecks: [],
-        checks: [standing("check", "failing")],
+        checks: [standing("check", "failing"), standing("atomaton-check", "passing")],
       }),
     );
     expect(result.blockers.map((b) => b.kind)).toEqual(["blocked"]);
@@ -459,7 +459,7 @@ describe("decideMergeReadiness", () => {
     const result = decide(
       signals({
         verdict: "clear",
-        requiredChecks: [],
+        requiredChecks: ["check"],
         checks: [],
         headStarted: false,
         stackedMerge: { deliveryIssue: 301, baseBranchOwner: 300, baseRefName: "atomaton/issue-300" },
@@ -492,7 +492,7 @@ describe("decideMergeReadiness", () => {
   // starting a second one destroys the first instead of being redundant.
   test("a validation already on its way is not dispatched a second one", () => {
     const result = decide(
-      signals({ verdict: "clear", requiredChecks: [], checks: [], headStarted: false, validationInFlight: true }),
+      signals({ verdict: "clear", requiredChecks: ["check"], checks: [], headStarted: false, validationInFlight: true }),
     );
     expect(result.ready).toBe(true);
     expect(result.needsValidationDispatch).toBe(false);
@@ -776,16 +776,46 @@ describe("a pull request into a branch that is not the default one", () => {
     expect(result.ready).toBe(false);
   });
 
-  // An agent's merge is not the machinery's, and this requirement is not asked of it: what
-  // an agent merging into a work branch is judged on is what it was before (#1436 scoped
-  // the head check to the actor that merges the pair together).
-  test("an agent's merge into a work branch is not asked for the check", () => {
-    const result = decideMergeReadiness(
-      standingOf(signals({ requiredChecks: [], authoredByAgent: true, checks: [] })),
-      declarationOf(signals({ requiredChecks: [], authoredByAgent: true, checks: [] })),
-      "agent",
-    );
-    expect(result.blockers.map((b) => b.kind)).not.toContain("checks-missing");
+  // Who merges is not what decides whether the check on the head is asked for (#1852): a
+  // base no ruleset covers has nobody else to hold the merge until CI has finished, and
+  // GitHub answers `clear` over a run still going. A reviewer merging a sub-issue's pull
+  // request into its parent's branch is judged the way the machinery is.
+  describe("an agent's merge, where no ruleset requires a check", () => {
+    const asAgent = (s: Signals) => decide(s);
+    const work = { requiredChecks: [] as string[] };
+
+    test("waits for a run still going on the head", () => {
+      const result = asAgent(
+        signals({ ...work, checks: [], activeRuns: [{ name: "check", evidence: { status: "in_progress" } }] }),
+      );
+      expect(result.ready).toBe(false);
+      expect(result.blockers.map((b) => b.kind)).toEqual(["checks-pending"]);
+    });
+
+    test("refuses a head nothing has validated, and a red one", () => {
+      expect(asAgent(signals({ ...work, checks: [] })).blockers.map((b) => b.kind)).toEqual(["checks-missing"]);
+      expect(
+        asAgent(signals({ ...work, checks: [standing("atomaton-check", "failing")] })).blockers.map((b) => b.kind),
+      ).toEqual(["checks-failing"]);
+    });
+
+    test("merges a head atomaton-check has passed", () => {
+      expect(asAgent(signals({ ...work, checks: [standing("atomaton-check", "passing")] })).ready).toBe(true);
+    });
+
+    test("is held on a repository that cannot have rules, not only on a work branch", () => {
+      const result = asAgent(signals({ ...work, requiredChecksEnforceable: false, checks: [] }));
+      expect(result.blockers.map((b) => b.kind)).toEqual(["checks-missing"]);
+    });
+
+    test("is left to GitHub where a ruleset requires a check", () => {
+      const running = signals({
+        requiredChecks: ["check"],
+        checks: [standing("check", "passing")],
+        activeRuns: [{ name: "check", evidence: { status: "in_progress" } }],
+      });
+      expect(asAgent(running).blockers).toEqual([]);
+    });
   });
 });
 
@@ -1107,8 +1137,8 @@ describe("a repository that cannot have branch rules", () => {
       signals({
         verdict: "unrequired-failure",
         requiredChecksEnforceable: true,
-        requiredChecks: [],
-        checks: failing,
+        requiredChecks: ["check"],
+        checks: [standing("check", "passing"), standing("other", "failing")],
       }),
     );
     expect(out.ready).toBe(true);

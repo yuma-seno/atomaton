@@ -7,6 +7,7 @@ An agent's pull request is validated by CI, handed to a reviewer if one was name
 1. **Validation starts.** `create_pr` ends by dispatching `atomaton-validate-pr.yml`; an agent's own pull request raises no event by itself. The workflow runs your configured CI on the branch, writes the result as a check run, and then acts on it.
 2. **The agent that was named runs.** `create_pr` requires a `reviewer` argument: an agent name, or `""` for nobody. A named agent runs when CI finishes, on green and on red alike. On red, the failure is posted first so that run sees it. Red is not sent back to the engineer by the machinery; the named agent decides where it goes next.
    A pull request can be opened as a draft (`create_pr` with `draft: true`): it is validated and handed over the same way, red included, but cannot be merged until `mark_ready_for_review` takes it out of draft. This is how a change that alters behaviour puts its tests up for review before the implementation exists.
+   After a later push there is no `create_pr` to name anybody, so the agent ends its run with the next agent's call (`/reviewer`, say). That call is held while the head's required checks are still running or unread: the validation armed for the wait starts the named agent when CI is green, and on red sends the work back to the agent that pushed. A head whose checks have already settled hands off at once. A run that ends on a pull request without naming anybody leaves it to a person once CI finishes.
 3. **Nobody named.** The pull request carries a notice saying nothing is scheduled to look at it, and on a green result the turn labels move from `atomaton/in-progress` to `atomaton/waiting-for-person`.
 4. **A person closes it unmerged.** A person is told on the linked issue and can carry on with a comment. Nothing is closed for them, and the branch is kept so the agent can resume from it. No notice is sent when the issue is already closed, when the pull request has no `atomaton:origin-agent` tag, or when it comes from a fork.
 
@@ -35,6 +36,7 @@ An agent merging into the base branch is blocked, and told why, when any of thes
 | A `merge.gates` entry matches | Your own conditions; the reason you wrote is shown to the person. |
 | The changed files, or a gate, cannot be read | Fails closed: the merge falls to a person. |
 | Draft, conflicts, behind, or the ruleset's requirements unmet | GitHub's own merge state, computed against the active ruleset. |
+| The base has no ruleset requiring a check, and `atomaton-check` has not passed on the head | Absent, still running, stale or red all refuse. Where a ruleset requires a check GitHub holds the merge itself; on a work branch it does not cover, or a repository that cannot have rules, Atomaton does. |
 
 Why the whole of `.github/**`: that is where an agent's limits live. An agent that could merge a change there could widen its own reach, and the next run would already obey it.
 
@@ -45,7 +47,7 @@ A red verdict starts the agent the thread's call names, and nobody otherwise. Th
 ## What it does not stop
 
 - **People.** A person can merge anything, and the gate is not a required status check on them. What GitHub itself enforces is in `.github/atomaton/rulesets/main.json`: no deletion or force-push of the default branch, merge commits only, and the `atomaton-check` context required.
-- **Stacked merges.** A sub-issue's pull request into its parent's branch skips the policy, governed-path and gate checks. The parent's pull request into the base branch is where they apply. See [the issue tree](issue-tree.md).
+- **Stacked merges.** A sub-issue's pull request into its parent's branch skips the policy, governed-path and gate checks, but not the check on its head. The parent's pull request into the base branch is where the others apply. See [the issue tree](issue-tree.md).
 - **Credentials in the run.** The provider key and `GITHUB_TOKEN` are always in an agent's environment. Other secrets reach it only if declared in `tools.secrets`, a file this gate covers.
 - **Behaviour.** Nothing here runs your code to see if it works.
 - **Repositories without branch rules.** On a private repository where rulesets are unavailable, GitHub refuses nothing and `merge` is the whole gate.
