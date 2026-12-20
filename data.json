@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T16:03:04.196Z",
-  "runNumber": "3007",
+  "generatedAt": "2026-12-20T16:05:22.200Z",
+  "runNumber": "3006",
   "issues": [
     {
       "number": 1759,
@@ -15,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T15:33:20Z",
+      "updatedAt": "2026-12-20T16:04:02Z",
       "prs": [
         {
           "number": 1762,
@@ -39,7 +39,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T15:33:13Z",
+      "updatedAt": "2026-12-20T16:03:56Z",
       "prs": [
         {
           "number": 1784,
@@ -112,7 +112,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T15:33:10Z",
+      "updatedAt": "2026-12-20T16:03:53Z",
       "prs": [
         {
           "number": 1795,
@@ -194,7 +194,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T15:33:06Z",
+      "updatedAt": "2026-12-20T16:03:50Z",
       "prs": [
         {
           "number": 1802,
@@ -234,7 +234,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T15:32:23Z",
+          "updatedAt": "2026-12-20T16:03:23Z",
           "prs": []
         },
         {
@@ -400,7 +400,7 @@
         "done": 7,
         "total": 8
       },
-      "updatedAt": "2026-12-20T15:33:02Z",
+      "updatedAt": "2026-12-20T16:03:47Z",
       "prs": [
         {
           "number": 1809,
@@ -424,7 +424,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T15:32:56Z",
+      "updatedAt": "2026-12-20T16:03:42Z",
       "prs": [
         {
           "number": 1843,
@@ -457,7 +457,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T15:32:52Z",
+      "updatedAt": "2026-12-20T16:03:39Z",
       "prs": []
     },
     {
@@ -471,14 +471,14 @@
           "number": 1848,
           "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
           "url": "https://github.com/yuma-seno/atomaton/issues/1848",
-          "state": "running",
+          "state": "done",
           "parent": 1845,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T16:01:26Z",
+          "updatedAt": "2026-12-20T16:05:19Z",
           "prs": [
             {
               "number": 1860,
@@ -555,10 +555,10 @@
         }
       ],
       "progress": {
-        "done": 3,
+        "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-20T15:32:44Z",
+      "updatedAt": "2026-12-20T16:03:34Z",
       "prs": [
         {
           "number": 1860,
@@ -591,7 +591,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T16:03:03Z",
+      "updatedAt": "2026-12-20T16:03:36Z",
       "prs": []
     },
     {
@@ -605,7 +605,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T15:33:31Z",
+      "updatedAt": "2026-12-20T16:04:11Z",
       "prs": []
     },
     {
