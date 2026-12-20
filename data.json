@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:49:08.245Z",
-  "runNumber": "2954",
+  "generatedAt": "2026-12-20T12:49:39.095Z",
+  "runNumber": "2955",
   "issues": [
     {
       "number": 1759,
@@ -267,7 +267,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:48:17Z"
+              "updatedAt": "2026-12-20T12:49:44Z"
             }
           ]
         },
@@ -431,7 +431,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T12:34:08Z",
+          "updatedAt": "2026-12-20T12:49:13Z",
           "prs": [
             {
               "number": 1842,
@@ -440,7 +440,7 @@
               "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:49:11Z"
+              "updatedAt": "2026-12-20T12:49:33Z"
             }
           ]
         },
@@ -679,6 +679,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1846,
+          "title": "配るルールセットで main の「チェック必須」を最新要求にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1846",
+          "state": "running",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:49:38Z",
+          "prs": []
+        },
+        {
           "number": 1849,
           "title": "木の中で気づいた不具合は、持ち主のスレッドに返し、親の無い Issue にしない",
           "url": "https://github.com/yuma-seno/atomaton/issues/1849",
@@ -719,20 +733,6 @@
           },
           "updatedAt": "2026-12-20T12:47:51Z",
           "prs": []
-        },
-        {
-          "number": 1846,
-          "title": "配るルールセットで main の「チェック必須」を最新要求にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1846",
-          "state": "open",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T12:47:42Z",
-          "prs": []
         }
       ],
       "progress": {
@@ -740,6 +740,20 @@
         "total": 4
       },
       "updatedAt": "2026-12-20T12:48:11Z",
+      "prs": []
+    },
+    {
+      "number": 1850,
+      "title": "子の完了を待っている親に「人待ち」が付く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T12:49:30Z",
       "prs": []
     },
     {
@@ -11160,30 +11174,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-03T01:22:35Z"
-        }
-      ]
-    },
-    {
-      "number": 900,
-      "title": "タグのデプロイが --ref なしで dispatch され、公開が失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/900",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-02T21:46:15Z",
-      "prs": [
-        {
-          "number": 901,
-          "title": "タグの publish が自分の checkout からタグを読むようにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/901",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-02T21:02:24Z"
         }
       ]
     }
