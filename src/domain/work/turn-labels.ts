@@ -45,7 +45,7 @@
  * verifies the move landed (#1125).
  */
 import { restartDecision, type RestartFacts } from "./patrol-restart.ts";
-import type { ThreadStanding } from "./thread-standing.ts";
+import { childStillWorking, type ThreadStanding } from "./thread-standing.ts";
 
 /**
  * Which of the five states the node's labels should show. `untouched` is an open node no
@@ -120,7 +120,7 @@ export function projectTurnLabels(
       // read taken now may not show it (see the header's "the act").
       return { write: true, phase: "running", why: "a run took the turn" };
     case "giving-back":
-      return { write: true, phase: "with-person", why: "the caller is handing the turn to a person" };
+      return handedToPerson(standing, "the caller is handing the turn to a person");
     case "reconciling":
       return reconciled(standing, retry);
   }
@@ -152,17 +152,13 @@ function reconciled(standing: ThreadStanding | undefined, retry: RestartFacts | 
   }
   switch (standing.holder) {
     case "person":
-      return {
-        write: true,
-        phase: "with-person",
-        why: "the thread's newest word leaves the turn with a person",
-      };
+      return handedToPerson(standing, "the thread's newest word leaves the turn with a person");
     case "machine":
       // An ask nobody has claimed is a run on its way (#965), so the work is still in
       // flight: this is also the state a hand-off ending leaves, which is why a chain
       // that continues keeps the guard without a step naming the ending to it.
       return (
-        stopped(retry) ?? {
+        stopped(standing, retry) ?? {
           write: true,
           phase: "running",
           why: "a request stands that no run has claimed yet, so a run is on its way (#965)",
@@ -201,11 +197,8 @@ function claimed(standing: Extract<ThreadStanding, { readonly readable: true }>,
   // A run that ended `failure` without an ending is one the patrol restarts: the caller passes
   // `retry` for exactly that state, and `stopped` answers what the next pass will do.
   return (
-    stopped(retry) ?? {
-      write: true,
-      phase: "with-person",
-      why: "the run that claimed the turn has finished, so nothing is working and the turn is a person's",
-    }
+    stopped(standing, retry) ??
+    handedToPerson(standing, "the run that claimed the turn has finished, so nothing is working and the turn is a person's")
   );
 }
 
@@ -221,18 +214,33 @@ function claimed(standing: Extract<ThreadStanding, { readonly readable: true }>,
  * really asked (the budget spent, a failure a restart cannot fix) or has already decided.
  * `undefined` when the caller made no such judgement.
  */
-function stopped(retry: RestartFacts | undefined): TurnLabelMove | undefined {
+function stopped(standing: ThreadStanding | undefined, retry: RestartFacts | undefined): TurnLabelMove | undefined {
   if (retry === undefined) return undefined;
   const decision = restartDecision(retry);
   if (decision.action === "restart") {
     return { write: true, phase: "waiting-for-retry", why: "the turn is stopped and the patrol will restart it" };
   }
-  return {
-    write: true,
-    phase: "with-person",
-    why:
-      decision.action === "person"
-        ? `the patrol will not restart it (${decision.why}), so a person is asked`
-        : `the patrol leaves it (${decision.why}), so the turn is a person's`,
-  };
+  return handedToPerson(
+    standing,
+    decision.action === "person"
+      ? `the patrol will not restart it (${decision.why}), so a person is asked`
+      : `the patrol leaves it (${decision.why}), so the turn is a person's`,
+  );
+}
+
+/**
+ * The turn leaves the run: a person's, unless a child an agent launched is still working
+ * under the node (#1850). A parent waiting on its children is not waiting on a person, so
+ * it keeps `running` — `atomaton/in-progress` already covers "a turn parked on agents
+ * working under it" — and the label that asks a person to act waits for the children's
+ * reports to wake the parent. Decided on the same `childStillWorking` the park and the
+ * aggregation gate use; a standing with no children read (or none readable) decides
+ * nothing here, so the caller that wants this answer reads `siblings`.
+ */
+function handedToPerson(standing: ThreadStanding | undefined, why: string): Extract<TurnLabelMove, { readonly write: true }> {
+  const siblings = standing?.readable === true ? standing.siblings : undefined;
+  if (siblings?.read === true && siblings.children.some(childStillWorking)) {
+    return { write: true, phase: "running", why: "a child an agent launched is still working under this node, so the turn waits on it, not on a person (#1850)" };
+  }
+  return { write: true, phase: "with-person", why };
 }

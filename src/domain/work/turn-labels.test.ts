@@ -62,15 +62,31 @@ const ask = entry(55, "/engineer", { human: true });
 const claim = entry(902, "CLAIM 55 RUN 4359");
 const done = entry(900, "RETURNED ANSWERS 55 RUN 4359");
 
+type Child = { launched: boolean; reported: boolean; merged: boolean };
+const working: Child = { launched: true, reported: false, merged: false };
+const reported: Child = { launched: true, reported: true, merged: false };
+const merged: Child = { launched: true, reported: false, merged: true };
+const unlaunched: Child = { launched: false, reported: false, merged: false };
+
 /** A standing over a fixed thread, with the run's liveness read or left out. */
 const standing = (
   thread: readonly IdentifiedComment[] | undefined,
-  over: { openClaimRun?: number; finished?: boolean; liveness?: "asked" | "not-asked"; nodeClosed?: boolean } = {},
+  over: { openClaimRun?: number; finished?: boolean; liveness?: "asked" | "not-asked"; nodeClosed?: boolean; children?: readonly Child[] } = {},
 ): ThreadStanding =>
   readThreadStanding({
     readers,
     thread: () => thread,
     ...(over.nodeClosed === true ? { nodeClosed: () => true } : {}),
+    ...(over.children === undefined
+      ? {}
+      : {
+          siblings: () => ({
+            source: "issue-tree" as const,
+            read: true as const,
+            children: over.children!.map((c, i) => ({ number: 100 + i, state: "open" as const, ...c })),
+            pullRequests: [],
+          }),
+        }),
     ...(over.liveness === "not-asked"
       ? {}
       : {
@@ -258,5 +274,44 @@ describe("projectTurnLabels", () => {
 
   test("closing: the close strip names the closed phase, and the applier reads the node", () => {
     expect(projectTurnLabels(standing([ask]), "closing")).toMatchObject({ write: true, phase: "closed" });
+  });
+
+  /** #1850: a parent waiting on children is not waiting on a person. */
+  describe("a parent with children", () => {
+    const finishedRun = { finished: true } as const;
+
+    test("giving back with a child still working keeps the turn running", () => {
+      expect(projectTurnLabels(standing([ask, claim], { children: [working, reported] }), "giving-back")).toMatchObject({
+        write: true,
+        phase: "running",
+      });
+    });
+
+    test("reconciling a finished run with a child still working is running, not with-person", () => {
+      expect(
+        projectTurnLabels(standing([ask, claim], { ...finishedRun, children: [working] }), "reconciling"),
+      ).toMatchObject({ write: true, phase: "running" });
+    });
+
+    test("reconciling a person's turn that wears the label from an earlier run still says running", () => {
+      expect(projectTurnLabels(standing([ask, claim, done], { children: [working] }), "reconciling")).toMatchObject({
+        write: true,
+        phase: "running",
+      });
+    });
+
+    test("once every child reported or merged, the hand-back is a person's", () => {
+      const children = [reported, merged];
+      expect(projectTurnLabels(standing([ask, claim], { children }), "giving-back")).toMatchObject({ phase: "with-person" });
+      expect(projectTurnLabels(standing([ask, claim, done], { children }), "reconciling")).toMatchObject({
+        phase: "with-person",
+      });
+    });
+
+    test("a child no agent launched is not work in progress", () => {
+      expect(projectTurnLabels(standing([ask, claim], { children: [unlaunched] }), "giving-back")).toMatchObject({
+        phase: "with-person",
+      });
+    });
   });
 });
