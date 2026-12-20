@@ -1,195 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T11:33:15.268Z",
-  "runNumber": "408",
+  "generatedAt": "2026-12-20T11:34:04.191Z",
+  "runNumber": "2928",
   "issues": [
-    {
-      "number": 1825,
-      "title": "GitHub の障害でジョブが作られなかった実行を、Atomaton が自分で気づいて立て直す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1825",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1837,
-          "title": "再起動の判定（listLiveRuns）が、ジョブ 0 のまま止まった実行を「動いている」と数えない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1837",
-          "state": "running",
-          "parent": 1825,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T11:32:42Z",
-          "prs": [
-            {
-              "number": 1840,
-              "title": "listLiveRuns: don't count old queued runs with zero jobs as live",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1840",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T11:32:40Z"
-            }
-          ]
-        },
-        {
-          "number": 1836,
-          "title": "workflow_dispatch のあと、実行にジョブが作られたか確かめ、作られていなければ起動し直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1836",
-          "state": "running",
-          "parent": 1825,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T11:32:29Z",
-          "prs": []
-        },
-        {
-          "number": 1838,
-          "title": "patrol: ジョブ 0 のまま止まった実行を「ランナー待ち」と分けて、一度だけ知らせる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1838",
-          "state": "running",
-          "parent": 1825,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T11:32:21Z",
-          "prs": []
-        },
-        {
-          "number": 1827,
-          "title": "実行にジョブが作られたかを読む共通の読み取り（runHasJobs）を足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1827",
-          "state": "done",
-          "parent": 1825,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T11:25:06Z",
-          "prs": [
-            {
-              "number": 1833,
-              "title": "実行にジョブが作られたかを読む runHasJobs を足す",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1833",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T11:20:38Z"
-            }
-          ]
-        },
-        {
-          "number": 1830,
-          "title": "patrol: ジョブ 0 のまま止まった実行を「ランナー待ち」と分けて、一度だけ知らせる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1830",
-          "state": "done",
-          "parent": 1825,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T10:52:06Z",
-          "prs": []
-        },
-        {
-          "number": 1829,
-          "title": "再起動の判定（listLiveRuns）が、ジョブ 0 のまま止まった実行を「動いている」と数えない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1829",
-          "state": "done",
-          "parent": 1825,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T10:52:01Z",
-          "prs": []
-        },
-        {
-          "number": 1828,
-          "title": "workflow_dispatch のあと、実行にジョブが作られたか確かめ、作られていなければ起動し直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1828",
-          "state": "done",
-          "parent": 1825,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T10:51:57Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 4,
-        "total": 7
-      },
-      "updatedAt": "2026-12-20T11:33:00Z",
-      "prs": []
-    },
-    {
-      "number": 1826,
-      "title": "子 Issue が無いのに「子の終わり待ち」として、人のコメントと ! の操作を消す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1826",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1831,
-          "title": "待ちの間に人のコメントと ! 操作が消される不具合の修正と試験",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1831",
-          "state": "needs",
-          "parent": 1826,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T11:32:50Z",
-          "prs": [
-            {
-              "number": 1834,
-              "title": "待ちの間に ! 操作を消さない・開き直した park を保持しない (#1831)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1834",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-12-20T11:32:37Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 1
-      },
-      "updatedAt": "2026-12-20T11:32:54Z",
-      "prs": []
-    },
-    {
-      "number": 1835,
-      "title": "patrol-turns test \"a person's command after a restart marker is not started a second time by the pass\" fails on atomaton/issue-1799",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1835",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T11:32:33Z",
-      "prs": []
-    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -201,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T11:03:22Z",
+      "updatedAt": "2026-12-20T11:33:45Z",
       "prs": [
         {
           "number": 1762,
@@ -225,7 +39,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T11:03:17Z",
+      "updatedAt": "2026-12-20T11:33:39Z",
       "prs": [
         {
           "number": 1784,
@@ -298,7 +112,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T11:03:15Z",
+      "updatedAt": "2026-12-20T11:33:35Z",
       "prs": [
         {
           "number": 1795,
@@ -380,7 +194,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T11:03:13Z",
+      "updatedAt": "2026-12-20T11:33:32Z",
       "prs": [
         {
           "number": 1802,
@@ -413,7 +227,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T11:03:10Z",
+      "updatedAt": "2026-12-20T11:33:29Z",
       "prs": [
         {
           "number": 1801,
@@ -596,7 +410,7 @@
         "done": 5,
         "total": 7
       },
-      "updatedAt": "2026-12-20T11:03:08Z",
+      "updatedAt": "2026-12-20T11:33:25Z",
       "prs": [
         {
           "number": 1809,
@@ -620,7 +434,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T11:03:04Z",
+      "updatedAt": "2026-12-20T11:33:20Z",
       "prs": [
         {
           "number": 1817,
@@ -644,7 +458,213 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T11:03:02Z",
+      "updatedAt": "2026-12-20T11:33:17Z",
+      "prs": []
+    },
+    {
+      "number": 1825,
+      "title": "GitHub の障害でジョブが作られなかった実行を、Atomaton が自分で気づいて立て直す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1825",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1837,
+          "title": "再起動の判定（listLiveRuns）が、ジョブ 0 のまま止まった実行を「動いている」と数えない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1837",
+          "state": "running",
+          "parent": 1825,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T11:34:03Z",
+          "prs": [
+            {
+              "number": 1840,
+              "title": "listLiveRuns: don't count old queued runs with zero jobs as live",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1840",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T11:32:40Z"
+            }
+          ]
+        },
+        {
+          "number": 1836,
+          "title": "workflow_dispatch のあと、実行にジョブが作られたか確かめ、作られていなければ起動し直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1836",
+          "state": "running",
+          "parent": 1825,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T11:32:29Z",
+          "prs": []
+        },
+        {
+          "number": 1838,
+          "title": "patrol: ジョブ 0 のまま止まった実行を「ランナー待ち」と分けて、一度だけ知らせる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1838",
+          "state": "running",
+          "parent": 1825,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T11:32:21Z",
+          "prs": [
+            {
+              "number": 1841,
+              "title": "patrol: separate jobless queued runs from runner-wait and notify once",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1841",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T11:34:09Z"
+            }
+          ]
+        },
+        {
+          "number": 1827,
+          "title": "実行にジョブが作られたかを読む共通の読み取り（runHasJobs）を足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1827",
+          "state": "done",
+          "parent": 1825,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T11:25:06Z",
+          "prs": [
+            {
+              "number": 1833,
+              "title": "実行にジョブが作られたかを読む runHasJobs を足す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1833",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T11:20:38Z"
+            }
+          ]
+        },
+        {
+          "number": 1830,
+          "title": "patrol: ジョブ 0 のまま止まった実行を「ランナー待ち」と分けて、一度だけ知らせる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1830",
+          "state": "done",
+          "parent": 1825,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T10:52:06Z",
+          "prs": []
+        },
+        {
+          "number": 1829,
+          "title": "再起動の判定（listLiveRuns）が、ジョブ 0 のまま止まった実行を「動いている」と数えない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1829",
+          "state": "done",
+          "parent": 1825,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T10:52:01Z",
+          "prs": []
+        },
+        {
+          "number": 1828,
+          "title": "workflow_dispatch のあと、実行にジョブが作られたか確かめ、作られていなければ起動し直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1828",
+          "state": "done",
+          "parent": 1825,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T10:51:57Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 4,
+        "total": 7
+      },
+      "updatedAt": "2026-12-20T11:33:00Z",
+      "prs": [
+        {
+          "number": 1841,
+          "title": "patrol: separate jobless queued runs from runner-wait and notify once",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1841",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T11:34:09Z"
+        }
+      ]
+    },
+    {
+      "number": 1826,
+      "title": "子 Issue が無いのに「子の終わり待ち」として、人のコメントと ! の操作を消す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1826",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1831,
+          "title": "待ちの間に人のコメントと ! 操作が消される不具合の修正と試験",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1831",
+          "state": "needs",
+          "parent": 1826,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T11:32:50Z",
+          "prs": [
+            {
+              "number": 1834,
+              "title": "待ちの間に ! 操作を消さない・開き直した park を保持しない (#1831)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1834",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-20T11:32:37Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 1
+      },
+      "updatedAt": "2026-12-20T11:32:54Z",
+      "prs": []
+    },
+    {
+      "number": 1835,
+      "title": "patrol-turns test \"a person's command after a restart marker is not started a second time by the pass\" fails on atomaton/issue-1799",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1835",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T11:32:33Z",
       "prs": []
     },
     {
@@ -672,7 +692,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T11:03:30Z",
+      "updatedAt": "2026-12-20T11:33:56Z",
       "prs": []
     },
     {
