@@ -1,33 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T08:11:25.272Z",
-  "runNumber": "2882",
+  "generatedAt": "2026-12-20T08:11:53.674Z",
+  "runNumber": "2883",
   "issues": [
-    {
-      "number": 1798,
-      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T08:09:41Z",
-      "prs": [
-        {
-          "number": 1801,
-          "title": "patrol: 起動歴のないノードに turn ラベルを付けない (#1798)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1801",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T08:11:21Z"
-        }
-      ]
-    },
     {
       "number": 1778,
       "title": "Atomaton: workflow runs are stuck in the queue",
@@ -379,12 +355,74 @@
       ]
     },
     {
+      "number": 1798,
+      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T08:11:52Z",
+      "prs": [
+        {
+          "number": 1801,
+          "title": "patrol: 起動歴のないノードに turn ラベルを付けない (#1798)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1801",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T08:11:21Z"
+        }
+      ]
+    },
+    {
+      "number": 1800,
+      "title": "run が途中の手順で失敗したときも in-progress を戻す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1800",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T08:11:41Z",
+      "prs": [
+        {
+          "number": 1805,
+          "title": "claim した run が終了コメントを残さず終わったとき、runner の一つの手順で閉じる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1805",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T08:11:39Z"
+        }
+      ]
+    },
+    {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1799",
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 1804,
+          "title": "patrol の runner 変数の警告を消し、queued 滞留の通知 Issue 作成時にメンションを足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1804",
+          "state": "open",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T08:11:27Z",
+          "prs": []
+        },
         {
           "number": 1803,
           "title": "patrol の再起動の数え方を変え、人へ上げる条件と cancel を覆さない条件を入れる",
@@ -402,23 +440,9 @@
       ],
       "progress": {
         "done": 0,
-        "total": 1
+        "total": 2
       },
       "updatedAt": "2026-12-20T08:11:16Z",
-      "prs": []
-    },
-    {
-      "number": 1800,
-      "title": "run が途中の手順で失敗したときも in-progress を戻す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1800",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T08:03:48Z",
       "prs": []
     },
     {
@@ -11249,30 +11273,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-12-01T11:42:47Z"
-        }
-      ]
-    },
-    {
-      "number": 799,
-      "title": "machinery: commit_and_push が commit 後に push 拒否されると、agent に撤去手段が残らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/799",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-01T11:28:57Z",
-      "prs": [
-        {
-          "number": 803,
-          "title": "machinery: undo the commit a permanently refused push carried",
-          "url": "https://github.com/yuma-seno/atomaton/pull/803",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-01T11:27:27Z"
         }
       ]
     }
