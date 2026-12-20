@@ -1,52 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T08:45:38.834Z",
-  "runNumber": "1430",
+  "generatedAt": "2026-12-20T08:50:13.409Z",
+  "runNumber": "2892",
   "issues": [
-    {
-      "number": 1799,
-      "title": "patrol の機能を棚卸しして見直す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1799",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1803,
-          "title": "patrol の再起動の数え方を変え、人へ上げる条件と cancel を覆さない条件を入れる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1803",
-          "state": "needs",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T08:32:30Z",
-          "prs": []
-        },
-        {
-          "number": 1804,
-          "title": "patrol の runner 変数の警告を消し、queued 滞留の通知 Issue 作成時にメンションを足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1804",
-          "state": "needs",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T08:32:26Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 2
-      },
-      "updatedAt": "2026-12-20T08:45:37Z",
-      "prs": []
-    },
     {
       "number": 1806,
       "title": "launch_sub_agent が open な sub-issue を「not open」と拒否する",
@@ -468,6 +425,63 @@
           "updatedAt": "2026-12-20T08:11:21Z"
         }
       ]
+    },
+    {
+      "number": 1799,
+      "title": "patrol の機能を棚卸しして見直す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1799",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1804,
+          "title": "patrol の runner 変数の警告を消し、queued 滞留の通知 Issue 作成時にメンションを足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1804",
+          "state": "running",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T08:50:12Z",
+          "prs": []
+        },
+        {
+          "number": 1803,
+          "title": "patrol の再起動の数え方を変え、人へ上げる条件と cancel を覆さない条件を入れる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1803",
+          "state": "running",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T08:50:11Z",
+          "prs": []
+        },
+        {
+          "number": 1808,
+          "title": "設計：patrol の再起動を「人と同じスラッシュコマンドのコメント」にし、waiting-for-retry ラベルを足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1808",
+          "state": "open",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T08:48:26Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 3
+      },
+      "updatedAt": "2026-12-20T08:50:08Z",
+      "prs": []
     },
     {
       "number": 1781,
@@ -11249,30 +11263,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-12-01T15:58:17Z"
-        }
-      ]
-    },
-    {
-      "number": 797,
-      "title": "machinery: v0.32.1 の kebab 名 script 3 件を main に先行配備し、update PR #796 の check を実行可能にする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/797",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-01T15:30:25Z",
-      "prs": [
-        {
-          "number": 800,
-          "title": "machinery: v0.32.1 の kebab 名 script 3 件を main に先行配備する",
-          "url": "https://github.com/yuma-seno/atomaton/pull/800",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-01T11:57:59Z"
         }
       ]
     }
