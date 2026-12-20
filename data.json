@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T06:34:34.933Z",
-  "runNumber": "2861",
+  "generatedAt": "2026-12-20T06:38:34.423Z",
+  "runNumber": "2862",
   "issues": [
     {
       "number": 1782,
@@ -135,6 +135,20 @@
       ]
     },
     {
+      "number": 1792,
+      "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1792",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T06:37:25Z",
+      "prs": []
+    },
+    {
       "number": 1785,
       "title": "atomaton が engineer に渡すと結論したまま自分に /atomaton を返し続ける。止めたあと新しいコメントが全部削除される詰まりが残る",
       "url": "https://github.com/yuma-seno/atomaton/issues/1785",
@@ -152,16 +166,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T06:10:38Z",
+          "updatedAt": "2026-12-20T06:36:39Z",
           "prs": [
             {
               "number": 1790,
               "title": "request-stop: !stop closes an unclaimed marker inside the grace and cancels its queued run",
               "url": "https://github.com/yuma-seno/atomaton/pull/1790",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T06:34:16Z"
+              "updatedAt": "2026-12-20T06:38:30Z"
             }
           ]
         },
@@ -185,7 +199,7 @@
               "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T06:30:35Z"
+              "updatedAt": "2026-12-20T06:37:27Z"
             }
           ]
         }
@@ -200,26 +214,12 @@
           "number": 1790,
           "title": "request-stop: !stop closes an unclaimed marker inside the grace and cancels its queued run",
           "url": "https://github.com/yuma-seno/atomaton/pull/1790",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T06:34:16Z"
+          "updatedAt": "2026-12-20T06:38:30Z"
         }
       ]
-    },
-    {
-      "number": 1792,
-      "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1792",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T06:32:02Z",
-      "prs": []
     },
     {
       "number": 1778,
@@ -232,7 +232,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T06:03:52Z",
+      "updatedAt": "2026-12-20T06:36:33Z",
       "prs": []
     },
     {
