@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T01:00:23.214Z",
+  "generatedAt": "2026-12-20T01:04:26.605Z",
   "runNumber": "2838",
   "issues": [
     {
@@ -218,16 +218,16 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-20T00:43:34Z",
+      "updatedAt": "2026-12-20T01:04:23Z",
       "prs": [
         {
           "number": 1780,
           "title": "自分のブランチが未マージのまま Issue を閉じさせない（#1760）",
           "url": "https://github.com/yuma-seno/atomaton/pull/1780",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T01:00:20Z"
+          "updatedAt": "2026-12-20T01:04:23Z"
         },
         {
           "number": 1777,
@@ -251,7 +251,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T00:42:43Z",
+      "updatedAt": "2026-12-20T01:03:29Z",
       "prs": []
     },
     {
