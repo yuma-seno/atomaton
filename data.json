@@ -1,9 +1,195 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T07:31:28.277Z",
-  "runNumber": "2873",
+  "generatedAt": "2026-12-20T07:33:21.485Z",
+  "runNumber": "2874",
   "issues": [
+    {
+      "number": 1778,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1778",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:33:12Z",
+      "prs": []
+    },
+    {
+      "number": 10,
+      "title": "セルフホステッドランナーの現実的な構成を決めてドキュメントにする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/10",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:33:10Z",
+      "prs": []
+    },
+    {
+      "number": 390,
+      "title": "新しいツールを本物の secrets で事前検証する経路が無い（machinery は常に default branch から）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/390",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:33:07Z",
+      "prs": []
+    },
+    {
+      "number": 430,
+      "title": "大きなファイルをエージェントに渡す一般経路の検討",
+      "url": "https://github.com/yuma-seno/atomaton/issues/430",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:33:04Z",
+      "prs": []
+    },
+    {
+      "number": 1682,
+      "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1682",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1683,
+          "title": "再発の経路を特定し、圧縮時に前ターンの返事を投稿する穴を塞ぐ（#1682 の 1/2）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1683",
+          "state": "done",
+          "parent": 1682,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-18T10:41:02Z",
+          "prs": [
+            {
+              "number": 1687,
+              "title": "圧縮時だけ前ターンの返事と比べる（#1685 の修正、経路 B）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1687",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T10:31:47Z"
+            },
+            {
+              "number": 1685,
+              "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（経路 B）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1685",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-18T10:06:57Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 1
+      },
+      "updatedAt": "2026-12-20T07:33:01Z",
+      "prs": [
+        {
+          "number": 1692,
+          "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（#1682 経路 B）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1692",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-18T11:05:19Z"
+        }
+      ]
+    },
+    {
+      "number": 1759,
+      "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1759",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:32:58Z",
+      "prs": [
+        {
+          "number": 1762,
+          "title": "Give the untrusted tool user its own USER, LOGNAME and XDG_RUNTIME_DIR",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1762",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T18:57:06Z"
+        }
+      ]
+    },
+    {
+      "number": 1769,
+      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:32:55Z",
+      "prs": [
+        {
+          "number": 1776,
+          "title": "Release atomaton/in-progress after any run ending (#1769)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1776",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T20:08:32Z"
+        }
+      ]
+    },
+    {
+      "number": 1782,
+      "title": "CI が失敗したままの PR で、同じ依頼を何度も受け取るだけで直さずに回り続ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1782",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:32:49Z",
+      "prs": [
+        {
+          "number": 1784,
+          "title": "Stop restarting the same ask on an unmoved red head; lift the park when nobody is started (#1782)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1784",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T05:15:58Z"
+        }
+      ]
+    },
     {
       "number": 1785,
       "title": "atomaton が engineer に渡すと結論したまま自分に /atomaton を返し続ける。止めたあと新しいコメントが全部削除される詰まりが残る",
@@ -64,7 +250,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T07:11:54Z",
+      "updatedAt": "2026-12-20T07:32:46Z",
       "prs": [
         {
           "number": 1795,
@@ -87,198 +273,36 @@
       ]
     },
     {
-      "number": 1778,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1778",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T07:04:05Z",
-      "prs": []
-    },
-    {
-      "number": 10,
-      "title": "セルフホステッドランナーの現実的な構成を決めてドキュメントにする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/10",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T07:04:02Z",
-      "prs": []
-    },
-    {
-      "number": 390,
-      "title": "新しいツールを本物の secrets で事前検証する経路が無い（machinery は常に default branch から）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/390",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T07:03:58Z",
-      "prs": []
-    },
-    {
-      "number": 430,
-      "title": "大きなファイルをエージェントに渡す一般経路の検討",
-      "url": "https://github.com/yuma-seno/atomaton/issues/430",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T07:03:54Z",
-      "prs": []
-    },
-    {
-      "number": 1682,
-      "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1682",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1683,
-          "title": "再発の経路を特定し、圧縮時に前ターンの返事を投稿する穴を塞ぐ（#1682 の 1/2）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1683",
-          "state": "done",
-          "parent": 1682,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T10:41:02Z",
-          "prs": [
-            {
-              "number": 1687,
-              "title": "圧縮時だけ前ターンの返事と比べる（#1685 の修正、経路 B）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1687",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T10:31:47Z"
-            },
-            {
-              "number": 1685,
-              "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（経路 B）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1685",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-18T10:06:57Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-20T07:03:50Z",
-      "prs": [
-        {
-          "number": 1692,
-          "title": "圧縮で残った前ターンの返事を今回の返事として投稿しない（#1682 経路 B）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1692",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-18T11:05:19Z"
-        }
-      ]
-    },
-    {
-      "number": 1759,
-      "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1759",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T07:03:46Z",
-      "prs": [
-        {
-          "number": 1762,
-          "title": "Give the untrusted tool user its own USER, LOGNAME and XDG_RUNTIME_DIR",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1762",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T18:57:06Z"
-        }
-      ]
-    },
-    {
-      "number": 1769,
-      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T07:03:42Z",
-      "prs": [
-        {
-          "number": 1776,
-          "title": "Release atomaton/in-progress after any run ending (#1769)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1776",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T20:08:32Z"
-        }
-      ]
-    },
-    {
-      "number": 1782,
-      "title": "CI が失敗したままの PR で、同じ依頼を何度も受け取るだけで直さずに回り続ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1782",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T07:03:34Z",
-      "prs": [
-        {
-          "number": 1784,
-          "title": "Stop restarting the same ask on an unmoved red head; lift the park when nobody is started (#1782)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1784",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T05:15:58Z"
-        }
-      ]
-    },
-    {
       "number": 1792,
       "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1792",
       "state": "needs",
       "parent": null,
       "children": [
+        {
+          "number": 1793,
+          "title": "ローカル更新の入口 update.ts を足す（update-atomaton.ts の PR 作成までを切り出す）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1793",
+          "state": "needs",
+          "parent": 1792,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T07:32:40Z",
+          "prs": [
+            {
+              "number": 1797,
+              "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1797",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T07:33:19Z"
+            }
+          ]
+        },
         {
           "number": 1794,
           "title": "通知本文を PAT の有無で出し分け、detection_scope 既定を all にし、docs を直す",
@@ -290,7 +314,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T07:03:12Z",
+          "updatedAt": "2026-12-20T07:32:35Z",
           "prs": [
             {
               "number": 1796,
@@ -299,31 +323,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T07:31:26Z"
-            }
-          ]
-        },
-        {
-          "number": 1793,
-          "title": "ローカル更新の入口 update.ts を足す（update-atomaton.ts の PR 作成までを切り出す）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1793",
-          "state": "running",
-          "parent": 1792,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T07:15:35Z",
-          "prs": [
-            {
-              "number": 1797,
-              "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1797",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T07:13:57Z"
+              "updatedAt": "2026-12-20T07:32:30Z"
             }
           ]
         }
@@ -332,7 +332,7 @@
         "done": 0,
         "total": 2
       },
-      "updatedAt": "2026-12-20T07:03:24Z",
+      "updatedAt": "2026-12-20T07:32:43Z",
       "prs": [
         {
           "number": 1797,
@@ -341,7 +341,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T07:13:57Z"
+          "updatedAt": "2026-12-20T07:33:19Z"
         }
       ]
     },
@@ -356,7 +356,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T07:30:24Z",
+      "updatedAt": "2026-12-20T07:32:32Z",
       "prs": []
     },
     {
@@ -370,7 +370,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T07:29:08Z",
+      "updatedAt": "2026-12-20T07:32:13Z",
+      "prs": []
+    },
+    {
+      "number": 1800,
+      "title": "run が途中の手順で失敗したときも in-progress を戻す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1800",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:32:04Z",
       "prs": []
     },
     {
@@ -9461,35 +9475,11 @@
               "updatedAt": "2026-11-30T17:27:10Z"
             }
           ]
-        },
-        {
-          "number": 793,
-          "title": "main の snake_case 追従漏れ（#792 分）を kebab にそろえる: report_preclaim_failure を改名する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/793",
-          "state": "done",
-          "parent": 736,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-01T09:48:35Z",
-          "prs": [
-            {
-              "number": 794,
-              "title": "report_preclaim_failure を kebab に改名する（#793）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/794",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-12-01T09:46:29Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 2,
-        "total": 2
+        "done": 1,
+        "total": 1
       },
       "updatedAt": "2026-12-04T07:46:16Z",
       "prs": [
