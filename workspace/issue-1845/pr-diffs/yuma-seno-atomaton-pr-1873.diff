@@ -1100,10 +1100,10 @@ index 000000000..ae8162d02
 +if (import.meta.main) main();
 diff --git a/src/entrypoints/machinery/launch-gate.test.ts b/src/entrypoints/machinery/launch-gate.test.ts
 new file mode 100644
-index 000000000..f51ed4b90
+index 000000000..7dda54272
 --- /dev/null
 +++ b/src/entrypoints/machinery/launch-gate.test.ts
-@@ -0,0 +1,270 @@
+@@ -0,0 +1,277 @@
 +import { describe, expect, test } from "bun:test";
 +import type { Comment } from "../../adapters/github/thread.ts";
 +import { LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG } from "../../adapters/github/tags.ts";
@@ -1291,8 +1291,15 @@ index 000000000..f51ed4b90
 +        throw new Error("API blip");
 +      },
 +    });
-+    expect(settleWithoutFailing(RUN("success"), w.deps)).toEqual({ kind: "error", message: "API blip" });
++    expect(settleWithoutFailing(RUN("success"), () => w.deps)).toEqual({ kind: "error", message: "API blip" });
 +    expect(w.launched).toEqual([]);
++  });
++
++  test("dependencies that cannot be built do not fail the job either", () => {
++    const outcome = settleWithoutFailing(RUN("success"), () => {
++      throw new Error("agent definition unreadable");
++    });
++    expect(outcome).toEqual({ kind: "error", message: "agent definition unreadable" });
 +  });
 +
 +  test("a thread with no launch waiting settles without reading the branch", () => {
@@ -1376,10 +1383,10 @@ index 000000000..f51ed4b90
 +});
 diff --git a/src/entrypoints/machinery/launch-gate.ts b/src/entrypoints/machinery/launch-gate.ts
 new file mode 100644
-index 000000000..bd4e5eea4
+index 000000000..9cebcdb78
 --- /dev/null
 +++ b/src/entrypoints/machinery/launch-gate.ts
-@@ -0,0 +1,459 @@
+@@ -0,0 +1,461 @@
 +#!/usr/bin/env bun
 +/**
 + * launch-gate.ts -- settles a launch that `launch_sub_agent` held for CI.
@@ -1820,7 +1827,7 @@ index 000000000..bd4e5eea4
 +    conclusion: values.result === "success" ? "success" : values.result === "failure" ? "failure" : "",
 +    url: `https://github.com/${repo}/actions/runs/${runId}`,
 +  };
-+  log(`#${parent}: ${JSON.stringify(settleWithoutFailing(run, liveDeps(repo, parent, runId)))}`);
++  log(`#${parent}: ${JSON.stringify(settleWithoutFailing(run, () => liveDeps(repo, parent, runId)))}`);
 +}
 +
 +/**
@@ -1828,9 +1835,11 @@ index 000000000..bd4e5eea4
 + * conclusion is the whole run's: a launch that could not be settled must not turn checks
 + * that all passed into a red pull request. The record stays unsettled and the patrol takes it.
 + */
-+export function settleWithoutFailing(run: GateRun, deps: GateDeps): SettleOutcome | { readonly kind: "error"; readonly message: string } {
++export function settleWithoutFailing(run: GateRun, makeDeps: () => GateDeps): SettleOutcome | { readonly kind: "error"; readonly message: string } {
 +  try {
-+    return settleLaunchGate(run, deps);
++    // Built inside the `try`: `liveDeps` reads the agent definitions, and an unreadable one
++    // must not fail the job either.
++    return settleLaunchGate(run, makeDeps());
 +  } catch (error) {
 +    const message = (error as Error).message;
 +    console.error(`::warning::launch-gate could not settle the launch on ${run.sha}: ${message}`);
@@ -2942,10 +2951,32 @@ index dd32e256c..528648245 100644
 -}).addJobs([planChecksJob, ...waveJobs, toolsJob, checkResultJob]);
 +}).addJobs([planChecksJob, ...waveJobs, toolsJob, checkResultJob, launchGateJob]);
 diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
-index 25f5d9a7c..6d22306fc 100644
+index 25f5d9a7c..12af2d854 100644
 --- a/tests/contract/generated-workflows.test.ts
 +++ b/tests/contract/generated-workflows.test.ts
-@@ -1688,6 +1688,24 @@ describe("generated workflows", () => {
+@@ -1476,6 +1476,21 @@ describe("generated workflows", () => {
+    * Both of these were gaps found by moving this repository's own pipeline onto the
+    * shipped workflows, and both fail silently rather than loudly.
+    */
++  /**
++   * The launch-gate job settles a launch held for CI. It is part of every `atomaton-check`
++   * run, so two things keep it from turning a pull request's checks red: it runs only for a
++   * parent that has a launch record, and the verdict job does not wait on it.
++   */
++  test("the launch-gate job runs only for a parent with a launch record, and the verdict does not need it", () => {
++    const jobs = load("atomaton-check.yml").jobs ?? {};
++    const gate = jobs["launch-gate"];
++    expect(gate, "the launch-gate job exists").toBeDefined();
++    expect(gate?.if, "it runs only when a parent with a launch record was found").toContain("needs.atomaton-check.outputs.parent != ''");
++    expect(jobs[CHECK_JOB_NAME]?.needs ?? [], "the verdict must not wait on the launch").not.toContain("launch-gate");
++    const finder = (jobs[CHECK_JOB_NAME]?.steps ?? []).find((s) => s.id === "launch_parent");
++    expect(finder?.run, "the parent is output only when a launch is waiting").toContain("launch-gate-waiting");
++  });
++
+   test("the shipped workflows cover the paths a project's pipeline needs", () => {
+     const check = load("atomaton-check.yml");
+     // Without this a person's pull request gets no check at all: an agent's is
+@@ -1688,6 +1703,24 @@ describe("generated workflows", () => {
      expect(readFileSync("dist/.github/atomaton/rulesets/main.json", "utf8")).toBe(mainRuleset());
    });
  
