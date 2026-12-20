@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T18:12:12.773Z",
-  "runNumber": "3025",
+  "generatedAt": "2026-12-20T18:13:00.207Z",
+  "runNumber": "3024",
   "issues": [
     {
       "number": 1759,
@@ -290,20 +290,6 @@
       "prs": []
     },
     {
-      "number": 1872,
-      "title": "push 後の /reviewer が CI の緑のあと起動されない：Validate PR は保留を外し、ガードは依頼待ちと見て人のコメントを消す（依頼の状態が場所ごとに食い違う）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1872",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T18:12:02Z",
-      "prs": []
-    },
-    {
       "number": 1845,
       "title": "子の PR が、遅れた枝のまま親に入り、親の枝で初めてテストが食い違う",
       "url": "https://github.com/yuma-seno/atomaton/issues/1845",
@@ -425,7 +411,7 @@
         "done": 5,
         "total": 5
       },
-      "updatedAt": "2026-12-20T18:11:18Z",
+      "updatedAt": "2026-12-20T18:12:59Z",
       "prs": [
         {
           "number": 1873,
@@ -437,6 +423,20 @@
           "updatedAt": "2026-12-20T18:11:17Z"
         }
       ]
+    },
+    {
+      "number": 1872,
+      "title": "push 後の /reviewer が CI の緑のあと起動されない：Validate PR は保留を外し、ガードは依頼待ちと見て人のコメントを消す（依頼の状態が場所ごとに食い違う）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1872",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T18:12:02Z",
+      "prs": []
     },
     {
       "number": 1799,
