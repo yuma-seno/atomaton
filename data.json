@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:54:12.274Z",
-  "runNumber": "2957",
+  "generatedAt": "2026-12-20T12:54:54.191Z",
+  "runNumber": "2958",
   "issues": [
     {
       "number": 1825,
@@ -237,7 +237,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T12:53:29Z",
+          "updatedAt": "2026-12-20T12:54:52Z",
           "prs": []
         }
       ],
@@ -501,6 +501,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1821,
+          "title": "patrol のラベル付け直しを、ターン歴のあるノードだけに絞る",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1821",
+          "state": "needs",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:54:48Z",
+          "prs": [
+            {
+              "number": 1824,
+              "title": "patrol: ターン歴のあるノードだけラベルを付け直し、差があるときだけ書く",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1824",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T12:54:47Z"
+            }
+          ]
+        },
+        {
           "number": 1820,
           "title": "受け取り後に消えた run（claim 済み・終了コメントなし）を patrol の再起動対象にする",
           "url": "https://github.com/yuma-seno/atomaton/issues/1820",
@@ -521,30 +545,6 @@
               "draft": false,
               "checks": "FAILURE",
               "updatedAt": "2026-12-20T12:34:11Z"
-            }
-          ]
-        },
-        {
-          "number": 1821,
-          "title": "patrol のラベル付け直しを、ターン歴のあるノードだけに絞る",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1821",
-          "state": "needs",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T12:34:29Z",
-          "prs": [
-            {
-              "number": 1824,
-              "title": "patrol: ターン歴のあるノードだけラベルを付け直し、差があるときだけ書く",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1824",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:52:49Z"
             }
           ]
         },
@@ -764,6 +764,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T12:52:44Z",
+      "prs": []
+    },
+    {
+      "number": 1852,
+      "title": "PR で push したあと、次の相手を書かずに終える・書いた /reviewer が CI を待たない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1852",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T12:54:27Z",
       "prs": []
     },
     {
@@ -11160,30 +11174,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-03T02:20:53Z"
-        }
-      ]
-    },
-    {
-      "number": 904,
-      "title": "初期設定に Actions ポリシー（pull_request_target の明示許可）を追記する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/904",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-03T01:29:28Z",
-      "prs": [
-        {
-          "number": 905,
-          "title": "初期設定に Actions ポリシー（pull_request_target の明示許可）を追記する",
-          "url": "https://github.com/yuma-seno/atomaton/pull/905",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-03T01:22:35Z"
         }
       ]
     }
