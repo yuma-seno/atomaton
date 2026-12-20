@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T05:50:26.667Z",
+  "generatedAt": "2026-12-20T05:53:52.900Z",
   "runNumber": "2855",
   "issues": [
     {
@@ -152,7 +152,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T05:50:26Z",
+          "updatedAt": "2026-12-20T05:53:51Z",
           "prs": []
         },
         {
@@ -166,8 +166,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T05:43:24Z",
-          "prs": []
+          "updatedAt": "2026-12-20T05:52:37Z",
+          "prs": [
+            {
+              "number": 1789,
+              "title": "Stop self-handoff loops: skip self-addressed notice, withhold third self hand-off",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1789",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T05:52:29Z"
+            }
+          ]
         }
       ],
       "progress": {
