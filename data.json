@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T07:53:36.099Z",
+  "generatedAt": "2026-12-20T07:57:44.809Z",
   "runNumber": "2881",
   "issues": [
     {
@@ -332,8 +332,17 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T07:53:35Z",
+      "updatedAt": "2026-12-20T07:57:43Z",
       "prs": [
+        {
+          "number": 1802,
+          "title": "PAT なしでもローカルで更新できるようにする: local-scripts/update.ts、通知の出し分け、detection_scope 既定 all",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1802",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T07:56:08Z"
+        },
         {
           "number": 1797,
           "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
@@ -344,6 +353,20 @@
           "updatedAt": "2026-12-20T07:37:52Z"
         }
       ]
+    },
+    {
+      "number": 1799,
+      "title": "patrol の機能を棚卸しして見直す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1799",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:56:29Z",
+      "prs": []
     },
     {
       "number": 1800,
@@ -357,20 +380,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T07:53:02Z",
-      "prs": []
-    },
-    {
-      "number": 1799,
-      "title": "patrol の機能を棚卸しして見直す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1799",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T07:52:33Z",
       "prs": []
     },
     {
