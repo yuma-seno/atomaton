@@ -1376,6 +1376,9 @@ describe("guard-comment-during-run.ts", () => {
    * A patrol restart's marker opens with the `/agent` line a person would have written and
    * carries the patrol's record. When no run ever took it up, it is the same dead request
    * as the hand-off's above: a person's comment on a node waiting for the retry is kept.
+   * The guard decides from the thread alone and never reads a label (see the top of
+   * `guard-comment-during-run.ts`), so the sibling's `waiting-for-retry` label cannot change
+   * this result; these two tests are the whole of that case.
    */
   const RESTART_MARKER =
     "/engineer\n<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:patrol=redispatched -->\n" +
@@ -1405,6 +1408,36 @@ describe("guard-comment-during-run.ts", () => {
       );
       expect(r.status).toBe(0);
       expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
+  // The same marker once a run has claimed it (`took=` appended in place) and is still
+  // running: the turn is the run's, so a person's comment is an interruption and goes.
+  test("deletes a person's comment while a run holds the patrol's restart marker", () => {
+    const configDir = makeConfigDir({});
+    try {
+      const r = runWithFakeGh(
+        scriptPath("guard-comment-during-run.ts"),
+        ["--number", "9", "--comment-id", "101", "--commenter", "octocat"],
+        {
+          cwd: configDir,
+          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
+          rules: [
+            ...threadAs([
+              [`${RESTART_MARKER}\n<!-- atomaton:took=100 run=7 -->`, false, new Date(Date.now() - 5 * 60_000).toISOString()],
+              ["my careful note", true],
+            ]),
+            ...runList({ runner: listing({ id: 7, title: "#9", status: "in_progress" }) }),
+            readBack(101, "my careful note"),
+            { match: ["api", "DELETE"] },
+            { match: ["issue", "comment"] },
+          ],
+        },
+      );
+      expect(r.status).toBe(0);
+      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/101"))).toBe(true);
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }

@@ -810,6 +810,44 @@ describe("patrol-turns.ts", () => {
     expect(posted(r.ghCalls)).toEqual([]);
   });
 
+  // Thread shape standing in for "a person and the patrol act at once": a real race cannot be
+  // run here (the fake gh holds no state), so each order is a thread. A person's command that
+  // lands after the patrol's marker is theirs to run (the manual-comment path starts it with
+  // the comment as its ask), so the pass starts nothing beside it.
+  test("a person's command after a restart marker is not started a second time by the pass", () => {
+    const earlier = { id: 900, body: restartMarker("reviewer", 899, 2), user: { type: "Bot" }, created_at: hoursAgo(4) };
+    const r = run(PASS, rules([markerVisible(), earlier, comment(901, "/reviewer", 2)]));
+    expect(r.status).toBe(0);
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    expect(markersPosted(r.ghCalls)).toEqual([]);
+    expect(r.stdout).toContain("human-commented");
+  });
+
+  // The other order: the person comments on a request the patrol's marker already stands for,
+  // naming nothing. The pass leaves it to them.
+  test("a person's remark after a restart marker starts nothing", () => {
+    const earlier = { id: 900, body: restartMarker("reviewer", 899, 1), user: { type: "Bot" }, created_at: hoursAgo(4) };
+    const r = run(PASS, rules([markerVisible(), earlier, comment(901, "wait, let me check", 2)]));
+    expect(r.status).toBe(0);
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    expect(markersPosted(r.ghCalls)).toEqual([]);
+  });
+
+  // The restart's marker IS the dispatch's only comment: when it cannot be posted nothing
+  // is started, and the attempt is recorded on its own so the count still moves (#1185).
+  test("a marker that cannot be posted starts nothing, and the attempt is recorded separately", () => {
+    const r = run(
+      PASS,
+      rules([markerVisible(), marker(900, "reviewer", 3)], [
+        { match: ["api", "issues/5/comments", "POST"], code: 1, stderr: "gh: Resource not accessible by integration (HTTP 403)" },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls), "no marker, no run").toBeUndefined();
+    expect(r.stderr).toContain("could not post the dispatch marker");
+    expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=redispatched"))).toBe(true);
+  });
+
   test("a run that took the turn and vanished does not reset the count", () => {
     const claimed = { id: 950, body: "<!-- atomaton:took=909 run=42 -->", user: { type: "Bot" }, created_at: hoursAgo(1.5) };
     const r = run(PASS, rules([...afterAttempts(3), claimed]));
