@@ -34,7 +34,7 @@ describe("a run that stopped before it claimed the turn", () => {
   const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []);
 
   const REPORT = "Report a run that stopped before it claimed the turn";
-  const LABELS = "Move the turn labels: a run that stopped before claiming hands back";
+  const LABELS = "Move the turn labels: a run that stopped before claiming";
 
   test("the comment step exists, and catches exactly the run that never claimed", () => {
     const step = steps.find((s) => s.name === REPORT);
@@ -66,13 +66,21 @@ describe("a run that stopped before it claimed the turn", () => {
     expect(step?.run ?? "", "carries the ask it was dispatched for").toContain("--ask");
   });
 
-  test("the labels go back to the person under the same gate", () => {
+  test("the labels follow the projection under the same gate, so a restart reads waiting-for-retry", () => {
     const step = steps.find((s) => s.name === LABELS);
     expect(step, "the label step must exist").toBeDefined();
     expect(step?.if ?? "").toContain("failure()");
     expect(step?.if ?? "").toContain("cancelled()");
     expect(step?.if ?? "").toContain("steps.claim.outcome != 'success'");
-    expect(step?.run ?? "").toContain('--act "giving-back"');
+    // Not a hand-back: the patrol restarts what it can, and the projection says which.
+    expect(step?.run ?? "").toContain('--act "reconciling"');
+    expect(step?.run ?? "").not.toContain("giving-back");
+    // The request the run was started for, and whether GitHub cancelled it: the projection
+    // cannot see either from inside the still-running job.
+    for (const flag of ["--ask", "--cancelled"]) {
+      expect(step?.run ?? "", `carries ${flag}`).toContain(flag);
+    }
+    expect(steps.find((s) => s.name === REPORT)?.run ?? "").toContain("--cancelled");
   });
 
   /**
