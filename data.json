@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:50:04.915Z",
-  "runNumber": "1448",
+  "generatedAt": "2026-12-20T12:49:59.420Z",
+  "runNumber": "2958",
   "issues": [
     {
       "number": 1759,
@@ -639,6 +639,39 @@
       "prs": []
     },
     {
+      "number": 1816,
+      "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1816",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T12:48:42Z",
+      "prs": [
+        {
+          "number": 1843,
+          "title": "dashboard: simpler filter — state chips, search, fold below matches",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1843",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T12:48:27Z"
+        },
+        {
+          "number": 1817,
+          "title": "dashboard: sub-issue PRs no longer also appear under the parent",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1817",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T10:37:45Z"
+        }
+      ]
+    },
+    {
       "number": 1845,
       "title": "子の PR が、遅れた枝のまま親に入り、親の枝で初めてテストが食い違う",
       "url": "https://github.com/yuma-seno/atomaton/issues/1845",
@@ -706,41 +739,8 @@
         "done": 0,
         "total": 4
       },
-      "updatedAt": "2026-12-20T12:50:03Z",
+      "updatedAt": "2026-12-20T12:48:11Z",
       "prs": []
-    },
-    {
-      "number": 1816,
-      "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1816",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T12:48:42Z",
-      "prs": [
-        {
-          "number": 1843,
-          "title": "dashboard: simpler filter — state chips, search, fold below matches",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1843",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T12:48:27Z"
-        },
-        {
-          "number": 1817,
-          "title": "dashboard: sub-issue PRs no longer also appear under the parent",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1817",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T10:37:45Z"
-        }
-      ]
     },
     {
       "number": 1850,
