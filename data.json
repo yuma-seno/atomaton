@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T03:27:34.948Z",
-  "runNumber": "2841",
+  "generatedAt": "2026-12-20T03:36:58.195Z",
+  "runNumber": "398",
   "issues": [
     {
       "number": 1769,
@@ -111,6 +111,20 @@
       ]
     },
     {
+      "number": 1782,
+      "title": "CI が失敗したままの PR で、同じ依頼を何度も受け取るだけで直さずに回り続ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1782",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T03:36:57Z",
+      "prs": []
+    },
+    {
       "number": 1781,
       "title": "まだ起動していない子 Issue の本文を直す道具と、閉じる道具",
       "url": "https://github.com/yuma-seno/atomaton/issues/1781",
@@ -135,7 +149,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T03:03:52Z",
+      "updatedAt": "2026-12-20T03:32:34Z",
       "prs": []
     },
     {
@@ -11275,35 +11289,10 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/737",
       "state": "done",
       "parent": null,
-      "children": [
-        {
-          "number": 750,
-          "title": "二重防御を一層に寄せる（層をまたいで同じシナリオを守る対を統合する）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/750",
-          "state": "done",
-          "parent": 737,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-11-30T16:10:28Z",
-          "prs": [
-            {
-              "number": 771,
-              "title": "二重防御の候補5対を監査し、同じシナリオを守っていた1本と重複アサーションを落とす",
-              "url": "https://github.com/yuma-seno/atomaton/pull/771",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-30T16:08:33Z"
-            }
-          ]
-        }
-      ],
+      "children": [],
       "progress": {
-        "done": 1,
-        "total": 1
+        "done": 0,
+        "total": 0
       },
       "updatedAt": "2026-11-30T17:01:27Z",
       "prs": [
