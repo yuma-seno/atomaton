@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T14:20:12.175Z",
-  "runNumber": "2980",
+  "generatedAt": "2026-12-20T14:20:32.472Z",
+  "runNumber": "2982",
   "issues": [
     {
       "number": 1799,
@@ -207,7 +207,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-20T14:18:32Z"
+          "updatedAt": "2026-12-20T14:20:36Z"
         }
       ]
     },
@@ -495,14 +495,14 @@
           "number": 1847,
           "title": "マージツールが、マージ先より遅れている PR を入れない",
           "url": "https://github.com/yuma-seno/atomaton/issues/1847",
-          "state": "needs",
+          "state": "running",
           "parent": 1845,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T14:18:02Z",
+          "updatedAt": "2026-12-20T14:20:31Z",
           "prs": [
             {
               "number": 1858,
@@ -620,7 +620,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T14:18:24Z",
+      "updatedAt": "2026-12-20T14:20:27Z",
       "prs": [
         {
           "number": 1857,
