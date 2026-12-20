@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T19:44:37.021Z",
-  "runNumber": "3041",
+  "generatedAt": "2026-12-20T19:52:57.716Z",
+  "runNumber": "3039",
   "issues": [
     {
       "number": 1759,
@@ -660,6 +660,30 @@
           "parent": 1872,
           "children": [
             {
+              "number": 1878,
+              "title": "Validate PR を sha 条件の待ちの依頼だけを進める形に置き換え、chain の推測と takeDownUnclaimedHoldMarkers を消す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1878",
+              "state": "running",
+              "parent": 1874,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-20T19:52:56Z",
+              "prs": [
+                {
+                  "number": 1884,
+                  "title": "Validate PR advances only sha-conditioned waiting requests; remove chain guessing and takeDownUnclaimedHoldMarkers",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1884",
+                  "state": "OPEN",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-20T19:51:15Z"
+                }
+              ]
+            },
+            {
               "number": 1877,
               "title": "endingOf と post-result-comment が to= / when=checks@sha を書く（sha は commit_and_push の値）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1877",
@@ -682,20 +706,6 @@
                   "updatedAt": "2026-12-20T19:40:15Z"
                 }
               ]
-            },
-            {
-              "number": 1878,
-              "title": "Validate PR を sha 条件の待ちの依頼だけを進める形に置き換え、chain の推測と takeDownUnclaimedHoldMarkers を消す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1878",
-              "state": "running",
-              "parent": 1874,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-20T19:32:31Z",
-              "prs": []
             },
             {
               "number": 1879,
