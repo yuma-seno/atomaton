@@ -1,9 +1,37 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:00:45.362Z",
-  "runNumber": "2938",
+  "generatedAt": "2026-12-20T12:04:00.392Z",
+  "runNumber": "2939",
   "issues": [
+    {
+      "number": 1835,
+      "title": "patrol-turns test \"a person's command after a restart marker is not started a second time by the pass\" fails on atomaton/issue-1799",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1835",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T12:03:46Z",
+      "prs": []
+    },
+    {
+      "number": 1839,
+      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T12:03:38Z",
+      "prs": []
+    },
     {
       "number": 1825,
       "title": "GitHub の障害でジョブが作られなかった実行を、Atomaton が自分で気づいて立て直す",
@@ -15,14 +43,14 @@
           "number": 1836,
           "title": "workflow_dispatch のあと、実行にジョブが作られたか確かめ、作られていなければ起動し直す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1836",
-          "state": "running",
+          "state": "needs",
           "parent": 1825,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T11:44:48Z",
+          "updatedAt": "2026-12-20T12:03:43Z",
           "prs": [
             {
               "number": 1842,
@@ -31,7 +59,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T11:43:25Z"
+              "updatedAt": "2026-12-20T12:03:32Z"
             }
           ]
         },
@@ -166,20 +194,6 @@
           "updatedAt": "2026-12-20T11:56:39Z"
         }
       ]
-    },
-    {
-      "number": 1839,
-      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T11:51:52Z",
-      "prs": []
     },
     {
       "number": 1759,
@@ -444,7 +458,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-20T11:32:43Z"
+              "updatedAt": "2026-12-20T12:03:57Z"
             }
           ]
         },
@@ -665,7 +679,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T11:59:50Z"
+              "updatedAt": "2026-12-20T12:03:57Z"
             }
           ]
         }
@@ -675,20 +689,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-20T11:32:54Z",
-      "prs": []
-    },
-    {
-      "number": 1835,
-      "title": "patrol-turns test \"a person's command after a restart marker is not started a second time by the pass\" fails on atomaton/issue-1799",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1835",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T11:32:33Z",
       "prs": []
     },
     {
