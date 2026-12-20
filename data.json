@@ -1,23 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T13:39:12.420Z",
-  "runNumber": "1459",
+  "generatedAt": "2026-12-20T13:41:17.752Z",
+  "runNumber": "1463",
   "issues": [
-    {
-      "number": 1850,
-      "title": "子の完了を待っている親に「人待ち」が付く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T13:39:07Z",
-      "prs": []
-    },
     {
       "number": 1852,
       "title": "PR で push したあと、次の相手を書かずに終える・書いた /reviewer が CI を待たない",
@@ -29,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T13:39:00Z",
+      "updatedAt": "2026-12-20T13:41:15Z",
       "prs": []
     },
     {
@@ -797,6 +783,20 @@
         "total": 4
       },
       "updatedAt": "2026-12-20T13:33:51Z",
+      "prs": []
+    },
+    {
+      "number": 1850,
+      "title": "子の完了を待っている親に「人待ち」が付く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T13:41:16Z",
       "prs": []
     },
     {
