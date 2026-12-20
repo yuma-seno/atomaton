@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T05:12:16.798Z",
+  "generatedAt": "2026-12-20T05:16:01.982Z",
   "runNumber": "2850",
   "issues": [
     {
@@ -121,16 +121,16 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T04:10:15Z",
+      "updatedAt": "2026-12-20T05:14:14Z",
       "prs": [
         {
           "number": 1784,
           "title": "Stop restarting the same ask on an unmoved red head; lift the park when nobody is started (#1782)",
           "url": "https://github.com/yuma-seno/atomaton/pull/1784",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T05:12:15Z"
+          "updatedAt": "2026-12-20T05:15:58Z"
         }
       ]
     },
