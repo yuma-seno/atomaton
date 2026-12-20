@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T06:27:28.824Z",
-  "runNumber": "2860",
+  "generatedAt": "2026-12-20T06:30:40.690Z",
+  "runNumber": "2859",
   "issues": [
     {
       "number": 1782,
@@ -142,6 +142,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1787,
+          "title": "引き継ぎの空回りを止める：自分宛て通知の抑止と、同じ引き継ぎ2回続きの人への上げ",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1787",
+          "state": "running",
+          "parent": 1785,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T06:30:39Z",
+          "prs": [
+            {
+              "number": 1789,
+              "title": "Stop self-handoff loops: skip self-addressed notice, withhold third self hand-off",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1789",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T06:30:35Z"
+            }
+          ]
+        },
+        {
           "number": 1788,
           "title": "閉じない dispatch 印を閉じる：!stop を消さない、取消し時に印を閉じる",
           "url": "https://github.com/yuma-seno/atomaton/issues/1788",
@@ -161,31 +185,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T06:27:27Z"
-            }
-          ]
-        },
-        {
-          "number": 1787,
-          "title": "引き継ぎの空回りを止める：自分宛て通知の抑止と、同じ引き継ぎ2回続きの人への上げ",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1787",
-          "state": "running",
-          "parent": 1785,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T05:54:19Z",
-          "prs": [
-            {
-              "number": 1789,
-              "title": "Stop self-handoff loops: skip self-addressed notice, withhold third self hand-off",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1789",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T06:26:15Z"
+              "updatedAt": "2026-12-20T06:29:30Z"
             }
           ]
         }
@@ -203,9 +203,23 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T06:27:27Z"
+          "updatedAt": "2026-12-20T06:29:30Z"
         }
       ]
+    },
+    {
+      "number": 1792,
+      "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1792",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T06:29:56Z",
+      "prs": []
     },
     {
       "number": 1778,
@@ -11307,30 +11321,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-30T18:22:49Z"
-        }
-      ]
-    },
-    {
-      "number": 776,
-      "title": "失敗した MCP ツール呼び出しの原因が捨てられていて、画像生成の失敗を診断できない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/776",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-30T18:01:52Z",
-      "prs": [
-        {
-          "number": 778,
-          "title": "image: ツール失敗を isError の result で返し、原因をモデルへ届ける",
-          "url": "https://github.com/yuma-seno/atomaton/pull/778",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T17:58:58Z"
         }
       ]
     }
