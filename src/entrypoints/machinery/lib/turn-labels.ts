@@ -205,6 +205,10 @@ export function applyTurnLabels(
     console.error(`#${number} is closed; the turn labels come off and neither goes on (#352)`);
     effective = "closed";
   }
+  // `untouched` strips an open node too, which is why it is not `closed` (that phase bends
+  // to "write nothing" on an open node above). It also skips the hand-off check below:
+  // a node that never started has no turn to hand over.
+  const handoff = effective !== "untouched" && options.handoffCheck !== false;
 
   // What the node must be wearing when this returns: exactly one of the two, or
   // neither on a closed node (#352). The read-back is judged against this and nothing
@@ -253,7 +257,7 @@ export function applyTurnLabels(
         // running side. A pull request handed over with a required check missing from its
         // head is one the person cannot merge and nothing will repair (#632); see
         // `lib/handoff-validation.ts` for what is checked and what is deliberately not.
-        if (state.known && options.handoffCheck !== false) ensureMergeableAtHandoff(state.kind, repo, number);
+        if (state.known && handoff) ensureMergeableAtHandoff(state.kind, repo, number);
         return;
       }
       why = `#${number} wears ${wearer(worn).map((label) => `'${label}'`).join(" and ") || "neither turn label"}, and '${effective}' is ${

@@ -301,6 +301,21 @@ function rules(comments: unknown[], extra: FakeGhRule[] = []): FakeGhRule[] {
   ];
 }
 
+/**
+ * `rules`, with the node read answering as a node wearing `labels`. The answer goes where
+ * the plain node read sits, after the comments read: `issues/5` is a prefix of
+ * `issues/5/comments`, so a wearing answer placed first would also answer the thread.
+ */
+function rulesWearing(comments: unknown[], labels: string[]): FakeGhRule[] {
+  const base = rules(comments);
+  const at = base.findIndex((rule) => rule.match[1] === "issues/5");
+  base[at] = {
+    match: ["api", "issues/5"],
+    stdout: JSON.stringify({ state: "open", login: "alice", type: "User", labels: labels.map((name) => ({ name })) }),
+  };
+  return base;
+}
+
 function run(args: string[], ghRules: FakeGhRule[], config: Record<string, unknown> = { patrol: { mode: "on" } }) {
   const configDir = makeConfigDir(config);
   try {
@@ -1220,16 +1235,26 @@ describe("patrol-turns.ts", () => {
    * the labels say what the thread says, starts nothing, and tells nobody.
    */
   test("a node a person holds that still wears in-progress is relabelled, and nothing is started", () => {
-    const wearing = {
-      match: ["api", "issues/5"],
-      stdout: JSON.stringify({ state: "open", login: "alice", type: "User", labels: [{ name: "atomaton/in-progress" }] }),
-    };
-    const r = run(PASS, rules([marker(900, "reviewer", 3), ending(901, "done", 900, 2)], [wearing]));
+    const r = run(PASS, rulesWearing([marker(900, "reviewer", 3), ending(901, "done", 900, 2)], ["atomaton/in-progress"]));
     expect(r.status).toBe(0);
     expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
     expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
     expect(dispatched(r.ghCalls)).toBeUndefined();
     expect(posted(r.ghCalls)).toEqual([]);
+  });
+
+  /**
+   * A node nobody ever started on: the sweep must not put a turn label on it, and takes
+   * off what an earlier sweep put there.
+   */
+  test("a node with no turn event gets no label, and loses a turn label it wears", () => {
+    for (const thread of [[], [comment(900, "I will look at this tomorrow.", 3)]]) {
+      const r = run(PASS, rulesWearing(thread, ["atomaton/waiting-for-person"]));
+      expect(r.status).toBe(0);
+      expect(addedLabels(r.ghCalls)).toEqual([]);
+      expect(removedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
+      expect(r.ghCalls.some((call) => call[0] === "label" && call[1] === "create")).toBe(false);
+    }
   });
 
   /**
