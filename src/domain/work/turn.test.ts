@@ -168,21 +168,34 @@ describe("endingOf", () => {
   });
 
   /**
-   * #1852: a hand-off written after a push is held for the head's checks, as `create_pr`'s
-   * call is. The ending keeps the name — the result comment carries the call the armed
-   * validation starts — but dispatches nobody itself.
+   * A hand-off written after a push always waits for that commit's checks, whatever the
+   * head's checks read at the moment of the ending (#1872): the read raced the push.
+   * Nobody is dispatched by the ending; the validation of that sha starts the agent.
    */
-  test("a hand-off written while the head's checks have not landed is held for them", () => {
-    for (const held of [{ checksNotLanded: true }, { checksUnread: true }]) {
-      const ending = endingFor({ ...held, directive: addressed("reviewer") });
-      expect(ending.ended).toBe("awaiting-checks");
+  test("a hand-off after a push always carries the pushed sha as its condition", () => {
+    for (const read of [{}, { checksNotLanded: true }, { checksUnread: true }, { checksNotLanded: false }]) {
+      const ending = endingFor({ ...read, directive: addressed("reviewer"), pushedSha: "abc1234" });
+      expect(ending.ended).toBe("handed-off");
       expect(ending.next).toEqual({ agent: addressed("reviewer") });
-      expect(nextToDispatch(ending), "nobody is dispatched before CI lands").toBeUndefined();
-      expect(armsChecksWait(ending)).toBe(true);
+      expect(ending.checksSha).toBe("abc1234");
+      expect(nextToDispatch(ending), "a conditioned request is not dispatched by the ending").toBeUndefined();
       expect(shouldReleaseGuard(ending)).toBe(false);
     }
-    // Settled checks — green, or red, which waiting cannot change — hand off at once.
-    expect(endingFor({ checksNotLanded: false, directive: addressed("reviewer") }).ended).toBe("handed-off");
+  });
+
+  test("a hand-off with no push has no condition and is dispatched at once", () => {
+    for (const read of [{}, { checksNotLanded: true }, { checksUnread: true }]) {
+      const ending = endingFor({ ...read, directive: addressed("reviewer") });
+      expect(ending.ended).toBe("handed-off");
+      expect(ending.checksSha).toBeUndefined();
+      expect(nextToDispatch(ending)).toEqual({ agent: addressed("reviewer") });
+    }
+  });
+
+  test("a hand-off after a push that is already merged has nothing to wait for", () => {
+    const ending = endingFor({ directive: addressed("engineer"), pushedSha: "abc1234", merged: true });
+    expect(ending.checksSha).toBeUndefined();
+    expect(nextToDispatch(ending)).toEqual({ agent: addressed("engineer") });
   });
 
   /** A judgement delivered is not a wait, whatever the readiness answer said. */

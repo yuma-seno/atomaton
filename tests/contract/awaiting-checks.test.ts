@@ -175,9 +175,15 @@ describe("the ending itself (#937)", () => {
     }
   });
 
-  test("a directive written before the checks land is held, keeping its name", () => {
-    const ending = endingOn2(SUITE_STANDING, REVIEWER);
-    expect(ending.ended).toBe("awaiting-checks");
+  test("a directive written after a push is held for that commit's checks, keeping its name", () => {
+    const ending = endingFromStanding(SUITE_STANDING, { ...word, directive: REVIEWER, pushedSha: "abc1234" }).ending;
+    expect(ending.ended).toBe("handed-off");
+    expect(ending.checksSha).toBe("abc1234");
+    expect(ending.next).toEqual({ agent: REVIEWER });
+    // No push: nothing to wait for, whatever the head's checks read.
+    const unconditioned = endingOn2(SUITE_STANDING, REVIEWER);
+    expect(unconditioned.ended).toBe("handed-off");
+    expect(unconditioned.checksSha).toBeUndefined();
   });
 });
 
@@ -189,7 +195,7 @@ describe("the wire word the comment carries (#937)", () => {
   test("the ending is written as `waiting`, and never as a hand-off", () => {
     expect(endedTag(waiting)).toBe("waiting");
     const tag = ENDED_TAG.readProse(resultComment());
-    expect(tag).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN });
+    expect(tag).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN, to: "subtree" });
   });
 
   /**
@@ -694,7 +700,7 @@ describe("a head nobody could read (#947)", () => {
       runUrl: "https://example.test/run/1",
       output: "The readiness read failed, so this merge cannot be decided.",
     });
-    expect(ENDED_TAG.readProse(body)).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN });
+    expect(ENDED_TAG.readProse(body)).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN, to: "subtree" });
     expect(endingOn(standing).ended).toBe("awaiting-checks");
     expect(makesCompletionMention(standing, { notify: "octocat", reported: true, isPullRequest: true })).toBe(false);
   });

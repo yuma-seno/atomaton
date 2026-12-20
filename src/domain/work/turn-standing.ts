@@ -68,6 +68,8 @@ export interface RunWord {
    * reads a destination, never a name.
    */
   readonly directive?: Addressee;
+  /** The commit the run pushed, when it did (`TurnSignals.pushedSha`). */
+  readonly pushedSha?: string;
   /** The cross-run chain reached its own limit, counted from the thread by its owner. */
   readonly loopLimitReached: boolean;
   /**
@@ -202,6 +204,7 @@ export function endingFromStanding(standing: ThreadStanding, word: RunWord): Sta
       chainContinuesUnread: dispatch === "unknown",
       ...openUnder,
       directive: word.directive,
+      ...(word.pushedSha === undefined ? {} : { pushedSha: word.pushedSha }),
       reported: word.reported,
       checksNotLanded: checks === "waiting",
       checksUnread: checks === "unread",

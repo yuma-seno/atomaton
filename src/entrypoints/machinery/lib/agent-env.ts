@@ -147,3 +147,39 @@ export function changedSoFar(opsLogPath: string | undefined): boolean {
       /"op":"(commit_and_push|create_pr|merge_pr)"/.test(line) || /"op":"merge_base_into_branch".*"status":"merged"/.test(line),
   );
 }
+
+/**
+ * The commit this run last pushed, from the structured ops log: `commit_and_push`'s `sha`,
+ * or `merge_base_into_branch`'s `commit` when the merge was clean (it pushes too).
+ *
+ * The log is the carrier because the push already records itself there and the ending is
+ * written by a later step of the same run; the alternative, the local HEAD, is the same
+ * commit but would be a second source for a fact the push has already written down.
+ * Undefined when the run pushed nothing, or the log cannot be read.
+ */
+export function pushedShaOf(opsLogPath: string | undefined): string | undefined {
+  if (!opsLogPath) return undefined;
+  let content: string;
+  try {
+    content = readFileSync(opsLogPath, "utf8");
+  } catch {
+    return undefined;
+  }
+  let sha: string | undefined;
+  for (const line of content.split("\n")) {
+    let entry: { op?: string; sha?: unknown; commit?: unknown; status?: unknown };
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const found =
+      entry.op === "commit_and_push"
+        ? entry.sha
+        : entry.op === "merge_base_into_branch" && entry.status === "merged"
+          ? entry.commit
+          : undefined;
+    if (typeof found === "string" && /^[0-9a-f]{7,64}$/.test(found)) sha = found;
+  }
+  return sha;
+}
