@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T14:15:42.368Z",
-  "runNumber": "2980",
+  "generatedAt": "2026-12-20T14:18:04.274Z",
+  "runNumber": "2978",
   "issues": [
+    {
+      "number": 1855,
+      "title": "Actions が混んでいるだけで、リリースが必須チェックの待ち 15 分を過ぎて失敗する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1855",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T14:16:11Z",
+      "prs": [
+        {
+          "number": 1857,
+          "title": "Wait an hour for the required check before failing the release",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1857",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T14:18:01Z"
+        }
+      ]
+    },
     {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
@@ -502,16 +526,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T14:02:54Z",
+          "updatedAt": "2026-12-20T14:18:02Z",
           "prs": [
             {
               "number": 1858,
               "title": "merge_pr refuses a pull request whose branch lacks its base's head",
               "url": "https://github.com/yuma-seno/atomaton/pull/1858",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T14:15:40Z"
+              "updatedAt": "2026-12-20T14:18:00Z"
             }
           ]
         },
@@ -578,10 +602,10 @@
           "number": 1858,
           "title": "merge_pr refuses a pull request whose branch lacks its base's head",
           "url": "https://github.com/yuma-seno/atomaton/pull/1858",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T14:15:40Z"
+          "updatedAt": "2026-12-20T14:18:00Z"
         }
       ]
     },
@@ -606,30 +630,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-12-20T14:13:06Z"
-        }
-      ]
-    },
-    {
-      "number": 1855,
-      "title": "Actions が混んでいるだけで、リリースが必須チェックの待ち 15 分を過ぎて失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1855",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T14:02:40Z",
-      "prs": [
-        {
-          "number": 1857,
-          "title": "Wait an hour for the required check before failing the release",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1857",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T14:14:01Z"
         }
       ]
     },
