@@ -32,8 +32,6 @@
  * a GitHub https remote. Everywhere else it is passed along as the type.
  */
 
-import { gh } from "./gh.ts";
-
 declare const UPDATE_TOKEN: unique symbol;
 
 /**
@@ -74,8 +72,13 @@ export function updateTokenFromEnv(
  * of the type is unchanged -- a credential a person handed the update -- only the hand
  * differs. `gh auth token` is the one source, so a `GH_TOKEN` in the environment is
  * what `gh` itself would use and is what comes back.
+ *
+ * `gh` is passed in because `gh.ts` imports this module for the type, and importing it
+ * back would make the two a cycle (`tests/contract/layering.test.ts`).
  */
-export function updateTokenFromGhLogin(): UpdateToken | null {
+export function updateTokenFromGhLogin(
+  gh: (...args: string[]) => { code: number; stdout: string },
+): UpdateToken | null {
   const result = gh("auth", "token");
   if (result.code !== 0) return null;
   const secret = result.stdout.trim();

@@ -54,12 +54,12 @@ const MAY_BUILD_THE_CALL = "src/adapters/github/merge-execution.ts";
  */
 const DECLARED_BYPASS = new Map<string, string>([]);
 
-/** Every `.ts` under `src/`, excluding tests. */
+/** Every `.ts` under `src/`, excluding tests and the fakes (`testing/`) they share. */
 function sourceFiles(): string[] {
   return readdirSync("src", { recursive: true })
     .map(String)
     .map((name) => join("src", name).replaceAll("\\", "/"))
-    .filter((path) => path.endsWith(".ts") && !path.endsWith(".test.ts"));
+    .filter((path) => path.endsWith(".ts") && !path.endsWith(".test.ts") && !path.includes("/testing/"));
 }
 
 /**

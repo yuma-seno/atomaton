@@ -23,7 +23,7 @@
  * this checkout is put back on its own branch when the run ends.
  */
 import { parseArgs } from "node:util";
-import { ghAs, ghRead, gitRun } from "../../adapters/github/gh.ts";
+import { gh, ghAs, ghRead, gitRun } from "../../adapters/github/gh.ts";
 import { baseBranch } from "../../adapters/github/branch-reads.ts";
 import { updateTokenFromGhLogin, type UpdateToken } from "../../adapters/github/update-token.ts";
 import { openUpdatePullRequest, requireCleanTree } from "../machinery/update-atomaton.ts";
@@ -62,7 +62,7 @@ function main(): void {
 
   requireCleanTree();
 
-  const token = updateTokenFromGhLogin();
+  const token = updateTokenFromGhLogin(gh);
   if (token === null) fail("gh is not logged in. Run `gh auth login`, then run this again. Nothing has been changed.");
   if (hasWorkflowScope(token) === false) {
     fail(
