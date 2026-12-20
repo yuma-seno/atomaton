@@ -266,12 +266,11 @@ describe("parkEndedNotice", () => {
  * alone and the stop waiting for the run it believes is coming.
  */
 describe("strandedAskExit", () => {
-  const NOW = Date.parse("2026-09-06T12:00:00Z");
   const ask = (over: Partial<StandingAsk> = {}): StandingAsk => ({
     ask: 500,
     agent: "engineer",
     human: false,
-    at: new Date(NOW - 90 * 60_000).toISOString(),
+    at: new Date().toISOString(),
     claimed: false,
     answered: false,
     settled: false,
@@ -279,45 +278,37 @@ describe("strandedAskExit", () => {
     ...over,
   });
 
-  test("an ask nothing took, with no run coming and the window passed, is settled", () => {
-    expect(strandedAskExit(ask(), NOW)).toEqual({ state: "wrapped-up", ask: 500, run: 0 });
+  test("an ask nothing took is settled", () => {
+    expect(strandedAskExit(ask())).toEqual({ state: "wrapped-up", ask: 500, run: 0 });
   });
 
-  test("a run for the node holds the stop, however old the ask is", () => {
-    expect(strandedAskExit(ask({ run: { read: true, live: true } }), NOW)).toBeUndefined();
-  });
-
-  // The dispatch window is the one thing the clock is for: a run dispatched seconds ago
-  // is not visible to the listing yet, and settling it would hand a node to a person
-  // while the run it was waiting for starts.
-  test("inside the dispatch window nothing is settled", () => {
-    expect(strandedAskExit(ask({ at: new Date(NOW - 5 * 60_000).toISOString() }), NOW)).toBeUndefined();
+  // The person said stop: the dispatch window, a live run and an unreadable listing are
+  // the freshness judgement's reasons to wait, and none of them outranks that.
+  test("a stop settles an ask inside the dispatch window, with a run listed, or with an unreadable listing", () => {
+    for (const over of [
+      { at: new Date(Date.now() - 5 * 60_000).toISOString() },
+      { run: { read: true, live: true } },
+      { run: { read: false, why: "gh exited 1" } },
+      { at: "" },
+    ] as const) {
+      expect(strandedAskExit(ask(over))).toEqual({ state: "wrapped-up", ask: 500, run: 0 });
+    }
   });
 
   // Each of these means the ask is not stranded: something took it, answered it, or
-  // recorded a handover that never completed. `fresh` is the judgement's word for it.
+  // recorded a handover that never completed.
   for (const [name, over] of [
     ["a claim on it", { claimed: true }],
     ["an ending answering it", { answered: true }],
     ["a settlement naming it", { settled: true }],
   ] as const) {
     test(`${name} is not a wait to end`, () => {
-      expect(strandedAskExit(ask(over), NOW)).toBeUndefined();
+      expect(strandedAskExit(ask(over))).toBeUndefined();
     });
   }
 
-  // A read that failed is not an answer, and this is the direction that matters: an
-  // unknown run must not be settled as if the listing had come back empty.
-  test("a run listing nobody could read settles nothing", () => {
-    expect(strandedAskExit(ask({ run: { read: false, why: "gh exited 1" } }), NOW)).toBeUndefined();
-  });
-
-  test("an ask whose time cannot be read settles nothing", () => {
-    expect(strandedAskExit(ask({ at: "" }), NOW)).toBeUndefined();
-  });
-
   test("a node with no ask on it is nothing to settle", () => {
-    expect(strandedAskExit(undefined, NOW)).toBeUndefined();
+    expect(strandedAskExit(undefined)).toBeUndefined();
   });
 });
 
@@ -357,6 +348,18 @@ describe("strandedAskNotice", () => {
     );
     expect(shaped.events[shaped.events.length - 1]).toBe("wrapped-up");
     expect(shaped.holder).toBe("person");
+  });
+
+  test("a person's comment after the record is kept, not removed by the guard's shaping", () => {
+    const shaped = shapedThread(
+      [
+        { id: 500, body: "<!-- atomaton:dispatch=engineer -->", isHuman: false },
+        { id: 503, body: notice(), isHuman: false },
+        { id: 504, body: "please retry", isHuman: true },
+      ],
+      readers,
+    );
+    expect(shaped.comments.map((c) => c.id)).toContain(504);
   });
 });
 
@@ -493,12 +496,14 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     expect(HANDOVER_TAG.readProse(posted(r)[1] ?? "")).toEqual({ state: "wrapped-up", ask: ASK, run: 0 });
   });
 
-  // A run for the node is the answer, and a queued one has not started failing yet.
-  test("a queued run is the one to wait for, so nothing is settled", () => {
+  // A person's stop outranks "a queued run has not started failing yet": the run is
+  // cancelled and the ask it was for is settled.
+  test("a queued run does not hold the stop: the ask is settled and the run cancelled", () => {
     const r = stop([ask(90)], [{ databaseId: 7, displayTitle: "engineer on #987", status: "queued" }]);
     expect(r.status).toBe(0);
-    expect(posted(r)).toHaveLength(1);
-    expect(addedLabels(r.ghCalls)).toEqual([]);
+    expect(posted(r)).toHaveLength(2);
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+    expect(r.ghCalls.filter((c) => c[0] === "run" && c[1] === "cancel").map((c) => c[2])).toEqual(["7"]);
   });
 
   test("a run that took the ask is the one to wait for, so nothing is settled", () => {
@@ -508,20 +513,19 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     expect(addedLabels(r.ghCalls)).toEqual([]);
   });
 
-  // A read that failed is not an answer: the run listing's failure is `unknown`, so the
-  // stop leaves the node exactly as it was rather than declaring a wait it could not
-  // judge to be over.
-  test("a run listing nobody could read settles nothing", () => {
+  // The listing only says which runs to cancel; the person's stop settles the ask without it.
+  test("a run listing nobody could read still settles the ask, and cancels nothing", () => {
     const r = stop([ask(90)], [], { runCode: 1 });
     expect(r.status).toBe(0);
-    expect(posted(r)).toHaveLength(1);
-    expect(addedLabels(r.ghCalls)).toEqual([]);
+    expect(posted(r)).toHaveLength(2);
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+    expect(r.ghCalls.some((c) => c[0] === "run" && c[1] === "cancel")).toBe(false);
   });
 
-  test("inside the dispatch window nothing is settled", () => {
+  test("inside the dispatch window the stop settles the ask", () => {
     const r = stop([ask(5)], []);
     expect(r.status).toBe(0);
-    expect(posted(r)).toHaveLength(1);
+    expect(posted(r)).toHaveLength(2);
   });
 
   /**
@@ -816,6 +820,31 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     expect(posted(r), "the receipt, then the record").toHaveLength(2);
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+  });
+
+  const cancels = (r: ReturnType<typeof stop>) => r.ghCalls.filter((c) => c[0] === "run" && c[1] === "cancel");
+  const recent = { ...ask, created_at: minutesAgo(2) };
+  const queued = [{ databaseId: 777, displayTitle: "engineer on #987", status: "queued", createdAt: minutesAgo(2) }];
+
+  // The shape this exists for: a dispatch marker a couple of minutes old, inside the
+  // grace, whose run is queued and will never start. The stop closes the marker, takes
+  // the labels down and cancels the queued run.
+  test("a stop inside the dispatch window closes the marker and cancels the node's queued run", () => {
+    const reads = [1, 2, 3].map((attempt) => ({ attempt, comments: [recent] }));
+    const r = stop(reads, { comments: [recent] }, queued);
+    expect(r.status).toBe(0);
+    expect(posted(r), "the receipt, then the record").toHaveLength(2);
+    expect(HANDOVER_TAG.readProse(posted(r)[1] ?? "")).toEqual({ state: "wrapped-up", ask: ASK, run: 0 });
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+    expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
+    expect(cancels(r).map((c) => c[2])).toEqual(["777"]);
+  });
+
+  test("a stand-down cancels nothing: the run that claimed the ask is the one that stops", () => {
+    const claimed = [recent, { id: 501, body: "<!-- atomaton:took=500 run=99 -->", created_at: minutesAgo(1), user: { type: "Bot" } }];
+    const r = stop([1, 2, 3].map((attempt) => ({ attempt, comments: [recent] })), { comments: claimed }, queued);
+    expect(r.status).toBe(0);
+    expect(cancels(r)).toEqual([]);
   });
 
   test("a run that claimed the ask in the window stands the stranded handback down", () => {

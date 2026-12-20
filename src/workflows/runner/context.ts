@@ -105,6 +105,7 @@ export const injectDispatcherStep = new TypedOutputsStep({
   shell: "bash",
   run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, injectDispatcherNoticeRef, {
     session: `${RUN_DIR}/session.json`,
+    agent: "${{ inputs.agent }}",
     "dispatched-by": "${{ inputs.dispatched_by }}",
   })}\n`,
 });
