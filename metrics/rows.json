@@ -81005,9 +81005,9 @@
   {
     "path": "sessions/issue-1887/atomaton.json",
     "agent": "atomaton",
-    "messages": 32,
-    "calls": 10,
-    "failed": 0,
+    "messages": 45,
+    "calls": 15,
+    "failed": 3,
     "refused": 0,
     "skills": [],
     "reported": false,
@@ -81016,8 +81016,9 @@
       "search_code": 2,
       "bash": 3,
       "read": 2,
-      "create_sub_issue": 1,
-      "launch_sub_agent": 1
+      "create_sub_issue": 2,
+      "launch_sub_agent": 3,
+      "get_issue": 2
     },
     "acts": {
       "other": 3
@@ -81083,6 +81084,25 @@
           },
           "github": {
             "create_sub_issue": 1
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-20T23:37:22Z",
+        "ended": "2026-12-20T23:38:04Z",
+        "seconds": 42,
+        "ended_because": "completed",
+        "messages": 45,
+        "compactions": 0,
+        "iterations": 5,
+        "server_calls": {
+          "atomaton": {
+            "launch_sub_agent": 2
+          },
+          "github": {
+            "create_sub_issue": 1,
+            "get_issue": 2
           }
         },
         "loop_recoveries": 0
