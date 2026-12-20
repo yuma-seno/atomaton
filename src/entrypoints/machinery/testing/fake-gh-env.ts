@@ -61,6 +61,9 @@ export function fakeGhEnv(
     // Named, not resolved. See `ghCommand` in `adapters/github/gh.ts`: PATH cannot carry this on
     // Windows, and the way it failed was to fall through to the real CLI.
     ATOMATON_FAKE_GH: FAKE_GH_IMPL,
+    // A fake GitHub answers at once, so the wait for a dispatched run to get its jobs is not
+    // spent (`dispatchPrValidation`).
+    ATOMATON_DISPATCH_VERIFY_WAIT_MS: "1",
     FAKE_GH_RESPONSES: JSON.stringify(rules ?? []),
     FAKE_GH_LOG: logPath,
     // The guard, and the reason it is not redundant. If a future change reaches the

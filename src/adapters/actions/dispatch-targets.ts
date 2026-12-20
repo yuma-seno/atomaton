@@ -53,7 +53,7 @@
  */
 import { dispatchWorkflow, dispatchWorkflowRetrying, ghRead } from "../../adapters/github/gh.ts";
 import { logOp } from "../../adapters/runner/ops-log.ts";
-import { askingRunId, liveValidationRun } from "../../adapters/github/run-status.ts";
+import { askingRunId, liveValidationRun, runHasJobs, startedValidationRun } from "../../adapters/github/run-status.ts";
 import { listComments, type Comment } from "../../adapters/github/thread.ts";
 import { runWaitOptions, waitForDispatchRunNamed, type WorkflowRun } from "../../adapters/github/workflow-runs.ts";
 import {
@@ -166,31 +166,49 @@ export function dispatchPrValidation(
     return true;
   }
   const context = `dispatchPrValidation: validating PR #${prNumber}`;
-  const result = dispatchWorkflowRetrying(
-    context,
-    PR_VALIDATION_WORKFLOW,
-    [
-      "--repo", repo,
-      "-f", `number=${prNumber}`,
-      "-f", `branch=${branch}`,
-      "-f", `asked_by_person=${options.askedByPerson === true ? "true" : "false"}`,
-      // What THIS validation was started for: the person's command, the push comment
-      // a re-validation was armed with, the run's own `awaiting-checks` result. It is
-      // not the dispatch's ask any more (#1230) — that one is the request the pull
-      // request carries, which `validate-pull-request.ts` reads off the thread — but it
-      // is still the take-down's (#822) and the label anchor's identity, and empty is a
-      // real answer there: a validation armed by `commit_and_push` or by a merge has no
-      // person's command to settle, and its request is the thread's: a comment, or the
-      // body's `/<agent>` line until the first dispatch that serves it spends it (#1402).
-      "-f", `ask=${options.ask ?? ""}`,
-    ],
-    {
+  const dispatchArgs = [
+    "--repo", repo,
+    "-f", `number=${prNumber}`,
+    "-f", `branch=${branch}`,
+    "-f", `asked_by_person=${options.askedByPerson === true ? "true" : "false"}`,
+    // What THIS validation was started for: the person's command, the push comment
+    // a re-validation was armed with, the run's own `awaiting-checks` result. It is
+    // not the dispatch's ask any more (#1230) — that one is the request the pull
+    // request carries, which `validate-pull-request.ts` reads off the thread — but it
+    // is still the take-down's (#822) and the label anchor's identity, and empty is a
+    // real answer there: a validation armed by `commit_and_push` or by a merge has no
+    // person's command to settle, and its request is the thread's: a comment, or the
+    // body's `/<agent>` line until the first dispatch that serves it spends it (#1402).
+    "-f", `ask=${options.ask ?? ""}`,
+  ];
+  const startRun = () =>
+    dispatchWorkflowRetrying(context, PR_VALIDATION_WORKFLOW, dispatchArgs, {
       log,
       onRefused: ({ attempt, rejection, error }) =>
         logOp("dispatch-validation-attempt", { number: prNumber, head: options.head, attempt, rejection, error }),
-    },
-  );
-  if (result.started) return true;
+    });
+  let dispatchedAt = Date.now();
+  let result = startRun();
+  // An accepted dispatch is not a run with jobs: an outage can leave it queued with none, and
+  // the pull request then reads "CI is running" for hours. Look, and start again — bounded.
+  for (let relaunch = 0; result.started; relaunch++) {
+    const verdict = verifyValidationHasJobs(repo, prNumber, dispatchedAt);
+    if (verdict.kind !== "no-jobs") {
+      if (verdict.kind !== "ok") logOp("dispatch-validation-unverified", { number: prNumber, head: options.head, ...verdict });
+      return true;
+    }
+    if (relaunch >= MAX_VALIDATION_RELAUNCHES) {
+      // Not a refusal and not a success: the run exists and is empty. Said in the ops log and
+      // the job log; the patrol's stuck-validation recovery is the next reader.
+      logOp("dispatch-validation-no-jobs", { number: prNumber, head: options.head, relaunches: relaunch, runId: verdict.runId });
+      log(`${context}: WARN run ${verdict.runId} still has no jobs after ${relaunch} relaunch(es); giving up`);
+      return true;
+    }
+    log(`${context}: run ${verdict.runId} has no jobs (${verdict.why}), starting it again (${relaunch + 1} of ${MAX_VALIDATION_RELAUNCHES})`);
+    logOp("dispatch-validation-relaunch", { number: prNumber, head: options.head, relaunch: relaunch + 1, runId: verdict.runId });
+    dispatchedAt = Date.now();
+    result = startRun();
+  }
   options.onRefused?.(result.cause);
   // The refusal goes on the pull request: stderr and the ops log die with the job, and a
   // pull request with no CI run looks like one nobody has got to yet. Once per call, after
@@ -213,6 +231,52 @@ export function dispatchPrValidation(
     log(`${context}: WARN the refusal could not be recorded on the pull request`);
   }
   return false;
+}
+
+/** How many times a validation whose run got no jobs is started again. */
+const MAX_VALIDATION_RELAUNCHES = 2;
+/** How long to wait for a dispatched run to appear and get its jobs, and how often to look. */
+const VERIFY_WAIT_VAR = "ATOMATON_DISPATCH_VERIFY_WAIT_MS";
+const VERIFY_LOOKS = 4;
+const VERIFY_DEFAULT_WAIT_MS = 10_000;
+/** Allowance for GitHub's clock against ours when matching a run to the dispatch that made it. */
+const CLOCK_SKEW_MS = 5_000;
+
+type JobsVerdict =
+  | { kind: "ok" }
+  | { kind: "no-jobs"; runId: number; why: string }
+  | { kind: "unknown"; why: string };
+
+/**
+ * Whether the run a dispatch started has any job, waiting a little for it to appear.
+ *
+ * Only a run that is seen and is empty (or died at startup) is "no-jobs". A run never found, a
+ * listing that did not answer and a jobs read that did not answer are "unknown": none of them
+ * is evidence the run is stuck, so none restarts it (a second run cancels the first through
+ * the workflow's concurrency group, which would kill a healthy one).
+ */
+function verifyValidationHasJobs(repo: string, prNumber: number, dispatchedAt: number): JobsVerdict {
+  const wait = Number(process.env[VERIFY_WAIT_VAR]);
+  const waitMs = Number.isInteger(wait) && wait > 0 ? wait : VERIFY_DEFAULT_WAIT_MS;
+  let why = "no run for this dispatch was found";
+  for (let look = 0; look < VERIFY_LOOKS; look++) {
+    Bun.sleepSync(waitMs);
+    const found = startedValidationRun(repo, prNumber, dispatchedAt - CLOCK_SKEW_MS);
+    if (!found.read) {
+      why = `the run listing could not be read: ${found.why}`;
+      continue;
+    }
+    if (found.run === null) continue;
+    if (found.run.conclusion === "startup_failure") {
+      return { kind: "no-jobs", runId: found.run.id, why: "startup_failure" };
+    }
+    const jobs = runHasJobs(repo, found.run.id);
+    if (!jobs.read) return { kind: "unknown", why: `the jobs of run ${found.run.id} could not be read: ${jobs.why}` };
+    if (jobs.hasJobs) return { kind: "ok" };
+    why = "no jobs yet";
+    if (look === VERIFY_LOOKS - 1) return { kind: "no-jobs", runId: found.run.id, why };
+  }
+  return { kind: "unknown", why };
 }
 
 /**
