@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T00:39:58.762Z",
+  "generatedAt": "2026-12-20T00:43:35.784Z",
   "runNumber": "2837",
   "issues": [
     {
@@ -218,8 +218,17 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-20T00:39:58Z",
+      "updatedAt": "2026-12-20T00:43:34Z",
       "prs": [
+        {
+          "number": 1780,
+          "title": "自分のブランチが未マージのまま Issue を閉じさせない（#1760）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1780",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T00:42:01Z"
+        },
         {
           "number": 1777,
           "title": "Reopen an issue closed with its own branch still on the remote: branch-guard job (#1765)",
@@ -242,7 +251,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T00:05:26Z",
+      "updatedAt": "2026-12-20T00:42:43Z",
       "prs": []
     },
     {
