@@ -80713,7 +80713,7 @@
   {
     "path": "sessions/issue-1887/atomaton.json",
     "agent": "atomaton",
-    "messages": 23,
+    "messages": 26,
     "calls": 8,
     "failed": 0,
     "refused": 0,
@@ -80759,6 +80759,17 @@
         "seconds": 10,
         "ended_because": "completed",
         "messages": 23,
+        "compactions": 0,
+        "iterations": 1,
+        "server_calls": {},
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-20T21:58:11Z",
+        "ended": "2026-12-20T21:58:22Z",
+        "seconds": 11,
+        "ended_because": "completed",
+        "messages": 26,
         "compactions": 0,
         "iterations": 1,
         "server_calls": {},
