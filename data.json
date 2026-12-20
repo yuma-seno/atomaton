@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T09:24:24.422Z",
+  "generatedAt": "2026-12-20T09:28:27.857Z",
   "runNumber": "2897",
   "issues": [
     {
@@ -22,16 +22,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T09:07:36Z",
+          "updatedAt": "2026-12-20T09:26:35Z",
           "prs": [
             {
               "number": 1810,
               "title": "patrol: restart counting, escalation conditions, and never undoing a cancel",
               "url": "https://github.com/yuma-seno/atomaton/pull/1810",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T09:24:22Z"
+              "updatedAt": "2026-12-20T09:28:25Z"
             }
           ]
         },
