@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:16:47.730Z",
-  "runNumber": "404",
+  "generatedAt": "2026-12-20T10:18:09.355Z",
+  "runNumber": "2905",
   "issues": [
+    {
+      "number": 1816,
+      "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1816",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T10:18:04Z",
+      "prs": [
+        {
+          "number": 1817,
+          "title": "dashboard: sub-issue PRs no longer also appear under the parent",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1817",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T10:15:16Z"
+        }
+      ]
+    },
     {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
@@ -31,7 +55,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T10:16:30Z"
+              "updatedAt": "2026-12-20T10:18:07Z"
             }
           ]
         },
@@ -39,14 +63,14 @@
           "number": 1811,
           "title": "`atomaton/waiting-for-retry` ラベルを足す（再起動待ちの状態）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1811",
-          "state": "running",
+          "state": "done",
           "parent": 1799,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T10:15:36Z",
+          "updatedAt": "2026-12-20T10:17:56Z",
           "prs": [
             {
               "number": 1814,
@@ -123,10 +147,10 @@
         }
       ],
       "progress": {
-        "done": 3,
+        "done": 4,
         "total": 5
       },
-      "updatedAt": "2026-12-20T10:11:14Z",
+      "updatedAt": "2026-12-20T10:17:58Z",
       "prs": [
         {
           "number": 1809,
@@ -432,28 +456,18 @@
       ]
     },
     {
-      "number": 1816,
-      "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1816",
-      "state": "running",
+      "number": 1818,
+      "title": "run 終了の出口：答えなしで終わった run を giving-back に決め打ちせず reconciling にする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1818",
+      "state": "open",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:16:46Z",
-      "prs": [
-        {
-          "number": 1817,
-          "title": "dashboard: sub-issue PRs no longer also appear under the parent",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1817",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T10:15:16Z"
-        }
-      ]
+      "updatedAt": "2026-12-20T10:17:43Z",
+      "prs": []
     },
     {
       "number": 1806,
@@ -11251,30 +11265,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-12-02T06:28:49Z"
-        }
-      ]
-    },
-    {
-      "number": 811,
-      "title": "検証が失敗した CI run を再利用し続け、新しいチェックが走らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/811",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-02T04:01:20Z",
-      "prs": [
-        {
-          "number": 812,
-          "title": "Re-ask CI on a failed run instead of reusing it",
-          "url": "https://github.com/yuma-seno/atomaton/pull/812",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-02T03:43:20Z"
         }
       ]
     }
