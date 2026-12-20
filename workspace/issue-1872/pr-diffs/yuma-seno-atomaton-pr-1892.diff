@@ -1,0 +1,3772 @@
+diff --git a/src/adapters/github/removed-comment.test.ts b/src/adapters/github/removed-comment.test.ts
+index 6a20a9c41..693143b3a 100644
+--- a/src/adapters/github/removed-comment.test.ts
++++ b/src/adapters/github/removed-comment.test.ts
+@@ -417,81 +417,3 @@ describe("takeDownDuringPark", () => {
+     expect(takeDownDuringPark([PARK, anonymous])).toEqual({ author: "" });
+   });
+ });
+-
+-/**
+- * The hold markers a verdict took back, and the claims that keep one (#965).
+- *
+- * The push comment `commit_and_push` writes is BOTH the machinery's hold marker and the
+- * ask the re-validated run takes up, so a marker a claim names is the record of a run
+- * that started rather than a wait nobody is coming for. That is also why the claim read
+- * here has to be the machinery's own (#972): the ask an agent quotes while explaining
+- * how a claim works is the id of a hold marker, so a `took` inside a turn's ending
+- * would keep a marker alive for a run that does not exist, and `isMachineryHold` would
+- * keep the node's turn with the machinery — the guard then refusing a person's comment
+- * with "the machinery holds the turn".
+- */
+-describe("takeDownUnclaimedHoldMarkers", () => {
+-  /** A hold marker as `validate-pull-request.ts` posts one. */
+-  function hold(id: number, body = "<!-- atomaton:hold=validation -->\nAtomaton: CI is running."): unknown {
+-    return { id, body, user: { type: "Bot" } };
+-  }
+-
+-  /** The ids this read deleted, oldest first. */
+-  function removedFor(rules: FakeGhRule[]): number[] {
+-    const dir = mkdtempSync(join(tmpdir(), "atomaton-holds-"));
+-    const shim = join(dir, "shim.ts");
+-    writeFileSync(
+-      shim,
+-      `import { takeDownUnclaimedHoldMarkers } from "${importable(join(LIB_DIR, "removed-comment.ts"))}";
+-console.log(takeDownUnclaimedHoldMarkers({ repo: "owner/repo", number: 7, log: (m) => console.error(m) }));
+-`,
+-    );
+-    try {
+-      const r = runWithFakeGh(shim, [], { rules });
+-      if (r.status !== 0) throw new Error(`child failed: ${r.stderr}`);
+-      return r.ghCalls
+-        .filter((call) => call.includes("DELETE"))
+-        .map((call) => Number(call[call.length - 1]!.split("/").pop()));
+-    } finally {
+-      rmSync(dir, { recursive: true, force: true });
+-    }
+-  }
+-
+-  const listing = (comments: unknown[]): FakeGhRule => ({
+-    match: ["api", "repos/owner/repo/issues/7/comments"],
+-    stdout: JSON.stringify(comments),
+-  });
+-  const DELETE_ANY: FakeGhRule = { match: ["api", "--method", "DELETE"], stdout: "" };
+-
+-  test("a marker no run has taken up is taken down", () => {
+-    expect(removedFor([DELETE_ANY, listing([hold(30)])])).toEqual([30]);
+-  });
+-
+-  test("a marker a claim names is kept — the run that started is the record", () => {
+-    const claim = { id: 31, body: TOOK_TAG.write({ ask: 30, run: 5 }), user: { type: "Bot" } };
+-    expect(removedFor([DELETE_ANY, listing([hold(30), claim])])).toEqual([]);
+-  });
+-
+-  /** The finding: the quoted ask is this marker's own id, and it is not a claim. */
+-  test("a claim quoted inside a turn's ending does not keep the marker", () => {
+-    const ending = {
+-      id: 32,
+-      body: [
+-        ENDED_TAG.write({ verb: "done", answers: 31, run: 5 }),
+-        "",
+-        `The claim form is \`${TOOK_TAG.write({ ask: 30, run: 9 })}\` and the guard reads it.`,
+-      ].join("\n"),
+-      user: { type: "Bot" },
+-    };
+-    expect(removedFor([DELETE_ANY, listing([hold(30), ending])])).toEqual([30]);
+-  });
+-
+-  test("a person quoting the claim form does not keep it either", () => {
+-    const person = {
+-      id: 33,
+-      body: `A claim looks like \`${TOOK_TAG.write({ ask: 30, run: 9 })}\`.`,
+-      user: { type: "User" },
+-    };
+-    expect(removedFor([DELETE_ANY, listing([hold(30), person])])).toEqual([30]);
+-  });
+-});
+diff --git a/src/adapters/github/removed-comment.ts b/src/adapters/github/removed-comment.ts
+index 9fa09ff5d..ac99ec922 100644
+--- a/src/adapters/github/removed-comment.ts
++++ b/src/adapters/github/removed-comment.ts
+@@ -417,66 +417,3 @@ export function takeDownDuringPark(comments: readonly IdentifiedComment[]): Unad
+   }
+   return last;
+ }
+-
+-/**
+- * Take back the machinery's own hold markers that no run will ever take up (#965).
+- *
+- * A hold marker (`HOLD_TAG`) says the machinery has asked for a run on this node — a
+- * validation is running, and its verdict decides what happens next. The turn is the
+- * machinery's while it stands, so the guard removes a person's comment there with a
+- * notice saying to wait. That is right while a verdict is coming and wrong the moment
+- * none is: the newest event would stay `asked` forever, and every comment a person wrote
+- * on the pull request would be removed for a run nobody started.
+- *
+- * The caller knows the case it is in — `validate-pull-request.ts` calls this where its
+- * verdict dispatches nobody — so the judgement is not repeated here. What is here is the
+- * part a caller must not have to remember: a marker a run has CLAIMED is kept. The push
+- * comment `commit_and_push` writes is both the hold and the ask the re-validated run
+- * takes up, and deleting it would erase the record of work that started.
+- *
+- * The machinery's own comments only, read from the same listing every reader uses. A
+- * read that fails removes nothing: a failed read is not "no hold is live".
+- *
+- * Returns how many were removed.
+- */
+-export function takeDownUnclaimedHoldMarkers(opts: {
+-  repo: string;
+-  number: number | string;
+-  log?: (message: string) => void;
+-}): number {
+-  const log = opts.log ?? ((message: string) => console.error(message));
+-  let comments: Comment[];
+-  try {
+-    comments = listComments(opts.repo, opts.number);
+-  } catch (e) {
+-    log(`the thread on #${opts.number} could not be read, so no hold marker was taken down: ${e}`);
+-    return 0;
+-  }
+-  // Every ask a run has taken up. A hold marker named here is the record of a run that
+-  // started, not a wait nobody is coming for.
+-  //
+-  // Read through `readers.claim`, the one definition of what a claim is (#972): a
+-  // `took` marker quoted in an agent's report is not one. And a person's comment names
+-  // no claim either — every writer of one is the machinery — which `shapeComment`
+-  // already applies to the shaping and this read has to apply for itself, because it
+-  // walks the raw listing.
+-  const claimed = new Set<number>();
+-  for (const comment of comments) {
+-    if (actorOfUserType(comment.user?.type) === "person") continue;
+-    const took = readers.claim(comment.body ?? "");
+-    if (took !== undefined) claimed.add(took.ask);
+-  }
+-  let removed = 0;
+-  for (const comment of comments) {
+-    if (actorOfUserType(comment.user?.type) === "person") continue;
+-    if (!HOLD_TAG.hasProse(comment.body ?? "")) continue;
+-    if (claimed.has(comment.id)) continue;
+-    if (gh("api", "--method", "DELETE", `repos/${opts.repo}/issues/comments/${comment.id}`).code !== 0) {
+-      log(`hold marker #${comment.id} on #${opts.number} could not be removed`);
+-      continue;
+-    }
+-    removed += 1;
+-  }
+-  if (removed > 0) log(`took down ${removed} hold marker(s) on #${opts.number}: no verdict is coming to take them up`);
+-  return removed;
+-}
+diff --git a/src/adapters/github/request-thread.test.ts b/src/adapters/github/request-thread.test.ts
+new file mode 100644
+index 000000000..cfa0f8134
+--- /dev/null
++++ b/src/adapters/github/request-thread.test.ts
+@@ -0,0 +1,52 @@
++import { describe, expect, test } from "bun:test";
++import { waitingForChecks } from "../../domain/work/request.ts";
++import { requestOf } from "../../domain/work/request.ts";
++import { requestEntryOf } from "./request-thread.ts";
++import { AGENT_TAG, DISPATCHES_TAG, ENDED_TAG, NEXT_TAG, RED_VERDICT_TAG } from "./tags.ts";
++import type { Comment } from "./thread.ts";
++
++const SHA = "abc1234";
++const bot = (id: number, body: string): Comment => ({ id, body, user: { type: "Bot" } });
++const person = (id: number, body: string): Comment => ({ id, body, user: { type: "User" } });
++
++const ask = bot(
++  10,
++  [
++    AGENT_TAG.write("engineer"),
++    NEXT_TAG.write("reviewer"),
++    ENDED_TAG.write({ verb: "handoff", answers: 1, run: 2, to: "agent", checksSha: SHA }),
++  ].join("\n"),
++);
++const entries = (...comments: Comment[]) => comments.map(requestEntryOf);
++
++describe("a request as the thread's comments say it", () => {
++  test("the ending that waits for a commit's checks is advanced by that commit's validation", () => {
++    const request = waitingForChecks(requestOf(entries(ask)), SHA);
++    expect(request).toMatchObject({ ask: 10, to: "agent", addressee: "reviewer", sender: "engineer" });
++  });
++
++  test("a request for an older commit is not advanced", () => {
++    expect(waitingForChecks(requestOf(entries(ask)), "def5678")).toBeUndefined();
++  });
++
++  test("a dispatch marker for the ask hands the request over, so it is not advanced again", () => {
++    const dispatched = bot(11, DISPATCHES_TAG.write({ kind: "comment", id: 10 }));
++    expect(waitingForChecks(requestOf(entries(ask, dispatched)), SHA)).toBeUndefined();
++  });
++
++  test("a red verdict gives the request back, so it is not advanced again", () => {
++    const red = bot(11, RED_VERDICT_TAG.write({ answers: 10 }));
++    expect(requestOf(entries(ask, red))?.state).toBe("returned");
++    expect(waitingForChecks(requestOf(entries(ask, red)), SHA)).toBeUndefined();
++  });
++
++  test("a person's comment carrying the tags is not a request, a hand-over or a verdict", () => {
++    const forged = person(11, RED_VERDICT_TAG.write({ answers: 10 }));
++    expect(waitingForChecks(requestOf(entries(ask, forged)), SHA)?.ask).toBe(10);
++    expect(requestOf(entries(person(12, ask.body!)))).toBeUndefined();
++  });
++
++  test("no ending, no request", () => {
++    expect(requestOf(entries(person(1, "hello")))).toBeUndefined();
++  });
++});
+diff --git a/src/adapters/github/request-thread.ts b/src/adapters/github/request-thread.ts
+new file mode 100644
+index 000000000..53559690f
+--- /dev/null
++++ b/src/adapters/github/request-thread.ts
+@@ -0,0 +1,58 @@
++/**
++ * request-thread.ts — read the request a node's thread currently holds, as `requestOf` folds it.
++ *
++ * Decodes each comment into a `RequestEntry` and nothing else: what a request is and how it
++ * moves live in `domain/work/request.ts`. Only the machinery's and agents' comments count —
++ * every tag here is written by one of them, so a person typing one is not a request, an
++ * answer or a verdict.
++ */
++import { requestOf, type Request, type RequestEntry } from "../../domain/work/request.ts";
++import { actorOfUserType } from "./actor.ts";
++import { commentOn } from "./comments.ts";
++import { AGENT_TAG, DISPATCHES_TAG, ENDED_TAG, NEXT_TAG, RED_VERDICT_TAG, TOOK_TAG } from "./tags.ts";
++import { listComments, type Comment } from "./thread.ts";
++
++/** One comment as a `RequestEntry`; a person's comment carries no tag, only its id. */
++export function requestEntryOf(comment: Comment): RequestEntry {
++  const id = comment.id;
++  if (actorOfUserType(comment.user?.type) === "person") return { id };
++  const body = comment.body ?? "";
++  const agent = AGENT_TAG.readProse(body);
++  const next = NEXT_TAG.readProse(body);
++  const ended = ENDED_TAG.readProse(body);
++  const dispatches = DISPATCHES_TAG.readProse(body);
++  const took = TOOK_TAG.readProse(body);
++  const red = RED_VERDICT_TAG.readProse(body);
++  return {
++    id,
++    ...(agent === undefined ? {} : { agent }),
++    ...(next === undefined ? {} : { next }),
++    ...(ended === undefined
++      ? {}
++      : {
++          ended: {
++            verb: ended.verb,
++            answers: ended.answers,
++            ...(ended.to === undefined ? {} : { to: ended.to }),
++            ...(ended.checksSha === undefined ? {} : { checksSha: ended.checksSha }),
++          },
++        }),
++    ...(dispatches?.kind === "comment" ? { dispatchedFor: dispatches.id } : {}),
++    ...(took === undefined ? {} : { tookAsk: took.ask }),
++    ...(red === undefined ? {} : { redAnswers: red.answers }),
++  };
++}
++
++/** The newest request on the node's thread. Throws when the thread cannot be read. */
++export function readRequest(repo: string, number: number | string): Request | undefined {
++  return requestOf(listComments(repo, number).map(requestEntryOf));
++}
++
++/** Say that a red validation gave the request back. Whether it landed is the answer. */
++export function postRedVerdict(repo: string, number: number | string, ask: number): boolean {
++  return commentOn(
++    repo,
++    number,
++    `${RED_VERDICT_TAG.write({ answers: ask })}\nCI failed on the commit this request was waiting for, so it goes back to the agent that made it.`,
++  );
++}
+diff --git a/src/adapters/github/tags.test.ts b/src/adapters/github/tags.test.ts
+index 8ea9196b4..f201d5624 100644
+--- a/src/adapters/github/tags.test.ts
++++ b/src/adapters/github/tags.test.ts
+@@ -249,6 +249,19 @@ describe("readProse and hasProse", () => {
+     expect(ENDED_TAG.readProse(body)).toEqual({ verb: "refused", answers: 900, run: 42 });
+   });
+ 
++  test("the ending carries an optional to= and when=checks@<sha>", () => {
++    const value = { verb: "handoff", answers: 7, run: 8, to: "agent" as const, checksSha: "abc1234" };
++    const body = ENDED_TAG.write(value);
++    expect(body).toBe("<!-- atomaton:ended=handoff answers=7 run=8 to=agent when=checks@abc1234 -->");
++    expect(ENDED_TAG.readProse(body)).toEqual(value);
++    expect(ENDED_TAG.read(ENDED_TAG.write({ verb: "waiting", answers: 7, run: 8, to: "subtree" }))).toEqual({
++      verb: "waiting",
++      answers: 7,
++      run: 8,
++      to: "subtree",
++    });
++  });
++
+   /**
+    * The record a notice writes to close an ask a newer command took the turn from
+    * (#827, #1289).
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index 7223bf0d1..1e693b932 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -219,17 +219,34 @@ export const STOP_TAG = stringTag("stop", "requested");
+  * an ending is not an ending: the machinery reads its own wire format strictly, so a
+  * partially-written ending is silence rather than a half-truth.
+  */
+-export const ENDED_TAG = makeCompoundTag<{ verb: string; answers: number; run: number }>(
++export const ENDED_TAG = makeCompoundTag<{
++  verb: string;
++  answers: number;
++  run: number;
++  /** Who the request this ending makes is addressed to. Absent on endings written before `to=` existed. */
++  to?: "agent" | "person" | "subtree";
++  /** The head sha of a `when=checks@<sha>` condition: the request is for after that commit's checks. */
++  checksSha?: string;
++}>(
+   "ended",
+-  String.raw`(stopped|limit|done|handoff|waiting|refused) answers=(\d+) run=(\d+)`,
++  String.raw`(stopped|limit|done|handoff|waiting|refused) answers=(\d+) run=(\d+)(?: to=(agent|person|subtree))?(?: when=checks@([0-9a-f]{7,64}))?`,
+   (match) => {
+     const verb = match[1];
+     const answers = match[2];
+     const run = match[3];
+     if (verb === undefined || answers === undefined || run === undefined) return undefined;
+-    return { verb, answers: Number(answers), run: Number(run) };
++    const to = match[4] as "agent" | "person" | "subtree" | undefined;
++    const checksSha = match[5];
++    return {
++      verb,
++      answers: Number(answers),
++      run: Number(run),
++      ...(to === undefined ? {} : { to }),
++      ...(checksSha === undefined ? {} : { checksSha }),
++    };
+   },
+-  ({ verb, answers, run }) => `${verb} answers=${answers} run=${run}`,
++  ({ verb, answers, run, to, checksSha }) =>
++    `${verb} answers=${answers} run=${run}${to === undefined ? "" : ` to=${to}`}${checksSha === undefined ? "" : ` when=checks@${checksSha}`}`,
+   ({ verb }) => `atomaton:ended=${verb}`,
+ );
+ 
+@@ -473,6 +490,23 @@ export const DISPATCHES_TAG = makeTag<DispatchedRequest>(
+   (value) => (value.kind === "self" ? "self" : value.kind === "body" ? "0" : String(value.id)),
+ );
+ 
++/**
++ * A red validation giving a request back to the agent that made it; `answers` is the ask
++ * (the ending comment that made the request, as in `ENDED_TAG`).
++ *
++ * Written by the validation that found the commit a request was waiting for red. It is
++ * what `requestOf` reads as `redAnswers`, so the request stops waiting and the same
++ * verdict is not acted on twice. Green needs no such tag: the dispatch marker the
++ * hand-over writes already answers the ask.
++ */
++export const RED_VERDICT_TAG = makeCompoundTag<{ answers: number }>(
++  "verdict",
++  String.raw`red answers=(\d+)`,
++  (match) => (match[1] === undefined ? undefined : { answers: Number(match[1]) }),
++  ({ answers }) => `red answers=${answers}`,
++  ({ answers }) => `atomaton:verdict=red answers=${answers}`,
++);
++
+ /**
+  * The agent a run's ENDING handed this node to (#1122).
+  *
+diff --git a/src/domain/work/pr-validation.test.ts b/src/domain/work/pr-validation.test.ts
+index dc48d3f5b..3844f7485 100644
+--- a/src/domain/work/pr-validation.test.ts
++++ b/src/domain/work/pr-validation.test.ts
+@@ -1,29 +1,26 @@
+ import { describe, expect, test } from "bun:test";
+ import { addresseeName } from "./addressee.ts";
+-import { claimHandledAtHead, contextsPassed, decideValidationOutcome, handsToPerson, noConclusionLead, owedToPerson } from "./pr-validation.ts";
++import { contextsPassed, decideValidationOutcome, handsToPerson, noConclusionLead, owedToPerson, type ValidationRequest } from "./pr-validation.ts";
+ import { addressed } from "./testing/addressee.ts";
+-import type { ThreadHold } from "./thread.ts";
+ 
+ /**
+- * The request the routing hands the turn to, and the agent that opened the pull
+- * request, named once: every case here routes between the same pair.
++ * The request waiting for this commit's checks, named once: green hands it to the agent it
++ * names (the reviewer), red gives it back to the agent that made it (the engineer, who
++ * pushed the commit that failed).
+  *
+- * The claim rides with the destination (#1230) — a comment's id here, the body in the
+- * pull request that has no comment to name. These cases are about WHO runs, so the
+- * carrier is one fixed comment.
++ * The claim rides with the destination (#1230) -- the ask's comment id. These cases are
++ * about WHO runs, so the carrier is one fixed comment.
+  */
+-const requested = (agent: string) => ({ agent: addressed(agent), claim: { kind: "comment" as const, id: 1 } });
+-const agents = { reviewerRequest: requested("reviewer"), engineerAgent: addressed("engineer") };
++const request: ValidationRequest = {
++  ask: 1,
++  to: "agent",
++  addressee: addressed("reviewer"),
++  sender: addressed("engineer"),
++};
++const agents = { request, engineerAgent: addressed("engineer") };
+ 
+-/**
+- * The hold every case shares unless it says otherwise. A thread whose newest word
+- * is an ask nobody took up is the state a green verdict may act in: the standing
+- * request is waiting for exactly this delivery.
+- */
+-const free: ThreadHold = { kind: "free" };
+-
+-const decide = (conclusion: string, hold: ThreadHold = free) =>
+-  decideValidationOutcome({ conclusion, ...agents, hold });
++const decide = (conclusion: string, ...asked: [] | [ValidationRequest | undefined]) =>
++  decideValidationOutcome({ conclusion, request: asked.length === 0 ? request : asked[0], engineerAgent: addressed("engineer") });
+ 
+ describe("decideValidationOutcome", () => {
+   test("a successful run writes passing checks and hands to the agent the calls name", () => {
+@@ -47,43 +44,32 @@ describe("decideValidationOutcome", () => {
+     }
+   });
+ 
+-  // Red takes the same gate as green: a call already waiting for this answer gets
+-  // the fix run. The automatic retry this replaced started the OPENER without a
+-  // call, on a verdict nobody had asked it to act on -- and more than once, while
+-  // its own report was still being written. Neither of those is this: the agent
+-  // started here is the one the thread asked for, and it is asked for once.
+-  test("a failing run hands the fix to the call the thread is waiting with", () => {
++  // Red gives the request back to the agent that made it, who pushed the commit that failed.
++  test("a failing run gives the fix back to the agent that made the request", () => {
+     const outcome = decide("failure");
+     expect(outcome.verdict).toBe("failed");
+     expect(contextsPassed(outcome.verdict)).toBe(false);
+-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
++    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("engineer");
++    expect(outcome.next?.claim).toEqual({ kind: "comment", id: 1 });
+     expect(outcome.summary).toContain("failure");
+   });
+ 
+-  // A person who asked for the engineer asked for the engineer, not for whichever
+-  // agent opened the pull request: the name is the thread's, not a role default.
+-  test("a red verdict starts the agent the thread named, not the opener", () => {
++  // The sender is the thread's, not a role default: whoever made the request gets it back.
++  test("a red verdict starts the sender the request names, not the opener", () => {
+     const outcome = decideValidationOutcome({
+       conclusion: "failure",
+-      reviewerRequest: requested("engineer"),
+-      engineerAgent: addressed("atomaton"),
+-      hold: { kind: "free" },
++      request: { ...request, sender: addressed("atomaton") },
++      engineerAgent: addressed("engineer"),
+     });
+-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("engineer");
++    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("atomaton");
+   });
+ 
+   // A draft opened with the failing tests alone is red on purpose and is meant for the
+-  // reviewer. The verdict never looks at draft state, so red goes to the named reviewer
+-  // and the opener (the engineer) is not dispatched, draft or not.
+-  test("a red verdict goes to the named reviewer and not back to the engineer", () => {
+-    const outcome = decideValidationOutcome({
+-      conclusion: "failure",
+-      reviewerRequest: requested("reviewer"),
+-      engineerAgent: addressed("engineer"),
+-      hold: { kind: "free" },
+-    });
++  // reviewer. Red never starts the addressee: the reviewer was promised a green head.
++  test("a red verdict does not start the addressee", () => {
++    const outcome = decide("failure");
+     expect(outcome.verdict).toBe("failed");
+-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
++    expect(outcome.next && addresseeName(outcome.next.agent)).not.toBe("reviewer");
+   });
+ 
+   // The dispatch context is the brief the run starts with, so a line addressed to
+@@ -93,7 +79,7 @@ describe("decideValidationOutcome", () => {
+   });
+ 
+   test("a red verdict nobody is waiting for names the agent a person can ask", () => {
+-    const outcome = decide("failure", { kind: "with-person" });
++    const outcome = decide("failure", undefined);
+     expect(outcome.next).toBeUndefined();
+     expect(outcome.summary).toContain("/engineer");
+   });
+@@ -107,13 +93,13 @@ describe("decideValidationOutcome", () => {
+   // No conclusion means the run never reported -- it timed out here, or could not
+   // be found. There is no defect for an engineer to fix, and dispatching one
+   // spends a model run to discover that. Block the merge and stop: not even a
+-  // waiting call changes this, because there is nothing to hand it.
++  // waiting request changes this, because there is nothing to hand it.
+   test("no conclusion writes a failing check but dispatches nobody", () => {
+-    for (const hold of [free, { kind: "parked" } as const, { kind: "with-person" } as const]) {
+-      const outcome = decide("", hold);
+-      expect(outcome.verdict, hold.kind).toBe("no-conclusion");
+-      expect(contextsPassed(outcome.verdict), hold.kind).toBe(false);
+-      expect(outcome.next, hold.kind).toBeUndefined();
++    for (const asked of [request, undefined, { ask: 1, to: "person" } as ValidationRequest]) {
++      const outcome = decide("", asked);
++      expect(outcome.verdict).toBe("no-conclusion");
++      expect(contextsPassed(outcome.verdict)).toBe(false);
++      expect(outcome.next).toBeUndefined();
+     }
+     // What the brief owes a person (#1158): what happened, that the machinery is what
+     // closed the check, that no agent was started, and what to do about it.
+@@ -173,181 +159,84 @@ describe("decideValidationOutcome", () => {
+ });
+ 
+ /**
+- * The hold is the whole gate on a green verdict: machinery starts an agent only
+- * where a call is waiting. Every other state hands the verdict to a mention --
+- * which is the rule the routing it replaced broke, by re-starting whoever made
+- * the newest ask while that ask's own run was still reporting.
++ * The request is the whole gate: machinery starts an agent only for a request waiting for
++ * this commit's checks. With none, or one that names nobody who can be started, nothing is
++ * dispatched and the summary says which.
+  */
+-describe("where the ball sits decides whether a green verdict starts anything", () => {
+-  // The create_pr shape: the run parked the turn on the pull request it opened,
+-  // and the machinery is the promised collector. The standing request runs.
+-  test("a parked turn is the machinery keeping its own promise", () => {
+-    const outcome = decide("success", { kind: "parked" });
++describe("a request waiting for the checks decides who is started", () => {
++  test("green hands the request to the agent it names, and claims its comment", () => {
++    const outcome = decide("success");
+     expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
++    expect(outcome.next?.claim).toEqual({ kind: "comment", id: 1 });
+   });
+ 
+-  // A run is still working on this node. Starting another over it is what put two
+-  // runs on #536's thread; the mention waits instead.
+-  test("a run in flight starts nothing", () => {
+-    const outcome = decide("success", { kind: "in-flight" });
++  test("with no request, green starts nobody and says why", () => {
++    const outcome = decide("success", undefined);
+     expect(outcome.verdict).toBe("passed");
+     expect(outcome.next).toBeUndefined();
+-    expect(outcome.summary).toContain("already holds");
++    expect(outcome.summary).toContain("nothing was dispatched");
++    expect(outcome.summary).toContain("no request on the thread is waiting for this commit's checks");
++    expect(handsToPerson(outcome, undefined)).toBe(false);
+   });
+ 
+-  // The chain named this node's next agent; that call is the chain's to carry.
+-  test("a hand-off the chain owns starts nothing here", () => {
+-    const outcome = decide("success", { kind: "chain" });
++  test("with no request, red starts nobody, and the brief names who a person can ask", () => {
++    const outcome = decide("failure", undefined);
++    expect(outcome.verdict).toBe("failed");
+     expect(outcome.next).toBeUndefined();
+-    expect(outcome.summary).toContain("chain");
++    expect(outcome.handOver?.clause).toContain("Nobody was dispatched to fix it. Why: no request on the thread is waiting");
++    expect(outcome.handOver?.clause).toContain("/engineer");
++    expect(outcome.summary).not.toContain("\n");
+   });
+ 
+-  // The run handed the turn back to a person. Reviving the standing request
+-  // behind that handback's back is deciding for the person.
+-  test("a turn handed back to a person starts nothing", () => {
+-    const outcome = decide("success", { kind: "with-person" });
++  test("a request to a person hands green to the person", () => {
++    const toPerson: ValidationRequest = { ask: 4, to: "person", sender: addressed("engineer") };
++    const outcome = decide("success", toPerson);
++    expect(outcome.verdict).toBe("passed");
+     expect(outcome.next).toBeUndefined();
+-    expect(outcome.summary).toContain("person");
++    expect(outcome.summary).toContain("names nobody who can be started");
++    expect(handsToPerson(outcome, toPerson)).toBe(true);
++    expect(owedToPerson(outcome, toPerson)).toBe(true);
+   });
+ 
+-  // The thread could not be read. The conservative answer when nobody can tell
+-  // is the one that starts nothing -- the guard's rule.
+-  test("an unreadable thread starts nothing", () => {
+-    const outcome = decide("success", { kind: "unreadable" });
++  test("a request to the subtree starts nobody and is not owed to a person", () => {
++    const toSubtree: ValidationRequest = { ask: 4, to: "subtree", sender: addressed("engineer") };
++    const outcome = decide("success", toSubtree);
+     expect(outcome.next).toBeUndefined();
++    expect(handsToPerson(outcome, toSubtree)).toBe(false);
++    expect(owedToPerson(outcome, toSubtree)).toBe(false);
+   });
+ 
+-  // An absent hold is a caller that could not answer, which reads as the state
+-  // that starts nothing -- the direction that cannot start a run nobody asked for.
+-  test("an absent hold reads as the ball being with a person", () => {
+-    const outcome = decideValidationOutcome({ conclusion: "success", ...agents });
++  test("a request that names no agent starts nobody on green, and the brief says so", () => {
++    const outcome = decide("success", { ask: 1, to: "agent", sender: addressed("engineer") });
+     expect(outcome.next).toBeUndefined();
+-  });
+-});
+-
+-/**
+- * Red and green read the same gate.
+- *
+- * A red verdict used to dispatch nobody on purpose and tell a person instead, so
+- * the gate only ever had to hold for green. Now that a failure hands the fix to the
+- * call the thread is making, every state that must not start a run has to hold for
+- * red too -- and where the thread names nobody, the failure comment is what carries
+- * the name a person can ask.
+- */
+-/**
+- * #1852: a hand-off written after a push is held for the head's CI. Green starts the agent
+- * it named; red goes back to the agent that pushed, because the reviewer was promised a
+- * green head.
+- */
+-describe("a hand-off held for the head's checks", () => {
+-  const held = (conclusion: string) =>
+-    decideValidationOutcome({
+-      conclusion,
+-      reviewerRequest: requested("reviewer"),
+-      heldFrom: addressed("engineer"),
+-      engineerAgent: addressed("engineer"),
+-      hold: { kind: "parked" },
+-    });
+-
+-  test("starts the named agent on green", () => {
+-    const outcome = held("success");
+-    expect(outcome.verdict).toBe("passed");
+-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+-  });
+-
+-  test("goes back to the agent that pushed on red, and does not start the reviewer", () => {
+-    const outcome = held("failure");
+-    expect(outcome.verdict).toBe("failed");
+-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("engineer");
+-  });
+-
+-  test("a call that was not held keeps its named agent on red", () => {
+-    const outcome = decide("failure", { kind: "parked" });
+-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+-  });
+-});
+-
+-describe("a red verdict meets the same gate as a green one", () => {
+-  test("a run in flight, a chain, or a person holding the turn starts nothing", () => {
+-    const holds = [
+-      { kind: "in-flight" as const },
+-      { kind: "chain" as const },
+-      { kind: "with-person" as const },
+-      { kind: "unreadable" as const },
+-    ];
+-    for (const hold of holds) {
+-      const outcome = decide("failure", hold);
+-      expect(outcome.verdict, hold.kind).toBe("failed");
+-      expect(outcome.next, hold.kind).toBeUndefined();
+-      // The failure comment still names who a person can ask for the fix.
+-      expect(outcome.summary, hold.kind).toContain("/engineer");
+-    }
++    expect(outcome.summary).toContain("the request waiting for this commit's checks names nobody who can be started");
+   });
+ 
+-  // #1539: "Nobody was dispatched" alone left a person guessing which condition stopped it.
+-  test("the failure comment says which condition stopped the dispatch, in one line", () => {
+-    const reasons: Record<string, string> = {
+-      "in-flight": "a run already holds this pull request",
+-      chain: "handed the work to another agent",
+-      "with-person": "handed the turn back to a person",
+-      unreadable: "could not be read",
+-    };
+-    for (const [kind, reason] of Object.entries(reasons)) {
+-      const { summary, handOver } = decide("failure", { kind } as ThreadHold);
+-      expect(summary, kind).toContain(`Nobody was dispatched to fix it. Why: `);
+-      expect(summary, kind).toContain(reason);
+-      expect(handOver?.clause, kind).toContain(reason);
+-      expect(summary, kind).not.toContain("\n");
+-    }
+-    const noName = decideValidationOutcome({ conclusion: "failure", engineerAgent: addressed("engineer"), hold: free });
+-    expect(noName.summary).toContain("the thread names no agent to start");
+-  });
+-
+-  test("a parked turn is collected on red as it is on green", () => {
+-    expect(addresseeName(decide("failure", { kind: "parked" }).next!.agent)).toBe("reviewer");
+-  });
+-
+-  test("a call that names nobody starts nobody", () => {
+-    const outcome = decideValidationOutcome({
+-      conclusion: "failure",
+-      reviewerRequest: undefined,
+-      engineerAgent: addressed("engineer"),
+-      hold: free,
+-    });
++  test("a request without a sender starts nobody on red", () => {
++    const outcome = decide("failure", { ask: 1, to: "agent", addressee: addressed("reviewer") });
+     expect(outcome.verdict).toBe("failed");
+     expect(outcome.next).toBeUndefined();
++    expect(outcome.summary).toContain("names nobody who can be started");
+     expect(outcome.summary).toContain("/engineer");
+   });
+-});
+ 
+-/**
+- * The verdict a call that was already served leaves behind (#1402).
+- *
+- * A pull request is opened naming an agent in its body, and the first dispatch serves
+- * that line once. From then on the routing's input is what an ordinary thread leaves: no
+- * standing request, because the run that went last asked for nobody. This is the pair the
+- * decision has to keep agreeing — nobody is started, and the turn is not left hanging: on
+- * green `handsToPerson` is true, which is what writes a park off and moves the label
+- * (#1347), and on red the brief is what carries the name a person can ask.
+- */
+-describe("a call the thread has already served", () => {
+-  const nobodyAsked = { reviewerRequest: undefined, engineerAgent: addressed("engineer") };
+-
+-  test("green starts nobody, and hands the turn to a person", () => {
+-    for (const hold of [{ kind: "free" as const }, { kind: "parked" as const }]) {
+-      const outcome = decideValidationOutcome({ conclusion: "success", ...nobodyAsked, hold });
+-      expect(outcome.verdict, hold.kind).toBe("passed");
+-      expect(outcome.next, hold.kind).toBeUndefined();
+-      expect(handsToPerson(outcome, hold), hold.kind).toBe(true);
+-      expect(outcome.summary, hold.kind).toContain("nothing was dispatched");
++  test("every red verdict gives the request back to its sender, never the addressee", () => {
++    for (const extra of [{ deliverableProblems: ["x"] }, { machineryProblems: ["x"] }, {}]) {
++      const outcome = decideValidationOutcome({ conclusion: "failure", ...agents, ...extra });
++      expect(outcome.next && addresseeName(outcome.next.agent), outcome.verdict).toBe("engineer");
++      expect(outcome.next?.claim, outcome.verdict).toEqual({ kind: "comment", id: 1 });
+     }
+   });
++});
+ 
+-  test("red starts nobody, and the brief names who a person can ask", () => {
+-    const outcome = decideValidationOutcome({ conclusion: "failure", ...nobodyAsked, hold: free });
+-    expect(outcome.verdict).toBe("failed");
+-    expect(outcome.next).toBeUndefined();
+-    expect(outcome.handOver?.clause).toContain("/engineer");
++describe("a red verdict that starts nobody", () => {
++  // #1539: "Nobody was dispatched" alone left a person guessing which condition stopped it.
++  test("the failure comment says which condition stopped the dispatch, in one line", () => {
++    const { summary, handOver } = decide("failure", undefined);
++    expect(summary).toContain(`Nobody was dispatched to fix it. Why: `);
++    expect(summary).toContain("no request on the thread is waiting for this commit's checks");
++    expect(handOver?.clause).toContain("no request on the thread is waiting");
++    expect(summary).not.toContain("\n");
+   });
+ });
+ 
+@@ -365,14 +254,14 @@ describe("machinery that is not the release it overwrote from's", () => {
+     ".github/workflows/atomaton-validate-pr.yml differs from v0.43.0's release",
+   ];
+ 
+-  const decideWith = (machineryProblems: string[], conclusion = "", hold: ThreadHold = free) =>
+-    decideValidationOutcome({ conclusion, ...agents, hold, machineryProblems });
++  const decideWith = (machineryProblems: string[], conclusion = "", ...asked: [] | [ValidationRequest | undefined]) =>
++    decideValidationOutcome({ conclusion, request: asked.length === 0 ? request : asked[0], engineerAgent: addressed("engineer"), machineryProblems });
+ 
+   test("blocks the merge and hands the fix on, like any other red", () => {
+     const outcome = decideWith(differences);
+     expect(outcome.verdict).toBe("machinery-mismatch");
+     expect(contextsPassed(outcome.verdict)).toBe(false);
+-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
++    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("engineer");
+   });
+ 
+   test("says which code it is about, and counts the paths", () => {
+@@ -395,7 +284,7 @@ describe("machinery that is not the release it overwrote from's", () => {
+    */
+   test("a green verdict carries why the deliverable check did not run", () => {
+     const exempt = "the machinery this pull request carries is v0.43.0's, byte for byte (3 path(s))";
+-    const dispatched = decideValidationOutcome({ conclusion: "success", ...agents, hold: free, deliverableExempt: exempt });
++    const dispatched = decideValidationOutcome({ conclusion: "success", ...agents, deliverableExempt: exempt });
+     expect(dispatched.verdict).toBe("passed");
+     expect(dispatched.summary).toContain("CI concluded success.");
+     expect(dispatched.summary).toContain("The deliverable check did not run:");
+@@ -405,12 +294,12 @@ describe("machinery that is not the release it overwrote from's", () => {
+     // check did run.
+     const parked = decideValidationOutcome({
+       conclusion: "success",
+-      ...agents,
+-      hold: { kind: "with-person" },
++      request: undefined,
++      engineerAgent: addressed("engineer"),
+       deliverableExempt: exempt,
+     });
+     expect(parked.summary).toContain("did not run");
+-    const checked = decideValidationOutcome({ conclusion: "success", ...agents, hold: free });
++    const checked = decideValidationOutcome({ conclusion: "success", ...agents });
+     expect(checked.summary).not.toContain("did not run");
+   });
+ 
+@@ -423,7 +312,6 @@ describe("machinery that is not the release it overwrote from's", () => {
+     const both = decideValidationOutcome({
+       conclusion: "",
+       ...agents,
+-      hold: free,
+       machineryProblems: differences,
+       deliverableProblems: ["engineer.md: mcp_servers 'shell': not found in tools file"],
+     });
+@@ -444,26 +332,26 @@ describe("machinery that is not the release it overwrote from's", () => {
+ describe("a deliverable that cannot start a run", () => {
+   const problems = ["engineer.md: mcp_servers 'shell': not found in tools file"];
+ 
+-  const decideWith = (deliverableProblems: string[], conclusion = "", hold: ThreadHold = free) =>
++  const decideWith = (deliverableProblems: string[], conclusion = "", ...asked: [] | [ValidationRequest | undefined]) =>
+     decideValidationOutcome({
+       conclusion,
+-      ...agents,
+-      hold,
++      request: asked.length === 0 ? request : asked[0],
++      engineerAgent: addressed("engineer"),
+       deliverableProblems,
+     });
+ 
+-  test("blocks the merge, and hands the fix to a waiting call like any other red", () => {
++  test("blocks the merge, and gives the fix back to the sender like any other red", () => {
+     const outcome = decideWith(problems);
+     expect(outcome.verdict).toBe("deliverable-invalid");
+     expect(contextsPassed(outcome.verdict)).toBe(false);
+-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
++    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("engineer");
+     // The dispatched run's brief carries the count and no instruction to a person;
+     // the problems themselves are the failure comment's.
+     expect(outcome.summary).not.toContain("Comment /");
+   });
+ 
+   test("dispatches nobody where no call is waiting", () => {
+-    const outcome = decideWith(problems, "", { kind: "with-person" });
++    const outcome = decideWith(problems, "", undefined);
+     expect(outcome.verdict).toBe("deliverable-invalid");
+     expect(outcome.next).toBeUndefined();
+   });
+@@ -500,7 +388,7 @@ describe("a deliverable that cannot start a run", () => {
+   // Nobody was dispatched, so the failure comment is the whole message: it names
+   // the agent that wrote the breakage, which is who a person asks for the fix.
+   test("the mention names the agent that wrote what is broken", () => {
+-    expect(decideWith(problems, "", { kind: "with-person" }).summary).toContain("/engineer");
++    expect(decideWith(problems, "", undefined).summary).toContain("/engineer");
+   });
+ 
+   test("an empty list is the normal case and changes nothing", () => {
+@@ -522,7 +410,7 @@ describe("a dispatch no form could make", () => {
+     "the default branch's atomaton-check.yml does not declare the pr_head input, so nothing can check 4f2a1c0 out.";
+ 
+   test("blocks the merge, and says the reason rather than a deliverable defect", () => {
+-    const outcome = decideValidationOutcome({ conclusion: "", ...agents, hold: free, dispatchRefused: reason });
++    const outcome = decideValidationOutcome({ conclusion: "", ...agents, dispatchRefused: reason });
+     expect(outcome.verdict).toBe("dispatch-refused");
+     expect(contextsPassed(outcome.verdict)).toBe(false);
+     expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+@@ -531,14 +419,14 @@ describe("a dispatch no form could make", () => {
+   });
+ 
+   test("an empty conclusion is not read as a run that never reported", () => {
+-    expect(decideValidationOutcome({ conclusion: "", ...agents, hold: free }).verdict).toBe("no-conclusion");
++    expect(decideValidationOutcome({ conclusion: "", ...agents }).verdict).toBe("no-conclusion");
+   });
+ 
+   test("where nobody is waiting, the reason names who can be asked", () => {
+     const outcome = decideValidationOutcome({
+       conclusion: "",
+-      ...agents,
+-      hold: { kind: "with-person" },
++      request: undefined,
++      engineerAgent: addressed("engineer"),
+       dispatchRefused: reason,
+     });
+     expect(outcome.next).toBeUndefined();
+@@ -546,7 +434,7 @@ describe("a dispatch no form could make", () => {
+   });
+ 
+   test("whitespace is not a reason", () => {
+-    expect(decideValidationOutcome({ conclusion: "", ...agents, hold: free, dispatchRefused: "  " }).verdict).toBe(
++    expect(decideValidationOutcome({ conclusion: "", ...agents, dispatchRefused: "  " }).verdict).toBe(
+       "no-conclusion",
+     );
+   });
+@@ -555,7 +443,6 @@ describe("a dispatch no form could make", () => {
+     const outcome = decideValidationOutcome({
+       conclusion: "",
+       ...agents,
+-      hold: free,
+       deliverableProblems: ["engineer.md: mcp_servers 'shell': not found in tools file"],
+     });
+     expect(outcome.verdict).toBe("deliverable-invalid");
+@@ -574,7 +461,7 @@ describe("a deliverable check that could not be performed", () => {
+   const reason = "v0.37.0's release asset carries no .github/atomaton-runtime/config-declaration.json";
+ 
+   test("blocks the merge, and dispatches nobody: there is no defect for an agent to fix", () => {
+-    const outcome = decideValidationOutcome({ conclusion: "", ...agents, hold: free, cannotCheck: reason });
++    const outcome = decideValidationOutcome({ conclusion: "", ...agents, cannotCheck: reason });
+     expect(outcome.verdict).toBe("deliverable-unchecked");
+     expect(contextsPassed(outcome.verdict)).toBe(false);
+     expect(outcome.next).toBeUndefined();
+@@ -583,14 +470,14 @@ describe("a deliverable check that could not be performed", () => {
+   // The reason IS the brief: whoever reads the pull request next needs the sentence the
+   // check could not answer with, and the agent a person can ask for.
+   test("the summary carries the reason, and names who a person can ask", () => {
+-    const outcome = decideValidationOutcome({ conclusion: "", ...agents, hold: free, cannotCheck: reason });
++    const outcome = decideValidationOutcome({ conclusion: "", ...agents, cannotCheck: reason });
+     expect(outcome.summary).toContain(reason);
+     expect(outcome.summary).toContain("/engineer");
+     expect(outcome.summary).not.toContain("internally consistent");
+   });
+ 
+   test("whitespace is not a reason", () => {
+-    expect(decideValidationOutcome({ conclusion: "", ...agents, hold: free, cannotCheck: "  " }).verdict).toBe(
++    expect(decideValidationOutcome({ conclusion: "", ...agents, cannotCheck: "  " }).verdict).toBe(
+       "no-conclusion",
+     );
+   });
+@@ -601,7 +488,6 @@ describe("a deliverable check that could not be performed", () => {
+     const outcome = decideValidationOutcome({
+       conclusion: "",
+       ...agents,
+-      hold: free,
+       cannotCheck: reason,
+       deliverableProblems: ["engineer.md: mcp_servers 'shell': not found in tools file"],
+     });
+@@ -615,7 +501,7 @@ describe("a deliverable check that could not be performed", () => {
+  * `nextAgent: string` could hold `""` and did at every hand-back, so a role left
+  * unnamed produced the same value as a deliberate stop — and the only thing
+  * separating them was a `!= ''` in the workflow. `next` being absent says it once,
+- * in the type, and so does the input: `reviewerRequest` is a resolved destination or it
++ * in the type, and so does the input: `request` is a resolved request or it
+  * is not there at all. The `""` and the whitespace-only name it used to be tested with
+  * are now `nobody` at the resolution (`domain/work/addressee.test.ts`), so they cannot
+  * reach this function to be spelled as a name.
+@@ -624,9 +510,8 @@ describe("a role with nobody in it", () => {
+   test("hands off to nobody rather than to an agent called \"\"", () => {
+     const outcome = decideValidationOutcome({
+       conclusion: "success",
+-      reviewerRequest: undefined,
++      request: undefined,
+       engineerAgent: addressed("engineer"),
+-      hold: free,
+     });
+     expect(outcome.verdict).toBe("passed");
+     expect(outcome.next).toBeUndefined();
+@@ -635,9 +520,8 @@ describe("a role with nobody in it", () => {
+   test("a name nothing could resolve is not one either", () => {
+     const outcome = decideValidationOutcome({
+       conclusion: "failure",
+-      reviewerRequest: requested("reviewer"),
++      request: { ...request, sender: undefined },
+       engineerAgent: undefined,
+-      hold: { kind: "with-person" },
+     });
+     expect(outcome.verdict).toBe("failed");
+     expect(outcome.next).toBeUndefined();
+@@ -649,59 +533,40 @@ describe("a role with nobody in it", () => {
+ /**
+  * Whether the turn labels move to a person when a verdict lands (#821).
+  *
+- * The state this names is one: green, nobody to dispatch, and a thread whose ball is
+- * free or parked. The pull request `create_pr` opens with `reviewer: ""` is exactly
++ * The state this names is one: green, and a request waiting for this commit's checks that
++ * no agent can take. The pull request `create_pr` opens with `reviewer: ""` is exactly
+  * that, and the label is what says so where a filter or a board reads it.
+  *
+  * Everything else is `false`, and two of the arms are why this is tested as a table
+  * rather than left inside the workflow's `if:`. A red verdict would run
+- * `ensureMergeableAtHandoff` on a head whose required check is failing — a validation
+- * per write, whose verdict lands here again: a loop. And a hold that names a run, a
+- * chain or a person means somebody else took the turn; the label would claim a
+- * hand-over the validation never made.
++ * `ensureMergeableAtHandoff` on a head whose required check is failing -- a validation
++ * per write, whose verdict lands here again: a loop. And with no request waiting, the
++ * labels record a turn some other actor took, which this validation must not overwrite.
+  */
+ describe("a verdict that hands the pull request to a person", () => {
+-  const nobodyToStart = (conclusion: string, hold: ThreadHold = free) =>
+-    decideValidationOutcome({ conclusion, reviewerRequest: undefined, engineerAgent: addressed("engineer"), hold });
+-
+-  test("green with nobody named, on a free thread", () => {
+-    expect(handsToPerson(nobodyToStart("success"), free)).toBe(true);
+-  });
++  const toPerson: ValidationRequest = { ask: 1, to: "person", sender: addressed("engineer") };
++  const toPersonVerdict = (conclusion: string, extra: object = {}) =>
++    decideValidationOutcome({ conclusion, request: toPerson, engineerAgent: addressed("engineer"), ...extra });
+ 
+-  // The `create_pr` shape: this validation is the collection of the park, and the park
+-  // promised the machinery would come back. It did, and nobody is left to run.
+-  test("green with nobody named, collecting a parked turn", () => {
+-    expect(handsToPerson(nobodyToStart("success", { kind: "parked" }), { kind: "parked" })).toBe(true);
++  test("green with a request that names a person", () => {
++    expect(handsToPerson(toPersonVerdict("success"), toPerson)).toBe(true);
+   });
+ 
+-  test("red is not this state, whatever the thread says", () => {
+-    for (const hold of [free, { kind: "parked" as const }] as ThreadHold[]) {
+-      expect(handsToPerson(nobodyToStart("failure", hold), hold), hold.kind).toBe(false);
+-    }
++  test("red is not this state", () => {
++    expect(handsToPerson(toPersonVerdict("failure"), toPerson)).toBe(false);
+   });
+ 
+   test("a run that never reported is not this state", () => {
+-    expect(handsToPerson(nobodyToStart("", { kind: "free" }), free)).toBe(false);
++    expect(handsToPerson(toPersonVerdict(""), toPerson)).toBe(false);
+   });
+ 
+   test("a deliverable that cannot start a run is not this state", () => {
+-    const outcome = decideValidationOutcome({
+-      conclusion: "success",
+-      reviewerRequest: undefined,
+-      engineerAgent: addressed("engineer"),
+-      hold: free,
+-      deliverableProblems: ["engineer.md: mcp_servers 'shell': not found in tools file"],
+-    });
+-    expect(handsToPerson(outcome, free)).toBe(false);
++    const outcome = toPersonVerdict("success", { deliverableProblems: ["engineer.md: mcp_servers 'shell': not found in tools file"] });
++    expect(handsToPerson(outcome, toPerson)).toBe(false);
+   });
+ 
+-  // Somebody else holds the ball: a run, a chain, a person, or a thread nobody could
+-  // read. The label records a turn an actor took, and none of these is this one.
+-  test("a thread whose ball is elsewhere is not this state", () => {
+-    for (const kind of ["in-flight", "chain", "with-person", "unreadable"] as const) {
+-      const outcome = nobodyToStart("success", { kind });
+-      expect(handsToPerson(outcome, { kind }), kind).toBe(false);
+-    }
++  test("green with no request waiting is not this state", () => {
++    expect(handsToPerson(decide("success", undefined), undefined)).toBe(false);
+   });
+ 
+   // Green with an agent named is the ordinary dispatch: that agent takes the turn, and
+@@ -709,7 +574,7 @@ describe("a verdict that hands the pull request to a person", () => {
+   test("green with an agent to start is not this state", () => {
+     const outcome = decide("success");
+     expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+-    expect(handsToPerson(outcome, free)).toBe(false);
++    expect(handsToPerson(outcome, request)).toBe(false);
+   });
+ });
+ 
+@@ -718,44 +583,50 @@ describe("a verdict that hands the pull request to a person", () => {
+  * about. Wider than `handsToPerson` because it only mentions, which starts nothing.
+  */
+ describe("a verdict that owes a person a mention", () => {
+-  const nobodyToStart = (conclusion: string, hold: ThreadHold = free) =>
+-    decideValidationOutcome({ conclusion, reviewerRequest: undefined, engineerAgent: addressed("engineer"), hold });
+-
+-  test("nobody to start, on a free or parked thread, whatever CI concluded", () => {
+-    for (const conclusion of ["success", "failure", ""]) {
+-      for (const hold of [free, { kind: "parked" as const }] as ThreadHold[]) {
+-        const outcome = nobodyToStart(conclusion, hold);
+-        // Only the verdicts that start nobody are asked about; a red one may name the engineer.
+-        expect(owedToPerson(outcome, hold), `${conclusion || "no conclusion"} on ${hold.kind}`).toBe(outcome.next === undefined);
+-      }
++  // No sender either, so a red verdict has nobody to give the request back to.
++  const toPerson: ValidationRequest = { ask: 1, to: "person" };
++
++  test("a request to a person, whatever CI concluded", () => {
++    for (const conclusion of ["success", ""]) {
++      const outcome = decide(conclusion, toPerson);
++      expect(outcome.next, conclusion || "no conclusion").toBeUndefined();
++      expect(owedToPerson(outcome, toPerson), conclusion || "no conclusion").toBe(true);
+     }
+   });
+ 
+-  test("a thread whose ball is elsewhere is not owed a mention", () => {
+-    for (const kind of ["in-flight", "chain", "with-person", "unreadable"] as const) {
+-      expect(owedToPerson(nobodyToStart("success", { kind }), { kind }), kind).toBe(false);
++  test("a red verdict on a request to a person gives it back to the sender, so nobody is owed", () => {
++    const withSender: ValidationRequest = { ...toPerson, sender: addressed("engineer") };
++    const outcome = decide("failure", withSender);
++    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("engineer");
++    expect(owedToPerson(outcome, withSender)).toBe(false);
++  });
++
++  test("no request waiting for the checks is owed nothing", () => {
++    for (const conclusion of ["success", "failure", ""]) {
++      expect(owedToPerson(decide(conclusion, undefined), undefined), conclusion || "no conclusion").toBe(false);
+     }
+   });
+ 
+   test("an agent to start is not owed a mention", () => {
+-    const outcome = decide("success");
+-    expect(owedToPerson(outcome, free)).toBe(false);
++    expect(owedToPerson(decide("success"), request)).toBe(false);
+   });
+ });
+ 
+-
+ /** A red update pull request: the one red that starts the engineer unasked, and once (#1749). */
+ describe("an update pull request whose CI is red", () => {
+   const update = { updatePull: true, repairAgent: addressed("engineer"), engineerAgent: undefined };
+-  const red = (extra: object = {}, hold: ThreadHold = free) =>
+-    decideValidationOutcome({ conclusion: "failure", ...update, hold, ...extra });
+-
+-  test("starts the repair agent the first time, under free and parked alike", () => {
+-    for (const hold of [free, { kind: "parked" } as ThreadHold]) {
+-      const outcome = red({}, hold);
+-      expect(outcome.verdict, hold.kind).toBe("failed");
+-      expect(outcome.repair && addresseeName(outcome.repair), hold.kind).toBe("engineer");
+-      expect(outcome.handOver, hold.kind).toBeUndefined();
++  const red = (extra: object = {}) => decideValidationOutcome({ conclusion: "failure", ...update, ...extra });
++
++  test("starts the repair agent the first time", () => {
++    const outcome = red();
++    expect(outcome.verdict).toBe("failed");
++    expect(outcome.repair && addresseeName(outcome.repair)).toBe("engineer");
++    expect(outcome.handOver).toBeUndefined();
++  });
++
++  test("starts the repair agent where the request names a person or the subtree and has no sender", () => {
++    for (const to of ["person", "subtree"] as const) {
++      expect(red({ request: { ask: 1, to } }).repair, to).toBeDefined();
+     }
+   });
+ 
+@@ -770,12 +641,6 @@ describe("an update pull request whose CI is red", () => {
+     expect(red({ repairAgent: undefined }).repair).toBeUndefined();
+   });
+ 
+-  test("starts nobody where the thread is not waiting for the work", () => {
+-    for (const kind of ["in-flight", "chain", "with-person", "unreadable"] as const) {
+-      expect(red({}, { kind }).repair, kind).toBeUndefined();
+-    }
+-  });
+-
+   test("starts the repair agent for an inconsistent .github/atomaton/, once", () => {
+     const problems = { deliverableProblems: ["models.yaml is missing"] };
+     expect(red(problems).verdict).toBe("deliverable-invalid");
+@@ -784,9 +649,9 @@ describe("an update pull request whose CI is red", () => {
+   });
+ 
+   test("leaves a request the thread already carries to be the one that runs", () => {
+-    const outcome = red({ reviewerRequest: requested("reviewer") });
++    const outcome = red({ request });
+     expect(outcome.repair).toBeUndefined();
+-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
++    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("engineer");
+   });
+ 
+   test("never starts it for a machinery mismatch, no conclusion, or an unchecked deliverable", () => {
+@@ -796,62 +661,11 @@ describe("an update pull request whose CI is red", () => {
+   });
+ 
+   test("a pull request that is not an update is judged exactly as before", () => {
+-    const plain = decideValidationOutcome({ conclusion: "failure", repairAgent: addressed("engineer"), engineerAgent: addressed("engineer"), hold: free });
++    const plain = decideValidationOutcome({ conclusion: "failure", repairAgent: addressed("engineer"), engineerAgent: addressed("engineer") });
+     expect(plain.repair).toBeUndefined();
+     expect(plain.next).toBeUndefined();
+     expect(plain.summary).toBe(
+-      "CI concluded failure. Nobody was dispatched to fix it. Why: the thread names no agent to start. Comment /engineer on this pull request to ask for it.",
++      "CI concluded failure. Nobody was dispatched to fix it. Why: no request on the thread is waiting for this commit's checks. Comment /engineer on this pull request to ask for it.",
+     );
+   });
+ });
+-
+-describe("a request that already ran on this commit", () => {
+-  const handledAtHead = { run: 99 };
+-  const decideRepeat = (conclusion: string, hold: ThreadHold = free, extra = {}) =>
+-    decideValidationOutcome({ conclusion, ...agents, hold, handledAtHead, ...extra });
+-
+-  test("the first red verdict starts the agent", () => {
+-    expect(decide("failure").next).toBeDefined();
+-  });
+-
+-  test("a second red verdict starts nobody, hands over with the reason, and owes a person a mention", () => {
+-    for (const hold of [free, { kind: "parked" } as ThreadHold]) {
+-      const outcome = decideRepeat("failure", hold);
+-      expect(outcome.verdict).toBe("failed");
+-      expect(outcome.next).toBeUndefined();
+-      expect(outcome.handOver?.clause).toContain("did not move");
+-      expect(owedToPerson(outcome, hold)).toBe(true);
+-    }
+-  });
+-
+-  test("the other red verdicts stop the same way", () => {
+-    const deliverable = decideRepeat("failure", free, { deliverableProblems: ["x"] });
+-    expect(deliverable.verdict).toBe("deliverable-invalid");
+-    expect(deliverable.next).toBeUndefined();
+-    expect(deliverable.summary).toContain("did not move");
+-    const machinery = decideRepeat("failure", free, { machineryProblems: ["x"] });
+-    expect(machinery.verdict).toBe("machinery-mismatch");
+-    expect(machinery.next).toBeUndefined();
+-  });
+-
+-  test("a green verdict still hands the turn back to the agent", () => {
+-    expect(addresseeName(decideRepeat("success").next!.agent)).toBe("reviewer");
+-  });
+-
+-  test("a run in flight is not rewritten as a repeat", () => {
+-    const outcome = decideRepeat("failure", { kind: "in-flight" } as ThreadHold);
+-    expect(outcome.summary).not.toContain("did not move");
+-  });
+-});
+-
+-describe("claimHandledAtHead", () => {
+-  const claims = [{ ask: 5, run: 1 }, { ask: 5, run: 2, head: "abc1234" }, { ask: 6, run: 3, head: "abc1234" }];
+-  test("matches the same ask on the same head only", () => {
+-    expect(claimHandledAtHead(claims, 5, "abc1234")?.run).toBe(2);
+-    expect(claimHandledAtHead(claims, 5, "def5678")).toBeUndefined();
+-    expect(claimHandledAtHead(claims, 7, "abc1234")).toBeUndefined();
+-  });
+-  test("a claim from before heads were recorded never matches", () => {
+-    expect(claimHandledAtHead([{ ask: 5, run: 1 }], 5, "abc1234")).toBeUndefined();
+-  });
+-});
+diff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts
+index ccb3ce68a..e4264510a 100644
+--- a/src/domain/work/pr-validation.ts
++++ b/src/domain/work/pr-validation.ts
+@@ -10,27 +10,20 @@
+  *
+  * ## The one rule the table serves
+  *
+- * Machinery starts an agent only where a CALL is waiting: a person's command, an
+- * agent's hand-off, the `/<agent>` line the pull request was opened with. Where the
+- * thread's ball is anywhere else -- a run in flight, a chain already started, a turn
+- * a run handed back to a person -- nothing is dispatched, and nothing is posted on
+- * the verdict either. The routing used to send a green verdict back to whoever made
+- * the newest ask, and a red one to the engineer who opened the pull request, both
+- * without a call: the asker was re-run to judge its own answer, and the opener was
+- * re-run to fix a failure nobody asked it to fix, in both cases while its own report
+- * was still being written.
+- *
+- * A red verdict meets the same gate as a green one. It used to dispatch on green
+- * alone and leave red to a person, through a notice that ended up with nobody to
+- * read it: on a release pull request it pinged the repository owner after every run,
+- * and on an agent's pull request it repeated what the run that pushed had already
+- * said. What tells a person what failed is the failure comment this domain's caller
+- * posts; what continues the work is the call the thread carries, red or green.
++ * Machinery starts an agent only for a request that waits for this commit's checks
++ * (`waitingForChecks`): green hands it to the agent it names, red gives it back to the
++ * agent that made it, who pushed the commit that failed. With no such request -- none at
++ * all, one for another commit, or one already handed over or given back -- nothing is
++ * dispatched, and nothing is posted on the verdict either.
++ *
++ * What tells a person what failed is the failure comment this domain's caller posts; what
++ * continues the work is the request the thread carries, red or green.
+  */
+ import { addresseeName, type Addressee } from "./addressee.ts";
+ import { handbackStands, type HandoverAnchor } from "./handback.ts";
+ import type { ThreadStanding } from "./thread-standing.ts";
+-import type { RequestClaim, ResolvedRequest, ThreadHold } from "./thread.ts";
++import type { RequestTarget } from "./request.ts";
++import type { RequestClaim } from "./thread.ts";
+ import type { NextTurn } from "./turn.ts";
+ 
+ /** Conclusions GitHub reports for a completed run that should count as passing. */
+@@ -87,7 +80,7 @@ export type ValidationVerdict =
+  *
+  * `summary` is the verdict's words as of the read it decided on, and it stays that: it
+  * is a step output, and the run log's account of what it concluded. The failure brief,
+- * though, is posted seconds after that read — behind the check-run writes and the hold
++ * though, is posted seconds after that read — behind the check-run writes and the
+  * markers' take-down — and a parallel validation can have dispatched a run and claimed
+  * the turn in between. "Nobody was dispatched" written under that run is the stale
+  * promise; the writer re-judges this clause on the canonical read and lets the thread
+@@ -157,64 +150,25 @@ export interface ValidationOutcome {
+ }
+ 
+ /**
+- * The run being judged, and what the thread says about who holds the ball.
+- *
+- * An object rather than positional parameters because `reviewerRequest` and
+- * `engineerAgent` are adjacent, mean opposite things, and one of them carries the
+- * request's own identity as well: swapping them type-checks, passes nothing, and
+- * inverts every routing decision this function makes.
+- *
+- * ## Where the two names come from
+- *
+- * Neither is a setting and neither is a literal. `reviewerRequest` is what the pull
+- * request asks for -- the `/<agent>` line in its own body, or the newer call a
+- * comment made. `engineerAgent` is who opened it, from the `atomaton:origin-agent`
+- * tag. Both are read from the pull request and its thread, so a project that
+- * renames an agent gets the new name everywhere without touching this file.
+- *
+- * Neither dispatches on its own: `reviewerRequest` runs only where the hold says a
+- * call is waiting (`free` or `parked`), and `engineerAgent` is never dispatched at
+- * all -- it is the name the failure comment offers, the agent a person can ask for.
++ * The run being judged, and the request waiting for it.
+  *
+- * Either may be absent, and absent is a real answer: nobody was named, or the name the
+- * thread carried has no definition. The verdict then dispatches nobody, and the
+- * failure comment is the only thing left that can say who a person could ask for the
+- * work.
+- *
+- * Both are destinations rather than names, resolved where they were read -- the
+- * `/<agent>` line and the `atomaton:origin-agent` tag are both strings out of a pull
+- * request. Read as `string`, an unresolvable name arrived here indistinguishable from
+- * a live one, and the routing below then decided whether to hand the turn to it.
++ * `request` and `engineerAgent` are destinations rather than names, resolved where they
++ * were read: an unresolvable name is absent here, and the verdict then dispatches nobody
++ * and the failure comment is the only thing left that can say who a person could ask.
++ * `engineerAgent` -- who opened the pull request, from `atomaton:origin-agent` -- is never
++ * dispatched; it is the name that comment offers.
+  */
+ export interface ValidationInput {
+   /** GitHub's own conclusion for the dispatched run. Empty means it never reached one. */
+   conclusion: string;
+   /**
+-   * The thread's newest call — the agent, and the request that carries it — from a
+-   * comment's `/<agent>` line or the pull request's own, which a dispatch serves once and
+-   * then leaves spent (#1402). This is who works next, and the ask the run that starts
+-   * for it claims (#1230).
+-   */
+-  reviewerRequest?: ResolvedRequest;
+-  /**
+-   * The agent that wrote `reviewerRequest` as a hand-off held for this head's CI — a
+-   * push whose closing line named somebody before the checks landed. Absent for every
+-   * other request. Only a red verdict reads it: the work goes back to its author.
++   * The request this validation advances: the one the thread holds as waiting for this
++   * commit's checks, with the agents it names already resolved. Absent when there is none,
++   * and then the verdict starts nobody and says nothing to a person about it.
+    */
+-  heldFrom?: Addressee;
++  request?: ValidationRequest;
+   /** The agent that opened the pull request, from `atomaton:origin-agent` -- the name the failure comment offers. */
+   engineerAgent?: Addressee;
+-  /**
+-   * Where the ball sits when the verdict lands, from `threadHold`.
+-   *
+-   * The gate on every verdict's dispatch. A call waiting for the work (`free`)
+-   * and the park that promised the machinery would collect it (`parked`) let the
+-   * standing request run; a run in flight, a chain already started, or a turn
+-   * handed back to a person start nothing. Absent reads as `with-person` -- the
+-   * direction that starts nothing, which is the side that cannot start a run
+-   * nobody asked for.
+-   */
+-  hold?: ThreadHold;
+   /**
+    * Ways the pull request's own `.github/atomaton/` is inconsistent, from
+    * `validate-deliverable.ts`. Empty is the normal case.
+@@ -291,32 +245,6 @@ export interface ValidationInput {
+   repairAgent?: Addressee;
+   /** Whether this pull request has already been handed to the repair agent once. */
+   repairCalled?: boolean;
+-  /**
+-   * The run that already took up the request this validation would start an agent for, on
+-   * this same commit, and finished — from `claimHandledAtHead`. Absent is the normal case.
+-   *
+-   * Read by the red verdicts only: starting the same agent again for the same ask on a
+-   * commit that did not move repeats work that changed nothing, and each repeat reruns CI
+-   * and comes back here. Green is never judged by it — a reviewer that ended
+-   * `awaiting-checks` returns for the same ask once CI is green, by design.
+-   */
+-  handledAtHead?: { run: number };
+-}
+-
+-/** A claim as `TOOK_TAG` carries it. */
+-export interface TookClaim {
+-  readonly ask: number;
+-  readonly run: number;
+-  readonly head?: string;
+-}
+-
+-/**
+- * The claim that says `ask` already ran on `head`: same ask, same commit. Whether its run
+- * is over is a read of the run infrastructure, so the caller asks that of the one claim
+- * returned here; claims written before `head` existed never match.
+- */
+-export function claimHandledAtHead(claims: readonly TookClaim[], ask: number, head: string): TookClaim | undefined {
+-  return claims.find((claim) => claim.ask === ask && claim.head === head);
+ }
+ 
+ /**
+@@ -340,6 +268,20 @@ export function contextsPassed(verdict: ValidationVerdict): boolean {
+   return verdict === "passed";
+ }
+ 
++/**
++ * A request waiting for the checks of the commit being validated (`waitingForChecks`),
++ * as the verdict needs it: whose it is and who the two outcomes start.
++ */
++export interface ValidationRequest {
++  /** The ending comment that made the request: what the dispatch claims. */
++  readonly ask: number;
++  readonly to: RequestTarget;
++  /** Started by a green verdict: the agent the request names, when it names one that exists. */
++  readonly addressee?: Addressee;
++  /** Started by a red verdict: the agent that made the request, when it exists. */
++  readonly sender?: Addressee;
++}
++
+ /**
+  * Who this verdict hands the turn to, and the request that asks for it (#1230).
+  *
+@@ -351,16 +293,9 @@ export interface ValidationNext extends NextTurn {
+   readonly claim: RequestClaim;
+ }
+ 
+-/**
+- * The hand-off, or nothing when the caller has nobody configured for the role.
+- *
+- * An unset `reviewerRequest` or `engineerAgent` is a project that has not named one,
+- * and a hand-off to the empty string is the bug that shape invites: it reads as a
+- * dispatch right up to the moment something tries to run an agent called "". The
+- * absent case is now absent all the way down — there is no name to spell "".
+- */
+-function handTo(request: ResolvedRequest | undefined): { next?: ValidationNext } {
+-  return request === undefined ? {} : { next: { agent: request.agent, claim: request.claim } };
++/** The hand-off to `agent` for the request, or nothing when the request names nobody to start. */
++function handTo(request: ValidationRequest | undefined, agent: Addressee | undefined): { next?: ValidationNext } {
++  return request === undefined || agent === undefined ? {} : { next: { agent, claim: { kind: "comment", id: request.ask } } };
+ }
+ 
+ /**
+@@ -431,18 +366,12 @@ export function noConclusionLead(runStatus: string): string {
+   return `${seen} This validation recorded a failing check on this commit, so the pull request will not merge until a verdict that passes is written.`;
+ }
+ 
+-/**
+- * Every state that hands the turn elsewhere, named: the condition that stopped a dispatch,
+- * for the summary and the failure brief to say in one line.
+- */
+-const notDispatchedBecause: Record<ThreadHold["kind"], string> = {
+-  free: "the thread names no agent to start",
+-  parked: "the thread names no agent to start",
+-  "in-flight": "a run already holds this pull request, and its own report is the thread's next word",
+-  chain: "the thread's newest word handed the work to another agent, and that call is the chain's to carry",
+-  "with-person": "the thread's newest word handed the turn back to a person",
+-  unreadable: "the thread could not be read to rule out a run in flight",
+-};
++/** Why nobody was started, for the summary and the failure brief to say in one line. */
++function notStartedBecause(request: ValidationRequest | undefined): string {
++  return request === undefined
++    ? "no request on the thread is waiting for this commit's checks"
++    : "the request waiting for this commit's checks names nobody who can be started";
++}
+ 
+ /**
+  * Translate a completed CI run into a verdict, who works next, and one sentence.
+@@ -468,37 +397,21 @@ const notDispatchedBecause: Record<ThreadHold["kind"], string> = {
+  * the pull request and decides.
+  */
+ export function decideValidationOutcome(input: ValidationInput): ValidationOutcome {
+-  const { conclusion, reviewerRequest, engineerAgent } = input;
++  const { conclusion, request, engineerAgent } = input;
+ 
+-  // The one gate every verdict below reads. Absent is a caller that could not
+-  // answer, and it reads as `with-person` -- the direction that starts nothing,
+-  // which is the side that cannot start a run nobody asked for.
+-  const hold = input.hold ?? ({ kind: "with-person" } as const);
+-  const callWaiting = hold.kind === "free" || hold.kind === "parked";
+-  const next = callWaiting ? handTo(reviewerRequest) : {};
+-  // Whether the work was actually handed on. Not the same question as `callWaiting`:
+-  // a call that names nobody starts nothing either, and then the failure comment is
+-  // the only thing that can carry a name.
++  // The request this validation advances is the only thing it may start anybody for. A
++  // green verdict hands it to the agent it names; a red one gives it back to the agent
++  // that made it, who pushed the commit that failed.
++  const next = handTo(request, request?.to === "agent" ? request.addressee : undefined);
++  const redNext = handTo(request, request?.sender);
++  // Whether the work was actually handed on. A request that names nobody starts nothing
++  // either, and then the failure comment is the only thing that can carry a name.
+   const handedOn = next.next !== undefined;
+-  // A red verdict does not start an agent for a request that already ran on this commit.
+-  const repeated = callWaiting && input.handledAtHead !== undefined && handedOn;
+-  // A red verdict on a hand-off held for CI goes back to the agent that wrote the hand-off,
+-  // not to the one it named: the reviewer was promised a green head, and the push is what
+-  // is broken. A call made by `create_pr` has no such author and keeps the named agent.
+-  const redTarget =
+-    input.heldFrom !== undefined && next.next !== undefined
+-      ? { next: { agent: input.heldFrom, claim: next.next.claim } }
+-      : next;
+-  const redNext = repeated ? {} : redTarget;
+   const redHandedOn = redNext.next !== undefined;
+-  const repeatClause = repeated
+-    ? `This request already started ${addresseeName(input.reviewerRequest!.agent)} on this commit (run ${input.handledAtHead!.run}) and the commit did not move, so nobody was started again.`
+-    : "";
+   // An update pull request nobody is waiting on is the one red that starts an agent
+   // unasked, and once: the engineer is the only one placed to fix what a release's
+   // definitions broke. Everything else here is unchanged.
+-  const repair =
+-    callWaiting && !handedOn && input.updatePull === true && !input.repairCalled ? input.repairAgent : undefined;
++  const repair = !handedOn && input.updatePull === true && !input.repairCalled ? input.repairAgent : undefined;
+   const repairNote = repair === undefined ? "" : `${addresseeName(repair)} was started to repair this update pull request.`;
+ 
+   // First of all, because it is the one answer that was never about the work: the rules the
+@@ -549,7 +462,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+     return {
+       verdict: "machinery-mismatch",
+       ...redNext,
+-      summary: redHandedOn ? headline : `${headline}${repeatClause && ` ${repeatClause}`}${askFor(engineerAgent)}`,
++      summary: redHandedOn ? headline : `${headline}${askFor(engineerAgent)}`,
+     };
+   }
+ 
+@@ -563,7 +476,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+     return {
+       verdict: "deliverable-invalid",
+       ...redNext,
+-      summary: redHandedOn ? headline : `${headline}${repeatClause && ` ${repeatClause}`}${askFor(engineerAgent)}`,
++      summary: redHandedOn ? headline : `${headline}${askFor(engineerAgent)}`,
+     };
+   }
+ 
+@@ -583,7 +496,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+     }
+     return {
+       verdict: "passed",
+-      summary: `CI concluded ${normalised}, and nothing was dispatched: ${notDispatchedBecause[hold.kind]}.${exemptClause}`,
++      summary: `CI concluded ${normalised}, and nothing was dispatched: ${notStartedBecause(request)}.${exemptClause}`,
+     };
+   }
+ 
+@@ -608,7 +521,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+   if (repair !== undefined) {
+     return { verdict: "failed", repair, summary: `${lead} ${repairNote}` };
+   }
+-  const why = repeated ? repeatClause : `Nobody was dispatched to fix it. Why: ${notDispatchedBecause[hold.kind]}.`;
++  const why = `Nobody was dispatched to fix it. Why: ${notStartedBecause(request)}.`;
+   const clause = `${why}${askFor(engineerAgent)}`;
+   return {
+     verdict: "failed",
+@@ -620,17 +533,13 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+ /**
+  * Whether a verdict leaves the pull request waiting for a person, with nobody to start.
+  *
+- * The case it names is exactly one: green, and nobody to dispatch. A pull request
+- * opened with `reviewer: ""` -- the deliberate none (#821) -- carries no `/<agent>`
+- * line, so `next` is absent however green CI is, and under `free` or `parked` that
+- * absence is the whole story: the work is done and it waits for a person. That is a
+- * fact the label `atomaton/waiting-for-person` can carry and the thread cannot show
+- * at a glance; the label write lives in the validation workflow, this decides it.
+- *
+- * Every other hold is NOT this state, and says so: a run in flight, a chain already
+- * carrying the call, a person who already holds the turn, or a thread that could not
+- * be read. In all of those the labels record a turn some other actor took, and
+- * writing this one would claim a hand-over the validation never made.
++ * The case it names is exactly one: green, and a request waiting for this commit's checks
++ * that no agent can take -- a pull request opened with `reviewer: ""` (#821) asks a
++ * person, so `next` is absent however green CI is. That is a fact the label
++ * `atomaton/waiting-for-person` can carry and the thread cannot show at a glance; the
++ * label write lives in the validation workflow, this decides it. With no such request
++ * the labels record a turn some other actor took, and writing this one would claim a
++ * hand-over the validation never made.
+  *
+  * Red is excluded for a second reason, and it is the reason nobody may relax this:
+  * `applyTurnLabels("with-person", ...)` runs `ensureMergeableAtHandoff` (#632), which
+@@ -640,9 +549,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+  * is different because the mirror this script just wrote for the head is passing, so
+  * the hand-off check skips and the write is the last word.
+  */
+-export function handsToPerson(outcome: ValidationOutcome, hold: ThreadHold): boolean {
+-  const mayStart = hold.kind === "free" || hold.kind === "parked";
+-  return outcome.verdict === "passed" && outcome.next === undefined && mayStart;
++export function handsToPerson(outcome: ValidationOutcome, request: ValidationRequest | undefined): boolean {
++  return outcome.verdict === "passed" && owedToPerson(outcome, request);
+ }
+ 
+ /**
+@@ -650,12 +558,12 @@ export function handsToPerson(outcome: ValidationOutcome, hold: ThreadHold): boo
+  *
+  * `handsToPerson`'s wider sibling: every verdict, red included, because a mention only
+  * posts a comment and starts nothing, so it cannot feed the loop that keeps red out of
+- * the label write. The holds that get no mention say why: `in-flight` and `chain` are
+- * somebody else's turn, `with-person` was announced by the ending that gave it, and
+- * `unreadable` may hide a run in flight.
++ * the label write. Only a request that was waiting for this commit's checks is owed an
++ * answer, and not one that is the aggregation's (`subtree`): with no such request the
++ * verdict says nothing about whose turn it is.
+  */
+-export function owedToPerson(outcome: ValidationOutcome, hold: ThreadHold): boolean {
+-  return outcome.next === undefined && (hold.kind === "free" || hold.kind === "parked");
++export function owedToPerson(outcome: ValidationOutcome, request: ValidationRequest | undefined): boolean {
++  return outcome.next === undefined && request !== undefined && request.to !== "subtree";
+ }
+ 
+ /**
+diff --git a/src/domain/work/request.test.ts b/src/domain/work/request.test.ts
+new file mode 100644
+index 000000000..a677244fd
+--- /dev/null
++++ b/src/domain/work/request.test.ts
+@@ -0,0 +1,106 @@
++import { describe, expect, test } from "bun:test";
++import { requestOf, waitingForChecks, type RequestEntry } from "./request.ts";
++
++const SHA = "abc1234";
++const handoff = (over: Partial<RequestEntry> = {}): RequestEntry => ({
++  id: 10,
++  agent: "engineer",
++  next: "reviewer",
++  ended: { verb: "handoff", answers: 1, to: "agent" },
++  ...over,
++});
++
++describe("requestOf", () => {
++  test("a thread with no request has none", () => {
++    expect(requestOf([])).toBeUndefined();
++    expect(requestOf([{ id: 1 }, { id: 2, ended: { verb: "done", answers: 1 } }])).toBeUndefined();
++  });
++
++  test("an unconditional request to an agent is waiting, from its sender", () => {
++    expect(requestOf([handoff()])).toEqual({
++      to: "agent",
++      addressee: "reviewer",
++      when: { kind: "none" },
++      state: "waiting",
++      sender: "engineer",
++      ask: 10,
++    });
++  });
++
++  test("a request can wait for the checks of one commit", () => {
++    const r = requestOf([handoff({ ended: { verb: "handoff", answers: 1, to: "agent", checksSha: SHA } })]);
++    expect(r?.when).toEqual({ kind: "checks", sha: SHA });
++  });
++
++  test("a request can be for the subtree or for a person", () => {
++    const sub = requestOf([{ id: 3, ended: { verb: "waiting", answers: 1, to: "subtree" } }]);
++    const person = requestOf([{ id: 4, ended: { verb: "done", answers: 1, to: "person" } }]);
++    expect(sub).toMatchObject({ to: "subtree", state: "waiting" });
++    expect(sub?.addressee).toBeUndefined();
++    expect(person).toMatchObject({ to: "person", state: "waiting" });
++  });
++
++  test("a dispatch or a claim answering the ask hands it over", () => {
++    expect(requestOf([handoff(), { id: 11, dispatchedFor: 10 }])?.state).toBe("handed-over");
++    expect(requestOf([handoff(), { id: 11, tookAsk: 10 }])?.state).toBe("handed-over");
++  });
++
++  test("a refused ending or a red verdict gives it back", () => {
++    expect(requestOf([handoff(), { id: 11, ended: { verb: "refused", answers: 10 } }])?.state).toBe("returned");
++    expect(requestOf([handoff(), { id: 11, dispatchedFor: 10 }, { id: 12, redAnswers: 10 }])?.state).toBe("returned");
++  });
++
++  test("a stop withdraws it", () => {
++    expect(requestOf([handoff(), { id: 11, ended: { verb: "stopped", answers: 10 } }])?.state).toBe("withdrawn");
++  });
++
++  test("a comment answering another ask does not move it", () => {
++    expect(requestOf([handoff(), { id: 11, dispatchedFor: 99 }, { id: 12, ended: { verb: "refused", answers: 99 } }])?.state).toBe(
++      "waiting",
++    );
++  });
++
++  test("the newest request is the one read", () => {
++    const r = requestOf([handoff(), { id: 20, agent: "reviewer", ended: { verb: "waiting", answers: 10, to: "subtree" } }]);
++    expect(r).toMatchObject({ ask: 20, to: "subtree", sender: "reviewer" });
++  });
++
++  test("an old handoff without to= names the agent, with no condition", () => {
++    expect(requestOf([{ id: 5, agent: "engineer", next: "reviewer", ended: { verb: "handoff", answers: 1 } }])).toMatchObject({
++      to: "agent",
++      addressee: "reviewer",
++      when: { kind: "none" },
++    });
++  });
++
++  test("an old waiting without to= is the subtree's", () => {
++    expect(requestOf([{ id: 5, ended: { verb: "waiting", answers: 1 } }])).toMatchObject({ to: "subtree", when: { kind: "none" } });
++  });
++});
++
++describe("waitingForChecks", () => {
++  const held = (over: Partial<RequestEntry> = {}) => handoff({ ended: { verb: "handoff", answers: 1, to: "agent", checksSha: SHA }, ...over });
++  const FULL = `${SHA}0000000000000000000000000000000`;
++
++  test("a request waiting for this commit's checks is the one to advance", () => {
++    expect(waitingForChecks(requestOf([held()]), SHA)?.ask).toBe(10);
++  });
++
++  test("a full sha matches the abbreviated one the tag carries", () => {
++    expect(waitingForChecks(requestOf([held()]), FULL)?.ask).toBe(10);
++  });
++
++  test("a request for another commit is not advanced", () => {
++    expect(waitingForChecks(requestOf([held()]), "def5678")).toBeUndefined();
++  });
++
++  test("no request, and a request with no condition, are not advanced", () => {
++    expect(waitingForChecks(undefined, SHA)).toBeUndefined();
++    expect(waitingForChecks(requestOf([handoff()]), SHA)).toBeUndefined();
++  });
++
++  test("a request already handed over or given back is not advanced again", () => {
++    expect(waitingForChecks(requestOf([held(), { id: 11, dispatchedFor: 10 }]), SHA)).toBeUndefined();
++    expect(waitingForChecks(requestOf([held(), { id: 11, redAnswers: 10 }]), SHA)).toBeUndefined();
++  });
++});
+diff --git a/src/domain/work/request.ts b/src/domain/work/request.ts
+new file mode 100644
+index 000000000..75368d2de
+--- /dev/null
++++ b/src/domain/work/request.ts
+@@ -0,0 +1,133 @@
++/**
++ * request.ts — the request a node's thread currently holds: who it is for, under what
++ * condition, how far it has got, and who made it.
++ *
++ * Pure. The tag formats live in `adapters/github/tags.ts`; a caller decodes each comment
++ * into a `RequestEntry` and this module only folds them.
++ *
++ * A request is made by an ending comment (`ended=handoff` / `ended=waiting`, or any
++ * ending carrying `to=`). Its state then moves only on later comments that point at that
++ * ending's comment id with `answers=`: a dispatch marker or a claim hands it over, a
++ * `refused` ending or a red verdict gives it back, a `stopped` ending withdraws it.
++ */
++
++/** Who the request is for. */
++export type RequestTarget = "agent" | "person" | "subtree";
++
++/** When the request may be acted on: at once, or once the checks of one commit are in. */
++export type RequestCondition = { readonly kind: "none" } | { readonly kind: "checks"; readonly sha: string };
++
++/** How far the request has got. */
++export type RequestState = "waiting" | "handed-over" | "returned" | "withdrawn";
++
++export interface Request {
++  readonly to: RequestTarget;
++  /** The agent named, when `to` is `agent` and the thread names one (`next=`). */
++  readonly addressee?: string;
++  readonly when: RequestCondition;
++  readonly state: RequestState;
++  /**
++   * The agent that wrote the ending comment. A red check starts this agent again, so the
++   * sender is read from the request rather than written into a tag. Absent when the
++   * comment carries no agent tag.
++   */
++  readonly sender?: string;
++  /** The id of the ending comment that made the request: what later comments answer. */
++  readonly ask: number;
++}
++
++/** One comment of the thread, already decoded by the adapter. */
++export interface RequestEntry {
++  readonly id: number;
++  /** `atomaton:agent` — the agent that wrote the comment. */
++  readonly agent?: string;
++  /** `atomaton:next` — the agent a hand-off names. */
++  readonly next?: string;
++  readonly ended?: {
++    readonly verb: string;
++    readonly answers: number;
++    readonly to?: RequestTarget;
++    readonly checksSha?: string;
++  };
++  /** The comment id an `atomaton:dispatches` marker says it dispatched for. */
++  readonly dispatchedFor?: number;
++  /** The ask an `atomaton:took` claim took up. */
++  readonly tookAsk?: number;
++  /** The ask a red check verdict answers. */
++  readonly redAnswers?: number;
++}
++
++/**
++ * The newest request on the thread, or undefined when no comment makes one.
++ * `entries` are oldest first.
++ */
++export function requestOf(entries: readonly RequestEntry[]): Request | undefined {
++  let index = -1;
++  for (let i = entries.length - 1; i >= 0; i--) {
++    if (makesRequest(entries[i]!)) {
++      index = i;
++      break;
++    }
++  }
++  if (index < 0) return undefined;
++
++  const entry = entries[index]!;
++  const ended = entry.ended!;
++  const to = ended.to ?? legacyTarget(ended.verb);
++  let state: RequestState = "waiting";
++  for (const later of entries.slice(index + 1)) {
++    const next = stateAfter(later, entry.id);
++    if (next !== undefined) state = next;
++  }
++  return {
++    to,
++    ...(to === "agent" && entry.next !== undefined ? { addressee: entry.next } : {}),
++    when: ended.checksSha === undefined ? { kind: "none" } : { kind: "checks", sha: ended.checksSha },
++    state,
++    ...(entry.agent === undefined ? {} : { sender: entry.agent }),
++    ask: entry.id,
++  };
++}
++
++function makesRequest(entry: RequestEntry): boolean {
++  const ended = entry.ended;
++  if (ended === undefined) return false;
++  return ended.to !== undefined || ended.verb === "handoff" || ended.verb === "waiting";
++}
++
++/**
++ * What an ending without `to=` meant.
++ *
++ * Kept because threads written before `to=` existed still hold such endings: `handoff`
++ * named an agent (`next=`) with no condition, and `waiting` — from `create_pr` and
++ * `launch_sub_agent` alike — was the wait the aggregation advances, i.e. `subtree`.
++ * Delete this, and `makesRequest`'s verb test, once no thread holds a `handoff` or
++ * `waiting` ending without `to=`.
++ */
++function legacyTarget(verb: string): RequestTarget {
++  return verb === "waiting" ? "subtree" : "agent";
++}
++
++/** The state a comment moves the request `ask` to, or undefined when it does not answer it. */
++function stateAfter(entry: RequestEntry, ask: number): RequestState | undefined {
++  if (entry.dispatchedFor === ask || entry.tookAsk === ask) return "handed-over";
++  if (entry.redAnswers === ask) return "returned";
++  if (entry.ended?.answers === ask) {
++    if (entry.ended.verb === "refused") return "returned";
++    if (entry.ended.verb === "stopped") return "withdrawn";
++  }
++  return undefined;
++}
++
++/**
++ * The request, when it is still waiting for the checks of `headSha`.
++ *
++ * The condition names a commit, so a request written for an older head is not this
++ * commit's to advance. Either sha may be abbreviated; one that is a prefix of the other
++ * names the same commit.
++ */
++export function waitingForChecks(request: Request | undefined, headSha: string): Request | undefined {
++  if (request === undefined || request.state !== "waiting" || request.when.kind !== "checks") return undefined;
++  const { sha } = request.when;
++  return headSha.startsWith(sha) || sha.startsWith(headSha) ? request : undefined;
++}
+diff --git a/src/domain/work/thread.test.ts b/src/domain/work/thread.test.ts
+index cf86ea442..c18b94bd4 100644
+--- a/src/domain/work/thread.test.ts
++++ b/src/domain/work/thread.test.ts
+@@ -780,7 +780,7 @@ describe("threadHold", () => {
+   // The node's next agent was named by the run that ended; that call is the chain's
+   // to carry, and validation starting a different agent would put two runs on a node.
+   test("a hand-off the chain owns is not validation's to start", () => {
+-    expect(hold([machine("RESULT handoff BY reviewer\n/engineer")])).toEqual({ kind: "chain" });
++    expect(hold([machine("RESULT handoff BY reviewer\n/engineer")])).toEqual({ kind: "in-flight" });
+   });
+ 
+   // The run said its piece and gave the turn away. Reviving the standing request
+diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
+index 6161d42be..8acac156b 100644
+--- a/src/domain/work/thread.ts
++++ b/src/domain/work/thread.ts
+@@ -1082,16 +1082,11 @@ export type ThreadHold =
+    */
+   | { kind: "parked" }
+   /**
+-   * A run holds an open claim and has not reported. Starting another run would
+-   * race the one that is working; its own report is the thread's next word.
++   * A run holds an open claim and has not reported, or the newest event is a hand-off
++   * whose successor is on its way. Starting another run would race the one that is
++   * working; its own report is the thread's next word.
+    */
+   | { kind: "in-flight" }
+-  /**
+-   * The newest event is a `handed-off` ending: the run named this node's next
+-   * agent, and the chain's dispatch of that agent is what carries the call.
+-   * Validation starting a different agent would put two runs on one node.
+-   */
+-  | { kind: "chain" }
+   /**
+    * The newest event handed the node back to a person -- `returned`, which covers
+    * an ordinary finish as much as a stop or a limit. The handback IS the decision:
+@@ -1128,7 +1123,7 @@ export function threadHold(events: readonly TurnEvent[], openClaim: { ask: numbe
+   }
+   if (newest === undefined || newest === "asked") return { kind: "free" };
+   if (newest === "waiting") return { kind: "parked" };
+-  if (newest === "handed-off") return { kind: "chain" };
++  if (newest === "handed-off") return { kind: "in-flight" };
+   // `returned` and `wrapped-up`: the ball is a person's. The ending says so for a run that
+   // finished, and `holderOf` says so for a settlement (#847) — no run took the turn, so
+   // nothing is in flight and machinery reviving the node would decide for the person.
+diff --git a/src/domain/work/turn-standing.ts b/src/domain/work/turn-standing.ts
+index 1bb2c2ff8..864a79d2f 100644
+--- a/src/domain/work/turn-standing.ts
++++ b/src/domain/work/turn-standing.ts
+@@ -68,6 +68,8 @@ export interface RunWord {
+    * reads a destination, never a name.
+    */
+   readonly directive?: Addressee;
++  /** The commit the run pushed, when it did (`TurnSignals.pushedSha`). */
++  readonly pushedSha?: string;
+   /** The cross-run chain reached its own limit, counted from the thread by its owner. */
+   readonly loopLimitReached: boolean;
+   /**
+@@ -202,6 +204,7 @@ export function endingFromStanding(standing: ThreadStanding, word: RunWord): Sta
+       chainContinuesUnread: dispatch === "unknown",
+       ...openUnder,
+       directive: word.directive,
++      ...(word.pushedSha === undefined ? {} : { pushedSha: word.pushedSha }),
+       reported: word.reported,
+       checksNotLanded: checks === "waiting",
+       checksUnread: checks === "unread",
+diff --git a/src/domain/work/turn.test.ts b/src/domain/work/turn.test.ts
+index 132717454..7bfd6fa5b 100644
+--- a/src/domain/work/turn.test.ts
++++ b/src/domain/work/turn.test.ts
+@@ -168,21 +168,34 @@ describe("endingOf", () => {
+   });
+ 
+   /**
+-   * #1852: a hand-off written after a push is held for the head's checks, as `create_pr`'s
+-   * call is. The ending keeps the name — the result comment carries the call the armed
+-   * validation starts — but dispatches nobody itself.
++   * A hand-off written after a push always waits for that commit's checks, whatever the
++   * head's checks read at the moment of the ending (#1872): the read raced the push.
++   * Nobody is dispatched by the ending; the validation of that sha starts the agent.
+    */
+-  test("a hand-off written while the head's checks have not landed is held for them", () => {
+-    for (const held of [{ checksNotLanded: true }, { checksUnread: true }]) {
+-      const ending = endingFor({ ...held, directive: addressed("reviewer") });
+-      expect(ending.ended).toBe("awaiting-checks");
++  test("a hand-off after a push always carries the pushed sha as its condition", () => {
++    for (const read of [{}, { checksNotLanded: true }, { checksUnread: true }, { checksNotLanded: false }]) {
++      const ending = endingFor({ ...read, directive: addressed("reviewer"), pushedSha: "abc1234" });
++      expect(ending.ended).toBe("handed-off");
+       expect(ending.next).toEqual({ agent: addressed("reviewer") });
+-      expect(nextToDispatch(ending), "nobody is dispatched before CI lands").toBeUndefined();
+-      expect(armsChecksWait(ending)).toBe(true);
++      expect(ending.checksSha).toBe("abc1234");
++      expect(nextToDispatch(ending), "a conditioned request is not dispatched by the ending").toBeUndefined();
+       expect(shouldReleaseGuard(ending)).toBe(false);
+     }
+-    // Settled checks — green, or red, which waiting cannot change — hand off at once.
+-    expect(endingFor({ checksNotLanded: false, directive: addressed("reviewer") }).ended).toBe("handed-off");
++  });
++
++  test("a hand-off with no push has no condition and is dispatched at once", () => {
++    for (const read of [{}, { checksNotLanded: true }, { checksUnread: true }]) {
++      const ending = endingFor({ ...read, directive: addressed("reviewer") });
++      expect(ending.ended).toBe("handed-off");
++      expect(ending.checksSha).toBeUndefined();
++      expect(nextToDispatch(ending)).toEqual({ agent: addressed("reviewer") });
++    }
++  });
++
++  test("a hand-off after a push that is already merged has nothing to wait for", () => {
++    const ending = endingFor({ directive: addressed("engineer"), pushedSha: "abc1234", merged: true });
++    expect(ending.checksSha).toBeUndefined();
++    expect(nextToDispatch(ending)).toEqual({ agent: addressed("engineer") });
+   });
+ 
+   /** A judgement delivered is not a wait, whatever the readiness answer said. */
+diff --git a/src/domain/work/turn.ts b/src/domain/work/turn.ts
+index 72cc3cefc..9118b6b63 100644
+--- a/src/domain/work/turn.ts
++++ b/src/domain/work/turn.ts
+@@ -185,6 +185,12 @@ export interface TurnEnding {
+    * the run is already going.
+    */
+   readonly next?: NextTurn;
++  /**
++   * On `handed-off`: the request waits for the checks of this commit (`when=checks@<sha>`)
++   * and is not dispatched by the ending. Present exactly when the run pushed and the work
++   * is not merged; absent means the request has no condition and is dispatched now.
++   */
++  readonly checksSha?: string;
+   /**
+    * A run this turn started has not been taken up yet, so "nothing runs next" is
+    * not true even though this node has handed back.
+@@ -227,6 +233,11 @@ export interface TurnEnding {
+ 
+ /** The raw signals a finished run leaves behind, as the workflow reads them. */
+ export interface TurnSignals {
++  /**
++   * The commit this run pushed, as `commit_and_push` recorded it; absent when it pushed
++   * nothing. Never the API's head: that read can still show the commit before the push.
++   */
++  pushedSha?: string;
+   /** Did the agent step complete, as opposed to crashing or being skipped? */
+   succeeded: boolean;
+   /**
+@@ -419,13 +430,20 @@ export function endingOf(signals: TurnSignals): TurnEnding {
+   // makes the dispatch below it the right thing to send rather than a second run
+   // stacked on a held node.
+   //
+-  // Unless the head's checks have not settled: a hand-off written after a push is held
+-  // for them, as `create_pr`'s call is, and the validation armed for the wait starts the
+-  // agent named here once CI is green (or sends the work back to this one on red). The
+-  // name stays on the ending so the result comment still carries the call.
+-  if (next && !signals.merged && (signals.checksUnread === true || signals.checksNotLanded === true))
+-    return { ended: "awaiting-checks", next, ...(stillComing ? { continues: true as const } : {}) };
+-  if (next) return { ended: "handed-off", next, ...(stillComing ? { continues: true as const } : {}) };
++  // A hand-off written after a push is always conditioned on that commit's checks
++  // (`checksSha`), whatever the head's checks look like at this instant: the moment's read
++  // raced the push (#1872), and a condition written from it was wrong whenever the API
++  // still showed the commit before. A conditioned request is not dispatched here
++  // (`nextToDispatch`); the validation of that sha starts it.
++  //
++  // Not once the work is merged: nothing is left to check.
++  if (next)
++    return {
++      ended: "handed-off",
++      next,
++      ...(signals.pushedSha !== undefined && !signals.merged ? { checksSha: signals.pushedSha } : {}),
++      ...(stillComing ? { continues: true as const } : {}),
++    };
+   // A park is read from the thread, not from this run's path (#1118): work is open
+   // under this node. It beats every ordinary ending below, because that work is
+   // running under the node and the aggregation re-invocation is what collects the
+@@ -542,7 +560,7 @@ export function armsChecksWait(ending: TurnEnding): boolean {
+ 
+ /** Who to start now, when this turn handed off to somebody and the chain may continue. */
+ export function nextToDispatch(ending: TurnEnding): NextTurn | undefined {
+-  return ending.ended === "handed-off" ? ending.next : undefined;
++  return ending.ended === "handed-off" && ending.checksSha === undefined ? ending.next : undefined;
+ }
+ 
+ /**
+diff --git a/src/entrypoints/machinery/decide-turn-ending.ts b/src/entrypoints/machinery/decide-turn-ending.ts
+index e4c550ae3..5d802f7b4 100644
+--- a/src/entrypoints/machinery/decide-turn-ending.ts
++++ b/src/entrypoints/machinery/decide-turn-ending.ts
+@@ -110,16 +110,24 @@ export const ref = defineScript<DecideTurnEndingArgs>(import.meta.url);
+  * handover stood the ending down), the ending named no agent, and the name no longer
+  * resolves against the roster. All three are the direction that starts nothing.
+  */
+-function handedOffByRun(standing: ThreadStanding, runId: number): ReturnType<typeof addresseeOf> {
+-  if (!standing.readable || runId <= 0) return undefined;
++function handedOffByRun(
++  standing: ThreadStanding,
++  runId: number,
++): { directive?: ReturnType<typeof addresseeOf>; pushedSha?: string } {
++  if (!standing.readable || runId <= 0) return {};
+   for (let index = standing.comments.length - 1; index >= 0; index -= 1) {
+     const body = standing.comments[index]!.body;
+     if (!isResultComment(body)) continue;
+     if (ENDED_TAG.readProse(body)?.run !== runId) continue;
+     const named = NEXT_TAG.readProse(body);
+-    return named === undefined ? undefined : addresseeOf(agentResolver()(named));
++    // The sha is read off the same comment as the name: the comment is where the push's
++    // `when=checks@<sha>` was written, so this step cannot disagree with it.
++    return {
++      directive: named === undefined ? undefined : addresseeOf(agentResolver()(named)),
++      pushedSha: ENDED_TAG.readProse(body)?.checksSha,
++    };
+   }
+-  return undefined;
++  return {};
+ }
+ 
+ function main(): void {
+@@ -154,6 +162,7 @@ function main(): void {
+     mergeSignals: isPullRequest,
+   });
+ 
++  const handed = handedOffByRun(standing, runId);
+   const decided = endingFromStanding(standing, {
+     succeeded: values.outcome === "success",
+     endedBecause: values["ended-because"] ?? "",
+@@ -163,7 +172,8 @@ function main(): void {
+     // Read off the comment this run wrote, not passed beside it (#1122). A failed or
+     // stopped run's comment carries no `next` — its closing message was not a hand-off —
+     // so failure and interruption still outrank any name its text contained.
+-    directive: handedOffByRun(standing, runId),
++    directive: handed.directive,
++    ...(handed.pushedSha === undefined ? {} : { pushedSha: handed.pushedSha }),
+   });
+   const ending = decided.ending;
+ 
+diff --git a/src/entrypoints/machinery/dispatch-agent.test.ts b/src/entrypoints/machinery/dispatch-agent.test.ts
+index a6040781e..d2451f911 100644
+--- a/src/entrypoints/machinery/dispatch-agent.test.ts
++++ b/src/entrypoints/machinery/dispatch-agent.test.ts
+@@ -318,7 +318,7 @@ describe("a verdict that started nobody (#1230)", () => {
+     "--verdict-passed", "true",
+   ];
+ 
+-  test("a request the thread has moved past leaves the step green, and the hold comes down", () => {
++  test("a request the thread has moved past leaves the step green and starts nothing", () => {
+     const r = run([...VERDICT, "--claim-kind", "body"], [
+       // Before `open`: its `["api", "issues"]` is a substring of every path here.
+       { match: ["api", "--method", "DELETE"], stdout: "" },
+@@ -330,13 +330,13 @@ describe("a verdict that started nobody (#1230)", () => {
+ 
+     expect(r.status).toBe(0);
+     expect(r.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+-    expect(removed(r.ghCalls)).toBe(true);
++    expect(removed(r.ghCalls)).toBe(false);
+     expect(r.stderr).toContain("no run was started (superseded)");
+     expect(r.stderr).toContain("::notice::");
+     expect(r.stderr).not.toContain("::error::");
+   });
+ 
+-  test("a body that no longer asks for the agent posts the notice, fails the step, and drops the hold", () => {
++  test("a body that no longer asks for the agent posts the notice and fails the step", () => {
+     const r = run([...VERDICT, "--claim-kind", "body"], [
+       { match: ["api", "--method", "DELETE"], stdout: "" },
+       body("/engineer"),
+@@ -348,7 +348,7 @@ describe("a verdict that started nobody (#1230)", () => {
+ 
+     expect(r.status).toBe(1);
+     expect(r.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+-    expect(removed(r.ghCalls)).toBe(true);
++    expect(removed(r.ghCalls)).toBe(false);
+     const notice = r.ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+     expect(notice.join(" ")).toContain("could not be identified");
+   });
+diff --git a/src/entrypoints/machinery/dispatch-agent.ts b/src/entrypoints/machinery/dispatch-agent.ts
+index 504f90924..30bad1745 100644
+--- a/src/entrypoints/machinery/dispatch-agent.ts
++++ b/src/entrypoints/machinery/dispatch-agent.ts
+@@ -53,7 +53,6 @@ import { handbackStands, type HandoverAnchor } from "../../domain/work/handback.
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+ import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
+ import { isTrue } from "./lib/flags.ts";
+-import { takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
+ import type { RequestClaim } from "../../domain/work/thread.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { threadStandingOn } from "./lib/thread-standing.ts";
+@@ -433,20 +432,6 @@ function main(): void {
+     }
+   }
+ 
+-  // A verdict that named an agent and started nobody leaves the machine's own hold on
+-  // the turn standing (#1230). The hold markers say a validation is running and its
+-  // verdict decides what happens next; the verdict is in, so the wait has to come down —
+-  // otherwise the next event on the thread is that `asked` for good, and the guard keeps
+-  // removing every comment a person writes there (`!stop`, `/reviewer`) for a run that
+-  // was refused. Claimed markers are kept by the take-down itself: they are the record of
+-  // a run that did start.
+-  if (claim !== undefined && outcome !== "dispatched") {
+-    takeDownUnclaimedHoldMarkers({
+-      repo: values.repo ?? "{owner}/{repo}",
+-      number,
+-      log: (message) => console.error(message),
+-    });
+-  }
+   // The patrol re-dispatches the ask that is still on the thread, so this is not a failure
+   // of the run: a red step here would report as broken what the machinery is about to retry.
+   if (outcome === "deferred") {
+diff --git a/src/entrypoints/machinery/lib/agent-env.test.ts b/src/entrypoints/machinery/lib/agent-env.test.ts
+index cb9337a2b..4ea78090e 100644
+--- a/src/entrypoints/machinery/lib/agent-env.test.ts
++++ b/src/entrypoints/machinery/lib/agent-env.test.ts
+@@ -14,7 +14,7 @@ import { describe, expect, test } from "bun:test";
+ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { agentBudget, buildAgentEnv, changedSoFar } from "./agent-env.ts";
++import { agentBudget, buildAgentEnv, changedSoFar, pushedShaOf } from "./agent-env.ts";
+ import { removeTemp } from "../testing/harness.ts";
+ 
+ function source(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
+@@ -127,6 +127,44 @@ describe("agentBudget", () => {
+   });
+ });
+ 
++describe("pushedShaOf", () => {
++  const logWith = (...lines: string[]) => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-pushed-sha-"));
++    const path = join(dir, "atomaton_ops.log");
++    writeFileSync(path, lines.join("\n") + "\n");
++    return { path, dir };
++  };
++
++  test("is the sha of the last push the log records, and undefined when there was none", () => {
++    const { path, dir } = logWith(
++      '{"op":"commit_and_push","committed":true,"sha":"aaaaaaa1"}',
++      '{"op":"create_pr","number":3}',
++      '{"op":"commit_and_push","committed":true,"sha":"bbbbbbb2"}',
++    );
++    try {
++      expect(pushedShaOf(path)).toBe("bbbbbbb2");
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++    const none = logWith('{"op":"create_pr","number":3}', '{"op":"commit_and_push","committed":false}');
++    try {
++      expect(pushedShaOf(none.path)).toBeUndefined();
++    } finally {
++      rmSync(none.dir, { recursive: true, force: true });
++    }
++    expect(pushedShaOf(undefined)).toBeUndefined();
++  });
++
++  test("a clean base merge pushes too, and counts", () => {
++    const { path, dir } = logWith('{"op":"merge_base_into_branch","status":"merged","commit":"ccccccc3"}');
++    try {
++      expect(pushedShaOf(path)).toBe("ccccccc3");
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++});
++
+ describe("changedSoFar", () => {
+   test("a commit, a pull request or a merge is progress", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-progress-"));
+diff --git a/src/entrypoints/machinery/lib/agent-env.ts b/src/entrypoints/machinery/lib/agent-env.ts
+index f9ea5a8bb..b9d288921 100644
+--- a/src/entrypoints/machinery/lib/agent-env.ts
++++ b/src/entrypoints/machinery/lib/agent-env.ts
+@@ -147,3 +147,39 @@ export function changedSoFar(opsLogPath: string | undefined): boolean {
+       /"op":"(commit_and_push|create_pr|merge_pr)"/.test(line) || /"op":"merge_base_into_branch".*"status":"merged"/.test(line),
+   );
+ }
++
++/**
++ * The commit this run last pushed, from the structured ops log: `commit_and_push`'s `sha`,
++ * or `merge_base_into_branch`'s `commit` when the merge was clean (it pushes too).
++ *
++ * The log is the carrier because the push already records itself there and the ending is
++ * written by a later step of the same run; the alternative, the local HEAD, is the same
++ * commit but would be a second source for a fact the push has already written down.
++ * Undefined when the run pushed nothing, or the log cannot be read.
++ */
++export function pushedShaOf(opsLogPath: string | undefined): string | undefined {
++  if (!opsLogPath) return undefined;
++  let content: string;
++  try {
++    content = readFileSync(opsLogPath, "utf8");
++  } catch {
++    return undefined;
++  }
++  let sha: string | undefined;
++  for (const line of content.split("\n")) {
++    let entry: { op?: string; sha?: unknown; commit?: unknown; status?: unknown };
++    try {
++      entry = JSON.parse(line);
++    } catch {
++      continue;
++    }
++    const found =
++      entry.op === "commit_and_push"
++        ? entry.sha
++        : entry.op === "merge_base_into_branch" && entry.status === "merged"
++          ? entry.commit
++          : undefined;
++    if (typeof found === "string" && /^[0-9a-f]{7,64}$/.test(found)) sha = found;
++  }
++  return sha;
++}
+diff --git a/src/entrypoints/machinery/lib/handoff-validation.test.ts b/src/entrypoints/machinery/lib/handoff-validation.test.ts
+index af03ea32c..4845fcacc 100644
+--- a/src/entrypoints/machinery/lib/handoff-validation.test.ts
++++ b/src/entrypoints/machinery/lib/handoff-validation.test.ts
+@@ -210,17 +210,15 @@ describe("handoffValidationNeeded", () => {
+ 
+ /**
+  * The promise the dispatch is made on: the validation this starts writes a check and
+- * wakes nobody. The turn is with a person, so the verdict lands on a `with-person`
+- * hold -- and that hold dispatches no agent, whatever the verdict is.
++ * wakes nobody. The turn is with a person, so no request waits for this commit's checks
++ * -- and with none, no agent is dispatched, whatever the verdict is.
+  */
+ describe("the validation started at a handoff", () => {
+   test("dispatches nobody: the verdict lands with the person holding the turn", () => {
+     for (const conclusion of ["success", "failure"]) {
+       const outcome = decideValidationOutcome({
+         conclusion,
+-        reviewerRequest: { agent: addressed("reviewer"), claim: { kind: "comment", id: 1 } },
+         engineerAgent: addressed("engineer"),
+-        hold: { kind: "with-person" },
+       });
+       expect(outcome.next, conclusion).toBeUndefined();
+     }
+diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+index 21a92a0ab..0dda2d7ca 100644
+--- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
++++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+@@ -20,7 +20,7 @@ import { endingFromStanding } from "../../../../domain/work/turn-standing.ts";
+ import { redact } from "../../../../shared/redaction.ts";
+ import { failureLines, type FailureCause } from "../failure-notice.ts";
+ import { isTrue } from "../flags.ts";
+-import { cutShort, endedTag, howItWasCutShort } from "./ending.ts";
++import { cutShort, endedTag, howItWasCutShort, requestTags } from "./ending.ts";
+ import { buildFooter } from "./footer.ts";
+ 
+ /**
+@@ -170,6 +170,8 @@ export function endingHere(
+     reported?: boolean;
+     /** The agent its closing line named, resolved. The hand-off this ending may be. */
+     directive?: Addressee;
++    /** The commit this run pushed, from the ops log (`pushedShaOf`). */
++    pushedSha?: string;
+     isPullRequest: boolean;
+   },
+ ): TurnEnding {
+@@ -190,6 +192,7 @@ export function endingHere(
+     loopLimitReached: false,
+     reported: word.reported === true,
+     directive: word.directive,
++    ...(word.pushedSha === undefined ? {} : { pushedSha: word.pushedSha }),
+     isPullRequest: word.isPullRequest,
+   }).ending;
+ }
+@@ -253,6 +256,8 @@ export function buildCommentBody(args: {
+   agent: string;
+   notify?: string;
+   directive?: Addressee;
++  /** The commit this run pushed; a hand-off after a push waits for its checks. */
++  pushedSha?: string;
+   /**
+    * The thread as it stands, read by the caller at the moment it decided (#1122).
+    *
+@@ -444,6 +449,7 @@ export function buildCommentBody(args: {
+       verb: endedTag(ending),
+       answers: Number(args.ask ?? 0) || 0,
+       run: Number(args["run-id"] ?? 0) || 0,
++      ...requestTags(ending),
+     }),
+     // Who this ending handed the node to (#1122). Written only where the ending named
+     // somebody, and read off THIS comment by `decide-turn-ending.ts` — the label and the
+diff --git a/src/entrypoints/machinery/lib/post-result/ending.ts b/src/entrypoints/machinery/lib/post-result/ending.ts
+index 8d86a3b5b..3ea7715cb 100644
+--- a/src/entrypoints/machinery/lib/post-result/ending.ts
++++ b/src/entrypoints/machinery/lib/post-result/ending.ts
+@@ -41,6 +41,23 @@ import type { TurnEnding } from "../../../../domain/work/turn.ts";
+  * agent with nothing left to do. What that run needs is a person, and the mention
+  * below is what fetches one.
+  */
++/**
++ * The request tags an ending carries: who it is for, and the commit whose checks it waits
++ * for. A hand-off is for the agent it named; a park or a checks wait is for the subtree
++ * (the machinery collects it). Every other ending makes no request.
++ */
++export function requestTags(ending: TurnEnding): { to?: "agent" | "subtree"; checksSha?: string } {
++  switch (ending.ended) {
++    case "handed-off":
++      return { to: "agent", ...(ending.checksSha === undefined ? {} : { checksSha: ending.checksSha }) };
++    case "parked":
++    case "awaiting-checks":
++      return { to: "subtree" };
++    default:
++      return {};
++  }
++}
++
+ export function endedTag(ending: TurnEnding): string {
+   switch (ending.ended) {
+     case "stopped":
+diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
+index ea13f6983..1433c863c 100644
+--- a/src/entrypoints/machinery/post-result-comment.test.ts
++++ b/src/entrypoints/machinery/post-result-comment.test.ts
+@@ -97,7 +97,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
+       output: "The required check `test` has not finished, so this merge cannot be decided.",
+     };
+     const body = buildCommentBody(args);
+-    expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 -->");
++    expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 to=subtree -->");
+     expect(body).not.toContain("handoff");
+     expect(body).not.toContain("@octocat");
+     expect(makesCompletionMention(args)).toBe(false);
+@@ -132,17 +132,46 @@ describe("post-result-comment.ts buildCommentBody", () => {
+     expect(handedOff).toContain("<!-- atomaton:ended=handoff");
+     expect(handedOff).not.toContain("@octocat");
+ 
+-    // Before the checks land the hand-off is held, but the report still carries the call.
++    // No push: no condition, whatever the head's checks read.
++    expect(handedOff).toContain("to=agent -->");
++    expect(handedOff).not.toContain("when=");
++  });
++
++  /**
++   * A hand-off after a push is conditioned on the pushed commit's checks, written from the
++   * sha the push recorded — never from the head's checks at this moment, which can still
++   * show the commit before the push.
++   */
++  test.each([
++    ["checks not landed", CHECKS_NOT_LANDED],
++    ["checks landed", CHECKS_LANDED],
++  ])("a hand-off after a push is written with when=checks@<sha> (%s)", (_name, mergeSignals) => {
+     const held = buildCommentBody({
+-      agent: "reviewer",
++      agent: "engineer",
+       notify: "octocat",
+-      standing: standingOf({ mergeSignals: CHECKS_NOT_LANDED }),
+-      directive: addressed("engineer"),
++      standing: standingOf({ mergeSignals }),
++      directive: addressed("reviewer"),
++      pushedSha: "abc1234def",
+       runUrl: "http://example.com/run/1",
+-      output: "Three defects.\n\n/engineer",
++      output: "Ready.\n\n/reviewer",
+     });
+-    expect(held).toContain("<!-- atomaton:ended=waiting");
+-    expect(held).toContain("\n/engineer");
++    expect(held).toContain("<!-- atomaton:ended=handoff answers=0 run=0 to=agent when=checks@abc1234def -->");
++    expect(held).toContain("\n/reviewer");
++  });
++
++  test("a park and a checks wait write to=subtree; a plain finish writes no request", () => {
++    expect(
++      buildCommentBody({
++        agent: "engineer",
++        isPullRequest: false,
++        standing: standingOf({ siblings: openChildren(1) }),
++        runUrl: "http://example.com/run/1",
++        output: "Started.",
++      }),
++    ).toContain("ended=waiting answers=0 run=0 to=subtree -->");
++    expect(buildCommentBody({ agent: "engineer", runUrl: "http://example.com/run/1", output: "Done." })).not.toContain(
++      " to=",
++    );
+   });
+ 
+   /**
+@@ -2771,7 +2800,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+       expect(r.status, r.stderr).toBe(0);
+       const posted = r.ghCalls.find((call) => call.includes("--method") && call.includes("POST")) ?? [];
+       const body = postedBody(posted);
+-      expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 -->");
++      expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 to=subtree -->");
+       // The tag is `waiting` and the sentence agrees with it: a park neither mentions the
+       // person nor claims that nothing runs next, and it does not ask the handover
+       // judgment — a judgment that could stand the ending down would leave the thread
+@@ -3164,7 +3193,7 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
+     const r = run(PARK_ARGS, [parkListing([claimedMarker(810), hold(811)]), PR_VIEW, BRANCH_RULES, checkRuns("in_progress"), post]);
+     expect(r.status, r.stderr).toBe(0);
+     expect(r.post, "the park is written").toHaveLength(1);
+-    expect(r.body).toContain("<!-- atomaton:ended=waiting answers=810 run=42 -->");
++    expect(r.body).toContain("<!-- atomaton:ended=waiting answers=810 run=42 to=subtree -->");
+   });
+ 
+   test("the park stands down when the checks have their conclusion — the verdict owns the hand-off", () => {
+diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
+index f3b138412..389843b30 100644
+--- a/src/entrypoints/machinery/post-result-comment.ts
++++ b/src/entrypoints/machinery/post-result-comment.ts
+@@ -82,6 +82,7 @@ import { escapeUnknownMentions } from "../../domain/work/mention.ts";
+ import { calledHumans } from "../../domain/work/ending-calls.ts";
+ import { redact } from "../../shared/redaction.ts";
+ import { readCalleesFile } from "./lib/callees.ts";
++import { pushedShaOf } from "./lib/agent-env.ts";
+ import { directiveOf } from "./lib/directive.ts";
+ import { failureCauseFrom, logExcerptFrom } from "./lib/failure-notice.ts";
+ import { isTrue } from "./lib/flags.ts";
+@@ -117,6 +118,8 @@ export interface PostResultCommentArgs {
+   "messages-before"?: string | number;
+   /** "true" when this run pushed a commit, opened a pull request, or merged one. */
+   changed?: string;
++  /** The run's ops log: where the commit it pushed was recorded (`pushedShaOf`). */
++  "ops-log"?: string;
+   /**
+    * The session, read only to salvage something when the run ran out of iterations.
+    *
+@@ -245,6 +248,7 @@ async function main(): Promise<void> {
+       "messages-before": { type: "string" },
+       "run-url": { type: "string" },
+       changed: { type: "string" },
++      "ops-log": { type: "string" },
+       session: { type: "string" },
+       output: { type: "string" },
+       "logs-file": { type: "string" },
+@@ -466,6 +470,7 @@ async function main(): Promise<void> {
+   // Nothing that was not a call names anybody: a salvaged fragment, a run cut short, and
+   // a message the one-call rule refused all carry their calls as text (see `notACall`).
+   const directive = notACall ? undefined : directiveOf(output);
++  const pushedSha = pushedShaOf(values["ops-log"]);
+ 
+   // ## The forum this comment is written in, read once (#1122)
+   //
+@@ -500,6 +505,7 @@ async function main(): Promise<void> {
+     loopLimitReached: false,
+     reported: isTrue(values.reported),
+     directive,
++    ...(pushedSha === undefined ? {} : { pushedSha }),
+     isPullRequest,
+   };
+   const standingEnding = endingFromStanding(standing, word);
+@@ -636,6 +642,7 @@ async function main(): Promise<void> {
+     escapedMentions: checked.escaped,
+     escapedMentionsReason: notACall ? "not-a-call" : "unknown",
+     changed: isTrue(values.changed),
++    ...(pushedSha === undefined ? {} : { pushedSha }),
+     // The same boundary the salvage uses, for the same reason: a session accumulates
+     // across runs, and a count taken from the top would put an earlier run's trouble
+     // under this one's comment.
+diff --git a/src/entrypoints/machinery/request-path.test.ts b/src/entrypoints/machinery/request-path.test.ts
+new file mode 100644
+index 000000000..7668e278c
+--- /dev/null
++++ b/src/entrypoints/machinery/request-path.test.ts
+@@ -0,0 +1,289 @@
++/**
++ * request-path.test.ts — one thread carried through the four scripts that decide whether a
++ * reviewer starts after an engineer's push: Post result comment → Decide how this turn ended
++ * → Dispatch next agent → Validate PR.
++ *
++ * Each script is the real one, run against a fake `gh` whose thread is the comments the
++ * earlier scripts actually wrote (`Thread.absorb`). Nothing about the thread is typed in by
++ * hand after the first command, so a tag one script writes and another reads cannot drift
++ * apart without a case here failing — which is what #1865 and int-agent-platform PR #22 were:
++ * every script agreed with its own fixture and the four together started nobody.
++ *
++ * The scripts' own tests cover what each decides alone; this file holds the join.
++ */
++import { describe, expect, test } from "bun:test";
++import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
++import {
++  commentWrites,
++  linkHistoryRule,
++  makeConfigDir,
++  parseGithubOutput,
++  runWithFakeGh,
++  scriptPath,
++  type FakeGhRule,
++  type RunWithFakeGhResult,
++} from "./testing/harness.ts";
++
++const REPO = "o/r";
++const PR = "7";
++const CI = DEFAULT_CI_WORKFLOW;
++/** The commit `commit_and_push` pushed, and the one CI then runs on. */
++const PUSHED = "abc123def4567890abcdef1234567890abcdef12";
++/** What the API still answers for the head in the seconds after the push. */
++const STALE_HEAD = "0000000000000000000000000000000000000001";
++const RUN_ID = "42";
++const ASK_ID = 7;
++
++interface ThreadComment {
++  id: number;
++  body: string;
++  created_at: string;
++  user: { type: "Bot" | "User"; login: string };
++}
++
++/** The comments on the pull request, as the earlier scripts left them. */
++class Thread {
++  readonly comments: ThreadComment[] = [];
++  private clock = 0;
++
++  add(body: string, user: ThreadComment["user"], id = 100 + this.comments.length): number {
++    this.clock += 1;
++    this.comments.push({ id, body, created_at: `2026-01-01T00:00:${String(this.clock).padStart(2, "0")}Z`, user });
++    return id;
++  }
++
++  /** The id the next comment post will get; the fake answers it so a script can read its post back. */
++  get nextId(): number {
++    return 100 + this.comments.length;
++  }
++
++  /** Take on what a script wrote: its comments, and the ones it deleted. */
++  absorb(calls: readonly (readonly string[])[]): void {
++    for (const write of commentWrites(calls)) this.add(write.body, { type: "Bot", login: "atomaton" });
++    for (const call of calls) {
++      const deleted = call.includes("DELETE") ? /issues\/comments\/(\d+)/.exec(call.join(" "))?.[1] : undefined;
++      if (deleted === undefined) continue;
++      const at = this.comments.findIndex((c) => c.id === Number(deleted));
++      if (at >= 0) this.comments.splice(at, 1);
++    }
++  }
++
++  /** The thread's read and the post's answer, which every script here goes through. */
++  rules(): FakeGhRule[] {
++    return [
++      { match: ["comments", "POST"], stdout: String(this.nextId) },
++      { match: [`repos/${REPO}/issues/${PR}/comments`, "--paginate"], stdout: JSON.stringify(this.comments) },
++    ];
++  }
++}
++
++const bot = { type: "Bot", login: "atomaton" } as const;
++const person = { type: "User", login: "yuma-seno" } as const;
++
++/** What the API says about the pull request's head: the commit it has caught up to. */
++const pullRequestRules = (apiHead: string): FakeGhRule[] => [
++  { match: ["pr", "view", PR, "headRefOid"], stdout: JSON.stringify({ headRefOid: apiHead, baseRefName: "main" }) },
++  { match: ["pr", "view", PR], stdout: JSON.stringify({ headRefOid: apiHead, baseRefName: "main", body: "" }) },
++  { match: [`repos/${REPO}/rules/branches/main`], stdout: "[]" },
++];
++
++function postResultComment(thread: Thread, apiHead: string): void {
++  const dir = mkdtempSync(join(tmpdir(), "atomaton-path-post-"));
++  try {
++    writeFileSync(join(dir, "output.txt"), "Fixed the failing test.\n\n/reviewer\nPlease review the new commit.");
++    // The ops log is where `commit_and_push` recorded the sha it pushed: the value the
++    // request waits on, which the API's own answer for the head must not replace.
++    writeFileSync(join(dir, "ops.log"), JSON.stringify({ op: "commit_and_push", sha: PUSHED }) + "\n");
++    const r = runWithFakeGh(
++      scriptPath("post-result-comment.ts"),
++      [
++        "--number", PR, "--type", "pr", "--agent", "engineer", "--run-url", "http://example.com/run/42",
++        "--output", join(dir, "output.txt"), "--ops-log", join(dir, "ops.log"),
++        "--run-id", RUN_ID, "--ask", String(ASK_ID), "--outcome", "success",
++      ],
++      { env: { GITHUB_REPOSITORY: REPO }, rules: [...thread.rules(), ...pullRequestRules(apiHead)] },
++    );
++    expect(r.status, r.stderr).toBe(0);
++    thread.absorb(r.ghCalls);
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++}
++
++function decideEnding(thread: Thread, apiHead: string): Record<string, string> {
++  const dir = mkdtempSync(join(tmpdir(), "atomaton-path-decide-"));
++  try {
++    const output = join(dir, "output");
++    writeFileSync(output, "");
++    const r = runWithFakeGh(
++      scriptPath("decide-turn-ending.ts"),
++      ["--number", PR, "--type", "pr", "--run-id", RUN_ID, "--outcome", "success", "--reported", "true"],
++      { env: { GITHUB_REPOSITORY: REPO, GITHUB_OUTPUT: output }, rules: [...thread.rules(), ...pullRequestRules(apiHead)] },
++    );
++    expect(r.status, r.stderr).toBe(0);
++    return parseGithubOutput(readFileSync(output, "utf8"));
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++}
++
++/**
++ * The hand-off step, run as the runner runs it. The ending after a push names no agent to
++ * dispatch (the request waits for the checks), so the runner skips this step; the cases
++ * below run it anyway, with the answer GitHub gave, because what Validate PR does must not
++ * depend on how a dispatch the ending did not need to make would have gone.
++ */
++function dispatchNextAgent(thread: Thread, situation: "rate-limited" | "another-request-outstanding"): RunWithFakeGhResult {
++  const configDir = makeConfigDir({});
++  try {
++    // Another agent's dispatch marker that nobody has claimed yet, ahead of this dispatch's own:
++    // a request outstanding on the node, which the marker is ordered against and loses to.
++    // It stays on the thread afterwards, as it would on GitHub.
++    if (situation === "another-request-outstanding") {
++      // Recent: an ask older than the lock's patience is judged dead and settled, and the
++      // dispatch goes ahead — the other outcome, which is not what this case is about.
++      thread.add("<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->", bot);
++      thread.comments.at(-1)!.created_at = new Date().toISOString();
++    }
++    const marker = thread.nextId;
++    const read = [
++      ...thread.comments,
++      { id: marker, body: "<!-- atomaton:dispatch=reviewer -->", created_at: new Date().toISOString(), user: bot },
++    ];
++    const rules: FakeGhRule[] = [
++      linkHistoryRule(Number(PR), null),
++      { match: ["comments", "POST"], stdout: String(marker) },
++      { match: ["api", `issues/${PR}/comments`], stdout: JSON.stringify(read) },
++      situation === "rate-limited"
++        ? { match: ["api", `repos/${REPO}/issues/${PR}`], code: 1, stdout: "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)" }
++        : { match: ["api", `repos/${REPO}/issues/${PR}`], stdout: JSON.stringify({ state: "open", labels: [] }) },
++      { match: ["api", "DELETE"] },
++      { match: ["workflow", "run"] },
++    ];
++    const r = runWithFakeGh(
++      scriptPath("dispatch-agent.ts"),
++      [
++        "--agent", "reviewer", "--number", PR, "--type", "pr", "--repo", REPO, "--run-id", RUN_ID,
++        "--ask", String(thread.comments.at(-1)?.id), "--fulfils", String(thread.comments.at(-1)?.id),
++        "--context", "the engineer handed off",
++      ],
++      { cwd: configDir, rules },
++    );
++    expect(r.status, r.stderr).toBe(0);
++    return r;
++  } finally {
++    rmSync(configDir, { recursive: true, force: true });
++  }
++}
++
++interface Verdict {
++  out: Record<string, string>;
++}
++
++/** Validate PR on the pushed commit, with CI concluding `conclusion` on it. */
++function validate(thread: Thread, conclusion: "success" | "failure"): Verdict {
++  const ciRun = {
++    id: 4242,
++    status: "completed",
++    conclusion,
++    head_sha: PUSHED,
++    display_title: `Atomaton Check on ${PUSHED}`,
++    path: `.github/workflows/${CI}`,
++    created_at: "2099-01-01T00:00:00Z",
++    event: "workflow_dispatch",
++  };
++  const runs = JSON.stringify({ total_count: 1, workflow_runs: [ciRun] });
++  const dir = mkdtempSync(join(tmpdir(), "atomaton-path-validate-"));
++  const configDir = makeConfigDir({});
++  try {
++    // The producer's own answers: nothing to report about the deliverable, definitions or update.
++    const files = Object.fromEntries(
++      ["deliverable-report", "deliverable-cannot-check", "definitions-report", "update-overwrite-problems", "update-exempt"].map((name) => [name, join(dir, name)]),
++    );
++    for (const file of Object.values(files)) writeFileSync(file, "");
++    const defDir = join(dir, "agent-definitions");
++    mkdirSync(defDir);
++    for (const agent of ["engineer", "reviewer"]) writeFileSync(join(defDir, `${agent}.md`), "");
++    const headTree = join(dir, "pr-head");
++    mkdirSync(headTree);
++    const output = join(dir, "out");
++    writeFileSync(output, "");
++    const r = runWithFakeGh(
++      scriptPath("validate-pull-request.ts"),
++      [
++        "--repo", REPO, "--number", PR, "--branch", "atomaton/issue-7", "--def-dir", defDir,
++        "--deliverable-report", files["deliverable-report"]!, "--cannot-check", files["deliverable-cannot-check"]!,
++        "--head-tree", headTree, "--definitions-report", files["definitions-report"]!,
++        "--update-report", files["update-overwrite-problems"]!, "--update-exempt", files["update-exempt"]!,
++        "--asked-by-person", "true", "--timeout-seconds", "1",
++      ],
++      {
++        env: { GITHUB_OUTPUT: output, ATOMATON_MACHINERY_ROOT: configDir },
++        rules: [
++          ...thread.rules(),
++          // The API has caught up by the time CI has run: the head is the pushed commit.
++          ...pullRequestRules(PUSHED),
++          { match: [`actions/workflows/${CI}/runs`], stdout: runs },
++          { match: [`repos/${REPO}/commits/`], stdout: "2099-01-01T00:00:00Z" },
++          { match: ["repos/o/r/issues/7"], stdout: "just a body" },
++          { match: ["workflow", "view", CI, "--yaml"], stdout: "on:\n  workflow_dispatch:\n    inputs:\n      pr_head:\n        required: true\n" },
++          { match: ["workflow", "run"], stdout: "" },
++        ],
++      },
++    );
++    expect(r.status, r.stderr).toBe(0);
++    return { out: parseGithubOutput(readFileSync(output, "utf8")) };
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++    rmSync(configDir, { recursive: true, force: true });
++  }
++}
++
++/** A thread where a person asked the engineer, and the engineer pushed and handed off to the reviewer. */
++function engineerPushed(apiHead: string): Thread {
++  const thread = new Thread();
++  thread.add("/engineer fix the failing test", person, ASK_ID);
++  postResultComment(thread, apiHead);
++  return thread;
++}
++
++describe("an engineer's push handed to the reviewer, through the four scripts", () => {
++  test("the head the API still shows is not what the request waits on: green starts the reviewer", () => {
++    const thread = engineerPushed(STALE_HEAD);
++    const ending = decideEnding(thread, STALE_HEAD);
++    // The turn is over, and nothing is dispatched yet: the reviewer waits for the checks.
++    expect(ending.ended).toBe("handed-off");
++    expect(ending.dispatch_to).toBe("");
++
++    const verdict = validate(thread, "success");
++    expect(verdict.out.next_agent).toBe("reviewer");
++    expect(verdict.out.next_claim_kind).toBe("comment");
++  }, 30_000);
++
++  test("a dispatch GitHub deferred leaves the request waiting, and green starts the reviewer", () => {
++    const thread = engineerPushed(PUSHED);
++    const dispatched = dispatchNextAgent(thread, "rate-limited");
++    expect(dispatched.stderr).toContain("Could not dispatch reviewer");
++    expect(dispatched.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
++    thread.absorb(dispatched.ghCalls);
++
++    expect(validate(thread, "success").out.next_agent).toBe("reviewer");
++  }, 30_000);
++
++  test("a dispatch refused for an outstanding request leaves the request waiting, and green starts the reviewer", () => {
++    const thread = engineerPushed(PUSHED);
++    const dispatched = dispatchNextAgent(thread, "another-request-outstanding");
++    expect(dispatched.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
++    thread.absorb(dispatched.ghCalls);
++
++    expect(validate(thread, "success").out.next_agent).toBe("reviewer");
++  }, 30_000);
++
++  test("red starts the engineer who pushed, not the reviewer", () => {
++    const thread = engineerPushed(STALE_HEAD);
++    expect(validate(thread, "failure").out.next_agent).toBe("engineer");
++  }, 30_000);
++});
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index a76008b82..1d2b7a8e5 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+ import { dirname, join } from "node:path";
+ import { tmpdir } from "node:os";
+ import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
+-import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, LLM_CONTEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
++import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, LLM_CONTEXT_TAG, NEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
+ import {
+   hermeticEnv,
+   makeConfigDir,
+@@ -318,6 +318,22 @@ describe("notifyCiWaiting, through the whole script", () => {
+    */
+   const redVerdict = { existing: ciActionRun("completed", "failure"), poll: ciActionRun("completed", "failure") };
+ 
++  /**
++   * The request a validation advances: the engineer's ending, addressed to `to`, waiting for the
++   * checks of HEAD. Green hands it to the reviewer it names; red gives it back to the engineer.
++   */
++  const requestWaiting = (to: "agent" | "person" | "subtree" = "agent", sha: string = HEAD) => [
++    {
++      id: 10,
++      body: [
++        AGENT_TAG.write("engineer"),
++        ...(to === "agent" ? [NEXT_TAG.write("reviewer")] : []),
++        ENDED_TAG.write({ verb: "handoff", answers: 1, run: 2, to, checksSha: sha }),
++      ].join("\n"),
++      user: { type: "Bot" },
++    },
++  ];
++
+   interface Validation {
+     status: number | null;
+     /** Every comment posted, as the `--body` each `gh issue comment` carried. */
+@@ -566,40 +582,42 @@ describe("notifyCiWaiting, through the whole script", () => {
+    * workflow moves the turn labels on it — `atomaton/waiting-for-person` on,
+    * `atomaton/in-progress` off — which is the half a board or a filter can read.
+    */
+-  test("green with nobody named reports the hand-over to a person", () => {
+-    const v = runValidation({ existing: ciActionRun("completed", "success") });
++  test("green with a request addressed to a person reports the hand-over to a person", () => {
++    const v = runValidation({ existing: ciActionRun("completed", "success"), thread: requestWaiting("person") });
+     expect(v.out.next_agent).toBe("");
+     expect(v.out.hand_to_person).toBe("true");
+   });
+ 
+-  /**
+-   * The FIRST dispatch after a pull request opens, which #1402 leaves exactly as it was.
+-   *
+-   * `create_pr` writes the `/<agent>` line into the body and ends `waiting` on the checks
+-   * its own pull request needs, so the first green verdict routes to that line — claim and
+-   * all — because no dispatch has served it yet. What changed is only what happens to it
+-   * afterwards: the run it starts records that it served it (`atomaton:dispatches=0`), and
+-   * from then on the line is spent.
+-   */
+-  test("the first green verdict after the pull request opens routes to the body's line", () => {
++  test("green hands the request waiting for this commit's checks to the agent it names, claiming its comment", () => {
+     const v = runValidation({
+       existing: ciActionRun("completed", "success"),
+-      agents: ["reviewer"],
+-      thread: [
+-        {
+-          id: 600,
+-          body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=0 run=2 -->\nOpened the pull request.",
+-          user: { type: "Bot" },
+-        },
+-      ],
+-      // The body `create_pr` wrote. `readThread` asks for `.body` on the node itself.
+-      extraRules: [{ match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: "/reviewer\n\nFixes #7\n" }],
++      agents: ["reviewer", "engineer"],
++      thread: requestWaiting(),
+     });
+     expect(v.out.next_agent).toBe("reviewer");
+-    expect(v.out.next_claim_kind).toBe("body");
++    expect(v.out.next_claim_kind).toBe("comment");
++    expect(v.out.next_claim_id).toBe("10");
+     expect(v.out.hand_to_person).toBe("false");
+   });
+ 
++  test("green for a commit the request was not waiting on starts nobody", () => {
++    const v = runValidation({
++      existing: ciActionRun("completed", "success"),
++      agents: ["reviewer", "engineer"],
++      thread: requestWaiting("agent", "def4567890abcdef1234567890abcdef12345678"),
++    });
++    expect(v.out.next_agent).toBe("");
++  });
++
++  test("green does not start a request that was already handed over", () => {
++    const v = runValidation({
++      existing: ciActionRun("completed", "success"),
++      agents: ["reviewer", "engineer"],
++      thread: [...requestWaiting(), { id: 11, body: "<!-- atomaton:dispatches=10 -->", user: { type: "Bot" } }],
++    });
++    expect(v.out.next_agent).toBe("");
++  });
++
+   // Red deliberately does NOT report it. The label write runs the hand-off check
+   // (#632), which dispatches a validation for a required check that is failing on the
+   // head — on red, every time — and that validation's verdict would land here again.
+@@ -1243,355 +1261,6 @@ describe("notifyCiWaiting, through the whole script", () => {
+     }, WAIT);
+   });
+ 
+-  /**
+-   * The hold the machinery put on the pull request while this validation ran (#965).
+-   *
+-   * A validation's own markers — `commit_and_push`'s push comment, `create_pr`'s hold
+-   * comment, `check_merge_readiness`'s marker — say the turn is the machinery's: no run has claimed anything ON the pull
+-   * request, so without them its thread reads as a person's for the whole check, and a
+-   * comment made there is kept for a verdict that is already on its way. They have to come
+-   * down on the verdict that dispatches nobody, or the newest event stays `asked` for good
+-   * and EVERY later comment is removed with a notice to wait for a run nobody asked for.
+-   */
+-  describe("the hold the validation ran under", () => {
+-    const HOLD = (id: number) => ({
+-      id,
+-      body:
+-        "<!-- atomaton:llm-context=exclude -->\n" +
+-        "<!-- atomaton:hold=validation -->\n" +
+-        "Atomaton: CI is running on this pull request; the result routes what happens next.",
+-      user: { type: "Bot" },
+-    });
+-    const askingRules: FakeGhRule[] = [{ match: ["api", "--method", "DELETE"], stdout: "" }];
+-    const deleted = (calls: string[][], id: number): boolean =>
+-      calls.some((call) => call.includes("DELETE") && call.join(" ").includes(`comments/${id}`));
+-
+-    test("a verdict that dispatches nobody takes it down", () => {
+-      // Green, and nothing to dispatch: the pull request's turn is a person's again, so
+-      // the marker that said otherwise is taken back.
+-      const v = runValidation({
+-        existing: ciActionRun("completed", "success"),
+-        thread: [HOLD(11)],
+-        extraRules: askingRules,
+-      });
+-      expect(v.out.next_agent).toBe("");
+-      expect(deleted(v.ghCalls, 11)).toBe(true);
+-    }, WAIT);
+-
+-    test("a hold a run claimed is the record of a run that started, and stays", () => {
+-      // `commit_and_push`'s push comment is both the hold and the ask the re-validated
+-      // run claims: deleting it would erase what the re-push did.
+-      const v = runValidation({
+-        existing: ciActionRun("completed", "success"),
+-        thread: [HOLD(11), { id: 12, body: "<!-- atomaton:took=11 run=4 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } }],
+-        extraRules: askingRules,
+-      });
+-      expect(v.out.next_agent).toBe("");
+-      expect(deleted(v.ghCalls, 11)).toBe(false);
+-    }, WAIT);
+-
+-    test("a verdict that dispatches an agent leaves the hold to the run it starts", () => {
+-      // A request that survived the hold (written before it, or the guard's own race), so
+-      // the verdict dispatches. The hold stays where it is: the run it starts is the
+-      // machinery still holding this pull request's turn.
+-      const v = runValidation({
+-        existing: ciActionRun("completed", "success"),
+-        thread: [{ id: 9, body: "/reviewer", user: { type: "User" } }, HOLD(11)],
+-        agents: ["reviewer"],
+-        extraRules: askingRules,
+-      });
+-      expect(v.out.next_agent).toBe("reviewer");
+-      expect(deleted(v.ghCalls, 11)).toBe(false);
+-    }, WAIT);
+-
+-    // #1299: a dispatch marker an ENDED run consumed is not the standing request.
+-    // The green verdict read the dead marker as the newest call and dispatched its
+-    // agent; the dispatch quoting that marker refused itself (the ask's own record
+-    // says the run already happened), so nobody started and the hold came down.
+-    // The marker is skipped and the older request that is still standing — the
+-    // person's command — is the one the verdict acts on.
+-    test("a consumed dispatch marker is not the call the verdict dispatches", () => {
+-      const v = runValidation({
+-        existing: ciActionRun("completed", "success"),
+-        thread: [
+-          { id: 9, body: "/reviewer", user: { type: "User" } },
+-          { id: 10, body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: started engineer on this ask.", user: { type: "Bot" } },
+-          { id: 11, body: "<!-- atomaton:took=10 run=4 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } },
+-          { id: 12, body: "<!-- atomaton:ended=done answers=10 run=4 -->\nAtomaton: engineer finished.", user: { type: "Bot" } },
+-          HOLD(20),
+-        ],
+-        agents: ["engineer", "reviewer"],
+-        extraRules: askingRules,
+-      });
+-      expect(v.out.next_agent).toBe("reviewer");
+-      expect(deleted(v.ghCalls, 20)).toBe(false);
+-    }, WAIT);
+-
+-    // #1299 as the thread actually was (PR #1298): the reviewer handed off with
+-    // `/engineer` in its result comment, and the hand-off's dispatch posted its marker
+-    // beside it. That run CLAIMED the dispatch and then died — the claim stands, nothing
+-    // answers it, and the hand-off comment it named is answered by nothing either. With
+-    // the marker read as spent, the verdict fell past it to the hand-off comment and
+-    // dispatched `engineer` for work a run had already done; the dispatch that then
+-    // quoted that ask refused it (`run-coming`) and the turn the new head needed was
+-    // lost. The marker is what a run is started for — the dead claim is what `claim-turn`
+-    // retakes — so the verdict names it, and the hold stays.
+-    test("a marker a run claimed and never answered is still the call the verdict dispatches", () => {
+-      const v = runValidation({
+-        existing: ciActionRun("completed", "success"),
+-        thread: [
+-          { id: 8, body: "/engineer\n\nOne defect is left, and it is documentation.", user: { type: "Bot" } },
+-          {
+-            id: 9,
+-            body:
+-              "<!-- atomaton:dispatch=engineer -->\n" +
+-              "<!-- atomaton:took=9 run=2 -->\n" +
+-              "Atomaton: `engineer` starting on this pull request.",
+-            user: { type: "Bot" },
+-          },
+-          HOLD(20),
+-        ],
+-        agents: ["engineer", "reviewer"],
+-        extraRules: [
+-          // The run the dead claim names has finished, so the claim is not a live run
+-          // holding the node: `holdHealed` answers the dead turn a retake is for.
+-          { match: ["api", "repos/o/r/actions/runs/2"], stdout: JSON.stringify({ status: "completed", conclusion: "cancelled" }) },
+-          ...askingRules,
+-        ],
+-      });
+-      expect(v.out.next_agent).toBe("engineer");
+-      expect(v.out.next_claim_kind).toBe("comment");
+-      expect(v.out.next_claim_id).toBe("9");
+-      expect(deleted(v.ghCalls, 20)).toBe(false);
+-    }, WAIT);
+-  });
+-
+-  /**
+-   * The park a green verdict ended (#1347).
+-   *
+-   * A validation holds its node with a `waiting` ending whose claim only a run's own
+-   * ending closes, so a verdict that dispatches NOBODY leaves the thread saying the
+-   * machinery holds the node — and the guard goes on removing a person's comments, with a
+-   * notice to wait for a run nobody asked for, until the park's grace runs out. Measured
+-   * on #1343: green, `waiting-for-person` written, a `/reviewer` written during the grace
+-   * removed, and the request gone off the thread with it, so when the grace ended there
+-   * was nothing left to dispatch either. The node sat still until a person stopped it.
+-   *
+-   * What the verdict owes is the ending the expiry writes in the same situation (#1265):
+-   * the park written off, answering the claim it left open, so the shaping hands the turn
+-   * to a person and the guard reads the thread rather than the label.
+-   */
+-  describe("the park a green verdict ended", () => {
+-    /**
+-     * The thread a validation holds: the ask the run claimed, the claim itself, and the
+-     * `waiting` ending `post-result-comment` writes when a run ends holding the node for
+-     * the checks it armed a wait for (#937).
+-     */
+-    const PARK = { id: 23, answers: 21, run: 77 };
+-    const parkedThread = (): unknown[] => [
+-      { id: 21, body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting.", user: { type: "Bot" } },
+-      { id: 22, body: `<!-- atomaton:took=${PARK.answers} run=${PARK.run} -->`, user: { type: "Bot" } },
+-      {
+-        id: PARK.id,
+-        body: [
+-          AGENT_TAG.write("engineer"),
+-          CHANGED_TAG.write("yes"),
+-          ENDED_TAG.write({ verb: "waiting", answers: PARK.answers, run: PARK.run }),
+-          "The required check on this pull request has not concluded, so the turn is held for it.",
+-        ].join("\n"),
+-        user: { type: "Bot" },
+-      },
+-    ];
+-
+-    const RECORD_ID = "4242";
+-    /**
+-     * The id the post answers. `commentOnWithIdDetailed` asks `gh` for `.id`, and a fake
+-     * rule answers with its own stdout — the thread rule below would otherwise answer the
+-     * POST with the listing it answers GETs with.
+-     */
+-    const recordRules: FakeGhRule[] = [{ match: ["api", "--method", "POST"], stdout: RECORD_ID }];
+-
+-    /** Every body this run posted through `gh api`, in order. */
+-    const records = (calls: string[][]): string[] =>
+-      calls
+-        .filter((call) => call[0] === "api" && call.includes("POST") && call.some((arg) => arg.startsWith("body=")))
+-        .map((call) => (call.find((arg) => arg.startsWith("body=")) ?? "").slice("body=".length));
+-
+-    /** The verdict this fixture is about: green, and nothing on the thread to dispatch. */
+-    const greenNobody = (thread: unknown[], ask?: number): Validation =>
+-      runValidation({
+-        existing: ciActionRun("completed", "success"),
+-        thread,
+-        // The arm `runner/loop.ts` gives the wait: the result comment's id, and no
+-        // `asked-by-person` — a machinery-armed validation, which is what ends up here.
+-        ...(ask === undefined ? {} : { ask }),
+-        asked: false,
+-        extraRules: recordRules,
+-      });
+-
+-    test("a green verdict with nobody to dispatch writes it off, answering its claim", () => {
+-      const v = greenNobody(parkedThread(), PARK.id);
+-      expect(v.out.next_agent).toBe("");
+-      expect(v.out.hand_to_person).toBe("true");
+-      const [record] = records(v.ghCalls);
+-      expect(record, "the park is written off by an ending of its own").toBeDefined();
+-      // `run=0`: no run wrote this ending, and the parked run's id would make it read as
+-      // that run's own report (#1265).
+-      expect(ENDED_TAG.readProse(record ?? "")).toEqual({ verb: "done", answers: PARK.answers, run: 0 });
+-      expect(record).toContain("concluded passing");
+-      // The id is published for the label move, which anchors on it rather than on the park.
+-      expect(v.out.park_record).toBe(RECORD_ID);
+-    });
+-
+-    /**
+-     * The same verdict over the thread a fix cycle leaves, and the one thing that decides
+-     * it (#1402): the pull request's body still says `/reviewer`, and no dispatch serves
+-     * that line a second time.
+-     *
+-     * The first review went out off the body, and its marker recorded serving it
+-     * (`atomaton:dispatches=0`) — the run's own claim, minted at claim time because a
+-     * body-started run has no ask comment to claim (#636). Every comment since has been
+-     * served too, and the engineer's closing comment asked for nobody, so the thread names
+-     * no agent at all: green dispatches nobody, the park is written off, and the turn is a
+-     * person's. Before #1402 the body's line stood here and the reviewer was dispatched
+-     * over a run that had already given the turn back.
+-     */
+-    test("the body's line a fix cycle already served names nobody, and the park is written off", () => {
+-      const servedCycle = (): unknown[] => [
+-        {
+-          id: 700,
+-          body:
+-            "<!-- atomaton:dispatch=reviewer -->\n" +
+-            "<!-- atomaton:dispatches=0 -->\n" +
+-            "<!-- atomaton:took=700 run=11 -->\n" +
+-            "Atomaton: `reviewer` starting on this pull request.",
+-          user: { type: "Bot" },
+-        },
+-        {
+-          id: 710,
+-          body:
+-            "<!-- atomaton:agent=reviewer -->\n" +
+-            "<!-- atomaton:ended=handoff answers=700 run=11 -->\n\n" +
+-            "One thing to fix.\n\n/engineer",
+-          user: { type: "Bot" },
+-        },
+-        {
+-          id: 21,
+-          body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatches=710 -->\nAtomaton: `engineer` starting.",
+-          user: { type: "Bot" },
+-        },
+-        { id: 22, body: `<!-- atomaton:took=${PARK.answers} run=${PARK.run} -->`, user: { type: "Bot" } },
+-        {
+-          id: PARK.id,
+-          body: [
+-            AGENT_TAG.write("engineer"),
+-            CHANGED_TAG.write("yes"),
+-            ENDED_TAG.write({ verb: "waiting", answers: PARK.answers, run: PARK.run }),
+-            "Fixed the test that was failing. The required check has not concluded, so the turn is held for it.",
+-          ].join("\n"),
+-          user: { type: "Bot" },
+-        },
+-      ];
+-      const v = runValidation({
+-        existing: ciActionRun("completed", "success"),
+-        thread: servedCycle(),
+-        // A `/<agent>` line is a request only where a definition exists for it, so the
+-        // names on this thread have to be resolvable — otherwise the test proves nothing
+-        // about the body's line, only that an undefined agent is skipped.
+-        agents: ["reviewer", "engineer"],
+-        ask: PARK.id,
+-        asked: false,
+-        extraRules: [
+-          ...recordRules,
+-          // The body the pull request was opened with, which `create_pr` wrote and which
+-          // `readThread` asks for on the node itself.
+-          { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: "/reviewer\n\nPart of #157\n" },
+-        ],
+-      });
+-      expect(v.out.next_agent).toBe("");
+-      expect(v.out.hand_to_person).toBe("true");
+-      const [record] = records(v.ghCalls);
+-      expect(record, "the turn is a person's, and the record says so").toBeDefined();
+-      expect(record).toContain("The turn is a person's");
+-      expect(v.out.park_record).toBe(RECORD_ID);
+-    });
+-
+-    /**
+-     * What the write is FOR: the thread a person's next comment lands on. The guard reads
+-     * the shaping rather than the label, so this is the fact that decides whether the
+-     * comment is kept — asked through the real reader, on the thread the verdict left.
+-     *
+-     * Two comments, because the shaping answers two questions: a command is kept or taken
+-     * down by whether a claim is still open when it arrives (#1343's `/reviewer`), and
+-     * everything else by whose the turn reads as.
+-     */
+-    test("the thread it leaves keeps a person's next comment", () => {
+-      const v = greenNobody(parkedThread(), PARK.id);
+-      const [record] = records(v.ghCalls);
+-      const person = (id: number, body: string): unknown => ({ id, body, user: { type: "User" } });
+-      const after = (extra: unknown[]): unknown[] => [...parkedThread(), { id: 24, body: record ?? "", user: { type: "Bot" } }, ...extra];
+-
+-      // The command #1343 lost: the claim is closed by the record, so it stays.
+-      expect(judgedByGuard(after([person(25, "/reviewer")]), 25).removed).toBe(false);
+-      // And what is not a command: the turn reads as a person's, so a remark stays too.
+-      expect(judgedByGuard(after([person(26, "Let me think about this one before it merges.")]), 26)).toEqual({
+-        removed: false,
+-        holder: "person",
+-      });
+-
+-      // The same thread WITHOUT the record, so neither assertion is vacuous: this is the
+-      // state #1343 was found in, where both comments went.
+-      expect(judgedByGuard([...parkedThread(), person(25, "/reviewer")], 25).removed).toBe(true);
+-      expect(judgedByGuard([...parkedThread(), person(26, "Let me think about this one before it merges.")], 26).removed).toBe(
+-        true,
+-      );
+-    });
+-
+-    /**
+-     * The arm that names no ask: a person dispatching the workflow by hand, or
+-     * `check_merge_readiness` arming a validation of its own. The park is still the
+-     * thread's newest word and nothing has taken the turn since, so the verdict is the last
+-     * thing that will ever look at it — and the pair comes off the park's own ending, so
+-     * the claim is named and closed even though this validation was given no id.
+-     */
+-    test("an ask-less validation writes the park off too, from the park's own ending", () => {
+-      const v = greenNobody(parkedThread());
+-      const [record] = records(v.ghCalls);
+-      expect(record).toBeDefined();
+-      expect(ENDED_TAG.readProse(record ?? "")).toEqual({ verb: "done", answers: PARK.answers, run: 0 });
+-    });
+-
+-    /**
+-     * A run that took the turn after the park is the newer claim the shared judgment
+-     * stands a hand-back down for: the park it left is that run's to answer, and a word
+-     * written over it would lift a hold something is still working under.
+-     */
+-    test("a claim taken after the park stands the write down", () => {
+-      const v = greenNobody([...parkedThread(), { id: 30, body: "<!-- atomaton:took=23 run=88 -->", user: { type: "Bot" } }], PARK.id);
+-      expect(records(v.ghCalls)).toEqual([]);
+-      expect(v.out.park_record).toBe("");
+-    });
+-
+-    /**
+-     * A park a NEWER wait owns. A push-armed validation carries the push comment as its
+-     * ask, and by the time its verdict lands the run it belongs to has parked on a wait of
+-     * its own — a different ask, and one whose own verdict is the word that ends it.
+-     */
+-    test("a park that is not the wait this validation was armed for is left alone", () => {
+-      const v = greenNobody(parkedThread(), 9);
+-      expect(records(v.ghCalls)).toEqual([]);
+-      expect(v.out.park_record).toBe("");
+-    });
+-
+-    /** A thread whose turn is already a person's has no park, and nothing is written. */
+-    test("a thread no park holds gets no record at all", () => {
+-      const v = greenNobody([]);
+-      expect(v.out.hand_to_person).toBe("true");
+-      expect(records(v.ghCalls)).toEqual([]);
+-      expect(v.out.park_record).toBe("");
+-    });
+-  });
+-
+   /**
+    * A red verdict posts its brief -- what CI concluded, and the failing run's URL --
+    * and nothing else. It used to be followed by a second comment telling a person
+@@ -1627,40 +1296,19 @@ describe("notifyCiWaiting, through the whole script", () => {
+    * and its summary carries no line addressed to a person, because that summary is
+    * the context a run starts with.
+    */
+-  test("a red verdict dispatches the call the thread is waiting with", () => {
++  test("a red verdict gives the request back to the agent that made it", () => {
+     const v = runValidation({
+       ...redVerdict,
+-      thread: [{ id: 1, body: "/engineer", user: { type: "User" } }],
+-      agents: ["engineer"],
++      thread: requestWaiting(),
++      agents: ["engineer", "reviewer"],
+     });
+     expect(v.out.next_agent).toBe("engineer");
+     expect(v.out.summary).not.toContain("Comment /");
+-    expect(v.comments.length).toBe(1);
+-    expect(v.comments[0]).toContain("CI concluded failure");
+-  }, WAIT);
+-
+-  /**
+-   * #1537: an earlier run ended `waiting` (it left CI to run), which keeps its claim open, and
+-   * that run is long finished. The guard keeps a person's `/engineer` written under that dead
+-   * lock, and the hold reads as free — but the request was read from the thread shaped as if
+-   * the lock were live, which had dropped the command, so a red verdict dispatched nobody and
+-   * took the command down as one that would never be run.
+-   */
+-  test("a red verdict dispatches a command written under a dead lock", () => {
+-    const v = runValidation({
+-      ...redVerdict,
+-      ask: 20,
+-      thread: [
+-        { id: 10, body: "/engineer", user: { type: "User" } },
+-        { id: 11, body: "<!-- atomaton:took=10 run=4 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } },
+-        { id: 12, body: "<!-- atomaton:ended=waiting answers=10 run=4 -->\nAtomaton: engineer finished.", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
+-        { id: 20, body: "/engineer", user: { type: "User" } },
+-      ],
+-      agents: ["engineer"],
+-      extraRules: [{ match: ["api", "repos/o/r/actions/runs/4"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) }],
+-    });
+-    expect(v.out.next_agent).toBe("engineer");
+-    expect(v.out.next_claim_id).toBe("20");
++    // The verdict that gives the request back is written before the brief, so a second
++    // validation of this commit does not start the sender again.
++    expect(v.comments.length).toBe(2);
++    expect(v.comments[0]).toContain("atomaton:verdict=red answers=10");
++    expect(v.comments[1]).toContain("CI concluded failure");
+   }, WAIT);
+ 
+   /**
+@@ -1715,8 +1363,8 @@ describe("notifyCiWaiting, through the whole script", () => {
+       user: { type: "Bot" },
+     });
+ 
+-    test("mentions the person when nobody was dispatched and the turn is theirs", () => {
+-      const v = runValidation({ ...redVerdict, ask: 400, thread: [{ id: 400, body: "/engineer", user: { type: "User" } }] });
++    test("mentions the person when the request waiting for the checks was addressed to them", () => {
++      const v = runValidation({ ...redVerdict, thread: requestWaiting("person") });
+       expect(v.out.next_agent).toBe("");
+       expect(v.comments.length).toBe(1);
+       expect(v.comments[0]).toContain(`${OWNER}Atomaton:`);
+@@ -1738,9 +1386,8 @@ describe("notifyCiWaiting, through the whole script", () => {
+     test("does not mention anyone when an agent is dispatched", () => {
+       const v = runValidation({
+         ...redVerdict,
+-        ask: 20,
+-        thread: [{ id: 20, body: "/engineer", user: { type: "User" } }],
+-        agents: ["engineer"],
++        thread: requestWaiting(),
++        agents: ["engineer", "reviewer"],
+       });
+       expect(v.out.next_agent).toBe("engineer");
+       expect(v.comments.join("\n")).not.toContain("@o");
+@@ -1995,16 +1642,16 @@ describe("notifyCiWaiting, through the whole script", () => {
+     // mirror makes (#632, #807).
+     //
+     // `attempt: 3` is this comment's own read. One red verdict reads the thread three
+-    // times -- the routing gate's, the hold markers' take-down, and this one -- and the
++    // times -- the request's, the brief's judgment, and this one -- and the
+     // report is the last.
+     test("a thread that cannot be read posts the report as a new comment, and says so", () => {
+       const v = runValidation({
+         ...redVerdict,
+         thread: [report(55, HEAD, "Atomaton: CI concluded failure on an earlier round.")],
+-        // The fourth read of the thread, and the one this test is about: the routing
+-        // gate's, the hold markers' take-down, the failure brief's own judgment
+-        // (#1041) — then the report's, which is the one that decides to post afresh.
+-        extraRules: [{ match: ["repos/o/r/issues/7/comments"], code: 1, stdout: "HTTP 404: Not Found", attempt: 4 }],
++        // The third read of the thread, and the one this test is about: the request's,
++        // the failure brief's own judgment (#1041) — then the report's, which is the one
++        // that decides to post afresh.
++        extraRules: [{ match: ["repos/o/r/issues/7/comments"], code: 1, stdout: "HTTP 404: Not Found", attempt: 3 }],
+       });
+       expect(v.comments.length).toBe(1);
+       expect(v.comments[0]).toContain("CI concluded failure");
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index 0cf878398..e1b82f873 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -141,12 +141,12 @@
+ import { existsSync, readFileSync } from "node:fs";
+ import { parseArgs } from "node:util";
+ import { commentOnDetailed, updateCommentDetailed } from "../../adapters/github/comments.ts";
+-import { addresseeName, addresseeOf } from "../../domain/work/addressee.ts";
++import { addresseeName, addresseeOf, type AddresseeResolver } from "../../domain/work/addressee.ts";
+ import {
+   contextsPassed,
+   decideValidationOutcome,
++  type ValidationRequest,
+   failureBrief,
+-  claimHandledAtHead,
+   handsToPerson,
+   owedToPerson,
+ } from "../../domain/work/pr-validation.ts";
+@@ -157,12 +157,13 @@ import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
+ import { readBranchRules } from "../../adapters/github/branch-rules.ts";
+ import { readPullRequest } from "../../adapters/github/pull-request.ts";
+ import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+-import type { RequestClaim, ResolvedRequest, ThreadHold } from "../../domain/work/thread.ts";
+-import type { Comment, ThreadRequest } from "../../adapters/github/thread.ts";
+-import { latestRequestOn, listComments } from "../../adapters/github/thread.ts";
++import { waitingForChecks, type Request } from "../../domain/work/request.ts";
++import type { Comment } from "../../adapters/github/thread.ts";
++import { listComments } from "../../adapters/github/thread.ts";
++import { postRedVerdict, readRequest } from "../../adapters/github/request-thread.ts";
+ import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
+ import { actorOfUserType } from "../../adapters/github/actor.ts";
+-import { closeAsk, takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
++import { closeAsk } from "../../adapters/github/removed-comment.ts";
+ import { commentOnWithIdDetailed } from "../../adapters/github/comments.ts";
+ import { turnHeader } from "../../adapters/github/turn-comment.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+@@ -630,27 +631,6 @@ const REPAIR_INSTRUCTIONS = [
+   "- If the cause is the machinery itself (a defect in the release), do not work around it: say so and hand the pull request back to a person.",
+ ].join("\n");
+ 
+-/**
+- * The finished run that already took up `ask` while the pull request stood at `head`, if
+- * any. A thread or run that cannot be read answers none: the guard only withholds a repeat,
+- * and a read failure must not swallow a first request.
+- */
+-function askAlreadyRanAtHead(repo: string, number: string, ask: number, head: string): { run: number } | undefined {
+-  try {
+-    const claims = listComments(repo, number).flatMap((comment) => {
+-      const claim = TOOK_TAG.readProse(comment.body ?? "");
+-      return claim === undefined ? [] : [claim];
+-    });
+-    const claim = claimHandledAtHead(claims, ask, head);
+-    if (claim === undefined) return undefined;
+-    const status = claimLivenessOn(repo, claim.run).claim;
+-    return status !== undefined && status.read && status.finished ? { run: claim.run } : undefined;
+-  } catch (error) {
+-    log(`WARN could not tell whether the request already ran on this commit: ${(error as Error).message}`);
+-    return undefined;
+-  }
+-}
+-
+ /** Whether an earlier validation already called the repair agent on this pull request. A thread that cannot be read counts as yes: the safe side is the mention. */
+ function repairAlreadyCalled(repo: string, number: string): boolean {
+   try {
+@@ -1280,71 +1260,16 @@ export function checksPassedRecord(claim: ParkClaim): string {
+   ].join("\n");
+ }
+ 
+-/**
+- * Write the park off, when the verdict that ended the wait dispatched nobody (#1347).
+- *
+- * A validation holds its node with a `waiting` ending whose claim nothing closes until a
+- * run answers it, and the ending that answers it is a run's own. A verdict that dispatches
+- * NOBODY is the end of that: no run is coming, so the thread goes on saying the machinery
+- * holds the node — and the guard goes on taking a person's comments down, with a notice to
+- * wait for a run nobody asked for, for as long as the park's grace lasts. Measured on
+- * #1343: green, the labels moved to `waiting-for-person`, and a `/reviewer` written during
+- * the grace was removed. The removal took the request off the thread with it, so when the
+- * grace ran out there was nothing left to dispatch either — the node sat still until a
+- * person stopped it by hand.
+- *
+- * Everything the decision read is re-read here, because this is a person-ward write and it
+- * lands seconds later: whether the thread still reads as a park, whether the park is the
+- * wait THIS validation was armed for, and whether a run has claimed the turn since
+- * (`handbackStands`, the shared judgment every person-ward write passes). A stand-down
+- * writes nothing and moves nothing — the flow that took the turn says the next word.
+- *
+- * `checksScope: "none"` on purpose: the head's passing mirror is this verdict's own write,
+- * and rule 3 of that judgment would stand the hand-back down over the very answer that
+- * prompted it.
+- *
+- * Returns the record's id, so the label move that follows can anchor on it rather than on
+- * the park: this ending is newer than the park, and a move anchored on the park would read
+- * its own verdict's word as the thread having moved.
+- */
+-function liftChecksPark(args: { repo: string; number: string; askId: number }): string | undefined {
+-  const { repo, number, askId } = args;
+-  const standing = threadStandingOn({ repo, number });
+-  if (!standing.readable) {
+-    log("could not read the thread to write off the park this verdict ended, so it stands");
+-    return undefined;
+-  }
+-  // Which park, and whether it is this validation's business. A `waiting` ending is the
+-  // whole shape — a pull request has no children to park on, so the only park its thread
+-  // can carry is a validation's hold on its checks.
+-  const park = standing.newestTurnEvent;
+-  if (park === undefined || park.event !== "waiting") {
+-    log("no park is this thread's newest word, so this verdict has none to write off");
+-    return undefined;
+-  }
+-  if (askId > 0 && askId !== park.id) {
+-    log(
+-      `the park on #${number} is not the wait this validation was armed for (ask ${askId}, park ${park.id}): ` +
+-        "the wait that is newer owns it, and its own verdict writes it off",
+-    );
+-    return undefined;
+-  }
+-  const anchor = endingAnchor(standing, park.id);
+-  const verdict = handbackStands({ standing, checksScope: "none", anchor });
+-  if (!verdict.stands) {
+-    log(`the park is left as it is: ${verdict.why}`);
+-    return undefined;
+-  }
+-  const posted = commentOnWithIdDetailed(repo, number, checksPassedRecord(claimAftermath(standing, anchor)));
+-  if (!posted.ok) {
+-    // A warning, not a failure: the verdict is decided and the checks are written, and a
+-    // red job here would report the validation as broken over one of its two writes. The
+-    // park's grace is what still recovers the node, exactly as it did before this existed.
+-    log(`could not write the park off: ${posted.stderr || posted.stdout}`);
+-    return undefined;
+-  }
+-  log(`wrote off the park this verdict ended (comment ${posted.id ?? "unknown"}); the turn is a person's`);
+-  return posted.id ?? undefined;
++/** The request as the verdict needs it: the agents it names, resolved against the roster. */
++function validationRequestOf(request: Request, resolve: AddresseeResolver): ValidationRequest {
++  const addressee = addresseeOf(resolve(request.addressee ?? ""));
++  const sender = addresseeOf(resolve(request.sender ?? ""));
++  return {
++    ask: request.ask,
++    to: request.to,
++    ...(addressee === undefined ? {} : { addressee }),
++    ...(sender === undefined ? {} : { sender }),
++  };
+ }
+ 
+ function main(): void {
+@@ -1597,44 +1522,21 @@ function main(): void {
+   // reports. See `runStatusLabel`.
+   const runLabel = runStatusLabel(conclusion, runStatus);
+ 
+-  // Read after the wait, so the thread's answer is for the moment the verdict is
+-  // decided, not the moment the push landed. One read answers both questions the
+-  // routing asks of the thread: who its newest call names (a comment, or the body's
+-  // own `/<agent>` line until the first dispatch that serves it spends it — #1402),
+-  // and where the ball sits -- the hold the green verdict's dispatch
+-  // gates on. See `latestRequestOn`.
++  // The request this verdict may advance, read after the wait so the thread's answer is for
++  // the moment the verdict is decided: the newest request, when it is still waiting for the
++  // checks of THIS commit. A thread that cannot be read advances nothing -- by this point CI
++  // has run and the checks must be written either way.
+   //
+-  // A read that fails is answered `unreadable` rather than fatal, deliberately
+-  // unlike the reads above: by this point CI has run, the checks must be written
+-  // either way, and the hold's unreadable arm is the direction that starts nothing
+-  // -- the same answer the guard gives when it cannot tell.
+-  let hold: ThreadHold;
+-  let threadRequest: ThreadRequest | undefined;
++  // The ask this validation was started for (#822): the person's command, the push comment,
++  // the run's own `awaiting-checks` result. The failure brief's sentence and the take-down of
++  // a command no run is coming for are judged against it.
++  const askId = Number((values.ask ?? "").trim());
++  let waiting: Request | undefined;
+   try {
+-    threadRequest = latestRequestOn(repo, values.number ?? "", resolver);
+-    hold = threadRequest.hold;
++    waiting = waitingForChecks(readRequest(repo, values.number ?? ""), headSha);
+   } catch (e) {
+-    log(`could not read the thread for the routing gate: ${(e as Error).message}`);
+-    hold = { kind: "unreadable" };
++    log(`could not read the thread for the request this verdict would advance: ${(e as Error).message}`);
+   }
+-  // The ask this validation was started for (#822): the person's command, the push
+-  // comment, the run's own `awaiting-checks` result. Two things below are judged against
+-  // it — the failure brief's sentence, and the take-down of a command no run is coming
+-  // for — and it is also the identity of the run this verdict starts (#285), which is why
+-  // it is read here rather than after the verdict.
+-  const askId = Number((values.ask ?? "").trim());
+-  // WHICH request the dispatched run answers (#1230). The starting ask wins where there is
+-  // one: it is the identity the wait was armed against, and re-deriving it from the thread
+-  // would answer about a different ask. Where this validation was armed by nothing — a
+-  // `commit_and_push` push, a merge — the thread's newest request is the answer, and its
+-  // claim is what makes the body's `/<agent>` line nameable at all. That is the case which
+-  // used to arrive at the dispatcher as an empty ask and start nobody in silence.
+-  const requestClaim: RequestClaim | undefined =
+-    Number.isInteger(askId) && askId > 0 ? { kind: "comment", id: askId } : threadRequest?.newestRequest?.claim;
+-  const reviewerRequest: ResolvedRequest | undefined =
+-    threadRequest?.newestRequest === undefined || requestClaim === undefined
+-      ? undefined
+-      : { agent: threadRequest.newestRequest.agent, claim: requestClaim };
+   // Degraded rather than fatal, unlike the reads above: by this point CI has run and the
+   // verdict is mostly decided, and an empty body only means the origin agent is unknown.
+   const bodyRead = readPullRequest<{ body?: string }>(repo, Number(values.number), "body");
+@@ -1648,14 +1550,10 @@ function main(): void {
+   // what it says about why. The other kind of refusal never reaches here -- it ends the
+   // run in `runCiAndWait`, because a read that failed must not become a verdict. See
+   // `CiDispatchForm` for which is which.
+-  const handled =
+-    reviewerRequest?.claim.kind === "comment" ? askAlreadyRanAtHead(repo, values.number ?? "", reviewerRequest.claim.id, headSha) : undefined;
+   const decisionInput = {
+     conclusion,
+-    reviewerRequest,
+-    ...(threadRequest?.heldFrom === undefined ? {} : { heldFrom: threadRequest.heldFrom }),
++    ...(waiting === undefined ? {} : { request: validationRequestOf(waiting, resolver) }),
+     engineerAgent,
+-    hold,
+     deliverableProblems,
+     machineryProblems,
+     // What the update check said when the deliverable check was skipped for it. The green
+@@ -1673,8 +1571,6 @@ function main(): void {
+     updatePull: updateExempt !== "",
+     repairAgent: addresseeOf(resolver("engineer")),
+     repairCalled: updateExempt !== "" && repairAlreadyCalled(repo, values.number ?? ""),
+-    // Red only: an ask that already ran on this commit is not started a second time.
+-    ...(handled === undefined ? {} : { handledAtHead: handled }),
+   };
+   let outcome = decideValidationOutcome(decisionInput);
+   if (outcome.repair !== undefined) {
+@@ -1702,38 +1598,17 @@ function main(): void {
+   const conclusionForContexts = contextsPassed(outcome.verdict) ? "success" : "failure";
+   for (const name of mirrorNames(requiredContexts)) writeCheckRun(repo, headSha, name, conclusionForContexts);
+ 
+-  // The hold markers this pull request was being validated under (#965), taken back before
+-  // the brief is posted.
+-  //
+-  // A validation puts a hold on the pull request — `commit_and_push`'s push comment,
+-  // `create_pr`'s marker, `check_merge_readiness`'s marker — because until its verdict
+-  // lands a person's comment there would race the run whose result decides what happens
+-  // next. A verdict that dispatches NOBODY is the end
+-  // of that: no run is coming to take the hold up, and a marker left standing would keep the
+-  // newest event `asked` forever — the guard would remove every comment a person writes on
+-  // this pull request, with a notice telling them to wait for a run nobody asked for.
+-  //
+-  // A marker a run has claimed stays: the push comment is also the ask the re-validated run
+-  // took up, so deleting it would erase the record of work that started.
+-  if (outcome.next === undefined) {
+-    takeDownUnclaimedHoldMarkers({ repo, number: values.number ?? "", log });
++  // The request this verdict advanced is answered on the thread, so the next validation of
++  // this commit does not start anybody for it again. A green hand-over is answered by the
++  // dispatch marker the dispatch step writes; a red one is given back here, and written
++  // before the dispatch step runs so that two validations racing on one commit cannot both
++  // start the sender.
++  if (waiting !== undefined && outcome.verdict !== "passed" && outcome.next?.claim.kind === "comment") {
++    if (!postRedVerdict(repo, values.number ?? "", waiting.ask)) {
++      log(`could not write that the request ${waiting.ask} went back to its sender`);
++    }
+   }
+ 
+-  // The park this verdict ended, written off (#1347). A validation holds its node with a
+-  // `waiting` ending no ending but a run's would answer, so a verdict that dispatches
+-  // nobody leaves the thread saying the machinery holds the node: the guard then removes a
+-  // person's comments for the rest of the park's grace, and takes the request they made off
+-  // the thread with them. Green with nobody to start is exactly that verdict, and the one
+-  // it happens to most — a pull request that names no agent, or whose request the guard
+-  // already removed.
+-  //
+-  // Only a park: a verdict on a thread whose turn is already a person's has nothing to
+-  // write off, and an ending posted there would be a new word about a settled node.
+-  const parkRecord =
+-    owedToPerson(outcome, hold) && hold.kind === "parked"
+-      ? (liftChecksPark({ repo, number: values.number ?? "", askId }) ?? "")
+-      : "";
+-
+   // The failure brief's sentence, judged on the thread as it reads NOW (#1041).
+   //
+   // The verdict decided "nothing was dispatched" from a read taken after the CI wait;
+@@ -1795,7 +1670,7 @@ function main(): void {
+     // A mention posts a comment and starts nothing, so it cannot feed the loop that keeps
+     // red out of the label write (`handsToPerson`).
+     let owner = "";
+-    if (owedToPerson(outcome, hold) && brief === outcome.summary) {
++    if (owedToPerson(outcome, decisionInput.request) && brief === outcome.summary) {
+       try {
+         owner = resolveNotify(repo, Number(values.number));
+       } catch (error) {
+@@ -1895,13 +1770,7 @@ function main(): void {
+     // step output rather than something the label step re-derives, because the hold is
+     // read here and re-reading it after the dispatch step could see a thread this
+     // validation just changed.
+-    hand_to_person: handsToPerson(outcome, hold),
+-    // The record this verdict wrote over the park it ended (#1347), so the label move
+-    // that follows can anchor on its own ending's word rather than on the park: an
+-    // ending newer than the anchor is the thread having moved, and that ending is this
+-    // run's own. Empty when there was no park to write off, and the move falls back to
+-    // the ask.
+-    park_record: parkRecord,
++    hand_to_person: handsToPerson(outcome, decisionInput.request),
+     summary: outcome.summary,
+     // Whether the deliverable check could be performed at all (#1185). The workflow reads
+     // it to keep the no-conclusion hand-back away: `conclusion` is empty for this verdict
+diff --git a/src/entrypoints/tools/mcp/lib/github/git.ts b/src/entrypoints/tools/mcp/lib/github/git.ts
+index 4e145bebb..f431b46a9 100644
+--- a/src/entrypoints/tools/mcp/lib/github/git.ts
++++ b/src/entrypoints/tools/mcp/lib/github/git.ts
+@@ -502,7 +502,13 @@ export function commitAndPush(a: z.infer<typeof COMMIT_AND_PUSH_SCHEMA>): string
+   // was right -- there was a commit waiting to be pushed -- but a call that commits
+   // nothing AND pushes nothing must not register as progress, or the fix to one
+   // failure would have quietly disarmed a guard against another.
+-  if (committed || pushed) logOp("commit_and_push", { committed });
++  // `sha` is the commit the branch was pushed at: the ending's `when=checks@<sha>` is
++  // written from it (`pushedShaOf`), because the API's head read can still show the
++  // commit before this one.
++  if (committed || pushed) {
++    const head = gitRun("rev-parse", "HEAD");
++    logOp("commit_and_push", { committed, ...(head.code === 0 ? { sha: head.stdout.trim() } : {}) });
++  }
+ 
+   // `committed: false, pushed: false` is the honest report of a call that found nothing
+   // to do. It used to be an error, which stopped the run; it is a fact the agent can
+diff --git a/src/workflows/runner/report.ts b/src/workflows/runner/report.ts
+index 5484e92b8..0e57679cc 100644
+--- a/src/workflows/runner/report.ts
++++ b/src/workflows/runner/report.ts
+@@ -386,6 +386,8 @@ export const postResultCommentStep = new TypedOutputsStep(
+       // agent said -- see post-result-comment.ts. Measurement showed what the alternative
+       // costs: 17 minutes of work and a one-line notice.
+       session: `${RUN_DIR}/session.json`,
++      // The commit this run pushed, which the ending's `when=checks@<sha>` is written from.
++      "ops-log": `${RUN_DIR}/atomaton_ops.log`,
+       output: `${RUN_DIR}/atomaton_output.txt`,
+       "logs-file": `${RUN_DIR}/atomaton_logs.txt`,
+       // Where a session-ending tool recorded the comment this run ended on, when
+diff --git a/tests/contract/awaiting-checks.test.ts b/tests/contract/awaiting-checks.test.ts
+index 9ef6b0925..df5ac72c5 100644
+--- a/tests/contract/awaiting-checks.test.ts
++++ b/tests/contract/awaiting-checks.test.ts
+@@ -84,9 +84,9 @@ const ENGINEER = addressed("engineer");
+ /**
+  * The request the reviewer is called back for (#1230): the run's own `awaiting-checks`
+  * result comment, which is the ask this validation was armed with and the one the
+- * reviewer's next run claims. The contract is about who runs, so the carrier is fixed.
++ * reviewer's next run claims, made by the engineer. The contract is about who runs, so the carrier is fixed.
+  */
+-const REVIEW_REQUEST = { agent: REVIEWER, claim: { kind: "comment" as const, id: 1 } };
++const REVIEW_REQUEST = { ask: 1, to: "agent" as const, addressee: REVIEWER, sender: ENGINEER };
+ 
+ /**
+  * The ending this contract is about, built the way the runner builds it: from the
+@@ -175,9 +175,15 @@ describe("the ending itself (#937)", () => {
+     }
+   });
+ 
+-  test("a directive written before the checks land is held, keeping its name", () => {
+-    const ending = endingOn2(SUITE_STANDING, REVIEWER);
+-    expect(ending.ended).toBe("awaiting-checks");
++  test("a directive written after a push is held for that commit's checks, keeping its name", () => {
++    const ending = endingFromStanding(SUITE_STANDING, { ...word, directive: REVIEWER, pushedSha: "abc1234" }).ending;
++    expect(ending.ended).toBe("handed-off");
++    expect(ending.checksSha).toBe("abc1234");
++    expect(ending.next).toEqual({ agent: REVIEWER });
++    // No push: nothing to wait for, whatever the head's checks read.
++    const unconditioned = endingOn2(SUITE_STANDING, REVIEWER);
++    expect(unconditioned.ended).toBe("handed-off");
++    expect(unconditioned.checksSha).toBeUndefined();
+   });
+ });
+ 
+@@ -189,7 +195,7 @@ describe("the wire word the comment carries (#937)", () => {
+   test("the ending is written as `waiting`, and never as a hand-off", () => {
+     expect(endedTag(waiting)).toBe("waiting");
+     const tag = ENDED_TAG.readProse(resultComment());
+-    expect(tag).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN });
++    expect(tag).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN, to: "subtree" });
+   });
+ 
+   /**
+@@ -218,7 +224,6 @@ describe("the wire word the comment carries (#937)", () => {
+ describe("the recovery, from the thread the ending left (#937)", () => {
+   const entries = threadBody();
+   const shaped = shapedThread(entries, readers);
+-  const hold = threadHold(shaped.events, shaped.openClaim);
+ 
+   /**
+    * Criterion 3, green: a call the thread still carries is served — the same reviewer,
+@@ -229,9 +234,8 @@ describe("the recovery, from the thread the ending left (#937)", () => {
+   test("a green verdict dispatches the reviewer again, and the standing-verdict refusal stays shut", () => {
+     const outcome = decideValidationOutcome({
+       conclusion: "success",
+-      reviewerRequest: REVIEW_REQUEST,
++      request: REVIEW_REQUEST,
+       engineerAgent: ENGINEER,
+-      hold,
+     });
+     expect(outcome.verdict).toBe("passed");
+     expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+@@ -293,17 +297,19 @@ describe("the recovery, from the thread the ending left (#937)", () => {
+     // dispatch and every comment by the run it named.
+     expect(latestRequest("/reviewer\n\nPart of #157", cycle, readers)).toBeUndefined();
+ 
++    // A pull request opened for a person asks for one, waiting on this commit's checks.
++    const forPerson = { ask: 730, to: "person" as const };
+     const outcome = decideValidationOutcome({
+       conclusion: "success",
+       engineerAgent: ENGINEER,
+-      hold: cycleHold,
++      request: forPerson,
+     });
+     expect(outcome.verdict).toBe("passed");
+     expect(outcome.next).toBeUndefined();
+     // The label half, and the park's write-off: a green verdict that dispatches nobody is
+     // the hand-over that hands the pull request to a person rather than leaving the thread
+     // saying the machinery still holds it (#1343, #1347).
+-    expect(handsToPerson(outcome, cycleHold)).toBe(true);
++    expect(handsToPerson(outcome, forPerson)).toBe(true);
+ 
+     // And nothing in this thread's own record would refuse a run a CALL asked for: the
+     // reviewer delivered no verdict on it, so #282's comparison has nothing to fire on.
+@@ -337,21 +343,19 @@ describe("the recovery, from the thread the ending left (#937)", () => {
+   });
+ 
+   /** Red and no-conclusion are the paths they already were. */
+-  test("red still hands the fix to the agent the thread names, and a missing conclusion still stops", () => {
++  test("red gives the request back to the agent that made it, and a missing conclusion still stops", () => {
+     const red = decideValidationOutcome({
+       conclusion: "failure",
+-      reviewerRequest: REVIEW_REQUEST,
++      request: REVIEW_REQUEST,
+       engineerAgent: ENGINEER,
+-      hold,
+     });
+     expect(red.verdict).toBe("failed");
+-    expect(red.next && addresseeName(red.next.agent)).toBe("reviewer");
++    expect(red.next && addresseeName(red.next.agent)).toBe("engineer");
+ 
+     const silent = decideValidationOutcome({
+       conclusion: "",
+-      reviewerRequest: REVIEW_REQUEST,
++      request: REVIEW_REQUEST,
+       engineerAgent: ENGINEER,
+-      hold,
+     });
+     expect(silent.verdict).toBe("no-conclusion");
+     expect(silent.next).toBeUndefined();
+@@ -548,13 +552,11 @@ describe("the wiring in the generated workflows (#937)", () => {
+ 
+     // The `next_agent` clause is not decoration — the other two verdicts that reached no
+     // CI answer carry a next agent, and the dispatch step above them starts it.
+-    const hold = { kind: "parked" } as const;
+     for (const verdict of ["deliverable-invalid", "dispatch-refused", "machinery-mismatch"] as const) {
+       const outcome = decideValidationOutcome({
+         conclusion: "",
+-        reviewerRequest: REVIEW_REQUEST,
++        request: REVIEW_REQUEST,
+         engineerAgent: ENGINEER,
+-        hold,
+         deliverableProblems: verdict === "deliverable-invalid" ? ["a problem"] : [],
+         machineryProblems: verdict === "machinery-mismatch" ? ["a difference"] : [],
+         dispatchRefused: verdict === "dispatch-refused" ? "no workflow to start" : "",
+@@ -562,7 +564,7 @@ describe("the wiring in the generated workflows (#937)", () => {
+       expect(outcome.verdict, verdict).toBe(verdict);
+       expect(outcome.next, verdict).toBeDefined();
+     }
+-    const noConclusion = decideValidationOutcome({ conclusion: "", reviewerRequest: REVIEW_REQUEST, engineerAgent: ENGINEER, hold });
++    const noConclusion = decideValidationOutcome({ conclusion: "", request: REVIEW_REQUEST, engineerAgent: ENGINEER });
+     expect(noConclusion.verdict).toBe("no-conclusion");
+     expect(noConclusion.next).toBeUndefined();
+   });
+@@ -694,7 +696,7 @@ describe("a head nobody could read (#947)", () => {
+       runUrl: "https://example.test/run/1",
+       output: "The readiness read failed, so this merge cannot be decided.",
+     });
+-    expect(ENDED_TAG.readProse(body)).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN });
++    expect(ENDED_TAG.readProse(body)).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN, to: "subtree" });
+     expect(endingOn(standing).ended).toBe("awaiting-checks");
+     expect(makesCompletionMention(standing, { notify: "octocat", reported: true, isPullRequest: true })).toBe(false);
+   });
