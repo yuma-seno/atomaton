@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T17:26:45.803Z",
-  "runNumber": "3016",
+  "generatedAt": "2026-12-20T17:39:11.853Z",
+  "runNumber": "3017",
   "issues": [
     {
       "number": 1759,
@@ -15,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T17:04:37Z",
+      "updatedAt": "2026-12-20T17:34:13Z",
       "prs": [
         {
           "number": 1762,
@@ -39,7 +39,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T17:04:32Z",
+      "updatedAt": "2026-12-20T17:34:08Z",
       "prs": [
         {
           "number": 1784,
@@ -112,7 +112,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T17:04:28Z",
+      "updatedAt": "2026-12-20T17:34:04Z",
       "prs": [
         {
           "number": 1795,
@@ -185,7 +185,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T17:04:17Z",
+      "updatedAt": "2026-12-20T17:33:56Z",
       "prs": [
         {
           "number": 1802,
@@ -209,7 +209,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T17:03:42Z",
+      "updatedAt": "2026-12-20T17:33:25Z",
       "prs": [
         {
           "number": 1843,
@@ -242,7 +242,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T17:03:37Z",
+      "updatedAt": "2026-12-20T17:33:21Z",
       "prs": []
     },
     {
@@ -256,7 +256,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T17:03:32Z",
+      "updatedAt": "2026-12-20T17:33:17Z",
       "prs": []
     },
     {
@@ -277,7 +277,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T17:03:02Z",
+          "updatedAt": "2026-12-20T17:32:52Z",
           "prs": [
             {
               "number": 1865,
@@ -286,7 +286,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T17:12:34Z"
+              "updatedAt": "2026-12-20T17:32:46Z"
             }
           ]
         },
@@ -381,7 +381,7 @@
         "done": 4,
         "total": 5
       },
-      "updatedAt": "2026-12-20T17:03:26Z",
+      "updatedAt": "2026-12-20T17:33:12Z",
       "prs": []
     },
     {
@@ -392,41 +392,17 @@
       "parent": null,
       "children": [
         {
-          "number": 1869,
-          "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす（子待ちの guard に塞がれない）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1869",
-          "state": "running",
-          "parent": 1867,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T17:26:44Z",
-          "prs": [
-            {
-              "number": 1871,
-              "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1871",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T17:24:54Z"
-            }
-          ]
-        },
-        {
           "number": 1868,
           "title": "base-sync gate: 子待ちで駐機中の祖先を「作業中」と数えず、解消を頼む",
           "url": "https://github.com/yuma-seno/atomaton/issues/1868",
-          "state": "running",
+          "state": "needs",
           "parent": 1867,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T17:21:49Z",
+          "updatedAt": "2026-12-20T17:32:25Z",
           "prs": [
             {
               "number": 1870,
@@ -435,7 +411,31 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T17:20:03Z"
+              "updatedAt": "2026-12-20T17:39:10Z"
+            }
+          ]
+        },
+        {
+          "number": 1869,
+          "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす（子待ちの guard に塞がれない）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1869",
+          "state": "needs",
+          "parent": 1867,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T17:32:19Z",
+          "prs": [
+            {
+              "number": 1871,
+              "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1871",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T17:32:06Z"
             }
           ]
         }
@@ -444,7 +444,7 @@
         "done": 0,
         "total": 2
       },
-      "updatedAt": "2026-12-20T17:14:39Z",
+      "updatedAt": "2026-12-20T17:32:34Z",
       "prs": []
     },
     {
@@ -465,7 +465,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T17:12:30Z",
+          "updatedAt": "2026-12-20T17:32:57Z",
           "prs": []
         },
         {
@@ -631,7 +631,7 @@
         "done": 7,
         "total": 8
       },
-      "updatedAt": "2026-12-20T17:13:47Z",
+      "updatedAt": "2026-12-20T17:33:47Z",
       "prs": []
     },
     {
