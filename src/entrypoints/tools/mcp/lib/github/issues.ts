@@ -18,7 +18,7 @@ import { conclusionComment } from "../../../../../domain/work/close-request.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { remainingIssueBranches } from "../../../../../adapters/github/remaining-branches.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
-import { WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
+import { PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
 import { endingIdentity } from "../../../lib/turn-identity.ts";
 import { actorOfIsBot } from "../../../../../adapters/github/actor.ts";
 import type { GhIssueAuthor } from "../../../../../adapters/github/wire-types.ts";
@@ -36,10 +36,12 @@ import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
 import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
 import { findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
 import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
-import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
+import { readPullRequest } from "../../../../../adapters/github/pull-request.ts";
+import { mostRecentAgentOn } from "../../../../../adapters/github/agent-on-issue.ts";
+import { dispatchAgentOnFiledIssue, dispatchAgentOnOwnerReport, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
 import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
 import type { ReportingRun } from "../../../../../domain/work/filed-issue.ts";
-import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
+import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, REPORT_TO_OWNER_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
 /**
@@ -457,6 +459,87 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
     ...(duplicate === null ? { duplicate_check: "unreadable" as const } : {}),
     ...(autoStart === undefined ? {} : { auto_start: autoStart }),
     note: "Created as a root issue: it has no parent, by design rather than because a link failed.",
+  });
+}
+
+/**
+ * The issue that owns the tree this run works in, or why this run is not inside one.
+ *
+ * An issue run's owner is its parent. A pull request run's is the issue it delivers,
+ * which the pull request names in its own body: nothing is under a pull request.
+ */
+function treeOwner(node: number): { owner: number } | { problem: string } {
+  if (isPrRun()) {
+    const read = readPullRequest<{ body?: string }>(REPO, node, "body");
+    const owner = read.known ? PARENT_ISSUE_TAG.readProse(read.value.body ?? "") : undefined;
+    return owner === undefined
+      ? { problem: `pull request #${node} names no issue it delivers, so there is no owner to report to.` }
+      : { owner };
+  }
+  const found = parentIssueOf(REPO, node);
+  if (!found.known) return { problem: `${found.why}, so the owner of the tree could not be found.` };
+  if (found.parent === 0) {
+    return { problem: `#${node} has no parent: this run's issue owns its tree, so it decides about the defect itself.` };
+  }
+  return { owner: found.parent };
+}
+
+/**
+ * Report a defect found in a work tree to the issue that owns the tree, and wake its agent.
+ *
+ * `create_root_issue` filed these as issues with no parent, which no tree counts and no
+ * owner chose: the code belongs to a tree, and what happens to a tree's code is its
+ * owner's decision. This writes the report on the owner's thread instead, asks the agent
+ * that was on it to take it up, and creates no issue. It starts one run on an agent
+ * already running work, never a new kind of one.
+ *
+ * A run with no owner is refused rather than redirected: a root issue's run IS the owner,
+ * and `create_sub_issue` is how it hands a defect to a child.
+ */
+export async function reportToOwner(a: z.infer<typeof REPORT_TO_OWNER_SCHEMA>): Promise<string> {
+  const node = nodeNumber();
+  if (node === undefined) {
+    mcpFail("report_to_owner finds the owner from the node this run sits on, and this run has no node number in its environment.");
+  }
+  const body = checkedIssueBody(
+    a.body,
+    "A report goes on the owner's thread for its agent to read, so describe the defect in prose.",
+    "A report is what the owner's agent reads to decide about the defect.",
+  );
+
+  const found = treeOwner(node);
+  if ("problem" in found) {
+    mcpFail(`${found.problem} Use create_sub_issue under this run's issue for work of its own, or create_root_issue for a defect in the tools or the environment.`);
+  }
+  const owner = found.owner;
+
+  const agent = mostRecentAgentOn(REPO, owner);
+  const report: ReportingRun = {
+    node,
+    runUrl: (process.env.ATOMATON_RUN_URL ?? "").trim(),
+    agent: (process.env.AGENT ?? "").trim(),
+  };
+  if (agent === "") {
+    // Nobody to ask, but the report must still reach the thread: a person reads it there.
+    const posted = commentOnDetailed(REPO, owner, `A defect was reported from #${node}; no agent is known on this issue to take it up.\n\n---\n\n${withoutTags(body)}`);
+    if (!posted.ok) mcpFail(`The report could not be posted on #${owner}: ${(posted.stderr || posted.stdout).trim().slice(0, 300)}`);
+    logOp("report_to_owner", { owner, from: node, outcome: "no-agent" });
+    return JSON.stringify({ owner, reported: true, auto_start: { outcome: "no-agent" }, note: `The report is on #${owner}, but no agent was found there to start.` });
+  }
+
+  const outcome = dispatchAgentOnOwnerReport(REPO, owner, agent, {
+    body,
+    notify: (process.env.NOTIFY ?? "").trim(),
+    report,
+  });
+  logOp("report_to_owner", { owner, from: node, agent, outcome });
+  const note = filedIssueStartNote(outcome, agent);
+  return JSON.stringify({
+    owner,
+    reported: outcome !== "failed",
+    created: false,
+    auto_start: { agent, outcome, ...(note === "" ? {} : { note }) },
+    note: `The report was put on #${owner}'s thread; no issue was created. The owner decides whether to fix it or split it into a child.`,
   });
 }
 
