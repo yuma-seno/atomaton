@@ -1,0 +1,2 @@
+Issue 1836: implemented + committed (verify-jobs relaunch in dispatchPrValidation, src/adapters/actions/dispatch-targets.ts; startedValidationRun in run-status.ts; tests in dispatch-targets.test.ts; fake-gh-env sets ATOMATON_DISPATCH_VERIFY_WAIT_MS=1).
+Remaining: run `bun test src/adapters/actions/dispatch-targets.test.ts tests/contract/dispatch-sites.test.ts` and `bunx tsc --noEmit` (earlier run: 24 pass, 1 fail fixed by using HTTP 404 stderr in jobs-unreadable test, unverified). Then create_pr (reviewer="reviewer"). DO NOT pkill bun: it kills the shell tool server.
