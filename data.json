@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T11:29:29.624Z",
-  "runNumber": "2926",
+  "generatedAt": "2026-12-20T11:29:42.426Z",
+  "runNumber": "2928",
   "issues": [
     {
       "number": 1835,
@@ -522,31 +522,17 @@
       "parent": null,
       "children": [
         {
-          "number": 1838,
-          "title": "patrol: ジョブ 0 のまま止まった実行を「ランナー待ち」と分けて、一度だけ知らせる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1838",
-          "state": "open",
-          "parent": 1825,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T11:27:48Z",
-          "prs": []
-        },
-        {
           "number": 1837,
           "title": "再起動の判定（listLiveRuns）が、ジョブ 0 のまま止まった実行を「動いている」と数えない",
           "url": "https://github.com/yuma-seno/atomaton/issues/1837",
-          "state": "open",
+          "state": "running",
           "parent": 1825,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T11:27:41Z",
+          "updatedAt": "2026-12-20T11:29:41Z",
           "prs": []
         },
         {
@@ -560,7 +546,21 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T11:27:35Z",
+          "updatedAt": "2026-12-20T11:29:36Z",
+          "prs": []
+        },
+        {
+          "number": 1838,
+          "title": "patrol: ジョブ 0 のまま止まった実行を「ランナー待ち」と分けて、一度だけ知らせる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1838",
+          "state": "open",
+          "parent": 1825,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T11:27:48Z",
           "prs": []
         },
         {
@@ -648,7 +648,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T11:27:36Z",
+      "updatedAt": "2026-12-20T11:29:40Z",
       "prs": []
     },
     {
