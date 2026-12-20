@@ -1,22 +1,66 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T13:52:16.836Z",
-  "runNumber": "1463",
+  "generatedAt": "2026-12-20T13:53:30.927Z",
+  "runNumber": "1467",
   "issues": [
     {
-      "number": 1855,
-      "title": "Actions が混んでいるだけで、リリースが必須チェックの待ち 15 分を過ぎて失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1855",
+      "number": 1826,
+      "title": "子 Issue が無いのに「子の終わり待ち」として、人のコメントと ! の操作を消す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1826",
       "state": "needs",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1831,
+          "title": "待ちの間に人のコメントと ! 操作が消される不具合の修正と試験",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1831",
+          "state": "done",
+          "parent": 1826,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:57:00Z",
+          "prs": [
+            {
+              "number": 1844,
+              "title": "#1831: reopen した park の release を lockAbandoned 経由で試験する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1844",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T12:53:23Z"
+            },
+            {
+              "number": 1834,
+              "title": "待ちの間に ! 操作を消さない・開き直した park を保持しない (#1831)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1834",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T12:11:51Z"
+            }
+          ]
+        }
+      ],
       "progress": {
-        "done": 0,
-        "total": 0
+        "done": 1,
+        "total": 1
       },
-      "updatedAt": "2026-12-20T13:51:14Z",
-      "prs": []
+      "updatedAt": "2026-12-20T13:53:25Z",
+      "prs": [
+        {
+          "number": 1854,
+          "title": "待ちの間に ! 操作を消さない・開き直した park を保持しない (#1826)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1854",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T13:53:22Z"
+        }
+      ]
     },
     {
       "number": 1759,
@@ -633,64 +677,6 @@
       ]
     },
     {
-      "number": 1826,
-      "title": "子 Issue が無いのに「子の終わり待ち」として、人のコメントと ! の操作を消す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1826",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1831,
-          "title": "待ちの間に人のコメントと ! 操作が消される不具合の修正と試験",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1831",
-          "state": "done",
-          "parent": 1826,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T12:57:00Z",
-          "prs": [
-            {
-              "number": 1844,
-              "title": "#1831: reopen した park の release を lockAbandoned 経由で試験する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1844",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:53:23Z"
-            },
-            {
-              "number": 1834,
-              "title": "待ちの間に ! 操作を消さない・開き直した park を保持しない (#1831)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1834",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:11:51Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-20T13:34:01Z",
-      "prs": [
-        {
-          "number": 1854,
-          "title": "待ちの間に ! 操作を消さない・開き直した park を保持しない (#1826)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1854",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T13:51:08Z"
-        }
-      ]
-    },
-    {
       "number": 1839,
       "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1839",
@@ -712,6 +698,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1848,
+          "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1848",
+          "state": "needs",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T13:53:27Z",
+          "prs": []
+        },
+        {
           "number": 1847,
           "title": "マージツールが、マージ先より遅れている PR を入れない",
           "url": "https://github.com/yuma-seno/atomaton/issues/1847",
@@ -723,20 +723,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-20T13:51:17Z",
-          "prs": []
-        },
-        {
-          "number": 1848,
-          "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1848",
-          "state": "needs",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T13:51:08Z",
           "prs": []
         },
         {
@@ -783,6 +769,20 @@
         "total": 4
       },
       "updatedAt": "2026-12-20T13:33:51Z",
+      "prs": []
+    },
+    {
+      "number": 1855,
+      "title": "Actions が混んでいるだけで、リリースが必須チェックの待ち 15 分を過ぎて失敗する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1855",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T13:53:30Z",
       "prs": []
     },
     {
