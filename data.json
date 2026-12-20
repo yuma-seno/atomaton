@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T09:18:02.484Z",
-  "runNumber": "2895",
+  "generatedAt": "2026-12-20T09:18:10.522Z",
+  "runNumber": "2896",
   "issues": [
     {
       "number": 1799,
@@ -15,14 +15,14 @@
           "number": 1804,
           "title": "patrol の runner 変数の警告を消し、queued 滞留の通知 Issue 作成時にメンションを足す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1804",
-          "state": "needs",
+          "state": "running",
           "parent": 1799,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T09:16:00Z",
+          "updatedAt": "2026-12-20T09:18:09Z",
           "prs": [
             {
               "number": 1809,
