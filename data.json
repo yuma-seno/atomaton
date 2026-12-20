@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T11:29:42.426Z",
-  "runNumber": "2928",
+  "generatedAt": "2026-12-20T11:29:45.708Z",
+  "runNumber": "408",
   "issues": [
     {
       "number": 1835,
@@ -515,12 +515,40 @@
       "prs": []
     },
     {
+      "number": 1839,
+      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T11:29:45Z",
+      "prs": []
+    },
+    {
       "number": 1825,
       "title": "GitHub の障害でジョブが作られなかった実行を、Atomaton が自分で気づいて立て直す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1825",
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 1836,
+          "title": "workflow_dispatch のあと、実行にジョブが作られたか確かめ、作られていなければ起動し直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1836",
+          "state": "running",
+          "parent": 1825,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T11:29:44Z",
+          "prs": []
+        },
         {
           "number": 1837,
           "title": "再起動の判定（listLiveRuns）が、ジョブ 0 のまま止まった実行を「動いている」と数えない",
@@ -533,20 +561,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-20T11:29:41Z",
-          "prs": []
-        },
-        {
-          "number": 1836,
-          "title": "workflow_dispatch のあと、実行にジョブが作られたか確かめ、作られていなければ起動し直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1836",
-          "state": "open",
-          "parent": 1825,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T11:29:36Z",
           "prs": []
         },
         {
@@ -635,20 +649,6 @@
         "total": 7
       },
       "updatedAt": "2026-12-20T11:29:28Z",
-      "prs": []
-    },
-    {
-      "number": 1839,
-      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T11:29:40Z",
       "prs": []
     },
     {
