@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T23:35:32.208Z",
+  "generatedAt": "2026-12-20T23:40:01.355Z",
   "runNumber": "3077",
   "issues": [
     {
@@ -623,6 +623,20 @@
           "parent": 1799,
           "children": [
             {
+              "number": 1893,
+              "title": "一時的な provider 障害の run が patrol に再開される挙動の試験を足す（読む側）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1893",
+              "state": "open",
+              "parent": 1887,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-20T23:38:03Z",
+              "prs": []
+            },
+            {
               "number": 1889,
               "title": "一時的な provider 障害で終わった run は ending とメンションを書かず、patrol の再開に任せる（書く側）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1889",
@@ -649,9 +663,9 @@
           ],
           "progress": {
             "done": 1,
-            "total": 1
+            "total": 2
           },
-          "updatedAt": "2026-12-20T23:35:31Z",
+          "updatedAt": "2026-12-20T23:40:00Z",
           "prs": []
         },
         {
@@ -10987,30 +11001,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-03T08:33:44Z"
-        }
-      ]
-    },
-    {
-      "number": 919,
-      "title": "grep が path オペランドの重なりで同一ファイルの行を二重に数える・表示する（hisho #29 case A）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/919",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-03T08:42:39Z",
-      "prs": [
-        {
-          "number": 922,
-          "title": "grep: search an operand held by another operand once, not twice over (#919)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/922",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-03T08:40:35Z"
         }
       ]
     }
