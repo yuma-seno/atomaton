@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T16:05:42.834Z",
-  "runNumber": "3008",
+  "generatedAt": "2026-12-20T16:08:29.863Z",
+  "runNumber": "3007",
   "issues": [
     {
       "number": 1759,
@@ -461,12 +461,40 @@
       "prs": []
     },
     {
+      "number": 1839,
+      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T16:08:28Z",
+      "prs": []
+    },
+    {
       "number": 1845,
       "title": "子の PR が、遅れた枝のまま親に入り、親の枝で初めてテストが食い違う",
       "url": "https://github.com/yuma-seno/atomaton/issues/1845",
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 1864,
+          "title": "木の中で気づいた不具合は、持ち主のスレッドに返し、親の無い Issue にしない（#1849 の再実施）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1864",
+          "state": "open",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T16:07:55Z",
+          "prs": []
+        },
         {
           "number": 1848,
           "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
@@ -556,9 +584,9 @@
       ],
       "progress": {
         "done": 4,
-        "total": 4
+        "total": 5
       },
-      "updatedAt": "2026-12-20T16:05:42Z",
+      "updatedAt": "2026-12-20T16:07:58Z",
       "prs": [
         {
           "number": 1860,
@@ -579,20 +607,6 @@
           "updatedAt": "2026-12-20T14:20:08Z"
         }
       ]
-    },
-    {
-      "number": 1839,
-      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T16:03:36Z",
-      "prs": []
     },
     {
       "number": 1778,
@@ -11058,35 +11072,10 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/833",
       "state": "done",
       "parent": null,
-      "children": [
-        {
-          "number": 857,
-          "title": "シークレットスキャンが走れなかったことを必須チェックの失敗として表す（scan_secrets を fail-closed にする）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/857",
-          "state": "done",
-          "parent": 833,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-03T05:16:44Z",
-          "prs": [
-            {
-              "number": 869,
-              "title": "Fail the secret scan when it could not run (scan_secrets fail-closed)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/869",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-03T05:14:27Z"
-            }
-          ]
-        }
-      ],
+      "children": [],
       "progress": {
-        "done": 1,
-        "total": 1
+        "done": 0,
+        "total": 0
       },
       "updatedAt": "2026-12-03T06:29:42Z",
       "prs": [
