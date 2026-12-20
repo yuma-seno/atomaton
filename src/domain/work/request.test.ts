@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { requestOf, type RequestEntry } from "./request.ts";
+import { requestOf, waitingForChecks, type RequestEntry } from "./request.ts";
 
 const SHA = "abc1234";
 const handoff = (over: Partial<RequestEntry> = {}): RequestEntry => ({
@@ -75,5 +75,32 @@ describe("requestOf", () => {
 
   test("an old waiting without to= is the subtree's", () => {
     expect(requestOf([{ id: 5, ended: { verb: "waiting", answers: 1 } }])).toMatchObject({ to: "subtree", when: { kind: "none" } });
+  });
+});
+
+describe("waitingForChecks", () => {
+  const held = (over: Partial<RequestEntry> = {}) => handoff({ ended: { verb: "handoff", answers: 1, to: "agent", checksSha: SHA }, ...over });
+  const FULL = `${SHA}0000000000000000000000000000000`;
+
+  test("a request waiting for this commit's checks is the one to advance", () => {
+    expect(waitingForChecks(requestOf([held()]), SHA)?.ask).toBe(10);
+  });
+
+  test("a full sha matches the abbreviated one the tag carries", () => {
+    expect(waitingForChecks(requestOf([held()]), FULL)?.ask).toBe(10);
+  });
+
+  test("a request for another commit is not advanced", () => {
+    expect(waitingForChecks(requestOf([held()]), "def5678")).toBeUndefined();
+  });
+
+  test("no request, and a request with no condition, are not advanced", () => {
+    expect(waitingForChecks(undefined, SHA)).toBeUndefined();
+    expect(waitingForChecks(requestOf([handoff()]), SHA)).toBeUndefined();
+  });
+
+  test("a request already handed over or given back is not advanced again", () => {
+    expect(waitingForChecks(requestOf([held(), { id: 11, dispatchedFor: 10 }]), SHA)).toBeUndefined();
+    expect(waitingForChecks(requestOf([held(), { id: 11, redAnswers: 10 }]), SHA)).toBeUndefined();
   });
 });

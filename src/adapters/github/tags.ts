@@ -491,6 +491,23 @@ export const DISPATCHES_TAG = makeTag<DispatchedRequest>(
 );
 
 /**
+ * A red validation giving a request back to the agent that made it; `answers` is the ask
+ * (the ending comment that made the request, as in `ENDED_TAG`).
+ *
+ * Written by the validation that found the commit a request was waiting for red. It is
+ * what `requestOf` reads as `redAnswers`, so the request stops waiting and the same
+ * verdict is not acted on twice. Green needs no such tag: the dispatch marker the
+ * hand-over writes already answers the ask.
+ */
+export const RED_VERDICT_TAG = makeCompoundTag<{ answers: number }>(
+  "verdict",
+  String.raw`red answers=(\d+)`,
+  (match) => (match[1] === undefined ? undefined : { answers: Number(match[1]) }),
+  ({ answers }) => `red answers=${answers}`,
+  ({ answers }) => `atomaton:verdict=red answers=${answers}`,
+);
+
+/**
  * The agent a run's ENDING handed this node to (#1122).
  *
  * Written by `post-result-comment.ts`, on the result comment itself, when the ending it

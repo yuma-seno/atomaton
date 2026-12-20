@@ -118,3 +118,16 @@ function stateAfter(entry: RequestEntry, ask: number): RequestState | undefined 
   }
   return undefined;
 }
+
+/**
+ * The request, when it is still waiting for the checks of `headSha`.
+ *
+ * The condition names a commit, so a request written for an older head is not this
+ * commit's to advance. Either sha may be abbreviated; one that is a prefix of the other
+ * names the same commit.
+ */
+export function waitingForChecks(request: Request | undefined, headSha: string): Request | undefined {
+  if (request === undefined || request.state !== "waiting" || request.when.kind !== "checks") return undefined;
+  const { sha } = request.when;
+  return headSha.startsWith(sha) || sha.startsWith(headSha) ? request : undefined;
+}

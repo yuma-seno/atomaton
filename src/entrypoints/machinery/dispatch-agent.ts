@@ -53,7 +53,6 @@ import { handbackStands, type HandoverAnchor } from "../../domain/work/handback.
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import { isTrue } from "./lib/flags.ts";
-import { takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
 import type { RequestClaim } from "../../domain/work/thread.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
@@ -433,20 +432,6 @@ function main(): void {
     }
   }
 
-  // A verdict that named an agent and started nobody leaves the machine's own hold on
-  // the turn standing (#1230). The hold markers say a validation is running and its
-  // verdict decides what happens next; the verdict is in, so the wait has to come down —
-  // otherwise the next event on the thread is that `asked` for good, and the guard keeps
-  // removing every comment a person writes there (`!stop`, `/reviewer`) for a run that
-  // was refused. Claimed markers are kept by the take-down itself: they are the record of
-  // a run that did start.
-  if (claim !== undefined && outcome !== "dispatched") {
-    takeDownUnclaimedHoldMarkers({
-      repo: values.repo ?? "{owner}/{repo}",
-      number,
-      log: (message) => console.error(message),
-    });
-  }
   // The patrol re-dispatches the ask that is still on the thread, so this is not a failure
   // of the run: a red step here would report as broken what the machinery is about to retry.
   if (outcome === "deferred") {
