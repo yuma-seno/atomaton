@@ -41,6 +41,23 @@ import type { TurnEnding } from "../../../../domain/work/turn.ts";
  * agent with nothing left to do. What that run needs is a person, and the mention
  * below is what fetches one.
  */
+/**
+ * The request tags an ending carries: who it is for, and the commit whose checks it waits
+ * for. A hand-off is for the agent it named; a park or a checks wait is for the subtree
+ * (the machinery collects it). Every other ending makes no request.
+ */
+export function requestTags(ending: TurnEnding): { to?: "agent" | "subtree"; checksSha?: string } {
+  switch (ending.ended) {
+    case "handed-off":
+      return { to: "agent", ...(ending.checksSha === undefined ? {} : { checksSha: ending.checksSha }) };
+    case "parked":
+    case "awaiting-checks":
+      return { to: "subtree" };
+    default:
+      return {};
+  }
+}
+
 export function endedTag(ending: TurnEnding): string {
   switch (ending.ended) {
     case "stopped":

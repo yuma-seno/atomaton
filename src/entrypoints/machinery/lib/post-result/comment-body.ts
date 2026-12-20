@@ -20,7 +20,7 @@ import { endingFromStanding } from "../../../../domain/work/turn-standing.ts";
 import { redact } from "../../../../shared/redaction.ts";
 import { failureLines, type FailureCause } from "../failure-notice.ts";
 import { isTrue } from "../flags.ts";
-import { cutShort, endedTag, howItWasCutShort } from "./ending.ts";
+import { cutShort, endedTag, howItWasCutShort, requestTags } from "./ending.ts";
 import { buildFooter } from "./footer.ts";
 
 /**
@@ -170,6 +170,8 @@ export function endingHere(
     reported?: boolean;
     /** The agent its closing line named, resolved. The hand-off this ending may be. */
     directive?: Addressee;
+    /** The commit this run pushed, from the ops log (`pushedShaOf`). */
+    pushedSha?: string;
     isPullRequest: boolean;
   },
 ): TurnEnding {
@@ -190,6 +192,7 @@ export function endingHere(
     loopLimitReached: false,
     reported: word.reported === true,
     directive: word.directive,
+    ...(word.pushedSha === undefined ? {} : { pushedSha: word.pushedSha }),
     isPullRequest: word.isPullRequest,
   }).ending;
 }
@@ -253,6 +256,8 @@ export function buildCommentBody(args: {
   agent: string;
   notify?: string;
   directive?: Addressee;
+  /** The commit this run pushed; a hand-off after a push waits for its checks. */
+  pushedSha?: string;
   /**
    * The thread as it stands, read by the caller at the moment it decided (#1122).
    *
@@ -444,6 +449,7 @@ export function buildCommentBody(args: {
       verb: endedTag(ending),
       answers: Number(args.ask ?? 0) || 0,
       run: Number(args["run-id"] ?? 0) || 0,
+      ...requestTags(ending),
     }),
     // Who this ending handed the node to (#1122). Written only where the ending named
     // somebody, and read off THIS comment by `decide-turn-ending.ts` — the label and the

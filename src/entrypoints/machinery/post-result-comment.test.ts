@@ -97,7 +97,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
       output: "The required check `test` has not finished, so this merge cannot be decided.",
     };
     const body = buildCommentBody(args);
-    expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 -->");
+    expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 to=subtree -->");
     expect(body).not.toContain("handoff");
     expect(body).not.toContain("@octocat");
     expect(makesCompletionMention(args)).toBe(false);
@@ -132,17 +132,46 @@ describe("post-result-comment.ts buildCommentBody", () => {
     expect(handedOff).toContain("<!-- atomaton:ended=handoff");
     expect(handedOff).not.toContain("@octocat");
 
-    // Before the checks land the hand-off is held, but the report still carries the call.
+    // No push: no condition, whatever the head's checks read.
+    expect(handedOff).toContain("to=agent -->");
+    expect(handedOff).not.toContain("when=");
+  });
+
+  /**
+   * A hand-off after a push is conditioned on the pushed commit's checks, written from the
+   * sha the push recorded — never from the head's checks at this moment, which can still
+   * show the commit before the push.
+   */
+  test.each([
+    ["checks not landed", CHECKS_NOT_LANDED],
+    ["checks landed", CHECKS_LANDED],
+  ])("a hand-off after a push is written with when=checks@<sha> (%s)", (_name, mergeSignals) => {
     const held = buildCommentBody({
-      agent: "reviewer",
+      agent: "engineer",
       notify: "octocat",
-      standing: standingOf({ mergeSignals: CHECKS_NOT_LANDED }),
-      directive: addressed("engineer"),
+      standing: standingOf({ mergeSignals }),
+      directive: addressed("reviewer"),
+      pushedSha: "abc1234def",
       runUrl: "http://example.com/run/1",
-      output: "Three defects.\n\n/engineer",
+      output: "Ready.\n\n/reviewer",
     });
-    expect(held).toContain("<!-- atomaton:ended=waiting");
-    expect(held).toContain("\n/engineer");
+    expect(held).toContain("<!-- atomaton:ended=handoff answers=0 run=0 to=agent when=checks@abc1234def -->");
+    expect(held).toContain("\n/reviewer");
+  });
+
+  test("a park and a checks wait write to=subtree; a plain finish writes no request", () => {
+    expect(
+      buildCommentBody({
+        agent: "engineer",
+        isPullRequest: false,
+        standing: standingOf({ siblings: openChildren(1) }),
+        runUrl: "http://example.com/run/1",
+        output: "Started.",
+      }),
+    ).toContain("ended=waiting answers=0 run=0 to=subtree -->");
+    expect(buildCommentBody({ agent: "engineer", runUrl: "http://example.com/run/1", output: "Done." })).not.toContain(
+      " to=",
+    );
   });
 
   /**

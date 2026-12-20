@@ -110,16 +110,24 @@ export const ref = defineScript<DecideTurnEndingArgs>(import.meta.url);
  * handover stood the ending down), the ending named no agent, and the name no longer
  * resolves against the roster. All three are the direction that starts nothing.
  */
-function handedOffByRun(standing: ThreadStanding, runId: number): ReturnType<typeof addresseeOf> {
-  if (!standing.readable || runId <= 0) return undefined;
+function handedOffByRun(
+  standing: ThreadStanding,
+  runId: number,
+): { directive?: ReturnType<typeof addresseeOf>; pushedSha?: string } {
+  if (!standing.readable || runId <= 0) return {};
   for (let index = standing.comments.length - 1; index >= 0; index -= 1) {
     const body = standing.comments[index]!.body;
     if (!isResultComment(body)) continue;
     if (ENDED_TAG.readProse(body)?.run !== runId) continue;
     const named = NEXT_TAG.readProse(body);
-    return named === undefined ? undefined : addresseeOf(agentResolver()(named));
+    // The sha is read off the same comment as the name: the comment is where the push's
+    // `when=checks@<sha>` was written, so this step cannot disagree with it.
+    return {
+      directive: named === undefined ? undefined : addresseeOf(agentResolver()(named)),
+      pushedSha: ENDED_TAG.readProse(body)?.checksSha,
+    };
   }
-  return undefined;
+  return {};
 }
 
 function main(): void {
@@ -154,6 +162,7 @@ function main(): void {
     mergeSignals: isPullRequest,
   });
 
+  const handed = handedOffByRun(standing, runId);
   const decided = endingFromStanding(standing, {
     succeeded: values.outcome === "success",
     endedBecause: values["ended-because"] ?? "",
@@ -163,7 +172,8 @@ function main(): void {
     // Read off the comment this run wrote, not passed beside it (#1122). A failed or
     // stopped run's comment carries no `next` — its closing message was not a hand-off —
     // so failure and interruption still outrank any name its text contained.
-    directive: handedOffByRun(standing, runId),
+    directive: handed.directive,
+    ...(handed.pushedSha === undefined ? {} : { pushedSha: handed.pushedSha }),
   });
   const ending = decided.ending;
 

@@ -502,7 +502,13 @@ export function commitAndPush(a: z.infer<typeof COMMIT_AND_PUSH_SCHEMA>): string
   // was right -- there was a commit waiting to be pushed -- but a call that commits
   // nothing AND pushes nothing must not register as progress, or the fix to one
   // failure would have quietly disarmed a guard against another.
-  if (committed || pushed) logOp("commit_and_push", { committed });
+  // `sha` is the commit the branch was pushed at: the ending's `when=checks@<sha>` is
+  // written from it (`pushedShaOf`), because the API's head read can still show the
+  // commit before this one.
+  if (committed || pushed) {
+    const head = gitRun("rev-parse", "HEAD");
+    logOp("commit_and_push", { committed, ...(head.code === 0 ? { sha: head.stdout.trim() } : {}) });
+  }
 
   // `committed: false, pushed: false` is the honest report of a call that found nothing
   // to do. It used to be an error, which stopped the run; it is a fact the agent can
