@@ -418,6 +418,13 @@ export function endingOf(signals: TurnSignals): TurnEnding {
   // report, so the node is that successor's and not the machinery's — which is what
   // makes the dispatch below it the right thing to send rather than a second run
   // stacked on a held node.
+  //
+  // Unless the head's checks have not settled: a hand-off written after a push is held
+  // for them, as `create_pr`'s call is, and the validation armed for the wait starts the
+  // agent named here once CI is green (or sends the work back to this one on red). The
+  // name stays on the ending so the result comment still carries the call.
+  if (next && !signals.merged && (signals.checksUnread === true || signals.checksNotLanded === true))
+    return { ended: "awaiting-checks", next, ...(stillComing ? { continues: true as const } : {}) };
   if (next) return { ended: "handed-off", next, ...(stillComing ? { continues: true as const } : {}) };
   // A park is read from the thread, not from this run's path (#1118): work is open
   // under this node. It beats every ordinary ending below, because that work is

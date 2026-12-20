@@ -329,3 +329,28 @@ describe("the reviewer's handoff rule", () => {
     expect(reviewer).toContain("no directive line");
   });
 });
+
+/**
+ * A pull request's next agent is written, not assumed.
+ *
+ * `create_pr(reviewer=...)` names who comes after CI only when the pull request opens; a
+ * push after a review schedules nobody, so a run that ends without a call leaves the pull
+ * request to a person. The instruction has to stay in the prompt for every agent that can
+ * push, and in the engineer's own definition where the push is made.
+ */
+describe("a run ending on a pull request names who goes next", () => {
+  const template = readFileSync(join(process.cwd(), "src/content/prompt-template.md"), "utf8");
+  const engineer = readFileSync(join(AGENT_DIR, "engineer.md"), "utf8");
+
+  test("the shared prompt says to end with a call, and that only create_pr names one itself", () => {
+    expect(template).toContain("name who goes next");
+    expect(template).toContain("create_pr(reviewer=...)");
+    expect(template).toContain("held until CI is green");
+  });
+
+  test("the engineer is told a push schedules nobody and to end with /reviewer", () => {
+    expect(engineer).toContain("A push to an existing pull request schedules nobody");
+    expect(engineer).toContain("`/reviewer`");
+    expect(engineer).toContain("held until CI finishes");
+  });
+});

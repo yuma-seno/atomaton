@@ -155,7 +155,9 @@ describe("the ending itself (#937)", () => {
     const verdicts: { what: string; standing: ThreadStanding; directive?: ReturnType<typeof addressed> }[] = [
       // The node closed: the merge WAS the judgement, whatever its head still owes.
       { what: "merged", standing: standingOf({ nodeClosed: true, mergeSignals: CHECKS_NOT_LANDED }) },
-      { what: "a directive", standing: SUITE_STANDING, directive: REVIEWER },
+      // A directive written once the checks have landed is delivered at once; written before
+      // they land it is held (the next test), so this is the landed case.
+      { what: "a directive", standing: standingOf({ mergeSignals: CHECKS_LANDED }), directive: REVIEWER },
       // A check that concluded red is a decision to return, not a wait.
       { what: "checks-failing", standing: standingOf({ mergeSignals: CHECKS_FAILING }) },
       // Every check landed.
@@ -171,6 +173,11 @@ describe("the ending itself (#937)", () => {
       // label on the "somebody is working here" claim.
       expect(shouldReleaseGuard(ending), label).toBe(ending.ended !== "handed-off");
     }
+  });
+
+  test("a directive written before the checks land is held, keeping its name", () => {
+    const ending = endingOn2(SUITE_STANDING, REVIEWER);
+    expect(ending.ended).toBe("awaiting-checks");
   });
 });
 

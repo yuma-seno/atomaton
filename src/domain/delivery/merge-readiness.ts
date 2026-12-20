@@ -469,7 +469,7 @@ function explainRequiredChecks(signals: MergeStanding): Blocker[] {
 }
 
 /**
- * What the machinery's own check requirement makes of `signals`.
+ * What Atomaton's own check requirement makes of `signals`, for a base no ruleset covers.
  *
  * Empty when the head carries a passing [`CHECK_JOB_NAME`], and one blocker naming the
  * state it is in otherwise.
@@ -481,13 +481,13 @@ function explainRequiredChecks(signals: MergeStanding): Blocker[] {
  * merge and the check on it has not been written — so this is a refusal the flow comes
  * back to rather than a fault in it.
  */
-function machineryCheckBlockers(signals: MergeStanding): Blocker[] {
+function unenforcedCheckBlockers(signals: MergeStanding): Blocker[] {
   // Said in every one of them, because it is the part a reader cannot see: on the default
   // branch a ruleset says this too, and on any other base this is the only thing saying it.
   const why =
-    `the machinery merges only a head "${CHECK_JOB_NAME}" has passed, and no rule of this pull request's base ` +
+    `Atomaton merges only a head "${CHECK_JOB_NAME}" has passed, and no rule of this pull request's base ` +
     "requires it: a ruleset names the contexts it wants and covers the default branch only, so on a base it " +
-    "does not cover the check on the head is what stands in";
+    "does not cover — or a repository without rules — the check on the head is what stands in";
   const check = checkOn(signals.checks, CHECK_JOB_NAME);
   if (check.standing === "absent") {
     if (signals.activeRuns.length > 0) {
@@ -715,18 +715,18 @@ export function decideMergeReadiness(
     });
   }
 
-  // The machinery's own bound on what it merges (#1436): a head it has not seen pass
-  // `atomaton-check` is not one it merges. On a pull request into the default branch the
-  // ruleset asks the same question, and the two blocks above have already answered it —
-  // hence the guard, which keeps this from being the same refusal said twice. What is
-  // left is every pull request aimed at a base the ruleset does not cover: a stacked
-  // pull request's base is a work branch, `~DEFAULT_BRANCH` names the other one, so that
-  // pull request carries no required contexts at all. Without this, a verdict made of
-  // those contexts alone reports a head nothing has ever validated as ready. The check
-  // on the head is what stands where the ruleset cannot. (An update no longer makes such
-  // a pull request: it writes no definitions, so there is nothing to stack.)
-  if (actor === "machinery" && !signals.requiredChecks.includes(CHECK_JOB_NAME)) {
-    blockers.push(...machineryCheckBlockers(signals));
+  // Atomaton's own bound where no ruleset stands in front of the merge (#1436, #1852): a
+  // head it has not seen pass `atomaton-check` is not one it merges. Whether GitHub's
+  // verdict can be trusted is the base's question, not the actor's and not the issue
+  // tree's: where a ruleset requires the check, GitHub holds the merge until the run has
+  // finished, and the two blocks above have already said so — hence the guard, which keeps
+  // this from being the same refusal twice. Where none does — a work branch the ruleset's
+  // `~DEFAULT_BRANCH` does not name, or a repository that cannot have rules at all —
+  // GitHub answers "clear" over a run still in progress, and this is what refuses: a
+  // check that is running, absent, stale or red.
+  const rulesetRequiresChecks = signals.requiredChecksEnforceable && signals.requiredChecks.length > 0;
+  if (!rulesetRequiresChecks) {
+    blockers.push(...unenforcedCheckBlockers(signals));
   }
 
   // A person's pull request is theirs to merge, whatever the policy says. They
@@ -880,7 +880,10 @@ export function decideMergeReadiness(
     }
   }
 
+  // Only where a ruleset reads the missing context: there a CI run writes it. Where none
+  // does, the missing context is `atomaton-check` itself, which only a validation writes.
   const needsCiDispatch =
+    rulesetRequiresChecks &&
     blockers.some((b) => b.kind === "checks-missing") && !blockers.some((b) => CI_WOULD_BE_WASTED.has(b.kind));
 
   // The other recovery path, and the NARROWER guard. `CI_WOULD_BE_WASTED` cannot stand in

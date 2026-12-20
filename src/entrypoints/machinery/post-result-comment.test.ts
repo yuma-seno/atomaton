@@ -124,13 +124,25 @@ describe("post-result-comment.ts buildCommentBody", () => {
     const handedOff = buildCommentBody({
       agent: "reviewer",
       notify: "octocat",
-      standing: standingOf({ mergeSignals: CHECKS_NOT_LANDED }),
+      standing: standingOf({ mergeSignals: CHECKS_LANDED }),
       directive: addressed("engineer"),
       runUrl: "http://example.com/run/1",
       output: "Three defects.\n\n/engineer",
     });
     expect(handedOff).toContain("<!-- atomaton:ended=handoff");
     expect(handedOff).not.toContain("@octocat");
+
+    // Before the checks land the hand-off is held, but the report still carries the call.
+    const held = buildCommentBody({
+      agent: "reviewer",
+      notify: "octocat",
+      standing: standingOf({ mergeSignals: CHECKS_NOT_LANDED }),
+      directive: addressed("engineer"),
+      runUrl: "http://example.com/run/1",
+      output: "Three defects.\n\n/engineer",
+    });
+    expect(held).toContain("<!-- atomaton:ended=waiting");
+    expect(held).toContain("\n/engineer");
   });
 
   /**

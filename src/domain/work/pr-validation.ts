@@ -196,6 +196,12 @@ export interface ValidationInput {
    * for it claims (#1230).
    */
   reviewerRequest?: ResolvedRequest;
+  /**
+   * The agent that wrote `reviewerRequest` as a hand-off held for this head's CI — a
+   * push whose closing line named somebody before the checks landed. Absent for every
+   * other request. Only a red verdict reads it: the work goes back to its author.
+   */
+  heldFrom?: Addressee;
   /** The agent that opened the pull request, from `atomaton:origin-agent` -- the name the failure comment offers. */
   engineerAgent?: Addressee;
   /**
@@ -476,7 +482,14 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   const handedOn = next.next !== undefined;
   // A red verdict does not start an agent for a request that already ran on this commit.
   const repeated = callWaiting && input.handledAtHead !== undefined && handedOn;
-  const redNext = repeated ? {} : next;
+  // A red verdict on a hand-off held for CI goes back to the agent that wrote the hand-off,
+  // not to the one it named: the reviewer was promised a green head, and the push is what
+  // is broken. A call made by `create_pr` has no such author and keeps the named agent.
+  const redTarget =
+    input.heldFrom !== undefined && next.next !== undefined
+      ? { next: { agent: input.heldFrom, claim: next.next.claim } }
+      : next;
+  const redNext = repeated ? {} : redTarget;
   const redHandedOn = redNext.next !== undefined;
   const repeatClause = repeated
     ? `This request already started ${addresseeName(input.reviewerRequest!.agent)} on this commit (run ${input.handledAtHead!.run}) and the commit did not move, so nobody was started again.`
