@@ -3,12 +3,10 @@
  * ask: the pull request validation, and the launch gate (`launch_sub_agent` and the
  * machinery that settles it).
  *
- * Pure reads over the Actions run list. Nothing here dispatches, waits or exits, so it
+ * Pure reads over the Actions run list. Nothing here dispatches (`startCi` is in `dispatch-targets.ts`), waits or exits, so it
  * can sit inside an MCP server as well as a machinery script.
  */
-import { dispatchWorkflowRetrying, ghRead } from "../github/gh.ts";
-import type { DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
-import { ciDispatchArgs } from "./dispatch-targets.ts";
+import { ghRead } from "../github/gh.ts";
 import { isPassingCheckRun } from "../../domain/delivery/standing-verdict.ts";
 
 export interface RunRef {
@@ -205,18 +203,4 @@ export function listCiRuns(repo: string, workflow: string): CiRun[] {
   const listed = ghRead("api", `repos/${repo}/actions/workflows/${workflow}/runs?per_page=100`).stdout;
   const { workflow_runs = [] } = JSON.parse(listed || "{}") as { workflow_runs?: CiRun[] };
   return workflow_runs;
-}
-
-export type CiStart = { started: true } | { started: false; reason: string };
-
-/**
- * Start CI for one commit, in the form `ciDispatchArgs` says is valid, and report why not
- * where it cannot. Never exits: the pull request validation maps a refusal onto its own exit
- * codes, and `launch_sub_agent` runs inside an MCP server.
- */
-export function startCi(repo: string, workflow: DispatchableWorkflow, headSha: string, branch: string): CiStart {
-  const dispatch = ciDispatchArgs(repo, workflow, headSha, branch);
-  if (dispatch.form === "refused") return { started: false, reason: dispatch.reason };
-  const started = dispatchWorkflowRetrying(`CI for ${branch}`, workflow, dispatch.args);
-  return started.started ? { started: true } : { started: false, reason: started.cause };
 }

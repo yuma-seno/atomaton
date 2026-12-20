@@ -25,7 +25,8 @@ import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee
 import { commentOn } from "../../../adapters/github/comments.ts";
 import { listComments } from "../../../adapters/github/thread.ts";
 import { gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../../adapters/github/launch-gate-thread.ts";
-import { listCiRuns, startCi } from "../../../adapters/actions/ci-run.ts";
+import { listCiRuns } from "../../../adapters/actions/ci-run.ts";
+import { startCi } from "../../../adapters/actions/dispatch-targets.ts";
 import { gateStanding } from "../../../domain/work/launch-gate.ts";
 import { holdLaunchForCi, type HoldDeps, type HoldResult } from "../lib/hold-launch.ts";
 import { getWorkflowName } from "../../../adapters/runner/config.ts";

@@ -15,7 +15,8 @@
  *
  * Every read and write is a dependency, so each branch is testable without GitHub.
  */
-import { findReusableCiRun, type CiRun, type CiStart } from "../../../adapters/actions/ci-run.ts";
+import { findReusableCiRun, type CiRun } from "../../../adapters/actions/ci-run.ts";
+import type { CiStart } from "../../../adapters/actions/dispatch-targets.ts";
 import { redsCarriedInto, type GateStanding, type LaunchGateRecordFields } from "../../../domain/work/launch-gate.ts";
 
 export interface HoldDeps {

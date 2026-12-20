@@ -37,7 +37,8 @@ import { DISPATCH_TAG, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, withLLMContext } f
 import { childCheck } from "../../adapters/github/parent-issue.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
-import { aboutHead, findReusableCiRun, listCiRuns, startCi, type CiRun } from "../../adapters/actions/ci-run.ts";
+import { aboutHead, findReusableCiRun, listCiRuns, type CiRun } from "../../adapters/actions/ci-run.ts";
+import { startCi } from "../../adapters/actions/dispatch-targets.ts";
 import { getWorkflowName } from "../../adapters/runner/config.ts";
 import { agentResolver, unresolvedAddresseeRefusal } from "../../adapters/runner/agent-definitions.ts";
 import { acceptedAddressee } from "../../domain/work/addressee.ts";
