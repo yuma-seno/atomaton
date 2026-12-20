@@ -1,0 +1,29 @@
+bun test v1.4.2 (744846f84)
+
+tests/contract/pr-read-sites.test.ts:
+80 |       .filter((path) => ENDPOINT.test(readFileSync(path, "utf8")));
+81 | 
+82 |     expect(
+83 |       offenders,
+84 |       `these read a pull request themselves instead of calling pull-request.ts: ${offenders.join(", ")}`,
+85 |     ).toEqual([]);
+           ^
+error: these read a pull request themselves instead of calling pull-request.ts: src/entrypoints/machinery/testing/update-fixture.ts
+
+- []
++ [
++   "src/entrypoints/machinery/testing/update-fixture.ts",
++ ]
+
+- Expected  - 1
++ Received  + 3
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/pr-read-sites.test.ts:85:7)
+(fail) the places that read a pull request by number > only pull-request.ts reads one [9.60ms]
+(pass) the places that read a pull request by number > pull-request.ts spells `pr view` once [0.12ms]
+(pass) the places that read a pull request by number > every exemption still spells the endpoint [0.19ms]
+
+ 2 pass
+ 1 fail
+ 3 expect() calls
+Ran 3 tests across 1 file. [14.00ms]

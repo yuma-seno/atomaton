@@ -1,0 +1,31 @@
+bun test v1.4.2 (744846f84)
+
+tests/contract/merge-sites.test.ts:
+90 |       .filter((path) => /"pr"\s*,\s*"merge"/.test(readFileSync(path, "utf8")));
+91 | 
+92 |     expect(
+93 |       offenders,
+94 |       `these build their own merge instead of calling executeMerge, so nothing asks whether it is allowed: ${offenders.join(", ")}`,
+95 |     ).toEqual([]);
+           ^
+error: these build their own merge instead of calling executeMerge, so nothing asks whether it is allowed: src/entrypoints/machinery/testing/update-fixture.ts
+
+- []
++ [
++   "src/entrypoints/machinery/testing/update-fixture.ts",
++ ]
+
+- Expected  - 1
++ Received  + 3
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/merge-sites.test.ts:95:7)
+(fail) the places that make a merge > only the shared merge module builds a `gh pr merge` command [8.29ms]
+(pass) the places that make a merge > nothing merges through the GraphQL API [6.07ms]
+(pass) the places that make a merge > every entrance to a merge goes through that module [0.19ms]
+(pass) the places that make a merge > no workflow merges from its own bash [8.14ms]
+(pass) the places that make a merge > a declared bypass is still one, and leaves the list when it stops being one [6.74ms]
+
+ 4 pass
+ 1 fail
+ 7 expect() calls
+Ran 5 tests across 1 file. [33.00ms]
