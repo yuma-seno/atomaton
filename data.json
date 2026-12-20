@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:49:45.652Z",
-  "runNumber": "2948",
+  "generatedAt": "2026-12-20T12:49:49.346Z",
+  "runNumber": "2956",
   "issues": [
     {
       "number": 1759,
@@ -679,6 +679,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1847,
+          "title": "マージツールが、マージ先より遅れている PR を入れない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1847",
+          "state": "running",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:49:48Z",
+          "prs": []
+        },
+        {
           "number": 1846,
           "title": "配るルールセットで main の「チェック必須」を最新要求にする",
           "url": "https://github.com/yuma-seno/atomaton/issues/1846",
@@ -690,20 +704,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-20T12:49:38Z",
-          "prs": []
-        },
-        {
-          "number": 1847,
-          "title": "マージツールが、マージ先より遅れている PR を入れない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1847",
-          "state": "open",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T12:49:42Z",
           "prs": []
         },
         {
