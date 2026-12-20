@@ -111,10 +111,9 @@ const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/se
 /**
  * The by-hand procedure, as the one place it is written.
  *
- * `docs/setup/update.md` prints this block and so does the
- * notice below, and `tests/contract/manual-update-route.test.ts` fails when the two
- * drift apart. They had: the page's copy carried a `git checkout` line the notice's
- * did not, and their comments disagreed about which root to run at.
+ * `docs/setup/update.md` prints this block in its appendix, and
+ * `tests/contract/manual-update-route.test.ts` fails when the page's copy drifts from it.
+ * The notice does not print it: it points at routes that need no pasted script.
  *
  * The block is the update's machinery half, run by hand: the machinery — the runtime and
  * the workflows — is overwritten with the release's own files, and its difference is
@@ -315,6 +314,11 @@ export interface NoticeInput {
    * a repository reads exactly as it always has.
    */
   readonly autoUpdateFailure: AutoUpdateFailure | null;
+  /**
+   * Whether `ATOMATON_UPDATE_TOKEN` is set in this workflow. `!upgrade` starts an
+   * update that needs it, so without it the notice offers the two routes that work.
+   */
+  readonly updateTokenSet: boolean;
 }
 
 /**
@@ -347,7 +351,7 @@ function autoUpdateWarningLines(failure: AutoUpdateFailure): string[] {
   return [
     "> [!WARNING]",
     `> \`update.on_new_release\` is \`${failure.mode}\` here, but nothing was started: ${failure.why}.`,
-    `> Take the release by hand with the steps below — they overwrite the delivery tree with the release's own files, without a pull request — or see [move to a newer release](${UPGRADE_DOC}).`,
+    `> Set the token (A) or run the update from this repository's folder (B), as described under "Taking it" below — or see [move to a newer release](${UPGRADE_DOC}).`,
     "",
   ];
 }
@@ -366,6 +370,26 @@ export interface PlanSummary {
    * tree and the release.
    */
   readonly localDifferences: readonly PlanEntry[];
+}
+
+/**
+ * How to start the update, which depends on whether `!upgrade` can work here.
+ *
+ * With the token, the comment is the whole of it. Without it the comment would be
+ * refused, so the two routes that do work are offered side by side: A gives the
+ * workflow its token, B runs the same update from a person's own `gh` login.
+ */
+function startUpdateLines(updateTokenSet: boolean): string[] {
+  if (updateTokenSet) {
+    return ["Comment **`!upgrade`** on this issue to start the update.", ""];
+  }
+  return [
+    "`ATOMATON_UPDATE_TOKEN` is not set here, so `!upgrade` cannot start the update yet. Pick one:",
+    "",
+    "- **A. Give the workflow a token.** Create a personal access token (classic with `repo` and `workflow`, or fine-grained with Contents, Pull requests and Workflows write), set it as the `ATOMATON_UPDATE_TOKEN` secret, then comment **`!upgrade`** on this issue.",
+    "- **B. Run it yourself.** In this repository's folder, run `bun .github/atomaton-runtime/local-scripts/update.ts`. It needs `gh` logged in with the `workflow` scope; if that is missing, run `gh auth refresh -h github.com -s workflow` first.",
+    "",
+  ];
 }
 
 /** The issue's title: what changed, and where this tree stands. */
@@ -422,8 +446,7 @@ export function noticeBody(input: NoticeInput): string {
       "",
       "Nothing has been changed for you: this is a notice, and the upgrade is a decision.",
       "",
-      "Comment **`!upgrade`** on this issue, or run the **Atomaton Update** workflow from the Actions tab.",
-      "",
+      ...startUpdateLines(input.updateTokenSet),
     );
   } else {
     lines.push(
@@ -431,7 +454,7 @@ export function noticeBody(input: NoticeInput): string {
       "",
       "Nothing has been changed for you: this is a notice, and the upgrade is a decision.",
       "",
-      "Comment **`!upgrade`** on this issue, or run the **Atomaton Update** workflow from the Actions tab.",
+      ...startUpdateLines(input.updateTokenSet),
       "The update overwrites the machinery — the runtime and the workflows — with the release's own files on a",
       "branch and opens a pull request for it. Your definitions (the config, the agent definitions, the skills,",
       "the prompt template) are not touched: the pull request body shows what the release changed in them, and",
@@ -464,19 +487,7 @@ export function noticeBody(input: NoticeInput): string {
   }
 
   lines.push(
-    "**Or by hand.** This is the update's machinery route, run yourself, with your definitions",
-    "merged three ways against the release your tree came from. The machinery paths this tree had written itself are the ones the overwrite",
-    "replaced, and your copy of each is still in the commit, so nothing is lost — what is missing",
-    "is the decision, per path, and the resolution of any definition the merge could not do.",
-    "What by hand does not give you is the pull request, the checks run on it, the record",
-    "of what was decided, and the follow-up issue that names the replaced paths for you — the",
-    "section below is the paths upstream stopped shipping, which this route does not delete either:",
-    "",
-    "```bash",
-    ...handProcedureCommands(input.latestVersion),
-    "```",
-    "",
-    `What a restore is, and which files an upgrade replaces: [move to a newer release](${UPGRADE_DOC}).`,
+    `What a restore is, which files an upgrade replaces, and the by-hand procedure for a machine without bun: [move to a newer release](${UPGRADE_DOC}).`,
     "",
     "## Files upstream no longer ships",
     "",
@@ -808,6 +819,7 @@ function main(): void {
     plan,
     planWhy,
     autoUpdateFailure,
+    updateTokenSet: updateToken !== null,
   };
 
   const title = noticeTitle(input);

@@ -39,13 +39,15 @@ latest release. What it does is set by `update.on_new_release` in `config.yaml`:
 | `issue` | Opens one notice issue (updated in place) with both versions, the release notes in between, and a preview of what the update would change. It closes itself once you are on that version. This is also what an unset or unknown value means. |
 | `pr` | Starts the update immediately and opens a pull request. The template ships `pr`. |
 
-`update.detection_scope` decides which releases are noticed: `marked` (the template's
-setting) notices only releases whose notes carry the mark `<!-- atomaton:adopt -->`; `all`
-notices every one.
+`update.detection_scope` decides which releases are noticed: `all` (the template's
+setting) notices every release newer than yours; `marked` notices only releases whose notes
+carry the mark `<!-- atomaton:adopt -->`. An update never overwrites your `config.yaml`, so
+a repository that already has `marked` keeps it until you change it.
 
 To take a release yourself, either comment **`!upgrade`** on the notice (or any thread),
-or run **Atomaton Update** from the Actions tab. Both follow the same `on_new_release`
-policy when the update has to stop.
+run **Atomaton Update** from the Actions tab, or — with no token — run
+[`update.ts`](#without-the-token-updatets) on your own machine. The first two follow the
+same `on_new_release` policy when the update has to stop.
 
 ## The `ATOMATON_UPDATE_TOKEN` secret
 
@@ -67,8 +69,34 @@ token with Contents and Pull requests read and write, and Workflows write — th
 ships workflows, and GitHub refuses a push that changes one without it. The update's pull
 request is opened and merged as the token's owner.
 
-If you only ever update by hand and don't want a token, copy the release's files yourself
-as in [Install](install.md); that route needs no secret.
+Without the token you have two routes. **A:** create the token and set it as the
+`ATOMATON_UPDATE_TOKEN` secret, then comment `!upgrade`. **B:** run `update.ts` from your
+own checkout, below. The notice issue offers both when the token is not set.
+
+### Without the token: `update.ts`
+
+From the repository's folder:
+
+```bash
+bun .github/atomaton-runtime/local-scripts/update.ts            # the latest release
+bun .github/atomaton-runtime/local-scripts/update.ts --to v0.1.115
+```
+
+It does the update's own work with your `gh` login instead of the secret: it cuts a branch
+from `origin/<base_branch>`, overwrites the machinery with the release's files, pushes the
+branch and opens the pull request, then returns you to the branch you started on. It needs
+`gh` logged in with the `workflow` scope; if that is missing, run
+`gh auth refresh -h github.com -s workflow`.
+
+It stops before writing anything when:
+
+- the working tree is dirty;
+- `gh` is not logged in, or lacks the `workflow` scope;
+- you are already on the latest release (or the one named with `--to`);
+- an update pull request for that release is already open;
+- the remote work branch has diverged from what the script would push.
+
+If you have no bun, use the [by-hand appendix](#appendix-by-hand).
 
 ## What decides whether the update merges
 
@@ -88,7 +116,7 @@ for any other pull request. There is no setting for this.
 
 ## Appendix: by hand
 
-The workflow overwrites the machinery with the release's own files and leaves your
+For a machine without bun. The workflow overwrites the machinery with the release's own files and leaves your
 definitions alone. The commands below do the machinery half the same way, and go further
 on the definitions than the workflow does, merging them three ways on one branch. They
 differ in what the machinery gives you around them: finding what the overwrite replaced

@@ -35,13 +35,10 @@ describe("config.yaml", () => {
     // nothing collided. The notice-alone behavior is one edit away -- `issue`,
     // which is also what an unset key means.
     expect(c.update?.on_new_release).toBe("pr");
-    // The shipped scope is the mark, not the machinery's own absent-key reading:
-    // the template states `marked` outright so a new adoption notices only the
-    // releases the notes flag. `marked` narrows what is noticed, so the line is
-    // not a default the machinery keeps for a repo that never writes the key --
-    // an update merge bringing the line in is what narrows an existing one,
-    // and the template's own comment is where that reader looks first.
-    expect(c.update?.detection_scope).toBe("marked");
+    // The shipped scope is `all`, stated outright rather than left to the absent-key
+    // reading. An update never overwrites an existing `config.yaml`, so a repository
+    // that already has `marked` keeps it.
+    expect(c.update?.detection_scope).toBe("all");
     expect(c.chain?.labels).toBeDefined();
   });
 

@@ -55,12 +55,12 @@ const NOT_A_READ: Record<string, string> = {
     "reads the reviews (`pulls/<n>/reviews`) of somebody else's pull request — a list of review objects, the same sub-resource `fetch-events.ts` reads, and not the pull request",
 };
 
-/** Every `.ts` under `src/`, excluding tests. */
+/** Every `.ts` under `src/`, excluding tests and the fakes (`testing/`) they share. */
 function sourceFiles(): string[] {
   return readdirSync("src", { recursive: true })
     .map(String)
     .map((name) => join("src", name).replaceAll("\\", "/"))
-    .filter((path) => path.endsWith(".ts") && !path.endsWith(".test.ts"));
+    .filter((path) => path.endsWith(".ts") && !path.endsWith(".test.ts") && !path.includes("/testing/"));
 }
 
 /**

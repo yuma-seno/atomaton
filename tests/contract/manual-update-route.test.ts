@@ -31,8 +31,7 @@
  *
  * ## What is pinned, and why each one
  *
- * - **One source for the block.** The notice renders `handProcedureCommands`, and the
- *   page's appendix block must equal it line for line. Two copies of a procedure do not
+ * - **One source for the block.** The page's appendix block must equal `handProcedureCommands` line for line. Two copies of a procedure do not
  *   stay equal on their own — this pair did not.
  * - **The block overwrites the machinery, and merges the definitions.** An extract of the
  *   whole archive would replace a definition with the release's copy and discard the
@@ -98,6 +97,7 @@ const notice = noticeBody({
   plan: null,
   planWhy: "the assets could not be read",
   autoUpdateFailure: null,
+  updateTokenSet: false,
 });
 
 describe("the by-hand upgrade route", () => {
@@ -113,13 +113,13 @@ describe("the by-hand upgrade route", () => {
    * writes, and the notice renders the same function. Fixing one copy and not the
    * other is how the `git checkout` line survived in one of them.
    */
-  test("the page's block is the notice's block, line for line", () => {
+  test("the page's block is handProcedureCommands, line for line", () => {
     expect(fence.trimEnd().split("\n")).toEqual(handProcedureCommands(namedTag));
+  });
 
-    const command = handProcedureCommands("v0.2.0");
-    expect(notice, "the notice must render that block for the release it announces").toContain(
-      ["```bash", ...command, "```"].join("\n"),
-    );
+  test("the notice does not print the block: its long steps live in the appendix only", () => {
+    expect(notice).not.toContain("git switch -c take-release");
+    expect(notice).not.toContain("unzip -o");
   });
 
   /**
@@ -238,7 +238,6 @@ describe("the by-hand upgrade route", () => {
     expect(prose, "the definitions are merged, as the update merges them").toContain("merged three ways");
     expect(prose, "what it replaced is a decision per path").toContain("decision");
 
-    expect(notice).toContain("This is the update's machinery route");
     // The update's merge is its own, not `git merge-file` run by the workflow, and the
     // notice must not say otherwise.
     expect(notice).not.toContain("the same `git merge-file` the update runs");

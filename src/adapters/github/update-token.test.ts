@@ -14,7 +14,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gh, ghAs, ghReadAs } from "./gh.ts";
-import { updateTokenFromEnv, type UpdateToken } from "./update-token.ts";
+import { updateTokenFromEnv, updateTokenFromGhLogin, type UpdateToken } from "./update-token.ts";
 
 const BOUNDARY = "src/adapters/github/update-token.ts";
 
@@ -51,6 +51,17 @@ describe("updateTokenFromEnv", () => {
       .filter((path) => path.endsWith(".ts") && !path.endsWith(".test.ts") && path !== BOUNDARY)
       .filter((path) => readFileSync(path, "utf8").includes("process.env.ATOMATON_UPDATE_TOKEN"));
     expect(readers, "a second reader decides for itself what a missing secret means").toEqual([]);
+  });
+});
+
+describe("updateTokenFromGhLogin", () => {
+  test("the login's token becomes an update token, trimmed", () => {
+    expect(String(updateTokenFromGhLogin(() => ({ code: 0, stdout: " ghp_login\n" })))).toBe("ghp_login");
+  });
+
+  test("a gh that is not logged in, or says nothing, is no token", () => {
+    expect(updateTokenFromGhLogin(() => ({ code: 1, stdout: "" }))).toBeNull();
+    expect(updateTokenFromGhLogin(() => ({ code: 0, stdout: "\n" }))).toBeNull();
   });
 });
 

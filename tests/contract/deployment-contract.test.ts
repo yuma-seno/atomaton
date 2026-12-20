@@ -26,6 +26,7 @@ import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts"
 import {
   CONFIG_DECLARATION,
   DEFAULTS_FILE,
+  LOCAL_SCRIPTS_DIR,
   MODELS_FILE,
   RELEASE_MANIFEST,
   SCRIPTS_DIR,
@@ -317,6 +318,19 @@ describe("the machinery layout is declared once", () => {
 
     // And it did ship: `pretest` runs synth first, so dist/ is the current build.
     expect(existsSync(join(process.cwd(), "dist/.github/atomaton-runtime/tools/run_as_untrusted.sh"))).toBe(true);
+  });
+
+  /**
+   * The local entrance is what a notice tells a person to run, from the path it is
+   * deployed at. Each script under `src/entrypoints/local/` ships there, and nothing
+   * else does: a workflow step names `SCRIPTS_DIR`, never this.
+   */
+  test("the scripts a person runs by hand ship under local-scripts/, built from entrypoints/local", () => {
+    const sources = readdirSync(join(process.cwd(), "src", sourceOf(LOCAL_SCRIPTS_DIR)))
+      .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
+    expect(sources, "src/entrypoints/local/update.ts is the first").toContain("update.ts");
+    const shipped = readdirSync(join(process.cwd(), "dist", LOCAL_SCRIPTS_DIR));
+    expect(shipped.sort()).toEqual(sources.sort());
   });
 });
 

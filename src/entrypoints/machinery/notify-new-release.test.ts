@@ -8,6 +8,8 @@ import {
   MAX_RELEASES,
   NOTICE_MARKER,
   markedReleases,
+  noticeBody,
+  type NoticeInput,
   releaseWindow,
   UPSTREAM_REPOSITORY,
   type ReleaseNote,
@@ -306,10 +308,10 @@ describe("when a tree is behind", () => {
 
     const body = writeBody(created[0] ?? []);
     expect(body, "the marker is what keeps this to one notice").toContain(NOTICE_MARKER);
-    // Both versions, and the command that takes it.
+    // Both versions, and the way to take it: no token in this run's env, so A and B.
     expect(body).toContain("v0.1.0");
     expect(body).toContain("v0.2.0");
-    expect(body).toContain(`${UPSTREAM_REPOSITORY} -p ${ASSET_NAME}`);
+    expect(body).toContain("bun .github/atomaton-runtime/local-scripts/update.ts");
   });
 
   test("the notes carried are the ones between the two, and no others", () => {
@@ -942,5 +944,61 @@ describe("markedReleases", () => {
   test("the token in the body is a mention, and a mention is no mark", () => {
     const notes = [note("v0.3.0", `\`${ADOPT_TOKEN}\` — take this one`), note("v0.2.0", ADOPT_TOKEN)];
     expect(markedReleases(notes, "v0.1.0")).toEqual([]);
+  });
+});
+
+describe("how the notice says to start the update", () => {
+  const input = (updateTokenSet: boolean, plan: NoticeInput["plan"]): NoticeInput => ({
+    localVersion: "v0.1.0",
+    latestVersion: "v0.2.0",
+    window: null,
+    windowWhy: "the releases could not be read",
+    markedReleases: null,
+    removed: null,
+    removedWhy: "the assets could not be read",
+    plan,
+    planWhy: "the assets could not be read",
+    autoUpdateFailure: null,
+    updateTokenSet,
+  });
+  const plans: Array<[string, NoticeInput["plan"]]> = [
+    ["a plan that was not computed", null],
+    ["a computed plan", { take: [], add: [], deleted: [], localDifferences: [] }],
+  ];
+  const LOCAL = "bun .github/atomaton-runtime/local-scripts/update.ts";
+
+  for (const [name, plan] of plans) {
+    test(`without a token, ${name} offers the token (A) and the local script (B)`, () => {
+      const body = noticeBody(input(false, plan));
+      expect(body).toContain("**A.");
+      expect(body).toContain("**B.");
+      expect(body).toContain("`!upgrade`");
+      expect(body).toContain(LOCAL);
+      expect(body).toContain("gh auth refresh -h github.com -s workflow");
+    });
+
+    test(`with a token, ${name} says to comment !upgrade and offers no local route`, () => {
+      const body = noticeBody(input(true, plan));
+      expect(body).toContain("Comment **`!upgrade`** on this issue");
+      expect(body).not.toContain(LOCAL);
+      expect(body).not.toContain("gh auth refresh");
+    });
+
+    test(`${name} carries no long by-hand procedure`, () => {
+      for (const set of [true, false]) {
+        const body = noticeBody(input(set, plan));
+        expect(body).not.toContain("git switch -c take-release");
+        expect(body).not.toContain("unzip -o");
+      }
+    });
+  }
+
+  test("a pr-mode warning points at A and B, not at an overwrite without a pull request", () => {
+    const body = noticeBody({
+      ...input(false, null),
+      autoUpdateFailure: { mode: "pr", why: "no token" },
+    });
+    expect(body).toContain("(A)");
+    expect(body).not.toContain("without a pull request");
   });
 });
