@@ -77420,7 +77420,7 @@
   {
     "path": "sessions/issue-1848/architect.json",
     "agent": "architect",
-    "messages": 48,
+    "messages": 51,
     "calls": 20,
     "failed": 2,
     "refused": 0,
@@ -77468,6 +77468,17 @@
         "messages": 48,
         "compactions": 0,
         "iterations": 9,
+        "server_calls": {},
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-20T13:55:16Z",
+        "ended": "2026-12-20T13:57:19Z",
+        "seconds": 123,
+        "ended_because": "completed",
+        "messages": 51,
+        "compactions": 0,
+        "iterations": 3,
         "server_calls": {},
         "loop_recoveries": 0
       }
