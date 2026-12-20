@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T17:07:25.560Z",
-  "runNumber": "1481",
+  "generatedAt": "2026-12-20T17:11:29.256Z",
+  "runNumber": "1479",
   "issues": [
     {
       "number": 1759,
@@ -385,20 +385,6 @@
       "prs": []
     },
     {
-      "number": 1867,
-      "title": "子が親に頼んで保留したのに親が起きず、親子でお互いを待ったまま止まる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1867",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T17:07:24Z",
-      "prs": []
-    },
-    {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1799",
@@ -582,7 +568,50 @@
         "done": 7,
         "total": 8
       },
-      "updatedAt": "2026-12-20T17:05:35Z",
+      "updatedAt": "2026-12-20T17:11:28Z",
+      "prs": []
+    },
+    {
+      "number": 1867,
+      "title": "子が親に頼んで保留したのに親が起きず、親子でお互いを待ったまま止まる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1867",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1869,
+          "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす（子待ちの guard に塞がれない）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1869",
+          "state": "open",
+          "parent": 1867,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T17:11:08Z",
+          "prs": []
+        },
+        {
+          "number": 1868,
+          "title": "base-sync gate: 子待ちで駐機中の祖先を「作業中」と数えず、解消を頼む",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1868",
+          "state": "open",
+          "parent": 1867,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T17:11:00Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 2
+      },
+      "updatedAt": "2026-12-20T17:11:11Z",
       "prs": []
     },
     {
@@ -10462,35 +10491,11 @@
               "updatedAt": "2026-12-03T05:42:12Z"
             }
           ]
-        },
-        {
-          "number": 847,
-          "title": "handover（ask→claim）を名前のある対象にし、claim に至らない死の始末を一つの記録に揃える",
-          "url": "https://github.com/yuma-seno/atomaton/issues/847",
-          "state": "done",
-          "parent": 829,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-03T05:17:43Z",
-          "prs": [
-            {
-              "number": 862,
-              "title": "Name the handover, and give a handover that failed its own record",
-              "url": "https://github.com/yuma-seno/atomaton/pull/862",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-03T05:14:40Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 2,
-        "total": 2
+        "done": 1,
+        "total": 1
       },
       "updatedAt": "2026-12-03T12:22:36Z",
       "prs": [
@@ -10996,30 +11001,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-03T05:32:22Z"
-        }
-      ]
-    },
-    {
-      "number": 836,
-      "title": "mirror check の同定を厳密にする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/836",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-03T05:29:24Z",
-      "prs": [
-        {
-          "number": 863,
-          "title": "mirror check の同定を external_id の印だけにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/863",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-03T05:13:37Z"
         }
       ]
     }
