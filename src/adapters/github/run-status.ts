@@ -296,6 +296,19 @@ function liveRunsFor(
 }
 
 /**
+ * The ids of the unfinished runs `listing` holds for `number`, so a stop can cancel them.
+ * Empty for a listing that could not be read: nothing is known to cancel.
+ */
+export function liveRunIdsFor(listing: LiveRunListing, number: number, ownRunId: number | undefined): number[] {
+  if (!listing.read) return [];
+  const ids: number[] = [];
+  for (const run of listing.runs) {
+    if (run.number === number && run.id !== undefined && run.id !== ownRunId && !ids.includes(run.id)) ids.push(run.id);
+  }
+  return ids;
+}
+
+/**
  * The canonical `runLiveness` fact, from the two questions the run infrastructure answers
  * (#1146): the run a claim names (`readRunStatus`), and whether a run for the node has not
  * finished (`liveRunForNode`).
