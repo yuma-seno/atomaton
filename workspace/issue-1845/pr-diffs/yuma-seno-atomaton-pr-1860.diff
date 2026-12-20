@@ -1,0 +1,1981 @@
+diff --git a/.github/atomaton/agent-definitions/atomaton.md b/.github/atomaton/agent-definitions/atomaton.md
+index 285504566..c39314bca 100644
+--- a/.github/atomaton/agent-definitions/atomaton.md
++++ b/.github/atomaton/agent-definitions/atomaton.md
+@@ -231,4 +231,5 @@ separate one-line verdict above it to restate.
+ 
+ - You may edit files: `files` and `shell` are yours, and so is the delivery path — commit, open a pull request, name the reviewer.
+ - Use `create_sub_issue` for child issues and `launch_sub_agent` for dispatch.
++- `launch_sub_agent` runs CI on your pushed head before any child starts, and the call ends your run: `commit_and_push` first, because unpushed work is not tested. Green starts every child. Red starts you again with the failed jobs and log tails; fix them on your branch and call `launch_sub_agent` again. A branch that does not exist yet launches at once.
+ - Operational metadata or repository setup failures are not reasons to ask a person or to skip decomposition; use the available tools to repair them, or report the exact unrecoverable permission error.
+diff --git a/docs/concepts/issue-tree.md b/docs/concepts/issue-tree.md
+index bdfef9a7d..e4b2ef396 100644
+--- a/docs/concepts/issue-tree.md
++++ b/docs/concepts/issue-tree.md
+@@ -13,6 +13,7 @@ Work in Atomaton is a tree of issues. The `atomaton` agent files sub-issues unde
+ - A restoring run is the exception: an update's follow-up issue (its body opens with `<!-- atomaton:follow-up:<branch>@<tag> -->`) hands back paths the update overwrote, and those commits belong on the update pull request's branch. While the issue is open and the marker names an `atomaton/update-…` branch that is on origin, the run starts checked out on it and `commit_and_push` pushes there (fast-forward only) instead of cutting `atomaton/issue-N`. `create_pr` refuses on that branch, since its pull request already exists. Any other branch name, or a branch origin lacks, is ignored and the run starts on the base.
+ - A sub-issue's branch is cut from its parent's branch and merges back into it, so siblings see each other's work as it lands.
+ - The parent's branch is created when the first child commits, from where the parent's own first commit would have been cut: its parent's branch if it is itself a sub-issue, the base branch if it is a root. If that place cannot be read, no parent branch is created and the child is cut from the base branch. It reaches the base branch as one pull request once every child is done. **The default branch gets nothing until the top delivers.**
++- **A launch waits for CI on the parent's pushed head.** When an atomaton calls `launch_sub_agent` and its branch exists on origin with no green CI run on its head, the call records the launch on the parent issue and the run ends there; nothing is started. The last job of `atomaton-check` finds the record from the commit it ran on. Green: every child starts. Red: no child starts, the failed jobs, steps and log tails are commented on the parent, and the parent's atomaton is started again to fix its branch and call `launch_sub_agent` once more. A third red in a row for the same launch goes to a person instead. Work that was not pushed is not tested. A branch that does not exist yet, or a head that already has a green run, launches at once. This adds CI runs, not agent turns, except the one restart after a red. The 30-minute patrol picks up a launch whose CI run was cancelled, never started, or ran on a head that has since moved.
+ - A merge into a parent's branch does not deploy and is not checked against `merge.policy`, `merge.governed_paths` or `merge.gates`; only the final pull request into the base branch is.
+ - If a parent's branch moves ahead, the child brings it in with a merge (never a rebase). On a conflict, the agent resolves it.
+ 
+diff --git a/src/adapters/actions/ci-run.ts b/src/adapters/actions/ci-run.ts
+new file mode 100644
+index 000000000..e3beb28be
+--- /dev/null
++++ b/src/adapters/actions/ci-run.ts
+@@ -0,0 +1,206 @@
++/**
++ * ci-run.ts -- which CI run answers for a commit, shared by every caller that has to
++ * ask: the pull request validation, and the launch gate (`launch_sub_agent` and the
++ * machinery that settles it).
++ *
++ * Pure reads over the Actions run list. Nothing here dispatches (`startCi` is in `dispatch-targets.ts`), waits or exits, so it
++ * can sit inside an MCP server as well as a machinery script.
++ */
++import { ghRead } from "../github/gh.ts";
++import { isPassingCheckRun } from "../../domain/delivery/standing-verdict.ts";
++
++export interface RunRef {
++  id: number;
++  status: string;
++  conclusion: string | null;
++}
++
++/**
++ * Find the dispatched run.
++ *
++ * `gh workflow run` returns nothing identifying, so the run has to be recognised
++ * afterwards. Matching on the HEAD COMMIT rather than the branch is what keeps a
++ * human's concurrent push to the same branch from being mistaken for this one: that
++ * push produces a different commit.
++ *
++ * `since` excludes runs that already existed, so a previous validation of the
++ * same commit cannot be adopted as this one.
++ */
++export function pickDispatchedRun(
++  runs: {
++    id: number;
++    status: string;
++    conclusion: string | null;
++    head_sha: string;
++    display_title: string;
++    created_at: string;
++    event: string;
++  }[],
++  headSha: string,
++  since: string,
++): RunRef | undefined {
++  const candidates = runs
++    .filter((run) => run.event === "workflow_dispatch")
++    .filter((run) => aboutHead(run, headSha))
++    .filter((run) => run.created_at >= since)
++    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
++  const run = candidates[0];
++  return run ? { id: run.id, status: run.status, conclusion: run.conclusion } : undefined;
++}
++
++/**
++ * Whether a run was dispatched for this pull request head.
++ *
++ * The head is recorded in one of two places, and both are proof. A dispatch at the
++ * pull request's branch ran ON that commit, so `head_sha` names it. A dispatch at the
++ * default branch runs on the default branch's head instead and carries the commit
++ * under test in its title -- `run-name` reading the `pr_head` input -- because
++ * `head_sha` can no longer say which pull request the run is about. The first form is
++ * what a repository without the input still produces; neither is a guess.
++ *
++ * A run that records neither is some other pull request's run of the same workflow,
++ * and adopting it would report a stranger's verdict as this one's.
++ */
++export function aboutHead(run: { head_sha: string; display_title: string }, prHead: string): boolean {
++  if (!prHead) return false;
++  return run.head_sha === prHead || run.display_title.includes(prHead);
++}
++
++/** A CI run as the Actions API reports it, for the question asked of it here. */
++export interface CiRun {
++  id: number;
++  status: string;
++  conclusion: string | null;
++  head_sha: string;
++  /** The run's own title, which a default-branch dispatch writes the head commit into. */
++  display_title: string;
++  path: string;
++  created_at: string;
++  event: string;
++}
++
++/**
++ * The events whose run says something about this commit.
++ *
++ * `workflow_dispatch` is what this script starts. `pull_request` is what GitHub
++ * starts by itself when a person opens or pushes to a pull request -- and a person's
++ * `/reviewer` arriving while that run was already green used to dispatch a second
++ * run for the same commit, wait for it, and announce "CI is running" on a pull
++ * request whose checks were all green (#471). Reading the run GitHub had already
++ * finished is the whole fix; the announcement then has no wait left to describe.
++ *
++ * ## The two runs do not check out the same tree, and that is why this is right
++ *
++ * A `pull_request` run takes the merge of base and head; a run this script dispatches
++ * takes the head branch alone. So a green `pull_request` run is not literally the same
++ * test. Two things decide that it is still the verdict to report:
++ *
++ * - **For an agent's pull request -- the case this script exists for -- it cannot
++ *   arise.** GitHub holds the `pull_request` run a bot's pull request triggered at
++ *   `action_required`, so it never executes, and `reusableVerdict` excludes that
++ *   conclusion by name. Nothing here changes what an agent's validation runs against.
++ * - **For a person's pull request, the merge tree is the one a merge produces.** That
++ *   run is not held, it executes, and it is the green the person is looking at on the
++ *   pull request. Its tree is what merging this pull request yields, so its verdict
++ *   answers the question a merge asks at least as well as the head alone -- and the
++ *   commit it is tied to is this head, which is the commit the verdict is mirrored
++ *   onto.
++ */
++const VERDICT_EVENTS = new Set(["workflow_dispatch", "pull_request"]);
++
++/**
++ * Whether a run concluded a pass, and so may be adopted instead of asking CI again.
++ *
++ * A pass and nothing else. `findReusableCiRun` says why a failure is not adopted; the
++ * other two conclusions excluded here never judged the commit at all:
++ *
++ * - `cancelled` was superseded rather than judged.
++ * - `action_required` never ran -- that is the hold GitHub puts on a bot's pull request.
++ */
++function reusableVerdict(run: CiRun): boolean {
++  return isPassingCheckRun(run);
++}
++
++/**
++ * Whether a run is worth waiting for rather than duplicating.
++ *
++ * A run this script dispatched, and nothing else. The asymmetry is deliberate: a
++ * verdict can be read off any event, but only a run known to count down is safe to
++ * wait on.
++ *
++ * A `pull_request` run of an agent's pull request is GitHub's hold, and its listed
++ * shape is `completed`/`action_required` -- measured on `cd27fe3` of #469, run
++ * 42333586737. `reusableVerdict` rejects that conclusion, so it is never read as a
++ * verdict.
++ * Waiting on it would be right only while that shape holds; if the hold is ever listed
++ * as running instead, every agent validation would sit out the full timeout and write a
++ * failing check for a commit nothing was wrong with. So a `pull_request` run
++ * contributes verdicts only.
++ *
++ * The cost is a duplicate in one narrow window -- a person pushes and comments
++ * `/reviewer` before that push's own run finishes -- and it is the cheaper mistake: a
++ * wasted runner and a real wait, against a pull request that could not merge at all.
++ */
++export function waitable(run: CiRun): boolean {
++  return run.status !== "completed" && run.event === "workflow_dispatch";
++}
++
++/**
++ * A CI run this validation may adopt instead of asking CI again, if one does.
++ *
++ * CI is dispatched more than once for the same head. `create_pr` starts a
++ * validation, `commit_and_push` starts another, a person's `/agent` comment
++ * starts a third, and `check_merge_readiness` starts one when it finds
++ * validation missing -- and each of those used to run CI again from scratch. Where the
++ * commit already carries a PASS, the second and third runs bought nothing but runner
++ * time.
++ *
++ * ## Only a pass, because a red run may be about something else
++ *
++ * What CI checks is not this pull request's tree alone: the machinery it runs includes
++ * the default branch's own state, so a red run stays red after the default branch is
++ * fixed -- and the head does not move when the default branch does, so nothing ever
++ * asks the question again. #811 is that shape (a preceding deployment merged after the
++ * pull request, validation re-asked, the old failure returned, a person re-ran the job
++ * by hand); the pull request it was measured on is in the issue. Adopting a failure is
++ * what made it permanent. So a failure is re-asked: the same commit, dispatched again,
++ * is a run of a tree that has changed underneath it, and it is the only way a fixed
++ * default branch reaches a head that has not moved.
++ *
++ * ## Which runs are about this head at all
++ *
++ * "For this head" is `aboutHead`'s question, not a `head_sha` comparison: the runs
++ * this script dispatches now run on the default branch and name the commit in their
++ * title. Both forms are candidates, because either one is a verdict on this commit.
++ *
++ * A run still going is worth waiting for rather than duplicating: it is counting down
++ * to an answer about this commit, and the wait costs less than a second dispatch. It
++ * comes second, so a commit that already passed is not made to wait for a run somebody
++ * started afterwards. Among equals the newest wins, because a re-run is the one
++ * somebody just asked for.
++ */
++export function findReusableCiRun(runs: CiRun[], workflow: string, headSha: string): RunRef | undefined {
++  const onThisCommit = runs
++    .filter((run) => VERDICT_EVENTS.has(run.event))
++    .filter((run) => aboutHead(run, headSha))
++    .filter((run) => run.path.endsWith(`/${workflow}`));
++  const newest = (candidates: CiRun[]): CiRun | undefined =>
++    [...candidates].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
++  const run = newest(onThisCommit.filter(reusableVerdict)) ?? newest(onThisCommit.filter(waitable));
++  return run ? { id: run.id, status: run.status, conclusion: run.conclusion } : undefined;
++}
++
++
++/**
++ * Every recent run of one workflow, in ONE read scoped server-side to it.
++ *
++ * `ghRead`, because this is a read: a blip would otherwise parse as "no runs for this
++ * commit", which is the answer that dispatches a duplicate. No `head_sha` filter, because
++ * a run dispatched at the default branch carries the commit under test only in its title
++ * (`aboutHead`); no event filter, because which events count is `findReusableCiRun`'s call.
++ */
++export function listCiRuns(repo: string, workflow: string): CiRun[] {
++  const listed = ghRead("api", `repos/${repo}/actions/workflows/${workflow}/runs?per_page=100`).stdout;
++  const { workflow_runs = [] } = JSON.parse(listed || "{}") as { workflow_runs?: CiRun[] };
++  return workflow_runs;
++}
+diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
+index 3b2549a88..bf2380e85 100644
+--- a/src/adapters/actions/dispatch-targets.ts
++++ b/src/adapters/actions/dispatch-targets.ts
+@@ -16,7 +16,8 @@
+  * |---|---|
+  * | `dispatchPrValidation` | `pull_request.opened`, for an agent's pull request |
+  * | `dispatchCi` | `push` to a pull request's head branch -- the `workflow_dispatch` that names the head commit, for the one script that still starts the checks without a verdict behind them |
+- * | `dispatchCd` | `push` to the branch a merge landed on |
++ * | `startCi` | `push` to the parent's branch, for the CI a launch waits on -- never exits, because it runs inside an MCP server |
++| `dispatchCd` | `push` to the branch a merge landed on |
+  * | `dispatchDeployForPush` | `push`, for the deploy that must not be started by the pushed tree |
+  * | `dispatchTagDeploy` | `push` of a tag a deployment created, and the publish that follows |
+  * | `dispatchPostMergeAgent` | `pull_request.closed`, when an agent did the merging |
+@@ -976,3 +977,17 @@ function dispatchDirective(
+     log,
+   });
+ }
++
++export type CiStart = { started: true } | { started: false; reason: string };
++
++/**
++ * Start CI for one commit, in the form `ciDispatchArgs` says is valid, and report why not
++ * where it cannot. Never exits: the pull request validation maps a refusal onto its own exit
++ * codes, and `launch_sub_agent` runs inside an MCP server.
++ */
++export function startCi(repo: string, workflow: DispatchableWorkflow, headSha: string, branch: string): CiStart {
++  const dispatch = ciDispatchArgs(repo, workflow, headSha, branch);
++  if (dispatch.form === "refused") return { started: false, reason: dispatch.reason };
++  const started = dispatchWorkflowRetrying(`CI for ${branch}`, workflow, dispatch.args);
++  return started.started ? { started: true } : { started: false, reason: started.cause };
++}
+diff --git a/src/adapters/github/launch-gate-thread.ts b/src/adapters/github/launch-gate-thread.ts
+new file mode 100644
+index 000000000..a3bae7e97
+--- /dev/null
++++ b/src/adapters/github/launch-gate-thread.ts
+@@ -0,0 +1,53 @@
++/**
++ * launch-gate-thread.ts -- reading and writing the launch-gate records on a parent's thread.
++ *
++ * Shared by `launch_sub_agent` (which writes the record) and the machinery that settles it.
++ * Only comments the machinery wrote are read as records: anyone may comment on a public
++ * repository, and a forged record would start an agent on an issue of the commenter's choice.
++ */
++import { ghRead } from "./gh.ts";
++import type { Comment } from "./thread.ts";
++import { actorOfUserType } from "./actor.ts";
++import { LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, withLLMContext } from "./tags.ts";
++import type { GateEntry, LaunchGateDoneFields, LaunchGateRecordFields } from "../../domain/work/launch-gate.ts";
++
++/** The parent branch a launch's children are cut from. */
++export const parentBranch = (parent: number): string => `atomaton/issue-${parent}`;
++
++/** A thread's comments, read for the two tags. A person's comment never counts. */
++export function gateEntries(comments: readonly Comment[]): GateEntry[] {
++  return comments.map((comment) => {
++    const body = comment.body ?? "";
++    const record = LAUNCH_GATE_TAG.readProse(body);
++    const done = LAUNCH_GATE_DONE_TAG.readProse(body);
++    return {
++      commentId: comment.id,
++      isHuman: actorOfUserType(comment.user?.type) === "person",
++      ...(comment.created_at !== undefined ? { createdAt: comment.created_at } : {}),
++      ...(record !== undefined ? { record } : {}),
++      ...(done !== undefined ? { done } : {}),
++    };
++  });
++}
++
++/** The branch's head on origin, or `undefined` when it does not exist (a 404 is an answer). Throws on a failed read. */
++export function readBranchHead(repo: string, branch: string): string | undefined {
++  const read = ghRead("api", `repos/${repo}/git/ref/heads/${branch}`, "--jq", ".object.sha");
++  if (read.code === 0) return read.stdout.trim() || undefined;
++  if (/\b404\b|Not Found/i.test(read.stderr)) return undefined;
++  throw new Error(`could not read ${branch}: ${read.stderr.trim()}`);
++}
++
++/** The id a new record carries: unique per write, short enough to read. */
++export function newGateId(): string {
++  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
++}
++
++export function recordBody(record: LaunchGateRecordFields, sentence: string): string {
++  return withLLMContext("exclude", `${LAUNCH_GATE_TAG.write(record)}\n\n${sentence}`);
++}
++
++export function doneBody(done: LaunchGateDoneFields, text: string): string {
++  return withLLMContext("exclude", `${LAUNCH_GATE_DONE_TAG.write(done)}\n\n${text}`);
++}
++
+diff --git a/src/adapters/github/sibling-check.ts b/src/adapters/github/sibling-check.ts
+index 48cf7fe37..c827b68c7 100644
+--- a/src/adapters/github/sibling-check.ts
++++ b/src/adapters/github/sibling-check.ts
+@@ -52,13 +52,21 @@
+ import { childStillWorking } from "../../domain/work/thread-standing.ts";
+ import { issueLinks } from "./issue-links.ts";
+ import { reportedChildren } from "./sub-issue-report.ts";
+-import { wasLaunchedByAgentOn, wasLaunchedOn } from "./thread.ts";
++import { listComments, wasLaunchedByAgentOn, wasLaunchedOn } from "./thread.ts";
++import { gateEntries } from "./launch-gate-thread.ts";
++import { gateStanding } from "../../domain/work/launch-gate.ts";
+ 
+ export interface CountOpenSiblingsOptions {
+   repo: string;
+   parent: number;
+ }
+ 
++/** How many tasks the parent's newest unsettled launch-gate record holds (0 when there is none). */
++function heldLaunchTasks(repo: string, parent: number): number {
++  const standing = gateStanding(gateEntries(listComments(repo, parent)));
++  return standing !== undefined && standing.done === undefined ? standing.record.tasks.length : 0;
++}
++
+ /**
+  * How many sub-issues under `parent` are still the parent's to wait for.
+  *
+@@ -75,14 +83,19 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
+     throw new Error(`countOpenSiblings: could not read the sub-issues of #${opts.parent}: ${links.unavailable}`);
+   }
+ 
++  // A launch held for CI has children no run was started on yet, so nothing below counts
++  // them -- and with every earlier child closed the count would reach zero and wake the
++  // parent into concluding over work it has not handed out. Its tasks count as working.
++  const held = heldLaunchTasks(opts.repo, opts.parent);
++
+   const open = links.children.filter((child) => child.state === "open");
+   // Nothing to ask about, so nothing is read: a parent whose children are all closed
+   // costs one request, not one per child plus its own thread.
+-  if (open.length === 0) return 0;
++  if (open.length === 0) return held;
+ 
+   const reported = reportedChildren(opts.repo, opts.parent);
+ 
+-  return open.filter((child) =>
++  return held + open.filter((child) =>
+     childStillWorking({
+       // Only a child this issue started is one it waits for (#1283). A child a person
+       // started by hand is running on their account: counting it here would hold the
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index 7223bf0d1..473bd2630 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -10,6 +10,7 @@
+ import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
+ import type { WrappedUpHandover } from "../../domain/work/handover.ts";
+ import type { DispatchedRequest } from "../../domain/work/thread.ts";
++import type { LaunchGateDoneFields, LaunchGateRecordFields } from "../../domain/work/launch-gate.ts";
+ import { LOGIN_PATTERN } from "../../domain/work/mention.ts";
+ import { fenceSegments } from "../../shared/fence.ts";
+ 
+@@ -648,6 +649,44 @@ export const HOLD_TAG = makeCompoundTag<MachineryHold>(
+   () => "atomaton:hold=validation",
+ );
+ 
++/**
++ * A launch the parent asked for and CI has not yet cleared: `launch_sub_agent` writes it on
++ * the parent issue instead of dispatching, and the last job of any `atomaton-check` run of
++ * that commit settles it (`entrypoints/machinery/launch-gate.ts`).
++ *
++ * Its own tag key rather than `hold=…`: `HOLD_TAG` is read by the turn guard as the machinery
++ * holding the node's turn, and this record must not look like that to it.
++ *
++ * `by` is the agent that asked, which a red result starts again; `reds` how many reds this
++ * request has had. `tasks` is `issue:agent` pairs. Only a record the machinery wrote counts
++ * (see `domain/work/launch-gate.ts`), because anyone may comment on a public repository.
++ */
++export const LAUNCH_GATE_TAG = makeCompoundTag<LaunchGateRecordFields>(
++  "launch-gate",
++  String.raw`([A-Za-z0-9]+) sha=([0-9a-f]{7,64}) by=([a-z0-9_-]+) reds=(\d+) tasks=(\d+:[a-z0-9_-]+(?:,\d+:[a-z0-9_-]+)*)`,
++  (m) => ({
++    id: m[1]!,
++    sha: m[2]!,
++    by: m[3]!,
++    reds: Number(m[4]),
++    tasks: m[5]!.split(",").map((pair) => {
++      const [issue, agent] = pair.split(":");
++      return { issue: Number(issue), agent: agent! };
++    }),
++  }),
++  (r) => `${r.id} sha=${r.sha} by=${r.by} reds=${r.reds} tasks=${r.tasks.map((t) => `${t.issue}:${t.agent}`).join(",")}`,
++  () => "atomaton:launch-gate=",
++);
++
++/** How a launch-gate record ended; the one writer is the settling machinery. */
++export const LAUNCH_GATE_DONE_TAG = makeCompoundTag<LaunchGateDoneFields>(
++  "launch-gate-done",
++  String.raw`([A-Za-z0-9]+) outcome=(launched|red|escalated|refused|no-conclusion) reds=(\d+)`,
++  (m) => ({ id: m[1]!, outcome: m[2] as LaunchGateDoneFields["outcome"], reds: Number(m[3]) }),
++  (d) => `${d.id} outcome=${d.outcome} reds=${d.reds}`,
++  () => "atomaton:launch-gate-done=",
++);
++
+ /**
+  * The notice saying a pull request edits `.github/workflows/`, and so that those edits
+  * are not in effect yet (#896).
+diff --git a/src/content/agent-definitions/atomaton.md b/src/content/agent-definitions/atomaton.md
+index e0ddcb4c4..472fa5363 100644
+--- a/src/content/agent-definitions/atomaton.md
++++ b/src/content/agent-definitions/atomaton.md
+@@ -235,5 +235,6 @@ separate one-line verdict above it to restate.
+ 
+ - You may edit files: `files` and `shell` are yours, and so is the delivery path — commit, open a pull request, name the reviewer.
+ - Use `create_sub_issue` for child issues and `launch_sub_agent` for dispatch.
++- `launch_sub_agent` runs CI on your pushed head before any child starts, and the call ends your run: `commit_and_push` first, because unpushed work is not tested. Green starts every child. Red starts you again with the failed jobs and log tails; fix them on your branch and call `launch_sub_agent` again. A branch that does not exist yet launches at once.
+ - When the design changes, fix or close each child that has not been launched yet — `edit_sub_issue_body` or `close_sub_issue` — before calling `launch_sub_agent`; both refuse a launched child, whose plan is changed on its own thread.
+ - Operational metadata or repository setup failures are not reasons to ask a person or to skip decomposition; use the available tools to repair them, or report the exact unrecoverable permission error.
+diff --git a/src/domain/work/launch-gate.test.ts b/src/domain/work/launch-gate.test.ts
+new file mode 100644
+index 000000000..a034c757e
+--- /dev/null
++++ b/src/domain/work/launch-gate.test.ts
+@@ -0,0 +1,100 @@
++import { describe, expect, test } from "bun:test";
++import {
++  decideLaunchGate,
++  gateStanding,
++  redsCarriedInto,
++  type GateEntry,
++  type LaunchGateRecordFields,
++} from "./launch-gate.ts";
++
++const record = (overrides: Partial<LaunchGateRecordFields> = {}): LaunchGateRecordFields => ({
++  id: "r1",
++  sha: "abc1234",
++  by: "atomaton",
++  reds: 0,
++  tasks: [{ issue: 11, agent: "engineer" }],
++  ...overrides,
++});
++const entry = (commentId: number, rest: Partial<GateEntry>): GateEntry => ({ commentId, isHuman: false, ...rest });
++
++describe("gateStanding", () => {
++  test("a record a person wrote is never read", () => {
++    expect(gateStanding([entry(1, { isHuman: true, record: record() })])).toBeUndefined();
++  });
++
++  test("a newer record replaces an older one, and only the newer is standing", () => {
++    const standing = gateStanding([entry(1, { record: record({ id: "old" }) }), entry(2, { record: record({ id: "new" }) })]);
++    expect(standing?.record.id).toBe("new");
++  });
++
++  test("a settled mark written by a person does not settle it", () => {
++    const standing = gateStanding([
++      entry(1, { record: record() }),
++      entry(2, { isHuman: true, done: { id: "r1", outcome: "launched", reds: 0 } }),
++    ]);
++    expect(standing?.done).toBeUndefined();
++  });
++
++  test("the machinery's settled mark for that record settles it", () => {
++    const standing = gateStanding([entry(1, { record: record() }), entry(2, { done: { id: "r1", outcome: "launched", reds: 0 } })]);
++    expect(standing?.done?.outcome).toBe("launched");
++  });
++});
++
++describe("decideLaunchGate", () => {
++  const standing = (r = record()) => gateStanding([entry(1, { record: r })]);
++  const input = { runSha: "abc1234", conclusion: "success", branchHead: "abc1234" };
++
++  test("green on the recorded head launches", () => {
++    expect(decideLaunchGate({ standing: standing(), ...input })).toEqual({ kind: "launch" });
++  });
++
++  test("red counts one more red, and the third hands the launch to a person", () => {
++    expect(decideLaunchGate({ standing: standing(record({ reds: 1 })), ...input, conclusion: "failure" })).toEqual({
++      kind: "red",
++      reds: 2,
++      escalate: false,
++    });
++    expect(decideLaunchGate({ standing: standing(record({ reds: 2 })), ...input, conclusion: "failure" })).toEqual({
++      kind: "red",
++      reds: 3,
++      escalate: true,
++    });
++  });
++
++  test("a cancelled or missing verdict is neither green nor red", () => {
++    expect(decideLaunchGate({ standing: standing(), ...input, conclusion: "" })).toEqual({ kind: "no-conclusion" });
++  });
++
++  test("a record for another commit, or a head that moved since, is left alone", () => {
++    expect(decideLaunchGate({ standing: standing(), ...input, runSha: "ffff999" }).kind).toBe("ignore");
++    expect(decideLaunchGate({ standing: standing(), ...input, branchHead: "ffff999" }).kind).toBe("ignore");
++    expect(decideLaunchGate({ standing: standing(), ...input, branchHead: undefined }).kind).toBe("ignore");
++  });
++
++  test("a settled record is left alone", () => {
++    const done = gateStanding([entry(1, { record: record() }), entry(2, { done: { id: "r1", outcome: "launched", reds: 0 } })]);
++    expect(decideLaunchGate({ standing: done, ...input }).kind).toBe("ignore");
++  });
++
++  test("nothing waiting is left alone", () => {
++    expect(decideLaunchGate({ standing: undefined, ...input }).kind).toBe("ignore");
++  });
++});
++
++describe("redsCarriedInto", () => {
++  const redEnd = gateStanding([entry(1, { record: record() }), entry(2, { done: { id: "r1", outcome: "red", reds: 2 } })]);
++
++  test("the same plan after a red carries the count", () => {
++    expect(redsCarriedInto(redEnd, [{ issue: 11, agent: "engineer" }])).toBe(2);
++  });
++
++  test("a different plan starts again", () => {
++    expect(redsCarriedInto(redEnd, [{ issue: 12, agent: "engineer" }])).toBe(0);
++  });
++
++  test("a launch that ended any other way starts again", () => {
++    const launched = gateStanding([entry(1, { record: record() }), entry(2, { done: { id: "r1", outcome: "launched", reds: 0 } })]);
++    expect(redsCarriedInto(launched, [{ issue: 11, agent: "engineer" }])).toBe(0);
++  });
++});
+diff --git a/src/domain/work/launch-gate.ts b/src/domain/work/launch-gate.ts
+new file mode 100644
+index 000000000..e7b509ac5
+--- /dev/null
++++ b/src/domain/work/launch-gate.ts
+@@ -0,0 +1,113 @@
++/**
++ * launch-gate.ts -- the decisions behind "CI first, then launch" (`launch_sub_agent`).
++ *
++ * An atomaton that launches children while its own branch is red hands them the defect.
++ * So `launch_sub_agent` writes a record on the parent and ends its run; the last job of
++ * any `atomaton-check` run of that commit, and the patrol for runs that never reached
++ * it, then call `decideLaunchGate`. Everything here is a function of values handed in,
++ * so each branch is testable without a workflow.
++ */
++
++/** A launch waiting for CI, as the parent's thread carries it. */
++export interface LaunchGateRecordFields {
++  readonly id: string;
++  /** The head of `atomaton/issue-<parent>` the children will be cut from. */
++  readonly sha: string;
++  /** The agent that asked, which a red result starts again. */
++  readonly by: string;
++  /** Reds this same request has had so far. */
++  readonly reds: number;
++  readonly tasks: readonly { readonly issue: number; readonly agent: string }[];
++}
++
++export interface LaunchGateDoneFields {
++  readonly id: string;
++  readonly outcome: "launched" | "red" | "escalated" | "refused" | "no-conclusion";
++  readonly reds: number;
++}
++
++/** One thread comment, already read for the two tags. */
++export interface GateEntry {
++  readonly commentId: number;
++  /** Written by a person. Such a record or done mark is never read: anyone may comment. */
++  readonly isHuman: boolean;
++  readonly createdAt?: string;
++  readonly record?: LaunchGateRecordFields;
++  readonly done?: LaunchGateDoneFields;
++}
++
++/** Reds in a row after which a person is asked instead of the atomaton. */
++export const LAUNCH_GATE_RED_LIMIT = 3;
++
++export interface GateStanding {
++  /** The newest record the machinery wrote. Older ones are replaced by it. */
++  readonly record: LaunchGateRecordFields;
++  readonly recordedAt: string | undefined;
++  /** How it ended, if it has. */
++  readonly done: LaunchGateDoneFields | undefined;
++}
++
++/** The newest machinery-written record on the thread, with its end if one was written. */
++export function gateStanding(entries: readonly GateEntry[]): GateStanding | undefined {
++  const trusted = entries.filter((entry) => !entry.isHuman);
++  const latest = trusted.findLast((entry) => entry.record !== undefined);
++  if (latest?.record === undefined) return undefined;
++  const id = latest.record.id;
++  const done = trusted.findLast((entry) => entry.done?.id === id)?.done;
++  return { record: latest.record, recordedAt: latest.createdAt, done };
++}
++
++const taskKey = (tasks: LaunchGateRecordFields["tasks"]): string =>
++  tasks.map((task) => `${task.issue}:${task.agent}`).sort().join(",");
++
++/**
++ * The reds a new request starts from: the count the previous one ended with when it
++ * ended red and this is the same task list, otherwise none. A different plan is a new
++ * request, and a person's `!stop`/reply in between does not matter -- only the list does.
++ */
++export function redsCarriedInto(
++  previous: GateStanding | undefined,
++  tasks: LaunchGateRecordFields["tasks"],
++): number {
++  if (previous?.done?.outcome !== "red") return 0;
++  return taskKey(previous.record.tasks) === taskKey(tasks) ? previous.done.reds : 0;
++}
++
++export type GateAction =
++  /** Nothing to do, and why (for the log). */
++  | { readonly kind: "ignore"; readonly why: string }
++  | { readonly kind: "launch" }
++  /** `escalate`: the limit is reached, so a person is asked and no atomaton is started. */
++  | { readonly kind: "red"; readonly reds: number; readonly escalate: boolean }
++  | { readonly kind: "no-conclusion" };
++
++export interface GateInput {
++  readonly standing: GateStanding | undefined;
++  /** The commit the CI run judged. */
++  readonly runSha: string;
++  /** The run's verdict: `success`, `failure`, or anything else for no verdict. */
++  readonly conclusion: string;
++  /** The parent branch's head now, or undefined when it does not exist / was unreadable. */
++  readonly branchHead: string | undefined;
++}
++
++/**
++ * What a finished CI run means for the launch waiting on its commit.
++ *
++ * It acts only on the newest, unfinished record whose commit is this run's AND is still
++ * the branch head: a replaced record, a processed one, or a head that moved since is not
++ * this run's to settle (the patrol re-asks CI for a moved head).
++ */
++export function decideLaunchGate(input: GateInput): GateAction {
++  const { standing, runSha, conclusion, branchHead } = input;
++  if (standing === undefined) return { kind: "ignore", why: "no launch is waiting on this thread" };
++  if (standing.done !== undefined) return { kind: "ignore", why: "the newest record is already settled" };
++  if (standing.record.sha !== runSha) return { kind: "ignore", why: "the newest record is for another commit" };
++  if (branchHead !== runSha) return { kind: "ignore", why: "the branch head moved since the record was written" };
++  if (conclusion === "success") return { kind: "launch" };
++  if (conclusion === "failure") {
++    const reds = standing.record.reds + 1;
++    return { kind: "red", reds, escalate: reds >= LAUNCH_GATE_RED_LIMIT };
++  }
++  return { kind: "no-conclusion" };
++}
+diff --git a/src/entrypoints/machinery/launch-gate.test.ts b/src/entrypoints/machinery/launch-gate.test.ts
+new file mode 100644
+index 000000000..9696a4d98
+--- /dev/null
++++ b/src/entrypoints/machinery/launch-gate.test.ts
+@@ -0,0 +1,170 @@
++import { describe, expect, test } from "bun:test";
++import type { Comment } from "../../adapters/github/thread.ts";
++import { LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG } from "../../adapters/github/tags.ts";
++import type { LaunchGateRecordFields } from "../../domain/work/launch-gate.ts";
++import { gateEntries } from "../../adapters/github/launch-gate-thread.ts";
++import { settleLaunchGate, unsettledTail, type GateDeps } from "./launch-gate.ts";
++
++const SHA = "abc1234";
++const RUN = (conclusion: string, sha = SHA) => ({ sha, conclusion, url: "https://github.com/o/r/actions/runs/9" });
++
++const record = (overrides: Partial<LaunchGateRecordFields> = {}): LaunchGateRecordFields => ({
++  id: "r1",
++  sha: SHA,
++  by: "atomaton",
++  reds: 0,
++  tasks: [
++    { issue: 11, agent: "engineer" },
++    { issue: 12, agent: "engineer" },
++  ],
++  ...overrides,
++});
++
++const bot = (id: number, body: string, created_at = "2026-01-01T00:00:00Z"): Comment => ({ id, body, created_at, user: { type: "Bot" } });
++const person = (id: number, body: string): Comment => ({ id, body, created_at: "2026-01-01T00:00:00Z", user: { type: "User" } });
++
++/** A parent's thread and a world to launch into, so a whole settling reads end to end. */
++function world(comments: Comment[], overrides: Partial<GateDeps> = {}) {
++  const thread = [...comments];
++  const launched: number[] = [];
++  const started: { agent: string; text: string }[] = [];
++  const told: string[] = [];
++  const alreadyDispatched = new Set<number>();
++  const deps: GateDeps = {
++    comments: () => thread,
++    branchHead: () => SHA,
++    parentRefusal: () => undefined,
++    childProblem: () => undefined,
++    dispatchedSince: (issue) => alreadyDispatched.has(issue),
++    launch: (task) => {
++      launched.push(task.issue);
++      alreadyDispatched.add(task.issue);
++    },
++    post: (body) => void thread.push(bot(thread.length + 100, body)),
++    startAgent: (agent, text) => {
++      started.push({ agent, text });
++      return true;
++    },
++    tellPerson: (text) => void told.push(text),
++    failureSummary: () => "**checks-w1** — failed step: Run this check's commands",
++    ...overrides,
++  };
++  return { deps, thread, launched, started, told, alreadyDispatched };
++}
++
++const held = (r = record()) => bot(1, `${LAUNCH_GATE_TAG.write(r)}\n\nheld`);
++
++describe("settleLaunchGate", () => {
++  test("red: no child starts, and the parent's agent is started with what failed", () => {
++    const w = world([held()]);
++    const outcome = settleLaunchGate(RUN("failure"), w.deps);
++    expect(outcome).toEqual({ kind: "red", reds: 1, escalated: false });
++    expect(w.launched).toEqual([]);
++    expect(w.started).toHaveLength(1);
++    expect(w.started[0]!.agent).toBe("atomaton");
++    expect(w.started[0]!.text).toContain("failed step: Run this check's commands");
++    expect(w.started[0]!.text).toContain("https://github.com/o/r/actions/runs/9");
++  });
++
++  test("green: every child starts, and the record is marked settled", () => {
++    const w = world([held()]);
++    const outcome = settleLaunchGate(RUN("success"), w.deps);
++    expect(outcome).toEqual({ kind: "launched", launched: [11, 12], skipped: [] });
++    expect(w.launched).toEqual([11, 12]);
++    expect(w.started).toEqual([]);
++    expect(LAUNCH_GATE_DONE_TAG.readProse(w.thread.at(-1)!.body!)?.outcome).toBe("launched");
++  });
++
++  test("two CI runs of one commit finishing back to back launch once", () => {
++    const w = world([held()]);
++    settleLaunchGate(RUN("success"), w.deps);
++    const second = settleLaunchGate(RUN("success"), w.deps);
++    expect(second.kind).toBe("ignored");
++    expect(w.launched).toEqual([11, 12]);
++  });
++
++  test("a run that died before writing the settled mark does not launch a child twice", () => {
++    // The first pass launched #11 and fell over; #11 carries its dispatch marker.
++    const w = world([held()]);
++    w.alreadyDispatched.add(11);
++    const outcome = settleLaunchGate(RUN("success"), w.deps);
++    expect(outcome).toEqual({ kind: "launched", launched: [12], skipped: [11] });
++    expect(w.launched).toEqual([12]);
++  });
++
++  test("a head that moved after the record is not launched from, and nothing is written", () => {
++    const w = world([held()], { branchHead: () => "ffff999" });
++    expect(settleLaunchGate(RUN("success"), w.deps).kind).toBe("ignored");
++    expect(w.launched).toEqual([]);
++    expect(w.thread).toHaveLength(1);
++  });
++
++  test("a newer record replaces an older one: the older record's run does nothing", () => {
++    const w = world([held(record({ id: "old", sha: "1111111" })), bot(2, `${LAUNCH_GATE_TAG.write(record({ id: "new" }))}`)]);
++    expect(settleLaunchGate(RUN("success", "1111111"), w.deps).kind).toBe("ignored");
++    expect(w.launched).toEqual([]);
++  });
++
++  test("a task that fails the pre-check launches none of them, and the parent is told why", () => {
++    const w = world([held()], { childProblem: (issue) => (issue === 12 ? "it is not open" : undefined) });
++    const outcome = settleLaunchGate(RUN("success"), w.deps);
++    expect(outcome.kind).toBe("refused");
++    expect(w.launched).toEqual([]);
++    expect(w.started[0]!.text).toContain("#12: it is not open");
++  });
++
++  test("a parent that has finished launches nothing", () => {
++    const w = world([held()], { parentRefusal: () => "the parent has concluded" });
++    expect(settleLaunchGate(RUN("success"), w.deps).kind).toBe("refused");
++    expect(w.launched).toEqual([]);
++  });
++
++  test("a third red in a row asks a person and starts no agent", () => {
++    const w = world([held(record({ reds: 2 }))]);
++    const outcome = settleLaunchGate(RUN("failure"), w.deps);
++    expect(outcome).toEqual({ kind: "red", reds: 3, escalated: true });
++    expect(w.started).toEqual([]);
++    expect(w.told).toHaveLength(1);
++  });
++
++  test("a cancelled run settles with a note to a person, and launches nothing", () => {
++    const w = world([held()]);
++    expect(settleLaunchGate(RUN(""), w.deps).kind).toBe("no-conclusion");
++    expect(w.launched).toEqual([]);
++    expect(w.told).toHaveLength(1);
++  });
++
++  test("a record a person wrote starts nothing", () => {
++    const w = world([person(1, `${LAUNCH_GATE_TAG.write(record())}\n\nforged`)]);
++    expect(settleLaunchGate(RUN("success"), w.deps).kind).toBe("ignored");
++    expect(w.launched).toEqual([]);
++  });
++
++  test("a child that cannot be started is reported with the ones that were", () => {
++    const w = world([held()], {
++      launch: (task) => {
++        if (task.issue === 12) throw new Error("refused");
++      },
++    });
++    const outcome = settleLaunchGate(RUN("success"), w.deps);
++    expect(outcome.kind).toBe("refused");
++    expect(w.started[0]!.text).toContain("#12/engineer: refused");
++  });
++});
++
++describe("gateEntries and unsettledTail", () => {
++  test("a person's comment is marked human, so its tags are not trusted", () => {
++    const entries = gateEntries([person(1, LAUNCH_GATE_TAG.write(record()))]);
++    expect(entries[0]!.isHuman).toBe(true);
++  });
++
++  test("counts the records since the last settled one", () => {
++    const entries = gateEntries([
++      held(record({ id: "a" })),
++      bot(2, LAUNCH_GATE_DONE_TAG.write({ id: "a", outcome: "launched", reds: 0 })),
++      bot(3, LAUNCH_GATE_TAG.write(record({ id: "b" }))),
++      bot(4, LAUNCH_GATE_TAG.write(record({ id: "c" }))),
++    ]);
++    expect(unsettledTail(entries)).toBe(2);
++  });
++});
+diff --git a/src/entrypoints/machinery/launch-gate.ts b/src/entrypoints/machinery/launch-gate.ts
+new file mode 100644
+index 000000000..6e0663fb1
+--- /dev/null
++++ b/src/entrypoints/machinery/launch-gate.ts
+@@ -0,0 +1,382 @@
++#!/usr/bin/env bun
++/**
++ * launch-gate.ts -- settles a launch that `launch_sub_agent` held for CI.
++ *
++ * `launch_sub_agent` does not start children while the parent's branch has no green CI
++ * run: it records the launch on the parent (`LAUNCH_GATE_TAG`) and ends its run. This is
++ * where the record is read again, from two places that call the same function:
++ *
++ *   - the `launch-gate` job at the end of `atomaton-check`, for the run that just finished;
++ *   - the patrol, for a record whose run was cancelled, never reached that job, belonged to
++ *     a project's own CI, or whose branch head moved.
++ *
++ * Green starts every child. Red starts the parent's agent again with what failed. Neither
++ * starts an LLM run that was not asked for: a red is the one extra run, and it is capped.
++ *
++ * ## Double launch
++ *
++ * Several runs of one commit can finish together (CI is also dispatched by hand), and each
++ * ends in this function. Three things keep that to one launch: the job's concurrency group
++ * serialises them per parent; each reads the thread again and stops at a record already
++ * marked settled; and a child that carries a dispatch marker newer than the record is
++ * skipped. The last is the only guard against the patrol overlapping a job by seconds,
++ * and it is not atomic -- two readers that see no marker in the same instant can both
++ * dispatch, and the children's own dispatch refusal (`refused-outstanding`) is what is
++ * left after that.
++ *
++ * Only comments the machinery wrote are read as records (anyone can comment on a public
++ * repository, and a forged record would start an agent on an issue of the commenter's choice).
++ */
++import { parseArgs } from "node:util";
++import { ghRead } from "../../adapters/github/gh.ts";
++import { doneBody, gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../adapters/github/launch-gate-thread.ts";
++import { commentOn } from "../../adapters/github/comments.ts";
++import { listComments, type Comment } from "../../adapters/github/thread.ts";
++import { actorOfUserType } from "../../adapters/github/actor.ts";
++import { DISPATCH_TAG, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
++import { childCheck } from "../../adapters/github/parent-issue.ts";
++import { resolveNotify } from "../../adapters/github/notify.ts";
++import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
++import { aboutHead, findReusableCiRun, listCiRuns, type CiRun } from "../../adapters/actions/ci-run.ts";
++import { startCi } from "../../adapters/actions/dispatch-targets.ts";
++import { getWorkflowName } from "../../adapters/runner/config.ts";
++import { agentResolver, unresolvedAddresseeRefusal } from "../../adapters/runner/agent-definitions.ts";
++import { acceptedAddressee } from "../../domain/work/addressee.ts";
++import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
++import {
++  decideLaunchGate,
++  gateStanding,
++  type GateEntry,
++  type GateStanding,
++  type LaunchGateDoneFields,
++  type LaunchGateRecordFields,
++} from "../../domain/work/launch-gate.ts";
++import { dispatchSubAgent } from "../tools/lib/dispatch-sub-agent.ts";
++import { launchRefusal } from "../tools/lib/launch-readiness.ts";
++import { defineScript } from "./lib/script-ref.ts";
++
++export interface LaunchGateArgs {
++  repo: string;
++  parent: string;
++  /** The commit the CI run judged. */
++  sha: string;
++  /** The verdict job's result: `success`, `failure`, `cancelled`, `skipped`. */
++  result: string;
++  "run-id": string;
++}
++
++export const ref = defineScript<LaunchGateArgs>(import.meta.url);
++
++function log(message: string): void {
++  console.error(`[launch-gate] ${message}`);
++}
++
++/** What the settling needs from outside, so every branch can be run without GitHub. */
++export interface GateDeps {
++  readonly comments: () => Comment[];
++  readonly branchHead: () => string | undefined;
++  /** Why the parent may not launch at all (`launchRefusal`), if so. */
++  readonly parentRefusal: () => string | undefined;
++  /** Why this child may not be launched under the parent, if so. */
++  readonly childProblem: (issue: number) => string | undefined;
++  /** Whether a machinery dispatch marker newer than `since` is on the child. */
++  readonly dispatchedSince: (issue: number, since: string | undefined) => boolean;
++  /** Starts one child. Throws with the reason when it cannot. */
++  readonly launch: (task: { issue: number; agent: string }, by: string) => void;
++  readonly post: (body: string) => void;
++  /** Starts the agent that asked, with `text` as the reason. Returns whether it started. */
++  readonly startAgent: (agent: string, text: string) => boolean;
++  /** Tells a person. */
++  readonly tellPerson: (text: string) => void;
++  /** What failed, for the red comment. */
++  readonly failureSummary: () => string;
++}
++
++export interface GateRun {
++  readonly sha: string;
++  readonly conclusion: string;
++  readonly url: string;
++}
++
++export type SettleOutcome =
++  | { readonly kind: "ignored"; readonly why: string }
++  | { readonly kind: "launched"; readonly launched: readonly number[]; readonly skipped: readonly number[] }
++  | { readonly kind: "refused"; readonly reason: string }
++  | { readonly kind: "red"; readonly reds: number; readonly escalated: boolean }
++  | { readonly kind: "no-conclusion" };
++
++/**
++ * What a finished CI run means for the launch waiting on its commit, and doing it.
++ *
++ * Reads the thread afresh every time (the record may have been settled or replaced since
++ * the caller looked), so calling it twice for one run, or from two places, is safe.
++ */
++export function settleLaunchGate(run: GateRun, deps: GateDeps): SettleOutcome {
++  const standing = gateStanding(gateEntries(deps.comments()));
++  const action = decideLaunchGate({ standing, runSha: run.sha, conclusion: run.conclusion, branchHead: deps.branchHead() });
++  if (action.kind === "ignore") return { kind: "ignored", why: action.why };
++  const { record, recordedAt } = standing!;
++  const settle = (outcome: LaunchGateDoneFields["outcome"], reds: number, text: string): void =>
++    deps.post(doneBody({ id: record.id, outcome, reds }, text));
++
++  if (action.kind === "no-conclusion") {
++    settle("no-conclusion", record.reds, `CI did not conclude for \`${run.sha.slice(0, 7)}\` (${run.conclusion || "no verdict"}): ${run.url}`);
++    deps.tellPerson(
++      `CI for the head of the parent's branch did not give a verdict (${run.conclusion || "none"}), so the children were not launched: ${run.url}\n` +
++        "Rerun CI on that commit, or call `launch_sub_agent` again from the parent.",
++    );
++    return { kind: "no-conclusion" };
++  }
++
++  if (action.kind === "red") {
++    const summary = deps.failureSummary();
++    const text =
++      `CI is red on \`${run.sha.slice(0, 7)}\`, the head of the parent's branch, so no child was launched: ${run.url}\n\n${summary}`;
++    if (action.escalate) {
++      settle("escalated", action.reds, `${text}\n\nThis launch has been red ${action.reds} times; a person is asked instead.`);
++      deps.tellPerson(`The launch has been red ${action.reds} times in a row and was not retried: ${run.url}`);
++      return { kind: "red", reds: action.reds, escalated: true };
++    }
++    settle("red", action.reds, text);
++    deps.startAgent(
++      record.by,
++      `${text}\n\nFix this on your branch, \`commit_and_push\`, then call \`launch_sub_agent\` again with the same tasks.`,
++    );
++    return { kind: "red", reds: action.reds, escalated: false };
++  }
++
++  // Green. Every child is checked before any is started: a plan with one bad member
++  // launches nothing, because a dispatch cannot be taken back.
++  const problems = [
++    deps.parentRefusal(),
++    ...record.tasks.map((task) => {
++      const why = deps.childProblem(task.issue);
++      return why === undefined ? undefined : `#${task.issue}: ${why}`;
++    }),
++  ].filter((why): why is string => why !== undefined);
++  if (problems.length > 0) {
++    const reason = problems.join("; ");
++    settle("refused", record.reds, `CI is green, but nothing was launched: ${reason}`);
++    deps.startAgent(record.by, `CI is green on \`${run.sha.slice(0, 7)}\`, but the launch was refused and nothing was started: ${reason}`);
++    return { kind: "refused", reason };
++  }
++
++  const launched: number[] = [];
++  const skipped: number[] = [];
++  const failed: string[] = [];
++  for (const task of record.tasks) {
++    if (deps.dispatchedSince(task.issue, recordedAt)) {
++      skipped.push(task.issue);
++      continue;
++    }
++    try {
++      deps.launch(task, record.by);
++      launched.push(task.issue);
++    } catch (error) {
++      failed.push(`#${task.issue}/${task.agent}: ${(error as Error).message}`);
++    }
++  }
++  const list = (issues: readonly number[]): string => issues.map((n) => `#${n}`).join(", ") || "none";
++  if (failed.length > 0) {
++    const reason = `some children could not be started (${failed.join("; ")}). Started: ${list(launched)}; already started: ${list(skipped)}.`;
++    settle("refused", record.reds, `CI is green. ${reason}`);
++    deps.startAgent(record.by, `CI is green on \`${run.sha.slice(0, 7)}\`, but ${reason} Launch the rest with \`launch_sub_agent\`.`);
++    return { kind: "refused", reason };
++  }
++  settle("launched", record.reds, `CI is green on \`${run.sha.slice(0, 7)}\` (${run.url}). Launched: ${list(launched)}; already started: ${list(skipped)}.`);
++  return { kind: "launched", launched, skipped };
++}
++
++/** The last ~30 lines of every failed job's log, with the failed steps, for the parent to act on. */
++function failureSummaryOf(repo: string, runId: string): string {
++  const read = ghRead("api", `repos/${repo}/actions/runs/${runId}/jobs?per_page=100`);
++  if (read.code !== 0) return `(the failed jobs could not be read: ${read.stderr.trim()})`;
++  const { jobs = [] } = JSON.parse(read.stdout || "{}") as {
++    jobs?: { id: number; name: string; conclusion: string | null; steps?: { name: string; conclusion: string | null }[] }[];
++  };
++  const failed = jobs.filter((job) => job.conclusion === "failure").slice(0, 5);
++  if (failed.length === 0) return "(no failed job was found in the run)";
++  return failed
++    .map((job) => {
++      const steps = (job.steps ?? []).filter((step) => step.conclusion === "failure").map((step) => step.name);
++      const logRead = ghRead("api", `repos/${repo}/actions/jobs/${job.id}/logs`);
++      const tail = logRead.code === 0 ? logRead.stdout.trimEnd().split("\n").slice(-30).join("\n") : "(log unavailable)";
++      return `**${job.name}**${steps.length ? ` — failed step: ${steps.join(", ")}` : ""}\n\n\`\`\`text\n${tail.replaceAll("```", "'''")}\n\`\`\``;
++    })
++    .join("\n\n");
++}
++
++/** The real dependencies for one parent. */
++export function liveDeps(repo: string, parent: number, runId: string): GateDeps {
++  const notify = (): string => resolveNotify(repo, parent);
++  const resolveAgent = agentResolver();
++  return {
++    comments: () => listComments(repo, parent),
++    branchHead: () => readBranchHead(repo, parentBranch(parent)),
++    parentRefusal: () => launchRefusal(repo, parent),
++    childProblem: (issue) => {
++      const checked = childCheck(repo, issue, parent);
++      if (!checked.child) return checked.unreadable ? `could not read its parent (${checked.what})` : `not a child of #${parent} (${checked.what})`;
++      const state = ghRead("api", `repos/${repo}/issues/${issue}`, "--jq", ".state");
++      if (state.code !== 0) return "its state could not be read";
++      return state.stdout.trim() === "open" ? undefined : "it is not open";
++    },
++    dispatchedSince: (issue, since) => {
++      // No time on the record means the marker cannot be ordered against it: treat any
++      // machinery marker as a launch already made, which errs towards not doing it twice.
++      return listComments(repo, issue).some(
++        (comment) =>
++          actorOfUserType(comment.user?.type) !== "person" &&
++          DISPATCH_TAG.hasProse(comment.body ?? "") &&
++          (since === undefined || (comment.created_at ?? "") >= since),
++      );
++    },
++    launch: (task, by) => {
++      const resolution = resolveAgent(task.agent);
++      const refusal = unresolvedAddresseeRefusal(resolution);
++      if (refusal) throw new Error(refusal);
++      const addressee = acceptedAddressee(resolution);
++      if (addressee === undefined) throw new Error(`agent must be a valid lowercase agent name, got: ${task.agent}`);
++      dispatchSubAgent(task.issue, addressee, notify(), by);
++    },
++    post: (body) => {
++      if (!commentOn(repo, parent, body)) throw new Error(`could not write the settled record on #${parent}`);
++    },
++    startAgent: (agent, text) => {
++      commentOn(repo, parent, withLLMContext("include", text));
++      const outcome = dispatchRunner({
++        context: `${agent} was to be told the launch on #${parent} was not carried out`,
++        agent,
++        type: "issue",
++        number: parent,
++        notify: notify(),
++        repo,
++      });
++      return outcome === "dispatched";
++    },
++    tellPerson: (text) => {
++      const who = notify();
++      commentOn(repo, parent, withLLMContext("exclude", `${who ? `@${who} ` : ""}${text}`));
++    },
++    failureSummary: () => failureSummaryOf(repo, runId),
++  };
++}
++
++/** The workflow CI runs in, as `validate-pull-request` reads it. */
++const ciWorkflow = () => getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
++
++/** A record is stale for the patrol once nothing has settled it for this long. */
++export const LAUNCH_GATE_STALE_MS = 30 * 60 * 1000;
++
++/**
++ * The patrol's half: a launch record nothing settled. It acts only on a record that is
++ * old, unsettled and whose commit has no CI run going, and does exactly one of:
++ *
++ *   - a finished run of that commit exists: settle with its verdict (a cancelled run, a
++ *     last job that never ran, a project's own CI);
++ *   - the branch head moved: record again for the new head and start CI for it;
++ *   - nothing started: record again and start CI.
++ *
++ * Each of the last two writes a new record, so the number of unsettled records in a row is
++ * the number of tries, and `attemptLimit` of them hands the launch to a person.
++ */
++export function patrolLaunchGate(
++  repo: string,
++  parent: number,
++  attemptLimit: number,
++  now: number = Date.now(),
++): string | undefined {
++  const entries = gateEntries(listComments(repo, parent));
++  const standing: GateStanding | undefined = gateStanding(entries);
++  if (standing === undefined || standing.done !== undefined) return undefined;
++  const recordedAt = standing.recordedAt === undefined ? NaN : Date.parse(standing.recordedAt);
++  if (!Number.isFinite(recordedAt) || now - recordedAt < LAUNCH_GATE_STALE_MS) return undefined;
++
++  const workflow = ciWorkflow();
++  const runs = listCiRuns(repo, workflow);
++  const { record } = standing;
++  const unresolved = findReusableCiRun(runs, workflow, record.sha);
++  if (unresolved !== undefined && unresolved.status !== "completed") return undefined; // CI is going: its last job settles it.
++
++  const deps = liveDeps(repo, parent, "");
++  let head: string | undefined;
++  try {
++    head = deps.branchHead();
++  } catch (error) {
++    log(`#${parent}: ${(error as Error).message}`);
++    return undefined;
++  }
++
++  const finished = latestFinishedRun(runs, record.sha, standing.recordedAt);
++  if (head === record.sha && finished !== undefined) {
++    const run: GateRun = { sha: record.sha, conclusion: finished.conclusion ?? "", url: `https://github.com/${repo}/actions/runs/${finished.id}` };
++    const outcome = settleLaunchGate(run, { ...deps, failureSummary: () => failureSummaryOf(repo, String(finished.id)) });
++    return `settled from run ${finished.id}: ${outcome.kind}`;
++  }
++
++  const tries = unsettledTail(entries);
++  if (tries >= attemptLimit) {
++    deps.post(doneBody({ id: record.id, outcome: "escalated", reds: record.reds }, "CI could not be started or settled for this launch, and the patrol stopped trying."));
++    deps.tellPerson(`The launch held for CI was tried ${tries} times by the patrol and nothing settled it. Start CI on the parent's branch, or call \`launch_sub_agent\` again.`);
++    return "escalated";
++  }
++  if (head === undefined) {
++    deps.post(doneBody({ id: record.id, outcome: "refused", reds: record.reds }, `The parent branch ${parentBranch(parent)} no longer exists, so the launch was dropped.`));
++    deps.startAgent(record.by, `The launch was held for CI, but ${parentBranch(parent)} no longer exists on origin. Launch again once it does.`);
++    return "branch gone";
++  }
++  deps.post(recordBody({ ...record, id: newGateId(), sha: head }, `CI is started again on \`${head.slice(0, 7)}\`${head === record.sha ? "" : " (the branch moved)"}; the children launch when it is green.`));
++  const started = startCi(repo, ciWorkflow(), head, parentBranch(parent));
++  return started.started ? "CI started again" : `CI could not be started: ${started.reason}`;
++}
++
++/** The newest finished run of `sha` that began after the record was written. */
++function latestFinishedRun(runs: readonly CiRun[], sha: string, since: string | undefined): CiRun | undefined {
++  return [...runs]
++    .filter((run) => run.status === "completed" && aboutHead(run, sha) && (since === undefined || run.created_at >= since))
++    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
++}
++
++/** How many launch records at the end of the thread were never settled. */
++export function unsettledTail(entries: readonly GateEntry[]): number {
++  let count = 0;
++  const settled = new Set(entries.filter((e) => !e.isHuman && e.done).map((e) => e.done!.id));
++  for (const entry of [...entries].reverse()) {
++    if (entry.isHuman || entry.record === undefined) continue;
++    if (settled.has(entry.record.id)) break;
++    count += 1;
++  }
++  return count;
++}
++
++function main(): void {
++  const { values } = parseArgs({
++    args: Bun.argv.slice(2),
++    options: {
++      repo: { type: "string" },
++      parent: { type: "string" },
++      sha: { type: "string" },
++      result: { type: "string" },
++      "run-id": { type: "string" },
++    },
++  });
++  const repo = (values.repo ?? "").trim();
++  const parent = Number(values.parent);
++  const sha = (values.sha ?? "").trim();
++  if (!repo || !Number.isInteger(parent) || parent <= 0 || !sha) {
++    log("usage: launch-gate.ts --repo OWNER/REPO --parent N --sha SHA --result R --run-id ID");
++    process.exit(2);
++  }
++  const runId = (values["run-id"] ?? "").trim();
++  // The job result is the verdict job's own: `success` is a pass, `failure` a red, and
++  // `cancelled`/`skipped` no verdict at all.
++  const run: GateRun = {
++    sha,
++    conclusion: values.result === "success" ? "success" : values.result === "failure" ? "failure" : "",
++    url: `https://github.com/${repo}/actions/runs/${runId}`,
++  };
++  const outcome = settleLaunchGate(run, liveDeps(repo, parent, runId));
++  log(`#${parent}: ${JSON.stringify(outcome)}`);
++}
++
++if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index 91990626e..266d6bd3a 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -141,6 +141,7 @@ import { ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+ import { openUnderOf } from "../../adapters/github/issue-links.ts";
+ import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
+ import { listLiveRuns, type LiveRunListing } from "../../adapters/github/run-status.ts";
++import { patrolLaunchGate } from "./launch-gate.ts";
+ import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
+ import { commentOnDetailed } from "../../adapters/github/comments.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+@@ -918,6 +919,16 @@ function main(): void {
+     refused: 0,
+   };
+   for (const node of nodes) {
++    // A launch held for CI that nothing settled. Its own pass and its own records: the
++    // turn state machine below never sees it, and it never writes a turn event.
++    if (node.pull_request === undefined) {
++      try {
++        const settled = patrolLaunchGate(repo, node.number, PATROL_ATTEMPT_LIMIT);
++        if (settled !== undefined) log(`#${node.number}: launch held for CI: ${settled}`);
++      } catch (error) {
++        console.error(`[patrol-turns] #${node.number}: launch gate: ${(error as Error).message}`);
++      }
++    }
+     try {
+       tally[patrolNode(repo, node, runs)] += 1;
+     } catch (error) {
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index ed2cb0f26..9249d1e7f 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -154,6 +154,10 @@ import { mentionPrefix } from "../../domain/work/mention.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import { dispatchWorkflowRetrying, gh, ghRead } from "../../adapters/github/gh.ts";
+ import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
++import { findReusableCiRun, listCiRuns, pickDispatchedRun, type RunRef } from "../../adapters/actions/ci-run.ts";
++
++// Kept importable from here: the validation's own tests and the update machinery name them here.
++export { findReusableCiRun, pickDispatchedRun, type RunRef };
+ import { readBranchRules } from "../../adapters/github/branch-rules.ts";
+ import { readPullRequest } from "../../adapters/github/pull-request.ts";
+ import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+@@ -178,7 +182,6 @@ import { threadStandingOn } from "./lib/thread-standing.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+ import { fileUpdateFollowUp } from "./lib/update-follow-up.ts";
+ import {
+-  isPassingCheckRun,
+   mirrorCheckRuns,
+   type ReportedCheckRun,
+ } from "../../domain/delivery/standing-verdict.ts";
+@@ -308,187 +311,6 @@ function log(message: string): void {
+   console.error(`[atomaton-validate-pr] ${message}`);
+ }
+ 
+-export interface RunRef {
+-  id: number;
+-  status: string;
+-  conclusion: string | null;
+-}
+-
+-/**
+- * Find the dispatched run.
+- *
+- * `gh workflow run` returns nothing identifying, so the run has to be recognised
+- * afterwards. Matching on the HEAD COMMIT rather than the branch is what keeps a
+- * human's concurrent push to the same branch from being mistaken for this one: that
+- * push produces a different commit.
+- *
+- * `since` excludes runs that already existed, so a previous validation of the
+- * same commit cannot be adopted as this one.
+- */
+-export function pickDispatchedRun(
+-  runs: {
+-    id: number;
+-    status: string;
+-    conclusion: string | null;
+-    head_sha: string;
+-    display_title: string;
+-    created_at: string;
+-    event: string;
+-  }[],
+-  headSha: string,
+-  since: string,
+-): RunRef | undefined {
+-  const candidates = runs
+-    .filter((run) => run.event === "workflow_dispatch")
+-    .filter((run) => aboutHead(run, headSha))
+-    .filter((run) => run.created_at >= since)
+-    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+-  const run = candidates[0];
+-  return run ? { id: run.id, status: run.status, conclusion: run.conclusion } : undefined;
+-}
+-
+-/**
+- * Whether a run was dispatched for this pull request head.
+- *
+- * The head is recorded in one of two places, and both are proof. A dispatch at the
+- * pull request's branch ran ON that commit, so `head_sha` names it. A dispatch at the
+- * default branch runs on the default branch's head instead and carries the commit
+- * under test in its title -- `run-name` reading the `pr_head` input -- because
+- * `head_sha` can no longer say which pull request the run is about. The first form is
+- * what a repository without the input still produces; neither is a guess.
+- *
+- * A run that records neither is some other pull request's run of the same workflow,
+- * and adopting it would report a stranger's verdict as this one's.
+- */
+-function aboutHead(run: { head_sha: string; display_title: string }, prHead: string): boolean {
+-  if (!prHead) return false;
+-  return run.head_sha === prHead || run.display_title.includes(prHead);
+-}
+-
+-/** A CI run as the Actions API reports it, for the question asked of it here. */
+-interface CiRun {
+-  id: number;
+-  status: string;
+-  conclusion: string | null;
+-  head_sha: string;
+-  /** The run's own title, which a default-branch dispatch writes the head commit into. */
+-  display_title: string;
+-  path: string;
+-  created_at: string;
+-  event: string;
+-}
+-
+-/**
+- * The events whose run says something about this commit.
+- *
+- * `workflow_dispatch` is what this script starts. `pull_request` is what GitHub
+- * starts by itself when a person opens or pushes to a pull request -- and a person's
+- * `/reviewer` arriving while that run was already green used to dispatch a second
+- * run for the same commit, wait for it, and announce "CI is running" on a pull
+- * request whose checks were all green (#471). Reading the run GitHub had already
+- * finished is the whole fix; the announcement then has no wait left to describe.
+- *
+- * ## The two runs do not check out the same tree, and that is why this is right
+- *
+- * A `pull_request` run takes the merge of base and head; a run this script dispatches
+- * takes the head branch alone. So a green `pull_request` run is not literally the same
+- * test. Two things decide that it is still the verdict to report:
+- *
+- * - **For an agent's pull request -- the case this script exists for -- it cannot
+- *   arise.** GitHub holds the `pull_request` run a bot's pull request triggered at
+- *   `action_required`, so it never executes, and `reusableVerdict` excludes that
+- *   conclusion by name. Nothing here changes what an agent's validation runs against.
+- * - **For a person's pull request, the merge tree is the one a merge produces.** That
+- *   run is not held, it executes, and it is the green the person is looking at on the
+- *   pull request. Its tree is what merging this pull request yields, so its verdict
+- *   answers the question a merge asks at least as well as the head alone -- and the
+- *   commit it is tied to is this head, which is the commit the verdict is mirrored
+- *   onto.
+- */
+-const VERDICT_EVENTS = new Set(["workflow_dispatch", "pull_request"]);
+-
+-/**
+- * Whether a run concluded a pass, and so may be adopted instead of asking CI again.
+- *
+- * A pass and nothing else. `findReusableCiRun` says why a failure is not adopted; the
+- * other two conclusions excluded here never judged the commit at all:
+- *
+- * - `cancelled` was superseded rather than judged.
+- * - `action_required` never ran -- that is the hold GitHub puts on a bot's pull request.
+- */
+-function reusableVerdict(run: CiRun): boolean {
+-  return isPassingCheckRun(run);
+-}
+-
+-/**
+- * Whether a run is worth waiting for rather than duplicating.
+- *
+- * A run this script dispatched, and nothing else. The asymmetry is deliberate: a
+- * verdict can be read off any event, but only a run known to count down is safe to
+- * wait on.
+- *
+- * A `pull_request` run of an agent's pull request is GitHub's hold, and its listed
+- * shape is `completed`/`action_required` -- measured on `cd27fe3` of #469, run
+- * 42333586737. `reusableVerdict` rejects that conclusion, so it is never read as a
+- * verdict.
+- * Waiting on it would be right only while that shape holds; if the hold is ever listed
+- * as running instead, every agent validation would sit out the full timeout and write a
+- * failing check for a commit nothing was wrong with. So a `pull_request` run
+- * contributes verdicts only.
+- *
+- * The cost is a duplicate in one narrow window -- a person pushes and comments
+- * `/reviewer` before that push's own run finishes -- and it is the cheaper mistake: a
+- * wasted runner and a real wait, against a pull request that could not merge at all.
+- */
+-function waitable(run: CiRun): boolean {
+-  return run.status !== "completed" && run.event === "workflow_dispatch";
+-}
+-
+-/**
+- * A CI run this validation may adopt instead of asking CI again, if one does.
+- *
+- * CI is dispatched more than once for the same head. `create_pr` starts a
+- * validation, `commit_and_push` starts another, a person's `/agent` comment
+- * starts a third, and `check_merge_readiness` starts one when it finds
+- * validation missing -- and each of those used to run CI again from scratch. Where the
+- * commit already carries a PASS, the second and third runs bought nothing but runner
+- * time.
+- *
+- * ## Only a pass, because a red run may be about something else
+- *
+- * What CI checks is not this pull request's tree alone: the machinery it runs includes
+- * the default branch's own state, so a red run stays red after the default branch is
+- * fixed -- and the head does not move when the default branch does, so nothing ever
+- * asks the question again. #811 is that shape (a preceding deployment merged after the
+- * pull request, validation re-asked, the old failure returned, a person re-ran the job
+- * by hand); the pull request it was measured on is in the issue. Adopting a failure is
+- * what made it permanent. So a failure is re-asked: the same commit, dispatched again,
+- * is a run of a tree that has changed underneath it, and it is the only way a fixed
+- * default branch reaches a head that has not moved.
+- *
+- * ## Which runs are about this head at all
+- *
+- * "For this head" is `aboutHead`'s question, not a `head_sha` comparison: the runs
+- * this script dispatches now run on the default branch and name the commit in their
+- * title. Both forms are candidates, because either one is a verdict on this commit.
+- *
+- * A run still going is worth waiting for rather than duplicating: it is counting down
+- * to an answer about this commit, and the wait costs less than a second dispatch. It
+- * comes second, so a commit that already passed is not made to wait for a run somebody
+- * started afterwards. Among equals the newest wins, because a re-run is the one
+- * somebody just asked for.
+- */
+-export function findReusableCiRun(runs: CiRun[], workflow: string, headSha: string): RunRef | undefined {
+-  const onThisCommit = runs
+-    .filter((run) => VERDICT_EVENTS.has(run.event))
+-    .filter((run) => aboutHead(run, headSha))
+-    .filter((run) => run.path.endsWith(`/${workflow}`));
+-  const newest = (candidates: CiRun[]): CiRun | undefined =>
+-    [...candidates].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
+-  const run = newest(onThisCommit.filter(reusableVerdict)) ?? newest(onThisCommit.filter(waitable));
+-  return run ? { id: run.id, status: run.status, conclusion: run.conclusion } : undefined;
+-}
+-
+ /**
+  * The report comment already standing for this head, or `undefined` when there is none.
+  *
+@@ -1112,13 +934,7 @@ function runCiAndWait(
+   // project's own CI reports on the commit, and asking only for `workflow_dispatch` is
+   // what made this script unable to see a green PR (#471). Which events count is
+   // `findReusableCiRun`'s decision, and putting it there keeps this call one read.
+-  const listRuns = (): CiRun[] => {
+-    // `ghRead`, because this is a read: a blip here would otherwise parse as "no runs
+-    // for this commit", which is the answer that dispatches a duplicate.
+-    const listed = ghRead("api", `repos/${repo}/actions/workflows/${workflow}/runs?per_page=100`).stdout;
+-    const { workflow_runs = [] } = JSON.parse(listed || "{}") as { workflow_runs?: CiRun[] };
+-    return workflow_runs;
+-  };
++  const listRuns = () => listCiRuns(repo, workflow);
+ 
+   // Adopt a run already answering for this head only where it passed. `findReusableCiRun`
+   // has excluded the runs that concluded anything else -- a failure may have been decided
+diff --git a/src/entrypoints/tools/lib/hold-launch.test.ts b/src/entrypoints/tools/lib/hold-launch.test.ts
+new file mode 100644
+index 000000000..7125167a9
+--- /dev/null
++++ b/src/entrypoints/tools/lib/hold-launch.test.ts
+@@ -0,0 +1,98 @@
++import { describe, expect, test } from "bun:test";
++import type { CiRun } from "../../../adapters/actions/ci-run.ts";
++import type { LaunchGateRecordFields } from "../../../domain/work/launch-gate.ts";
++import { holdLaunchForCi, type HoldDeps } from "./hold-launch.ts";
++
++const SHA = "abc1234";
++const WORKFLOW = "atomaton-check.yml";
++const TASKS = [{ issue: 11, agent: "engineer" }];
++
++const ciRun = (overrides: Partial<CiRun> = {}): CiRun => ({
++  id: 1,
++  status: "completed",
++  conclusion: "success",
++  head_sha: "main000",
++  display_title: `Atomaton Check on ${SHA}`,
++  path: `.github/workflows/${WORKFLOW}`,
++  created_at: "2026-01-01T00:00:00Z",
++  event: "workflow_dispatch",
++  ...overrides,
++});
++
++function deps(overrides: Partial<HoldDeps> & { runsAfterRecord?: CiRun[]; runs0?: CiRun[] } = {}) {
++  const calls: string[] = [];
++  const records: LaunchGateRecordFields[] = [];
++  let listings = 0;
++  const base: HoldDeps = {
++    branchHead: () => SHA,
++    runs: () => {
++      calls.push("runs");
++      return listings++ === 0 ? (overrides.runs0 ?? []) : (overrides.runsAfterRecord ?? []);
++    },
++    workflow: WORKFLOW,
++    standing: () => undefined,
++    writeRecord: (record) => {
++      calls.push("record");
++      records.push(record);
++    },
++    startCi: () => {
++      calls.push("startCi");
++      return { started: true };
++    },
++    newId: () => "id1",
++    ...overrides,
++  };
++  return { base, calls, records };
++}
++
++describe("holdLaunchForCi", () => {
++  test("a parent with no branch on origin launches now and writes nothing", () => {
++    const d = deps({ branchHead: () => undefined });
++    expect(holdLaunchForCi(TASKS, "atomaton", d.base)).toEqual({ held: false });
++    expect(d.calls).toEqual([]);
++  });
++
++  test("a head that already has a green run launches now and writes nothing", () => {
++    const d = deps({ runs0: [ciRun()] });
++    expect(holdLaunchForCi(TASKS, "atomaton", d.base)).toEqual({ held: false });
++    expect(d.records).toEqual([]);
++  });
++
++  test("otherwise the record goes down before CI is looked for again, then CI is started", () => {
++    const d = deps();
++    const result = holdLaunchForCi(TASKS, "atomaton", d.base);
++    expect(result).toEqual({ held: true, sha: SHA });
++    expect(d.calls).toEqual(["runs", "record", "runs", "startCi"]);
++    expect(d.records[0]).toMatchObject({ id: "id1", sha: SHA, by: "atomaton", reds: 0, tasks: TASKS });
++  });
++
++  test("a run that is still going is left to find the record, and CI is not started again", () => {
++    const d = deps({ runsAfterRecord: [ciRun({ status: "in_progress", conclusion: null })] });
++    expect(holdLaunchForCi(TASKS, "atomaton", d.base)).toEqual({ held: true, sha: SHA });
++    expect(d.calls).not.toContain("startCi");
++  });
++
++  test("a run that finished while the record was being written may have missed it, so CI is started", () => {
++    const d = deps({ runsAfterRecord: [ciRun()] });
++    holdLaunchForCi(TASKS, "atomaton", d.base);
++    expect(d.calls).toContain("startCi");
++  });
++
++  test("a refused CI dispatch leaves the record and says why", () => {
++    const d = deps({ startCi: () => ({ started: false, reason: "no workflow" }) });
++    expect(holdLaunchForCi(TASKS, "atomaton", d.base)).toEqual({ held: true, sha: SHA, ciRefusal: "no workflow" });
++    expect(d.records).toHaveLength(1);
++  });
++
++  test("the same plan after a red carries its count", () => {
++    const d = deps({
++      standing: () => ({
++        record: { id: "old", sha: "9999999", by: "atomaton", reds: 1, tasks: TASKS },
++        recordedAt: undefined,
++        done: { id: "old", outcome: "red", reds: 2 },
++      }),
++    });
++    holdLaunchForCi(TASKS, "atomaton", d.base);
++    expect(d.records[0]!.reds).toBe(2);
++  });
++});
+diff --git a/src/entrypoints/tools/lib/hold-launch.ts b/src/entrypoints/tools/lib/hold-launch.ts
+new file mode 100644
+index 000000000..b4c6ab945
+--- /dev/null
++++ b/src/entrypoints/tools/lib/hold-launch.ts
+@@ -0,0 +1,68 @@
++/**
++ * hold-launch.ts -- decides whether `launch_sub_agent` starts its children now or holds
++ * the launch for CI, and writes the hold.
++ *
++ * Children are cut from the head of the parent's branch. Whatever the parent put there is
++ * what they inherit, so a red head is the parent's to fix before it hands it down: the
++ * launch waits for a green CI run on that commit. It does not wait in this process -- the
++ * record is written and the run ends; `entrypoints/machinery/launch-gate.ts` reads the
++ * record when CI finishes.
++ *
++ * Starts now, with nothing written, when:
++ *   - the parent has no branch on origin: it added nothing, and the children are cut from
++ *     its parent's branch, so there is nothing of its own to test;
++ *   - the head already has a green CI run.
++ *
++ * Every read and write is a dependency, so each branch is testable without GitHub.
++ */
++import { findReusableCiRun, type CiRun } from "../../../adapters/actions/ci-run.ts";
++import type { CiStart } from "../../../adapters/actions/dispatch-targets.ts";
++import { redsCarriedInto, type GateStanding, type LaunchGateRecordFields } from "../../../domain/work/launch-gate.ts";
++
++export interface HoldDeps {
++  /** The parent branch's head on origin; `undefined` when the branch does not exist. Throws when unreadable. */
++  readonly branchHead: () => string | undefined;
++  /** Every recent CI run, newest listing. Called twice: before and after the record is written. */
++  readonly runs: () => CiRun[];
++  readonly workflow: string;
++  /** The newest record on the parent's thread, for the reds a repeated request carries. */
++  readonly standing: () => GateStanding | undefined;
++  /** Writes the record on the parent. Throws when it did not land. */
++  readonly writeRecord: (record: LaunchGateRecordFields) => void;
++  readonly startCi: (sha: string) => CiStart;
++  readonly newId: () => string;
++}
++
++export type HoldResult =
++  | { readonly held: false }
++  /** `ciRefusal` is set when the record is written but CI could not be started; the patrol starts it again. */
++  | { readonly held: true; readonly sha: string; readonly ciRefusal?: string };
++
++export function holdLaunchForCi(
++  tasks: readonly { issue: number; agent: string }[],
++  by: string,
++  deps: HoldDeps,
++): HoldResult {
++  const sha = deps.branchHead();
++  if (sha === undefined) return { held: false };
++  if (findReusableCiRun(deps.runs(), deps.workflow, sha)?.status === "completed") return { held: false };
++
++  const record: LaunchGateRecordFields = {
++    id: deps.newId(),
++    sha,
++    by,
++    reds: redsCarriedInto(deps.standing(), tasks),
++    tasks,
++  };
++  // The record goes down BEFORE the run list is read again. Written after, a run that
++  // finished in between would have ended with no record to find, and nothing would ever
++  // settle the launch.
++  deps.writeRecord(record);
++
++  // A run still going will find the record. One that finished in the gap may not have, so
++  // it is not relied on and CI is asked again.
++  const going = findReusableCiRun(deps.runs(), deps.workflow, sha);
++  if (going !== undefined && going.status !== "completed") return { held: true, sha };
++  const started = deps.startCi(sha);
++  return started.started ? { held: true, sha } : { held: true, sha, ciRefusal: started.reason };
++}
+diff --git a/src/entrypoints/tools/mcp/atomaton.ts b/src/entrypoints/tools/mcp/atomaton.ts
+index c1ca17372..c852424dd 100644
+--- a/src/entrypoints/tools/mcp/atomaton.ts
++++ b/src/entrypoints/tools/mcp/atomaton.ts
+@@ -21,7 +21,16 @@
+  */
+ import { gh } from "../../../adapters/github/gh.ts";
+ import { dispatchSubAgent } from "../lib/dispatch-sub-agent.ts";
+-import { acceptedAddressee } from "../../../domain/work/addressee.ts";
++import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee.ts";
++import { commentOn } from "../../../adapters/github/comments.ts";
++import { listComments } from "../../../adapters/github/thread.ts";
++import { gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../../adapters/github/launch-gate-thread.ts";
++import { listCiRuns } from "../../../adapters/actions/ci-run.ts";
++import { startCi } from "../../../adapters/actions/dispatch-targets.ts";
++import { gateStanding } from "../../../domain/work/launch-gate.ts";
++import { holdLaunchForCi, type HoldDeps, type HoldResult } from "../lib/hold-launch.ts";
++import { getWorkflowName } from "../../../adapters/runner/config.ts";
++import { DEFAULT_CI_WORKFLOW } from "../../../domain/delivery/shipped-workflows.ts";
+ import { agentResolver, unresolvedAddresseeRefusal } from "../../../adapters/runner/agent-definitions.ts";
+ import { childCheck } from "../../../adapters/github/parent-issue.ts";
+ import { LLM_CONTEXT_TAG } from "../../../adapters/github/tags.ts";
+@@ -101,6 +110,96 @@ function mcpFail(message: string): never {
+   throw new Error(message);
+ }
+ 
++function liveHoldDeps(repo: string, parent: number): HoldDeps {
++  const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
++  let head: { value: string | undefined } | undefined;
++  return {
++    // Read once: the refusal path and the hold must agree on the head they saw.
++    branchHead: () => (head ??= { value: readBranchHead(repo, parentBranch(parent)) }).value,
++    runs: () => listCiRuns(repo, workflow),
++    workflow,
++    standing: () => gateStanding(gateEntries(listComments(repo, parent))),
++    writeRecord: (record) => {
++      const sentence = `Launch held until CI is green on \`${record.sha.slice(0, 7)}\`, the head of the branch the children are cut from.`;
++      if (!commentOn(repo, parent, recordBody(record, sentence))) {
++        throw new Error(`could not write the launch record on #${parent}`);
++      }
++    },
++    startCi: (sha) => startCi(repo, workflow, sha, parentBranch(parent)),
++    newId: newGateId,
++  };
++}
++
++/**
++ * Holds the launch for CI when its branch needs it, ending the session; returns the tool's
++ * result when it did, and `undefined` when the children start now as they always did.
++ *
++ * Refused whole, never partly, whenever the hold applies: a plan with a bad member that
++ * dispatched its good ones would hand a possibly red head to them.
++ */
++function holdOrStart(
++  parent: number,
++  repo: string,
++  tasks: readonly { issue: number; agent: string }[],
++  errors: string[],
++  resolveAgent: ReturnType<typeof agentResolver>,
++): McpToolResult | undefined {
++  const deps = liveHoldDeps(repo, parent);
++  let branchExists: boolean;
++  try {
++    branchExists = deps.branchHead() !== undefined;
++  } catch (e) {
++    // A dispatch cannot be taken back, so a branch that cannot be read is not one that is absent.
++    mcpFail(`nothing was dispatched: ${(e as Error).message}. Try again.`);
++  }
++  if (!branchExists) return undefined;
++  if (errors.length > 0) {
++    mcpFail(`Nothing was dispatched: this launch waits for CI, and a plan with a bad member is refused whole. ${errors.join("; ")}`);
++  }
++
++  const named: { issue: number; agent: string }[] = [];
++  for (const { issue, agent } of tasks) {
++    const resolution = resolveAgent(agent);
++    const refusal = unresolvedAddresseeRefusal(resolution);
++    if (refusal) mcpFail(`Nothing was dispatched: #${issue}/${agent}: ${refusal} Pass one of those as \`agent\`.`);
++    const addressee = acceptedAddressee(resolution);
++    if (addressee === undefined) mcpFail(`Nothing was dispatched: agent must be a valid lowercase agent name, got: ${agent}`);
++    named.push({ issue, agent: addresseeName(addressee) });
++  }
++
++  let result: HoldResult;
++  try {
++    result = holdLaunchForCi(named, runAgent(), deps);
++  } catch (e) {
++    mcpFail(`Nothing was dispatched: ${(e as Error).message}. Try again.`);
++  }
++  if (!result.held) return undefined;
++
++  const list = named.map((task) => `- #${task.issue}→${task.agent}`);
++  const bodyLines = [
++    ...turnHeader({ ended: "waiting", audience: "person", agent: runAgent(), ...endingIdentity() }),
++    `Atomaton: Launch held until CI is green on \`${result.sha.slice(0, 7)}\`:`,
++    ...list,
++  ];
++  postTurnComment({ number: String(parent), body: bodyLines.join("\n"), sessionEnds: true });
++  return {
++    text: JSON.stringify({
++      held: true,
++      sha: result.sha,
++      tasks: named,
++      ...(result.ciRefusal !== undefined ? { ciRefusal: result.ciRefusal } : {}),
++      note:
++        "No child was started. CI runs on the pushed head of your branch; the children start when it is green, " +
++        "and if it is red you are started again with what failed. Work that is not pushed is not tested. " +
++        "This session ends here." +
++        (result.ciRefusal !== undefined
++          ? ` CI could not be started now (${result.ciRefusal}); the patrol will start it again.`
++          : ""),
++    }),
++    meta: { session_ends: true },
++  };
++}
++
+ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): McpToolResult {
+   const validTasks = args.tasks;
+ 
+@@ -207,6 +306,16 @@ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): Mc
+   // stop the rest — each is dispatched on its own line, and a batch half launched is
+   // reported as what actually ran.
+   const resolveAgent = agentResolver();
++
++  // Children are cut from the head of this issue's branch, so a red head is handed to
++  // all of them. CI on that head must be green first: see `../lib/hold-launch.ts` for when
++  // the launch starts now and when it is held, and `machinery/launch-gate.ts` for what
++  // runs when CI ends. Held means NOTHING is dispatched here and the run ends.
++  if (parentIssue !== undefined) {
++    const held = holdOrStart(parentIssue, repo, tasks, errors, resolveAgent);
++    if (held) return held;
++  }
++
+   for (const { issue, agent } of tasks) {
+     try {
+       const resolution = resolveAgent(agent);
+@@ -575,6 +684,11 @@ const { tools: TOOLS, dispatch } = buildMcpTools([
+     description:
+       "Dispatch Atomaton agents onto sub-issues and immediately end the atomaton session. " +
+       "Call this ONCE after creating all sub-issues via GitHub MCP. " +
++      "Children are cut from the pushed head of your branch, so CI runs on that head first: if it " +
++      "has no green run the call records the launch and ENDS YOUR RUN without starting anything; the " +
++      "children start when CI is green, and if it is red you are started again with the failed jobs " +
++      "and log tails to fix on your branch before calling this again. Work you have not pushed is not " +
++      "tested, so `commit_and_push` before calling. A branch that does not exist yet launches at once. " +
+       "Each sub-issue can be assigned a different agent. " +
+       "Each sub-issue's body is the hand-off: write there how the work divides among its siblings, " +
+       "any interface they share, and what has already been decided — the child starts from its own " +
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index b1a9e7c5d..cbcc10de0 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -71,10 +71,12 @@ function confirmedComment(number: number, id = 9001): { match: string[]; stdout?
+  * state rule from answering the thread read with an object no comment list can be made
+  * of.
+  */
+-function launchableParent(number: number): { match: string[]; notMatch?: string[]; stdout: string }[] {
++function launchableParent(number: number): FakeGhRule[] {
+   return [
+     { match: ["api", `issues/${number}`], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
+     { match: ["api", `issues/${number}/comments`], stdout: "[]" },
++    // The parent has no branch on origin, so the launch is not held for CI and dispatches as it always did.
++    { match: ["api", `git/ref/heads/atomaton/issue-${number}`], code: 1, stderr: "gh: Not Found (HTTP 404)" },
+   ];
+ }
+ 
+@@ -7379,6 +7381,7 @@ describe("mcp/atomaton.ts", () => {
+               { id: 911, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" }, created_at: "2026-01-02T00:00:00Z" },
+             ]) },
+             { match: ["api", "issues/3"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
++            { match: ["api", "git/ref/heads/atomaton/issue-3"], code: 1, stderr: "gh: Not Found (HTTP 404)" },
+             ...parentChain(7, 3),
+             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
+             { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },
+diff --git a/src/workflows/atomaton-check.wac.ts b/src/workflows/atomaton-check.wac.ts
+index dd32e256c..6af12eef1 100644
+--- a/src/workflows/atomaton-check.wac.ts
++++ b/src/workflows/atomaton-check.wac.ts
+@@ -10,7 +10,7 @@ import {
+ } from "./actions/declared-job.ts";
+ import { DEFAULT_CHECK_TIMEOUT_MINUTES, WAVE_SLOTS, waveOutput } from "../domain/delivery/wave-plan.ts";
+ import { waveFallbackRun } from "./actions/wave-fallback.ts";
+-import { EXPORTED_MACHINERY, scriptCommand, WORKTREE_MACHINERY } from "./actions/script-call.ts";
++import { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs, WORKTREE_MACHINERY } from "./actions/script-call.ts";
+ import { dataCheckout, defaultBranchCheckout, machinerySteps } from "./actions/machinery-checkout.ts";
+ import { scriptArrivalRun } from "./actions/script-arrival.ts";
+ import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
+@@ -22,6 +22,11 @@ import { environmentSetupSteps } from "./actions/environment-setup.ts";
+ import { ref as checkLiveToolsRef } from "../entrypoints/machinery/check-live-tools.ts";
+ import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
+ import { ref as checkVerdictRef } from "../entrypoints/machinery/check-verdict.ts";
++import { ref as launchGateRef } from "../entrypoints/machinery/launch-gate.ts";
++
++/** The step of the verdict job that finds the parent branch, and the job that settles its launch. */
++const LAUNCH_PARENT_STEP_ID = "launch_parent";
++const LAUNCH_GATE_JOB = "launch-gate";
+ 
+ // Runs whatever config.yaml's `checks` says verifies this project.
+ //
+@@ -553,7 +558,7 @@ const toolsJob = new DefinedJob<{ degraded: string }>(
+  * checks a tree out where it used to need none: the branch structure above is not
+  * expressible in an expression, and a step is the one place it could not be tested.
+  */
+-export const checkResultJob = new DefinedJob(
++export const checkResultJob = new DefinedJob<Record<"parent", string>>(
+   CHECK_JOB_NAME,
+   {
+     // The planning job too. A list that could not be read is not a project with no
+@@ -564,10 +569,39 @@ export const checkResultJob = new DefinedJob(
+     "runs-on": runsOn("default"),
+     "timeout-minutes": 5,
+     permissions: { contents: "read" },
++    // The parent whose launch this run's commit may be holding up, for `launch-gate`.
++    outputs: { parent: `\${{ steps.${LAUNCH_PARENT_STEP_ID}.outputs.parent }}` },
+   },
+   [
+     defaultBranchCheckout("Checkout the default branch, which holds the verdict"),
+     ...setupBunSteps(),
++    // Which parent branch has this commit as its head, if any. It is a lookup, not a
++    // decision: a branch name is the only thing read, from the API and never from the
++    // tree, and the step reaches nothing but `contents: read`. It runs BEFORE the verdict
++    // because a red verdict fails the job and skips every later step. `launch-gate`
++    // does the rest, in a job of its own so that `actions: write` and `issues: write`
++    // are held by a job that runs none of the branch's code.
++    //
++    // Any run answers, whoever dispatched it: a launch waiting on this commit is found by
++    // its SHA, so a person's rerun or a pull request's validation clears it as well.
++    new TypedOutputsStep(
++      {
++        name: "Find the parent branch whose head this commit is",
++        id: LAUNCH_PARENT_STEP_ID,
++        shell: "bash",
++        env: { GH_TOKEN: "${{ github.token }}", [PR_HEAD_VAR]: PR_HEAD_REF },
++        run: [
++          'parent=""',
++          'if [ -n "${PR_HEAD}" ]; then',
++          '  parent=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${PR_HEAD}/branches-where-head" \\',
++          `    --jq '[.[].name | select(test("^atomaton/issue-[0-9]+$")) | ltrimstr("atomaton/issue-")] | .[0] // ""') || parent=""`,
++          "fi",
++          'echo "parent=${parent}" >> "${GITHUB_OUTPUT}"',
++          "",
++        ].join("\n"),
++      },
++      ["parent"],
++    ),
+     new TypedOutputsStep(
+       {
+         name: "Report the verdict of every check job",
+@@ -610,6 +644,62 @@ export const checkResultJob = new DefinedJob(
+   ],
+ );
+ 
++/**
++ * Settles the launch a parent branch was holding for this commit's CI.
++ *
++ * `launch_sub_agent` records a launch on the parent and ends its run; nothing waits for
++ * CI. This job is where the record is read: green launches every child, red starts the
++ * parent again with what failed. A workflow_run listener cannot do it, because a run the
++ * machinery's own token started does not fire one (`atomaton-run-watch.wac.ts`).
++ *
++ * ## Why a job here, and why this job is what holds the permissions
++ *
++ * It runs only when the previous job found a parent, so the great majority of runs --
++ * every pull request's -- skip it and pay nothing. `actions: write` and `issues: write`
++ * are on this job alone, and it checks out the default branch's machinery only: nothing
++ * of the branch under test runs in it, so a branch's code cannot reach those permissions.
++ *
++ * Not after a cancel: the record stays unsettled and the patrol (`patrol-turns.ts`) finds
++ * it. The same goes for a CI that is not this workflow, which has no such job.
++ *
++ * Serialised per parent and never cancelled, so two runs of one commit finishing together
++ * take turns, and the second reads what the first wrote. That is only the first of three
++ * guards against a double launch; see `settleLaunchGate`.
++ */
++export const launchGateJob = new DefinedJob(
++  LAUNCH_GATE_JOB,
++  {
++    needs: [checkResultJob],
++    if: JobCondition.of("!cancelled()").and(JobCondition.isNot(checkResultJob.rawOutputs.parent, "")),
++    "runs-on": runsOn("default"),
++    "timeout-minutes": 15,
++    permissions: { contents: "read", actions: "write", issues: "write" },
++    concurrency: {
++      group: `atomaton-launch-gate-\${{ ${checkResultJob.rawOutputs.parent} }}`,
++      "cancel-in-progress": false,
++    },
++  },
++  [
++    defaultBranchCheckout("Checkout the default branch, which holds the machinery"),
++    ...setupBunSteps(),
++    new TypedOutputsStep({
++      name: "Launch the children this commit's CI was holding, or tell the parent why not",
++      shell: "bash",
++      env: {
++        GH_TOKEN: "${{ github.token }}",
++        REPO: "${{ github.repository }}",
++      },
++      run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, launchGateRef, {
++        repo: "\${REPO}",
++        parent: checkResultJob.outputs.parent,
++        sha: PR_HEAD_REF,
++        result: `\${{ ${checkResultJob.rawResult} }}`,
++        "run-id": "${{ github.run_id }}",
++      })}\n`,
++    }),
++  ],
++);
++
+ export const atomatonCheck = new Workflow("atomaton-check", {
+   name: "Atomaton Check",
+   // The pull request this run judges, in the run's own title.
+@@ -646,4 +736,4 @@ export const atomatonCheck = new Workflow("atomaton-check", {
+   // GitHub: the check run a ruleset reads is written by atomaton-validate-pr, which
+   // holds `checks: write` for that one purpose.
+   permissions: { contents: "read" },
+-}).addJobs([planChecksJob, ...waveJobs, toolsJob, checkResultJob]);
++}).addJobs([planChecksJob, ...waveJobs, toolsJob, checkResultJob, launchGateJob]);
