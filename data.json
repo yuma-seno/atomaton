@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T06:45:46.668Z",
-  "runNumber": "2864",
+  "generatedAt": "2026-12-20T06:46:09.025Z",
+  "runNumber": "2866",
   "issues": [
     {
       "number": 1782,
@@ -145,28 +145,28 @@
           "number": 1794,
           "title": "通知本文を PAT の有無で出し分け、detection_scope 既定を all にし、docs を直す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1794",
-          "state": "open",
+          "state": "running",
           "parent": 1792,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T06:44:10Z",
+          "updatedAt": "2026-12-20T06:46:08Z",
           "prs": []
         },
         {
           "number": 1793,
           "title": "ローカル更新の入口 update.ts を足す（update-atomaton.ts の PR 作成までを切り出す）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1793",
-          "state": "open",
+          "state": "running",
           "parent": 1792,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T06:44:04Z",
+          "updatedAt": "2026-12-20T06:46:08Z",
           "prs": []
         }
       ],
