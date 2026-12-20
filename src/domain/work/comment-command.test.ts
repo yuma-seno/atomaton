@@ -85,6 +85,21 @@ describe("parseCommentCommand", () => {
     expect(result.error).toContain("'/<agent>'");
   });
 
+  test("`!close_with_remove_branch` is a control command, and widening the name rule leaves the others alone", () => {
+    expect(parseCommentCommand("!close_with_remove_branch")).toEqual({
+      agent: "",
+      control: "close_with_remove_branch",
+      sessionMode: "continue",
+      error: "",
+    });
+    expect(parseCommentCommand("!stop").control).toBe("stop");
+    expect(parseCommentCommand("!close_with_remove_branch now").error).toContain("takes nothing after it");
+    // A name with an underscore that is not a control command is still prose.
+    expect(parseCommentCommand("!close_with_other_thing").control).toBe("");
+    // `recover` stays the agent command's modifier, not a control command.
+    expect(parseCommentCommand("/engineer recover")).toMatchObject({ agent: "engineer", sessionMode: "recover" });
+  });
+
   /**
    * A bang followed by a letter happens in ordinary prose ("!important", an
    * emphatic "!nice"). Only the names the machinery answers to may become

@@ -14,6 +14,7 @@ import { ref as guardCommandOnClosedRef } from "../entrypoints/machinery/guard-c
 import { ref as requestStopRef } from "../entrypoints/machinery/request-stop.ts";
 import { ref as resolveResumeAgentRef } from "../entrypoints/machinery/resolve-resume-agent.ts";
 import { ref as resumeSubtreeRef } from "../entrypoints/machinery/resume-subtree.ts";
+import { ref as closeWithRemoveBranchRef } from "../entrypoints/machinery/close-with-remove-branch.ts";
 import { ref as dispatchPrValidationRef } from "../entrypoints/machinery/dispatch-pr-validation.ts";
 import { ref as dispatchUpdateRef } from "../entrypoints/machinery/dispatch-update.ts";
 import { DISPATCH_TAG, LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
@@ -193,6 +194,28 @@ echo "notify=\${NOTIFY}" >> "$GITHUB_OUTPUT"
   },
   ["number", "type", "notify"] as const,
 );
+
+/**
+ * `!close_with_remove_branch`: delete the branches under this issue and close it.
+ *
+ * Behind both guards: the in-progress guard is what refuses it while a run holds the
+ * issue (and tells the person to `!stop` first), and the closed guard refuses a close of
+ * what is already closed. The script refuses a pull request and a run further down the
+ * tree itself, because those are facts about the tree and not about this comment.
+ */
+const closeWithRemoveBranchStep = new TypedOutputsStep({
+  name: "Delete the branches and close the issue",
+  if: `${parseCommandStep.rawOutputs.control} == 'close_with_remove_branch' && ${guardStep.rawOutputs.blocked} != 'true' && ${closedGuardStep.rawOutputs.blocked} != 'true'`,
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    GITHUB_REPOSITORY: "${{ github.repository }}",
+    NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
+    COMMENTER: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.user.login),
+    TYPE: targetStep.outputs.type,
+  },
+  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, closeWithRemoveBranchRef, { number: "\${NUMBER}", commenter: "\${COMMENTER}", type: "\${TYPE}" })}\n`,
+});
 
 /**
  * `/stop`: take the comment out of the thread and leave the request the run polls for.
@@ -441,6 +464,7 @@ export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
       targetStep,
       stopStep,
       upgradeStep,
+      closeWithRemoveBranchStep,
       resumeStep,
       resumeSubtreeStep,
       dispatchStep,

@@ -53,7 +53,17 @@ export async function mergePr(): Promise<string> {
   // On every answer, refusal and merge alike: a stacked merge skipped the three
   // checks that ask whether an agent may merge at all, and an answer that says
   // "merged" in one word is the one nobody can audit afterwards.
-  const stackedMerge = stackedMergeFields(declared);
+  const stackedMerge = {
+    ...stackedMergeFields(declared),
+    // The merge stands, but a branch that could not be deleted keeps its issue open
+    // (#1760), and the agent is the one that can see to it.
+    ...(execution.branchRemains
+      ? {
+          branch_remains: execution.branchRemains,
+          branch_remains_note: `The pull request merged, but its branch ${execution.branchRemains} could not be deleted and is still on the remote. An issue is not closed while its branch remains.`,
+        }
+      : {}),
+  };
   if (execution.stage === "not-ready") {
     log(`mergePr: refusing PR #${num} — ${readiness.blockers.map((b) => b.kind).join(", ")}`);
     // Validation, not the check workflow directly: only the mirror it writes satisfies a

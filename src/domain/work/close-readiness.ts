@@ -1,15 +1,14 @@
 /**
- * close-readiness.ts — an issue is not closed as complete while its branch is
- * undelivered (#1156), or while it holds a child nobody ever started (#1283).
+ * close-readiness.ts — an issue is not closed as complete while its own branch is
+ * still on the remote (#1156, #1760), or while it holds a child nobody ever started
+ * (#1283).
  *
  * #1069 is the shape the first rule answers: six children's pull requests merged
  * into `atomaton/issue-1069`, none out of it, and the issue closed as complete
  * with a comment promising the parent the aggregation — while every commit the
- * branch held stayed off main. The read that decides lives in
- * `adapters/github/branch-delivery.ts`, which answers with the names of the
- * branches whose work has landed in no merged pull request aimed at the branch
- * their work merges into; a non-empty answer holds the close, however many other
- * branches delivered.
+ * branch held stayed off main. A merged branch is deleted, so the read that decides
+ * is whether any branch is left (`adapters/github/remaining-branches.ts`); a branch
+ * that is, or a list that could not be read, holds the close.
  *
  * The second rule is `unlaunchedChildrenMessage` below: palm #142 accepted its
  * children's work and concluded while a child it had never started was still
@@ -25,11 +24,6 @@
  * Pure: the caller makes the reads and passes what it read.
  */
 import { mentionPrefix } from "./mention.ts";
-
-/** The clause naming where an issue's work has to land. */
-function destinationClause(destination: string): string {
-  return `the branch its work merges into (\`${destination}\`)`;
-}
 
 /**
  * The refusal for a close that would leave a child behind (#1283, #1703).
@@ -69,6 +63,42 @@ export function unlaunchedChildrenMessage(
   return lines.join("\n");
 }
 
+/** The sentence naming what holds the close: the branches left, or the read that failed. */
+function heldClause(branches: readonly string[], unreadable: string | undefined): string {
+  if (branches.length === 0) {
+    return `its branches could not be listed (${unreadable ?? "no reason given"}), so whether any is left is unknown`;
+  }
+  const held = branches.map((name) => `\`${name}\``).join(", ");
+  return `its branch${branches.length > 1 ? "es" : ""} ${held} ${branches.length > 1 ? "are" : "is"} still on the remote, so the work has not been merged`;
+}
+
+/** The way out for the person, written once so both refusals offer the same one. */
+const CLOSE_WITH_REMOVE_BRANCH =
+  "To close it anyway, comment `!close_with_remove_branch` on the issue: that deletes the branch and closes it.";
+
+/**
+ * The comment that reopens an issue closed while its branch is still on the remote.
+ *
+ * Written for the person, not the agent: the close it undoes may have been theirs, so it
+ * says why it was undone and the two ways out — merge the branch (and have it deleted),
+ * or `!close_with_remove_branch`. The automatic-deletion pointer is there because a branch
+ * a person merged by hand and left behind reads exactly like an unmerged one.
+ */
+export function reopenedNotice(
+  login: string,
+  issue: number,
+  branches: readonly string[],
+  unreadable?: string,
+): string {
+  return [
+    `${login ? `@${login} ` : ""}Issue #${issue} was closed and has been reopened: ${heldClause(branches, unreadable)}.`,
+    "",
+    "If the branch was merged, delete it and close this issue again. Turning on \"Automatically delete head branches\" " +
+      "in the repository settings does that after every merge.",
+    CLOSE_WITH_REMOVE_BRANCH,
+  ].join("\n");
+}
+
 /**
  * The refusal handed back to the agent that asked for the close.
  *
@@ -81,18 +111,16 @@ export function unlaunchedChildrenMessage(
 export function blockedCloseMessage(
   issue: number,
   branches: readonly string[],
-  destination: string,
+  unreadable?: string,
 ): string {
-  const held = branches.map((name) => `\`${name}\``).join(", ");
-  const plural = branches.length > 1;
   return [
-    `Issue #${issue} is not closed: its branch${plural ? "es" : ""} ${held} ` +
-      `hold${plural ? "" : "s"} work that has not been delivered — no merged pull request has landed ` +
-      `the current tip into ${destinationClause(destination)}.`,
+    `Issue #${issue} is not closed: ${heldClause(branches, unreadable)}.`,
     "",
-    "Deliver the branch first: open its pull request with create_pr, and request this close again once it has merged.",
+    "Deliver the branch first: open its pull request with create_pr, and request this close again once it has merged " +
+      "and the branch is gone.",
     "If the work is unwanted, or has landed another way, call this again with force: true — that still does not " +
       "close the issue; it warns a person on the issue and asks them to decide.",
+    CLOSE_WITH_REMOVE_BRANCH,
   ].join("\n");
 }
 
@@ -109,23 +137,67 @@ export function forceCloseComment(request: {
   notify?: string;
   issue: number;
   branches: readonly string[];
-  destination: string;
+  /** Why the branches could not be listed, when `branches` is empty for that reason. */
+  unreadable?: string;
   /** The agent's conclusion, posted underneath the warning. */
   body: string;
 }): string {
   const mention = mentionPrefix(request.notify);
-  const held = request.branches.map((name) => `\`${name}\``).join(", ");
-  const plural = request.branches.length > 1;
   return [
-    `${mention}**This issue was not closed: ${held} still hold${plural ? "" : "s"} work ` +
-      `that has not been delivered into ${destinationClause(request.destination)}.**`,
+    `${mention}**This issue was not closed: ${heldClause(request.branches, request.unreadable)}.**`,
     "",
     "The agent asked for the close to be forced, and that is still not a close: this asks you instead, " +
-      "because the branch's current tip has landed in no merged pull request and the work may still be missing.",
+      "because the branch may still hold work that is missing.",
     "",
     "Close the issue yourself only if that work is unwanted, or has landed another way; " +
       "otherwise the branch still needs its pull request upward.",
+    CLOSE_WITH_REMOVE_BRANCH,
     "",
     request.body,
   ].join("\n");
+}
+
+/**
+ * The receipt for `!close_with_remove_branch`: the branches that were deleted, named, and
+ * what happens next. Posted before the close, so a reader of the thread sees what was
+ * thrown away even when the close that follows fails.
+ */
+export function branchesRemovedNotice(issue: number, branches: readonly string[]): string {
+  const named =
+    branches.length === 0
+      ? `Neither #${issue} nor anything under it had a branch left on the remote, so none was deleted.`
+      : `Deleted ${branches.length === 1 ? "this branch" : "these branches"}, whose work was not merged: ` +
+        `${branches.map((name) => `\`${name}\``).join(", ")}.`;
+  return `${named}\n\nClosing #${issue} as not planned.`;
+}
+
+/**
+ * Why `!close_with_remove_branch` did nothing. Nothing was deleted and nothing was closed,
+ * and each reason names its own way forward.
+ */
+export function closeWithRemoveBranchRefusal(
+  issue: number,
+  why:
+    | { readonly kind: "pull-request" }
+    | { readonly kind: "running"; readonly nodes: readonly number[] }
+    | { readonly kind: "unreadable"; readonly detail: string }
+    | { readonly kind: "not-deleted"; readonly branches: readonly string[]; readonly deleted: readonly string[] },
+): string {
+  const head = "`!close_with_remove_branch` did nothing";
+  switch (why.kind) {
+    case "pull-request":
+      return `${head}: it acts on an issue, and #${issue} is a pull request. Comment it on the issue the pull request belongs to.`;
+    case "running":
+      return (
+        `${head}: a run is working on ${why.nodes.map((n) => `#${n}`).join(", ")}, and a branch deleted under a running ` +
+        "agent is created again by its next push. Comment `!stop` on the issue first, then `!close_with_remove_branch` again."
+      );
+    case "unreadable":
+      return `${head}: ${why.detail}. Nothing was deleted and #${issue} is still open. Comment it again to retry.`;
+    case "not-deleted": {
+      const left = why.branches.map((name) => `\`${name}\``).join(", ");
+      const gone = why.deleted.length > 0 ? ` Already deleted: ${why.deleted.map((name) => `\`${name}\``).join(", ")}.` : "";
+      return `${head} to the end: could not delete ${left}.${gone} #${issue} is still open. Comment it again to retry.`;
+    }
+  }
 }

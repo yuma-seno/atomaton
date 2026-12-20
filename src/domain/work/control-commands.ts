@@ -31,6 +31,11 @@
  * `!upgrade` takes a newer template release onto this repository — the one command
  * that acts on the deployment rather than on a run. See the update workflow.
  *
+ * `!close_with_remove_branch` is the way out for an issue whose branch is still on the
+ * remote and is not going to be merged: it deletes the branches of the issue and of
+ * everything under it, and closes the issue as not planned. See
+ * `entrypoints/machinery/close-with-remove-branch.ts`.
+ *
  * Neither stop nor resume is a state. A stopped run has ended and handed back to a
  * person, which is the same terminal state as an agent that finished its turn, ran
  * out of time, or hit the chain's limit — `domain/work/turn.ts` tells them apart by
@@ -40,7 +45,7 @@
  */
 
 /** Every control command, as it is typed after the bang. */
-export const CONTROL_COMMAND_NAMES = ["stop", "resume", "upgrade"] as const;
+export const CONTROL_COMMAND_NAMES = ["stop", "resume", "upgrade", "close_with_remove_branch"] as const;
 
 export type ControlCommand = (typeof CONTROL_COMMAND_NAMES)[number] | "";
 

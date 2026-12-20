@@ -23,8 +23,9 @@ A command is a line whose whole content (after trimming) is the command. A comma
 | Stop | `!stop` | comments |
 | Resume | `!resume` | comments |
 | Upgrade | `!upgrade` | comments |
+| Discard | `!close_with_remove_branch` | comments on issues |
 
-`<agent>` matches `[a-z][a-z0-9-]*`. Anything after `/<agent>` on the same line other than `recover` is rejected: the machinery comments `Atomaton command error: Unknown command syntax: ...` and starts nothing. A `!` command takes nothing after it on the line (`!resume now` is rejected with an error saying to use `/<agent>` with instructions on the following lines). The three control names are `stop`, `resume` and `upgrade`; any other `!word` is not a command.
+`<agent>` matches `[a-z][a-z0-9-]*`. Anything after `/<agent>` on the same line other than `recover` is rejected: the machinery comments `Atomaton command error: Unknown command syntax: ...` and starts nothing. A `!` command takes nothing after it on the line (`!resume now` is rejected with an error saying to use `/<agent>` with instructions on the following lines). The four control names are `stop`, `resume`, `upgrade` and `close_with_remove_branch`; any other `!word` is not a command.
 
 ### `/<agent>`
 
@@ -43,6 +44,10 @@ Closing an issue or a pull request by hand also asks the run on it to stop, by p
 ### `!resume`
 
 Starts again the agent that last ran on the node (read from the most recent result comment's agent tag), on its saved session, with no instruction. On a parent issue it also restarts the descendants that a stop held: nodes that are open, have nothing running, and whose last run ended on a stop. To resume with an instruction use `/<agent>`.
+
+### `!close_with_remove_branch`
+
+Throws the work on an issue away. It needs `!stop` first: while the node carries `atomaton/in-progress` the command is refused with a reply naming `!stop`, since a branch deleted under a running agent is recreated at its next push. It is refused in a pull request thread. It deletes the branches of the issue and of its descendants, posts a receipt naming the branches it deleted, closes the issue as not planned, and runs the close handling. It is the only way out when an issue is closed with its branch still on origin, which otherwise reopens it. See [stop, resume and restart](../how-to/stop-resume-restart.md#discard-the-work-for-good).
 
 ### `!upgrade`
 
