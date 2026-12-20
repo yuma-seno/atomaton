@@ -1,33 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T21:32:47.707Z",
+  "generatedAt": "2026-12-20T21:37:00.741Z",
   "runNumber": "3063",
   "issues": [
-    {
-      "number": 1875,
-      "title": "reviewer が大きな diff の一部しか読まずに「止める欠陥なし」と結論する（読んだ範囲が結論に出ない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1875",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T21:32:32Z",
-      "prs": [
-        {
-          "number": 1880,
-          "title": "reviewer: 大きな diff は全部読む／読めない範囲は結論に明記して続きの run を立てる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1880",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T20:11:18Z"
-        }
-      ]
-    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -39,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T21:04:36Z",
+      "updatedAt": "2026-12-20T21:34:03Z",
       "prs": [
         {
           "number": 1762,
@@ -63,7 +39,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T21:04:33Z",
+      "updatedAt": "2026-12-20T21:33:59Z",
       "prs": [
         {
           "number": 1784,
@@ -136,7 +112,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T21:04:30Z",
+      "updatedAt": "2026-12-20T21:33:56Z",
       "prs": [
         {
           "number": 1795,
@@ -209,7 +185,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T21:04:22Z",
+      "updatedAt": "2026-12-20T21:33:49Z",
       "prs": [
         {
           "number": 1802,
@@ -233,7 +209,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T21:03:56Z",
+      "updatedAt": "2026-12-20T21:33:23Z",
       "prs": []
     },
     {
@@ -247,7 +223,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T21:03:52Z",
+      "updatedAt": "2026-12-20T21:33:19Z",
       "prs": []
     },
     {
@@ -372,7 +348,7 @@
         "done": 5,
         "total": 5
       },
-      "updatedAt": "2026-12-20T21:03:48Z",
+      "updatedAt": "2026-12-20T21:33:15Z",
       "prs": [
         {
           "number": 1873,
@@ -445,7 +421,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T21:03:28Z",
+      "updatedAt": "2026-12-20T21:33:01Z",
       "prs": [
         {
           "number": 1885,
@@ -571,8 +547,32 @@
         "done": 0,
         "total": 1
       },
-      "updatedAt": "2026-12-20T21:03:20Z",
+      "updatedAt": "2026-12-20T21:32:54Z",
       "prs": []
+    },
+    {
+      "number": 1875,
+      "title": "reviewer が大きな diff の一部しか読まずに「止める欠陥なし」と結論する（読んだ範囲が結論に出ない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1875",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T21:32:32Z",
+      "prs": [
+        {
+          "number": 1880,
+          "title": "reviewer: 大きな diff は全部読む／読めない範囲は結論に明記して続きの run を立てる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1880",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T20:11:18Z"
+        }
+      ]
     },
     {
       "number": 1799,
@@ -581,6 +581,20 @@
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 1887,
+          "title": "run の途中で provider や GitHub が落ちたとき、一時的な障害かを run が区別して書き、patrol が自動再開できるようにする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1887",
+          "state": "open",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T21:36:55Z",
+          "prs": []
+        },
         {
           "number": 1861,
           "title": "環境由来の出口を「印だけ残して patrol に任せる」形にし、メンションを外す（#1818 を含む）",
@@ -766,9 +780,9 @@
       ],
       "progress": {
         "done": 8,
-        "total": 8
+        "total": 9
       },
-      "updatedAt": "2026-12-20T21:32:46Z",
+      "updatedAt": "2026-12-20T21:36:59Z",
       "prs": []
     },
     {
@@ -10899,35 +10913,10 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/923",
       "state": "done",
       "parent": null,
-      "children": [
-        {
-          "number": 924,
-          "title": "get_pr_diff を diff 全文の返信から「保存先パス＋概要」に変える",
-          "url": "https://github.com/yuma-seno/atomaton/issues/924",
-          "state": "done",
-          "parent": 923,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-03T08:16:07Z",
-          "prs": [
-            {
-              "number": 925,
-              "title": "get_pr_diff を diff 全文の返信から「保存先パス＋概要」に変える",
-              "url": "https://github.com/yuma-seno/atomaton/pull/925",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-03T08:13:40Z"
-            }
-          ]
-        }
-      ],
+      "children": [],
       "progress": {
-        "done": 1,
-        "total": 1
+        "done": 0,
+        "total": 0
       },
       "updatedAt": "2026-12-03T09:02:53Z",
       "prs": [
