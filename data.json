@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T20:11:26.524Z",
-  "runNumber": "3046",
+  "generatedAt": "2026-12-20T20:12:50.344Z",
+  "runNumber": "3041",
   "issues": [
+    {
+      "number": 1875,
+      "title": "reviewer が大きな diff の一部しか読まずに「止める欠陥なし」と結論する（読んだ範囲が結論に出ない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1875",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T20:11:36Z",
+      "prs": [
+        {
+          "number": 1880,
+          "title": "reviewer: 大きな diff は全部読む／読めない範囲は結論に明記して続きの run を立てる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1880",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T20:11:18Z"
+        }
+      ]
+    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -395,7 +419,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-20T20:11:12Z"
+                  "updatedAt": "2026-12-20T20:11:45Z"
                 }
               ]
             },
@@ -478,30 +502,6 @@
       "prs": []
     },
     {
-      "number": 1875,
-      "title": "reviewer が大きな diff の一部しか読まずに「止める欠陥なし」と結論する（読んだ範囲が結論に出ない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1875",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T20:04:01Z",
-      "prs": [
-        {
-          "number": 1880,
-          "title": "reviewer: 大きな diff は全部読む／読めない範囲は結論に明記して続きの run を立てる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1880",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T20:11:18Z"
-        }
-      ]
-    },
-    {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1799",
@@ -519,7 +519,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T20:11:15Z",
+          "updatedAt": "2026-12-20T20:12:49Z",
           "prs": [
             {
               "number": 1882,
@@ -770,6 +770,20 @@
           "updatedAt": "2026-12-20T20:04:08Z"
         }
       ]
+    },
+    {
+      "number": 1886,
+      "title": "reviewer の続きの run（未読分を読む /reviewer）が、自分への引き渡しの上限 2 回で止められ、#1880 の約束と食い違う",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1886",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T20:12:45Z",
+      "prs": []
     },
     {
       "number": 1866,
@@ -10997,30 +11011,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-03T07:28:18Z"
-        }
-      ]
-    },
-    {
-      "number": 916,
-      "title": "runner setup が作る gh の設定ディレクトリを、両 UID から読める形にする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/916",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-03T07:16:39Z",
-      "prs": [
-        {
-          "number": 920,
-          "title": "Create gh's config tree in the runner setup, owned by the tool user",
-          "url": "https://github.com/yuma-seno/atomaton/pull/920",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-03T07:07:43Z"
         }
       ]
     }
