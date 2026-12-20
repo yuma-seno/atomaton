@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T17:13:03.285Z",
+  "generatedAt": "2026-12-20T17:21:50.741Z",
   "runNumber": "3015",
   "issues": [
     {
@@ -402,21 +402,31 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T17:13:02Z",
-          "prs": []
+          "updatedAt": "2026-12-20T17:21:49Z",
+          "prs": [
+            {
+              "number": 1870,
+              "title": "base-sync gate: an ancestor parked on its sub-issues is asked to resolve",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1870",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T17:20:03Z"
+            }
+          ]
         },
         {
           "number": 1869,
           "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす（子待ちの guard に塞がれない）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1869",
-          "state": "open",
+          "state": "running",
           "parent": 1867,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T17:13:00Z",
+          "updatedAt": "2026-12-20T17:13:07Z",
           "prs": []
         }
       ],
@@ -424,7 +434,7 @@
         "done": 0,
         "total": 2
       },
-      "updatedAt": "2026-12-20T17:12:52Z",
+      "updatedAt": "2026-12-20T17:14:39Z",
       "prs": []
     },
     {
@@ -611,7 +621,7 @@
         "done": 7,
         "total": 8
       },
-      "updatedAt": "2026-12-20T17:11:28Z",
+      "updatedAt": "2026-12-20T17:13:47Z",
       "prs": []
     },
     {
