@@ -109,6 +109,12 @@ export const RUNNER_WORKFLOW = dispatchableWorkflow("atomaton-runner.yml");
  */
 export const PR_VALIDATION_WORKFLOW = dispatchableWorkflow("atomaton-validate-pr.yml");
 
+/**
+ * The workflow that runs when an issue closes. A close made with `GITHUB_TOKEN` raises no
+ * event for it, so `!close_with_remove_branch` starts it by name.
+ */
+export const ISSUE_CLOSED_WORKFLOW = dispatchableWorkflow("atomaton-sub-issue-closed.yml");
+
 /** The update machinery, started by `!upgrade` and by the release that just landed. */
 export const UPDATE_WORKFLOW = dispatchableWorkflow("atomaton-update.yml");
 
