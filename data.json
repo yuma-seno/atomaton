@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T05:19:23.911Z",
-  "runNumber": "2851",
+  "generatedAt": "2026-12-20T05:26:55.043Z",
+  "runNumber": "399",
   "issues": [
     {
       "number": 1782,
@@ -133,6 +133,20 @@
           "updatedAt": "2026-12-18T11:05:19Z"
         }
       ]
+    },
+    {
+      "number": 1785,
+      "title": "atomaton が engineer に渡すと結論したまま自分に /atomaton を返し続ける。止めたあと新しいコメントが全部削除される詰まりが残る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1785",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T05:26:54Z",
+      "prs": []
     },
     {
       "number": 1778,
@@ -11324,39 +11338,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-11-30T16:30:47Z"
-        }
-      ]
-    },
-    {
-      "number": 734,
-      "title": "domain の概念を domain の語彙で定義する（GitHub の形状は adapter で翻訳）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/734",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-11-30T17:01:24Z",
-      "prs": [
-        {
-          "number": 768,
-          "title": "run が終わったかを domain の語で判定する（#734 の残り 1 箇所）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/768",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T15:45:10Z"
-        },
-        {
-          "number": 760,
-          "title": "domain の判定を domain の語彙で行い、GitHub の形状は adapter で翻訳する",
-          "url": "https://github.com/yuma-seno/atomaton/pull/760",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-11-30T15:29:44Z"
         }
       ]
     }
