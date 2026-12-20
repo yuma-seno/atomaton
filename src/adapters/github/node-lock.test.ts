@@ -97,7 +97,7 @@ function inChild<T>(expression: string): T {
     cmd: [
       process.execPath,
       "-e",
-      `const { standingAskOn, liveRunForNode } = await import(${JSON.stringify(NODE_LOCK)});\n` +
+      `const { standingAskOn, liveRunForNode, lockAbandoned } = await import(${JSON.stringify(NODE_LOCK)});\n` +
         `const { askFreshness } = await import(${JSON.stringify(STALE_LOCK)});\n` +
         `const out = await (async () => ${expression})();\n` +
         `process.stdout.write(JSON.stringify(out));`,
@@ -252,6 +252,31 @@ describe("liveRunForNode", () => {
       () => presence(42, undefined),
     );
     expect(finished.result).toEqual({ read: true, live: false });
+  });
+
+  describe("a queued run that GitHub never gave a job", () => {
+    const stuck = (createdAt: string) =>
+      JSON.stringify([{ databaseId: 777, displayTitle: "engineer on #42", status: "queued", createdAt }]);
+    const old = "2020-01-01T00:00:00Z";
+    const jobs = (stdout: string, code = 0): Rule => ({ match: ["actions/runs/777/jobs"], stdout, code });
+
+    test("an old one with zero jobs is not a run that is coming", () => {
+      const read = withFakeGh([jobs('{"total_count":0}'), ...runs({ runner: stuck(old) })], () => presence(42, undefined));
+      expect(read.result).toEqual({ read: true, live: false });
+    });
+
+    test("an old one with a job, and a young one (not even read), stay live", () => {
+      const withJob = withFakeGh([jobs('{"total_count":1}'), ...runs({ runner: stuck(old) })], () => presence(42, undefined));
+      expect(withJob.result).toEqual({ read: true, live: true });
+      const young = withFakeGh(runs({ runner: stuck(new Date().toISOString()) }), () => presence(42, undefined));
+      expect(young.result).toEqual({ read: true, live: true });
+      expect(young.calls.some((argv) => argv.join(" ").includes("/jobs"))).toBe(false);
+    });
+
+    test("a jobs read that failed stays live", () => {
+      const read = withFakeGh([jobs("", 1), ...runs({ runner: stuck(old) })], () => presence(42, undefined));
+      expect(read.result).toEqual({ read: true, live: true });
+    });
   });
 
   test("a listing that failed is not 'no run'", () => {
@@ -455,5 +480,84 @@ describe("standingAskOn", () => {
     };
     const read = withFakeGh([thread([command(60, 70), hold]), ...runs()], () => ask(42));
     expect(read.result.standing).toBeNull();
+  });
+});
+
+describe("lockAbandoned, a park that waited on a pull request (#1831)", () => {
+  // The sequence from #1822: a stop, then `create_pr` ends the run `waiting` (the result
+  // comment, an `awaitingChecks` park), the pull request is closed, the issue is closed and
+  // reopened, and a person comments. Nothing is open under the node, so what decides the
+  // guard is whether the reopen after the park releases it inside the grace.
+  const PARKED_AT = ago(10);
+  const REOPENED_AT = ago(5);
+
+  const gql = (data: unknown) => JSON.stringify({ data });
+  const page = (nodes: unknown[]) => ({ pageInfo: { hasNextPage: false, endCursor: null }, nodes });
+  /** The node's own history read: an issue, no parent events, no comments that started work. */
+  const history: Rule = {
+    match: ["graphql", "fragment History"],
+    stdout: gql({
+      repository: {
+        n42: { __typename: "Issue", number: 42, title: "t", state: "OPEN", labels: { nodes: [] }, linkEvents: page([]), comments: page([]) },
+      },
+    }),
+  };
+  /** The node's links: no sub-issues, and the pull requests it closes with their states. */
+  const links = (...prs: { number: number; state: string }[]): Rule => ({
+    match: ["graphql", "closedByPullRequestsReferences"],
+    stdout: gql({
+      repository: {
+        issueOrPullRequest: {
+          __typename: "Issue",
+          subIssues: { nodes: [] },
+          closedByPullRequestsReferences: {
+            nodes: prs.map((pr) => ({ ...pr, title: "pr", merged: false, body: "" })),
+          },
+          timelineItems: { nodes: [] },
+        },
+      },
+    }),
+  });
+  /** The timeline's last reopen, or none. */
+  const reopen = (at: string | undefined): Rule => ({
+    match: ["graphql", "REOPENED_EVENT"],
+    stdout: gql({
+      repository: { issueOrPullRequest: { timelineItems: { nodes: at === undefined ? [] : [{ createdAt: at }] } } },
+    }),
+  });
+
+  const abandoned = (rules: Rule[], parkedAt = PARKED_AT): boolean =>
+    withFakeGh([history, ...rules], () =>
+      inChild<boolean>(
+        `lockAbandoned("o/r", 42, ` +
+          `{ claim: { ask: 55, run: 900, at: ${JSON.stringify(parkedAt)} }, ` +
+          `park: { at: ${JSON.stringify(parkedAt)}, answers: 55, awaitingChecks: true } }, ` +
+          `{ source: "run-infrastructure", claim: { read: true, finished: true }, node: { read: true, live: false } }, ` +
+          `${NOW})`,
+      ),
+    ).result;
+
+  test("a park whose pull request closed and whose issue was reopened is released inside its grace", () => {
+    expect(abandoned([links({ number: 7, state: "CLOSED" }), reopen(REOPENED_AT)])).toBe(true);
+  });
+
+  test("a park nobody reopened is held while its grace runs", () => {
+    expect(abandoned([links({ number: 7, state: "CLOSED" }), reopen(undefined)])).toBe(false);
+  });
+
+  test("a park is held while its pull request is open, reopened or not", () => {
+    expect(abandoned([links({ number: 7, state: "OPEN" }), reopen(REOPENED_AT)])).toBe(false);
+  });
+
+  test("a reopen from before the park does not release it", () => {
+    expect(abandoned([links({ number: 7, state: "CLOSED" }), reopen(ago(20))])).toBe(false);
+  });
+
+  test("a timeline that cannot be read keeps the hold", () => {
+    const unreadable: Rule = {
+      match: ["graphql", "REOPENED_EVENT"],
+      stdout: JSON.stringify({ errors: [{ message: "Could not resolve to an Issue" }] }),
+    };
+    expect(abandoned([links({ number: 7, state: "CLOSED" }), unreadable])).toBe(false);
   });
 });

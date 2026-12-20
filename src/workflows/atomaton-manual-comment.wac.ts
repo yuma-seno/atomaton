@@ -76,20 +76,22 @@ const parseCommandStep = new TypedOutputsStep(
 );
 
 /**
- * The guard, and the one command it must not eat.
+ * The guard, and the commands it must not eat.
  *
- * Every other slash command asks for work to START, and starting a second run on an
- * issue that already has one is the race this guard exists to prevent. `/stop` is the
- * opposite: its entire meaning is "act on the run that is happening right now", so a
- * guard that deleted it would make it unusable at exactly the moment it is for.
+ * A slash command asks for work to START, and starting a second run on an issue that
+ * already has one is the race this guard exists to prevent. A `!` control command is the
+ * opposite: it acts on the node as it stands right now (`!stop` on the run in progress,
+ * `!close_with_remove_branch` and `!resume` on the node's state), and each one refuses
+ * for itself when the state does not allow it. A guard that deleted one would make it
+ * unusable while the node is waiting, which is exactly when a person reaches for it.
  *
- * The exemption is one command wide on purpose. Nothing else earns it.
+ * So the guard runs only for a comment that parsed to no control command.
  */
 const guardStep = new TypedOutputsStep(
   {
     name: "Guard: reject comment while atomaton/in-progress",
     id: "guard",
-    if: `(${IS_HUMAN_COMMENT}) && ${parseCommandStep.rawOutputs.control} != 'stop'`,
+    if: `(${IS_HUMAN_COMMENT}) && ${parseCommandStep.rawOutputs.control} == ''`,
     shell: "bash",
     env: {
       GH_TOKEN: "${{ github.token }}",

@@ -52,6 +52,7 @@ import {
 } from "./tags.ts";
 import { runLivenessOn } from "./run-status.ts";
 import { openUnderOf } from "./issue-links.ts";
+import { reopenedAfter } from "./reopened.ts";
 import { awaitingChecksGraceMinutes } from "../runner/config.ts";
 import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from "../../domain/work/addressee.ts";
 import { lockVerdict } from "../../domain/work/stale-lock.ts";
@@ -1270,6 +1271,7 @@ function holdHealed(
   // passes `{read:false}` and lands on the claim's own clock
   // (`CLAIM_WITHOUT_RUN_MINUTES`), the fallback the judgement states.
   const lock = lockOf(shaped.comments, shaped);
+  const openUnder = lock.park !== undefined ? openUnderOf(repo, number) : 0;
   const verdict = lockVerdict({
     claim: lock.claim,
     parked: lock.park !== undefined,
@@ -1277,7 +1279,9 @@ function holdHealed(
     awaitingChecks: lock.park?.awaitingChecks === true,
     // The validation's wait, as this project configured it — see `node-lock.ts`.
     awaitingChecksGraceMinutes: awaitingChecksGraceMinutes(),
-    openUnder: lock.park !== undefined ? openUnderOf(repo, number) : 0,
+    openUnder,
+    reopenedSincePark:
+      lock.park !== undefined && openUnder === 0 && reopenedAfter(repo, Number(number), lock.park.at),
     // The claim this walk left open, asked about by the canonical fact's own read (#1146):
     // the pointer is the thread's, the answer never is.
     liveness: runLivenessOn(repo, Number(number), lock.claim),

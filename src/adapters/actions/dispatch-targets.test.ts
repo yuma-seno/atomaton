@@ -275,6 +275,39 @@ console.log(JSON.stringify(started));
    * rule itself. The earliest hold naming the head is the anchor, and a later one cannot
    * move it.
    */
+  /** A run this dispatch made (created far in the future of any clock), and what its jobs read says. */
+  const startedRun = (conclusion = ""): FakeGhRule => ({
+    match: ["run", "list", "atomaton-validate-pr.yml"],
+    stdout: JSON.stringify([
+      { databaseId: 4242, displayTitle: "#7", status: conclusion ? "completed" : "queued", conclusion, createdAt: "2099-01-01T00:00:00Z" },
+    ]),
+  });
+  const jobs = (answer: Partial<FakeGhRule>): FakeGhRule => ({ match: ["api", "runs/4242/jobs"], ...answer }) as FakeGhRule;
+
+  test("a run with no jobs is started again, and stops at the limit", () => {
+    const answer = once({ head: SHA }, [startedRun(), jobs({ stdout: '{"total_count":0}' })]);
+    expect(answer.dispatched).toBe(true);
+    // The first dispatch and two relaunches.
+    expect(answer.calls).toHaveLength(3);
+  });
+
+  test("a run that died at startup is started again", () => {
+    const answer = once({ head: SHA }, [startedRun("startup_failure")]);
+    expect(answer.calls).toHaveLength(3);
+  });
+
+  test("a run with jobs is not started again", () => {
+    const answer = once({ head: SHA }, [startedRun(), jobs({ stdout: '{"total_count":2}' })]);
+    expect(answer.dispatched).toBe(true);
+    expect(answer.calls).toHaveLength(1);
+  });
+
+  test("a jobs read that failed is not 'no jobs' and starts nothing again", () => {
+    const answer = once({ head: SHA }, [startedRun(), jobs({ code: 1, stderr: "HTTP 404: Not Found" })]);
+    expect(answer.dispatched).toBe(true);
+    expect(answer.calls).toHaveLength(1);
+  });
+
   test("a second hold for the same head does not make the live run look older than it", () => {
     const answer = once({ head: SHA }, [
       holds({ head: SHA, at: "2026-10-24T09:00:00Z" }, { head: SHA, at: "2026-10-24T09:00:10Z" }),
