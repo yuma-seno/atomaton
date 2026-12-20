@@ -1,23 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T08:07:36.983Z",
-  "runNumber": "2882",
+  "generatedAt": "2026-12-20T08:08:58.850Z",
+  "runNumber": "1426",
   "issues": [
-    {
-      "number": 1799,
-      "title": "patrol の機能を棚卸しして見直す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1799",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T08:06:28Z",
-      "prs": []
-    },
     {
       "number": 1778,
       "title": "Atomaton: workflow runs are stuck in the queue",
@@ -391,6 +377,20 @@
           "updatedAt": "2026-12-20T08:07:35Z"
         }
       ]
+    },
+    {
+      "number": 1799,
+      "title": "patrol の機能を棚卸しして見直す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1799",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T08:08:57Z",
+      "prs": []
     },
     {
       "number": 1800,
