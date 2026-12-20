@@ -863,7 +863,10 @@ export function decideMergeReadiness(
     }
   }
 
+  // Only where a ruleset reads the missing context: there a CI run writes it. Where none
+  // does, the missing context is `atomaton-check` itself, which only a validation writes.
   const needsCiDispatch =
+    rulesetRequiresChecks &&
     blockers.some((b) => b.kind === "checks-missing") && !blockers.some((b) => CI_WOULD_BE_WASTED.has(b.kind));
 
   // The other recovery path, and the NARROWER guard. `CI_WOULD_BE_WASTED` cannot stand in

@@ -4428,7 +4428,7 @@ describe("mcp/github.ts", () => {
               }),
             },
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
-            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [{ name: "atomaton-check", status: "completed", conclusion: "success" }] }) },
             { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
             // The ordinary stacked head: a validation ran for it, so the CI run that names
             // it is still there after it concluded. Nothing is dispatched -- the recovery
@@ -4554,9 +4554,9 @@ describe("mcp/github.ts", () => {
       };
       try {
         const first = await readiness("first.log", {});
-        // Still mergeable: the ruleset requires nothing and GitHub would merge it. What is
-        // missing is the run that was going to look at the change, and that is not a gate.
-        expect(first.answer.ready).toBe(true);
+        // Not mergeable yet: the ruleset requires nothing, so Atomaton itself refuses a head
+        // no `atomaton-check` has passed. The validation dispatched below is what lifts it.
+        expect(first.answer.ready).toBe(false);
         expect(first.answer.validation_dispatched).toBe(true);
         expect(first.answer.ci_dispatched).toBe(false);
         expect(first.answer.summary).toContain("Validation has been started");
@@ -4617,7 +4617,7 @@ describe("mcp/github.ts", () => {
           }),
         },
         { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
-        { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+        { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [{ name: "atomaton-check", status: "completed", conclusion: "success" }] }) },
         { match: ["rules/branches/main"], stdout: "[]" },
         { match: ["pulls/802/files"], stdout: "" },
         // The thread, which the merge judgment reads beside the pull request (#1149):
@@ -4680,7 +4680,7 @@ describe("mcp/github.ts", () => {
               }),
             },
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
-            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [{ name: "atomaton-check", status: "completed", conclusion: "success" }] }) },
             {
               match: ["actions/runs?head_sha=abc123"],
               stdout: JSON.stringify({ workflow_runs: [{ name: "pull-request-checks", status: "in_progress" }] }),
@@ -4806,7 +4806,7 @@ describe("mcp/github.ts", () => {
               }),
             },
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
-            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [{ name: "atomaton-check", status: "completed", conclusion: "success" }] }) },
             { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
             { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
             {
@@ -4968,7 +4968,7 @@ describe("mcp/github.ts", () => {
               }),
             },
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
-            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [{ name: "atomaton-check", status: "completed", conclusion: "success" }] }) },
             { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
             { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
             {
@@ -5055,7 +5055,7 @@ describe("mcp/github.ts", () => {
               }),
             },
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
-            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [{ name: "atomaton-check", status: "completed", conclusion: "success" }] }) },
             { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
             { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
             {
@@ -5127,7 +5127,7 @@ describe("mcp/github.ts", () => {
               }),
             },
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
-            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [{ name: "atomaton-check", status: "completed", conclusion: "success" }] }) },
             { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
             { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
             {
@@ -5534,7 +5534,7 @@ describe("mcp/github.ts", () => {
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
               {
                 match: ["commits/abc123/check-runs"],
-                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }] }),
+                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: "success" }] }),
               },
               { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
               { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
@@ -5667,7 +5667,7 @@ describe("mcp/github.ts", () => {
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
               {
                 match: ["commits/abc123/check-runs"],
-                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }] }),
+                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: "success" }] }),
               },
               { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
               { match: ["rules/branches/atomaton/issue-300"], stdout: "[]" },
@@ -5761,7 +5761,7 @@ describe("mcp/github.ts", () => {
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
               {
                 match: ["commits/abc123/check-runs"],
-                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }] }),
+                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: "success" }] }),
               },
               { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
               { match: ["rules/branches/atomaton/issue-300"], stdout: "[]" },
@@ -5848,7 +5848,7 @@ describe("mcp/github.ts", () => {
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
               {
                 match: ["commits/abc123/check-runs"],
-                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }] }),
+                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: "success" }] }),
               },
               { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
               { match: ["rules/branches/atomaton/issue-300"], stdout: "[]" },
@@ -5945,7 +5945,7 @@ describe("mcp/github.ts", () => {
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
               {
                 match: ["commits/abc123/check-runs"],
-                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }] }),
+                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: "success" }] }),
               },
               { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
               { match: ["rules/branches/atomaton/issue-300"], stdout: "[]" },
