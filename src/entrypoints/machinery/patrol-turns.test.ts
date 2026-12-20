@@ -827,17 +827,13 @@ describe("patrol-turns.ts", () => {
     expect(posted(r.ghCalls)).toEqual([]);
   });
 
-  // Thread shape standing in for "a person and the patrol act at once": a real race cannot be
-  // run here (the fake gh holds no state), so each order is a thread. A person's command that
-  // lands after the patrol's marker is theirs to run (the manual-comment path starts it with
-  // the comment as its ask), so the pass starts nothing beside it.
-  test("a person's command after a restart marker is not started a second time by the pass", () => {
+  // A person's command is a request like any other: the patrol does not ask who wrote it. One
+  // that no run took up, a while after it was written, is started again.
+  test("a person's command after a restart marker that no run took up is restarted like any request", () => {
     const earlier = { id: 900, body: restartMarker("reviewer", 899, 2), user: { type: "Bot" }, created_at: hoursAgo(4) };
     const r = run(PASS, rules([markerVisible(), earlier, comment(901, "/reviewer", 2)]));
     expect(r.status).toBe(0);
-    expect(dispatches(r.ghCalls)).toEqual([]);
-    expect(markersPosted(r.ghCalls)).toEqual([]);
-    expect(r.stdout).toContain("human-commented");
+    expect(dispatches(r.ghCalls)).toHaveLength(1);
   });
 
   // The other order: the person comments on a request the patrol's marker already stands for,
