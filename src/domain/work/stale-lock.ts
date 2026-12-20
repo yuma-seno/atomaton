@@ -480,6 +480,11 @@ export function lockVerdict(args: {
    */
   readonly openUnder: number | undefined;
   /**
+   * Whether the node was reopened after the park was written. Only read when parked and
+   * nothing is open under it; absent is "not read", which keeps the grace.
+   */
+  readonly reopenedSincePark?: boolean;
+  /**
    * The request standing on the thread with no claim on it, and what became of it (#985)
    * — `undefined` when the caller did not read it, or read that nothing asks for a run.
    *
@@ -507,7 +512,12 @@ export function lockVerdict(args: {
         ? VALIDATION_HOLD_STALE_MINUTES
         : (args.awaitingChecksGraceMinutes ?? AWAITING_CHECKS_GRACE_MINUTES)
       : PARK_COLLECTION_MINUTES;
-    if (!parkOverdue(args.parkedSince, args.nowMs, grace)) return "hold";
+    // A node reopened after its park, with nothing open under it, waits for nobody: what the
+    // park waited on (its pull request, its children) closed and the node was closed and
+    // reopened since, so no collection or validation verdict is coming and the grace has
+    // nothing left to protect.
+    const orphaned = args.openUnder === 0 && args.reopenedSincePark === true;
+    if (!orphaned && !parkOverdue(args.parkedSince, args.nowMs, grace)) return "hold";
     // The park is overdue and nothing is open under it. A resume that IS dispatched
     // claims the parked ask first, so a claim made after the park is a live run holding
     // the ball and its own ending will answer — that is what this last check reads.
