@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T16:09:33.209Z",
-  "runNumber": "3008",
+  "generatedAt": "2026-12-20T16:09:55.302Z",
+  "runNumber": "3009",
   "issues": [
     {
       "number": 1759,
@@ -461,6 +461,20 @@
       "prs": []
     },
     {
+      "number": 1839,
+      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T16:09:35Z",
+      "prs": []
+    },
+    {
       "number": 1845,
       "title": "子の PR が、遅れた枝のまま親に入り、親の枝で初めてテストが食い違う",
       "url": "https://github.com/yuma-seno/atomaton/issues/1845",
@@ -471,14 +485,14 @@
           "number": 1864,
           "title": "木の中で気づいた不具合は、持ち主のスレッドに返し、親の無い Issue にしない（#1849 の再実施）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1864",
-          "state": "open",
+          "state": "running",
           "parent": 1845,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T16:07:55Z",
+          "updatedAt": "2026-12-20T16:09:54Z",
           "prs": []
         },
         {
@@ -593,20 +607,6 @@
           "updatedAt": "2026-12-20T14:20:08Z"
         }
       ]
-    },
-    {
-      "number": 1839,
-      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T16:08:28Z",
-      "prs": []
     },
     {
       "number": 1778,
