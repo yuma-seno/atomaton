@@ -1,0 +1,443 @@
+diff --git a/.github/atomaton/prompt-template.md b/.github/atomaton/prompt-template.md
+index 19eda98e1..144daf12c 100644
+--- a/.github/atomaton/prompt-template.md
++++ b/.github/atomaton/prompt-template.md
+@@ -197,7 +197,12 @@ the line; work out whether the cause is the tool's own implementation under
+ `.github/atomaton-runtime/tools/`, the environment that runs it, or your use of
+ it; open an issue for it with `create_root_issue` -- not `create_sub_issue`, which
+ links its issue under this run's own and is refused on a pull request run -- and
+-quote the line as it arrived with which call carried it. Say so in your report,
++quote the line as it arrived with which call carried it. `create_root_issue` is for
++what belongs to no tree: the tools and the environment. A defect in the code of the
++tree you are working in (an `atomaton/issue-*` branch, or an issue with a parent) goes
++to the tree's owner with `report_to_owner`, which posts it on the owner's thread and
++asks its agent to take it up; the owner decides whether to fix it or split it into a
++child, and no parentless issue is made. Say so in your report,
+ then carry on.
+ One issue covers a problem however many times it recurs; say it once in your
+ report, and carry on. The work is blocked only if the degraded answer was
+diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
+index bf2380e85..24671f77c 100644
+--- a/src/adapters/actions/dispatch-targets.ts
++++ b/src/adapters/actions/dispatch-targets.ts
+@@ -24,6 +24,7 @@
+  * | `dispatchIssueClosed` | `issues.closed`, which GitHub does not deliver for the close `!close_with_remove_branch` makes |
+  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |
+  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |
++ * | `dispatchAgentOnOwnerReport` | `issue_comment.created`, which GitHub does not deliver for the report `report_to_owner` posts on the owner's thread with the run's own token |
+  * | `dispatchAgentOnResumedIssue` | `issues.closed`, which GitHub does not deliver to the issue that was waiting on the one just closed |
+  * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report-config-findings.ts` used to post |
+  * | `dispatchRunner` (`dispatch.ts`) | every hand-off from one agent to the next |
+@@ -64,6 +65,7 @@ import {
+   RESUMED_BY_TAG,
+   VALIDATION_REFUSED_TAG,
+   withLLMContext,
++  withoutTags,
+ } from "../../adapters/github/tags.ts";
+ import { commentOn, commentOnWithId } from "../../adapters/github/comments.ts";
+ import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
+@@ -863,6 +865,38 @@ export function dispatchAgentOnFiledIssue(
+   });
+ }
+ 
++/**
++ * Put a defect an agent found inside a work tree on the thread of the issue that owns the
++ * tree, and ask the agent that was on it to take it up.
++ *
++ * The alternative is a root issue, which belongs to no tree: nobody who owns the code
++ * decides about it, and a tree's shape changes only by its owner's hand. The owner's own
++ * agent gets the report and decides whether to fix it or split it into a child, so no run
++ * is started that the owner did not choose. `body` is the reporting agent's text and is
++ * written by the caller already checked; it is untagged here for the reason
++ * `linkToExisting` gives.
++ */
++export function dispatchAgentOnOwnerReport(
++  repo: string,
++  owner: number,
++  agent: string,
++  options: { body: string; notify?: string; report?: ReportingRun },
++): DispatchOutcome {
++  const notify = (options.notify ?? "").trim();
++  const from = reportedFromLine(options.report ?? {});
++  return dispatchDirective(repo, owner, agent, {
++    context: `a defect found in the work tree of #${owner} was reported to it, so ${agent} was asked to take it up`,
++    notify,
++    directive:
++      `${mentionPrefix(notify)}\`${agent}\` is asked to take up this report.\n\n` +
++      "An agent working inside this issue's tree found a defect in the tree's code. No issue was " +
++      "opened for it: whether to fix it here or to split it into a child is this issue's decision.\n" +
++      (from === "" ? "" : `${from}\n`) +
++      "\n---\n\n" +
++      withoutTags(options.body),
++  });
++}
++
+ /**
+  * What to tell the caller when the run on a just-filed issue did not start.
+  *
+diff --git a/src/content/agent-definitions/atomaton.md b/src/content/agent-definitions/atomaton.md
+index 472fa5363..623f753ae 100644
+--- a/src/content/agent-definitions/atomaton.md
++++ b/src/content/agent-definitions/atomaton.md
+@@ -118,6 +118,8 @@ reviewed.
+ 
+ When the issue is a new project with no application yet, load `project-bootstrap` before decomposing: the stack, then a deployed do-nothing app with one end-to-end test, come before any feature child.
+ 
++A defect found in the code of a tree you own is yours to decide: fix it in this issue, or file it as a child with `create_sub_issue`. A defect a child reports arrives as a comment on this thread through `report_to_owner`; do not answer it with `create_root_issue`, which is for the tools and the environment only.
++
+ Never accept "this environment does not have it" as a premise of a decomposition — a tool, device, emulator, skill, agent or prompt the work needs to be verified. File an environment issue first with `create_root_issue`, and keep every child that needs it waiting: pass `waiting_issue` (the waiting issue's number) so the waiting issue is resumed when the environment issue closes as completed. The environment issue's deliverable is a change under `.github/atomaton/**`, which a person merges; hand it to `engineer` knowing that.
+ 
+ Repository setup gaps such as a missing Atomaton label are not product decisions and must not change the decomposition. `create_sub_issue` provisions the required sub-issue label. If a creation call fails, read the tool error, correct the call when possible, and retry the child creation. Never replace a multi-child plan with a partial `/engineer` handoff on the root issue.
+diff --git a/src/content/prompt-template.md b/src/content/prompt-template.md
+index 79d0ee1ba..1146bbf85 100644
+--- a/src/content/prompt-template.md
++++ b/src/content/prompt-template.md
+@@ -202,7 +202,12 @@ the line; work out whether the cause is the tool's own implementation under
+ `.github/atomaton-runtime/tools/`, the environment that runs it, or your use of
+ it; open an issue for it with `create_root_issue` -- not `create_sub_issue`, which
+ links its issue under this run's own and is refused on a pull request run -- and
+-quote the line as it arrived with which call carried it. Say so in your report,
++quote the line as it arrived with which call carried it. `create_root_issue` is for
++what belongs to no tree: the tools and the environment. A defect in the code of the
++tree you are working in (an `atomaton/issue-*` branch, or an issue with a parent) goes
++to the tree's owner with `report_to_owner`, which posts it on the owner's thread and
++asks its agent to take it up; the owner decides whether to fix it or split it into a
++child, and no parentless issue is made. Say so in your report,
+ then carry on.
+ One issue covers a problem however many times it recurs; say it once in your
+ report, and carry on. The work is blocked only if the degraded answer was
+diff --git a/src/content/skills/engineering/environment/SKILL.md b/src/content/skills/engineering/environment/SKILL.md
+index 23f4bec83..3984ecb98 100644
+--- a/src/content/skills/engineering/environment/SKILL.md
++++ b/src/content/skills/engineering/environment/SKILL.md
+@@ -37,7 +37,7 @@ The thing to fix is not only CI — prompts, agent definitions and skills under
+ `.github/atomaton/` are environment too. Never stand in for the missing piece with
+ a weaker check; fix the environment.
+ 
+-**File an environment issue.** Call `create_root_issue` for the gap, and pass
++**File an environment issue.** `create_root_issue` is for the tools and the environment only; a defect in the code of the tree you work in goes to its owner with `report_to_owner`, not to a parentless issue. Call `create_root_issue` for the gap, and pass
+ `waiting_issue` (the number of the issue you are working on) when your issue
+ cannot go on without it. Say what is missing, what it is needed for, and where it
+ belongs. When the environment issue is closed as completed, the machinery comments
+diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
+index ec1345d79..3c06b33d8 100644
+--- a/src/entrypoints/tools/mcp/github.ts
++++ b/src/entrypoints/tools/mcp/github.ts
+@@ -45,6 +45,7 @@ import {
+   OPEN_BASE_EDIT_PR_SCHEMA,
+   PR_CONTEXT_NUMBER_ARG_SCHEMA,
+   REPO,
++  REPORT_TO_OWNER_SCHEMA,
+   ROOT_ISSUE_ARGS_SCHEMA,
+   SEARCH_CODE_SCHEMA,
+   SYNC_BRANCH_SCHEMA,
+@@ -52,7 +53,7 @@ import {
+   MARK_READY_FOR_REVIEW_SCHEMA,
+   log,
+ } from "./lib/github/plumbing.ts";
+-import { closeSubIssue, createRootIssue, createSubIssue, editSubIssueBody, getIssue, getIssueComments, listIssues, SUB_ISSUE_CLOSE_SCHEMA, SUB_ISSUE_EDIT_SCHEMA } from "./lib/github/issues.ts";
++import { closeSubIssue, createRootIssue, reportToOwner, createSubIssue, editSubIssueBody, getIssue, getIssueComments, listIssues, SUB_ISSUE_CLOSE_SCHEMA, SUB_ISSUE_EDIT_SCHEMA } from "./lib/github/issues.ts";
+ import { createPr, markReadyForReview, openBaseEditPr, updatePr } from "./lib/github/pr-write.ts";
+ import { commitAndPush, mergeBaseIntoBranch, syncBranch } from "./lib/github/git.ts";
+ import {
+@@ -90,9 +91,15 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+     schema: SUB_ISSUE_CLOSE_SCHEMA,
+     handler: closeSubIssue,
+   }),
++  defineMcpTool({
++    name: "report_to_owner",
++    description: "Report a defect you noticed in the code of the work tree this run is in -- a run on an `atomaton/issue-*` branch, an issue that has a parent, or a pull request that delivers one -- to the issue that owns the tree: the report is posted on its thread and the agent that was on it is asked to take it up. It decides whether to fix the defect itself or split it into a child; no issue is created and no run is started on anything but the owner. Use this INSTEAD of create_root_issue for such defects, which would be an issue with no parent that no tree counts and no owner chose; create_root_issue stays for what is not the tree's code -- a defect in the tools or the environment. The owner is found from this run's own node: an issue's parent, or the issue a pull request delivers. Refused on a run whose issue has no parent, since that run owns its tree and decides itself. This mutates GitHub and records the operation in Atomaton's audit log.",
++    schema: REPORT_TO_OWNER_SCHEMA,
++    handler: reportToOwner,
++  }),
+   defineMcpTool({
+     name: "create_root_issue",
+-    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. An open issue that already carries the same title is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number): once the new issue is closed as completed the machinery comments on the waiting issue and starts an agent on it again, and a close as not planned starts nothing. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the title.",
++    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): that goes to the tree's owner with report_to_owner, which makes no issue. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. An open issue that already carries the same title is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number): once the new issue is closed as completed the machinery comments on the waiting issue and starts an agent on it again, and a close as not planned starts nothing. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the title.",
+     schema: ROOT_ISSUE_ARGS_SCHEMA,
+     handler: createRootIssue,
+   }),
+diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
+index 31437dbb5..f7cbc6241 100644
+--- a/src/entrypoints/tools/mcp/lib/github/issues.ts
++++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
+@@ -18,7 +18,7 @@ import { conclusionComment } from "../../../../../domain/work/close-request.ts";
+ import { readTargetState } from "../../../../../adapters/github/target-state.ts";
+ import { remainingIssueBranches } from "../../../../../adapters/github/remaining-branches.ts";
+ import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
+-import { WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
++import { PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
+ import { endingIdentity } from "../../../lib/turn-identity.ts";
+ import { actorOfIsBot } from "../../../../../adapters/github/actor.ts";
+ import type { GhIssueAuthor } from "../../../../../adapters/github/wire-types.ts";
+@@ -36,10 +36,12 @@ import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
+ import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
+ import { findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
+ import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
+-import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
++import { readPullRequest } from "../../../../../adapters/github/pull-request.ts";
++import { mostRecentAgentOn } from "../../../../../adapters/github/agent-on-issue.ts";
++import { dispatchAgentOnFiledIssue, dispatchAgentOnOwnerReport, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
+ import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
+ import type { ReportingRun } from "../../../../../domain/work/filed-issue.ts";
+-import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
++import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, REPORT_TO_OWNER_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
+ import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
+ 
+ /**
+@@ -460,6 +462,87 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
+   });
+ }
+ 
++/**
++ * The issue that owns the tree this run works in, or why this run is not inside one.
++ *
++ * An issue run's owner is its parent. A pull request run's is the issue it delivers,
++ * which the pull request names in its own body: nothing is under a pull request.
++ */
++function treeOwner(node: number): { owner: number } | { problem: string } {
++  if (isPrRun()) {
++    const read = readPullRequest<{ body?: string }>(REPO, node, "body");
++    const owner = read.known ? PARENT_ISSUE_TAG.readProse(read.value.body ?? "") : undefined;
++    return owner === undefined
++      ? { problem: `pull request #${node} names no issue it delivers, so there is no owner to report to.` }
++      : { owner };
++  }
++  const found = parentIssueOf(REPO, node);
++  if (!found.known) return { problem: `${found.why}, so the owner of the tree could not be found.` };
++  if (found.parent === 0) {
++    return { problem: `#${node} has no parent: this run's issue owns its tree, so it decides about the defect itself.` };
++  }
++  return { owner: found.parent };
++}
++
++/**
++ * Report a defect found in a work tree to the issue that owns the tree, and wake its agent.
++ *
++ * `create_root_issue` filed these as issues with no parent, which no tree counts and no
++ * owner chose: the code belongs to a tree, and what happens to a tree's code is its
++ * owner's decision. This writes the report on the owner's thread instead, asks the agent
++ * that was on it to take it up, and creates no issue. It starts one run on an agent
++ * already running work, never a new kind of one.
++ *
++ * A run with no owner is refused rather than redirected: a root issue's run IS the owner,
++ * and `create_sub_issue` is how it hands a defect to a child.
++ */
++export async function reportToOwner(a: z.infer<typeof REPORT_TO_OWNER_SCHEMA>): Promise<string> {
++  const node = nodeNumber();
++  if (node === undefined) {
++    mcpFail("report_to_owner finds the owner from the node this run sits on, and this run has no node number in its environment.");
++  }
++  const body = checkedIssueBody(
++    a.body,
++    "A report goes on the owner's thread for its agent to read, so describe the defect in prose.",
++    "A report is what the owner's agent reads to decide about the defect.",
++  );
++
++  const found = treeOwner(node);
++  if ("problem" in found) {
++    mcpFail(`${found.problem} Use create_sub_issue under this run's issue for work of its own, or create_root_issue for a defect in the tools or the environment.`);
++  }
++  const owner = found.owner;
++
++  const agent = mostRecentAgentOn(REPO, owner);
++  const report: ReportingRun = {
++    node,
++    runUrl: (process.env.ATOMATON_RUN_URL ?? "").trim(),
++    agent: (process.env.AGENT ?? "").trim(),
++  };
++  if (agent === "") {
++    // Nobody to ask, but the report must still reach the thread: a person reads it there.
++    const posted = commentOnDetailed(REPO, owner, `A defect was reported from #${node}; no agent is known on this issue to take it up.\n\n---\n\n${withoutTags(body)}`);
++    if (!posted.ok) mcpFail(`The report could not be posted on #${owner}: ${(posted.stderr || posted.stdout).trim().slice(0, 300)}`);
++    logOp("report_to_owner", { owner, from: node, outcome: "no-agent" });
++    return JSON.stringify({ owner, reported: true, auto_start: { outcome: "no-agent" }, note: `The report is on #${owner}, but no agent was found there to start.` });
++  }
++
++  const outcome = dispatchAgentOnOwnerReport(REPO, owner, agent, {
++    body,
++    notify: (process.env.NOTIFY ?? "").trim(),
++    report,
++  });
++  logOp("report_to_owner", { owner, from: node, agent, outcome });
++  const note = filedIssueStartNote(outcome, agent);
++  return JSON.stringify({
++    owner,
++    reported: outcome !== "failed",
++    created: false,
++    auto_start: { agent, outcome, ...(note === "" ? {} : { note }) },
++    note: `The report was put on #${owner}'s thread; no issue was created. The owner decides whether to fix it or split it into a child.`,
++  });
++}
++
+ /**
+  * What to tell the caller when an open issue already carries this title.
+  *
+diff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
+index 62e49af95..748433a4f 100644
+--- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts
++++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
+@@ -320,6 +320,17 @@ export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
+     ),
+ });
+ 
++/** `report_to_owner`'s arguments: the report, and nothing else, because the owner is found from the run's own node. */
++export const REPORT_TO_OWNER_SCHEMA = z.object({
++  body: z
++    .string()
++    .describe(
++      "The report, in prose: what is wrong in the tree's code, how to reproduce it, and where. " +
++        "Written for the owner's agent, which decides whether to fix it or split it into a child. " +
++        "Required in substance: an empty body is refused.",
++    ),
++});
++
+ export const LIST_ISSUES_SCHEMA = z.object({
+   state: z.enum(["open", "closed", "all"]).optional().describe("Issue state filter. Defaults to 'open'."),
+   labels: stringArray("Return only issues matching these repository labels.").optional(),
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 93473bdca..e092f7efc 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -3739,6 +3739,141 @@ describe("mcp/github.ts", () => {
+     });
+   }
+ 
++  /**
++   * A defect found inside a tree goes to the tree's owner, not to an issue with no parent.
++   * `create_root_issue` stays for what is not the tree's code, and still files from inside
++   * a tree: an environment issue is filed from a child with `waiting_issue`.
++   */
++  describe("report_to_owner and create_root_issue inside a work tree", () => {
++    const callsOf = (log: string): string[][] =>
++      readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
++    const ownerThread: FakeGhRule[] = [
++      { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
++      { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 900, user: { login: "github-actions[bot]", type: "Bot" }, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
++      { match: ["api", "issues/7"], stdout: JSON.stringify({ state: "open" }) },
++      { match: ["workflow", "run"], stdout: "" },
++    ];
++
++    test("an issue run's report lands on its parent's thread, wakes the parent's agent and creates no issue", async () => {
++      const dir = mkdtempSync(join(tmpdir(), "atomaton-report-owner-"));
++      const log = join(dir, "gh.log");
++      try {
++        const r = await sendRequest(
++          "github.ts",
++          { jsonrpc: "2.0", id: 60, method: "tools/call", params: { name: "report_to_owner", arguments: { body: "The parser drops the last row." } } },
++          {
++            ...fakeGhSeam(),
++            TYPE: "issue",
++            NUMBER: "21",
++            AGENT: "engineer",
++            FAKE_GH_LOG: log,
++            FAKE_GH_RESPONSES: JSON.stringify([...issueLinksGraphql(21, { parent: 7 }), ...ownerThread]),
++          },
++        );
++        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
++        expect(JSON.parse(r.result.content[0].text)).toMatchObject({ owner: 7, reported: true, auto_start: { agent: "atomaton", outcome: "dispatched" } });
++
++        const calls = callsOf(log);
++        const posted = calls.find((argv) => argv[0] === "api" && argv.includes("POST") && argv.some((a) => a.includes("issues/7/comments")))!;
++        const comment = posted[posted.indexOf("-f") + 1]!;
++        expect(comment).toContain("The parser drops the last row.");
++        expect(comment).toContain("Reported from #21 by `engineer`");
++        expect(comment).toContain("<!-- atomaton:dispatch=atomaton -->");
++        const dispatched = calls.find((argv) => argv[0] === "workflow") ?? [];
++        expect(dispatched.join(" "), "the owner is started").toContain("number=7");
++        expect(calls.some((argv) => argv[0] === "issue" && argv[1] === "create"), "no issue is created").toBe(false);
++      } finally {
++        removeTemp(dir);
++      }
++    });
++
++    test("a pull request run's report goes to the issue the pull request delivers", async () => {
++      const dir = mkdtempSync(join(tmpdir(), "atomaton-report-owner-pr-"));
++      const log = join(dir, "gh.log");
++      try {
++        const r = await sendRequest(
++          "github.ts",
++          { jsonrpc: "2.0", id: 61, method: "tools/call", params: { name: "report_to_owner", arguments: { body: "The cache is never cleared." } } },
++          {
++            ...fakeGhSeam(),
++            TYPE: "pr",
++            NUMBER: "30",
++            FAKE_GH_LOG: log,
++            FAKE_GH_RESPONSES: JSON.stringify([
++              { match: ["pr", "view", "30"], stdout: JSON.stringify({ body: "Body\n<!-- atomaton:parent-issue=7 -->" }) },
++              ...ownerThread,
++            ]),
++          },
++        );
++        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
++        expect(JSON.parse(r.result.content[0].text)).toMatchObject({ owner: 7, reported: true });
++        expect(callsOf(log).some((argv) => argv[0] === "issue" && argv[1] === "create")).toBe(false);
++      } finally {
++        removeTemp(dir);
++      }
++    });
++
++    test("a run on a parentless issue owns its tree and is told so, with nothing posted", async () => {
++      const dir = mkdtempSync(join(tmpdir(), "atomaton-report-owner-root-"));
++      const log = join(dir, "gh.log");
++      try {
++        const r = await sendRequest(
++          "github.ts",
++          { jsonrpc: "2.0", id: 62, method: "tools/call", params: { name: "report_to_owner", arguments: { body: "A defect." } } },
++          {
++            ...fakeGhSeam(),
++            TYPE: "issue",
++            NUMBER: "21",
++            FAKE_GH_LOG: log,
++            FAKE_GH_RESPONSES: JSON.stringify([...issueLinksGraphql(21), ...ownerThread]),
++          },
++        );
++        expect(r.result.isError).toBe(true);
++        expect(r.result.content[0].text).toContain("owns its tree");
++        expect(callsOf(log).some((argv) => argv.includes("POST"))).toBe(false);
++      } finally {
++        removeTemp(dir);
++      }
++    });
++
++    test("create_root_issue still files a parentless issue from inside a tree, for a defect in the environment", async () => {
++      const dir = mkdtempSync(join(tmpdir(), "atomaton-root-in-tree-"));
++      const configDir = makeConfigDir({ agents: { on_agent_issue: "off" } });
++      const log = join(dir, "gh.log");
++      try {
++        const r = await sendRequest(
++          "github.ts",
++          { jsonrpc: "2.0", id: 63, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "Missing emulator", body: "The work needs one.", waiting_issue: 21 } } },
++          {
++            ...fakeGhSeam(),
++            TYPE: "issue",
++            NUMBER: "21",
++            ATOMATON_MACHINERY_ROOT: configDir,
++            FAKE_GH_LOG: log,
++            FAKE_GH_RESPONSES: JSON.stringify([
++              ...issueLinksGraphql(21, { parent: 7 }),
++              { match: ["issue", "list"], stdout: "[]" },
++              { match: ["issue", "create"], stdout: "https://github.com/owner/repo/issues/13" },
++            ]),
++          },
++        );
++        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
++        expect(JSON.parse(r.result.content[0].text)).toMatchObject({ number: 13, parent: null, root: true });
++      } finally {
++        removeTemp(dir);
++        removeTemp(configDir);
++      }
++    });
++
++    test("the tools' descriptions say which one a defect goes to", async () => {
++      const r = await sendRequest("github.ts", { jsonrpc: "2.0", id: 64, method: "tools/list" }, fakeGhSeam());
++      const tools = r.result.tools as { name: string; description: string }[];
++      const text = (name: string) => tools.find((t) => t.name === name)?.description ?? "";
++      expect(text("report_to_owner")).toContain("INSTEAD of create_root_issue");
++      expect(text("create_root_issue")).toContain("report_to_owner");
++    });
++  });
++
+   // The acceptance criterion holds for every input, not just the default one: a caller
+   // who names the sub-issue label on a root issue would otherwise get an issue
+   // marked as a parent's child with no edge to that parent.
