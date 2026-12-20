@@ -15,6 +15,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ENDED_TAG, HOLD_TAG } from "../../adapters/github/tags.ts";
 import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import {
   commentWrites,
@@ -181,6 +182,8 @@ function dispatchNextAgent(thread: Thread, situation: "rate-limited" | "another-
 
 interface Verdict {
   out: Record<string, string>;
+  /** The comments the script wrote. */
+  posted: string[];
 }
 
 /** Validate PR on the pushed commit, with CI concluding `conclusion` on it. */
@@ -235,7 +238,7 @@ function validate(thread: Thread, conclusion: "success" | "failure"): Verdict {
       },
     );
     expect(r.status, r.stderr).toBe(0);
-    return { out: parseGithubOutput(readFileSync(output, "utf8")) };
+    return { out: parseGithubOutput(readFileSync(output, "utf8")), posted: commentWrites(r.ghCalls).map((write) => write.body) };
   } finally {
     rmSync(dir, { recursive: true, force: true });
     rmSync(configDir, { recursive: true, force: true });
@@ -285,5 +288,43 @@ describe("an engineer's push handed to the reviewer, through the four scripts", 
   test("red starts the engineer who pushed, not the reviewer", () => {
     const thread = engineerPushed(STALE_HEAD);
     expect(validate(thread, "failure").out.next_agent).toBe("engineer");
+  }, 30_000);
+});
+
+/**
+ * A pull request `create_pr` opened: its thread holds the validation hold the tool wrote,
+ * which names the reviewer, the agent that opened it and the commit the checks are for.
+ */
+function openedPullRequest(reviewer: string | undefined): Thread {
+  const thread = new Thread();
+  thread.add(
+    `${HOLD_TAG.write({ head: PUSHED, ask: ASK_ID, run: 42, ...(reviewer === undefined ? {} : { next: reviewer, from: "engineer" }) })}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
+    bot,
+  );
+  return thread;
+}
+
+describe("a pull request opened with create_pr(reviewer=...), through Validate PR", () => {
+  test("green starts the reviewer it named, claiming the hold", () => {
+    const thread = openedPullRequest("reviewer");
+    const verdict = validate(thread, "success");
+    expect(verdict.out.next_agent).toBe("reviewer");
+    expect(verdict.out.next_claim_kind).toBe("comment");
+    expect(verdict.out.next_claim_id).toBe(String(thread.comments[0]!.id));
+  }, 30_000);
+
+  test("red starts the agent that opened the pull request, not the reviewer", () => {
+    expect(validate(openedPullRequest("reviewer"), "failure").out.next_agent).toBe("engineer");
+  }, 30_000);
+
+  test("with nobody named, green starts nobody and gives the turn back over the hold", () => {
+    const verdict = validate(openedPullRequest(undefined), "success");
+    expect(verdict.out.next_agent).toBe("");
+    expect(verdict.posted.some((body) => ENDED_TAG.readProse(body)?.verb === "done")).toBe(true);
+  }, 30_000);
+
+  test("a verdict that starts somebody leaves the hold to the run that claims it", () => {
+    const verdict = validate(openedPullRequest("reviewer"), "success");
+    expect(verdict.posted.some((body) => ENDED_TAG.readProse(body) !== undefined)).toBe(false);
   }, 30_000);
 });

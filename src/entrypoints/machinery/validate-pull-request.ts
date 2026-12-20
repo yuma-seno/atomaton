@@ -167,7 +167,6 @@ import { closeAsk } from "../../adapters/github/removed-comment.ts";
 import { commentOnWithIdDetailed } from "../../adapters/github/comments.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
-import { claimAftermath, endingAnchor, type ParkClaim } from "./lib/park-handback.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { checksWaitMinutes, getWorkflowName } from "../../adapters/runner/config.ts";
@@ -1236,27 +1235,19 @@ function runCiAndWait(
 }
 
 /**
- * The record a green verdict writes over the park it ended (#1347).
+ * The record that gives the turn back when a verdict started nobody, written over the
+ * machinery's hold on the pull request.
  *
- * Written in the shape `expire-checks-wait.ts` writes a hand-back in (#1265): the tags
- * first — `ended=done`, addressed to a person, answering the parked claim's ask when this
- * read could name it — and then the least prose that says what happened. The `run` field
- * is the honest zero `turnHeader` gives an ending no run wrote.
- *
- * It does not repeat what a person has already been told: the pull request's arrival left
- * `unattendedNotice` behind, and the label says the turn is theirs. What this record is
- * for is the thread's OWN reading — `shapedThread` closes the claim on that `answers`, and
- * that is what stops the guard taking a person's next comment down.
+ * A hold is the newest turn event until something answers it, and the guard takes a person's
+ * comment down while the machinery holds the turn. A verdict that starts nobody -- a pull
+ * request whose reviewer was `""`, a request that names nobody, a request for another commit --
+ * leaves no run to answer it, so this `ended=done` is the answer: the turn is a person's.
+ * `run=0` is the honest zero `turnHeader` gives an ending no run wrote.
  */
-export function checksPassedRecord(claim: ParkClaim): string {
+export function holdReleasedRecord(): string {
   return [
-    ...turnHeader({ ended: "done", audience: "person", ...(claim.state === "answered" ? { answers: claim.ask } : {}) }),
-    "The required checks on this commit concluded passing, and no agent was dispatched: the wait this pull request was held for is over.",
-    // The arm that cannot name the claim must not invite a command the guard will take
-    // down — the sentence the expiry's own notice says in the same state.
-    claim.state === "open"
-      ? "A claim on this node is still open and this record cannot name the ask it holds, so the guard still reads the turn as an agent's, and a comment written now is taken down."
-      : "The turn is a person's: `/<agent>` asks for the next run once you have decided what it should be.",
+    ...turnHeader({ ended: "done", audience: "person" }),
+    "The validation of this commit is over and no agent was dispatched: the turn is a person's. `/<agent>` asks for the next run once you have decided what it should be.",
   ].join("\n");
 }
 
@@ -1606,6 +1597,17 @@ function main(): void {
   if (waiting !== undefined && outcome.verdict !== "passed" && outcome.next?.claim.kind === "comment") {
     if (!postRedVerdict(repo, values.number ?? "", waiting.ask)) {
       log(`could not write that the request ${waiting.ask} went back to its sender`);
+    }
+  }
+
+  // The machinery's hold, given back when this verdict starts nobody. Only while the hold is
+  // still the newest turn event: a run that has claimed the turn since is the thread's next
+  // word, and an ending written over it would be a new word about a node it is working.
+  if (outcome.next === undefined) {
+    const standing = threadStandingOn({ repo, number: values.number ?? "" });
+    if (standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold) {
+      const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord());
+      if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
     }
   }
 

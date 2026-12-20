@@ -598,6 +598,14 @@ export interface MachineryHold {
   readonly ask?: number;
   /** The run that wrote the hold, when it was written inside a run. */
   readonly run?: number;
+  /**
+   * The agent `create_pr` named to review once the checks of `head` are in. A hold that
+   * names one IS the request for that review (`request-thread.ts`): the pull request's
+   * own thread has no ending comment, and the `/<agent>` line in the body is not read.
+   */
+  readonly next?: string;
+  /** The agent that opened the pull request: a red verdict gives the request back to it. */
+  readonly from?: string;
 }
 
 /**
@@ -655,7 +663,7 @@ export const HOLD_TAG = makeCompoundTag<MachineryHold>(
   // hex commit would make a marker carrying a short or odd head parse as NO hold at all,
   // and a hold that does not parse is a hold the guard (#965) stops seeing. The tag
   // around it is the identity; the head is data.
-  String.raw`validation(?: head=(\S+))?(?: ask=(\d+) run=(\d+))?`,
+  String.raw`validation(?: head=(\S+))?(?: ask=(\d+) run=(\d+))?(?: next=([\w.-]+)(?: from=([\w.-]+))?)?`,
   // A bare hold parses, and it parses as a hold that names nobody rather than as a body
   // that is not one: every marker written before this identity existed is that shape, and
   // the guard (#965) still reads it as the machinery's turn. Each field is independent, so
@@ -665,10 +673,14 @@ export const HOLD_TAG = makeCompoundTag<MachineryHold>(
     const head = match[1];
     const ask = match[2];
     const run = match[3];
+    const next = match[4];
+    const from = match[5];
     return {
       ...(head !== undefined ? { head } : {}),
       ...(ask !== undefined ? { ask: Number(ask) } : {}),
       ...(run !== undefined ? { run: Number(run) } : {}),
+      ...(next !== undefined ? { next } : {}),
+      ...(from !== undefined ? { from } : {}),
     };
   },
   (hold) =>
@@ -676,6 +688,8 @@ export const HOLD_TAG = makeCompoundTag<MachineryHold>(
       "validation",
       hold.head !== undefined ? `head=${hold.head}` : "",
       hold.ask !== undefined && hold.run !== undefined ? `ask=${hold.ask} run=${hold.run}` : "",
+      hold.next !== undefined ? `next=${hold.next}` : "",
+      hold.next !== undefined && hold.from !== undefined ? `from=${hold.from}` : "",
     ]
       .filter((part) => part !== "")
       .join(" "),

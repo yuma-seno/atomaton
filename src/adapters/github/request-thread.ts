@@ -9,7 +9,7 @@
 import { requestOf, type Request, type RequestEntry } from "../../domain/work/request.ts";
 import { actorOfUserType } from "./actor.ts";
 import { commentOn } from "./comments.ts";
-import { AGENT_TAG, DISPATCHES_TAG, ENDED_TAG, NEXT_TAG, RED_VERDICT_TAG, TOOK_TAG } from "./tags.ts";
+import { AGENT_TAG, DISPATCHES_TAG, ENDED_TAG, HOLD_TAG, NEXT_TAG, RED_VERDICT_TAG, TOOK_TAG } from "./tags.ts";
 import { listComments, type Comment } from "./thread.ts";
 
 /** One comment as a `RequestEntry`; a person's comment carries no tag, only its id. */
@@ -23,20 +23,32 @@ export function requestEntryOf(comment: Comment): RequestEntry {
   const dispatches = DISPATCHES_TAG.readProse(body);
   const took = TOOK_TAG.readProse(body);
   const red = RED_VERDICT_TAG.readProse(body);
+  const hold = HOLD_TAG.readProse(body);
+  // `create_pr`'s hold on the pull request is the request for the reviewer it named: it waits
+  // for the checks of the head it was written for, and its own id is the ask. It answers no
+  // comment of this thread, hence `answers: 0`.
+  const review: RequestEntry["ended"] =
+    hold?.head !== undefined && hold.next !== undefined
+      ? { verb: "waiting", answers: 0, to: "agent", checksSha: hold.head }
+      : undefined;
+  const sender = agent ?? hold?.from;
+  const addressee = next ?? hold?.next;
   return {
     id,
-    ...(agent === undefined ? {} : { agent }),
-    ...(next === undefined ? {} : { next }),
-    ...(ended === undefined
-      ? {}
-      : {
+    ...(sender === undefined ? {} : { agent: sender }),
+    ...(addressee === undefined ? {} : { next: addressee }),
+    ...(ended !== undefined
+      ? {
           ended: {
             verb: ended.verb,
             answers: ended.answers,
             ...(ended.to === undefined ? {} : { to: ended.to }),
             ...(ended.checksSha === undefined ? {} : { checksSha: ended.checksSha }),
           },
-        }),
+        }
+      : review === undefined
+        ? {}
+        : { ended: review }),
     ...(dispatches?.kind === "comment" ? { dispatchedFor: dispatches.id } : {}),
     ...(took === undefined ? {} : { tookAsk: took.ask }),
     ...(red === undefined ? {} : { redAnswers: red.answers }),

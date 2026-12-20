@@ -385,6 +385,9 @@ describe("HOLD_TAG", () => {
     // A field the writer does not know is left out rather than written as a zero.
     expect(HOLD_TAG.write({ head: "4f2a1c0" })).toBe("<!-- atomaton:hold=validation head=4f2a1c0 -->");
     expect(HOLD_TAG.readProse("<!-- atomaton:hold=validation head=4f2a1c0 -->")).toEqual({ head: "4f2a1c0" });
+    const named = { head: "4f2a1c0", ask: 12, run: 34, next: "reviewer", from: "engineer" };
+    expect(HOLD_TAG.write(named)).toBe("<!-- atomaton:hold=validation head=4f2a1c0 ask=12 run=34 next=reviewer from=engineer -->");
+    expect(HOLD_TAG.readProse(HOLD_TAG.write(named))).toEqual(named);
   });
 
   test("a fenced sample is documentation, not the machinery holding the turn", () => {

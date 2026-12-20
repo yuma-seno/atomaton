@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { waitingForChecks } from "../../domain/work/request.ts";
 import { requestOf } from "../../domain/work/request.ts";
 import { requestEntryOf } from "./request-thread.ts";
-import { AGENT_TAG, DISPATCHES_TAG, ENDED_TAG, NEXT_TAG, RED_VERDICT_TAG } from "./tags.ts";
+import { AGENT_TAG, DISPATCHES_TAG, ENDED_TAG, HOLD_TAG, NEXT_TAG, RED_VERDICT_TAG } from "./tags.ts";
 import type { Comment } from "./thread.ts";
 
 const SHA = "abc1234";
@@ -48,5 +48,20 @@ describe("a request as the thread's comments say it", () => {
 
   test("no ending, no request", () => {
     expect(requestOf(entries(person(1, "hello")))).toBeUndefined();
+  });
+
+  test("the hold create_pr wrote is the request for the reviewer it named, for that commit's checks", () => {
+    const hold = bot(20, HOLD_TAG.write({ head: SHA, ask: 3, run: 4, next: "reviewer", from: "engineer" }));
+    expect(waitingForChecks(requestOf(entries(hold)), SHA)).toMatchObject({
+      ask: 20,
+      to: "agent",
+      addressee: "reviewer",
+      sender: "engineer",
+    });
+    expect(waitingForChecks(requestOf(entries(hold)), "def5678")).toBeUndefined();
+  });
+
+  test("a hold that names nobody is not a request", () => {
+    expect(requestOf(entries(bot(20, HOLD_TAG.write({ head: SHA, ask: 3, run: 4 }))))).toBeUndefined();
   });
 });
