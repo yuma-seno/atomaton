@@ -34,6 +34,8 @@ import { appendSessionMessage } from "./lib/session-append.ts";
 
 export interface InjectDispatcherNoticeArgs {
   session: string;
+  /** The agent this run is. A dispatcher with the same name would be called back as itself. */
+  agent?: string;
   "dispatched-by": string;
 }
 
@@ -42,7 +44,7 @@ export const ref = defineScript<InjectDispatcherNoticeArgs>(import.meta.url);
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
-    options: { session: { type: "string" }, "dispatched-by": { type: "string" } },
+    options: { session: { type: "string" }, agent: { type: "string" }, "dispatched-by": { type: "string" } },
   });
   const path = values.session;
   if (!path) {
@@ -55,6 +57,13 @@ function main(): void {
     // and saying nothing is the honest answer -- the prompt's own handoff rules
     // already cover a run with no dispatcher.
     console.error("inject-dispatcher-notice: no dispatcher; nothing to do");
+    return;
+  }
+  if (dispatchedBy === (values.agent ?? "").trim()) {
+    // An atomaton that launched an atomaton: `/atomaton` on the child's thread starts the
+    // child again, not the parent, so the notice would only teach a self-call loop.
+    // The parent hears of the child through the child's closing instead.
+    console.error("inject-dispatcher-notice: dispatcher is this agent itself; nothing to do");
     return;
   }
   appendSessionMessage("inject-dispatcher-notice", path, () => ({
