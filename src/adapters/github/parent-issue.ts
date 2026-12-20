@@ -70,6 +70,22 @@ export function parentIssueOf(repo: string, issue: number): ParentIssue {
 }
 
 /**
+ * Whether `issue` is a child of `parent`, as a tool that acts on a child must ask it.
+ *
+ * `unreadable` keeps "could not read the parent" apart from "has another parent": the first
+ * is not an answer, so a caller acting on a guess would be the defect this check exists for.
+ * `what` says which, in words that fit after the issue number.
+ */
+export type ChildCheck = { child: true } | { child: false; unreadable: boolean; what: string };
+
+export function childCheck(repo: string, issue: number, parent: number): ChildCheck {
+  const found = parentIssueOf(repo, issue);
+  if (!found.known) return { child: false, unreadable: true, what: found.why };
+  if (found.parent === parent) return { child: true };
+  return { child: false, unreadable: false, what: found.parent === 0 ? "a root issue" : `a child of #${found.parent}` };
+}
+
+/**
  * How far up a parent chain to walk.
  *
  * Six, and it is a GitHub limit rather than a choice: a sub-issue may be nested at
