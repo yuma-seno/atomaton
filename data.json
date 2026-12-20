@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:55:39.750Z",
-  "runNumber": "2962",
+  "generatedAt": "2026-12-20T12:56:36.887Z",
+  "runNumber": "2960",
   "issues": [
     {
       "number": 1826,
@@ -405,7 +405,7 @@
               "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:55:05Z"
+              "updatedAt": "2026-12-20T12:56:33Z"
             }
           ]
         },
@@ -590,6 +590,20 @@
       "prs": []
     },
     {
+      "number": 1852,
+      "title": "PR で push したあと、次の相手を書かずに終える・書いた /reviewer が CI を待たない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1852",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T12:56:21Z",
+      "prs": []
+    },
+    {
       "number": 1825,
       "title": "GitHub の障害でジョブが作られなかった実行を、Atomaton が自分で気づいて立て直す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1825",
@@ -764,20 +778,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T12:55:32Z",
-      "prs": []
-    },
-    {
-      "number": 1852,
-      "title": "PR で push したあと、次の相手を書かずに終える・書いた /reviewer が CI を待たない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1852",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T12:55:24Z",
       "prs": []
     },
     {
