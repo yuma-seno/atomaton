@@ -1,23 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:33:42.805Z",
+  "generatedAt": "2026-12-20T12:37:07.708Z",
   "runNumber": "2949",
   "issues": [
-    {
-      "number": 1839,
-      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T12:08:38Z",
-      "prs": []
-    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -29,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T12:04:56Z",
+      "updatedAt": "2026-12-20T12:34:54Z",
       "prs": [
         {
           "number": 1762,
@@ -53,7 +39,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T12:04:50Z",
+      "updatedAt": "2026-12-20T12:34:50Z",
       "prs": [
         {
           "number": 1784,
@@ -126,7 +112,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T12:04:47Z",
+      "updatedAt": "2026-12-20T12:34:47Z",
       "prs": [
         {
           "number": 1795,
@@ -208,7 +194,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T12:04:43Z",
+      "updatedAt": "2026-12-20T12:34:45Z",
       "prs": [
         {
           "number": 1802,
@@ -248,7 +234,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T12:04:25Z",
+          "updatedAt": "2026-12-20T12:34:32Z",
           "prs": [
             {
               "number": 1832,
@@ -257,7 +243,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-20T12:03:57Z"
+              "updatedAt": "2026-12-20T12:34:11Z"
             }
           ]
         },
@@ -272,7 +258,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T12:04:21Z",
+          "updatedAt": "2026-12-20T12:34:29Z",
           "prs": [
             {
               "number": 1824,
@@ -281,7 +267,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:29:20Z"
+              "updatedAt": "2026-12-20T12:34:25Z"
             }
           ]
         },
@@ -400,7 +386,7 @@
         "done": 5,
         "total": 7
       },
-      "updatedAt": "2026-12-20T12:04:36Z",
+      "updatedAt": "2026-12-20T12:34:42Z",
       "prs": [
         {
           "number": 1809,
@@ -410,6 +396,39 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-20T09:17:58Z"
+        }
+      ]
+    },
+    {
+      "number": 1816,
+      "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1816",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T12:34:39Z",
+      "prs": [
+        {
+          "number": 1843,
+          "title": "dashboard: simpler filter — state chips, search, fold below matches",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1843",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T12:33:54Z"
+        },
+        {
+          "number": 1817,
+          "title": "dashboard: sub-issue PRs no longer also appear under the parent",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1817",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T10:37:45Z"
         }
       ]
     },
@@ -424,7 +443,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T12:04:28Z",
+      "updatedAt": "2026-12-20T12:34:35Z",
       "prs": []
     },
     {
@@ -445,7 +464,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T12:03:43Z",
+          "updatedAt": "2026-12-20T12:34:08Z",
           "prs": [
             {
               "number": 1842,
@@ -454,7 +473,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:33:41Z"
+              "updatedAt": "2026-12-20T12:37:15Z"
             }
           ]
         },
@@ -577,7 +596,7 @@
         "done": 6,
         "total": 7
       },
-      "updatedAt": "2026-12-20T12:04:11Z",
+      "updatedAt": "2026-12-20T12:34:22Z",
       "prs": [
         {
           "number": 1841,
@@ -601,14 +620,14 @@
           "number": 1831,
           "title": "待ちの間に人のコメントと ! 操作が消される不具合の修正と試験",
           "url": "https://github.com/yuma-seno/atomaton/issues/1831",
-          "state": "running",
+          "state": "needs",
           "parent": 1826,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T12:32:48Z",
+          "updatedAt": "2026-12-20T12:34:16Z",
           "prs": [
             {
               "number": 1844,
@@ -635,41 +654,22 @@
         "done": 0,
         "total": 1
       },
-      "updatedAt": "2026-12-20T12:04:07Z",
+      "updatedAt": "2026-12-20T12:34:19Z",
       "prs": []
     },
     {
-      "number": 1816,
-      "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1816",
-      "state": "running",
+      "number": 1839,
+      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
+      "state": "needs",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T12:28:54Z",
-      "prs": [
-        {
-          "number": 1843,
-          "title": "dashboard: simpler filter — state chips, search, fold below matches",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1843",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T12:27:04Z"
-        },
-        {
-          "number": 1817,
-          "title": "dashboard: sub-issue PRs no longer also appear under the parent",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1817",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T10:37:45Z"
-        }
-      ]
+      "updatedAt": "2026-12-20T12:34:06Z",
+      "prs": []
     },
     {
       "number": 1778,
@@ -682,7 +682,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T12:05:07Z",
+      "updatedAt": "2026-12-20T12:35:02Z",
       "prs": []
     },
     {
