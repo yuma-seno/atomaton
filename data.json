@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:04:33.842Z",
+  "generatedAt": "2026-12-20T10:04:40.877Z",
   "issues": [
     {
       "number": 1778,
@@ -431,54 +431,6 @@
       ]
     },
     {
-      "number": 1800,
-      "title": "run が途中の手順で失敗したときも in-progress を戻す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1800",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T10:04:30Z",
-      "prs": [
-        {
-          "number": 1805,
-          "title": "claim した run が終了コメントを残さず終わったとき、runner の一つの手順で閉じる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1805",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T08:34:24Z"
-        }
-      ]
-    },
-    {
-      "number": 1806,
-      "title": "launch_sub_agent が open な sub-issue を「not open」と拒否する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1806",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T10:04:09Z",
-      "prs": [
-        {
-          "number": 1807,
-          "title": "launch_sub_agent: report the real reason a start is refused (#1806)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1807",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T08:40:30Z"
-        }
-      ]
-    },
-    {
       "number": 1682,
       "title": "返事コメントに過去の返事が積み上がる不具合が v0.45.5 でも再発している（#1626 の続き）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1682",
@@ -523,7 +475,7 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-20T10:04:07Z",
+      "updatedAt": "2026-12-20T10:04:40Z",
       "prs": [
         {
           "number": 1692,
@@ -547,7 +499,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:04:04Z",
+      "updatedAt": "2026-12-20T10:04:38Z",
       "prs": [
         {
           "number": 1776,
@@ -557,6 +509,54 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-19T20:08:32Z"
+        }
+      ]
+    },
+    {
+      "number": 1800,
+      "title": "run が途中の手順で失敗したときも in-progress を戻す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1800",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T10:04:30Z",
+      "prs": [
+        {
+          "number": 1805,
+          "title": "claim した run が終了コメントを残さず終わったとき、runner の一つの手順で閉じる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1805",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T08:34:24Z"
+        }
+      ]
+    },
+    {
+      "number": 1806,
+      "title": "launch_sub_agent が open な sub-issue を「not open」と拒否する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1806",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T10:04:09Z",
+      "prs": [
+        {
+          "number": 1807,
+          "title": "launch_sub_agent: report the real reason a start is refused (#1806)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1807",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T08:40:30Z"
         }
       ]
     },
