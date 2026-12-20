@@ -1,13 +1,10 @@
 /**
  * patrol-runner-health.ts — the patrol's look at the runners, beside its look at the turns.
  *
- * Two things, in `domain/delivery/runner-health.ts`:
- *
- * - the `ATOMATON_RUNS_ON*` variables, which arrive in the environment, are checked and each
- *   problem is printed as a `::warning::` annotation on the patrol run;
- * - workflow runs queued for more than `QUEUED_ALERT_MINUTES` are put on ONE open issue
- *   (found by its marker), which is edited while they stay queued and closed when none are.
- *   Editing in place is the de-duplication: a pass never opens a second notice.
+ * Workflow runs queued for more than `QUEUED_ALERT_MINUTES` are put on ONE open issue
+ * (found by its marker), which is edited while they stay queued and closed when none are.
+ * Editing in place is the de-duplication: a pass never opens a second notice. The repository
+ * owner is mentioned when the issue is opened, never on an edit.
  *
  * Usage:
  *
@@ -23,7 +20,6 @@ import {
   QUEUED_ALERT_MINUTES,
   RUNNER_STALL_MARKER,
   RUNNER_STALL_TITLE,
-  runnerVariableWarnings,
   stalledQueuedRuns,
   stalledRunsBody,
   type WorkflowRunSummary,
@@ -40,23 +36,6 @@ export const ref = defineScript<PatrolRunnerHealthArgs>(import.meta.url);
 
 function log(message: string): void {
   console.log(`[patrol-runner-health] ${message}`);
-}
-
-/** Whether the repository is private, from the API rather than the event payload. */
-function repositoryIsPrivate(repo: string): boolean | undefined {
-  try {
-    return ghJson<{ private?: boolean }>("api", `repos/${repo}`)?.private;
-  } catch {
-    return undefined;
-  }
-}
-
-function checkVariables(repo: string): void {
-  const isPrivate = repositoryIsPrivate(repo);
-  // Unreadable means unknown, and unknown is not public: say nothing about visibility.
-  for (const warning of runnerVariableWarnings(process.env, isPrivate !== false)) {
-    console.log(`::warning title=Atomaton runner variables::${warning}`);
-  }
 }
 
 function checkQueue(repo: string): void {
@@ -85,11 +64,11 @@ function checkQueue(repo: string): void {
     }
     return;
   }
-  const body = stalledRunsBody(stalled, QUEUED_ALERT_MINUTES);
+  // The mention rides on the creation only; an edit rewrites the body without it.
   const result =
     notice === 0
-      ? gh("issue", "create", "--repo", repo, "--title", RUNNER_STALL_TITLE, "--body", body)
-      : gh("issue", "edit", String(notice), "--repo", repo, "--body", body);
+      ? gh("issue", "create", "--repo", repo, "--title", RUNNER_STALL_TITLE, "--body", stalledRunsBody(stalled, QUEUED_ALERT_MINUTES, repo.split("/")[0]))
+      : gh("issue", "edit", String(notice), "--repo", repo, "--body", stalledRunsBody(stalled));
   console.log(`::warning title=Atomaton queued runs::${stalled.length} run(s) queued for over ${QUEUED_ALERT_MINUTES} minutes`);
   if (result.code !== 0) {
     console.error(`[patrol-runner-health] could not write the notice: ${(result.stderr || result.stdout).trim().split("\n")[0]}`);
@@ -103,7 +82,6 @@ function main(): void {
     console.error("usage: patrol-runner-health.ts --repo OWNER/REPO");
     process.exit(2);
   }
-  checkVariables(repo);
   checkQueue(repo);
 }
 
