@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:57:02.648Z",
-  "runNumber": "2961",
+  "generatedAt": "2026-12-20T12:57:05.763Z",
+  "runNumber": "1450",
   "issues": [
     {
       "number": 1826,
@@ -600,7 +600,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T12:56:58Z",
+      "updatedAt": "2026-12-20T12:57:04Z",
+      "prs": []
+    },
+    {
+      "number": 1850,
+      "title": "子の完了を待っている親に「人待ち」が付く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T12:57:04Z",
       "prs": []
     },
     {
@@ -765,20 +779,6 @@
           "updatedAt": "2026-12-20T11:56:39Z"
         }
       ]
-    },
-    {
-      "number": 1850,
-      "title": "子の完了を待っている親に「人待ち」が付く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T12:55:32Z",
-      "prs": []
     },
     {
       "number": 1778,
