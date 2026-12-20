@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T08:11:53.674Z",
-  "runNumber": "2883",
+  "generatedAt": "2026-12-20T08:13:13.916Z",
+  "runNumber": "2880",
   "issues": [
     {
       "number": 1778,
@@ -355,30 +355,6 @@
       ]
     },
     {
-      "number": 1798,
-      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T08:11:52Z",
-      "prs": [
-        {
-          "number": 1801,
-          "title": "patrol: 起動歴のないノードに turn ラベルを付けない (#1798)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1801",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T08:11:21Z"
-        }
-      ]
-    },
-    {
       "number": 1800,
       "title": "run が途中の手順で失敗したときも in-progress を戻す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1800",
@@ -389,7 +365,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T08:11:41Z",
+      "updatedAt": "2026-12-20T08:13:12Z",
       "prs": [
         {
           "number": 1805,
@@ -442,7 +418,45 @@
         "done": 0,
         "total": 2
       },
-      "updatedAt": "2026-12-20T08:11:16Z",
+      "updatedAt": "2026-12-20T08:12:40Z",
+      "prs": []
+    },
+    {
+      "number": 1798,
+      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T08:11:52Z",
+      "prs": [
+        {
+          "number": 1801,
+          "title": "patrol: 起動歴のないノードに turn ラベルを付けない (#1798)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1801",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T08:11:21Z"
+        }
+      ]
+    },
+    {
+      "number": 1806,
+      "title": "launch_sub_agent が open な sub-issue を「not open」と拒否する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1806",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T08:12:14Z",
       "prs": []
     },
     {
@@ -11249,30 +11263,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-01T11:57:59Z"
-        }
-      ]
-    },
-    {
-      "number": 802,
-      "title": "machinery: secret-slots.ts の script 呼び出しにも改名 skew の probe を入れる（#801 の残り）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/802",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-01T11:46:35Z",
-      "prs": [
-        {
-          "number": 804,
-          "title": "Resolve the secret-names script across a machinery rename",
-          "url": "https://github.com/yuma-seno/atomaton/pull/804",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-01T11:42:47Z"
         }
       ]
     }
