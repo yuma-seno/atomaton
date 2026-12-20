@@ -1,33 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T08:15:37.797Z",
-  "runNumber": "2883",
+  "generatedAt": "2026-12-20T08:18:43.160Z",
+  "runNumber": "2884",
   "issues": [
-    {
-      "number": 1798,
-      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T08:15:36Z",
-      "prs": [
-        {
-          "number": 1801,
-          "title": "patrol: 起動歴のないノードに turn ラベルを付けない (#1798)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1801",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T08:11:21Z"
-        }
-      ]
-    },
     {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
@@ -68,8 +44,32 @@
         "done": 0,
         "total": 2
       },
-      "updatedAt": "2026-12-20T08:14:58Z",
+      "updatedAt": "2026-12-20T08:16:19Z",
       "prs": []
+    },
+    {
+      "number": 1798,
+      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T08:15:36Z",
+      "prs": [
+        {
+          "number": 1801,
+          "title": "patrol: 起動歴のないノードに turn ラベルを付けない (#1798)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1801",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T08:11:21Z"
+        }
+      ]
     },
     {
       "number": 1778,
@@ -405,10 +405,10 @@
           "number": 1802,
           "title": "PAT なしでもローカルで更新できるようにする: local-scripts/update.ts、通知の出し分け、detection_scope 既定 all",
           "url": "https://github.com/yuma-seno/atomaton/pull/1802",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T08:15:00Z"
+          "updatedAt": "2026-12-20T08:18:49Z"
         },
         {
           "number": 1797,
@@ -432,8 +432,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T08:14:54Z",
-      "prs": []
+      "updatedAt": "2026-12-20T08:18:41Z",
+      "prs": [
+        {
+          "number": 1807,
+          "title": "launch_sub_agent: report the real reason a start is refused (#1806)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1807",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T08:17:12Z"
+        }
+      ]
     },
     {
       "number": 1800,
