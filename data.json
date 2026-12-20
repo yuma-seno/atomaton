@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T08:13:13.916Z",
-  "runNumber": "2880",
+  "generatedAt": "2026-12-20T08:14:24.205Z",
+  "runNumber": "2884",
   "issues": [
     {
       "number": 1778,
@@ -355,9 +355,9 @@
       ]
     },
     {
-      "number": 1800,
-      "title": "run が途中の手順で失敗したときも in-progress を戻す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1800",
+      "number": 1806,
+      "title": "launch_sub_agent が open な sub-issue を「not open」と拒否する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1806",
       "state": "running",
       "parent": null,
       "children": [],
@@ -365,16 +365,30 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T08:13:12Z",
+      "updatedAt": "2026-12-20T08:14:23Z",
+      "prs": []
+    },
+    {
+      "number": 1798,
+      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T08:14:05Z",
       "prs": [
         {
-          "number": 1805,
-          "title": "claim した run が終了コメントを残さず終わったとき、runner の一つの手順で閉じる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1805",
-          "state": "OPEN",
+          "number": 1801,
+          "title": "patrol: 起動歴のないノードに turn ラベルを付けない (#1798)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1801",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T08:11:39Z"
+          "updatedAt": "2026-12-20T08:11:21Z"
         }
       ]
     },
@@ -418,13 +432,13 @@
         "done": 0,
         "total": 2
       },
-      "updatedAt": "2026-12-20T08:12:40Z",
+      "updatedAt": "2026-12-20T08:14:02Z",
       "prs": []
     },
     {
-      "number": 1798,
-      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
+      "number": 1800,
+      "title": "run が途中の手順で失敗したときも in-progress を戻す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1800",
       "state": "running",
       "parent": null,
       "children": [],
@@ -432,32 +446,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T08:11:52Z",
+      "updatedAt": "2026-12-20T08:13:12Z",
       "prs": [
         {
-          "number": 1801,
-          "title": "patrol: 起動歴のないノードに turn ラベルを付けない (#1798)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1801",
-          "state": "MERGED",
+          "number": 1805,
+          "title": "claim した run が終了コメントを残さず終わったとき、runner の一つの手順で閉じる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1805",
+          "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T08:11:21Z"
+          "updatedAt": "2026-12-20T08:11:39Z"
         }
       ]
-    },
-    {
-      "number": 1806,
-      "title": "launch_sub_agent が open な sub-issue を「not open」と拒否する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1806",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T08:12:14Z",
-      "prs": []
     },
     {
       "number": 1781,
