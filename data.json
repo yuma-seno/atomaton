@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T19:24:07.467Z",
-  "runNumber": "1493",
+  "generatedAt": "2026-12-20T19:27:09.026Z",
+  "runNumber": "3037",
   "issues": [
     {
       "number": 1759,
@@ -357,7 +357,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-20T19:23:26Z"
+          "updatedAt": "2026-12-20T19:25:36Z"
         }
       ]
     },
@@ -379,16 +379,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T19:04:19Z",
+          "updatedAt": "2026-12-20T19:25:00Z",
           "prs": [
             {
               "number": 1870,
               "title": "base-sync gate: an ancestor parked on its sub-issues is asked to resolve",
               "url": "https://github.com/yuma-seno/atomaton/pull/1870",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T19:22:46Z"
+              "updatedAt": "2026-12-20T19:27:05Z"
             }
           ]
         },
