@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T15:13:38.361Z",
-  "runNumber": "2995",
+  "generatedAt": "2026-12-20T15:14:40.360Z",
+  "runNumber": "2993",
   "issues": [
+    {
+      "number": 1850,
+      "title": "子の完了を待っている親に「人待ち」が付く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T15:14:19Z",
+      "prs": [
+        {
+          "number": 1856,
+          "title": "Keep a parent waiting on launched children off waiting-for-person (#1850)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1856",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T15:14:37Z"
+        }
+      ]
+    },
     {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
@@ -22,7 +46,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T15:13:06Z",
+          "updatedAt": "2026-12-20T15:14:38Z",
           "prs": [
             {
               "number": 1832,
@@ -577,30 +601,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-20T14:20:08Z"
-        }
-      ]
-    },
-    {
-      "number": 1850,
-      "title": "子の完了を待っている親に「人待ち」が付く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T15:03:53Z",
-      "prs": [
-        {
-          "number": 1856,
-          "title": "Keep a parent waiting on launched children off waiting-for-person (#1850)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1856",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T15:12:10Z"
         }
       ]
     },
