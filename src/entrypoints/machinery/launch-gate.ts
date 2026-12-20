@@ -438,7 +438,7 @@ function main(): void {
     conclusion: values.result === "success" ? "success" : values.result === "failure" ? "failure" : "",
     url: `https://github.com/${repo}/actions/runs/${runId}`,
   };
-  log(`#${parent}: ${JSON.stringify(settleWithoutFailing(run, liveDeps(repo, parent, runId)))}`);
+  log(`#${parent}: ${JSON.stringify(settleWithoutFailing(run, () => liveDeps(repo, parent, runId)))}`);
 }
 
 /**
@@ -446,9 +446,11 @@ function main(): void {
  * conclusion is the whole run's: a launch that could not be settled must not turn checks
  * that all passed into a red pull request. The record stays unsettled and the patrol takes it.
  */
-export function settleWithoutFailing(run: GateRun, deps: GateDeps): SettleOutcome | { readonly kind: "error"; readonly message: string } {
+export function settleWithoutFailing(run: GateRun, makeDeps: () => GateDeps): SettleOutcome | { readonly kind: "error"; readonly message: string } {
   try {
-    return settleLaunchGate(run, deps);
+    // Built inside the `try`: `liveDeps` reads the agent definitions, and an unreadable one
+    // must not fail the job either.
+    return settleLaunchGate(run, makeDeps());
   } catch (error) {
     const message = (error as Error).message;
     console.error(`::warning::launch-gate could not settle the launch on ${run.sha}: ${message}`);

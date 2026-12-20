@@ -185,8 +185,15 @@ describe("a launch gate that cannot do its work", () => {
         throw new Error("API blip");
       },
     });
-    expect(settleWithoutFailing(RUN("success"), w.deps)).toEqual({ kind: "error", message: "API blip" });
+    expect(settleWithoutFailing(RUN("success"), () => w.deps)).toEqual({ kind: "error", message: "API blip" });
     expect(w.launched).toEqual([]);
+  });
+
+  test("dependencies that cannot be built do not fail the job either", () => {
+    const outcome = settleWithoutFailing(RUN("success"), () => {
+      throw new Error("agent definition unreadable");
+    });
+    expect(outcome).toEqual({ kind: "error", message: "agent definition unreadable" });
   });
 
   test("a thread with no launch waiting settles without reading the branch", () => {
