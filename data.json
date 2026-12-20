@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:25:36.211Z",
+  "generatedAt": "2026-12-20T10:29:24.428Z",
   "runNumber": "2909",
   "issues": [
     {
@@ -345,14 +345,14 @@
           "number": 1812,
           "title": "patrol の再起動を人と同じスラッシュコマンドのコメントで行う",
           "url": "https://github.com/yuma-seno/atomaton/issues/1812",
-          "state": "running",
+          "state": "done",
           "parent": 1799,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T10:25:35Z",
+          "updatedAt": "2026-12-20T10:29:23Z",
           "prs": [
             {
               "number": 1813,
@@ -453,10 +453,10 @@
         }
       ],
       "progress": {
-        "done": 4,
+        "done": 5,
         "total": 5
       },
-      "updatedAt": "2026-12-20T10:17:58Z",
+      "updatedAt": "2026-12-20T10:27:46Z",
       "prs": [
         {
           "number": 1809,
