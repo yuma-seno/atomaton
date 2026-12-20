@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:08:46.238Z",
-  "runNumber": "2902",
+  "generatedAt": "2026-12-20T10:11:16.294Z",
+  "runNumber": "2903",
   "issues": [
     {
       "number": 1799,
@@ -31,7 +31,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T10:02:36Z"
+              "updatedAt": "2026-12-20T10:11:09Z"
             }
           ]
         },
@@ -55,7 +55,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T10:08:44Z"
+              "updatedAt": "2026-12-20T10:09:43Z"
             }
           ]
         },
@@ -126,7 +126,7 @@
         "done": 3,
         "total": 5
       },
-      "updatedAt": "2026-12-20T10:07:09Z",
+      "updatedAt": "2026-12-20T10:11:14Z",
       "prs": [
         {
           "number": 1809,
@@ -430,6 +430,20 @@
           "updatedAt": "2026-12-20T08:11:21Z"
         }
       ]
+    },
+    {
+      "number": 1816,
+      "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1816",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T10:10:49Z",
+      "prs": []
     },
     {
       "number": 1806,
@@ -11251,39 +11265,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-12-02T03:43:20Z"
-        }
-      ]
-    },
-    {
-      "number": 813,
-      "title": "チェックの実行経路から PR 側のワークフロー定義を外し、main 側の検証が全部回す形にする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/813",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-01T20:01:43Z",
-      "prs": [
-        {
-          "number": 815,
-          "title": "Start the deploy at the default branch, with the push as data",
-          "url": "https://github.com/yuma-seno/atomaton/pull/815",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-01T19:29:41Z"
-        },
-        {
-          "number": 814,
-          "title": "Run the checks from the default branch, never from the pull request's copy",
-          "url": "https://github.com/yuma-seno/atomaton/pull/814",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-01T17:36:26Z"
         }
       ]
     }
