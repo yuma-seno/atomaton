@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:49:59.420Z",
-  "runNumber": "2958",
+  "generatedAt": "2026-12-20T12:51:19.056Z",
+  "runNumber": "2952",
   "issues": [
     {
       "number": 1759,
@@ -267,7 +267,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:49:44Z"
+              "updatedAt": "2026-12-20T12:50:49Z"
             }
           ]
         },
@@ -440,7 +440,7 @@
               "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:49:33Z"
+              "updatedAt": "2026-12-20T12:51:13Z"
             }
           ]
         },
@@ -600,10 +600,10 @@
               "number": 1844,
               "title": "#1831: reopen した park の release を lockAbandoned 経由で試験する",
               "url": "https://github.com/yuma-seno/atomaton/pull/1844",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:49:06Z"
+              "updatedAt": "2026-12-20T12:51:26Z"
             },
             {
               "number": 1834,
@@ -639,6 +639,20 @@
       "prs": []
     },
     {
+      "number": 1850,
+      "title": "子の完了を待っている親に「人待ち」が付く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T12:50:46Z",
+      "prs": []
+    },
+    {
       "number": 1816,
       "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
       "url": "https://github.com/yuma-seno/atomaton/issues/1816",
@@ -649,7 +663,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T12:48:42Z",
+      "updatedAt": "2026-12-20T12:50:40Z",
       "prs": [
         {
           "number": 1843,
@@ -739,21 +753,7 @@
         "done": 0,
         "total": 4
       },
-      "updatedAt": "2026-12-20T12:48:11Z",
-      "prs": []
-    },
-    {
-      "number": 1850,
-      "title": "子の完了を待っている親に「人待ち」が付く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T12:49:30Z",
+      "updatedAt": "2026-12-20T12:50:03Z",
       "prs": []
     },
     {
