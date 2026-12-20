@@ -1,0 +1,374 @@
+diff --git a/docs/reference/commands-and-labels.md b/docs/reference/commands-and-labels.md
+index 973f44937..f9f6c5c7c 100644
+--- a/docs/reference/commands-and-labels.md
++++ b/docs/reference/commands-and-labels.md
+@@ -69,8 +69,8 @@ A bare `/<agent>` on a line of its own, anywhere in the body outside fenced code
+ 
+ | Label (default) | Config key | Applied | Removed | Read from it |
+ | --- | --- | --- | --- | --- |
+-| `atomaton/in-progress` | `chain.labels.in_progress` | At the start of a run, once it has claimed the node's turn (the runner's `taking` step). | When the turn goes back to a person, when the node closes, or when a `!stop` ends a park. The watch over a finished run and the patrol pass also take it off when the thread says no run holds the node. | An agent holds the turn; a comment now is removed. It is also what keeps two runs off one node. |
+-| `atomaton/waiting-for-person` | `chain.labels.waiting_for_person` | When the turn returns to a person: the run released it, a hand-off was refused, a validation finished with nothing to dispatch. | When the next run takes the turn, or the node closes. | Only a person's reply moves this node on. |
++| `atomaton/in-progress` | `chain.labels.in_progress` | At the start of a run, once it has claimed the node's turn (the runner's `taking` step). | When the turn goes back to a person, when the node closes, or when a `!stop` ends a park. The watch over a finished run and the patrol pass also take it off when the thread says no run holds the node. | An agent holds the turn; a comment now is removed. It is also what keeps two runs off one node. A parent whose run ended while a child an agent launched is still working keeps it, and is not given `atomaton/waiting-for-person`: the turn waits on the child, not on a person. |
++| `atomaton/waiting-for-person` | `chain.labels.waiting_for_person` | When the turn returns to a person: the run released it, a hand-off was refused, a validation finished with nothing to dispatch. | When the next run takes the turn, or the node closes. | Only a person's reply moves this node on. Never put on a parent while a child an agent launched is still working; the children's reports wake the parent, and only its report can leave a question for a person. |
+ | `atomaton/sub-issue` | `chain.labels.sub_issue` | When the `create_sub_issue` tool files a child under the run's issue. | Not removed by any code found. | The issue is a child delivery task; the parent's aggregation counts open children by this label. |
+ | `atomaton/launched` | `chain.labels.launched` | After the `launch_sub_agent` tool has dispatched an agent on a sub-issue. A failure to add it is only a warning. | Not removed by any code found. | A parent started this child itself. Nothing found reads it for a decision. |
+ 
+diff --git a/src/domain/work/turn-labels.test.ts b/src/domain/work/turn-labels.test.ts
+index 7e4244558..2b684edcc 100644
+--- a/src/domain/work/turn-labels.test.ts
++++ b/src/domain/work/turn-labels.test.ts
+@@ -61,15 +61,31 @@ const ask = entry(55, "/engineer", { human: true });
+ const claim = entry(902, "CLAIM 55 RUN 4359");
+ const done = entry(900, "RETURNED ANSWERS 55 RUN 4359");
+ 
++type Child = { launched: boolean; reported: boolean; merged: boolean };
++const working: Child = { launched: true, reported: false, merged: false };
++const reported: Child = { launched: true, reported: true, merged: false };
++const merged: Child = { launched: true, reported: false, merged: true };
++const unlaunched: Child = { launched: false, reported: false, merged: false };
++
+ /** A standing over a fixed thread, with the run's liveness read or left out. */
+ const standing = (
+   thread: readonly IdentifiedComment[] | undefined,
+-  over: { openClaimRun?: number; finished?: boolean; liveness?: "asked" | "not-asked"; nodeClosed?: boolean } = {},
++  over: { openClaimRun?: number; finished?: boolean; liveness?: "asked" | "not-asked"; nodeClosed?: boolean; children?: readonly Child[] } = {},
+ ): ThreadStanding =>
+   readThreadStanding({
+     readers,
+     thread: () => thread,
+     ...(over.nodeClosed === true ? { nodeClosed: () => true } : {}),
++    ...(over.children === undefined
++      ? {}
++      : {
++          siblings: () => ({
++            source: "issue-tree" as const,
++            read: true as const,
++            children: over.children!.map((c, i) => ({ number: 100 + i, state: "open" as const, ...c })),
++            pullRequests: [],
++          }),
++        }),
+     ...(over.liveness === "not-asked"
+       ? {}
+       : {
+@@ -196,4 +212,43 @@ describe("projectTurnLabels", () => {
+   test("closing: the close strip names the closed phase, and the applier reads the node", () => {
+     expect(projectTurnLabels(standing([ask]), "closing")).toMatchObject({ write: true, phase: "closed" });
+   });
++
++  /** #1850: a parent waiting on children is not waiting on a person. */
++  describe("a parent with children", () => {
++    const finishedRun = { finished: true } as const;
++
++    test("giving back with a child still working keeps the turn running", () => {
++      expect(projectTurnLabels(standing([ask, claim], { children: [working, reported] }), "giving-back")).toMatchObject({
++        write: true,
++        phase: "running",
++      });
++    });
++
++    test("reconciling a finished run with a child still working is running, not with-person", () => {
++      expect(
++        projectTurnLabels(standing([ask, claim], { ...finishedRun, children: [working] }), "reconciling"),
++      ).toMatchObject({ write: true, phase: "running" });
++    });
++
++    test("reconciling a person's turn that wears the label from an earlier run still says running", () => {
++      expect(projectTurnLabels(standing([ask, claim, done], { children: [working] }), "reconciling")).toMatchObject({
++        write: true,
++        phase: "running",
++      });
++    });
++
++    test("once every child reported or merged, the hand-back is a person's", () => {
++      const children = [reported, merged];
++      expect(projectTurnLabels(standing([ask, claim], { children }), "giving-back")).toMatchObject({ phase: "with-person" });
++      expect(projectTurnLabels(standing([ask, claim, done], { children }), "reconciling")).toMatchObject({
++        phase: "with-person",
++      });
++    });
++
++    test("a child no agent launched is not work in progress", () => {
++      expect(projectTurnLabels(standing([ask, claim], { children: [unlaunched] }), "giving-back")).toMatchObject({
++        phase: "with-person",
++      });
++    });
++  });
+ });
+diff --git a/src/domain/work/turn-labels.ts b/src/domain/work/turn-labels.ts
+index bf301d6b9..4be24c26b 100644
+--- a/src/domain/work/turn-labels.ts
++++ b/src/domain/work/turn-labels.ts
+@@ -44,7 +44,7 @@
+  * `applyTurnLabels` — the one function every writer already calls, and the one that
+  * verifies the move landed (#1125).
+  */
+-import type { ThreadStanding } from "./thread-standing.ts";
++import { childStillWorking, type ThreadStanding } from "./thread-standing.ts";
+ 
+ /**
+  * Which of the four states the node's labels should show. `untouched` is an open node no
+@@ -110,7 +110,7 @@ export function projectTurnLabels(standing: ThreadStanding | undefined, act: Tur
+       // read taken now may not show it (see the header's "the act").
+       return { write: true, phase: "running", why: "a run took the turn" };
+     case "giving-back":
+-      return { write: true, phase: "with-person", why: "the caller is handing the turn to a person" };
++      return handedToPerson(standing, "the caller is handing the turn to a person");
+     case "reconciling":
+       return reconciled(standing);
+   }
+@@ -142,11 +142,7 @@ function reconciled(standing: ThreadStanding | undefined): TurnLabelMove {
+   }
+   switch (standing.holder) {
+     case "person":
+-      return {
+-        write: true,
+-        phase: "with-person",
+-        why: "the thread's newest word leaves the turn with a person",
+-      };
++      return handedToPerson(standing, "the thread's newest word leaves the turn with a person");
+     case "machine":
+       // An ask nobody has claimed is a run on its way (#965), so the work is still in
+       // flight: this is also the state a hand-off ending leaves, which is why a chain
+@@ -186,9 +182,22 @@ function claimed(standing: Extract<ThreadStanding, { readonly readable: true }>)
+   if (!claim.finished) {
+     return { write: true, phase: "running", why: "the run that claimed the turn is still running" };
+   }
+-  return {
+-    write: true,
+-    phase: "with-person",
+-    why: "the run that claimed the turn has finished, so nothing is working and the turn is a person's",
+-  };
++  return handedToPerson(standing, "the run that claimed the turn has finished, so nothing is working and the turn is a person's");
++}
++
++/**
++ * The turn leaves the run: a person's, unless a child an agent launched is still working
++ * under the node (#1850). A parent waiting on its children is not waiting on a person, so
++ * it keeps `running` — `atomaton/in-progress` already covers "a turn parked on agents
++ * working under it" — and the label that asks a person to act waits for the children's
++ * reports to wake the parent. Decided on the same `childStillWorking` the park and the
++ * aggregation gate use; a standing with no children read (or none readable) decides
++ * nothing here, so the caller that wants this answer reads `siblings`.
++ */
++function handedToPerson(standing: ThreadStanding | undefined, why: string): Extract<TurnLabelMove, { readonly write: true }> {
++  const siblings = standing?.readable === true ? standing.siblings : undefined;
++  if (siblings?.read === true && siblings.children.some(childStillWorking)) {
++    return { write: true, phase: "running", why: "a child an agent launched is still working under this node, so the turn waits on it, not on a person (#1850)" };
++  }
++  return { write: true, phase: "with-person", why };
+ }
+diff --git a/src/entrypoints/machinery/manage-turn-labels.ts b/src/entrypoints/machinery/manage-turn-labels.ts
+index d890491f1..4f1912fc7 100644
+--- a/src/entrypoints/machinery/manage-turn-labels.ts
++++ b/src/entrypoints/machinery/manage-turn-labels.ts
+@@ -139,6 +139,7 @@ function main(): void {
+           // Only the reconciling act decides about a claim, and "the run that claimed it
+           // is gone" is the run infrastructure's answer.
+           runLiveness: reconciled,
++          siblings: true,
+         })
+       : undefined;
+ 
+diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
+index 4a57fd8de..ca941049b 100644
+--- a/src/entrypoints/machinery/patrol-turns.test.ts
++++ b/src/entrypoints/machinery/patrol-turns.test.ts
+@@ -218,6 +218,8 @@ interface NodeFixture {
+   open?: { subIssues?: number[]; pullRequests?: number[] };
+   /** The link read failed, which is not the same answer as "nothing is open". */
+   unreadable?: boolean;
++  /** The turn labels the node wears when the pass reads it. Omitted is none. */
++  wearing?: string[];
+ }
+ 
+ /**
+@@ -254,7 +256,12 @@ function rulesForNodes(nodes: NodeFixture[]): FakeGhRule[] {
+     ...nodes.map(
+       (node): FakeGhRule => ({
+         match: ["api", `issues/${node.number}`],
+-        stdout: JSON.stringify({ state: "open", login: "alice", type: "User", labels: [] }),
++        stdout: JSON.stringify({
++          state: "open",
++          login: "alice",
++          type: "User",
++          labels: (node.wearing ?? []).map((name) => ({ name })),
++        }),
+       }),
+     ),
+     { match: ["run", "list"], stdout: "[]" },
+@@ -1243,6 +1250,45 @@ describe("patrol-turns.ts", () => {
+     expect(posted(r.ghCalls)).toEqual([]);
+   });
+ 
++  /**
++   * #1850: a parent whose run ended while a child an agent launched is still working is
++   * waiting on the child, not on a person. The sweep takes the person's label off, and
++   * puts the in-progress guard on instead of re-applying the waiting-for-person one.
++   */
++  test("a parent with a child still working is not given waiting-for-person by the sweep", () => {
++    // The child's own thread says an agent started it: the fact that makes it work the
++    // parent waits for (#1283), read by the sweep's sibling read and not by the pass.
++    const launchedChild: FakeGhRule = {
++      match: ["api", "issues/7/comments"],
++      stdout: JSON.stringify([
++        {
++          id: 2001,
++          body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
++          user: { type: "Bot" },
++          created_at: "2026-06-01T00:00:00Z",
++        },
++      ]),
++    };
++    const r = run(
++      PASS,
++      [
++        launchedChild,
++        ...rulesForNodes([
++          {
++            number: 5,
++            comments: [marker(900, "engineer", 3), ending(901, "done", 900, 2)],
++            open: { subIssues: [7] },
++            wearing: ["atomaton/waiting-for-person"],
++          },
++        ]),
++      ],
++    );
++    expect(r.status).toBe(0);
++    expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
++    expect(addedLabels(r.ghCalls)).toContain("atomaton/in-progress");
++    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
++  });
++
+   /**
+    * A node nobody ever started on: the sweep must not put a turn label on it, and takes
+    * off what an earlier sweep put there.
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index 91990626e..6b912b9f9 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -873,7 +873,7 @@ function recordAttempt(args: {
+  */
+ function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListing): void {
+   try {
+-    const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, runListing: runs() });
++    const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, siblings: true, runListing: runs() });
+     const move = projectTurnLabels(standing, "reconciling");
+     if (move.write) applyTurnLabels(move.phase, repo, String(node.number));
+   } catch (error) {
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+index f4b71d1a2..583c0c094 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.test.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, test } from "bun:test";
+-import { parentChain, runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes } from "./testing/harness.ts";
++import { linkHistoryRule, parentChain, runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes } from "./testing/harness.ts";
+ import { addedLabels, removedLabels } from "./testing/label-writes.ts";
+ 
+ /**
+@@ -490,6 +490,78 @@ describe("reconcile-run-ending.ts", () => {
+     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+   });
+ 
++  /**
++   * #1850: the parent's run ended while a child an agent launched is still working, so the
++   * turn waits on the child and not on a person. The children are read through the same
++   * fake `gh` the thread is, so the answer is the production read's.
++   */
++  describe("a parent whose child is still working", () => {
++    const CHILD = 9;
++    const withWorkingChild = (rules: ReturnType<typeof rulesFor>): ReturnType<typeof rulesFor> => [
++      {
++        match: [`issues/${CHILD}/comments`],
++        stdout: JSON.stringify([
++          {
++            id: 2001,
++            body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
++            user: { type: "Bot" },
++            created_at: PLACED_AT,
++          },
++        ]),
++      },
++      // The children of the node: the links read, keyed on the node's own number.
++      {
++        match: ["graphql", `number=${NUMBER}`],
++        stdout: JSON.stringify({
++          data: {
++            repository: {
++              issueOrPullRequest: {
++                __typename: "Issue",
++                parent: null,
++                subIssues: { nodes: [{ number: CHILD, title: "child", state: "OPEN", labels: { nodes: [] } }] },
++                closedByPullRequestsReferences: { nodes: [] },
++                timelineItems: { nodes: [] },
++              },
++            },
++          },
++        }),
++      },
++      // The link histories the replay confirms the link with, one answer for both aliases.
++      ...[NUMBER, CHILD].map((first) => ({
++        match: ["graphql", `n${first}: issueOrPullRequest(number: ${first})`],
++        stdout: JSON.stringify({
++          data: {
++            repository: Object.assign(
++              {},
++              ...[linkHistoryRule(NUMBER, null), linkHistoryRule(CHILD, NUMBER)].map(
++                (rule) => JSON.parse(rule.stdout ?? "{}").data.repository,
++              ),
++            ),
++          },
++        }),
++      })),
++      ...(rules ?? []),
++    ];
++
++    test("the notice a dead run's watch posts does not hand the turn to a person", () => {
++      const comments = [apiComment(ending("done", 41, 9, "engineer")), apiComment(claim())];
++      const r = run(argv(), withWorkingChild(rulesFor({ comments })));
++      expect(r.status).toBe(0);
++      expect(postedNotice(r)).toBeDefined();
++      expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
++      expect(removedLabels(r.ghCalls)).not.toContain("atomaton/in-progress");
++    });
++
++    test("a run that ended on its own is reconciled to the guard, not to waiting-for-person", () => {
++      const comments = [apiComment(claim()), apiComment(ending("done", ASK, RUN_ID, AGENT))];
++      const r = run(argv(), withWorkingChild(rulesFor({ comments, wearing: ["atomaton/waiting-for-person"] })));
++      expect(r.status).toBe(0);
++      expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
++      expect(addedLabels(r.ghCalls)).toContain("atomaton/in-progress");
++      expect(removedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
++    });
++  });
++
+   // #352: the crash landed on a node that closed meanwhile — the pull request its
+   // run merged, the issue a person closed while the run was dying. The node is
+   // closed, so the labels come off and the waiting-for-person does NOT go on: the
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts
+index 3d3287f2e..609e9547e 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.ts
+@@ -607,7 +607,7 @@ function main(): void {
+   // whatever a second read finds later (#1067: no decision on the path's own snapshot). A
+   // failed read is the one thing this script refuses to guess past — "no ending" drawn
+   // from an unreadable thread would post a notice beside a run that may have reported fine.
+-  const standing = threadStandingOn({ repo, number });
++  const standing = threadStandingOn({ repo, number, siblings: true });
+   if (!standing.readable) {
+     console.error(
+       `::error::reconcile-run-ending: could not read the thread on #${number}; the thread decides whether this run owes an ending, so the watch cannot`,
+@@ -624,10 +624,11 @@ function main(): void {
+   // otherwise the thread is read again and the projection answers, a finished run being
+   // no holder.
+   if (posted) {
+-    applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
++    // The children are not the notice's to change, so the first read's answer stands.
++    applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, String(number));
+     return;
+   }
+-  const after = threadStandingOn({ repo, number, nodeClosed: true, runLiveness: true });
++  const after = threadStandingOn({ repo, number, nodeClosed: true, runLiveness: true, siblings: true });
+   const move = projectTurnLabels(after, "reconciling");
+   if (move.write) applyTurnLabels(move.phase, repo, String(number));
+   else console.error(`reconcile-run-ending: the labels on #${number} stay: ${move.why}`);
