@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-19T23:58:09.382Z",
+  "generatedAt": "2026-12-20T00:14:48.264Z",
   "runNumber": "2834",
   "issues": [
     {
@@ -128,8 +128,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-19T23:58:08Z",
-          "prs": []
+          "updatedAt": "2026-12-20T00:14:47Z",
+          "prs": [
+            {
+              "number": 1779,
+              "title": "Add !close_with_remove_branch (#1760 child 3)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1779",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T00:13:16Z"
+            }
+          ]
         },
         {
           "number": 1765,
@@ -232,7 +242,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-19T23:32:04Z",
+      "updatedAt": "2026-12-20T00:05:26Z",
       "prs": []
     },
     {
