@@ -91,11 +91,12 @@ export function logExcerpt(text: string): string {
 }
 
 /** What kind of failure a run ended in. */
-export type FailureCause = "auth" | "provider" | "context_limit" | "tool" | "cancelled" | "unknown";
+export type FailureCause = "auth" | "provider" | "transient" | "context_limit" | "tool" | "cancelled" | "unknown";
 
 const CAUSE_SENTENCE: Record<FailureCause, string> = {
   auth: "the provider rejected the credentials (authentication)",
   provider: "the provider answered with an error",
+  transient: "the provider had a temporary outage",
   context_limit: "the conversation reached the context limit",
   tool: "a tool or MCP server failed",
   cancelled: "the run was cancelled",
@@ -107,6 +108,10 @@ const CONTEXT_LIMIT = /prompt is too long|context[_ ](?:length|limit|window)|too
 const AUTH = /\b(?:401|403)\b|unauthori[sz]ed|authentication|invalid[_ ]api[_ ]key|permission_denied|forbidden/i;
 // atoma records no cancellation of its own; the runner's signal is what the log shows.
 const CANCELLED = /\bSIGTERM\b|\bSIGINT\b|cancell?ed/i;
+// Only codes and types that mean "try again later". 500 (api_error), other 4xx and a
+// connection drop with no code are left out: when unsure, the failure is not transient,
+// because a transient run writes no ending and waits for the patrol to resume it.
+const TRANSIENT = /\bcode=(?:429|502|503|504|529)\b|\btype=(?:overloaded_error|rate_limit_error)\b/;
 const TOOL = /\bMCP\b|tool (?:call )?(?:failed|error)/i;
 
 /**
@@ -120,6 +125,7 @@ export function failureCause(text: string): FailureCause {
   if (recorded !== undefined) {
     if (CONTEXT_LIMIT.test(recorded)) return "context_limit";
     if (AUTH.test(recorded)) return "auth";
+    if (TRANSIENT.test(recorded)) return "transient";
     return "provider";
   }
   if (lines.some((line) => CANCELLED.test(line))) return "cancelled";
@@ -187,6 +193,9 @@ export function failureLines(args: {
     // got far enough to report anything at all.
     ...recoveryLines(args.agent),
   ];
+  if (args.cause === "transient") {
+    lines.push("", "Because the failure is temporary, the patrol will resume this run.");
+  }
   if (args.runUrl) lines.push("", `Workflow logs: ${args.runUrl}`);
   if (args.excerpt) {
     lines.push("", "From the log, which is often about the infrastructure rather than the work:", "```", args.excerpt, "```");

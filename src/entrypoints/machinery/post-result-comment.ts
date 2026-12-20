@@ -89,7 +89,7 @@ import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 import { postCommentVerified } from "./lib/posted-comment.ts";
 import { cutShort, howItWasCutShort, reachedLimit } from "./lib/post-result/ending.ts";
-import { buildCommentBody, makesCompletionMention, endingHere } from "./lib/post-result/comment-body.ts";
+import { buildCommentBody, leavesForPatrol, makesCompletionMention, endingHere } from "./lib/post-result/comment-body.ts";
 import { appendFooter } from "./lib/post-result/footer.ts";
 import { SALVAGE_LIMIT, lastAgentText, nodeFacts, readSession, tailOf, tokenUsageLine } from "./lib/post-result/run-facts.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
@@ -615,6 +615,7 @@ async function main(): Promise<void> {
     }
   }
 
+  const cause = failed ? failureCauseFrom(values["logs-file"]) : undefined;
   const body = buildCommentBody({
     ...mentionSignals,
     ...advice,
@@ -650,7 +651,7 @@ async function main(): Promise<void> {
     // log is this file's input, not the body's: the same separation as the output,
     // the tokens and the session.
     excerpt: failed ? logExcerptFrom(values["logs-file"]) : undefined,
-    cause: failed ? failureCauseFrom(values["logs-file"]) : undefined,
+    cause,
     // Read from the session, and from the last run entry only, for the same reason the
     // excerpt is read from the log: the fact is there. Not gated on `endedBecause` --
     // a tool-loop abort is recorded as `failed` with the verdict beside it, so the word
@@ -682,7 +683,7 @@ async function main(): Promise<void> {
     // Whether the comment named the person. The runner posts the separate limit
     // notice only when it did not: that notice says the same thing and mentions the
     // same login, and one event does not need two of them.
-    notified: makesCompletionMention(standing, mentionSignals),
+    notified: !leavesForPatrol(endedBecause, cause) && makesCompletionMention(standing, mentionSignals),
   });
   console.error(`Posted comment ID: ${commentId}`);
 
