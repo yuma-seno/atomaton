@@ -25,7 +25,7 @@
  * ## Why the bounds come from the environment
  *
  * The same seam `runWaitOptions()` uses, for the same reason: a test exercises the
- * ANSWER rather than the clock, and 90 polls ten seconds apart is fifteen minutes.
+ * ANSWER rather than the clock, and 360 polls ten seconds apart is an hour.
  * Absent, zero and nonsense all fall back, because neither bound has a useful zero —
  * an interval of `0` spends the poll count in seconds and reports a check that was
  * still coming as one that never registered.
@@ -46,11 +46,13 @@ export const CHECK_WAIT_ATTEMPTS_VAR = "ATOMATON_CHECK_WAIT_ATTEMPTS";
 export const CHECK_WAIT_INTERVAL_MS_VAR = "ATOMATON_CHECK_WAIT_INTERVAL_MS";
 
 /**
- * Ninety polls ten seconds apart: the fifteen minutes both callers' messages name.
- * A longer bound does not make a check appear, and a shorter one gives up on a
- * validator that is still running.
+ * Three hundred sixty polls ten seconds apart: an hour. The check is written after CI
+ * has concluded, so a busy Actions queue delays it without anything being wrong — a
+ * release failed on a 15 minute bound with the check 21 seconds late (#1855). Only a
+ * check that stays absent for this long is reported as one that never registered.
+ * `release.yml`'s merge job allows three hours, so the wait fits inside it.
  */
-const DEFAULT_ATTEMPTS = 90;
+const DEFAULT_ATTEMPTS = 360;
 const DEFAULT_INTERVAL_MS = 10_000;
 
 function positiveInt(raw: string | undefined, fallback: number): number {
