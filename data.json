@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T17:21:50.741Z",
-  "runNumber": "3015",
+  "generatedAt": "2026-12-20T17:26:45.803Z",
+  "runNumber": "3016",
   "issues": [
     {
       "number": 1759,
@@ -392,6 +392,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1869,
+          "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす（子待ちの guard に塞がれない）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1869",
+          "state": "running",
+          "parent": 1867,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T17:26:44Z",
+          "prs": [
+            {
+              "number": 1871,
+              "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1871",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T17:24:54Z"
+            }
+          ]
+        },
+        {
           "number": 1868,
           "title": "base-sync gate: 子待ちで駐機中の祖先を「作業中」と数えず、解消を頼む",
           "url": "https://github.com/yuma-seno/atomaton/issues/1868",
@@ -414,20 +438,6 @@
               "updatedAt": "2026-12-20T17:20:03Z"
             }
           ]
-        },
-        {
-          "number": 1869,
-          "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす（子待ちの guard に塞がれない）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1869",
-          "state": "running",
-          "parent": 1867,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T17:13:07Z",
-          "prs": []
         }
       ],
       "progress": {
