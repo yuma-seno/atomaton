@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
+  JOBLESS_RUN_MARKER,
+  joblessRunsBody,
+  knownJoblessRunIds,
   QUEUED_ALERT_MINUTES,
   RUNNER_STALL_MARKER,
+  splitStalledRuns,
   stalledQueuedRuns,
   stalledRunsBody,
 } from "./runner-health.ts";
@@ -43,5 +47,24 @@ describe("stalledRunsBody", () => {
     const body = stalledRunsBody(stalled);
     expect(body).toContain(RUNNER_STALL_MARKER);
     expect(body).not.toContain("@");
+  });
+});
+
+describe("splitStalledRuns / joblessRunsBody", () => {
+  const stalled = (id: number) => ({ id, name: `w${id}`, url: `https://x/${id}`, minutesQueued: 30 });
+
+  test("a run not named jobless stays on the waiting side", () => {
+    const { waiting, jobless } = splitStalledRuns([stalled(1), stalled(2)], new Set([2]));
+    expect(waiting.map((r) => r.id)).toEqual([1]);
+    expect(jobless.map((r) => r.id)).toEqual([2]);
+  });
+
+  test("a body names only runs it has not told about, and says nothing when none are new", () => {
+    const first = joblessRunsBody([stalled(1)], null) ?? "";
+    expect(first).toContain(JOBLESS_RUN_MARKER);
+    expect(joblessRunsBody([stalled(1)], first)).toBeNull();
+    const second = joblessRunsBody([stalled(1), stalled(2)], first) ?? "";
+    expect([...knownJoblessRunIds(second)]).toEqual([1, 2]);
+    expect(second.match(/run ID 1/g)).toHaveLength(1);
   });
 });

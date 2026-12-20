@@ -84,6 +84,15 @@ that issue while runs stay stalled and closes it when none are. The 15 minutes i
 in this release and has no setting. A notice can therefore take up to about 45 minutes
 to appear.
 
+A queued run that has no job at all is not waiting for a runner: GitHub accepted it and
+never created a job, so adding a runner does not help, and GitHub refuses to cancel,
+force-cancel or delete it. The patrol checks each stalled run's jobs and puts those runs on
+a separate issue titled *Atomaton: workflow runs with no jobs are stuck and cannot be
+cleared*. It says once per run ID: the run IDs it has listed are kept in the issue body, a
+pass that finds only those changes nothing, and a new run adds a line. The issue explains
+that the only remedy is to contact GitHub Support with the run IDs. It closes when no such
+run is left. If the job count cannot be read, the run is treated as waiting for a runner.
+
 The patrol is a job too. With every job on one pool and no runner on it, the patrol
 waits in the same queue and says nothing. Give the patrol and `atomaton-run-watch`
 somewhere that is not that pool:
@@ -133,7 +142,7 @@ two small jobs, and it is the only way the notice can arrive while the pool is e
 | Pull request check *Warn about runner variables that are invalid or ignored* | a variable is not a JSON array, is an empty list, or has an entry that is not a non-empty string | "repository variable … is invalid", with the reason |
 | the same | the repository is public and a variable is set | "… is set but ignored", because the repository is public |
 | the same | the repository is public and a `runs_on` in `checks.jobs` or `deploy.on_merge` names a self-hosted label | "… names a self-hosted runner in a public repository" |
-| `atomaton-patrol` | a run queued more than 15 minutes | the notice issue described above, which mentions the repository owner once, when it is opened |
+| `atomaton-patrol` | a run queued more than 15 minutes | the notice issue described above, which mentions the repository owner once, when it is opened; or, for a run with no jobs, the separate no-jobs issue |
 
 The pull request step never fails the check: a warning that blocked merging would be a
 second outage on top of the first. The pull request step reads the variables from the

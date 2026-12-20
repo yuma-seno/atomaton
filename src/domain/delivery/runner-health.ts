@@ -65,6 +65,21 @@ export function stalledQueuedRuns(
   return stalled.sort((a, b) => b.minutesQueued - a.minutesQueued);
 }
 
+/**
+ * Splits stalled runs into those with jobs (waiting for a runner) and those GitHub never
+ * gave a job (`joblessIds`, read by the caller). A run absent from `joblessIds` is waiting:
+ * an unreadable job count must fall to the old behaviour, not hide a real stall.
+ */
+export function splitStalledRuns(
+  stalled: readonly StalledRun[],
+  joblessIds: ReadonlySet<number>,
+): { waiting: StalledRun[]; jobless: StalledRun[] } {
+  return {
+    waiting: stalled.filter((run) => !joblessIds.has(run.id)),
+    jobless: stalled.filter((run) => joblessIds.has(run.id)),
+  };
+}
+
 /** Marks the issue the patrol keeps for stalled runs, so it is found again and kept to one. */
 export const RUNNER_STALL_MARKER = "<!-- atomaton:runner-stall -->";
 
@@ -95,5 +110,59 @@ export function stalledRunsBody(
       ? [`@${mention} — only a person can bring up a runner; re-dispatching these runs would only add to the queue.`, ""]
       : []),
     "The patrol updates this issue while runs stay queued and closes it once none are.",
+  ].join("\n");
+}
+
+/** Marks the issue kept for queued runs that have no job and that GitHub will not clear. */
+export const JOBLESS_RUN_MARKER = "<!-- atomaton:jobless-runs -->";
+
+export const JOBLESS_RUN_TITLE = "Atomaton: workflow runs with no jobs are stuck and cannot be cleared";
+
+const KNOWN_IDS_PATTERN = /<!-- atomaton:jobless-run-ids ([\d,]*) -->/;
+
+/** The run IDs a jobless-run notice already names; empty when the body carries none. */
+export function knownJoblessRunIds(body: string): Set<number> {
+  const raw = KNOWN_IDS_PATTERN.exec(body)?.[1] ?? "";
+  return new Set(raw.split(",").filter(Boolean).map(Number));
+}
+
+const joblessLine = (run: StalledRun) => `- ${run.url ? `[${run.name}](${run.url})` : run.name} (run ID ${run.id})`;
+
+/**
+ * The jobless-run notice, for runs not yet known: the whole body when `existingBody` is
+ * null, otherwise `existingBody` with the new runs appended and the ID list extended.
+ *
+ * The IDs live in the body, so "already told" survives without any state outside the issue.
+ * `null` means nothing here is new: the caller must not edit, so nobody is notified again.
+ */
+export function joblessRunsBody(runs: readonly StalledRun[], existingBody: string | null): string | null {
+  const known = existingBody === null ? new Set<number>() : knownJoblessRunIds(existingBody);
+  const fresh = runs.filter((run) => !known.has(run.id));
+  if (fresh.length === 0) return null;
+  const idsLine = `<!-- atomaton:jobless-run-ids ${[...known, ...fresh.map((run) => run.id)].join(",")} -->`;
+  const lines = fresh.map(joblessLine);
+  if (existingBody !== null) {
+    const withIds = KNOWN_IDS_PATTERN.test(existingBody)
+      ? existingBody.replace(KNOWN_IDS_PATTERN, idsLine)
+      : `${existingBody}\n${idsLine}`;
+    return [withIds, ...lines].join("\n");
+  }
+  return [
+    JOBLESS_RUN_MARKER,
+    idsLine,
+    "",
+    "These workflow runs have been queued for more than " + `${QUEUED_ALERT_MINUTES} minutes and have no jobs. ` +
+      "This is not a missing runner: GitHub accepted the run and never created a job for it, so no runner can pick it up.",
+    "",
+    "They cannot be cleaned up from here. GitHub refuses to cancel them, to force-cancel them, and to delete them.",
+    "",
+    "What to do: contact GitHub Support (https://support.github.com/contact) and give the run IDs and URLs below, " +
+      "asking them to remove the runs. Nothing else is needed on the repository side.",
+    "",
+    "This issue is written once per run: it is not updated or re-posted for runs it already lists, " +
+      "gains a line when a new such run appears, and is closed when none remain.",
+    "",
+    "Runs:",
+    ...lines,
   ].join("\n");
 }
