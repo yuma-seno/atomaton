@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T22:28:42.022Z",
-  "runNumber": "3071",
+  "generatedAt": "2026-12-20T22:32:08.754Z",
+  "runNumber": "3070",
   "issues": [
     {
       "number": 1759,
@@ -497,8 +497,18 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-20T22:17:10Z",
-              "prs": []
+              "updatedAt": "2026-12-20T22:32:06Z",
+              "prs": [
+                {
+                  "number": 1891,
+                  "title": "一時的な provider 障害の run は ending とメンションを書かず patrol に任せる",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1891",
+                  "state": "OPEN",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-20T22:30:26Z"
+                }
+              ]
             }
           ],
           "progress": {
