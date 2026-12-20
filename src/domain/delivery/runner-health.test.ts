@@ -5,6 +5,7 @@ import {
   runnerVariableWarnings,
   stalledQueuedRuns,
   stalledRunsBody,
+  withoutJoblessRuns,
 } from "./runner-health.ts";
 
 const NOW = new Date("2026-01-01T12:00:00Z");
@@ -28,6 +29,19 @@ describe("stalledQueuedRuns", () => {
 
   test("the threshold is a parameter", () => {
     expect(stalledQueuedRuns([run(1, "queued", 6)], NOW, 5)).toHaveLength(1);
+  });
+});
+
+describe("withoutJoblessRuns", () => {
+  const stalled = stalledQueuedRuns([run(1, "queued", 60), run(2, "queued", 50), run(3, "queued", 40)], NOW);
+
+  test("a queued run with no job is dropped; one with jobs stays", () => {
+    const counts: Record<number, number> = { 1: 0, 2: 3, 3: 1 };
+    expect(withoutJoblessRuns(stalled, (id) => counts[id]).map((r) => r.id)).toEqual([2, 3]);
+  });
+
+  test("a job count that could not be read keeps the run", () => {
+    expect(withoutJoblessRuns(stalled, () => undefined)).toHaveLength(3);
   });
 });
 

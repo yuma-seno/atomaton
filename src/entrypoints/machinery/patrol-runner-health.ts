@@ -27,6 +27,7 @@ import {
   stalledQueuedRuns,
   stalledRunsBody,
   type WorkflowRunSummary,
+  withoutJoblessRuns,
 } from "../../domain/delivery/runner-health.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { findOpenNotice } from "./lib/notice-issue.ts";
@@ -72,7 +73,13 @@ function checkQueue(repo: string): void {
     log(`the queued runs could not be read, so nothing was said: ${(error as Error).message.split("\n")[0]}`);
     return;
   }
-  const stalled = stalledQueuedRuns(runs, new Date());
+  const stalled = withoutJoblessRuns(stalledQueuedRuns(runs, new Date()), (id) => {
+    try {
+      return ghJson<{ total_count?: number }>("api", `repos/${repo}/actions/runs/${id}/jobs?per_page=1`)?.total_count;
+    } catch {
+      return undefined;
+    }
+  });
   const notice = findOpenNotice(repo, { marker: RUNNER_STALL_MARKER, titleWords: RUNNER_STALL_TITLE });
   if (notice === null) {
     log("the open notice could not be looked up, so nothing was written");

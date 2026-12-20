@@ -77,7 +77,7 @@ queue timeout, and `timeout-minutes` only counts from the moment a job starts, s
 nothing ends the wait.
 
 `atomaton-patrol`, which runs every half hour, looks at the newest 100 queued workflow
-runs. When any has been queued for more than 15 minutes, it opens one issue titled
+runs. When any has been queued for more than 15 minutes, it first skips runs that have no job at all (nothing to wait for, nothing to cancel), then opens one issue titled
 *Atomaton: workflow runs are stuck in the queue*, lists the runs longest-waiting first,
 and adds a `::warning title=Atomaton queued runs::` line to its own run log. It updates
 that issue while runs stay stalled and closes it when none are. The 15 minutes is fixed

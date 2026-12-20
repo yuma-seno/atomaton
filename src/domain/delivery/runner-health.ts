@@ -67,6 +67,21 @@ export function stalledQueuedRuns(
   return stalled.sort((a, b) => b.minutesQueued - a.minutesQueued);
 }
 
+/**
+ * Leaves out runs that GitHub holds as `queued` with no job at all.
+ *
+ * Such a run is waiting on no runner, so no capacity change moves it, and a person cannot
+ * cancel or delete it either (#1822). `jobCount` returns the run's job total, or `undefined`
+ * when it could not be read: unknown stays in, since a real stall must not be hidden by a
+ * failed read.
+ */
+export function withoutJoblessRuns(
+  stalled: readonly StalledRun[],
+  jobCount: (runId: number) => number | undefined,
+): StalledRun[] {
+  return stalled.filter((run) => jobCount(run.id) !== 0);
+}
+
 /** The three variables, in the order they are reported. */
 export const RUNS_ON_VARIABLES = ["ATOMATON_RUNS_ON", "ATOMATON_RUNS_ON_AGENT", "ATOMATON_RUNS_ON_WATCH"] as const;
 
