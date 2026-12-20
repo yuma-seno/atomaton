@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T15:56:46.481Z",
-  "runNumber": "3005",
+  "generatedAt": "2026-12-20T15:59:59.352Z",
+  "runNumber": "1475",
   "issues": [
     {
       "number": 1759,
@@ -478,16 +478,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T15:32:39Z",
+          "updatedAt": "2026-12-20T15:58:54Z",
           "prs": [
             {
               "number": 1860,
               "title": "Hold sub-agent launch until CI on the parent's head is green (#1848)",
               "url": "https://github.com/yuma-seno/atomaton/pull/1860",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T15:56:45Z"
+              "updatedAt": "2026-12-20T15:59:12Z"
             }
           ]
         },
@@ -564,10 +564,10 @@
           "number": 1860,
           "title": "Hold sub-agent launch until CI on the parent's head is green (#1848)",
           "url": "https://github.com/yuma-seno/atomaton/pull/1860",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T15:56:45Z"
+          "updatedAt": "2026-12-20T15:59:12Z"
         },
         {
           "number": 1858,
@@ -591,7 +591,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T15:56:11Z",
+      "updatedAt": "2026-12-20T15:59:58Z",
       "prs": []
     },
     {
