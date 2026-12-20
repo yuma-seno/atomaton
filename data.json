@@ -1,33 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T08:34:28.182Z",
-  "runNumber": "2887",
+  "generatedAt": "2026-12-20T08:34:30.515Z",
+  "runNumber": "2888",
   "issues": [
-    {
-      "number": 1800,
-      "title": "run が途中の手順で失敗したときも in-progress を戻す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1800",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T08:34:22Z",
-      "prs": [
-        {
-          "number": 1805,
-          "title": "claim した run が終了コメントを残さず終わったとき、runner の一つの手順で閉じる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1805",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T08:34:24Z"
-        }
-      ]
-    },
     {
       "number": 1778,
       "title": "Atomaton: workflow runs are stuck in the queue",
@@ -466,6 +442,30 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-20T08:32:09Z"
+        }
+      ]
+    },
+    {
+      "number": 1800,
+      "title": "run が途中の手順で失敗したときも in-progress を戻す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1800",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T08:34:29Z",
+      "prs": [
+        {
+          "number": 1805,
+          "title": "claim した run が終了コメントを残さず終わったとき、runner の一つの手順で閉じる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1805",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T08:34:24Z"
         }
       ]
     },
