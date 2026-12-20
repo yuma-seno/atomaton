@@ -65,10 +65,15 @@ export function dispatchSubAgent(
     dispatchedBy,
   });
   if (outcome === "refused-closed") {
-    // A sub-issue this run created a moment ago, already closed. Rare, and named
-    // separately because "see the workflow log for the gh error" would send the
-    // atomaton looking for a failure that did not happen.
-    throw new Error(`#${issue} is not open, so ${name} was not started on it; the issue says so.`);
+    // The start chain refused: the sub-issue or something above it is closed, merged or
+    // under a standing `!stop` (#1806 -- a stop on the parent was reported as "not open"
+    // while the sub-issue itself was open), or the sub-issue's own state could not be
+    // read. Named separately because "see the workflow log for the gh error" would send
+    // the atomaton looking for a failure that did not happen.
+    throw new Error(
+      `${name} was not started on #${issue}: the issue or an issue above it is closed or has a stop requested ` +
+        "(or its state could not be read). Check the parent's thread for a stop receipt; the reason is in the run log.",
+    );
   }
   if (outcome === "refused-outstanding") {
     // Somebody asked for an agent on this sub-issue before this dispatch reached it.
