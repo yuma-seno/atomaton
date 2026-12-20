@@ -71,6 +71,34 @@ describe("report-pre-claim-failure.ts", () => {
   });
 
   /**
+   * #1861: a run that stopped before it claimed has done nothing yet, so the patrol's
+   * restart of its request is safe, and a record would settle the ask the patrol is to
+   * restart. While the patrol will restart it, nothing is written and nobody is mentioned;
+   * a cancelled job is a stop the patrol leaves alone, so that one is still told.
+   */
+  describe("the patrol restarts the request", () => {
+    const withMarker = { rules: [thread([marker], 0, [55]), post()], env };
+
+    test("writes no record and no mention", () => {
+      const r = runWithFakeGh(scriptPath("report-pre-claim-failure.ts"), [...args, "--ask", "55", "--notify", "yuma-seno"], withMarker);
+      expect(r.status).toBe(0);
+      expect(postedBody(r)).toBe("");
+      expect(r.stdout).toContain("the patrol restarts it");
+    });
+
+    test("a cancelled job keeps the record and the mention", () => {
+      const r = runWithFakeGh(
+        scriptPath("report-pre-claim-failure.ts"),
+        [...args, "--ask", "55", "--notify", "yuma-seno", "--cancelled", "true"],
+        withMarker,
+      );
+      expect(r.status).toBe(0);
+      expect(HANDOVER_TAG.readProse(postedBody(r))).toEqual({ state: "wrapped-up", ask: 55, run: 4359 });
+      expect(postedBody(r)).toContain("@yuma-seno");
+    });
+  });
+
+  /**
    * The parent context: a node whose parent is parked on the work under it. The run
    * that just died is the one that would have carried this node to the close that park
    * waits for, and no other thread says the parent is waiting (#621).

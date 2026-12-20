@@ -1061,7 +1061,6 @@ function refuseUnconfirmed(d: RunnerDispatch, why: string): "unconfirmed" {
       agent: d.agent,
       number: Number(d.number),
       context: d.context,
-      notify: d.notify ?? "",
     }),
   ].join("\n");
   const { code, stdout, stderr } = gh(
