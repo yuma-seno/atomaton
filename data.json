@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:33:28.249Z",
-  "runNumber": "2911",
+  "generatedAt": "2026-12-20T10:34:54.652Z",
+  "runNumber": "2910",
   "issues": [
     {
       "number": 1778,
@@ -345,28 +345,28 @@
           "number": 1821,
           "title": "patrol のラベル付け直しを、ターン歴のあるノードだけに絞る",
           "url": "https://github.com/yuma-seno/atomaton/issues/1821",
-          "state": "open",
+          "state": "running",
           "parent": 1799,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T10:32:46Z",
+          "updatedAt": "2026-12-20T10:34:47Z",
           "prs": []
         },
         {
           "number": 1820,
           "title": "受け取り後に消えた run（claim 済み・終了コメントなし）を patrol の再起動対象にする",
           "url": "https://github.com/yuma-seno/atomaton/issues/1820",
-          "state": "open",
+          "state": "running",
           "parent": 1799,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T10:32:37Z",
+          "updatedAt": "2026-12-20T10:34:43Z",
           "prs": []
         },
         {
@@ -484,7 +484,7 @@
         "done": 5,
         "total": 7
       },
-      "updatedAt": "2026-12-20T10:32:50Z",
+      "updatedAt": "2026-12-20T10:34:53Z",
       "prs": [
         {
           "number": 1809,
@@ -496,6 +496,20 @@
           "updatedAt": "2026-12-20T09:17:58Z"
         }
       ]
+    },
+    {
+      "number": 1822,
+      "title": "patrol が、ジョブが 1 つもない「待ち行列のまま」の実行を、止まっている実行として知らせ続ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1822",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T10:34:09Z",
+      "prs": []
     },
     {
       "number": 1806,
@@ -10589,35 +10603,11 @@
               "updatedAt": "2026-12-03T05:14:27Z"
             }
           ]
-        },
-        {
-          "number": 856,
-          "title": "必須チェックで machinery script 不在の degrade を実測と集計のある形にする（plan-checks・check-live-tools）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/856",
-          "state": "done",
-          "parent": 833,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-02T13:19:03Z",
-          "prs": [
-            {
-              "number": 876,
-              "title": "atomaton-check: measure a missing machinery script instead of warning and passing",
-              "url": "https://github.com/yuma-seno/atomaton/pull/876",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-02T13:13:12Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 2,
-        "total": 2
+        "done": 1,
+        "total": 1
       },
       "updatedAt": "2026-12-03T06:29:42Z",
       "prs": [
