@@ -1423,7 +1423,10 @@ describe("patrol-turns.ts", () => {
    */
   test("a node with no turn event gets no label, and loses a turn label it wears", () => {
     for (const thread of [[], [comment(900, "I will look at this tomorrow.", 3)]]) {
-      const r = run(PASS, rulesWearing(thread, ["atomaton/waiting-for-person"]));
+      const r = run(PASS, [
+        { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number: 5, labels: [{ name: "atomaton/waiting-for-person" }] }]) },
+        ...rulesWearing(thread, ["atomaton/waiting-for-person"]),
+      ]);
       expect(r.status).toBe(0);
       expect(addedLabels(r.ghCalls)).toEqual([]);
       expect(removedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
@@ -1466,5 +1469,56 @@ describe("a low API quota defers the pass", () => {
   test("the threshold is the project's to set", () => {
     expect(run(PASS, [quota(500), ...rules([])], config(1000)).ghCalls).toEqual([["api", "rate_limit"]]);
     expect(run(PASS, [quota(150), ...rules([])], config(100)).ghCalls.length).toBeGreaterThan(1);
+  });
+});
+
+describe("the label reconcile reaches only nodes with a turn history", () => {
+  const RATE_LIMITED = "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)";
+  /** The listing's own answer for node 5, which is where the labels are read from. */
+  const listed = (node: Record<string, unknown>): FakeGhRule => ({
+    match: ["api", "issues?state=open"],
+    stdout: JSON.stringify([{ number: 5, ...node }]),
+  });
+  const reads = (calls: readonly (readonly string[])[]) => calls.filter((c) => c.some((a) => a.includes("issues/5")));
+
+  test("a node with no turn label and no comment is not read again for its labels", () => {
+    const silent = run(PASS, rules([], [listed({ comments: 0, labels: [{ name: "bug" }] })]));
+    const spoken = run(PASS, rules([], [listed({ comments: 1, labels: [{ name: "bug" }] })]));
+    expect(silent.status).toBe(0);
+    expect(reads(silent.ghCalls).length).toBeLessThan(reads(spoken.ghCalls).length);
+    expect(addedLabels(silent.ghCalls)).toEqual([]);
+    expect(removedLabels(silent.ghCalls)).toEqual([]);
+  });
+
+  test("a node with no turn label whose thread shows no turn is read and not written", () => {
+    const r = run(PASS, rules([], [listed({ comments: 1, labels: [] })]));
+    expect(r.status).toBe(0);
+    expect(addedLabels(r.ghCalls)).toEqual([]);
+    expect(removedLabels(r.ghCalls)).toEqual([]);
+  });
+
+  test("a turn label the thread does not support is taken off", () => {
+    const r = run(PASS, [listed({ comments: 1, labels: [{ name: "atomaton/in-progress" }] }), ...rulesWearing([], ["atomaton/in-progress"])]);
+    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
+  });
+
+  test("labels that already say what the thread says are not written", () => {
+    const r = run(PASS, [
+      listed({ comments: 1, labels: [{ name: "atomaton/in-progress" }] }),
+      ...rulesWearing([marker(900, "reviewer", 0.1)], ["atomaton/in-progress"]),
+    ]);
+    expect(r.status).toBe(0);
+    expect(addedLabels(r.ghCalls)).toEqual([]);
+    expect(removedLabels(r.ghCalls)).toEqual([]);
+  });
+
+  test("a write refused by a rate limit is left to the next pass, not raised", () => {
+    const r = run(PASS, [
+      { match: ["api", "labels", "DELETE"], code: 1, stdout: RATE_LIMITED },
+      listed({ comments: 1, labels: [{ name: "atomaton/in-progress" }] }),
+      ...rulesWearing([], ["atomaton/in-progress"]),
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.stderr).toContain("left for the next pass");
   });
 });

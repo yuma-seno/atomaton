@@ -166,7 +166,7 @@ import { listComments, readers } from "../../adapters/github/thread.ts";
 import { dispatchRunner, type DispatchOutcome } from "../../adapters/actions/dispatch.ts";
 import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
 import { deferReason } from "../../adapters/github/quota-gate.ts";
-import { getPatrolMode } from "../../adapters/runner/config.ts";
+import { getLabel, getPatrolMode } from "../../adapters/runner/config.ts";
 import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { PATROL_ATTEMPT_LIMIT, restartDecision, type RestartFacts } from "../../domain/work/patrol-restart.ts";
@@ -177,7 +177,7 @@ import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
-import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
+import { projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
 
 /** CLI contract for this script, used by `atomaton-patrol.wac.ts` to build a typed argv. */
 export interface PatrolTurnsArgs {
@@ -195,6 +195,10 @@ interface OpenNode {
   body?: string | null;
   created_at?: string;
   state?: string;
+  /** Carried by the listing, so what the node wears costs no call of its own. */
+  labels?: { name?: string }[];
+  /** A turn's marks are comments, so a node with none has no turn on it. */
+  comments?: number;
 }
 
 /** What the thread's patrol records say about this chain, oldest first. */
@@ -1011,6 +1015,9 @@ function recordAttempt(args: {
  * never ran, or failed, is healed here at the next sweep. It starts and tells nobody.
  */
 function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListing): void {
+  const worn = turnLabelsWorn(node);
+  // No turn label and no comment: nothing ever started here, and there is nothing to strip.
+  if (worn.length === 0 && node.comments === 0) return;
   try {
     const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, runListing: runs() });
     // Judged only where the pass could restart: an unclaimed request nobody can take up.
@@ -1025,10 +1032,37 @@ function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListin
       }
     }
     const move = projectTurnLabels(standing, "reconciling", retry);
-    if (move.write) applyTurnLabels(move.phase, repo, String(node.number));
+    if (!move.write) return;
+    // Only a difference is written. A write refused (a rate limit among them) is left for
+    // the next pass, which computes the same projection again: nothing is recorded.
+    if (!sameLabels(worn, turnLabelsFor(move.phase))) applyTurnLabels(move.phase, repo, String(node.number));
   } catch (error) {
-    console.error(`[patrol-turns] #${node.number}: labels not reconciled: ${(error as Error).message}`);
+    console.error(`[patrol-turns] #${node.number}: labels not reconciled, left for the next pass: ${(error as Error).message}`);
   }
+}
+
+/** The turn labels the listing says the node wears. */
+export function turnLabelsWorn(node: OpenNode): string[] {
+  const turn = new Set(turnLabelsFor("running").concat(turnLabelsFor("with-person"), turnLabelsFor("waiting-for-retry")));
+  return (node.labels ?? []).map((l) => l.name ?? "").filter((name) => turn.has(name));
+}
+
+/** The turn labels a phase puts on a node: one, or none. */
+export function turnLabelsFor(phase: TurnLabelPhase): string[] {
+  switch (phase) {
+    case "running":
+      return [getLabel("in_progress")];
+    case "with-person":
+      return [getLabel("waiting_for_person")];
+    case "waiting-for-retry":
+      return [getLabel("waiting_for_retry")];
+    default:
+      return [];
+  }
+}
+
+function sameLabels(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((name) => b.includes(name));
 }
 
 function main(): void {
