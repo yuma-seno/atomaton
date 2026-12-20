@@ -219,17 +219,34 @@ export const STOP_TAG = stringTag("stop", "requested");
  * an ending is not an ending: the machinery reads its own wire format strictly, so a
  * partially-written ending is silence rather than a half-truth.
  */
-export const ENDED_TAG = makeCompoundTag<{ verb: string; answers: number; run: number }>(
+export const ENDED_TAG = makeCompoundTag<{
+  verb: string;
+  answers: number;
+  run: number;
+  /** Who the request this ending makes is addressed to. Absent on endings written before `to=` existed. */
+  to?: "agent" | "person" | "subtree";
+  /** The head sha of a `when=checks@<sha>` condition: the request is for after that commit's checks. */
+  checksSha?: string;
+}>(
   "ended",
-  String.raw`(stopped|limit|done|handoff|waiting|refused) answers=(\d+) run=(\d+)`,
+  String.raw`(stopped|limit|done|handoff|waiting|refused) answers=(\d+) run=(\d+)(?: to=(agent|person|subtree))?(?: when=checks@([0-9a-f]{7,64}))?`,
   (match) => {
     const verb = match[1];
     const answers = match[2];
     const run = match[3];
     if (verb === undefined || answers === undefined || run === undefined) return undefined;
-    return { verb, answers: Number(answers), run: Number(run) };
+    const to = match[4] as "agent" | "person" | "subtree" | undefined;
+    const checksSha = match[5];
+    return {
+      verb,
+      answers: Number(answers),
+      run: Number(run),
+      ...(to === undefined ? {} : { to }),
+      ...(checksSha === undefined ? {} : { checksSha }),
+    };
   },
-  ({ verb, answers, run }) => `${verb} answers=${answers} run=${run}`,
+  ({ verb, answers, run, to, checksSha }) =>
+    `${verb} answers=${answers} run=${run}${to === undefined ? "" : ` to=${to}`}${checksSha === undefined ? "" : ` when=checks@${checksSha}`}`,
   ({ verb }) => `atomaton:ended=${verb}`,
 );
 

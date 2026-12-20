@@ -249,6 +249,19 @@ describe("readProse and hasProse", () => {
     expect(ENDED_TAG.readProse(body)).toEqual({ verb: "refused", answers: 900, run: 42 });
   });
 
+  test("the ending carries an optional to= and when=checks@<sha>", () => {
+    const value = { verb: "handoff", answers: 7, run: 8, to: "agent" as const, checksSha: "abc1234" };
+    const body = ENDED_TAG.write(value);
+    expect(body).toBe("<!-- atomaton:ended=handoff answers=7 run=8 to=agent when=checks@abc1234 -->");
+    expect(ENDED_TAG.readProse(body)).toEqual(value);
+    expect(ENDED_TAG.read(ENDED_TAG.write({ verb: "waiting", answers: 7, run: 8, to: "subtree" }))).toEqual({
+      verb: "waiting",
+      answers: 7,
+      run: 8,
+      to: "subtree",
+    });
+  });
+
   /**
    * The record a notice writes to close an ask a newer command took the turn from
    * (#827, #1289).
