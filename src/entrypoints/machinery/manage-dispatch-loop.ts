@@ -23,7 +23,7 @@ import { parseArgs } from "node:util";
 import { resolveNoProgressLimit, runsWithoutChange, stopReason, type ChainComment } from "../../domain/work/progress.ts";
 import { getNoProgressLimit } from "../../adapters/runner/config.ts";
 import { listComments, shapeComment } from "../../adapters/github/thread.ts";
-import { CHANGED_TAG, isResultComment } from "../../adapters/github/tags.ts";
+import { AGENT_TAG, CHANGED_TAG, NEXT_TAG, isResultComment } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -102,7 +102,17 @@ function main(): void {
     comments,
     (body) => isResultComment(body) && CHANGED_TAG.readProse(body) === "no",
   );
-  const decision = stopReason({ runsWithoutChange: stalled, noProgressLimit });
+  // A result comment whose run named its own agent as the successor 
+  // Any person's comment, any other agent and any commit ends the walk, as above.
+  const selfHandoffs = runsWithoutChange(
+    comments,
+    (body) =>
+      isResultComment(body) &&
+      CHANGED_TAG.readProse(body) !== "yes" &&
+      NEXT_TAG.readProse(body) !== undefined &&
+      NEXT_TAG.readProse(body) === AGENT_TAG.readProse(body),
+  );
+  const decision = stopReason({ runsWithoutChange: stalled, noProgressLimit, selfHandoffs });
 
   writeStepOutput({
     loop_limit_reached: decision.stop,
