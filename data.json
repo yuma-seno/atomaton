@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T07:37:55.962Z",
-  "runNumber": "2874",
+  "generatedAt": "2026-12-20T07:38:01.179Z",
+  "runNumber": "2876",
   "issues": [
     {
       "number": 1778,
@@ -280,30 +280,6 @@
       "parent": null,
       "children": [
         {
-          "number": 1793,
-          "title": "ローカル更新の入口 update.ts を足す（update-atomaton.ts の PR 作成までを切り出す）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1793",
-          "state": "needs",
-          "parent": 1792,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T07:37:52Z",
-          "prs": [
-            {
-              "number": 1797,
-              "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1797",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T07:37:52Z"
-            }
-          ]
-        },
-        {
           "number": 1794,
           "title": "通知本文を PAT の有無で出し分け、detection_scope 既定を all にし、docs を直す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1794",
@@ -324,6 +300,30 @@
               "draft": false,
               "checks": "PENDING",
               "updatedAt": "2026-12-20T07:36:19Z"
+            }
+          ]
+        },
+        {
+          "number": 1793,
+          "title": "ローカル更新の入口 update.ts を足す（update-atomaton.ts の PR 作成までを切り出す）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1793",
+          "state": "running",
+          "parent": 1792,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T07:38:00Z",
+          "prs": [
+            {
+              "number": 1797,
+              "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1797",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T07:37:52Z"
             }
           ]
         }
