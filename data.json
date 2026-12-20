@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T19:52:57.716Z",
-  "runNumber": "3039",
+  "generatedAt": "2026-12-20T19:57:19.835Z",
+  "runNumber": "3040",
   "issues": [
     {
       "number": 1759,
@@ -372,14 +372,14 @@
           "number": 1868,
           "title": "base-sync gate: 子待ちで駐機中の祖先を「作業中」と数えず、解消を頼む",
           "url": "https://github.com/yuma-seno/atomaton/issues/1868",
-          "state": "needs",
+          "state": "running",
           "parent": 1867,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T19:33:30Z",
+          "updatedAt": "2026-12-20T19:57:18Z",
           "prs": [
             {
               "number": 1870,
@@ -474,8 +474,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1882",
               "state": "OPEN",
               "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T19:39:25Z"
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-20T19:56:34Z"
             }
           ]
         },
@@ -702,8 +702,8 @@
                   "url": "https://github.com/yuma-seno/atomaton/pull/1883",
                   "state": "OPEN",
                   "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-20T19:40:15Z"
+                  "checks": "FAILURE",
+                  "updatedAt": "2026-12-20T19:56:27Z"
                 }
               ]
             },
