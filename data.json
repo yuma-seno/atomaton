@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:57:00.484Z",
-  "runNumber": "2912",
+  "generatedAt": "2026-12-20T10:58:54.004Z",
+  "runNumber": "2915",
   "issues": [
     {
       "number": 1826,
@@ -51,8 +51,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T10:54:24Z",
-          "prs": []
+          "updatedAt": "2026-12-20T10:58:52Z",
+          "prs": [
+            {
+              "number": 1833,
+              "title": "実行にジョブが作られたかを読む runHasJobs を足す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1833",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T10:57:19Z"
+            }
+          ]
         },
         {
           "number": 1830,
@@ -485,7 +495,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-20T10:56:39Z"
+              "updatedAt": "2026-12-20T10:58:59Z"
             }
           ]
         },
