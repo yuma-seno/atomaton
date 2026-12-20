@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T14:20:54.446Z",
-  "runNumber": "2983",
+  "generatedAt": "2026-12-20T14:21:30.499Z",
   "issues": [
     {
       "number": 1799,
@@ -610,30 +609,6 @@
       ]
     },
     {
-      "number": 1855,
-      "title": "Actions が混んでいるだけで、リリースが必須チェックの待ち 15 分を過ぎて失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1855",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T14:20:27Z",
-      "prs": [
-        {
-          "number": 1857,
-          "title": "Wait an hour for the required check before failing the release",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1857",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T14:18:01Z"
-        }
-      ]
-    },
-    {
       "number": 1778,
       "title": "Atomaton: workflow runs are stuck in the queue",
       "url": "https://github.com/yuma-seno/atomaton/issues/1778",
@@ -688,6 +663,30 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 1855,
+      "title": "Actions が混んでいるだけで、リリースが必須チェックの待ち 15 分を過ぎて失敗する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1855",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T14:21:01Z",
+      "prs": [
+        {
+          "number": 1857,
+          "title": "Wait an hour for the required check before failing the release",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1857",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T14:18:01Z"
+        }
+      ]
     },
     {
       "number": 1825,
