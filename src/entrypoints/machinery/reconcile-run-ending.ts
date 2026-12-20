@@ -624,10 +624,10 @@ function main(): void {
   // otherwise the thread is read again and the projection answers, a finished run being
   // no holder.
   if (posted) {
-    applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
+    applyTurnLabels(projectTurnLabels(threadStandingOn({ repo, number, siblings: true }), "giving-back").phase, repo, String(number));
     return;
   }
-  const after = threadStandingOn({ repo, number, nodeClosed: true, runLiveness: true });
+  const after = threadStandingOn({ repo, number, nodeClosed: true, runLiveness: true, siblings: true });
   const move = projectTurnLabels(after, "reconciling");
   if (move.write) applyTurnLabels(move.phase, repo, String(number));
   else console.error(`reconcile-run-ending: the labels on #${number} stay: ${move.why}`);
