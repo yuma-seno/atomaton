@@ -237,9 +237,22 @@ describe("projectTurnLabels", () => {
       });
     });
 
-    test("a claimed turn never waits for a retry: the patrol does not restart it", () => {
+    test("a claimed turn whose run finished waits for the retry the patrol will make", () => {
       const move = projectTurnLabels(standing([ask, claim], { finished: true }), "reconciling", quiet);
-      expect(move).toMatchObject({ write: true, phase: "with-person" });
+      expect(move).toMatchObject({ write: true, phase: "waiting-for-retry" });
+    });
+
+    test("a claimed turn whose run finished goes to a person once the budget is spent", () => {
+      const spent = { ...quiet, attempts: PATROL_ATTEMPT_LIMIT };
+      expect(projectTurnLabels(standing([ask, claim], { finished: true }), "reconciling", spent)).toMatchObject({
+        write: true,
+        phase: "with-person",
+      });
+    });
+
+    test("a claimed turn whose run is still running is running, whatever the retry says", () => {
+      const move = projectTurnLabels(standing([ask, claim], { finished: false }), "reconciling", quiet);
+      expect(move).toMatchObject({ write: true, phase: "running" });
     });
   });
 
