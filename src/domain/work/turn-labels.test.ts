@@ -11,6 +11,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { projectTurnLabels } from "./turn-labels.ts";
+import { PATROL_ATTEMPT_LIMIT, type RestartFacts } from "./patrol-restart.ts";
 import { readThreadStanding, type ThreadStanding } from "./thread-standing.ts";
 import type { IdentifiedComment, TurnReaders } from "./thread.ts";
 
@@ -190,6 +191,55 @@ describe("projectTurnLabels", () => {
     expect(projectTurnLabels(standing([ask, claim]), "giving-back")).toMatchObject({
       write: true,
       phase: "with-person",
+    });
+  });
+
+  describe("a stopped request the patrol will restart", () => {
+    const quiet: RestartFacts = {
+      nodeClosed: false,
+      stopRequested: false,
+      endedStopped: false,
+      humanSpokeSince: false,
+      runOutcome: undefined,
+      attempts: 0,
+      askAgeMs: 0,
+    };
+    const stranded = [ask, entry(901, "DISPATCH engineer")];
+
+    test("waits for the retry, which is not a hand to a person", () => {
+      expect(projectTurnLabels(standing(stranded), "reconciling", quiet)).toMatchObject({
+        write: true,
+        phase: "waiting-for-retry",
+      });
+    });
+
+    test("goes to a person when the budget is spent or the failure will not mend", () => {
+      for (const facts of [
+        { ...quiet, attempts: PATROL_ATTEMPT_LIMIT },
+        { ...quiet, runOutcome: { kind: "startup-failure" as const, url: "u" } },
+      ]) {
+        expect(projectTurnLabels(standing(stranded), "reconciling", facts)).toMatchObject({
+          write: true,
+          phase: "with-person",
+        });
+      }
+    });
+
+    test("a person's decision leaves the turn with the person, not waiting", () => {
+      const move = projectTurnLabels(standing(stranded), "reconciling", { ...quiet, stopRequested: true });
+      expect(move).toMatchObject({ write: true, phase: "with-person" });
+    });
+
+    test("an untouched or closed node takes neither, whatever the facts say", () => {
+      expect(projectTurnLabels(standing([]), "reconciling", quiet)).toMatchObject({ phase: "untouched" });
+      expect(projectTurnLabels(standing(stranded, { nodeClosed: true }), "reconciling", quiet)).toMatchObject({
+        phase: "closed",
+      });
+    });
+
+    test("a claimed turn never waits for a retry: the patrol does not restart it", () => {
+      const move = projectTurnLabels(standing([ask, claim], { finished: true }), "reconciling", quiet);
+      expect(move).toMatchObject({ write: true, phase: "with-person" });
     });
   });
 
