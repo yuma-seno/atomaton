@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T15:22:15.036Z",
-  "runNumber": "2999",
+  "generatedAt": "2026-12-20T15:24:10.769Z",
+  "runNumber": "2998",
   "issues": [
     {
       "number": 1759,
@@ -303,8 +303,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1860",
               "state": "OPEN",
               "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T15:03:23Z"
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-20T15:22:50Z"
             }
           ]
         },
@@ -383,8 +383,8 @@
           "url": "https://github.com/yuma-seno/atomaton/pull/1860",
           "state": "OPEN",
           "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T15:03:23Z"
+          "checks": "FAILURE",
+          "updatedAt": "2026-12-20T15:22:50Z"
         },
         {
           "number": 1858,
@@ -417,7 +417,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T15:20:16Z"
+          "updatedAt": "2026-12-20T15:24:06Z"
         }
       ]
     },
@@ -428,6 +428,20 @@
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 1861,
+          "title": "環境由来の出口を「印だけ残して patrol に任せる」形にし、メンションを外す（#1818 を含む）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1861",
+          "state": "open",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T15:24:07Z",
+          "prs": []
+        },
         {
           "number": 1820,
           "title": "受け取り後に消えた run（claim 済み・終了コメントなし）を patrol の再起動対象にする",
@@ -589,7 +603,7 @@
       ],
       "progress": {
         "done": 7,
-        "total": 7
+        "total": 8
       },
       "updatedAt": "2026-12-20T15:22:14Z",
       "prs": [
@@ -10971,35 +10985,11 @@
               "updatedAt": "2026-12-03T05:51:42Z"
             }
           ]
-        },
-        {
-          "number": 855,
-          "title": "リリース公開時に zip の中身が manifest と一致し、全エントリが UTF-8 テキストであることを検証する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/855",
-          "state": "done",
-          "parent": 845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-03T05:16:02Z",
-          "prs": [
-            {
-              "number": 867,
-              "title": "Verify the release archive against its manifest at publish time",
-              "url": "https://github.com/yuma-seno/atomaton/pull/867",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-03T05:13:54Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 2,
-        "total": 2
+        "done": 1,
+        "total": 1
       },
       "updatedAt": "2026-12-03T08:34:03Z",
       "prs": [
