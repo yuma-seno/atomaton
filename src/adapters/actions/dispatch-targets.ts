@@ -24,6 +24,7 @@
  * | `dispatchIssueClosed` | `issues.closed`, which GitHub does not deliver for the close `!close_with_remove_branch` makes |
  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |
  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |
+ * | `dispatchAgentOnOwnerReport` | `issue_comment.created`, which GitHub does not deliver for the report `report_to_owner` posts on the owner's thread with the run's own token |
  * | `dispatchAgentOnResumedIssue` | `issues.closed`, which GitHub does not deliver to the issue that was waiting on the one just closed |
  * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report-config-findings.ts` used to post |
  * | `dispatchRunner` (`dispatch.ts`) | every hand-off from one agent to the next |

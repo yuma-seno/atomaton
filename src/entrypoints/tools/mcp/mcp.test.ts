@@ -3800,7 +3800,7 @@ describe("mcp/github.ts", () => {
             NUMBER: "30",
             FAKE_GH_LOG: log,
             FAKE_GH_RESPONSES: JSON.stringify([
-              { match: ["pr", "view", "30"], stdout: "Body\n<!-- atomaton:parent-issue=7 -->" },
+              { match: ["pr", "view", "30"], stdout: JSON.stringify({ body: "Body\n<!-- atomaton:parent-issue=7 -->" }) },
               ...ownerThread,
             ]),
           },

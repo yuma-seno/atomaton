@@ -36,6 +36,7 @@ import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
 import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
 import { findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
 import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
+import { readPullRequest } from "../../../../../adapters/github/pull-request.ts";
 import { mostRecentAgentOn } from "../../../../../adapters/github/agent-on-issue.ts";
 import { dispatchAgentOnFiledIssue, dispatchAgentOnOwnerReport, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
 import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
@@ -469,8 +470,8 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
  */
 function treeOwner(node: number): { owner: number } | { problem: string } {
   if (isPrRun()) {
-    const { code, stdout } = gh("pr", "view", String(node), "--repo", REPO, "--json", "body", "--jq", ".body");
-    const owner = code === 0 ? PARENT_ISSUE_TAG.readProse(stdout) : undefined;
+    const read = readPullRequest<{ body?: string }>(REPO, node, "body");
+    const owner = read.known ? PARENT_ISSUE_TAG.readProse(read.value.body ?? "") : undefined;
     return owner === undefined
       ? { problem: `pull request #${node} names no issue it delivers, so there is no owner to report to.` }
       : { owner };
