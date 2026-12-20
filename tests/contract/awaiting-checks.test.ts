@@ -84,9 +84,9 @@ const ENGINEER = addressed("engineer");
 /**
  * The request the reviewer is called back for (#1230): the run's own `awaiting-checks`
  * result comment, which is the ask this validation was armed with and the one the
- * reviewer's next run claims. The contract is about who runs, so the carrier is fixed.
+ * reviewer's next run claims, made by the engineer. The contract is about who runs, so the carrier is fixed.
  */
-const REVIEW_REQUEST = { agent: REVIEWER, claim: { kind: "comment" as const, id: 1 } };
+const REVIEW_REQUEST = { ask: 1, to: "agent" as const, addressee: REVIEWER, sender: ENGINEER };
 
 /**
  * The ending this contract is about, built the way the runner builds it: from the
@@ -218,7 +218,6 @@ describe("the wire word the comment carries (#937)", () => {
 describe("the recovery, from the thread the ending left (#937)", () => {
   const entries = threadBody();
   const shaped = shapedThread(entries, readers);
-  const hold = threadHold(shaped.events, shaped.openClaim);
 
   /**
    * Criterion 3, green: a call the thread still carries is served — the same reviewer,
@@ -229,9 +228,8 @@ describe("the recovery, from the thread the ending left (#937)", () => {
   test("a green verdict dispatches the reviewer again, and the standing-verdict refusal stays shut", () => {
     const outcome = decideValidationOutcome({
       conclusion: "success",
-      reviewerRequest: REVIEW_REQUEST,
+      request: REVIEW_REQUEST,
       engineerAgent: ENGINEER,
-      hold,
     });
     expect(outcome.verdict).toBe("passed");
     expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
@@ -293,17 +291,19 @@ describe("the recovery, from the thread the ending left (#937)", () => {
     // dispatch and every comment by the run it named.
     expect(latestRequest("/reviewer\n\nPart of #157", cycle, readers)).toBeUndefined();
 
+    // A pull request opened for a person asks for one, waiting on this commit's checks.
+    const forPerson = { ask: 730, to: "person" as const };
     const outcome = decideValidationOutcome({
       conclusion: "success",
       engineerAgent: ENGINEER,
-      hold: cycleHold,
+      request: forPerson,
     });
     expect(outcome.verdict).toBe("passed");
     expect(outcome.next).toBeUndefined();
     // The label half, and the park's write-off: a green verdict that dispatches nobody is
     // the hand-over that hands the pull request to a person rather than leaving the thread
     // saying the machinery still holds it (#1343, #1347).
-    expect(handsToPerson(outcome, cycleHold)).toBe(true);
+    expect(handsToPerson(outcome, forPerson)).toBe(true);
 
     // And nothing in this thread's own record would refuse a run a CALL asked for: the
     // reviewer delivered no verdict on it, so #282's comparison has nothing to fire on.
@@ -340,18 +340,16 @@ describe("the recovery, from the thread the ending left (#937)", () => {
   test("red still hands the fix to the agent the thread names, and a missing conclusion still stops", () => {
     const red = decideValidationOutcome({
       conclusion: "failure",
-      reviewerRequest: REVIEW_REQUEST,
+      request: REVIEW_REQUEST,
       engineerAgent: ENGINEER,
-      hold,
     });
     expect(red.verdict).toBe("failed");
     expect(red.next && addresseeName(red.next.agent)).toBe("reviewer");
 
     const silent = decideValidationOutcome({
       conclusion: "",
-      reviewerRequest: REVIEW_REQUEST,
+      request: REVIEW_REQUEST,
       engineerAgent: ENGINEER,
-      hold,
     });
     expect(silent.verdict).toBe("no-conclusion");
     expect(silent.next).toBeUndefined();
@@ -548,13 +546,11 @@ describe("the wiring in the generated workflows (#937)", () => {
 
     // The `next_agent` clause is not decoration — the other two verdicts that reached no
     // CI answer carry a next agent, and the dispatch step above them starts it.
-    const hold = { kind: "parked" } as const;
     for (const verdict of ["deliverable-invalid", "dispatch-refused", "machinery-mismatch"] as const) {
       const outcome = decideValidationOutcome({
         conclusion: "",
-        reviewerRequest: REVIEW_REQUEST,
+        request: REVIEW_REQUEST,
         engineerAgent: ENGINEER,
-        hold,
         deliverableProblems: verdict === "deliverable-invalid" ? ["a problem"] : [],
         machineryProblems: verdict === "machinery-mismatch" ? ["a difference"] : [],
         dispatchRefused: verdict === "dispatch-refused" ? "no workflow to start" : "",
@@ -562,7 +558,7 @@ describe("the wiring in the generated workflows (#937)", () => {
       expect(outcome.verdict, verdict).toBe(verdict);
       expect(outcome.next, verdict).toBeDefined();
     }
-    const noConclusion = decideValidationOutcome({ conclusion: "", reviewerRequest: REVIEW_REQUEST, engineerAgent: ENGINEER, hold });
+    const noConclusion = decideValidationOutcome({ conclusion: "", request: REVIEW_REQUEST, engineerAgent: ENGINEER });
     expect(noConclusion.verdict).toBe("no-conclusion");
     expect(noConclusion.next).toBeUndefined();
   });

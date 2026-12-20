@@ -1082,16 +1082,11 @@ export type ThreadHold =
    */
   | { kind: "parked" }
   /**
-   * A run holds an open claim and has not reported. Starting another run would
-   * race the one that is working; its own report is the thread's next word.
+   * A run holds an open claim and has not reported, or the newest event is a hand-off
+   * whose successor is on its way. Starting another run would race the one that is
+   * working; its own report is the thread's next word.
    */
   | { kind: "in-flight" }
-  /**
-   * The newest event is a `handed-off` ending: the run named this node's next
-   * agent, and the chain's dispatch of that agent is what carries the call.
-   * Validation starting a different agent would put two runs on one node.
-   */
-  | { kind: "chain" }
   /**
    * The newest event handed the node back to a person -- `returned`, which covers
    * an ordinary finish as much as a stop or a limit. The handback IS the decision:
@@ -1128,7 +1123,7 @@ export function threadHold(events: readonly TurnEvent[], openClaim: { ask: numbe
   }
   if (newest === undefined || newest === "asked") return { kind: "free" };
   if (newest === "waiting") return { kind: "parked" };
-  if (newest === "handed-off") return { kind: "chain" };
+  if (newest === "handed-off") return { kind: "in-flight" };
   // `returned` and `wrapped-up`: the ball is a person's. The ending says so for a run that
   // finished, and `holderOf` says so for a settlement (#847) — no run took the turn, so
   // nothing is in flight and machinery reviving the node would decide for the person.

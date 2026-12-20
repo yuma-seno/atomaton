@@ -10,27 +10,20 @@
  *
  * ## The one rule the table serves
  *
- * Machinery starts an agent only where a CALL is waiting: a person's command, an
- * agent's hand-off, the `/<agent>` line the pull request was opened with. Where the
- * thread's ball is anywhere else -- a run in flight, a chain already started, a turn
- * a run handed back to a person -- nothing is dispatched, and nothing is posted on
- * the verdict either. The routing used to send a green verdict back to whoever made
- * the newest ask, and a red one to the engineer who opened the pull request, both
- * without a call: the asker was re-run to judge its own answer, and the opener was
- * re-run to fix a failure nobody asked it to fix, in both cases while its own report
- * was still being written.
+ * Machinery starts an agent only for a request that waits for this commit's checks
+ * (`waitingForChecks`): green hands it to the agent it names, red gives it back to the
+ * agent that made it, who pushed the commit that failed. With no such request -- none at
+ * all, one for another commit, or one already handed over or given back -- nothing is
+ * dispatched, and nothing is posted on the verdict either.
  *
- * A red verdict meets the same gate as a green one. It used to dispatch on green
- * alone and leave red to a person, through a notice that ended up with nobody to
- * read it: on a release pull request it pinged the repository owner after every run,
- * and on an agent's pull request it repeated what the run that pushed had already
- * said. What tells a person what failed is the failure comment this domain's caller
- * posts; what continues the work is the call the thread carries, red or green.
+ * What tells a person what failed is the failure comment this domain's caller posts; what
+ * continues the work is the request the thread carries, red or green.
  */
 import { addresseeName, type Addressee } from "./addressee.ts";
 import { handbackStands, type HandoverAnchor } from "./handback.ts";
 import type { ThreadStanding } from "./thread-standing.ts";
-import type { RequestClaim, ResolvedRequest, ThreadHold } from "./thread.ts";
+import type { RequestTarget } from "./request.ts";
+import type { RequestClaim } from "./thread.ts";
 import type { NextTurn } from "./turn.ts";
 
 /** Conclusions GitHub reports for a completed run that should count as passing. */
@@ -87,7 +80,7 @@ export type ValidationVerdict =
  *
  * `summary` is the verdict's words as of the read it decided on, and it stays that: it
  * is a step output, and the run log's account of what it concluded. The failure brief,
- * though, is posted seconds after that read — behind the check-run writes and the hold
+ * though, is posted seconds after that read — behind the check-run writes and the
  * markers' take-down — and a parallel validation can have dispatched a run and claimed
  * the turn in between. "Nobody was dispatched" written under that run is the stale
  * promise; the writer re-judges this clause on the canonical read and lets the thread
@@ -157,64 +150,25 @@ export interface ValidationOutcome {
 }
 
 /**
- * The run being judged, and what the thread says about who holds the ball.
+ * The run being judged, and the request waiting for it.
  *
- * An object rather than positional parameters because `reviewerRequest` and
- * `engineerAgent` are adjacent, mean opposite things, and one of them carries the
- * request's own identity as well: swapping them type-checks, passes nothing, and
- * inverts every routing decision this function makes.
- *
- * ## Where the two names come from
- *
- * Neither is a setting and neither is a literal. `reviewerRequest` is what the pull
- * request asks for -- the `/<agent>` line in its own body, or the newer call a
- * comment made. `engineerAgent` is who opened it, from the `atomaton:origin-agent`
- * tag. Both are read from the pull request and its thread, so a project that
- * renames an agent gets the new name everywhere without touching this file.
- *
- * Neither dispatches on its own: `reviewerRequest` runs only where the hold says a
- * call is waiting (`free` or `parked`), and `engineerAgent` is never dispatched at
- * all -- it is the name the failure comment offers, the agent a person can ask for.
- *
- * Either may be absent, and absent is a real answer: nobody was named, or the name the
- * thread carried has no definition. The verdict then dispatches nobody, and the
- * failure comment is the only thing left that can say who a person could ask for the
- * work.
- *
- * Both are destinations rather than names, resolved where they were read -- the
- * `/<agent>` line and the `atomaton:origin-agent` tag are both strings out of a pull
- * request. Read as `string`, an unresolvable name arrived here indistinguishable from
- * a live one, and the routing below then decided whether to hand the turn to it.
+ * `request` and `engineerAgent` are destinations rather than names, resolved where they
+ * were read: an unresolvable name is absent here, and the verdict then dispatches nobody
+ * and the failure comment is the only thing left that can say who a person could ask.
+ * `engineerAgent` -- who opened the pull request, from `atomaton:origin-agent` -- is never
+ * dispatched; it is the name that comment offers.
  */
 export interface ValidationInput {
   /** GitHub's own conclusion for the dispatched run. Empty means it never reached one. */
   conclusion: string;
   /**
-   * The thread's newest call — the agent, and the request that carries it — from a
-   * comment's `/<agent>` line or the pull request's own, which a dispatch serves once and
-   * then leaves spent (#1402). This is who works next, and the ask the run that starts
-   * for it claims (#1230).
+   * The request this validation advances: the one the thread holds as waiting for this
+   * commit's checks, with the agents it names already resolved. Absent when there is none,
+   * and then the verdict starts nobody and says nothing to a person about it.
    */
-  reviewerRequest?: ResolvedRequest;
-  /**
-   * The agent that wrote `reviewerRequest` as a hand-off held for this head's CI — a
-   * push whose closing line named somebody before the checks landed. Absent for every
-   * other request. Only a red verdict reads it: the work goes back to its author.
-   */
-  heldFrom?: Addressee;
+  request?: ValidationRequest;
   /** The agent that opened the pull request, from `atomaton:origin-agent` -- the name the failure comment offers. */
   engineerAgent?: Addressee;
-  /**
-   * Where the ball sits when the verdict lands, from `threadHold`.
-   *
-   * The gate on every verdict's dispatch. A call waiting for the work (`free`)
-   * and the park that promised the machinery would collect it (`parked`) let the
-   * standing request run; a run in flight, a chain already started, or a turn
-   * handed back to a person start nothing. Absent reads as `with-person` -- the
-   * direction that starts nothing, which is the side that cannot start a run
-   * nobody asked for.
-   */
-  hold?: ThreadHold;
   /**
    * Ways the pull request's own `.github/atomaton/` is inconsistent, from
    * `validate-deliverable.ts`. Empty is the normal case.
@@ -291,32 +245,6 @@ export interface ValidationInput {
   repairAgent?: Addressee;
   /** Whether this pull request has already been handed to the repair agent once. */
   repairCalled?: boolean;
-  /**
-   * The run that already took up the request this validation would start an agent for, on
-   * this same commit, and finished — from `claimHandledAtHead`. Absent is the normal case.
-   *
-   * Read by the red verdicts only: starting the same agent again for the same ask on a
-   * commit that did not move repeats work that changed nothing, and each repeat reruns CI
-   * and comes back here. Green is never judged by it — a reviewer that ended
-   * `awaiting-checks` returns for the same ask once CI is green, by design.
-   */
-  handledAtHead?: { run: number };
-}
-
-/** A claim as `TOOK_TAG` carries it. */
-export interface TookClaim {
-  readonly ask: number;
-  readonly run: number;
-  readonly head?: string;
-}
-
-/**
- * The claim that says `ask` already ran on `head`: same ask, same commit. Whether its run
- * is over is a read of the run infrastructure, so the caller asks that of the one claim
- * returned here; claims written before `head` existed never match.
- */
-export function claimHandledAtHead(claims: readonly TookClaim[], ask: number, head: string): TookClaim | undefined {
-  return claims.find((claim) => claim.ask === ask && claim.head === head);
 }
 
 /**
@@ -341,6 +269,20 @@ export function contextsPassed(verdict: ValidationVerdict): boolean {
 }
 
 /**
+ * A request waiting for the checks of the commit being validated (`waitingForChecks`),
+ * as the verdict needs it: whose it is and who the two outcomes start.
+ */
+export interface ValidationRequest {
+  /** The ending comment that made the request: what the dispatch claims. */
+  readonly ask: number;
+  readonly to: RequestTarget;
+  /** Started by a green verdict: the agent the request names, when it names one that exists. */
+  readonly addressee?: Addressee;
+  /** Started by a red verdict: the agent that made the request, when it exists. */
+  readonly sender?: Addressee;
+}
+
+/**
  * Who this verdict hands the turn to, and the request that asks for it (#1230).
  *
  * `NextTurn` plus the claim, because the dispatch that fulfils the request has to name
@@ -351,16 +293,9 @@ export interface ValidationNext extends NextTurn {
   readonly claim: RequestClaim;
 }
 
-/**
- * The hand-off, or nothing when the caller has nobody configured for the role.
- *
- * An unset `reviewerRequest` or `engineerAgent` is a project that has not named one,
- * and a hand-off to the empty string is the bug that shape invites: it reads as a
- * dispatch right up to the moment something tries to run an agent called "". The
- * absent case is now absent all the way down — there is no name to spell "".
- */
-function handTo(request: ResolvedRequest | undefined): { next?: ValidationNext } {
-  return request === undefined ? {} : { next: { agent: request.agent, claim: request.claim } };
+/** The hand-off to `agent` for the request, or nothing when the request names nobody to start. */
+function handTo(request: ValidationRequest | undefined, agent: Addressee | undefined): { next?: ValidationNext } {
+  return request === undefined || agent === undefined ? {} : { next: { agent, claim: { kind: "comment", id: request.ask } } };
 }
 
 /**
@@ -431,18 +366,12 @@ export function noConclusionLead(runStatus: string): string {
   return `${seen} This validation recorded a failing check on this commit, so the pull request will not merge until a verdict that passes is written.`;
 }
 
-/**
- * Every state that hands the turn elsewhere, named: the condition that stopped a dispatch,
- * for the summary and the failure brief to say in one line.
- */
-const notDispatchedBecause: Record<ThreadHold["kind"], string> = {
-  free: "the thread names no agent to start",
-  parked: "the thread names no agent to start",
-  "in-flight": "a run already holds this pull request, and its own report is the thread's next word",
-  chain: "the thread's newest word handed the work to another agent, and that call is the chain's to carry",
-  "with-person": "the thread's newest word handed the turn back to a person",
-  unreadable: "the thread could not be read to rule out a run in flight",
-};
+/** Why nobody was started, for the summary and the failure brief to say in one line. */
+function notStartedBecause(request: ValidationRequest | undefined): string {
+  return request === undefined
+    ? "no request on the thread is waiting for this commit's checks"
+    : "the request waiting for this commit's checks names nobody who can be started";
+}
 
 /**
  * Translate a completed CI run into a verdict, who works next, and one sentence.
@@ -468,37 +397,21 @@ const notDispatchedBecause: Record<ThreadHold["kind"], string> = {
  * the pull request and decides.
  */
 export function decideValidationOutcome(input: ValidationInput): ValidationOutcome {
-  const { conclusion, reviewerRequest, engineerAgent } = input;
+  const { conclusion, request, engineerAgent } = input;
 
-  // The one gate every verdict below reads. Absent is a caller that could not
-  // answer, and it reads as `with-person` -- the direction that starts nothing,
-  // which is the side that cannot start a run nobody asked for.
-  const hold = input.hold ?? ({ kind: "with-person" } as const);
-  const callWaiting = hold.kind === "free" || hold.kind === "parked";
-  const next = callWaiting ? handTo(reviewerRequest) : {};
-  // Whether the work was actually handed on. Not the same question as `callWaiting`:
-  // a call that names nobody starts nothing either, and then the failure comment is
-  // the only thing that can carry a name.
+  // The request this validation advances is the only thing it may start anybody for. A
+  // green verdict hands it to the agent it names; a red one gives it back to the agent
+  // that made it, who pushed the commit that failed.
+  const next = handTo(request, request?.to === "agent" ? request.addressee : undefined);
+  const redNext = handTo(request, request?.sender);
+  // Whether the work was actually handed on. A request that names nobody starts nothing
+  // either, and then the failure comment is the only thing that can carry a name.
   const handedOn = next.next !== undefined;
-  // A red verdict does not start an agent for a request that already ran on this commit.
-  const repeated = callWaiting && input.handledAtHead !== undefined && handedOn;
-  // A red verdict on a hand-off held for CI goes back to the agent that wrote the hand-off,
-  // not to the one it named: the reviewer was promised a green head, and the push is what
-  // is broken. A call made by `create_pr` has no such author and keeps the named agent.
-  const redTarget =
-    input.heldFrom !== undefined && next.next !== undefined
-      ? { next: { agent: input.heldFrom, claim: next.next.claim } }
-      : next;
-  const redNext = repeated ? {} : redTarget;
   const redHandedOn = redNext.next !== undefined;
-  const repeatClause = repeated
-    ? `This request already started ${addresseeName(input.reviewerRequest!.agent)} on this commit (run ${input.handledAtHead!.run}) and the commit did not move, so nobody was started again.`
-    : "";
   // An update pull request nobody is waiting on is the one red that starts an agent
   // unasked, and once: the engineer is the only one placed to fix what a release's
   // definitions broke. Everything else here is unchanged.
-  const repair =
-    callWaiting && !handedOn && input.updatePull === true && !input.repairCalled ? input.repairAgent : undefined;
+  const repair = !handedOn && input.updatePull === true && !input.repairCalled ? input.repairAgent : undefined;
   const repairNote = repair === undefined ? "" : `${addresseeName(repair)} was started to repair this update pull request.`;
 
   // First of all, because it is the one answer that was never about the work: the rules the
@@ -549,7 +462,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
     return {
       verdict: "machinery-mismatch",
       ...redNext,
-      summary: redHandedOn ? headline : `${headline}${repeatClause && ` ${repeatClause}`}${askFor(engineerAgent)}`,
+      summary: redHandedOn ? headline : `${headline}${askFor(engineerAgent)}`,
     };
   }
 
@@ -563,7 +476,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
     return {
       verdict: "deliverable-invalid",
       ...redNext,
-      summary: redHandedOn ? headline : `${headline}${repeatClause && ` ${repeatClause}`}${askFor(engineerAgent)}`,
+      summary: redHandedOn ? headline : `${headline}${askFor(engineerAgent)}`,
     };
   }
 
@@ -583,7 +496,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
     }
     return {
       verdict: "passed",
-      summary: `CI concluded ${normalised}, and nothing was dispatched: ${notDispatchedBecause[hold.kind]}.${exemptClause}`,
+      summary: `CI concluded ${normalised}, and nothing was dispatched: ${notStartedBecause(request)}.${exemptClause}`,
     };
   }
 
@@ -608,7 +521,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   if (repair !== undefined) {
     return { verdict: "failed", repair, summary: `${lead} ${repairNote}` };
   }
-  const why = repeated ? repeatClause : `Nobody was dispatched to fix it. Why: ${notDispatchedBecause[hold.kind]}.`;
+  const why = `Nobody was dispatched to fix it. Why: ${notStartedBecause(request)}.`;
   const clause = `${why}${askFor(engineerAgent)}`;
   return {
     verdict: "failed",
@@ -620,17 +533,13 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
 /**
  * Whether a verdict leaves the pull request waiting for a person, with nobody to start.
  *
- * The case it names is exactly one: green, and nobody to dispatch. A pull request
- * opened with `reviewer: ""` -- the deliberate none (#821) -- carries no `/<agent>`
- * line, so `next` is absent however green CI is, and under `free` or `parked` that
- * absence is the whole story: the work is done and it waits for a person. That is a
- * fact the label `atomaton/waiting-for-person` can carry and the thread cannot show
- * at a glance; the label write lives in the validation workflow, this decides it.
- *
- * Every other hold is NOT this state, and says so: a run in flight, a chain already
- * carrying the call, a person who already holds the turn, or a thread that could not
- * be read. In all of those the labels record a turn some other actor took, and
- * writing this one would claim a hand-over the validation never made.
+ * The case it names is exactly one: green, and a request waiting for this commit's checks
+ * that no agent can take -- a pull request opened with `reviewer: ""` (#821) asks a
+ * person, so `next` is absent however green CI is. That is a fact the label
+ * `atomaton/waiting-for-person` can carry and the thread cannot show at a glance; the
+ * label write lives in the validation workflow, this decides it. With no such request
+ * the labels record a turn some other actor took, and writing this one would claim a
+ * hand-over the validation never made.
  *
  * Red is excluded for a second reason, and it is the reason nobody may relax this:
  * `applyTurnLabels("with-person", ...)` runs `ensureMergeableAtHandoff` (#632), which
@@ -640,9 +549,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
  * is different because the mirror this script just wrote for the head is passing, so
  * the hand-off check skips and the write is the last word.
  */
-export function handsToPerson(outcome: ValidationOutcome, hold: ThreadHold): boolean {
-  const mayStart = hold.kind === "free" || hold.kind === "parked";
-  return outcome.verdict === "passed" && outcome.next === undefined && mayStart;
+export function handsToPerson(outcome: ValidationOutcome, request: ValidationRequest | undefined): boolean {
+  return outcome.verdict === "passed" && owedToPerson(outcome, request);
 }
 
 /**
@@ -650,12 +558,12 @@ export function handsToPerson(outcome: ValidationOutcome, hold: ThreadHold): boo
  *
  * `handsToPerson`'s wider sibling: every verdict, red included, because a mention only
  * posts a comment and starts nothing, so it cannot feed the loop that keeps red out of
- * the label write. The holds that get no mention say why: `in-flight` and `chain` are
- * somebody else's turn, `with-person` was announced by the ending that gave it, and
- * `unreadable` may hide a run in flight.
+ * the label write. Only a request that was waiting for this commit's checks is owed an
+ * answer, and not one that is the aggregation's (`subtree`): with no such request the
+ * verdict says nothing about whose turn it is.
  */
-export function owedToPerson(outcome: ValidationOutcome, hold: ThreadHold): boolean {
-  return outcome.next === undefined && (hold.kind === "free" || hold.kind === "parked");
+export function owedToPerson(outcome: ValidationOutcome, request: ValidationRequest | undefined): boolean {
+  return outcome.next === undefined && request !== undefined && request.to !== "subtree";
 }
 
 /**
