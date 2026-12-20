@@ -1,27 +1,95 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T09:33:14.850Z",
+  "generatedAt": "2026-12-20T09:37:25.577Z",
   "runNumber": "2899",
   "issues": [
     {
-      "number": 1778,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1778",
+      "number": 1785,
+      "title": "atomaton が engineer に渡すと結論したまま自分に /atomaton を返し続ける。止めたあと新しいコメントが全部削除される詰まりが残る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1785",
       "state": "needs",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1788,
+          "title": "閉じない dispatch 印を閉じる：!stop を消さない、取消し時に印を閉じる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1788",
+          "state": "done",
+          "parent": 1785,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T06:42:14Z",
+          "prs": [
+            {
+              "number": 1790,
+              "title": "request-stop: !stop closes an unclaimed marker inside the grace and cancels its queued run",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1790",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T06:38:30Z"
+            }
+          ]
+        },
+        {
+          "number": 1787,
+          "title": "引き継ぎの空回りを止める：自分宛て通知の抑止と、同じ引き継ぎ2回続きの人への上げ",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1787",
+          "state": "done",
+          "parent": 1785,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T06:34:33Z",
+          "prs": [
+            {
+              "number": 1789,
+              "title": "Stop self-handoff loops: skip self-addressed notice, withhold third self hand-off",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1789",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T06:37:27Z"
+            }
+          ]
+        }
+      ],
       "progress": {
-        "done": 0,
-        "total": 0
+        "done": 2,
+        "total": 2
       },
-      "updatedAt": "2026-12-20T09:33:01Z",
-      "prs": []
+      "updatedAt": "2026-12-20T09:36:25Z",
+      "prs": [
+        {
+          "number": 1795,
+          "title": "Stop self-handoff loops and close stranded dispatch markers on !stop (#1785)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1795",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T07:08:47Z"
+        },
+        {
+          "number": 1790,
+          "title": "request-stop: !stop closes an unclaimed marker inside the grace and cancels its queued run",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1790",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T06:38:30Z"
+        }
+      ]
     },
     {
-      "number": 10,
-      "title": "セルフホステッドランナーの現実的な構成を決めてドキュメントにする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/10",
+      "number": 1769,
+      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
       "state": "needs",
       "parent": null,
       "children": [],
@@ -29,36 +97,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T09:32:58Z",
-      "prs": []
-    },
-    {
-      "number": 390,
-      "title": "新しいツールを本物の secrets で事前検証する経路が無い（machinery は常に default branch から）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/390",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T09:32:54Z",
-      "prs": []
-    },
-    {
-      "number": 430,
-      "title": "大きなファイルをエージェントに渡す一般経路の検討",
-      "url": "https://github.com/yuma-seno/atomaton/issues/430",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T09:32:50Z",
-      "prs": []
+      "updatedAt": "2026-12-20T09:36:11Z",
+      "prs": [
+        {
+          "number": 1776,
+          "title": "Release atomaton/in-progress after any run ending (#1769)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1776",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T20:08:32Z"
+        }
+      ]
     },
     {
       "number": 1682,
@@ -143,30 +193,6 @@
       ]
     },
     {
-      "number": 1769,
-      "title": "実行が終わったのに atomaton/in-progress が残る（ラベル付け替えの漏れ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1769",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T09:32:37Z",
-      "prs": [
-        {
-          "number": 1776,
-          "title": "Release atomaton/in-progress after any run ending (#1769)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1776",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T20:08:32Z"
-        }
-      ]
-    },
-    {
       "number": 1782,
       "title": "CI が失敗したままの PR で、同じ依頼を何度も受け取るだけで直さずに回り続ける",
       "url": "https://github.com/yuma-seno/atomaton/issues/1782",
@@ -187,88 +213,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-20T05:15:58Z"
-        }
-      ]
-    },
-    {
-      "number": 1785,
-      "title": "atomaton が engineer に渡すと結論したまま自分に /atomaton を返し続ける。止めたあと新しいコメントが全部削除される詰まりが残る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1785",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1788,
-          "title": "閉じない dispatch 印を閉じる：!stop を消さない、取消し時に印を閉じる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1788",
-          "state": "done",
-          "parent": 1785,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T06:42:14Z",
-          "prs": [
-            {
-              "number": 1790,
-              "title": "request-stop: !stop closes an unclaimed marker inside the grace and cancels its queued run",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1790",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T06:38:30Z"
-            }
-          ]
-        },
-        {
-          "number": 1787,
-          "title": "引き継ぎの空回りを止める：自分宛て通知の抑止と、同じ引き継ぎ2回続きの人への上げ",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1787",
-          "state": "done",
-          "parent": 1785,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T06:34:33Z",
-          "prs": [
-            {
-              "number": 1789,
-              "title": "Stop self-handoff loops: skip self-addressed notice, withhold third self hand-off",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1789",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T06:37:27Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 2
-      },
-      "updatedAt": "2026-12-20T09:32:25Z",
-      "prs": [
-        {
-          "number": 1795,
-          "title": "Stop self-handoff loops and close stranded dispatch markers on !stop (#1785)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1795",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T07:08:47Z"
-        },
-        {
-          "number": 1790,
-          "title": "request-stop: !stop closes an unclaimed marker inside the grace and cancels its queued run",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1790",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T06:38:30Z"
         }
       ]
     },
@@ -434,6 +378,34 @@
       "parent": null,
       "children": [
         {
+          "number": 1812,
+          "title": "patrol の再起動を人と同じスラッシュコマンドのコメントで行う",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1812",
+          "state": "open",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T09:35:40Z",
+          "prs": []
+        },
+        {
+          "number": 1811,
+          "title": "`atomaton/waiting-for-retry` ラベルを足す（再起動待ちの状態）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1811",
+          "state": "open",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T09:35:33Z",
+          "prs": []
+        },
+        {
           "number": 1803,
           "title": "patrol の再起動の数え方を変え、人へ上げる条件と cancel を覆さない条件を入れる",
           "url": "https://github.com/yuma-seno/atomaton/issues/1803",
@@ -498,9 +470,9 @@
       ],
       "progress": {
         "done": 3,
-        "total": 3
+        "total": 5
       },
-      "updatedAt": "2026-12-20T09:33:13Z",
+      "updatedAt": "2026-12-20T09:37:23Z",
       "prs": [
         {
           "number": 1809,
@@ -512,6 +484,62 @@
           "updatedAt": "2026-12-20T09:17:58Z"
         }
       ]
+    },
+    {
+      "number": 10,
+      "title": "セルフホステッドランナーの現実的な構成を決めてドキュメントにする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/10",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T09:33:33Z",
+      "prs": []
+    },
+    {
+      "number": 430,
+      "title": "大きなファイルをエージェントに渡す一般経路の検討",
+      "url": "https://github.com/yuma-seno/atomaton/issues/430",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T09:33:32Z",
+      "prs": []
+    },
+    {
+      "number": 390,
+      "title": "新しいツールを本物の secrets で事前検証する経路が無い（machinery は常に default branch から）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/390",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T09:33:30Z",
+      "prs": []
+    },
+    {
+      "number": 1778,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1778",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T09:33:26Z",
+      "prs": []
     },
     {
       "number": 1781,
@@ -11236,63 +11264,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-12-01T17:36:26Z"
-        }
-      ]
-    },
-    {
-      "number": 807,
-      "title": "mirror の check run の古い失敗が残り、再実行が成功してもマージが止まる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/807",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-01T18:28:40Z",
-      "prs": [
-        {
-          "number": 810,
-          "title": "マージ判定を ruleset が読む mirror に合わせ、stale な mirror を validation で直す（#807 の残り）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/810",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-01T18:19:16Z"
-        },
-        {
-          "number": 809,
-          "title": "mirror を1件に保ち、判定のたびに結論を動かす（古い失敗が残って再実行後もマージが止まる件）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/809",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-01T12:55:51Z"
-        }
-      ]
-    },
-    {
-      "number": 806,
-      "title": "Atoma CLI のダウンロードにリトライがなく、一時エラーで run 全体が落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/806",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-01T16:02:40Z",
-      "prs": [
-        {
-          "number": 808,
-          "title": "Install Atoma CLI: retry the release download on transient answers",
-          "url": "https://github.com/yuma-seno/atomaton/pull/808",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-01T15:58:17Z"
         }
       ]
     }
