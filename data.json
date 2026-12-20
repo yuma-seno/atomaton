@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:37:45.580Z",
-  "runNumber": "2914",
+  "generatedAt": "2026-12-20T10:40:55.974Z",
+  "runNumber": "405",
   "issues": [
     {
       "number": 1778,
@@ -311,6 +311,30 @@
       "prs": []
     },
     {
+      "number": 1822,
+      "title": "patrol が、ジョブが 1 つもない「待ち行列のまま」の実行を、止まっている実行として知らせ続ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1822",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T10:40:54Z",
+      "prs": [
+        {
+          "number": 1823,
+          "title": "patrol: ignore queued runs that have no job",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1823",
+          "state": "CLOSED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T10:40:08Z"
+        }
+      ]
+    },
+    {
       "number": 1816,
       "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
       "url": "https://github.com/yuma-seno/atomaton/issues/1816",
@@ -321,7 +345,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:37:44Z",
+      "updatedAt": "2026-12-20T10:40:20Z",
       "prs": [
         {
           "number": 1817,
@@ -333,20 +357,6 @@
           "updatedAt": "2026-12-20T10:37:45Z"
         }
       ]
-    },
-    {
-      "number": 1822,
-      "title": "patrol が、ジョブが 1 つもない「待ち行列のまま」の実行を、止まっている実行として知らせ続ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1822",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T10:36:32Z",
-      "prs": []
     },
     {
       "number": 1799,
@@ -366,8 +376,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T10:34:54Z",
-          "prs": []
+          "updatedAt": "2026-12-20T10:39:45Z",
+          "prs": [
+            {
+              "number": 1824,
+              "title": "patrol: ターン歴のあるノードだけラベルを付け直し、差があるときだけ書く",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1824",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T10:39:43Z"
+            }
+          ]
         },
         {
           "number": 1820,
