@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T07:17:14.529Z",
-  "runNumber": "2870",
+  "generatedAt": "2026-12-20T07:21:27.961Z",
+  "runNumber": "401",
   "issues": [
     {
       "number": 1785,
@@ -299,7 +299,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-20T07:17:12Z"
+              "updatedAt": "2026-12-20T07:21:26Z"
             }
           ]
         },
@@ -344,6 +344,20 @@
           "updatedAt": "2026-12-20T07:13:57Z"
         }
       ]
+    },
+    {
+      "number": 1798,
+      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:21:27Z",
+      "prs": []
     },
     {
       "number": 1781,
@@ -11269,39 +11283,6 @@
           "draft": false,
           "checks": "FAILURE",
           "updatedAt": "2026-12-01T05:38:20Z"
-        }
-      ]
-    },
-    {
-      "number": 788,
-      "title": "既存 PR の本文を更新する tool がなく、レビュー応答のたびに本文が実態と合わなくなる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/788",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-01T05:16:33Z",
-      "prs": [
-        {
-          "number": 790,
-          "title": "Tell the engineer to keep the pull request body current after a review round",
-          "url": "https://github.com/yuma-seno/atomaton/pull/790",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-01T05:15:20Z"
-        },
-        {
-          "number": 789,
-          "title": "Add update_pr: replace an existing pull request's body, keeping what the machinery wrote there",
-          "url": "https://github.com/yuma-seno/atomaton/pull/789",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-01T05:05:40Z"
         }
       ]
     }
