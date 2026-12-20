@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T11:36:10.848Z",
-  "runNumber": "2930",
+  "generatedAt": "2026-12-20T11:38:21.809Z",
+  "runNumber": "2927",
   "issues": [
     {
       "number": 1759,
@@ -469,6 +469,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1836,
+          "title": "workflow_dispatch のあと、実行にジョブが作られたか確かめ、作られていなければ起動し直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1836",
+          "state": "running",
+          "parent": 1825,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T11:38:20Z",
+          "prs": []
+        },
+        {
           "number": 1838,
           "title": "patrol: ジョブ 0 のまま止まった実行を「ランナー待ち」と分けて、一度だけ知らせる",
           "url": "https://github.com/yuma-seno/atomaton/issues/1838",
@@ -515,20 +529,6 @@
               "updatedAt": "2026-12-20T11:32:40Z"
             }
           ]
-        },
-        {
-          "number": 1836,
-          "title": "workflow_dispatch のあと、実行にジョブが作られたか確かめ、作られていなければ起動し直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1836",
-          "state": "running",
-          "parent": 1825,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T11:32:29Z",
-          "prs": []
         },
         {
           "number": 1827,
