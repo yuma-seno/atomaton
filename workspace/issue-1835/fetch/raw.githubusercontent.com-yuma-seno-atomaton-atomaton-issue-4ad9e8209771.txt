@@ -1,0 +1,1470 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { eventOf, requestOutstanding, shapedThread, type IdentifiedComment } from "../../domain/work/thread.ts";
+import { commandLinesIn } from "../../domain/work/comment-command.ts";
+import { readers } from "../../adapters/github/thread.ts";
+import { withLLMContext } from "../../adapters/github/tags.ts";
+import {
+  escalationBody,
+  patrolRecords,
+  PATROL_ATTEMPT_LIMIT,
+  redispatchRecordBody,
+  validationRecordBody,
+} from "./patrol-turns.ts";
+import { linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { addedLabels, removedLabels } from "./testing/label-writes.ts";
+
+const REPO = "acme/repo";
+
+/** A GitHub timestamp `hours` before now, as `created_at` carries it. */
+function hoursAgo(hours: number): string {
+  return new Date(Date.now() - hours * 3_600_000).toISOString();
+}
+
+/** The machinery's dispatch marker: the request shape a failed dispatch leaves behind. */
+function marker(id: number, agent: string, hours: number) {
+  return {
+    id,
+    body: `<!-- atomaton:dispatch=${agent} -->\nAtomaton: \`${agent}\` starting on this issue.`,
+    user: { type: "Bot" },
+    created_at: hoursAgo(hours),
+  };
+}
+
+/** The marker a restart posts, in the shape `dispatchRunner` writes it with `restart` set. */
+function restartMarker(agent: string, ask: number, attempt: number): string {
+  return withLLMContext(
+    "exclude",
+    [
+      `/${agent}`,
+      `<!-- atomaton:dispatch=${agent} -->`,
+      "<!-- atomaton:patrol=redispatched -->",
+      `<!-- atomaton:dispatches=${ask} -->`,
+      `Atomaton: nothing was going to start \`${agent}\` from [the request above](#issuecomment-${ask}), so the patrol started it (attempt ${attempt} of 3).`,
+    ].join("\n"),
+  );
+}
+
+/** The machinery's validation hold, as `create_pr` leaves it on a pull request. */
+function validationHold(id: number, hours: number) {
+  return {
+    id,
+    body: "<!-- atomaton:hold=validation -->\n\nAtomaton: validating this pull request.",
+    user: { type: "Bot" },
+    created_at: hoursAgo(hours),
+  };
+}
+
+/** One of the patrol's own records, as a previous pass wrote it. */
+function record(id: number, value: "redispatched" | "escalated", hours: number) {
+  return {
+    id,
+    body: `<!-- atomaton:patrol=${value} -->\n\nAtomaton: the patrol did something. <!-- atomaton:llm-context=exclude -->`,
+    user: { type: "Bot" },
+    created_at: hoursAgo(hours),
+  };
+}
+
+/**
+ * A person's comment, as the REST API reports it. Whether they could start a run here is
+ * the permission API's answer about `login` (`PERMISSION_RULES`), not a field on the comment.
+ */
+function comment(id: number, body: string, hours: number, login = "alice") {
+  return { id, body, user: { type: "User", login }, created_at: hoursAgo(hours) };
+}
+
+/** `alice` can write; anybody else the API names has read access only. */
+const PERMISSION_RULES: FakeGhRule[] = [
+  { match: ["collaborators/alice/permission"], stdout: "write" },
+  { match: ["/permission"], stdout: "read" },
+];
+
+/**
+ * The receipt `dispatchRunner` writes for an ask it walked past: a `wrapped-up` handover
+ * record. Posted AFTER the marker that supersedes it, which is the whole reason the pass
+ * has to be able to see through it.
+ */
+function wrappedUp(id: number, ask: number, hours: number) {
+  return {
+    id,
+    body:
+      `<!-- atomaton:handover=wrapped-up ask=${ask} run=0 -->\n\nAtomaton: the request that was ` +
+      "holding this node was never taken up, and no run is coming for it.",
+    user: { type: "Bot" },
+    created_at: hoursAgo(hours),
+  };
+}
+
+/**
+ * A node after `attempts` re-dispatches, in the shape `dispatchRunner` leaves it.
+ *
+ * One attempt is a marker for the agent, then — posted after it — the `wrapped-up` receipt
+ * for the ask the dispatch walked past, then the patrol's record. So every attempt leaves
+ * the machinery's own settlement as the thread's newest turn event and the request that
+ * stands one comment below it, which is the state the pass has to read as its own.
+ */
+function afterAttempts(attempts: number, newestHours = 2): Record<string, unknown>[] {
+  const comments: Record<string, unknown>[] = [marker(900, "reviewer", 9)];
+  let previous = 900;
+  let id = 901;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    const ask = id++;
+    const hours = newestHours + (attempts - attempt) * 0.5;
+    comments.push(marker(ask, "reviewer", hours), wrappedUp(id++, previous, hours), record(id++, "redispatched", hours));
+    previous = ask;
+  }
+  return comments;
+}
+
+/**
+ * The fixtures above, shaped the way every thread reader shapes them.
+ *
+ * The fake `gh` holds no state, so a thread that a dispatch would leave cannot be produced
+ * by running one — it is written out by hand (`afterAttempts`) and these assertions are
+ * what keep the shape honest: the states the pass is judged on are the states the fold
+ * really reads, not the ones the test author pictured.
+ */
+function shape(comments: readonly unknown[]): ReturnType<typeof shapedThread<IdentifiedComment>> {
+  const entries: IdentifiedComment[] = comments.map((comment) => {
+    const raw = comment as Record<string, unknown>;
+    const user = (raw.user ?? {}) as { type?: string; login?: string };
+    return {
+      id: Number(raw.id),
+      body: String(raw.body ?? ""),
+      isHuman: user.type !== "Bot",
+      authorLogin: user.login,
+    };
+  });
+  return shapedThread(entries, readers);
+}
+
+/**
+ * A comment carrying the id the fake gives the dispatch's own marker, already in the
+ * listing. The fake holds no state, so this is how the marker is "visible" to the
+ * freshness probe `dispatchRunner` makes after posting it. A plain notice in body, so it
+ * is no request of its own.
+ */
+function markerVisible() {
+  return {
+    id: 1001,
+    body: "Atomaton: a notice that is not a request.",
+    user: { type: "Bot" },
+    created_at: hoursAgo(10),
+  };
+}
+
+/** An ending: the turn given back to a person, or moved on. */
+function ending(id: number, verb: string, answers: number, hours: number) {
+  return {
+    id,
+    body: `<!-- atomaton:ended=${verb} answers=${answers} run=42 -->\n\nAtomaton: the run finished.`,
+    user: { type: "Bot" },
+    created_at: hoursAgo(hours),
+  };
+}
+
+/**
+ * The link read's answer: what is open UNDER a node (#1176).
+ *
+ * `openUnderOf` folds two lists out of one GraphQL call — the sub-issues the node
+ * launched and the pull requests it opened — so open work is spelled here as open
+ * entries in each. A pull request's own links are the issues it closes and no children:
+ * it is a leaf of the tree.
+ */
+function linksAnswer(
+  open: { subIssues?: number[]; pullRequests?: number[]; pullRequest?: boolean } = {},
+): string {
+  const asPr = (number: number) => ({ number, title: `#${number}`, state: "OPEN", merged: false, body: "" });
+  const issue = {
+    __typename: "Issue",
+    parent: null,
+    subIssues: {
+      nodes: (open.subIssues ?? []).map((number) => ({
+        number,
+        title: `#${number}`,
+        state: "OPEN",
+        labels: { nodes: [] },
+      })),
+    },
+    closedByPullRequestsReferences: { nodes: (open.pullRequests ?? []).map(asPr) },
+    timelineItems: { nodes: [] },
+  };
+  const pullRequest = { __typename: "PullRequest", closingIssuesReferences: { nodes: [] } };
+  return JSON.stringify({
+    data: { repository: { issueOrPullRequest: open.pullRequest === true ? pullRequest : issue } },
+  });
+}
+
+/**
+ * The link histories the replay reads for a node and the sub-issues open under it.
+ *
+ * Each batched history query is answered whole by the first rule that matches it, so the
+ * one answer here carries every alias (the node's and its children's) and sits behind a
+ * rule for the first alias of each query the replay makes. The children were started
+ * (by the machinery) after they were linked, so they count as launched work.
+ * With no children it is the node alone, a root.
+ */
+function historyRules(node: number, children: number[] = []): FakeGhRule[] {
+  if (children.length === 0) return [linkHistoryRule(node, null)];
+  const started = {
+    createdAt: "2026-06-01T00:00:00Z",
+    body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+    author: { __typename: "Bot", login: "atomaton" },
+  };
+  const repository = Object.assign(
+    {},
+    ...[linkHistoryRule(node, null), ...children.map((child) => linkHistoryRule(child, node, { comments: [started] }))].map(
+      (rule) => JSON.parse(rule.stdout ?? "{}").data.repository,
+    ),
+  );
+  const stdout = JSON.stringify({ data: { repository } });
+  return [node, children[0]!].map((first) => ({
+    match: ["graphql", `n${first}: issueOrPullRequest(number: ${first})`],
+    stdout,
+  }));
+}
+
+/** One open node, as the multi-node fake below needs it. */
+interface NodeFixture {
+  number: number;
+  pullRequest?: boolean;
+  comments: unknown[];
+  /** The work open under it. Omitted is nothing open. */
+  open?: { subIssues?: number[]; pullRequests?: number[] };
+  /** The link read failed, which is not the same answer as "nothing is open". */
+  unreadable?: boolean;
+}
+
+/**
+ * The fake `gh` for a pass over several open nodes at once.
+ *
+ * Same rule order as `rules()` — the more specific path first, because the fake matches
+ * on substrings and `issues/5` is a prefix of `issues/5/comments` — with one set of
+ * answers per node, and each node's link read keyed on its own number.
+ */
+function rulesForNodes(nodes: NodeFixture[]): FakeGhRule[] {
+  const listing = nodes.map((node) =>
+    node.pullRequest === true ? { number: node.number, pull_request: {} } : { number: node.number },
+  );
+  return [
+    ...PERMISSION_RULES,
+    { match: ["api", "issues?state=open"], stdout: JSON.stringify(listing) },
+    ...nodes.flatMap((node) => (node.unreadable === true ? [] : historyRules(node.number, node.open?.subIssues))),
+    ...nodes.flatMap((node): FakeGhRule[] => [
+      node.unreadable === true
+        ? { match: ["api", "graphql", `number=${node.number}`], code: 1, stderr: "gh: could not reach GitHub" }
+        : {
+            match: ["api", "graphql", `number=${node.number}`],
+            stdout: linksAnswer({ ...node.open, pullRequest: node.pullRequest }),
+          },
+      { match: ["api", `issues/${node.number}/comments`, "POST"], stdout: "1001" },
+      {
+        match: ["api", `issues/${node.number}/comments`],
+        stdout: JSON.stringify([markerVisible(), ...node.comments]),
+      },
+    ]),
+    { match: ["issue", "comment"], stdout: "" },
+    { match: ["label", "create"], stdout: "" },
+    { match: ["api", "labels"], stdout: "" },
+    ...nodes.map(
+      (node): FakeGhRule => ({
+        match: ["api", `issues/${node.number}`],
+        stdout: JSON.stringify({ state: "open", login: "alice", type: "User", labels: [] }),
+      }),
+    ),
+    { match: ["run", "list"], stdout: "[]" },
+    { match: ["workflow", "run"] },
+  ];
+}
+
+/**
+ * The fake `gh` for one pass over an issue whose thread is `comments`.
+ *
+ * The order is the rule the fake applies: the first match wins, so the comments read has
+ * to be answered before the node read, which the same path is a prefix of. `extra` sits
+ * between them because it is where a test overrides `run list` — the one answer the pass
+ * asks three times, once per turn workflow.
+ */
+function rules(comments: unknown[], extra: FakeGhRule[] = []): FakeGhRule[] {
+  return [
+    // A test's own answers, FIRST: this is where one refuses a specific write — the marker
+    // the dispatch posts, the record it leaves after it — and a rule placed after the
+    // catch-alls below could never do that. `run list` overrides land here too.
+    ...extra,
+    ...PERMISSION_RULES,
+    { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number: 5 }]) },
+    { match: ["api", "issues/5/comments", "POST"], stdout: "1001" },
+    { match: ["api", "issues/5/comments"], stdout: JSON.stringify(comments) },
+    // The work under the node (#1176). Nothing open here, so every test that was written
+    // before that rule keeps the answer it was written against: a node with no children
+    // is re-dispatched exactly as it was.
+    { match: ["api", "graphql"], stdout: linksAnswer() },
+    // The writes that are not reads of the thread: `comments.ts` posts with
+    // `gh issue comment`, and the label writes are `gh label create` and the REST
+    // labels endpoints (`lib/turn-labels.ts`, #1154).
+    { match: ["issue", "comment"], stdout: "" },
+    { match: ["label", "create"], stdout: "" },
+    { match: ["api", "labels"], stdout: "" },
+    { match: ["run", "list"], stdout: "[]" },
+    // One answer for both readings of the node: `readTargetState` wants `state`, and
+    // `resolveNotify` wants the requester, and neither is disturbed by the other's field.
+    {
+      match: ["api", "issues/5"],
+      stdout: JSON.stringify({ state: "open", login: "alice", type: "User", labels: [] }),
+    },
+    { match: ["workflow", "run"] },
+  ];
+}
+
+/**
+ * `rules`, with the node read answering as a node wearing `labels`. The answer goes where
+ * the plain node read sits, after the comments read: `issues/5` is a prefix of
+ * `issues/5/comments`, so a wearing answer placed first would also answer the thread.
+ */
+function rulesWearing(comments: unknown[], labels: string[]): FakeGhRule[] {
+  const base = rules(comments);
+  const at = base.findIndex((rule) => rule.match[1] === "issues/5");
+  base[at] = {
+    match: ["api", "issues/5"],
+    stdout: JSON.stringify({ state: "open", login: "alice", type: "User", labels: labels.map((name) => ({ name })) }),
+  };
+  return base;
+}
+
+function run(args: string[], ghRules: FakeGhRule[], config: Record<string, unknown> = { patrol: { mode: "on" } }) {
+  const configDir = makeConfigDir(config);
+  try {
+    return runWithFakeGh(scriptPath("patrol-turns.ts"), args, { cwd: configDir, rules: ghRules });
+  } finally {
+    removeTemp(configDir);
+  }
+}
+
+const PASS = ["--repo", REPO];
+
+/** The dispatch, if one was made: the `gh workflow run` argv. */
+function dispatched(calls: readonly (readonly string[])[]): string | undefined {
+  const call = calls.find((candidate) => candidate[0] === "workflow");
+  return call === undefined ? undefined : call.join(" ");
+}
+
+/**
+ * The dispatch markers the pass POSTED, as bodies — `commentOnWithId`'s wire shape
+ * (`-f body=...`), which is not the `gh issue comment` one `posted` reads.
+ */
+function markersPosted(calls: readonly (readonly string[])[]): string[] {
+  return calls.flatMap((call) => {
+    if (!call.join(" ").includes("/comments") || !call.includes("POST")) return [];
+    const raw = call.find((arg) => arg.startsWith("body=")) ?? "";
+    return [raw.slice("body=".length)];
+  });
+}
+
+/** Every dispatch the pass made, in order — a pass that starts one turn must show one. */
+function dispatches(calls: readonly (readonly string[])[]): string[] {
+  return calls.filter((call) => call[0] === "workflow").map((call) => call.join(" "));
+}
+
+/** The comments the pass posted, as bodies — `--body` is the one spelling `comments.ts` writes. */
+function posted(calls: readonly (readonly string[])[]): string[] {
+  return calls.flatMap((call) => {
+    const at = call.indexOf("--body");
+    return at === -1 ? [] : [call[at + 1] ?? ""];
+  });
+}
+
+describe("escalationBody without a refusal text", () => {
+  test("says GitHub gave no reason and points at the dispatch workflow", () => {
+    const body = escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice" });
+    expect(body).toContain("GitHub gave no reason for the refusals. Check the dispatch workflow.");
+  });
+
+  test("for a validation says no CI run started for the head commit", () => {
+    const body = escalationBody({ agent: "validation", type: "pr", attempts: 3, notify: "alice" });
+    expect(body).toContain("no CI run started for the head commit");
+  });
+});
+
+describe("the patrol's record is not a turn event", () => {
+  /**
+   * The patrol writes into the thread it judges, so its own comment must be invisible to
+   * the fold. A record that read as a request would be an ask the next pass found
+   * stranded and re-dispatched; one that read as an ending would move the turn. Both
+   * failures are silent, and both are answered by the body's shape.
+   */
+  const markerEntry: IdentifiedComment = {
+    id: 900,
+    body: "<!-- atomaton:dispatch=reviewer -->",
+    isHuman: false,
+  };
+
+  const bodies = [
+    ["redispatched", redispatchRecordBody("reviewer", 1)],
+    ["validation redispatched", validationRecordBody(1)],
+    ["escalated", escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice" })],
+    // What `dispatchPrValidation` leaves on a pull request when GitHub refuses CI.
+    [
+      "validation refusal",
+      withLLMContext(
+        "exclude",
+        `<!-- atomaton:validation-refused=abc1234 -->\n\nAtomaton: GitHub refused to start CI.\n\n\`\`\`text\nHTTP 403\n\`\`\``,
+      ),
+    ],
+    // The escalation a pass writes when it could not record its attempt (#1185): a second
+    // sentence, and the same rule about what a record may contain.
+    [
+      "escalated after an unrecorded attempt",
+      escalationBody({ agent: "reviewer", type: "issue", attempts: 1, notify: "alice", recordFailed: true }),
+    ],
+  ] as const;
+
+  for (const [name, body] of bodies) {
+    test(`the ${name} record is no turn event, and leaves the thread where it was`, () => {
+      const entry: IdentifiedComment = { id: 1001, body, isHuman: false };
+      expect(eventOf(entry, readers)).toBeUndefined();
+
+      const shaped = shapedThread([markerEntry, entry], readers);
+      // The marker is still the newest word, the ball is still the machinery's, and the
+      // request is still outstanding: nothing about the thread moved.
+      expect(shaped.comments.map((comment) => comment.id)).toEqual([900, 1001]);
+      expect(shaped.holder).toBe("machine");
+      expect(requestOutstanding(shaped.events)).toBe(true);
+    });
+
+    test(`the ${name} record carries no command line`, () => {
+      // A line of the record that a reader would take for `/agent` is a request the pass
+      // posted at itself. Checked through the parser every thread reader uses.
+      expect(commandLinesIn(body)).toEqual([]);
+      expect(body).toContain("atomaton:llm-context=exclude");
+    });
+  }
+});
+
+describe("patrolRecords", () => {
+  const entry = (id: number, body: string, isHuman = false): IdentifiedComment => ({ id, body, isHuman });
+  const redispatch = (id: number) => entry(id, "<!-- atomaton:patrol=redispatched -->");
+  const escalate = (id: number) => entry(id, "<!-- atomaton:patrol=escalated -->");
+
+  test("counts the re-dispatches since the last thing that made progress", () => {
+    const records = patrolRecords([entry(1, "/engineer", true), redispatch(2), redispatch(3)]);
+    expect(records).toEqual({ attempts: 2, escalated: false });
+  });
+
+  test("a person speaking again gives the node a fresh budget", () => {
+    const records = patrolRecords([redispatch(2), redispatch(3), entry(4, "/engineer", true)]);
+    expect(records.attempts).toBe(0);
+  });
+
+  test("a run that finished is progress, and one that only took the turn up is not", () => {
+    // A run that claimed the ask and then vanished is the very restart being counted.
+    const claimed = entry(4, "<!-- atomaton:took=900 run=42 -->");
+    expect(patrolRecords([redispatch(2), redispatch(3), claimed]).attempts).toBe(2);
+    const ended = entry(5, "<!-- atomaton:ended=done answers=900 run=42 -->");
+    expect(patrolRecords([redispatch(2), redispatch(3), ended]).attempts).toBe(0);
+  });
+
+  test("a restart's record mentions nobody", () => {
+    expect(redispatchRecordBody("reviewer", 1)).not.toContain("@");
+    expect(validationRecordBody(1)).not.toContain("@");
+  });
+
+  test("an escalation stands until something moves the thread on", () => {
+    expect(patrolRecords([redispatch(2), redispatch(3), escalate(4)])).toEqual({
+      attempts: 2,
+      escalated: true,
+    });
+    expect(patrolRecords([escalate(4), entry(5, "/engineer", true)])).toEqual({ attempts: 0, escalated: false });
+  });
+
+  test("a quotation of a record is somebody else's words, not the patrol's", () => {
+    const quoted: IdentifiedComment = {
+      id: 9,
+      body: "<!-- atomaton:patrol=redispatched -->",
+      isHuman: false,
+      quoted: true,
+    };
+    expect(patrolRecords([quoted]).attempts).toBe(0);
+  });
+});
+
+describe("a restart's marker is a bot's request", () => {
+  const body = restartMarker("reviewer", 900, 2);
+  const botMarker: IdentifiedComment = { id: 950, body, isHuman: false };
+
+  test("is read as the request for the agent, and counted as one attempt", () => {
+    expect(eventOf(botMarker, readers)).toBe("asked");
+    expect(readers.requestedAgent(body)).toBe("reviewer");
+    expect(patrolRecords([botMarker]).attempts).toBe(1);
+  });
+
+  test("is no person's request: it does not reset the count a person's comment resets", () => {
+    const first: IdentifiedComment = { id: 949, body: restartMarker("reviewer", 900, 1), isHuman: false };
+    expect(patrolRecords([first, botMarker]).attempts).toBe(2);
+    const person: IdentifiedComment = { id: 951, body: "/reviewer", isHuman: true };
+    expect(patrolRecords([first, botMarker, person]).attempts).toBe(0);
+  });
+
+  test("a claim appended to it does not take the attempt away", () => {
+    const claimed: IdentifiedComment = { id: 950, body: `${body}\n<!-- atomaton:took=950 run=7 -->`, isHuman: false };
+    expect(patrolRecords([claimed]).attempts).toBe(1);
+  });
+
+  test("a restart's marker mentions nobody", () => {
+    expect(body).not.toContain("@");
+  });
+
+  test("the patrol posts with the workflow's GITHUB_TOKEN and no personal token", () => {
+    const workflow = readFileSync(new URL("../../workflows/atomaton-patrol.wac.ts", import.meta.url), "utf8");
+    expect(workflow).toContain('GH_TOKEN: "${{ github.token }}"');
+    expect(workflow).not.toMatch(/UPDATE_TOKEN|secrets\./);
+  });
+});
+
+describe("patrol-turns.ts", () => {
+  /**
+   * The state the whole pass exists for: an agent was asked for, the dispatch never took,
+   * no run is queued or running, and nothing would ever look again.
+   */
+  test("a stranded ask is re-dispatched by one comment that is the request line, the mark and the record", () => {
+    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3)]));
+    expect(r.status).toBe(0);
+
+    const dispatch = dispatched(r.ghCalls);
+    expect(dispatch, "the agent the ask names is started").toBeDefined();
+    expect(dispatch).toContain("agent=reviewer");
+    expect(dispatch).toContain("number=5");
+    expect(dispatch).toContain("type=issue");
+
+    // One comment per restart: the marker is the request line, the dispatch's mark and the
+    // record the next pass counts. A second comment would be counted twice.
+    const [markerBody = ""] = markersPosted(r.ghCalls);
+    expect(markerBody.split("\n").find((line) => !line.startsWith("<!--")), "the line a person would have written").toBe("/reviewer");
+    expect(markerBody).toContain("atomaton:patrol=redispatched");
+    expect(markerBody).toContain("attempt 1 of 3");
+    expect(markerBody).not.toContain("@");
+    expect([...markersPosted(r.ghCalls), ...posted(r.ghCalls)].filter((body) => body.includes("atomaton:patrol=redispatched"))).toHaveLength(1);
+    expect(r.stderr).not.toContain("could not record");
+
+    // #1299: the marker records the ask this pass re-dispatched FOR. The run it starts
+    // claims the MARKER and its ending answers the marker, so the ask — which `release`
+    // said nothing would ever take up — is spent by nothing else, and without this line
+    // it stands for ever and the next validation starts the same agent again.
+    expect(markerBody).toContain("atomaton:dispatch=reviewer");
+    expect(markerBody, "the request this dispatch serves, on the marker").toContain("atomaton:dispatches=900");
+  });
+
+  test("a restart whose run never came is restarted again, counted as the second attempt", () => {
+    const earlier = { id: 900, body: restartMarker("reviewer", 899, 1), user: { type: "Bot" }, created_at: hoursAgo(3) };
+    const r = run(PASS, rules([markerVisible(), earlier]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toContain("agent=reviewer");
+    const [markerBody = ""] = markersPosted(r.ghCalls);
+    expect(markerBody).toContain("attempt 2 of 3");
+  });
+
+  // The #1207 arm, where the request is a person's command `refuseOutstandingRequest`
+  // deliberately left on the thread: the same line is what stops it standing afterwards.
+  test("a person's command the pass re-dispatches is named on the marker too", () => {
+    const r = run(PASS, rulesForNodes([{ number: 5, comments: [comment(900, "/engineer", 3)] }]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls), "the command's own agent is started").toBeDefined();
+    const [markerBody = ""] = markersPosted(r.ghCalls);
+    expect(markerBody).toContain("atomaton:dispatches=900");
+  });
+
+  /**
+   * The shape #1176 is about. A parent that opened a pull request is WAITING on it, so the
+   * request left on the parent is not a turn nobody is taking up — the park holds it. What
+   * the pass must collect is the pull request's own stranded request, on the pull request:
+   * one turn, on the node that can finish the work.
+   *
+   * Before this rule the parent was re-dispatched from its older request, and the parent's
+   * runs could only hand off on the parent — while the same work's request on the pull
+   * request was collected separately. Two runs, and only one of them able to merge.
+   */
+  test("a parent waiting on its open pull request is left alone, and the pull request's request is started", () => {
+    const r = run(
+      PASS,
+      rulesForNodes([
+        { number: 5, comments: [marker(900, "engineer", 6)], open: { pullRequests: [9] } },
+        { number: 9, pullRequest: true, comments: [marker(901, "reviewer", 5)] },
+      ]),
+    );
+    expect(r.status).toBe(0);
+
+    const started = dispatches(r.ghCalls);
+    expect(started.length, "one turn in the pass, and it is the child's").toBe(1);
+    expect(started[0]).toContain("agent=reviewer");
+    expect(started[0]).toContain("number=9");
+    expect(started[0]).toContain("type=pr");
+    expect(r.stdout).toContain("#5: 1 open item(s) under this node");
+    expect(r.stdout).toContain("1 waiting on their children");
+  });
+
+  /**
+   * A launched sub-issue parks the parent exactly as a pull request does, so the same rule
+   * holds: nothing is re-dispatched on the parent while a child is open under it.
+   */
+  test("a parent waiting on an open sub-issue is left alone too", () => {
+    const r = run(
+      PASS,
+      rulesForNodes([{ number: 5, comments: [marker(900, "engineer", 6)], open: { subIssues: [7] } }]),
+    );
+    expect(r.status).toBe(0);
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    expect(r.stdout).toContain("1 open item(s) under this node");
+  });
+
+  /**
+   * A person's own command is theirs to spend: they asked for a run on this node, and this
+   * node is where it starts. The rule above is about what the machinery restarts, not about
+   * what they asked for.
+   */
+  test("a person's own command on a parent with work under it still starts a run", () => {
+    const r = run(
+      PASS,
+      rulesForNodes([
+        { number: 5, comments: [comment(900, "/engineer", 3)], open: { pullRequests: [9] } },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    const started = dispatches(r.ghCalls);
+    expect(started.length, "the request the person made, on the node they made it on").toBe(1);
+    expect(started[0]).toContain("number=5");
+    expect(started[0]).toContain("type=issue");
+  });
+
+  /**
+   * A link read that did not answer is not "nothing is open under this node". Restarting on
+   * an unanswered read is the direction that creates the duplicate turn, so the pass holds
+   * instead — the same way it holds a node whose thread it could not read.
+   */
+  test("a node whose work under it could not be read is not restarted", () => {
+    const r = run(
+      PASS,
+      rulesForNodes([{ number: 5, comments: [marker(900, "engineer", 6)], unreadable: true }]),
+    );
+    expect(r.status).toBe(0);
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    expect(r.stdout).toContain("#5: the work under this node could not be read");
+  });
+
+  /**
+   * The grace is the dispatch hold's own (`ASK_RUN_GRACE_MINUTES`), measured from the
+   * ask's `created_at`. A pass that acted sooner would dispatch and be refused by its own
+   * dispatch, and a pull request's command legitimately shows no run for the whole of a
+   * validation.
+   */
+  test("an ask younger than the grace is left as it is", () => {
+    const r = run(PASS, rules([marker(900, "reviewer", 0.1)]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(posted(r.ghCalls)).toEqual([]);
+  });
+
+  /**
+   * The pass after a re-dispatch. The marker that dispatch posted is a new ask with a new
+   * clock, so the next pass finds a fresh request and stops — which is what keeps one
+   * stranded turn from being dispatched twice in a row.
+   */
+  test("a node the last pass re-dispatched is left alone until that dispatch's own clock runs out", () => {
+    const r = run(PASS, rules([markerVisible(), ...afterAttempts(1, 0.2)]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(posted(r.ghCalls)).toEqual([]);
+  });
+
+  /**
+   * The state a re-dispatch leaves once its own clock has run out — and the one the pass
+   * has to keep working through, or the attempt limit and the notice after it are
+   * unreachable in exactly the case the patrol exists for. `dispatchRunner` writes the
+   * receipt for the ask it walked past AFTER the marker that supersedes it, so the fold's
+   * newest event is the machinery's own settlement and the ball reads as a person's while
+   * an unclaimed request stands one comment below. `afterAttempts` builds that shape,
+   * receipt and order included.
+   */
+  test("a request that stands under the machinery's own settlement is re-dispatched", () => {
+    const shaped = shape(afterAttempts(1));
+    expect(shaped.holder, "the state the fix is for: the fold reads this as a person's turn").toBe("person");
+    expect(shaped.events[shaped.events.length - 1]).toBe("wrapped-up");
+    const r = run(PASS, rules([markerVisible(), ...afterAttempts(1)]));
+    expect(r.status).toBe(0);
+    const dispatch = dispatched(r.ghCalls);
+    expect(dispatch, "the pass sees through its own settlement").toBeDefined();
+    expect(dispatch).toContain("agent=reviewer");
+    expect(markersPosted(r.ghCalls).some((body) => body.includes("atomaton:patrol=redispatched"))).toBe(true);
+  });
+
+  /**
+   * And the end of the chain in that same state: three recorded attempts under the
+   * settlements they left, and the notice a person gets instead of a fourth. The hand-over
+   * is anchored on the settlement, because that — not the ask below it — is the thread's
+   * newest turn event; anchored on the ask it stands down and nobody is told.
+   */
+  test("three attempts under their own settlements end with a person being told", () => {
+    const r = run(PASS, rules(afterAttempts(3)));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+    expect(notice, "the notice stands, anchored on the newest word the thread has").toBeDefined();
+    expect(notice).toContain("@alice");
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+  });
+
+  /**
+   * #1600: a rate limit is the same answer for the patrol's own re-dispatch. The attempt
+   * counts, and what GitHub printed goes into the record, because the person told at the
+   * limit has nothing else to read it from.
+   */
+  const RATE_LIMITED = "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)";
+
+  test("a re-dispatch refused by a rate limit is not counted and leaves no record", () => {
+    const r = run(
+      PASS,
+      rules([markerVisible(), marker(900, "reviewer", 3)], [
+        // `--field` is only on the start call: `run list --workflow …` also contains both words.
+        { match: ["workflow", "run", "--field"], code: 1, stdout: RATE_LIMITED },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    expect(posted(r.ghCalls)).toEqual([]);
+    expect(r.stdout).toContain("not counted");
+  });
+
+  test("a restart refused for now leaves the node waiting for the retry, and no person is asked", () => {
+    const r = run(
+      PASS,
+      rulesWearing([markerVisible(), marker(900, "reviewer", 3)], ["atomaton/in-progress"]).concat([
+        { match: ["workflow", "run", "--field"], code: 1, stdout: RATE_LIMITED },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-retry"]);
+    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
+  });
+
+  test("a person's own request after the stranded one is not a decision to leave it", () => {
+    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3), comment(901, "/engineer", 2)]));
+    expect(r.stdout).not.toContain("human-commented");
+  });
+
+  /** A run of the node that is over, as `gh run list` reports it. */
+  const endedRun = (conclusion: string, hours: number): FakeGhRule => ({
+    match: ["run", "list"],
+    stdout: JSON.stringify([
+      {
+        databaseId: 8,
+        displayTitle: "reviewer on #5",
+        status: "completed",
+        conclusion,
+        createdAt: hoursAgo(hours),
+        url: "https://example.test/runs/8",
+      },
+    ]),
+  });
+  const escalationOf = (r: ReturnType<typeof run>) =>
+    posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+
+  test("a request hanging for over six hours goes to a person instead of another try", () => {
+    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 7)]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(escalationOf(r)).toContain("6 hours");
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+  });
+
+  test("a refusal GitHub will repeat goes to a person at once, without a record of an attempt", () => {
+    const r = run(
+      PASS,
+      rules([markerVisible(), marker(900, "reviewer", 3)], [
+        { match: ["workflow", "run", "--field"], code: 1, stdout: "gh: Not Found (HTTP 404)" },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    const notice = escalationOf(r);
+    expect(notice).toContain("HTTP 404");
+    expect(notice).toContain("@alice");
+    expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=redispatched"))).toBe(false);
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+  });
+
+  test("a runner that failed to start goes to a person at once", () => {
+    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3)], [endedRun("startup_failure", 2.9)]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    const notice = escalationOf(r);
+    expect(notice).toContain("startup_failure");
+    expect(notice).toContain("https://example.test/runs/8");
+  });
+
+  // Unverified before this test: a run cancelled while queued concludes `cancelled`, and the
+  // patrol must read that as a person's decision, not as a request nothing took up.
+  test("a run cancelled for the request is not started again, and nobody is told", () => {
+    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3)], [endedRun("cancelled", 2.9)]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(posted(r.ghCalls)).toEqual([]);
+    expect(r.stdout).toContain("cancelled");
+  });
+
+  test("a run cancelled before the request is another request's", () => {
+    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3)], [endedRun("cancelled", 4)]));
+    expect(dispatched(r.ghCalls), "the older cancel does not answer this request").toBeDefined();
+  });
+
+  test("a stop a person asked for after the request is not undone", () => {
+    const stop = { ...record(901, "redispatched", 2), body: "<!-- atomaton:stop=requested -->\n\nAtomaton: stop requested." };
+    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3), stop]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(posted(r.ghCalls)).toEqual([]);
+  });
+
+  test("a person's comment after the request is theirs to follow up", () => {
+    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3), comment(901, "hold on, let me look", 2)]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(posted(r.ghCalls)).toEqual([]);
+  });
+
+  // Thread shape standing in for "a person and the patrol act at once": a real race cannot be
+  // run here (the fake gh holds no state), so each order is a thread. A person's command that
+  // lands after the patrol's marker is theirs to run (the manual-comment path starts it with
+  // the comment as its ask), so the pass starts nothing beside it.
+  test("a person's command after a restart marker is not started a second time by the pass", () => {
+    const earlier = { id: 900, body: restartMarker("reviewer", 899, 2), user: { type: "Bot" }, created_at: hoursAgo(4) };
+    const r = run(PASS, rules([markerVisible(), earlier, comment(901, "/reviewer", 2)]));
+    expect(r.status).toBe(0);
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    expect(markersPosted(r.ghCalls)).toEqual([]);
+    expect(r.stdout).toContain("human-commented");
+  });
+
+  // The other order: the person comments on a request the patrol's marker already stands for,
+  // naming nothing. The pass leaves it to them.
+  test("a person's remark after a restart marker starts nothing", () => {
+    const earlier = { id: 900, body: restartMarker("reviewer", 899, 1), user: { type: "Bot" }, created_at: hoursAgo(4) };
+    const r = run(PASS, rules([markerVisible(), earlier, comment(901, "wait, let me check", 2)]));
+    expect(r.status).toBe(0);
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    expect(markersPosted(r.ghCalls)).toEqual([]);
+  });
+
+  // The restart's marker IS the dispatch's only comment: when it cannot be posted nothing
+  // is started, and the attempt is recorded on its own so the count still moves (#1185).
+  test("a marker that cannot be posted starts nothing, and the attempt is recorded separately", () => {
+    const r = run(
+      PASS,
+      rules([markerVisible(), marker(900, "reviewer", 3)], [
+        { match: ["api", "issues/5/comments", "POST"], code: 1, stderr: "gh: Resource not accessible by integration (HTTP 403)" },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls), "no marker, no run").toBeUndefined();
+    expect(r.stderr).toContain("could not post the dispatch marker");
+    expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=redispatched"))).toBe(true);
+  });
+
+  test("a run that took the turn and vanished does not reset the count", () => {
+    const claimed = { id: 950, body: "<!-- atomaton:took=909 run=42 -->", user: { type: "Bot" }, created_at: hoursAgo(1.5) };
+    const r = run(PASS, rules([...afterAttempts(3), claimed]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+  });
+
+  test("the limit escalates with the last refusal quoted as it arrived", () => {
+    const comments = afterAttempts(3).map((entry) =>
+      (entry.body as string).includes("patrol=redispatched") && entry.id === 909
+        ? { ...entry, body: redispatchRecordBody("reviewer", 3, RATE_LIMITED) }
+        : entry,
+    );
+    const r = run(PASS, rules(comments));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+    expect(notice).toBeDefined();
+    expect(notice).toContain(RATE_LIMITED);
+    expect(notice).toContain("@alice");
+  });
+
+  test("a refusal the record quotes is read back, and progress clears it", () => {
+    const refused: IdentifiedComment = {
+      id: 2,
+      body: redispatchRecordBody("reviewer", 1, RATE_LIMITED),
+      isHuman: false,
+    };
+    expect(patrolRecords([refused]).lastRefusal).toBe(RATE_LIMITED);
+    expect(patrolRecords([refused, { id: 3, body: "/engineer", isHuman: true }]).lastRefusal).toBeUndefined();
+    // A later attempt that was not refused is the last attempt, and says nothing.
+    const clean: IdentifiedComment = { id: 4, body: redispatchRecordBody("reviewer", 2), isHuman: false };
+    expect(patrolRecords([refused, clean]).lastRefusal).toBeUndefined();
+  });
+
+  /**
+   * The count is the comments, so an attempt that cannot be recorded is an attempt nothing
+   * can count: the next pass would read zero and dispatch again, for as long as the posting
+   * keeps failing, and the limit above would never be reached (#1185).
+   *
+   * Measured on two pull requests whose marker the patrol was refused permission to post:
+   * the dispatch failed, the record failed, and every pass after it tried the same thing
+   * again. So an attempt that started nothing and could not be recorded is the last one this
+   * chain gets, and the person is told in that same pass — in words that say the count is
+   * what could not be kept, rather than claiming three tries this pass never saw.
+   */
+  test("a record that cannot be posted reaches a person in the same pass", () => {
+    const r = run(
+      PASS,
+      rules([markerVisible(), marker(900, "reviewer", 3)], [
+        // The 403 the reporter measured, on the dispatch's marker: without it in the thread
+        // the dispatch stands down (`unconfirmed`), so nothing is started. This is the state
+        // the whole test is about — an attempt that began no run and left no record.
+        {
+          match: ["api", "issues/5/comments", "POST"],
+          code: 1,
+          stderr: "gh: Resource not accessible by integration (HTTP 403)",
+        },
+        // The same refusal for the record alone: the tag is in the body, so this matches
+        // the post that carries it and not the escalation's.
+        {
+          match: ["issue", "comment", "patrol=redispatched"],
+          code: 1,
+          stderr: "gh: Resource not accessible by integration (HTTP 403)",
+        },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+    expect(notice, "one unrecorded attempt and a person is told, not a fourth attempt").toBeDefined();
+    expect(notice).toContain("@alice");
+    expect(notice).toContain("could not record the attempt");
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+    // The notice is the chain's record now, which is what stops the next pass: the body it
+    // carries reads, through the same fold every pass uses, as "a person has been told".
+    const asRecord: IdentifiedComment = { id: 950, body: notice ?? "", isHuman: false };
+    expect(patrolRecords([asRecord]).escalated).toBe(true);
+  });
+
+  /**
+   * The boundary, stated rather than hidden: when the thread refuses every comment, no
+   * comment can tell anybody anything. What the pass can still do is say so, in the one
+   * place left — its own log — instead of looking like a pass that had nothing to report.
+   */
+  test("when no comment can be written at all, the pass says so", () => {
+    const r = run(
+      PASS,
+      rules([markerVisible(), marker(900, "reviewer", 3)], [
+        {
+          match: ["api", "issues/5/comments", "POST"],
+          code: 1,
+          stderr: "gh: Resource not accessible by integration (HTTP 403)",
+        },
+        // Every post the ship makes, and not the thread READ: that one is `gh api` and
+        // matches "issue" and "comment" by substring, so `--repo` is what tells the two
+        // apart.
+        {
+          match: ["issue", "comment", "--repo"],
+          code: 1,
+          stderr: "gh: Resource not accessible by integration (HTTP 403)",
+        },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    expect(r.stderr).toContain("could not record on #5");
+    expect(r.stdout).toContain("nothing on this thread will stop the next pass");
+  });
+
+  test("a run that is queued or running is a run that may still come", () => {
+    const live: FakeGhRule = {
+      match: ["run", "list"],
+      stdout: JSON.stringify([{ databaseId: 7, displayTitle: "reviewer on #5", status: "in_progress" }]),
+    };
+    const r = run(PASS, rules([marker(900, "reviewer", 3)], [live]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+  });
+
+  test("the run listing is read once per workflow however many nodes are open", () => {
+    const stale = [marker(900, "reviewer", 3)];
+    // Every node has a live run, so each is judged and none is re-dispatched: a dispatch
+    // reads the listing for itself, and this counts the patrol's own judgement.
+    const runListings = (count: number) => {
+      const numbers = Array.from({ length: count }, (_, at) => 10 + at);
+      const live: FakeGhRule = {
+        match: ["run", "list"],
+        stdout: JSON.stringify(
+          numbers.map((number) => ({ databaseId: number, displayTitle: `reviewer on #${number}`, status: "in_progress" })),
+        ),
+      };
+      const rulesFor = [live, ...rulesForNodes(numbers.map((number) => ({ number, comments: stale })))];
+      return run(PASS, rulesFor).ghCalls.filter((call) => call[0] === "run" && call[1] === "list").length;
+    };
+    const one = runListings(1);
+    expect(one).toBeGreaterThan(0);
+    expect(runListings(4)).toBe(one);
+  });
+
+  /**
+   * The one rule the dispatch hold's judgement cannot give on its own: a node whose last
+   * word gave the turn back to a person is nobody's to start, however stale the request
+   * behind that word is. `standingAskVerdict` answers `release` here — the older ask
+   * nothing answered looks exactly like a stranded one — so the holder is what stops it.
+   */
+  test("a node whose turn a run gave back to a person is not started", () => {
+    // The contrast that makes the exception above narrow: the fold reads both states as a
+    // person's turn, and only one of them has a request waiting under it.
+    const shaped = shape([marker(900, "reviewer", 3), ending(901, "done", 890, 2)]);
+    expect(shaped.holder).toBe("person");
+    expect(shaped.events[shaped.events.length - 1]).toBe("returned");
+    const r = run(PASS, rules([marker(900, "reviewer", 3), ending(901, "done", 890, 2)]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    // The listing is read only for the label sweep; nothing is started from it.
+    expect(r.ghCalls.some((call) => call[0] === "run" && call[1] === "workflow")).toBe(false);
+  });
+
+  /**
+   * The trust boundary. A person may open issues and comment freely, and this pass reads
+   * their comment off the thread and starts a run from it — so only a request from
+   * somebody with write access to the repository may be acted on. The entry points ask the
+   * same question in a job's `if:`; a comment is the one way an outside contributor could
+   * otherwise reach the same dispatch.
+   */
+  test("a request from an outside contributor starts nothing", () => {
+    const r = run(PASS, rules([comment(900, "/engineer", 3, "outsider")]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(posted(r.ghCalls)).toEqual([]);
+    // And a machinery marker from somebody's hands is not a back door either: the same
+    // read that refuses the command is not from somebody who can write, so nothing is started.
+    const forged = run(PASS, rules([comment(901, "<!-- atomaton:dispatch=engineer -->", 3, "outsider")]));
+    expect(dispatched(forged.ghCalls)).toBeUndefined();
+  });
+
+  test("a member's request is re-dispatched", () => {
+    const r = run(PASS, rules([markerVisible(), comment(900, "/engineer", 3)]));
+    expect(r.status).toBe(0);
+    const dispatch = dispatched(r.ghCalls);
+    expect(dispatch, "a member's command is a request the pass may act on").toBeDefined();
+    expect(dispatch).toContain("agent=engineer");
+  });
+
+  /**
+   * Checks belong to a pull request, so a validation hold on an issue is a mis-parked turn
+   * that no verdict will ever end — open children included. Past a validation's start-up
+   * window with no run for the node, the pass hands it to a person.
+   */
+  test("a stale hold on an issue is released to a person", () => {
+    const comments = [marker(900, "reviewer", 3), validationHold(902, 1)];
+    const r = run(PASS, rules(comments));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=escalated"))).toBe(true);
+  });
+
+  test("a recent hold on an issue is left alone", () => {
+    const r = run(PASS, rules([marker(900, "reviewer", 3), validationHold(902, 0.1)]));
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(posted(r.ghCalls)).toEqual([]);
+  });
+
+  describe("a pull request held for a validation that produced no CI run", () => {
+    const HEAD = "abc1234def5678";
+
+    /** A pull request whose head has `checkRuns` on it, and whose run listings are `liveRuns`. */
+    function pullRequestRules(
+      comments: unknown[],
+      options: {
+        checkRuns?: unknown[];
+        liveValidation?: boolean;
+        /** The listing's view of the pull request: who opened it and when. */
+        listed?: { body?: string; created_at?: string };
+        /** When the head commit was made. */
+        headCommittedAt?: string;
+        /** Replaces the answer to the validation dispatch. */
+        dispatchAnswer?: Partial<FakeGhRule>;
+        /** The newest `Atomaton PR Entry` run's URL when it was a `startup_failure`; the fake does not run `--jq`. */
+        entryFailureUrl?: string;
+      } = {},
+    ): FakeGhRule[] {
+      return rules(comments, [
+        // What `--jq` leaves of the listing: empty unless the newest run was a startup_failure.
+        { match: ["api", "atomaton-pr-entry.yml/runs"], stdout: options.entryFailureUrl ?? "" },
+        { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number: 5, pull_request: {}, ...options.listed }]) },
+        ...(options.dispatchAnswer === undefined ? [] : [{ match: ["workflow", "run"], notMatch: ["list", "api"], ...options.dispatchAnswer } as FakeGhRule]),
+        {
+          match: ["pr", "view"],
+          stdout: JSON.stringify({
+            headRefOid: HEAD,
+            headRefName: "atomaton/issue-1",
+            baseRefName: "main",
+            state: "OPEN",
+            mergeStateStatus: "BLOCKED",
+            body: "",
+            labels: [],
+          }),
+        },
+        { match: ["api", `commits/${HEAD}/check-runs`], stdout: JSON.stringify({ check_runs: options.checkRuns ?? [] }) },
+        { match: ["api", "actions/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
+        { match: ["api", "actions/workflows"], stdout: JSON.stringify({ workflow_runs: [] }) },
+        {
+          match: ["run", "list", "atomaton-validate-pr.yml"],
+          stdout: JSON.stringify(
+            options.liveValidation === true
+              ? [{ databaseId: 77, displayTitle: "#5", status: "in_progress", createdAt: hoursAgo(0.1) }]
+              : [],
+          ),
+        },
+        // Last: the check-runs read's URL contains `commits/<head>` too, and the first rule
+        // that matches answers.
+        ...(options.headCommittedAt === undefined
+          ? []
+          : [{ match: ["api", `repos/${REPO}/commits/${HEAD}`], stdout: options.headCommittedAt } as FakeGhRule]),
+      ]);
+    }
+
+    test("is validated again for its head commit, and the attempt is recorded", () => {
+      const r = run(PASS, pullRequestRules([validationHold(902, 2)]));
+      expect(r.status).toBe(0);
+      const dispatch = dispatched(r.ghCalls);
+      expect(dispatch, "the validation is started again").toContain("atomaton-validate-pr.yml");
+      expect(dispatch).toContain("number=5");
+      expect(dispatch).toContain("branch=atomaton/issue-1");
+      const record = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
+      expect(record, "the next pass counts attempts from this").toContain(`attempt 1 of ${PATROL_ATTEMPT_LIMIT}`);
+    });
+
+    const AGENT_BODY = "Delivers #1.\n<!-- atomaton:origin-agent=engineer -->";
+
+    test("an agent's pull request with no hold and no CI is validated again, and the attempt is recorded", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([], {
+          listed: { body: AGENT_BODY, created_at: hoursAgo(1) },
+          headCommittedAt: hoursAgo(1),
+        }),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toContain("number=5");
+      const record = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
+      expect(record).toContain(`attempt 1 of ${PATROL_ATTEMPT_LIMIT}`);
+    });
+
+    test("a pull request with no hold and no origin tag is validated again too", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([], {
+          listed: { body: "<!-- atomaton:update -->", created_at: hoursAgo(1) },
+          headCommittedAt: hoursAgo(1),
+        }),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toContain("number=5");
+      const record = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
+      expect(record).not.toContain("startup_failure");
+    });
+
+    const ENTRY_URL = "https://github.com/o/r/actions/runs/123";
+
+    test("a pull request whose PR Entry run was a startup_failure is validated again, and the run is named", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([], {
+          listed: { body: "Mine.", created_at: hoursAgo(1) },
+          headCommittedAt: hoursAgo(1),
+          entryFailureUrl: ENTRY_URL,
+        }),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls), "headStarted stays false for that run").toContain("number=5");
+      const record = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
+      expect(record).toContain(ENTRY_URL);
+      expect(record).toContain("Actions settings");
+    });
+
+    test("the notice to a person names the failed PR Entry run", () => {
+      const r = run(
+        PASS,
+        pullRequestRules(
+          [record(910, "redispatched", 2.5), record(911, "redispatched", 2), record(912, "redispatched", 1.5)],
+          {
+            listed: { body: "Mine.", created_at: hoursAgo(4) },
+            headCommittedAt: hoursAgo(4),
+            entryFailureUrl: ENTRY_URL,
+          },
+        ),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+      const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+      expect(notice).toContain(ENTRY_URL);
+      expect(notice).toContain("Actions settings");
+    });
+
+    test("an agent's pull request whose head was just pushed is left its start-up window", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([], {
+          listed: { body: AGENT_BODY, created_at: hoursAgo(1) },
+          headCommittedAt: hoursAgo(0.05),
+        }),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+    });
+
+    test("a refused restart puts GitHub's words on the pull request and in the attempt's record", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([], {
+          listed: { body: AGENT_BODY, created_at: hoursAgo(1) },
+          headCommittedAt: hoursAgo(1),
+          dispatchAnswer: { code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
+        }),
+      );
+      expect(r.status).toBe(0);
+      const bodies = posted(r.ghCalls);
+      expect(bodies.find((body) => body.includes("atomaton:validation-refused=" + HEAD))).toContain(
+        "Resource not accessible by integration",
+      );
+      expect(bodies.find((body) => body.includes("atomaton:patrol=redispatched"))).toContain(
+        "Resource not accessible by integration",
+      );
+    });
+
+    /** The reviewer's handoff to the engineer, left unanswered for hours. */
+    function reviewerHandoff() {
+      return {
+        id: 920,
+        body: "One thing to fix.\n\n/engineer\n<!-- atomaton:agent=reviewer -->\n<!-- atomaton:ended=handoff answers=1 run=11 -->",
+        user: { type: "Bot" },
+        created_at: hoursAgo(2),
+      };
+    }
+    const FAILED = [{ name: "check", status: "completed", conclusion: "failure", completed_at: hoursAgo(2) }];
+
+    test("an agent's pull request whose CI already ran still has its unanswered handoff picked up", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([markerVisible(), reviewerHandoff()], {
+          listed: { body: AGENT_BODY, created_at: hoursAgo(3) },
+          headCommittedAt: hoursAgo(3),
+          checkRuns: FAILED,
+        }),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toContain("agent=engineer");
+      expect(markersPosted(r.ghCalls).some((body) => body.includes("atomaton:patrol=redispatched"))).toBe(true);
+    });
+
+    test("the same pull request with a run still live starts nothing", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([markerVisible(), reviewerHandoff()], {
+          listed: { body: AGENT_BODY, created_at: hoursAgo(3) },
+          headCommittedAt: hoursAgo(3),
+          checkRuns: FAILED,
+          liveValidation: true,
+        }),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+    });
+
+    test("whose hold is fresh is left alone", () => {
+      const r = run(PASS, pullRequestRules([validationHold(902, 0.1)]));
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+    });
+
+    test("with a validation still running is left alone", () => {
+      const r = run(PASS, pullRequestRules([validationHold(902, 2)], { liveValidation: true }));
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+    });
+
+    test("whose head already has a check run is left alone", () => {
+      const r = run(PASS, pullRequestRules([validationHold(902, 2)], { checkRuns: [{ name: "check", status: "completed", conclusion: "success", completed_at: hoursAgo(1) }] }));
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+    });
+
+    test("is not started a fourth time: a person is told instead", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([
+          validationHold(902, 3),
+          record(910, "redispatched", 2.5),
+          record(911, "redispatched", 2),
+          record(912, "redispatched", 1.5),
+        ]),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+      const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+      expect(notice, "the escalation names the person and carries the record that stops the next pass").toContain("@alice");
+    });
+  });
+
+  /**
+   * Three attempts and no progress is the point at which the machinery stops guessing and
+   * says so. The notice mentions the person `notify` resolves, and the labels move the
+   * turn onto them, so the state a reader finds is "a person has this" rather than "a
+   * request nobody is working on".
+   */
+  test("after the third re-dispatch a person is told, and the turn moves to them", () => {
+    const r = run(
+      PASS,
+      rules([
+        marker(900, "reviewer", 3),
+        record(910, "redispatched", 2.5),
+        record(911, "redispatched", 2),
+        record(912, "redispatched", 1.5),
+      ]),
+    );
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+
+    const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+    expect(notice, "one notice, carrying the record that stops the next one").toBeDefined();
+    expect(notice).toContain("@alice");
+    expect(notice).toContain(`${PATROL_ATTEMPT_LIMIT} times`);
+    expect(r.stderr).not.toContain("could not record");
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+  });
+
+  /**
+   * The listing the pass walked is one read, and a node can close after it (#1208): another
+   * run closes the issue, or a pull request merges, while this pass is still on an earlier
+   * node. The pass's own read of the node is at the top and passes `nodeClosed: false` on
+   * purpose (#352: `applyTurnLabels` strips both labels off a closed target), so the only
+   * read left that says whether this node is still anybody's turn is the handover's own —
+   * and it has to make it. Without it, a person is told to start work on a node nobody can
+   * work, and the label move that follows strips both labels, leaving a thread whose words
+   * say "a person has this" on a node wearing neither.
+   */
+  test("a node that closes after the listing gets no notice and no label move", () => {
+    const r = run(
+      PASS,
+      rules(
+        [
+          marker(900, "reviewer", 3),
+          record(910, "redispatched", 2.5),
+          record(911, "redispatched", 2),
+          record(912, "redispatched", 1.5),
+        ],
+        [
+          // The node as the handover's own read finds it. The listing at the top of the pass
+          // answered `open`; this is the same node, one read later and closed. `notMatch`
+          // keeps the answer off the comments read and off `applyTurnLabels`' own reads,
+          // which share the path as a prefix.
+          {
+            match: ["api", "issues/5"],
+            notMatch: ["comments", "labels"],
+            stdout: JSON.stringify({
+              state: "closed",
+              state_reason: "completed",
+              login: "alice",
+              type: "User",
+              labels: [],
+            }),
+          },
+        ],
+      ),
+    );
+    expect(r.status).toBe(0);
+    expect(posted(r.ghCalls), "nothing is written on a node that closed under the pass").toEqual([]);
+    expect(addedLabels(r.ghCalls)).toEqual([]);
+    expect(r.stdout).toContain("the escalation stands down");
+    expect(r.stdout).toContain("the node is closed");
+  });
+
+  test("a node a person has already been told about is not told again", () => {
+    const r = run(
+      PASS,
+      rules([
+        marker(900, "reviewer", 3),
+        record(910, "redispatched", 2.5),
+        record(911, "redispatched", 2),
+        record(912, "redispatched", 1.5),
+        record(913, "escalated", 1),
+      ]),
+    );
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(posted(r.ghCalls)).toEqual([]);
+  });
+
+  /**
+   * A person's turn is nobody's: the ball is theirs and the pass must not see it at all.
+   */
+  test("a node with no request and a person's last word is left alone", () => {
+    const r = run(PASS, rules([comment(900, "I will look at this tomorrow.", 3)]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(r.ghCalls.some((call) => call[0] === "run" && call[1] === "workflow")).toBe(false);
+  });
+
+  /**
+   * The catch-all for a run whose ending never reached the label (#1769): the sweep makes
+   * the labels say what the thread says, starts nothing, and tells nobody.
+   */
+  test("a node a person holds that still wears in-progress is relabelled, and nothing is started", () => {
+    const r = run(PASS, rulesWearing([marker(900, "reviewer", 3), ending(901, "done", 900, 2)], ["atomaton/in-progress"]));
+    expect(r.status).toBe(0);
+    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
+    expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(posted(r.ghCalls)).toEqual([]);
+  });
+
+  /**
+   * A node nobody ever started on: the sweep must not put a turn label on it, and takes
+   * off what an earlier sweep put there.
+   */
+  test("a node with no turn event gets no label, and loses a turn label it wears", () => {
+    for (const thread of [[], [comment(900, "I will look at this tomorrow.", 3)]]) {
+      const r = run(PASS, rulesWearing(thread, ["atomaton/waiting-for-person"]));
+      expect(r.status).toBe(0);
+      expect(addedLabels(r.ghCalls)).toEqual([]);
+      expect(removedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
+      expect(r.ghCalls.some((call) => call[0] === "label" && call[1] === "create")).toBe(false);
+    }
+  });
+
+  /**
+   * The switch a project turns the pass off with. Not by deleting the workflow — that
+   * file belongs to the release — so the run has to read it and stop before it lists
+   * anything.
+   */
+  test("`patrol.mode: off` lists nothing and starts nothing", () => {
+    const r = run(PASS, rules([marker(900, "reviewer", 3)]), { patrol: { mode: "off" } });
+    expect(r.status).toBe(0);
+    expect(r.ghCalls).toEqual([]);
+  });
+});
+
+describe("a low API quota defers the pass", () => {
+  const quota = (remaining: number) => ({
+    match: ["api", "rate_limit"],
+    stdout: JSON.stringify({ resources: { core: { limit: 5000, used: 5000 - remaining, remaining, reset: 1_800_000_000 } } }),
+  });
+  const config = (deferBelow?: number) => ({ patrol: { mode: "on" }, ...(deferBelow === undefined ? {} : { api_quota: { defer_below: deferBelow } }) });
+
+  test("below the default threshold it reads only rate_limit and logs why", () => {
+    const r = run(PASS, [quota(150), ...rules([marker(900, "reviewer", 3)])], config());
+    expect(r.status).toBe(0);
+    expect(r.ghCalls).toEqual([["api", "rate_limit"]]);
+    expect(r.stdout).toContain("this patrol pass skipped: core.remaining=150 is below api_quota.defer_below=200");
+  });
+
+  test("at the threshold it runs as before", () => {
+    const r = run(PASS, [quota(200), ...rules([])], config());
+    expect(r.ghCalls.length).toBeGreaterThan(1);
+    expect(r.stdout).not.toContain("skipped");
+  });
+
+  test("the threshold is the project's to set", () => {
+    expect(run(PASS, [quota(500), ...rules([])], config(1000)).ghCalls).toEqual([["api", "rate_limit"]]);
+    expect(run(PASS, [quota(150), ...rules([])], config(100)).ghCalls.length).toBeGreaterThan(1);
+  });
+});
