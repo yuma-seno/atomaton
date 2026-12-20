@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T13:55:22.061Z",
-  "runNumber": "2971",
+  "generatedAt": "2026-12-20T13:56:00.084Z",
+  "runNumber": "2970",
   "issues": [
     {
       "number": 1825,
@@ -163,7 +163,7 @@
           "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T13:54:20Z"
+          "updatedAt": "2026-12-20T13:55:56Z"
         },
         {
           "number": 1841,
@@ -738,6 +738,30 @@
       "prs": []
     },
     {
+      "number": 1855,
+      "title": "Actions が混んでいるだけで、リリースが必須チェックの待ち 15 分を過ぎて失敗する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1855",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T13:55:55Z",
+      "prs": [
+        {
+          "number": 1857,
+          "title": "Wait an hour for the required check before failing the release",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1857",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T13:55:58Z"
+        }
+      ]
+    },
+    {
       "number": 1826,
       "title": "子 Issue が無いのに「子の終わり待ち」として、人のコメントと ! の操作を消す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1826",
@@ -794,20 +818,6 @@
           "updatedAt": "2026-12-20T13:55:17Z"
         }
       ]
-    },
-    {
-      "number": 1855,
-      "title": "Actions が混んでいるだけで、リリースが必須チェックの待ち 15 分を過ぎて失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1855",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T13:53:30Z",
-      "prs": []
     },
     {
       "number": 1852,
