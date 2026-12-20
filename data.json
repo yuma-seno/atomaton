@@ -1,23 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T13:41:17.752Z",
-  "runNumber": "1463",
+  "generatedAt": "2026-12-20T13:41:23.209Z",
+  "runNumber": "1462",
   "issues": [
-    {
-      "number": 1852,
-      "title": "PR で push したあと、次の相手を書かずに終える・書いた /reviewer が CI を待たない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1852",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T13:41:15Z",
-      "prs": []
-    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -783,6 +769,20 @@
         "total": 4
       },
       "updatedAt": "2026-12-20T13:33:51Z",
+      "prs": []
+    },
+    {
+      "number": 1852,
+      "title": "PR で push したあと、次の相手を書かずに終える・書いた /reviewer が CI を待たない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1852",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T13:41:22Z",
       "prs": []
     },
     {
