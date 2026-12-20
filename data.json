@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:30:27.456Z",
-  "runNumber": "2947",
+  "generatedAt": "2026-12-20T12:32:49.425Z",
+  "runNumber": "2946",
   "issues": [
     {
       "number": 1839,
@@ -454,7 +454,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:30:25Z"
+              "updatedAt": "2026-12-20T12:31:40Z"
             }
           ]
         },
@@ -608,8 +608,17 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T12:25:33Z",
+          "updatedAt": "2026-12-20T12:32:48Z",
           "prs": [
+            {
+              "number": 1844,
+              "title": "#1831: reopen した park の release を lockAbandoned 経由で試験する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1844",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T12:30:57Z"
+            },
             {
               "number": 1834,
               "title": "待ちの間に ! 操作を消さない・開き直した park を保持しない (#1831)",
