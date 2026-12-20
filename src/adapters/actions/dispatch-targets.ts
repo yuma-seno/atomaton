@@ -64,6 +64,7 @@ import {
   RESUMED_BY_TAG,
   VALIDATION_REFUSED_TAG,
   withLLMContext,
+  withoutTags,
 } from "../../adapters/github/tags.ts";
 import { commentOn, commentOnWithId } from "../../adapters/github/comments.ts";
 import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
@@ -860,6 +861,38 @@ export function dispatchAgentOnFiledIssue(
       "comment the evidence and propose closing — the decision to close is the notifying " +
       "person's. Otherwise take it as a normal run: investigate, fix, open a pull request, and " +
       "let the reviewer judge it.",
+  });
+}
+
+/**
+ * Put a defect an agent found inside a work tree on the thread of the issue that owns the
+ * tree, and ask the agent that was on it to take it up.
+ *
+ * The alternative is a root issue, which belongs to no tree: nobody who owns the code
+ * decides about it, and a tree's shape changes only by its owner's hand. The owner's own
+ * agent gets the report and decides whether to fix it or split it into a child, so no run
+ * is started that the owner did not choose. `body` is the reporting agent's text and is
+ * written by the caller already checked; it is untagged here for the reason
+ * `linkToExisting` gives.
+ */
+export function dispatchAgentOnOwnerReport(
+  repo: string,
+  owner: number,
+  agent: string,
+  options: { body: string; notify?: string; report?: ReportingRun },
+): DispatchOutcome {
+  const notify = (options.notify ?? "").trim();
+  const from = reportedFromLine(options.report ?? {});
+  return dispatchDirective(repo, owner, agent, {
+    context: `a defect found in the work tree of #${owner} was reported to it, so ${agent} was asked to take it up`,
+    notify,
+    directive:
+      `${mentionPrefix(notify)}\`${agent}\` is asked to take up this report.\n\n` +
+      "An agent working inside this issue's tree found a defect in the tree's code. No issue was " +
+      "opened for it: whether to fix it here or to split it into a child is this issue's decision.\n" +
+      (from === "" ? "" : `${from}\n`) +
+      "\n---\n\n" +
+      withoutTags(options.body),
   });
 }
 
