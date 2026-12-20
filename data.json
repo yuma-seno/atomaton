@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T11:41:26.770Z",
+  "generatedAt": "2026-12-20T11:44:48.869Z",
   "runNumber": "2931",
   "issues": [
     {
@@ -479,8 +479,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T11:41:26Z",
-          "prs": []
+          "updatedAt": "2026-12-20T11:44:48Z",
+          "prs": [
+            {
+              "number": 1842,
+              "title": "Verify a dispatched validation run got jobs, and start it again when it did not",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1842",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T11:43:25Z"
+            }
+          ]
         },
         {
           "number": 1838,
@@ -641,7 +651,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-20T11:32:37Z"
+              "updatedAt": "2026-12-20T11:43:17Z"
             }
           ]
         }
@@ -678,7 +688,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T11:36:10Z",
+      "updatedAt": "2026-12-20T11:43:37Z",
       "prs": []
     },
     {
