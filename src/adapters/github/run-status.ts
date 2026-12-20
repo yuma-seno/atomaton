@@ -29,6 +29,7 @@
  * this module and the canonical read's wiring and nothing else.
  */
 import { ghRead } from "./gh.ts";
+import { QUEUED_ALERT_MINUTES } from "../../domain/delivery/runner-health.ts";
 import { parseRunTitle } from "../../domain/work/run-report.ts";
 import type { ClaimLiveness, RunPresenceRead, RunStatusRead } from "../../domain/work/stale-lock.ts";
 import type { OpenClaim, RunLiveness } from "../../domain/work/thread-standing.ts";
@@ -265,6 +266,12 @@ interface LiveRun {
  */
 export type LiveRunListing = { readonly read: true; readonly runs: readonly LiveRun[] } | { readonly read: false; readonly why: string };
 
+/** Whether a run created at `createdAt` has been queued past the patrol's alert threshold; an unreadable time is young. */
+function queuedPastAlert(createdAt: string): boolean {
+  const created = Date.parse(createdAt);
+  return !Number.isNaN(created) && (Date.now() - created) / 60_000 > QUEUED_ALERT_MINUTES;
+}
+
 /** One read per workflow, folded here so the questions above cannot disagree about what a listing means. */
 export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_WORKFLOWS): LiveRunListing {
   const found: LiveRun[] = [];
@@ -296,11 +303,16 @@ export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_W
       const run = raw as Record<string, unknown>;
       if (typeof run.displayTitle !== "string" || typeof run.status !== "string") continue;
       if (runFinished(run.status)) continue;
-      found.push({
-        id: typeof run.databaseId === "number" ? run.databaseId : undefined,
-        number: parseRunTitle(run.displayTitle)?.number,
-        createdAt: typeof run.createdAt === "string" ? run.createdAt : "",
-      });
+      const id = typeof run.databaseId === "number" ? run.databaseId : undefined;
+      const number = parseRunTitle(run.displayTitle)?.number;
+      const createdAt = typeof run.createdAt === "string" ? run.createdAt : "";
+      if (id !== undefined && number !== undefined && run.status === "queued" && queuedPastAlert(createdAt)) {
+        // GitHub cannot cancel or delete such a run, and counting it would answer "a run is
+        // coming" for ever. Only a read that SAYS zero jobs drops it: `read:false` stays live.
+        const jobs = runHasJobs(repo, id);
+        if (jobs.read && !jobs.hasJobs) continue;
+      }
+      found.push({ id, number, createdAt });
     }
   }
   return { read: true, runs: found };
