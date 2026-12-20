@@ -1104,7 +1104,7 @@ function main(): void {
     const wait = waitForRequiredCheck(repo, prNumber);
     if (!wait.found) {
       log(
-        `WARN the required check never registered on #${prNumber} in fifteen minutes — the pull request stands, ` +
+        `WARN the required check never registered on #${prNumber} in an hour — the pull request stands, ` +
           "and merges when a person or a run asks again.",
       );
     } else if (
