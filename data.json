@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T18:48:00.183Z",
-  "runNumber": "1487",
+  "generatedAt": "2026-12-20T18:52:33.717Z",
+  "runNumber": "3033",
   "issues": [
+    {
+      "number": 1875,
+      "title": "reviewer が大きな diff の一部しか読まずに「止める欠陥なし」と結論する（読んだ範囲が結論に出ない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1875",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T18:49:29Z",
+      "prs": [
+        {
+          "number": 1880,
+          "title": "reviewer: 大きな diff は全部読む／読めない範囲は結論に明記して続きの run を立てる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1880",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T18:47:58Z"
+        }
+      ]
+    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -425,30 +449,6 @@
       "prs": []
     },
     {
-      "number": 1875,
-      "title": "reviewer が大きな diff の一部しか読まずに「止める欠陥なし」と結論する（読んだ範囲が結論に出ない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1875",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T18:47:58Z",
-      "prs": [
-        {
-          "number": 1880,
-          "title": "reviewer: 大きな diff は全部読む／読めない範囲は結論に明記して続きの run を立てる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1880",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T18:47:58Z"
-        }
-      ]
-    },
-    {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1799",
@@ -660,8 +660,18 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-20T18:46:31Z",
-              "prs": []
+              "updatedAt": "2026-12-20T18:52:32Z",
+              "prs": [
+                {
+                  "number": 1881,
+                  "title": "requestOf(thread) と ended タグの to=/when= 、古いタグの読み替え",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1881",
+                  "state": "OPEN",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-20T18:50:47Z"
+                }
+              ]
             },
             {
               "number": 1879,
