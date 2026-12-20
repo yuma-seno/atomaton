@@ -218,6 +218,8 @@ interface NodeFixture {
   open?: { subIssues?: number[]; pullRequests?: number[] };
   /** The link read failed, which is not the same answer as "nothing is open". */
   unreadable?: boolean;
+  /** The turn labels the node wears when the pass reads it. Omitted is none. */
+  wearing?: string[];
 }
 
 /**
@@ -254,7 +256,12 @@ function rulesForNodes(nodes: NodeFixture[]): FakeGhRule[] {
     ...nodes.map(
       (node): FakeGhRule => ({
         match: ["api", `issues/${node.number}`],
-        stdout: JSON.stringify({ state: "open", login: "alice", type: "User", labels: [] }),
+        stdout: JSON.stringify({
+          state: "open",
+          login: "alice",
+          type: "User",
+          labels: (node.wearing ?? []).map((name) => ({ name })),
+        }),
       }),
     ),
     { match: ["run", "list"], stdout: "[]" },
@@ -1241,6 +1248,45 @@ describe("patrol-turns.ts", () => {
     expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
     expect(dispatched(r.ghCalls)).toBeUndefined();
     expect(posted(r.ghCalls)).toEqual([]);
+  });
+
+  /**
+   * #1850: a parent whose run ended while a child an agent launched is still working is
+   * waiting on the child, not on a person. The sweep takes the person's label off, and
+   * puts the in-progress guard on instead of re-applying the waiting-for-person one.
+   */
+  test("a parent with a child still working is not given waiting-for-person by the sweep", () => {
+    // The child's own thread says an agent started it: the fact that makes it work the
+    // parent waits for (#1283), read by the sweep's sibling read and not by the pass.
+    const launchedChild: FakeGhRule = {
+      match: ["api", "issues/7/comments"],
+      stdout: JSON.stringify([
+        {
+          id: 2001,
+          body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+          user: { type: "Bot" },
+          created_at: "2026-06-01T00:00:00Z",
+        },
+      ]),
+    };
+    const r = run(
+      PASS,
+      [
+        launchedChild,
+        ...rulesForNodes([
+          {
+            number: 5,
+            comments: [marker(900, "engineer", 3), ending(901, "done", 900, 2)],
+            open: { subIssues: [7] },
+            wearing: ["atomaton/waiting-for-person"],
+          },
+        ]),
+      ],
+    );
+    expect(r.status).toBe(0);
+    expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/in-progress");
+    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
   });
 
   /**
