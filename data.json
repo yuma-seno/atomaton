@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T04:01:52.113Z",
-  "runNumber": "2845",
+  "generatedAt": "2026-12-20T04:04:20.590Z",
   "issues": [
     {
       "number": 1769,
@@ -111,30 +110,6 @@
       ]
     },
     {
-      "number": 1781,
-      "title": "まだ起動していない子 Issue の本文を直す道具と、閉じる道具",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1781",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T04:01:51Z",
-      "prs": [
-        {
-          "number": 1783,
-          "title": "Add edit_sub_issue_body and close_sub_issue for unlaunched sub-issues",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1783",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T04:01:30Z"
-        }
-      ]
-    },
-    {
       "number": 1782,
       "title": "CI が失敗したままの PR で、同じ依頼を何度も受け取るだけで直さずに回り続ける",
       "url": "https://github.com/yuma-seno/atomaton/issues/1782",
@@ -159,8 +134,32 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T03:32:34Z",
+      "updatedAt": "2026-12-20T04:03:26Z",
       "prs": []
+    },
+    {
+      "number": 1781,
+      "title": "まだ起動していない子 Issue の本文を直す道具と、閉じる道具",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1781",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T04:04:19Z",
+      "prs": [
+        {
+          "number": 1783,
+          "title": "Add edit_sub_issue_body and close_sub_issue for unlaunched sub-issues",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1783",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T04:01:30Z"
+        }
+      ]
     },
     {
       "number": 1760,
