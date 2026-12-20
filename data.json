@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T13:41:23.209Z",
-  "runNumber": "1462",
+  "generatedAt": "2026-12-20T13:44:57.022Z",
+  "runNumber": "1459",
   "issues": [
     {
       "number": 1759,
@@ -243,7 +243,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T13:33:57Z"
+              "updatedAt": "2026-12-20T13:43:27Z"
             }
           ]
         },
@@ -701,14 +701,14 @@
           "number": 1848,
           "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
           "url": "https://github.com/yuma-seno/atomaton/issues/1848",
-          "state": "running",
+          "state": "needs",
           "parent": 1845,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T13:39:11Z",
+          "updatedAt": "2026-12-20T13:44:55Z",
           "prs": []
         },
         {
