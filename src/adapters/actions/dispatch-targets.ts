@@ -257,7 +257,10 @@ type JobsVerdict =
  */
 function verifyValidationHasJobs(repo: string, prNumber: number, dispatchedAt: number): JobsVerdict {
   const wait = Number(process.env[VERIFY_WAIT_VAR]);
-  const waitMs = Number.isInteger(wait) && wait > 0 ? wait : VERIFY_DEFAULT_WAIT_MS;
+  // A fake `gh` (the test seam every fake-GitHub setup already sets) answers at once, so no
+  // setup has to remember a second variable to avoid sleeping the real wait.
+  const fallback = (process.env.ATOMATON_FAKE_GH ?? "").trim() !== "" ? 1 : VERIFY_DEFAULT_WAIT_MS;
+  const waitMs = Number.isInteger(wait) && wait > 0 ? wait : fallback;
   let why = "no run for this dispatch was found";
   for (let look = 0; look < VERIFY_LOOKS; look++) {
     Bun.sleepSync(waitMs);
