@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claimCommentBody, claimOnMarkerBody, raceOutcome } from "./claim-turn.ts";
+import { patrolRecords } from "./patrol-turns.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
 import { parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
@@ -212,6 +213,20 @@ describe("claimOnMarkerBody", () => {
  * marker is the one that changed what the thread receives, so its wire traffic is
  * pinned here rather than only through the pure body helper.
  */
+describe("claimOnMarkerBody on a patrol restart's marker", () => {
+  const restart =
+    "<!-- atomaton:llm-context=exclude -->\n/engineer\n<!-- atomaton:dispatch=engineer -->\n" +
+    "<!-- atomaton:patrol=redispatched -->\nAtomaton: the patrol started it (attempt 1 of 3).";
+
+  test("keeps the request line and the patrol's record, so one claim leaves one counted attempt", () => {
+    const claimed = claimOnMarkerBody(restart, { ask: 55, run: 7 });
+    expect(claimed).toContain("/engineer");
+    expect(claimed).toContain("atomaton:patrol=redispatched");
+    expect(claimed).toContain("atomaton:took=55 run=7");
+    expect(patrolRecords([{ id: 55, body: claimed, isHuman: false }]).attempts).toBe(1);
+  });
+});
+
 describe("claim-turn.ts on a dispatch marker", () => {
   const MARKER = [
     LLM_CONTEXT_TAG.write("exclude"),
