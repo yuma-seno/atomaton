@@ -1,0 +1,641 @@
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 546da863b..9575a50df 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -1061,7 +1061,6 @@ function refuseUnconfirmed(d: RunnerDispatch, why: string): "unconfirmed" {
+       agent: d.agent,
+       number: Number(d.number),
+       context: d.context,
+-      notify: d.notify ?? "",
+     }),
+   ].join("\n");
+   const { code, stdout, stderr } = gh(
+diff --git a/src/domain/work/closed-target.ts b/src/domain/work/closed-target.ts
+index 1e40aeceb..9e60a121b 100644
+--- a/src/domain/work/closed-target.ts
++++ b/src/domain/work/closed-target.ts
+@@ -610,24 +610,24 @@ function standingLines(standing: DispatchNoticeStanding | undefined, agent: stri
+  * for, and a run started without it would be one the thread cannot account for. Starting
+  * one anyway risks two runs on one node.
+  *
+- * The advice is to retry, because the condition is transient by nature: a rate limit
+- * clears, the thread catches up, and the next attempt's marker goes out. It names the
+- * command so the person does not have to work out how to start the run again.
++ * The condition is transient by nature: a rate limit clears, the thread catches up, and
++ * the next attempt's marker goes out. So nobody is mentioned — the patrol restarts a request
++ * nothing takes up and tells a person when its budget is spent. The notice names the command
++ * for a person who wants it sooner.
+  */
+ export function dispatchUnconfirmedNotice(unconfirmed: {
+   agent: string;
+   number: number;
+   context: string;
+-  notify: string;
+ }): string {
+-  const { agent, number, context, notify } = unconfirmed;
++  const { agent, number, context } = unconfirmed;
+   return [
+-    `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because the dispatch could not be confirmed.`,
++    `Atomaton: \`${agent}\` was not started on #${number}, because the dispatch could not be confirmed.`,
+     "",
+     `What was about to happen: ${context}.`,
+     "",
+     "The comment that records a dispatch could not be posted or was not visible in the thread, so the machinery could not tell whether another run had already been asked for. Starting one anyway would leave a run nothing on this issue accounts for.",
+     "",
+-    "This is usually transient. Retry shortly by commenting `/`" + agent + "` on this issue.",
++    "This is usually transient, and it mentions nobody: the patrol starts a request that nothing takes up, and a person is told only if it does not get going. To start it sooner, comment `/" + agent + "` on this issue.",
+   ].join("\n");
+ }
+diff --git a/src/entrypoints/machinery/manage-turn-labels.test.ts b/src/entrypoints/machinery/manage-turn-labels.test.ts
+index bf3a79208..a396c77f8 100644
+--- a/src/entrypoints/machinery/manage-turn-labels.test.ts
++++ b/src/entrypoints/machinery/manage-turn-labels.test.ts
+@@ -309,6 +309,56 @@ describe("manage-turn-labels.ts", () => {
+       expect(r.stderr).not.toContain("stands down");
+     });
+ 
++    /**
++     * #1861: the exit of a run that stopped before it claimed names the request it was
++     * started for. The patrol restarts that request unless a person decided otherwise, and
++     * the label is the projection of the same `restartDecision`.
++     */
++    describe("a run that stopped before claiming names its request", () => {
++      const recent = (id: number, body: string) => ({
++        id,
++        body,
++        created_at: new Date(Date.now() - 3_600_000).toISOString(),
++        user: { type: "Bot" },
++      });
++      const marker = recent(900, "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.");
++      const exit = (extra: string[] = [], comments: Record<string, unknown>[] = [marker]) => {
++        const configDir = makeConfigDir({ patrol: { mode: "on" } });
++        try {
++          return runWithFakeGh(
++            scriptPath("manage-turn-labels.ts"),
++            ["--act", "reconciling", "--number", "42", "--ask", "900", ...extra],
++            {
++              cwd: configDir,
++              env: { GITHUB_REPOSITORY: "owner/repo" },
++              rules: [
++                { match: ["run", "list"], stdout: "[]" },
++                thread(comments),
++                inProgressOnly,
++                ...labelRulesOnly,
++              ],
++            },
++          );
++        } finally {
++          rmSync(configDir, { recursive: true, force: true });
++        }
++      };
++
++      test("the patrol restarts it: waiting-for-retry only", () => {
++        const r = exit();
++        expect(r.status).toBe(0);
++        expect(addsOf(r).map((c) => c.trim())).toEqual(["atomaton/waiting-for-retry"]);
++        expect(removesOf(r).map((c) => c.trim())).toEqual(["atomaton/in-progress"]);
++      });
++
++      test("GitHub cancelled the job: waiting-for-person only", () => {
++        const r = exit(["--cancelled", "true"]);
++        expect(r.status).toBe(0);
++        expect(addsOf(r).map((c) => c.trim())).toEqual(["atomaton/waiting-for-person"]);
++        expect(removesOf(r).map((c) => c.trim())).toEqual(["atomaton/in-progress"]);
++      });
++    });
++
+     test("a thread nobody could read moves nothing, and says so", () => {
+       // The harness answers a thread nobody stubbed as empty (`NO_THREAD_RULE`), and an
+       // empty thread is a read that succeeded — so the refusal this test is about is
+diff --git a/src/entrypoints/machinery/manage-turn-labels.ts b/src/entrypoints/machinery/manage-turn-labels.ts
+index 4f1912fc7..f4fed1a72 100644
+--- a/src/entrypoints/machinery/manage-turn-labels.ts
++++ b/src/entrypoints/machinery/manage-turn-labels.ts
+@@ -56,7 +56,7 @@
+  *
+  * Usage:
+  *   manage-turn-labels.ts --act taking|giving-back|reconciling|closing --number N
+- *     [--repo OWNER/REPO] [--ask ID] [--run-id ID] [--ending-comment-id ID]
++ *     [--repo OWNER/REPO] [--ask ID] [--run-id ID] [--ending-comment-id ID] [--cancelled true]
+  */
+ import { parseArgs } from "node:util";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+@@ -64,6 +64,7 @@ import { threadStandingOn } from "./lib/thread-standing.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+ import { projectTurnLabels, type TurnLabelAct } from "../../domain/work/turn-labels.ts";
+ import { defineScript } from "./lib/script-ref.ts";
++import { restartFactsForAsk } from "./patrol-turns.ts";
+ 
+ export interface ManageTurnLabelsArgs {
+   act: TurnLabelAct;
+@@ -86,6 +87,12 @@ export interface ManageTurnLabelsArgs {
+    * nothing may have moved the turn.
+    */
+   "ending-comment-id"?: string;
++  /**
++   * `"true"` when GitHub cancelled the caller's job. With `ask` on a `reconciling` move it
++   * tells the projection the request stopped for a person's reason, which the run listing
++   * cannot show while the caller's own job is still running.
++   */
++  cancelled?: string;
+ }
+ 
+ export const ref = defineScript<ManageTurnLabelsArgs>(import.meta.url);
+@@ -102,6 +109,7 @@ function main(): void {
+       ask: { type: "string" },
+       "run-id": { type: "string" },
+       "ending-comment-id": { type: "string" },
++      cancelled: { type: "string" },
+     },
+   });
+ 
+@@ -143,7 +151,15 @@ function main(): void {
+         })
+       : undefined;
+ 
+-  const move = projectTurnLabels(standing, act);
++  // A `reconciling` caller that names the request it was started for is a run still inside
++  // its failing job: the patrol will restart that request unless a person decided otherwise,
++  // and the listing cannot call it stranded while this job lives, so the facts come from the
++  // ask and go through the same `restartDecision` the patrol acts on.
++  const retry =
++    reconciled && askId > 0 && standing?.readable === true
++      ? restartFactsForAsk(repo, Number(number), standing, askId, values.cancelled === "true")
++      : undefined;
++  const move = projectTurnLabels(standing, act, retry);
+   if (!move.write) {
+     console.error(`the label move on #${number} stands down: ${move.why}`);
+     return;
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index c5bc6b9fe..c944a5b40 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -1020,6 +1020,53 @@ function recordAttempt(args: {
+   return "redispatched";
+ }
+ 
++/**
++ * What the patrol would judge about the request stranded on `node`, for a caller that is
++ * deciding the labels or whether to tell a person: the run that held it is over, so the run
++ * listing answers. `undefined` where the patrol would not act at all — a person holds the
++ * turn, the node is closed, the patrol is off, a person has already been told, or no request
++ * is stranded. Exported so the exits of a run read the same facts the patrol acts on.
++ */
++export function strandedRetryFacts(
++  repo: string,
++  node: OpenNode,
++  standing: ReadableStanding,
++  runs: () => LiveRunListing,
++): RestartFacts | undefined {
++  if (standing.nodeClosed || standing.holder === "person" || getPatrolMode() === PATROL_OFF) return undefined;
++  const stranded = strandedAsk(repo, node, standing, runs);
++  const records = patrolRecords(standing.comments);
++  if (typeof stranded === "string" || records.escalated) return undefined;
++  return restartFacts(repo, node, standing, stranded.ask, records, runs);
++}
++
++/**
++ * The same facts for a run that is still inside its own failing job and named the request
++ * it was started for. The run listing cannot call its own request stranded (it is live
++ * itself), so the ask is the caller's word; the checks `strandedAsk` makes on the request's
++ * author and agent are made here too, because a restart nobody will make must not be left
++ * unsaid. `cancelled` is the caller's word that GitHub cancelled its job — a stop the patrol
++ * leaves alone, which the listing cannot show while the job is still running. `undefined`
++ * when the patrol would not act on the request at all.
++ */
++export function restartFactsForAsk(
++  repo: string,
++  number: number,
++  standing: ReadableStanding,
++  ask: number,
++  cancelled = false,
++): RestartFacts | undefined {
++  if (ask <= 0 || standing.nodeClosed || getPatrolMode() === PATROL_OFF) return undefined;
++  const entry = standing.comments.find((comment) => comment.id === ask);
++  if (entry === undefined || !readers.requestedAgent(entry.body)) return undefined;
++  if (entry.isHuman && !authorCanWrite(repo, entry.authorLogin)) return undefined;
++  const records = patrolRecords(standing.comments);
++  if (records.escalated) return undefined;
++  let listing: LiveRunListing | undefined;
++  const facts = restartFacts(repo, { number, state: "open" }, standing, ask, records, () => (listing ??= listLiveRuns(repo)));
++  return cancelled ? { ...facts, runOutcome: { kind: "cancelled", url: "" } } : facts;
++}
++
+ /**
+  * The catch-all for a label a run's ending left wrong (#1769): whoever holds the node and
+  * whatever the pass did, the labels are made to say what the thread says. A watch that
+@@ -1031,17 +1078,10 @@ function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListin
+   if (worn.length === 0 && node.comments === 0) return;
+   try {
+     const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, siblings: true, runListing: runs() });
+-    // Judged only where the pass could restart: an unclaimed request nobody can take up.
+-    // A restart this pass has just made leaves a fresh marker, which `strandedAsk` does not
+-    // call stranded, so the node reads as running.
+-    let retry: RestartFacts | undefined;
+-    if (standing.readable && !standing.nodeClosed && standing.holder !== "person" && getPatrolMode() !== PATROL_OFF) {
+-      const stranded = strandedAsk(repo, node, standing, runs);
+-      const records = patrolRecords(standing.comments);
+-      if (typeof stranded !== "string" && !records.escalated) {
+-        retry = restartFacts(repo, node, standing, stranded.ask, records, runs);
+-      }
+-    }
++    // Judged only where the pass could restart: a request nobody can take up. A restart this
++    // pass has just made leaves a fresh marker, which `strandedAsk` does not call stranded,
++    // so the node reads as running.
++    const retry = standing.readable ? strandedRetryFacts(repo, node, standing, runs) : undefined;
+     const move = projectTurnLabels(standing, "reconciling", retry);
+     if (!move.write) return;
+     // Only a difference is written. A write refused (a rate limit among them) is left for
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+index 583c0c094..277a95728 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.test.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+@@ -889,3 +889,90 @@ describe("reconcile-run-ending.ts", () => {
+     expect(removedLabels(r.ghCalls)).toEqual([]);
+   });
+ });
++
++/**
++ * #1861: a run that claimed the turn and then ended `failure` is what the patrol restarts,
++ * so the watch writes nothing and the labels say `waiting-for-retry` and nothing else. The
++ * same run past the patrol's budget, or after a person's word, is the person's: the notice
++ * is posted as before and the label is `waiting-for-person` alone.
++ */
++describe("reconcile-run-ending.ts: a claimed run that ended failure", () => {
++  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
++  const DISPATCH = 900;
++  const marker = {
++    id: DISPATCH,
++    body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
++    user: { type: "Bot" },
++    created_at: hoursAgo(3),
++  };
++  const took = {
++    id: 901,
++    body: `<!-- atomaton:took=${DISPATCH} run=${RUN_ID} -->`,
++    user: { type: "Bot" },
++    created_at: hoursAgo(2.9),
++  };
++  const links = JSON.stringify({
++    data: {
++      repository: {
++        issueOrPullRequest: {
++          __typename: "Issue",
++          parent: null,
++          subIssues: { nodes: [] },
++          closedByPullRequestsReferences: { nodes: [] },
++          timelineItems: { nodes: [] },
++        },
++      },
++    },
++  });
++
++  function watch(comments: Record<string, unknown>[]) {
++    const dir = makeConfigDir({
++      patrol: { mode: "on" },
++      chain: { labels: { in_progress: "atomaton/in-progress", waiting_for_person: "atomaton/waiting-for-person", waiting_for_retry: "atomaton/waiting-for-retry" } },
++    });
++    try {
++      return runWithFakeGh(scriptPath("reconcile-run-ending.ts"), argv({ conclusion: "failure" }), {
++        cwd: dir,
++        env: { GITHUB_REPOSITORY: REPO },
++        rules: [
++          {
++            match: ["run", "list"],
++            stdout: JSON.stringify([
++              {
++                databaseId: RUN_ID,
++                displayTitle: `${AGENT} on #${NUMBER}`,
++                status: "completed",
++                conclusion: "failure",
++                createdAt: hoursAgo(2.9),
++                url: RUN_URL,
++              },
++            ]),
++          },
++          { match: ["actions/runs/" + RUN_ID], stdout: JSON.stringify({ status: "completed", conclusion: "failure" }) },
++          { match: ["api", "graphql"], stdout: links },
++          ...(rulesFor({ comments, wearing: ["atomaton/in-progress"] }) ?? []),
++        ],
++      });
++    } finally {
++      removeTemp(dir);
++    }
++  }
++
++  test("the patrol will restart it: no notice, and the node ends waiting-for-retry only", () => {
++    const r = watch([marker, took]);
++    expect(r.status).toBe(0);
++    expect(postedNotice(r)).toBeUndefined();
++    expect(r.stderr).toContain("the patrol restarts it, so no notice");
++    expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-retry"]);
++    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
++  });
++
++  test("a person spoke after the request: the notice is posted and the node ends waiting-for-person only", () => {
++    const spoke = { id: 902, body: "please stop", user: { type: "User", login: "alice" }, created_at: hoursAgo(2.8) };
++    const r = watch([marker, took, spoke]);
++    expect(r.status).toBe(0);
++    expect(postedNotice(r)).toContain(`atomaton:ended=done answers=${DISPATCH} run=${RUN_ID}`);
++    expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
++    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
++  });
++});
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts
+index 609e9547e..014c2b3fd 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.ts
+@@ -172,7 +172,10 @@ import { mentionPrefix } from "../../domain/work/mention.ts";
+ import { parkedParentLine, type ParentWait } from "../../domain/work/parked-parent.ts";
+ import { askStanding } from "../../domain/work/thread.ts";
+ import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
++import { listLiveRuns } from "../../adapters/github/run-status.ts";
++import { restartDecision } from "../../domain/work/patrol-restart.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
++import { strandedRetryFacts } from "./patrol-turns.ts";
+ import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
+ import {
+   askAwaitingRun,
+@@ -465,8 +468,8 @@ function settleHandoverNeverTaken(args: {
+ 
+ /**
+  * What the watch writes for a run that ended without its ending: a notice, a settlement,
+- * or nothing. Returns whether it posted a record that gives the node back to a person.
+- * It moves no label — `main` does, once, whatever this returns.
++ * or nothing. Returns whether it posted a record that gives the node back to
++ * a person. It moves no label — `main` does, once, whatever this returns.
+  */
+ function watchEnding(args: {
+   repo: string;
+@@ -515,6 +518,18 @@ function watchEnding(args: {
+     return false;
+   }
+ 
++  // A run that ended `failure` after it claimed is what the patrol restarts (the dispatch
++  // hold reads its ask as stale), so while that is what the patrol would do nothing is written
++  // here: no notice, no mention, and the labels follow the projection. Anything else — the
++  // budget spent, a person's decision, a run that did not end `failure` — is told as before.
++  if ((values.conclusion ?? "").trim() === "failure") {
++    const facts = strandedRetryFacts(repo, { number, state: "open" }, standing, () => listLiveRuns(repo));
++    if (facts !== undefined && restartDecision(facts).action === "restart") {
++      console.error(`reconcile-run-ending: run ${watchRunId} failed after claiming on #${number}; the patrol restarts it, so no notice`);
++      return false;
++    }
++  }
++
+   // The shared handover judgment (#998), before the notice and before the labels —
+   // the one gate every person-ward handover passes. The inner writer's shape: the
+   // ending this notice is ABOUT to write does not exist yet, so its claim's ask is
+@@ -622,14 +637,18 @@ function main(): void {
+   // early must not leave the dead run's `atomaton/in-progress` behind (#1769). A record
+   // the watch just posted is not yet visible to a read, so it says the ball is a person's;
+   // otherwise the thread is read again and the projection answers, a finished run being
+-  // no holder.
++  // no holder. A run the patrol restarts wrote nothing, so it reads through the projection
++  // with the patrol's own facts: `waiting-for-retry`, or a person's when it will not.
+   if (posted) {
+     // The children are not the notice's to change, so the first read's answer stands.
+     applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, String(number));
+     return;
+   }
+   const after = threadStandingOn({ repo, number, nodeClosed: true, runLiveness: true, siblings: true });
+-  const move = projectTurnLabels(after, "reconciling");
++  const retry = after.readable
++    ? strandedRetryFacts(repo, { number, state: "open" }, after, () => listLiveRuns(repo))
++    : undefined;
++  const move = projectTurnLabels(after, "reconciling", retry);
+   if (move.write) applyTurnLabels(move.phase, repo, String(number));
+   else console.error(`reconcile-run-ending: the labels on #${number} stay: ${move.why}`);
+ }
+diff --git a/src/entrypoints/machinery/report-pre-claim-failure.test.ts b/src/entrypoints/machinery/report-pre-claim-failure.test.ts
+index e97b9ed22..b4849fed2 100644
+--- a/src/entrypoints/machinery/report-pre-claim-failure.test.ts
++++ b/src/entrypoints/machinery/report-pre-claim-failure.test.ts
+@@ -70,6 +70,34 @@ describe("report-pre-claim-failure.ts", () => {
+     }
+   });
+ 
++  /**
++   * #1861: a run that stopped before it claimed has done nothing yet, so the patrol's
++   * restart of its request is safe, and a record would settle the ask the patrol is to
++   * restart. While the patrol will restart it, nothing is written and nobody is mentioned;
++   * a cancelled job is a stop the patrol leaves alone, so that one is still told.
++   */
++  describe("the patrol restarts the request", () => {
++    const withMarker = { rules: [thread([marker], 0, [55]), post()], env };
++
++    test("writes no record and no mention", () => {
++      const r = runWithFakeGh(scriptPath("report-pre-claim-failure.ts"), [...args, "--ask", "55", "--notify", "yuma-seno"], withMarker);
++      expect(r.status).toBe(0);
++      expect(postedBody(r)).toBe("");
++      expect(r.stdout).toContain("the patrol restarts it");
++    });
++
++    test("a cancelled job keeps the record and the mention", () => {
++      const r = runWithFakeGh(
++        scriptPath("report-pre-claim-failure.ts"),
++        [...args, "--ask", "55", "--notify", "yuma-seno", "--cancelled", "true"],
++        withMarker,
++      );
++      expect(r.status).toBe(0);
++      expect(HANDOVER_TAG.readProse(postedBody(r))).toEqual({ state: "wrapped-up", ask: 55, run: 4359 });
++      expect(postedBody(r)).toContain("@yuma-seno");
++    });
++  });
++
+   /**
+    * The parent context: a node whose parent is parked on the work under it. The run
+    * that just died is the one that would have carried this node to the close that park
+diff --git a/src/entrypoints/machinery/report-pre-claim-failure.ts b/src/entrypoints/machinery/report-pre-claim-failure.ts
+index 669684480..ba2b0b3f9 100644
+--- a/src/entrypoints/machinery/report-pre-claim-failure.ts
++++ b/src/entrypoints/machinery/report-pre-claim-failure.ts
+@@ -53,15 +53,20 @@
+  * visible in this writer's own ask and run, which is why the record used to say "no
+  * further run is coming" over the successor that was starting.
+  *
+- * ## Why it does not re-dispatch
++ * ## Why it does not re-dispatch itself, and when it stays silent
+  *
+  * The failure that filed this was transient: a non-standard HTTP 618 from a release
+- * download, four minutes after the same URL answered. A retry would probably have
+- * carried the run straight past it. It is still not retried here, deliberately — a
+- * retry needs a loop guard that outlives the run: a count of consecutive setup
+- * failures per node read off the thread, and a rule for the setup that is broken
+- * rather than the network. Against that, the handback this posts is the one every
+- * failed run already gets, and the mention reaches a person in seconds.
++ * download, four minutes after the same URL answered. A run that stopped before the claim
++ * has done nothing yet, so starting its request again is safe, and the patrol does it:
++ * the ask stands unclaimed with nothing live behind it, and each restart is counted from
++ * the thread's own records (`restartDecision`). So when that decision is `restart`, this
++ * script writes NOTHING — a handover record would settle the ask the patrol is to restart,
++ * and its mention would tell a person about a failure that heals itself. The label step
++ * beside it asks the same decision and says `waiting-for-retry`.
++ *
++ * Everything the patrol would not restart keeps the record and the mention: the budget
++ * spent, a person's stop or comment after the ask, and a job GitHub cancelled (`--cancelled`,
++ * which the run listing cannot show from inside the job).
+  *
+  * ## What it does not say
+  *
+@@ -71,7 +76,7 @@
+  *
+  * Usage:
+  *   report-pre-claim-failure.ts --number N --agent AGENT --run-id ID
+- *     [--ask ID] [--run-url URL] [--notify LOGIN]
++ *     [--ask ID] [--run-url URL] [--notify LOGIN] [--cancelled true]
+  *
+  * `--ask` is the ask this run was dispatched for, and empty for a run started by a new
+  * issue's body — which mints an ask only at claim (#636), a step that never ran. The
+@@ -86,8 +91,10 @@ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
+ import { endingWalkReaders } from "../../adapters/github/thread.ts";
+ import { handoverFailureNotice, wrapUpHandover } from "../../domain/work/handover.ts";
++import { restartDecision } from "../../domain/work/patrol-restart.ts";
+ import { askStanding } from "../../domain/work/thread.ts";
+ import { standingComments } from "../../domain/work/thread-standing.ts";
++import { restartFactsForAsk } from "./patrol-turns.ts";
+ import { threadStandingOn } from "./lib/thread-standing.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+@@ -101,6 +108,8 @@ export interface ReportPreClaimFailureArgs {
+   "run-url"?: string;
+   /** Who to mention; resolved from the thread when the run died before that step. */
+   notify?: string;
++  /** `"true"` when GitHub cancelled the job: a stop the patrol leaves alone. */
++  cancelled?: string;
+ }
+ 
+ export const ref = defineScript<ReportPreClaimFailureArgs>(import.meta.url);
+@@ -115,12 +124,13 @@ function main(): void {
+       ask: { type: "string" },
+       "run-url": { type: "string" },
+       notify: { type: "string" },
++      cancelled: { type: "string" },
+     },
+   });
+ 
+   if (!values.number || !values.agent) {
+     console.error(
+-      "usage: report-pre-claim-failure.ts --number N --agent AGENT --run-id ID [--ask ID] [--run-url URL] [--notify LOGIN]",
++      "usage: report-pre-claim-failure.ts --number N --agent AGENT --run-id ID [--ask ID] [--run-url URL] [--notify LOGIN] [--cancelled true]",
+     );
+     process.exit(2);
+   }
+@@ -188,6 +198,14 @@ function main(): void {
+     return;
+   }
+ 
++  // A failure the patrol restarts is left for it, unmarked and unmentioned (see the header).
++  // A cancelled job is a stop, which the patrol leaves alone, so it is never this case.
++  const facts = restartFactsForAsk(repo, number, standing, ask, values.cancelled === "true");
++  if (facts !== undefined && restartDecision(facts).action === "restart") {
++    console.log(`info: run ${Number(values["run-id"] ?? 0) || 0} stopped before claiming ask ${ask} on #${number}; the patrol restarts it, so no record and no mention`);
++    return;
++  }
++
+   // The run may have died before the step that resolves who to tell, so an empty
+   // value is resolved here, through the same function that step uses — a failure
+   // nobody is told about is the state this script exists to end. Best effort: a
+diff --git a/src/workflows/runner/report.ts b/src/workflows/runner/report.ts
+index 5484e92b8..35a4e9ba9 100644
+--- a/src/workflows/runner/report.ts
++++ b/src/workflows/runner/report.ts
+@@ -554,6 +554,8 @@ export const preClaimFailureCommentStep = new TypedOutputsStep({
+     // again from the thread — the same fallback that step makes, through the same
+     // function. A failure nobody is told about is the state this exists to end.
+     NOTIFY: notifyStep.outputs.notify,
++    // A cancelled job is a stop; the script cannot read that of its own run from the listing.
++    CANCELLED: "${{ cancelled() }}",
+   },
+   run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, reportPreClaimFailureRef, {
+     number: "\${NUMBER}",
+@@ -563,21 +565,24 @@ export const preClaimFailureCommentStep = new TypedOutputsStep({
+     // The log is where the failing step is named, and the notice cannot name it.
+     "run-url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+     notify: "\${NOTIFY}",
++    cancelled: "\${CANCELLED}",
+   })}\n`,
+ });
+ 
+ export const preClaimFailureLabelStep = new TypedOutputsStep({
+-  name: "Move the turn labels: a run that stopped before claiming hands back",
++  name: "Move the turn labels: a run that stopped before claiming",
+   if: diedBeforeClaim,
+   shell: "bash",
+   env: {
+     GH_TOKEN: "${{ github.token }}",
+     NUMBER: "${{ inputs.number }}",
++    ASK: "${{ inputs.ask }}",
++    CANCELLED: "${{ cancelled() }}",
+   },
+-  // The same single call every other release makes: the in-progress guard comes off
+-  // and the waiting-for-person label goes on, and a node that closed meanwhile gets
+-  // neither.
+-  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { act: "giving-back", number: "\${NUMBER}" })
++  // Reconciling, not a hand-back: the projection says `waiting-for-retry` when the patrol
++  // will restart the request the run was started for, and `waiting-for-person` when the
++  // comment step above told a person (the budget spent, a person's stop, a cancel).
++  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { act: "reconciling", number: "\${NUMBER}", ask: "\${ASK}", cancelled: "\${CANCELLED}" })
+ }`,
+ });
+ 
+diff --git a/tests/contract/pre-claim-failure.test.ts b/tests/contract/pre-claim-failure.test.ts
+index e4211281c..614b7caed 100644
+--- a/tests/contract/pre-claim-failure.test.ts
++++ b/tests/contract/pre-claim-failure.test.ts
+@@ -34,7 +34,7 @@ describe("a run that stopped before it claimed the turn", () => {
+   const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []);
+ 
+   const REPORT = "Report a run that stopped before it claimed the turn";
+-  const LABELS = "Move the turn labels: a run that stopped before claiming hands back";
++  const LABELS = "Move the turn labels: a run that stopped before claiming";
+ 
+   test("the comment step exists, and catches exactly the run that never claimed", () => {
+     const step = steps.find((s) => s.name === REPORT);
+@@ -66,13 +66,43 @@ describe("a run that stopped before it claimed the turn", () => {
+     expect(step?.run ?? "", "carries the ask it was dispatched for").toContain("--ask");
+   });
+ 
+-  test("the labels go back to the person under the same gate", () => {
++  test("the labels follow the projection under the same gate, so a restart reads waiting-for-retry", () => {
+     const step = steps.find((s) => s.name === LABELS);
+     expect(step, "the label step must exist").toBeDefined();
+     expect(step?.if ?? "").toContain("failure()");
+     expect(step?.if ?? "").toContain("cancelled()");
+     expect(step?.if ?? "").toContain("steps.claim.outcome != 'success'");
+-    expect(step?.run ?? "").toContain('--act "giving-back"');
++    // Not a hand-back: the patrol restarts what it can, and the projection says which.
++    expect(step?.run ?? "").toContain('--act "reconciling"');
++    expect(step?.run ?? "").not.toContain("giving-back");
++    // The request the run was started for, and whether GitHub cancelled it: the projection
++    // cannot see either from inside the still-running job.
++    for (const flag of ["--ask", "--cancelled"]) {
++      expect(step?.run ?? "", `carries ${flag}`).toContain(flag);
++    }
++    expect(steps.find((s) => s.name === REPORT)?.run ?? "").toContain("--cancelled");
++  });
++
++  /**
++   * The order the patrol's restart depends on (#1861). A run that reports writes its ending
++   * BEFORE the session is saved, and the label move reads the thread AFTER both, so a run
++   * that dies in between leaves a claim with no ending (which the patrol restarts) and
++   * never a label that says a person's turn over an ending nobody wrote. On the pre-claim
++   * pair the comment comes before the label, for the same reason: the comment step may
++   * write nothing (the patrol restarts), and the label then follows the projection.
++   */
++  test("the ending is written before the session is saved, and the labels follow both", () => {
++    const at = (name: string) => {
++      const index = steps.findIndex((s) => s.name === name);
++      expect(index, `step "${name}" must exist`).toBeGreaterThanOrEqual(0);
++      return index;
++    };
++    const comment = at("Post result comment");
++    const save = at("Save session to atomaton-data branch");
++    const labels = at("Move the turn labels: the labels the thread now says");
++    expect(comment).toBeLessThan(save);
++    expect(save).toBeLessThan(labels);
++    expect(at(REPORT)).toBeLessThan(at(LABELS));
+   });
+ 
+   /**
