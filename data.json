@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:05:15.046Z",
-  "runNumber": "2902",
+  "generatedAt": "2026-12-20T10:07:10.441Z",
+  "runNumber": "2903",
   "issues": [
     {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1799",
-      "state": "needs",
+      "state": "running",
       "parent": null,
       "children": [
         {
@@ -55,7 +55,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T10:05:13Z"
+              "updatedAt": "2026-12-20T10:07:18Z"
             }
           ]
         },
@@ -126,7 +126,7 @@
         "done": 3,
         "total": 5
       },
-      "updatedAt": "2026-12-20T10:04:55Z",
+      "updatedAt": "2026-12-20T10:07:09Z",
       "prs": [
         {
           "number": 1809,
