@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T21:32:22.992Z",
-  "runNumber": "3062",
+  "generatedAt": "2026-12-20T21:32:47.707Z",
+  "runNumber": "3063",
   "issues": [
+    {
+      "number": 1875,
+      "title": "reviewer が大きな diff の一部しか読まずに「止める欠陥なし」と結論する（読んだ範囲が結論に出ない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1875",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T21:32:32Z",
+      "prs": [
+        {
+          "number": 1880,
+          "title": "reviewer: 大きな diff は全部読む／読めない範囲は結論に明記して続きの run を立てる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1880",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T20:11:18Z"
+        }
+      ]
+    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -357,7 +381,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T21:32:08Z"
+          "updatedAt": "2026-12-20T21:32:46Z"
         }
       ]
     },
@@ -459,7 +483,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-20T21:02:40Z",
+              "updatedAt": "2026-12-20T21:32:29Z",
               "prs": [
                 {
                   "number": 1884,
@@ -539,7 +563,7 @@
             "done": 2,
             "total": 4
           },
-          "updatedAt": "2026-12-20T21:06:32Z",
+          "updatedAt": "2026-12-20T21:32:43Z",
           "prs": []
         }
       ],
@@ -549,30 +573,6 @@
       },
       "updatedAt": "2026-12-20T21:03:20Z",
       "prs": []
-    },
-    {
-      "number": 1875,
-      "title": "reviewer が大きな diff の一部しか読まずに「止める欠陥なし」と結論する（読んだ範囲が結論に出ない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1875",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T21:02:50Z",
-      "prs": [
-        {
-          "number": 1880,
-          "title": "reviewer: 大きな diff は全部読む／読めない範囲は結論に明記して続きの run を立てる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1880",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T20:11:18Z"
-        }
-      ]
     },
     {
       "number": 1799,
@@ -768,7 +768,7 @@
         "done": 8,
         "total": 8
       },
-      "updatedAt": "2026-12-20T21:30:42Z",
+      "updatedAt": "2026-12-20T21:32:46Z",
       "prs": []
     },
     {
