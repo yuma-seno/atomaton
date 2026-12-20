@@ -163,6 +163,12 @@ beside code it no longer matches.
 
 - If a review requests changes, inspect the current pull request and address only
   concrete findings, then validate, commit, and update the same pull request.
+- A push to an existing pull request schedules nobody: `create_pr(reviewer=...)`
+  names the next agent only when the pull request opens. End the run with `/reviewer`
+  (or whichever agent `Opened by` and the review name) on a line of its own, even
+  while CI is still running — the call is held until CI finishes on your head, and a
+  red result returns to you. A closing message with no next agent leaves the pull
+  request to a person once CI is done.
 - What the pull request says about itself is part of what it delivers. When a later
   push changes what it does -- findings fixed, a conflict resolved, the base brought
   in -- call `update_pr` with a body that describes the change as it now stands: the

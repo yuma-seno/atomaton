@@ -1653,6 +1653,7 @@ function main(): void {
   const decisionInput = {
     conclusion,
     reviewerRequest,
+    ...(threadRequest?.heldFrom === undefined ? {} : { heldFrom: threadRequest.heldFrom }),
     engineerAgent,
     hold,
     deliverableProblems,
