@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:11:50.508Z",
-  "runNumber": "2905",
+  "generatedAt": "2026-12-20T10:12:53.705Z",
+  "runNumber": "404",
   "issues": [
     {
       "number": 1799,
@@ -435,14 +435,14 @@
       "number": 1816,
       "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
       "url": "https://github.com/yuma-seno/atomaton/issues/1816",
-      "state": "open",
+      "state": "running",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:10:49Z",
+      "updatedAt": "2026-12-20T10:12:53Z",
       "prs": []
     },
     {
