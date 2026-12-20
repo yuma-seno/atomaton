@@ -192,11 +192,15 @@ describe("lockVerdict, a parked node", () => {
 
   test("a park inside its grace is released when the node was reopened since and nothing is open", () => {
     const young = ago(PARK_COLLECTION_MINUTES - 1);
-    const reopened = (openUnder: number, reopenedSincePark: boolean | undefined): string =>
+    const reopened = (
+      openUnder: number,
+      reopenedSincePark: boolean | undefined,
+      awaitingChecks = true,
+    ): string =>
       lockVerdict({
         claim: claim(7),
         parked: true,
-        awaitingChecks: true,
+        awaitingChecks,
         parkedSince: young,
         openUnder,
         ...(reopenedSincePark === undefined ? {} : { reopenedSincePark }),
@@ -207,7 +211,9 @@ describe("lockVerdict, a parked node", () => {
     // The grace still protects a park nobody reopened, and anything really open.
     expect(reopened(0, false)).toBe("hold");
     expect(reopened(0, undefined)).toBe("hold");
-    expect(reopened(1, true)).toBe("hold");
+    // A park on open children is held however it was reopened. (A check-wait park with
+    // children open is the stale-hold window's, so this is the non-check park.)
+    expect(reopened(1, true, false)).toBe("hold");
   });
 
   test("a park on a pull request is held by the pull request, not released as a leaf", () => {
