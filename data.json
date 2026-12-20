@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T22:19:33.244Z",
-  "runNumber": "3069",
+  "generatedAt": "2026-12-20T22:19:41.837Z",
+  "runNumber": "3071",
   "issues": [
     {
       "number": 1759,
@@ -716,14 +716,14 @@
               "number": 1879,
               "title": "経路試験: 1 本のスレッドで post-result-comment → decide-turn-ending → Dispatch next agent → validate-pull-request（fake gh）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1879",
-              "state": "open",
+              "state": "running",
               "parent": 1874,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-20T22:19:30Z",
+              "updatedAt": "2026-12-20T22:19:40Z",
               "prs": []
             },
             {
