@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T07:35:14.458Z",
-  "runNumber": "2873",
+  "generatedAt": "2026-12-20T07:37:09.419Z",
+  "runNumber": "2875",
   "issues": [
     {
       "number": 1778,
@@ -290,16 +290,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T07:32:40Z",
+          "updatedAt": "2026-12-20T07:35:51Z",
           "prs": [
             {
               "number": 1797,
               "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
               "url": "https://github.com/yuma-seno/atomaton/pull/1797",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T07:33:19Z"
+              "updatedAt": "2026-12-20T07:36:17Z"
             }
           ]
         },
@@ -323,7 +323,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T07:35:12Z"
+              "updatedAt": "2026-12-20T07:36:19Z"
             }
           ]
         }
@@ -338,12 +338,26 @@
           "number": 1797,
           "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
           "url": "https://github.com/yuma-seno/atomaton/pull/1797",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T07:33:19Z"
+          "updatedAt": "2026-12-20T07:36:17Z"
         }
       ]
+    },
+    {
+      "number": 1798,
+      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:37:08Z",
+      "prs": []
     },
     {
       "number": 1800,
@@ -357,20 +371,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T07:34:27Z",
-      "prs": []
-    },
-    {
-      "number": 1798,
-      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T07:34:09Z",
       "prs": []
     },
     {
