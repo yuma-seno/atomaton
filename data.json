@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T07:28:30.887Z",
-  "runNumber": "2871",
+  "generatedAt": "2026-12-20T07:29:08.756Z",
+  "runNumber": "402",
   "issues": [
     {
       "number": 1785,
@@ -346,6 +346,20 @@
       ]
     },
     {
+      "number": 1799,
+      "title": "patrol の機能を棚卸しして見直す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1799",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:29:08Z",
+      "prs": []
+    },
+    {
       "number": 1798,
       "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
       "url": "https://github.com/yuma-seno/atomaton/issues/1798",
@@ -356,21 +370,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T07:28:24Z",
-      "prs": []
-    },
-    {
-      "number": 1799,
-      "title": "patrol の機能を棚卸しして見直す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1799",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T07:26:50Z",
+      "updatedAt": "2026-12-20T07:28:54Z",
       "prs": []
     },
     {
