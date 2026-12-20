@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1878: Validate PR を sha 条件の待ちの依頼だけを進める形に置き換え、chain の推測と takeDownUnclaimedHoldMarkers を消す\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1874\n\n親: #1874（その親 #1872）。#1874 の 3/4。#1（#1876）は #1874 のブランチにマージ済み。#2（#1877）と並行して進める（#2 が書くタグ形式は #1 の型で固定済み）。\n\n## #1 から引き継ぐこと\n- `src/domain/work/request.ts` に `requestOf` と型 `Request`／`RequestTarget`／`RequestCondition`／`RequestState`／`RequestEntry` がある。先に読むこと。\n- 赤の判定を表す既存のタグがないため、入力側に `RequestEntry.redAnswers` が置かれている。コメントを `RequestEntry` にデコードする側（この issue）が、Validate PR の書くタグから `redAnswers` を供給する必要がある。赤で戻したときに書くタグの形はここで決めてよい（既存のタグ処理の流儀に従い、ask を `answers=` で指す）。\n\n## 決定済み\n- 赤のとき起動する「push した側」は、`requestOf` が返す依頼の発信者（依頼コメントを書いた agent）。タグには足さない。\n- 古い `to=` のない `ended=waiting` は `subtree`、`ended=handoff` は名指し・条件なしと読む（#1 で実装済み）。\n\n## 範囲\n1. Validate PR（`src/entrypoints/machinery/validate-pull-request.ts` の 1600〜1720 行付近、`decideValidationOutcome` と `ThreadHold`）は、`requestOf` で「その head sha を条件にした待ちの依頼」だけを進める。緑なら `to` を起動、赤なら発信者を起動。そのような依頼がなければ何もしない。\n2. 消すもの: `thread.ts:1131` の `chain` の推測（および `parked` 等の推測が不要になる分）、`takeDownUnclaimedHoldMarkers` とその呼び出し 2 か所（`dispatch-agent.ts:444` 付近、`validate-pull-request.ts:1719` 付近）、`removed-comment.ts` 側の実装と `removed-comment.test.ts` の該当試験。消した後、`takeDownUnclaimedHoldMarkers` と `chain` の推測が grep で見つからないこと。\n3. 起動したら、その依頼の ask を `answers=` で指す「渡した」印を書く（二重起動しない）。赤で戻した場合も同様に「戻した」を書く。\n4. 単体試験: 緑／赤／依頼なし／sha 不一致（古い sha の依頼は進めない）／すでに渡した依頼は進めない。\n\n## 受け入れ条件\n- 上の試験と、既存の lint／型／試験が通る。\n- `takeDownUnclaimedHoldMarkers` と `chain` の推測がコードに残っていない（grep）。\n\n## 閉じる条件\nこの issue の PR が #1874 のブランチにマージされ、その head で上の grep が空で、試験が通ること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1878",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-20T18:44:04Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "eff847cbb611fc4bb6adc854605f1bd9ce26744e944ad6ee031015f3c44d8ece",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
