@@ -78,11 +78,11 @@
  * uses. It is also the record the guard already reads as the ball being a person's, so
  * the label and the guard agree about the node from the moment it lands.
  *
- * Whether the request really is dead is #985's device and not a second reading here:
- * `askFreshness`, whose `stale` is the one answer that says nothing is coming for an
- * unclaimed ask. `fresh` (a run exists, or the dispatch window has not passed) and
- * `unknown` (a read that failed) write nothing and leave the stop waiting for a run,
- * which is what it did before this existed.
+ * A person's stop overrules the freshness judgement (#985's `askFreshness`): a marker whose
+ * run was cancelled while queued runs no step, so nothing inside could close it, and
+ * waiting out the grace window would leave the guard removing everything said there. The
+ * stop closes any ask the thread shows nothing took, and cancels the node's unfinished
+ * runs after the record lands. A claimed ask is the park/run path's, not this one's.
  *
  * ## Why the notice says the comment is being removed
  *
@@ -104,10 +104,11 @@ import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, 
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { openClaimOn } from "../../adapters/github/thread.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
-import { runLivenessOn, standingAskOn } from "../../adapters/github/node-lock.ts";
+import { standingAskOn } from "../../adapters/github/node-lock.ts";
+import { askingRunId, listLiveRuns, liveRunForNode, liveRunIdsFor, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
-import { askFreshness, type StandingAsk } from "../../domain/work/stale-lock.ts";
+import type { StandingAsk } from "../../domain/work/stale-lock.ts";
 import type { WrappedUpHandover } from "../../domain/work/handover.ts";
 import { commentOn } from "../../adapters/github/comments.ts";
 import { requestStopAcross } from "../../adapters/github/work-tree.ts";
@@ -250,22 +251,26 @@ export function parkEndedNotice(park: { ask: number; run: number }, agent: strin
 
 /**
  * The settlement a stop writes when the node's last request never reached a run (#987),
- * from the ask #985's device read.
+ * from the ask the thread read leaves standing.
  *
- * `askFreshness` is the whole decision, and the reason this is not a second reading:
- * `stale` is the one answer that says no run is coming for an ask nobody claimed — no
- * claim, no ending, no settlement, no run for the node queued or running, and the
- * dispatch window passed. `fresh` and `unknown` return nothing, so a run that exists
- * (or a read that failed) leaves the stop waiting for it, exactly as before.
+ * A person's `!stop` overrules the freshness judgement (`askFreshness`). That judgement
+ * exists so a dispatch whose run is real but not yet visible is not closed by a reader
+ * guessing; here somebody said stop, and a marker that stays open for the grace window
+ * holds the node shut — the guard removes everything a person writes — for a run that may
+ * never start (a run cancelled while queued runs no step, so nothing inside can close it).
+ * The run that does exist is cancelled by the caller.
+ *
+ * What still decides is the thread's own record: a claim, an answering ending or a
+ * settlement means the ask is not stranded, and a run that took it is stopped through the
+ * claim path instead.
  *
  * The record is `wrapped-up` and not an ending, because no run took this turn: an
  * ending would say one had, and the readers that treat an answered ask as a completed
  * handover would believe it (`domain/work/handover.ts`). `run=0` names no run, which is
  * the truth here — none existed — and is the same honest zero `answers=0` uses.
  */
-export function strandedAskExit(standing: StandingAsk | undefined, nowMs: number): WrappedUpHandover | undefined {
-  if (standing === undefined) return undefined;
-  if (askFreshness(standing, nowMs) !== "stale") return undefined;
+export function strandedAskExit(standing: StandingAsk | undefined): WrappedUpHandover | undefined {
+  if (standing === undefined || standing.claimed || standing.answered || standing.settled) return undefined;
   return { state: "wrapped-up", ask: standing.ask, run: 0 };
 }
 
@@ -488,9 +493,13 @@ function main(): void {
   // and asking both questions about one node is how the two writers would come to
   // disagree about it.
   let stranded: WrappedUpHandover | undefined;
+  // The node's unfinished runs, read once: they are the presence the standing ask carries
+  // and the runs a closed ask has to take down with it.
+  let listing: LiveRunListing = { read: false, why: "not read: the stop answered a park" };
   if (park === undefined) {
+    listing = listLiveRuns(repo);
     try {
-      stranded = strandedAskExit(standingAskOn(repo, number, runLivenessOn(repo, Number(number)).node), Date.now());
+      stranded = strandedAskExit(standingAskOn(repo, number, liveRunForNode(repo, root, askingRunId(), listing)));
     } catch (e) {
       console.error(
         `::warning::could not read the standing request on #${number}, so this stop could not end a wait no run was coming for: ${e}`,
@@ -640,6 +649,13 @@ function main(): void {
       } else {
         applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
         console.error(`#${number}'s last request never reached a run; the stop ended the wait and returned the turn.`);
+        // After the record, so a run that starts failing as it is cancelled finds the
+        // ask already settled. A queued run runs no step, which is why nothing inside it
+        // could have closed the ask.
+        for (const id of liveRunIdsFor(listing, root, askingRunId())) {
+          const cancel = gh("run", "cancel", String(id), "--repo", repo);
+          if (cancel.code !== 0) console.error(`::warning::could not cancel run ${id} for #${number}: ${cancel.stderr || cancel.stdout}`);
+        }
       }
     } else {
       console.error(`#${number}'s stranded-ask handback stands down: ${verdict.why}`);

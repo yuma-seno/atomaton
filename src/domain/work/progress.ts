@@ -67,6 +67,13 @@ export interface ChainComment {
 export const DEFAULT_NO_PROGRESS_LIMIT = 2;
 
 /**
+ * Hand-offs to the agent that just ran, in a row, that the chain allows. One is a
+ * legitimate continuation; the run after the second is the one refused. Fixed rather
+ * than configured: unlike the general limit, nothing legitimate needs it raised.
+ */
+export const SELF_HANDOFF_LIMIT = 2;
+
+/**
  * Consecutive agent result comments, newest first, that report changing nothing.
  *
  * `comments` oldest first, as the API returns them. `isNoChangeResult` is passed in
@@ -131,7 +138,21 @@ function counted(n: number, noun: string): string {
  * instead of building one, so the explanation is the same fact as the decision rather
  * than a second reading of it.
  */
-export function stopReason(counts: { runsWithoutChange: number; noProgressLimit: number }): StopDecision {
+export function stopReason(counts: {
+  runsWithoutChange: number;
+  noProgressLimit: number;
+  /** Consecutive runs that handed the node to the agent that ran them without pushing a commit. */
+  selfHandoffs?: number;
+}): StopDecision {
+  if ((counts.selfHandoffs ?? 0) >= SELF_HANDOFF_LIMIT) {
+    return {
+      stop: true,
+      reason:
+        `The last ${counted(counts.selfHandoffs!, "agent run")} each handed this node back to the same agent ` +
+        `and pushed nothing, with no person's comment between them, so the next automatic handoff has been withheld. ` +
+        `Calling the same agent again is unlikely to change what it concludes.`,
+    };
+  }
   if (noProgressLimitReached(counts.runsWithoutChange, counts.noProgressLimit)) {
     return {
       stop: true,

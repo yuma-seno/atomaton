@@ -61,6 +61,36 @@ describe("manage-dispatch-loop.ts reads shaped bodies", () => {
   });
 });
 
+/** A run of `agent` that named `next` as its successor; `changed` is left off unless given. */
+function handoff(id: number, next: string, changed?: "yes"): ApiComment {
+  const tags = `<!-- atomaton:agent=atomaton -->\n<!-- atomaton:ended=handed-off answers=1 run=${id} -->\n<!-- atomaton:next=${next} -->`;
+  const body = `${tags}\n${changed ? `<!-- atomaton:changed=${changed} -->\n` : ""}Handing over.`;
+  return { id, body, user: { type: "Bot" } };
+}
+
+const HUMAN: ApiComment = { id: 50, body: "go on", user: { type: "User" }, author_association: "MEMBER" };
+
+describe("manage-dispatch-loop.ts and a run that keeps handing the node to itself", () => {
+  test("one self hand-off is allowed, the second makes the third refused", () => {
+    expect(run([handoff(1, "atomaton")]).get("loop_limit_reached")).toBe("false");
+    const two = run([handoff(1, "atomaton"), handoff(2, "atomaton")]);
+    expect(two.get("loop_limit_reached")).toBe("true");
+    expect(two.get("stop_reason")).toContain("handed this node back to the same agent");
+  });
+
+  test("a hand-off to another agent is not a self hand-off", () => {
+    expect(run([handoff(1, "atomaton"), handoff(2, "engineer")]).get("loop_limit_reached")).toBe("false");
+  });
+
+  test("a person's comment between them ends the count", () => {
+    expect(run([handoff(1, "atomaton"), HUMAN, handoff(2, "atomaton")]).get("loop_limit_reached")).toBe("false");
+  });
+
+  test("a run that pushed a commit ends the count", () => {
+    expect(run([handoff(1, "atomaton", "yes"), handoff(2, "atomaton")]).get("loop_limit_reached")).toBe("false");
+  });
+});
+
 describe("manage-dispatch-loop.ts when the comments cannot be read", () => {
   test("the warning carries the error and says the chain's count started again", () => {
     const configDir = makeConfigDir({});
