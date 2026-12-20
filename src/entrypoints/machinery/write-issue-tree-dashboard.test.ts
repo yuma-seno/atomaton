@@ -86,12 +86,20 @@ describe("issuesForPr", () => {
     expect(issuesForPr(pr({ number: 1, headRefName: "atomaton/issue-1307" }))).toEqual([1307]);
   });
 
-  test("closing keywords in the body link the issues too", () => {
+  test("the branch wins over the body, so a sub-issue's PR is not also its parent's", () => {
     expect(issuesForPr(pr({
       number: 1,
       headRefName: "atomaton/issue-9",
+      body: "Part of #12",
+    }))).toEqual([9]);
+  });
+
+  test("closing keywords in the body link the issues when the branch names none", () => {
+    expect(issuesForPr(pr({
+      number: 1,
+      headRefName: "feature",
       body: "Closes #12 and fixes #13\nresolve #14",
-    }))).toEqual([9, 12, 13, 14]);
+    }))).toEqual([12, 13, 14]);
   });
 
   test("`Part of #N`, which create_pr writes, links the issue", () => {
