@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:53:57.570Z",
-  "runNumber": "406",
+  "generatedAt": "2026-12-20T10:54:26.223Z",
+  "runNumber": "2915",
   "issues": [
     {
       "number": 1816,
@@ -345,14 +345,14 @@
           "number": 1827,
           "title": "実行にジョブが作られたかを読む共通の読み取り（runHasJobs）を足す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1827",
-          "state": "open",
+          "state": "running",
           "parent": 1825,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T10:52:17Z",
+          "updatedAt": "2026-12-20T10:54:24Z",
           "prs": []
         },
         {
