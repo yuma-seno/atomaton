@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T17:05:36.260Z",
-  "runNumber": "1479",
+  "generatedAt": "2026-12-20T17:07:25.560Z",
+  "runNumber": "1481",
   "issues": [
     {
       "number": 1759,
@@ -385,6 +385,20 @@
       "prs": []
     },
     {
+      "number": 1867,
+      "title": "子が親に頼んで保留したのに親が起きず、親子でお互いを待ったまま止まる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1867",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T17:07:24Z",
+      "prs": []
+    },
+    {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1799",
@@ -569,20 +583,6 @@
         "total": 8
       },
       "updatedAt": "2026-12-20T17:05:35Z",
-      "prs": []
-    },
-    {
-      "number": 1867,
-      "title": "子が親に頼んで保留したのに親が起きず、親子でお互いを待ったまま止まる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1867",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T17:05:08Z",
       "prs": []
     },
     {
