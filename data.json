@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T11:07:56.688Z",
-  "runNumber": "2916",
+  "generatedAt": "2026-12-20T11:11:01.392Z",
+  "runNumber": "2918",
   "issues": [
     {
       "number": 1759,
@@ -291,7 +291,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-20T11:06:21Z"
+              "updatedAt": "2026-12-20T11:10:59Z"
             }
           ]
         },
@@ -579,6 +579,20 @@
         "total": 1
       },
       "updatedAt": "2026-12-20T11:02:45Z",
+      "prs": []
+    },
+    {
+      "number": 1835,
+      "title": "patrol-turns test \"a person's command after a restart marker is not started a second time by the pass\" fails on atomaton/issue-1799",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1835",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T11:08:55Z",
       "prs": []
     },
     {
@@ -11191,30 +11205,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-02T13:11:52Z"
-        }
-      ]
-    },
-    {
-      "number": 822,
-      "title": "取り込まれなかった人のコマンドコメントが削除されずに残る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/822",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-02T16:14:54Z",
-      "prs": [
-        {
-          "number": 825,
-          "title": "取り込まれない人のコマンドコメントを削除し、書いた人に理由を伝える",
-          "url": "https://github.com/yuma-seno/atomaton/pull/825",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-02T10:47:59Z"
         }
       ]
     }
