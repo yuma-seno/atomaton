@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T13:56:00.084Z",
-  "runNumber": "2970",
+  "generatedAt": "2026-12-20T13:57:33.270Z",
+  "runNumber": "1467",
   "issues": [
     {
       "number": 1825,
@@ -674,8 +674,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T13:53:41Z",
-          "prs": []
+          "updatedAt": "2026-12-20T13:57:31Z",
+          "prs": [
+            {
+              "number": 1858,
+              "title": "merge_pr refuses a pull request whose branch lacks its base's head",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1858",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T13:57:34Z"
+            }
+          ]
         },
         {
           "number": 1848,
@@ -688,7 +698,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T13:53:34Z",
+          "updatedAt": "2026-12-20T13:57:27Z",
           "prs": []
         },
         {
@@ -735,7 +745,17 @@
         "total": 4
       },
       "updatedAt": "2026-12-20T13:33:51Z",
-      "prs": []
+      "prs": [
+        {
+          "number": 1858,
+          "title": "merge_pr refuses a pull request whose branch lacks its base's head",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1858",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T13:57:34Z"
+        }
+      ]
     },
     {
       "number": 1855,
@@ -748,7 +768,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T13:55:55Z",
+      "updatedAt": "2026-12-20T13:57:31Z",
       "prs": [
         {
           "number": 1857,
@@ -758,64 +778,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-20T13:55:58Z"
-        }
-      ]
-    },
-    {
-      "number": 1826,
-      "title": "子 Issue が無いのに「子の終わり待ち」として、人のコメントと ! の操作を消す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1826",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1831,
-          "title": "待ちの間に人のコメントと ! 操作が消される不具合の修正と試験",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1831",
-          "state": "done",
-          "parent": 1826,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T12:57:00Z",
-          "prs": [
-            {
-              "number": 1844,
-              "title": "#1831: reopen した park の release を lockAbandoned 経由で試験する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1844",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:53:23Z"
-            },
-            {
-              "number": 1834,
-              "title": "待ちの間に ! 操作を消さない・開き直した park を保持しない (#1831)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1834",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:11:51Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-20T13:55:21Z",
-      "prs": [
-        {
-          "number": 1854,
-          "title": "待ちの間に ! 操作を消さない・開き直した park を保持しない (#1826)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1854",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T13:55:17Z"
         }
       ]
     },
@@ -888,6 +850,64 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 1826,
+      "title": "子 Issue が無いのに「子の終わり待ち」として、人のコメントと ! の操作を消す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1826",
+      "state": "done",
+      "parent": null,
+      "children": [
+        {
+          "number": 1831,
+          "title": "待ちの間に人のコメントと ! 操作が消される不具合の修正と試験",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1831",
+          "state": "done",
+          "parent": 1826,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:57:00Z",
+          "prs": [
+            {
+              "number": 1844,
+              "title": "#1831: reopen した park の release を lockAbandoned 経由で試験する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1844",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T12:53:23Z"
+            },
+            {
+              "number": 1834,
+              "title": "待ちの間に ! 操作を消さない・開き直した park を保持しない (#1831)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1834",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T12:11:51Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 1
+      },
+      "updatedAt": "2026-12-20T13:57:31Z",
+      "prs": [
+        {
+          "number": 1854,
+          "title": "待ちの間に ! 操作を消さない・開き直した park を保持しない (#1826)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1854",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T13:55:17Z"
+        }
+      ]
     },
     {
       "number": 1798,
