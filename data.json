@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T07:40:52.434Z",
-  "runNumber": "402",
+  "generatedAt": "2026-12-20T07:40:55.940Z",
+  "runNumber": "403",
   "issues": [
+    {
+      "number": 1800,
+      "title": "run が途中の手順で失敗したときも in-progress を戻す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1800",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T07:40:54Z",
+      "prs": []
+    },
     {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
@@ -358,20 +372,6 @@
           "updatedAt": "2026-12-20T06:38:30Z"
         }
       ]
-    },
-    {
-      "number": 1800,
-      "title": "run が途中の手順で失敗したときも in-progress を戻す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1800",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T07:39:21Z",
-      "prs": []
     },
     {
       "number": 1798,
