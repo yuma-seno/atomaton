@@ -1,0 +1,2567 @@
+diff --git a/docs/concepts/issue-tree.md b/docs/concepts/issue-tree.md
+index e220ba179..f0adf7b68 100644
+--- a/docs/concepts/issue-tree.md
++++ b/docs/concepts/issue-tree.md
+@@ -9,6 +9,7 @@ Work in Atomaton is a tree of issues. The `atomaton` agent files sub-issues unde
+ - A run creates its branch at its first commit, not at the start. A run that only reports or closes leaves no branch.
+ - An issue's branch is named `atomaton/issue-N`. After a merge deletes it, the next work on that issue takes the name again, cut fresh from the base branch. If a merged branch is still there, the next one is `atomaton/issue-N-2`, then `-3`.
+ - An unmerged branch is resumed by the issue's next run.
++- A branch that is still on origin counts as unmerged work. An issue whose own branch (`atomaton/issue-N`, `-2`, `-3` …) remains cannot be closed by an agent, and if a person closes it, it is reopened and the person to notify is mentioned. A child's branch goes when it merges into its parent's branch; the parent's branch stays until it merges into the base branch. To throw the work away on purpose, use `!close_with_remove_branch` ([stop, resume and restart](../how-to/stop-resume-restart.md#discard-the-work-for-good)).
+ - A restoring run is the exception: an update's follow-up issue (its body opens with `<!-- atomaton:follow-up:<branch>@<tag> -->`) hands back paths the update overwrote, and those commits belong on the update pull request's branch. While the issue is open and the marker names an `atomaton/update-…` branch that is on origin, the run starts checked out on it and `commit_and_push` pushes there (fast-forward only) instead of cutting `atomaton/issue-N`. `create_pr` refuses on that branch, since its pull request already exists. Any other branch name, or a branch origin lacks, is ignored and the run starts on the base.
+ - A sub-issue's branch is cut from its parent's branch and merges back into it, so siblings see each other's work as it lands.
+ - The parent's branch is created when the first child commits, from where the parent's own first commit would have been cut: its parent's branch if it is itself a sub-issue, the base branch if it is a root. If that place cannot be read, no parent branch is created and the child is cut from the base branch. It reaches the base branch as one pull request once every child is done. **The default branch gets nothing until the top delivers.**
+diff --git a/docs/how-to/stop-resume-restart.md b/docs/how-to/stop-resume-restart.md
+index f166753a2..2536acf0c 100644
+--- a/docs/how-to/stop-resume-restart.md
++++ b/docs/how-to/stop-resume-restart.md
+@@ -6,7 +6,7 @@
+ | Continue it, with no new instruction | `!resume` |
+ | Continue it with an instruction of your own | `/<agent>`, then the instruction on the following lines |
+ | Start the agent over from a clean conversation | `/<agent> recover` |
+-| Stop it for good | Close the issue |
++| Discard the work for good | `!stop`, then `!close_with_remove_branch` |
+ 
+ A command is read only when it is the whole line and you are an owner, member or collaborator ([commands-and-labels.md](../reference/commands-and-labels.md)). Put each command in its own comment: one that carries two is deleted with a notice.
+ 
+@@ -32,7 +32,15 @@ This starts again the agent that ran last on the node, on its saved session, wit
+ 
+ ## Close an issue a run is working on
+ 
+-Closing the issue posts the same stop request as `!stop`, and the request reaches the work underneath, as `!stop` does. The issue stays closed; nothing reopens it. To pick the work back up, reopen the issue and comment `!resume`. A command on something that is closed does not run, except `!stop`.
++Closing the issue posts the same stop request as `!stop`, and the request reaches the work underneath, as `!stop` does. If the issue still has a branch on origin, that branch counts as unmerged work and closing the issue reopens it. Closing is not how you discard work; see below. Once no branch remains, the issue stays closed. To pick the work back up, reopen the issue and comment `!resume`. A command on something that is closed does not run, except `!stop`.
++
++## Discard the work for good
++
++```text
++!close_with_remove_branch
++```
++
++This is the way to throw work away. Write it on the issue after `!stop` has stopped the run: while a run holds the turn (`atomaton/in-progress`) the command is refused and the reply tells you to `!stop` first, because a branch deleted under a running agent is created again at its next push. It is not accepted in a pull request thread. It deletes the branches of the issue and of everything under it, leaves a receipt naming each branch it deleted, closes the issue as not planned, and runs the close handling (sub-issues stopped and closed, labels removed, dashboard updated). It is as final as a close: nothing undoes it.
+ 
+ ## Start an agent again from a clean session
+ 
+diff --git a/docs/reference/commands-and-labels.md b/docs/reference/commands-and-labels.md
+index 54a1ff7bd..973f44937 100644
+--- a/docs/reference/commands-and-labels.md
++++ b/docs/reference/commands-and-labels.md
+@@ -23,8 +23,9 @@ A command is a line whose whole content (after trimming) is the command. A comma
+ | Stop | `!stop` | comments |
+ | Resume | `!resume` | comments |
+ | Upgrade | `!upgrade` | comments |
++| Discard | `!close_with_remove_branch` | comments on issues |
+ 
+-`<agent>` matches `[a-z][a-z0-9-]*`. Anything after `/<agent>` on the same line other than `recover` is rejected: the machinery comments `Atomaton command error: Unknown command syntax: ...` and starts nothing. A `!` command takes nothing after it on the line (`!resume now` is rejected with an error saying to use `/<agent>` with instructions on the following lines). The three control names are `stop`, `resume` and `upgrade`; any other `!word` is not a command.
++`<agent>` matches `[a-z][a-z0-9-]*`. Anything after `/<agent>` on the same line other than `recover` is rejected: the machinery comments `Atomaton command error: Unknown command syntax: ...` and starts nothing. A `!` command takes nothing after it on the line (`!resume now` is rejected with an error saying to use `/<agent>` with instructions on the following lines). The four control names are `stop`, `resume`, `upgrade` and `close_with_remove_branch`; any other `!word` is not a command.
+ 
+ ### `/<agent>`
+ 
+@@ -44,6 +45,10 @@ Closing an issue or a pull request by hand also asks the run on it to stop, by p
+ 
+ Starts again the agent that last ran on the node (read from the most recent result comment's agent tag), on its saved session, with no instruction. On a parent issue it also restarts the descendants that a stop held: nodes that are open, have nothing running, and whose last run ended on a stop. To resume with an instruction use `/<agent>`.
+ 
++### `!close_with_remove_branch`
++
++Throws the work on an issue away. It needs `!stop` first: while the node carries `atomaton/in-progress` the command is refused with a reply naming `!stop`, since a branch deleted under a running agent is recreated at its next push. It is refused in a pull request thread. It deletes the branches of the issue and of its descendants, posts a receipt naming the branches it deleted, closes the issue as not planned, and runs the close handling. It is the only way out when an issue is closed with its branch still on origin, which otherwise reopens it. See [stop, resume and restart](../how-to/stop-resume-restart.md#discard-the-work-for-good).
++
+ ### `!upgrade`
+ 
+ Dispatches the update workflow, which takes a newer template release onto the repository. It is a command rather than a button only in that the comment starts the workflow; the new-release notice and `update.on_new_release` ([config.md](config.md)) are the other routes to the same update.
+diff --git a/docs/setup/github-settings.md b/docs/setup/github-settings.md
+index c68920742..3b9a7c9b3 100644
+--- a/docs/setup/github-settings.md
++++ b/docs/setup/github-settings.md
+@@ -94,7 +94,9 @@ that writes a new commit instead of the reviewed one.
+ 
+ Same page: enable **Automatically delete head branches**. After a merge Atomaton also
+ tries to delete the branch itself, but only warns when it cannot; this setting is the
+-backstop.
++backstop. It also covers a pull request a person merges by hand: Atomaton reads a branch
++that is still on origin as unmerged, and closing the issue then reopens it. With this
++setting on, the branch goes with the merge and the issue can close.
+ 
+ ## 7. GitHub Pages for the issue-tree page (optional)
+ 
+diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
+index 01f242da6..4fb13c938 100644
+--- a/src/adapters/actions/dispatch-targets.ts
++++ b/src/adapters/actions/dispatch-targets.ts
+@@ -20,6 +20,7 @@
+  * | `dispatchDeployForPush` | `push`, for the deploy that must not be started by the pushed tree |
+  * | `dispatchTagDeploy` | `push` of a tag a deployment created, and the publish that follows |
+  * | `dispatchPostMergeAgent` | `pull_request.closed`, when an agent did the merging |
++ * | `dispatchIssueClosed` | `issues.closed`, which GitHub does not deliver for the close `!close_with_remove_branch` makes |
+  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |
+  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |
+  * | `dispatchAgentOnResumedIssue` | `issues.closed`, which GitHub does not deliver to the issue that was waiting on the one just closed |
+@@ -72,7 +73,7 @@ import { mentionPrefix } from "../../domain/work/mention.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import { isIssueBranch } from "../../adapters/github/branch-placement.ts";
+ import { mergeMightDeploy, resolveDeployJobs, type DeployTrigger } from "../../domain/delivery/deploy-jobs.ts";
+-import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
++import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, ISSUE_CLOSED_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+ 
+ // Every workflow name this module starts is a constant in
+ // `domain/delivery/shipped-workflows.ts`, not a string here. They were declared here, in
+@@ -504,6 +505,21 @@ export function dispatchUpdate(repo: string, source: number): boolean {
+   );
+ }
+ 
++/**
++ * Run what an issue's close sets going, for a close made with the run's own token.
++ *
++ * `closer` is the person whose command made the close: the workflow stops the run on the
++ * issue only for a person's close, and the dispatching token is a bot's.
++ */
++export function dispatchIssueClosed(repo: string, issue: number, closer: string): boolean {
++  return dispatchWorkflow(
++    `dispatchIssueClosed: #${issue} was closed by ${closer}`,
++    ISSUE_CLOSED_WORKFLOW,
++    ["--repo", repo, "-f", `number=${issue}`, "-f", `closer=${closer}`],
++    log,
++  );
++}
++
+ /**
+  * Kick off the deployment workflow after a merge.
+  *
+diff --git a/src/adapters/adapters.test.ts b/src/adapters/adapters.test.ts
+index 6a8b5d1a3..9b1d8eb50 100644
+--- a/src/adapters/adapters.test.ts
++++ b/src/adapters/adapters.test.ts
+@@ -828,21 +828,13 @@ describe("issue-branches.ts collectIssueBranches", () => {
+     expect(read.why).toContain("could not list the branches");
+   });
+ 
+-  /**
+-   * Not `false` alone. The resume rule may degrade to "unmerged" — a run that
+-   * starts one branch too early is recoverable — but the close gate reads the
+-   * same answer and must not close an issue on a guess, so the failure is
+-   * carried out on the branch (`unreadable`) for the caller that cannot act on
+-   * one.
+-   */
+-  test("treats a branch whose pull requests cannot be read as unmerged, and names the failure", () => {
++  test("treats a branch whose pull requests cannot be read as unmerged", () => {
+     const r = run([
+       { match: ["matching-refs/heads/atomaton/issue-12"], stdout: REFS },
+       { match: ["head=owner:atomaton/issue-12"], code: 1 },
+     ]);
+     const read = JSON.parse(r.stdout.trim());
+     expect(read.branches[0].merged).toBe(false);
+-    expect(read.branches[0].unreadable).toContain("could not read pull requests for atomaton/issue-12");
+   });
+ });
+ 
+diff --git a/src/adapters/github/branch-delivery.ts b/src/adapters/github/branch-delivery.ts
+deleted file mode 100644
+index 14dbaa25a..000000000
+--- a/src/adapters/github/branch-delivery.ts
++++ /dev/null
+@@ -1,139 +0,0 @@
+-/**
+- * branch-delivery.ts — whether an issue's branch has been taken in by the branch
+- * its work merges into, asked at the moment an issue is about to close as
+- * complete (#1156).
+- *
+- * A sub-issue's branch is delivered when a pull request from it has merged into a
+- * branch on the path its parent's work travels to the base — the parent's own branch,
+- * or any branch that work was delivered into before reaching the base; a root issue's,
+- * when one has merged into the base. What the close used to ask was nothing: `request_close_issue` closed
+- * on the agent's say-so, and #1069 closed that way with six children's pull
+- * requests merged into `atomaton/issue-1069` and none out of it — the parent
+- * issue, its branch, and the aggregation it promised were all done, and main had
+- * none of it. That branch is `workBranchOf`'s answer rather than the parent
+- * issue's own branch name: once the parent's work has been delivered upward its
+- * branch is gone, and the work it carried lands where that delivery put it.
+- *
+- * #1156 asks the judgment to read the issue's branch AND the destination's
+- * actual state, so the delivery question is asked with the destination named:
+- * `tipDelivered` filters the pull requests by the base being the destination,
+- * and a pull request from the branch merged into some other branch does not
+- * deliver the work here. The question the resume rule asks — delivered
+- * anywhere — stays the unfiltered one in `collectIssueBranches`.
+- *
+- * Fail-closed throughout: a branch, a pull-request list or a destination that
+- * cannot be read stops the close, because closing an issue on a guess about
+- * whether its work landed is the failure this exists for, in the one direction
+- * that loses work.
+- */
+-import { listedIssueBranches, tipDelivered } from "./issue-branches.ts";
+-import { parentIssueOf } from "./parent-issue.ts";
+-import { workBranchOf } from "./branch-placement.ts";
+-import { getBaseBranch } from "../runner/config.ts";
+-import { gh } from "./gh.ts";
+-
+-/**
+- * Where an issue's work has to go: `branch` is where a delivery pull request aims now,
+- * and `chain` is every branch the work may land in on its way there — the parent's own
+- * branch, then each branch the parent's work was delivered into, ending at `branch`.
+- *
+- * Where a delivery pull request aims is the same resolution `branch-placement.ts` cuts a
+- * branch from and `create_pr` opens one against. Read for the verdict as well as the
+- * words: the delivery question is asked with this chain as the filter, so an unread
+- * answer stops the close rather than costing the message its name.
+- *
+- * The chain, not only `branch`, because the work travels it. A child whose pull request
+- * merged into the parent's branch delivered — and that branch is then delivered onward
+- * and deleted, so a test against the last element alone calls work that has already
+- * reached the base undelivered, and refuses the close with advice nobody can act on.
+- * What the close asks is whether the work reached the tree, and every branch on the path
+- * upward is the tree.
+- */
+-export type DestinationBranchRead =
+-  | { readonly known: true; readonly branch: string; readonly chain: readonly string[] }
+-  | { readonly known: false; readonly why: string };
+-
+-/** Where the work on #issue has to land to be delivered. */
+-export function readDestinationBranch(repo: string, issue: number): DestinationBranchRead {
+-  const parent = parentIssueOf(repo, issue);
+-  if (!parent.known) return { known: false, why: parent.why };
+-  if (parent.parent !== 0) {
+-    // The parent's branch, and wherever the parent's own work has been delivered since:
+-    // that is where this work has to land, because it is where the tree above it
+-    // continues from. Without the walk, a child of a delivered parent is asked to
+-    // deliver into a branch that no longer exists, and one whose work landed one hop
+-    // below the end of the walk is read as undelivered.
+-    const work = workBranchOf(repo, parent.parent);
+-    if (!work.known) return { known: false, why: work.why };
+-    // `""` is the base branch, so the chain's last element has to be replaced with the
+-    // name a pull request would use there — the same answer a root issue gets below.
+-    if (work.branch) return { known: true, branch: work.branch, chain: work.chain };
+-    const base = baseBranchName(repo);
+-    if (!base.known) return base;
+-    return { known: true, branch: base.name, chain: [...work.chain.slice(0, -1), base.name] };
+-  }
+-  const base = baseBranchName(repo);
+-  if (!base.known) return base;
+-  return { known: true, branch: base.name, chain: [base.name] };
+-}
+-
+-/**
+- * The base branch's name: the configured one when set, the repository's default branch
+- * when not.
+- *
+- * A root issue aims where `create_pr` aims, and a sub-issue whose parent's work reached
+- * the base aims at the base too — so both ask this. Asked of GitHub rather than of the
+- * remote's HEAD symref, because the fact that decides a close is GitHub's answer and it
+- * is a read the fake can answer; the git reader in `branch-reads.ts` answers a push's
+- * destination, which is a different question about the same branch.
+- */
+-function baseBranchName(repo: string): { known: true; name: string } | { known: false; why: string } {
+-  const configured = getBaseBranch().trim();
+-  if (configured) return { known: true, name: configured };
+-  const read = gh("api", `repos/${repo}`, "--jq", ".default_branch");
+-  if (read.code !== 0) {
+-    const why = `could not read the repository's default branch: ${(read.stderr || read.stdout).trim()}`;
+-    console.error(`[atomaton-branch-delivery] WARN ${why}`);
+-    return { known: false, why };
+-  }
+-  const name = read.stdout.trim();
+-  if (!name) {
+-    const why = "GitHub named no default branch for the repository";
+-    console.error(`[atomaton-branch-delivery] WARN ${why}`);
+-    return { known: false, why };
+-  }
+-  return { known: true, name };
+-}
+-
+-/**
+- * Where the work on #issue has to land, and which of its own branches has not
+- * landed there.
+- *
+- * `destination` is read only when the issue owns branches — an issue with no
+- * branches (an investigation, a report, a branch deleted on landing) is
+- * closeable and asks nothing else, which is why the field is optional: it is
+- * absent exactly where no blocked verdict can arise. Every per-branch read
+- * must answer for the whole to: one branch whose delivery cannot be read is
+- * not "the branches I could read are delivered", it is a guess.
+- */
+-export type BranchDeliveryRead =
+-  | { readonly known: true; readonly destination?: string; readonly undelivered: string[] }
+-  | { readonly known: false; readonly why: string };
+-
+-/** The delivery state of #issue's own branches, read against the branch their work merges into. */
+-export function readBranchDelivery(repo: string, issue: number): BranchDeliveryRead {
+-  const listed = listedIssueBranches(repo, issue);
+-  if (!listed.known) return { known: false, why: listed.why };
+-  if (listed.branches.length === 0) return { known: true, undelivered: [] };
+-
+-  const destination = readDestinationBranch(repo, issue);
+-  if (!destination.known) return { known: false, why: destination.why };
+-
+-  const undelivered: string[] = [];
+-  for (const branch of listed.branches) {
+-    const read = tipDelivered(repo, branch.name, branch.tip, destination.chain);
+-    if (!read.known) return { known: false, why: read.why };
+-    if (!read.delivered) undelivered.push(branch.name);
+-  }
+-  return { known: true, destination: destination.branch, undelivered };
+-}
+diff --git a/src/adapters/github/branch-placement.ts b/src/adapters/github/branch-placement.ts
+index 67813232e..594e2ff6d 100644
+--- a/src/adapters/github/branch-placement.ts
++++ b/src/adapters/github/branch-placement.ts
+@@ -345,7 +345,7 @@ export type WorkBranchRead =
+  *
+  * A read that failed answers `known: false`, which is not a branch with no work in it.
+  * `stackedBaseFor` cuts from the base on that answer, `stackedPrBase` refuses, and the
+- * close gate in `branch-delivery.ts` holds the close — each decides for itself, because
++ * close gate in `remaining-branches.ts` holds the close — each decides for itself, because
+  * only it knows which way its own guess would cost.
+  */
+ /** Where one branch's work went: the branch itself, then each branch a landing moved it to. */
+diff --git a/src/adapters/github/branch-reads.test.ts b/src/adapters/github/branch-reads.test.ts
+index 81e1b6c39..f3037f0b3 100644
+--- a/src/adapters/github/branch-reads.test.ts
++++ b/src/adapters/github/branch-reads.test.ts
+@@ -25,7 +25,7 @@ const HERE = import.meta.dir;
+ 
+ type Rules = FakeGhRule[];
+ 
+-/** Runs `body` with `reads`, `placement` and `delivery` imported, and returns what it printed. */
++/** Runs `body` with `reads`, `placement` and `remaining` imported, and returns what it printed. */
+ function run<T>(
+   body: string,
+   cwd: string,
+@@ -38,7 +38,7 @@ function run<T>(
+     [
+       `const reads = await import(${JSON.stringify(importable(join(HERE, "branch-reads.ts")))});`,
+       `const placement = await import(${JSON.stringify(importable(join(HERE, "branch-placement.ts")))});`,
+-      `const delivery = await import(${JSON.stringify(importable(join(HERE, "branch-delivery.ts")))});`,
++      `const remaining = await import(${JSON.stringify(importable(join(HERE, "remaining-branches.ts")))});`,
+       "try {",
+       body,
+       "} catch (e) {",
+@@ -712,84 +712,6 @@ describe("a parent that owns a second branch", () => {
+     }
+   });
+ 
+-  /**
+-   * The close gate's side of the same state. A child whose pull request merged into
+-   * `atomaton/issue-12` before the parent began its second piece of work delivered — the
+-   * work reached the tree — so the destination the gate asks about still names that
+-   * branch, even though a new pull request would now aim at `atomaton/issue-12-2`.
+-   * Without it, the gate refuses a close that already happened with advice nobody can
+-   * act on.
+-   */
+-  test("a landing in the first branch still counts as delivered once the parent moved on", () => {
+-    const { root, work, rules } = twoBranches();
+-    try {
+-      const body = `process.stdout.write(JSON.stringify({ destination: delivery.readDestinationBranch("o/r", 1) }));`;
+-      const { value } = run<{ destination: { known: true; branch: string; chain: string[] } }>(body, work, { rules });
+-      expect(value.destination.branch).toBe("atomaton/issue-12-2");
+-      expect(value.destination.chain).toContain("atomaton/issue-12");
+-    } finally {
+-      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+-    }
+-  });
+-
+-  /**
+-   * The state an ordinary merge leaves, and the one a chain built from the branch list
+-   * misses: `atomaton/issue-12` was DELETED when its work was delivered, so origin holds
+-   * only `-2` — and `atomaton/issue-12` is still a stop a child merged into. The close
+-   * gate has to read that child's work as delivered; a chain without that name refuses a
+-   * close that already happened, with advice nobody can act on.
+-   */
+-  test("a child that merged into the deleted first branch has delivered", () => {
+-    const { root, work } = makeRemote(["atomaton/issue-12-2"]);
+-    try {
+-      const body = `process.stdout.write(JSON.stringify({ delivery: delivery.readBranchDelivery("o/r", 1) }));`;
+-      const { value } = run<{ delivery: { known: true; destination?: string; undelivered: string[] } }>(body, work, {
+-        rules: [
+-          ...SUB_ISSUE,
+-          branchList(12, [{ name: "atomaton/issue-12-2", tip: "b2b2b2" }]),
+-          noPullRequestsFrom("atomaton/issue-12-2"),
+-          // The deleted branch's work went to the base branch.
+-          { ...pullRequestsFrom("atomaton/issue-12", [{ base: "main", head: "a1a1a1" }]), notMatch: ["issue-12-2"] },
+-          branchList(1, [{ name: "atomaton/issue-1", tip: "c3c3c3" }], ["issue-12"]),
+-          // The child merged into `atomaton/issue-12` before the second round began.
+-          { ...pullRequestsFrom("atomaton/issue-1", [{ base: "atomaton/issue-12", head: "c3c3c3" }]), notMatch: ["issue-12"] },
+-        ],
+-      });
+-      expect(value.delivery.destination).toBe("atomaton/issue-12-2");
+-      expect(value.delivery.undelivered).toEqual([]);
+-    } finally {
+-      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+-    }
+-  });
+-
+-  /**
+-   * The other half of the same chain: where the first round's work was delivered. The
+-   * parent's branch was gone when that round landed, so a child cut then aimed its pull
+-   * request at `atomaton/issue-11` — and that name has to count as delivery too.
+-   */
+-  test("a child that merged into the branch the first round was delivered to has delivered", () => {
+-    const { root, work } = makeRemote(["atomaton/issue-11", "atomaton/issue-12-2"]);
+-    try {
+-      const body = `process.stdout.write(JSON.stringify({ delivery: delivery.readBranchDelivery("o/r", 1) }));`;
+-      const { value } = run<{ delivery: { known: true; destination?: string; undelivered: string[] } }>(body, work, {
+-        rules: [
+-          ...SUB_ISSUE,
+-          branchList(12, [{ name: "atomaton/issue-12-2", tip: "b2b2b2" }]),
+-          noPullRequestsFrom("atomaton/issue-12-2"),
+-          { ...pullRequestsFrom("atomaton/issue-12", [{ base: "atomaton/issue-11", head: "a1a1a1" }]), notMatch: ["issue-12-2"] },
+-          // #11's branch carries that work and has not been delivered onward itself.
+-          noPullRequestsFrom("atomaton/issue-11"),
+-          branchList(1, [{ name: "atomaton/issue-1", tip: "c3c3c3" }], ["issue-11", "issue-12"]),
+-          { ...pullRequestsFrom("atomaton/issue-1", [{ base: "atomaton/issue-11", head: "c3c3c3" }]), notMatch: ["issue-11", "issue-12"] },
+-        ],
+-      });
+-      expect(value.delivery.destination).toBe("atomaton/issue-12-2");
+-      expect(value.delivery.undelivered).toEqual([]);
+-    } finally {
+-      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+-    }
+-  });
+-
+   /**
+    * The newest branch's own delivery is followed like any other. The first branch is
+    * gone; a second was minted after it landed, took the parent's next piece of work, and
+@@ -945,3 +867,42 @@ describe("branchForCommit after a detached start on the parent's tip", () => {
+     }
+   });
+ });
++
++/**
++ * The close gate's one question (#1760): is any of the issue's own branches still on the
++ * remote. Pull requests are not asked, and a read that fails counts as "still there".
++ */
++describe("remaining-branches.ts remainingIssueBranches", () => {
++  type Remaining = { branches: string[]; remains: boolean; unreadable?: string };
++  const ask = (rules: Rules): Remaining => {
++    const { root, work } = makeRemote();
++    try {
++      const body = `process.stdout.write(JSON.stringify(remaining.remainingIssueBranches("o/r", 12)));`;
++      return run<Remaining>(body, work, { rules }).value;
++    } finally {
++      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
++    }
++  };
++
++  test("a branch still on the remote holds the close, and every ordinal is listed", () => {
++    const read = ask([ownsBranches(12, ["atomaton/issue-12", "atomaton/issue-12-2"])]);
++    expect(read.remains).toBe(true);
++    expect(read.branches).toEqual(["atomaton/issue-12", "atomaton/issue-12-2"]);
++  });
++
++  test("no branch left lets the close through", () => {
++    expect(ask([ownsBranches(12)])).toEqual({ branches: [], remains: false });
++  });
++
++  test("another issue's branch does not hold the close", () => {
++    const read = ask([ownsBranches(12, ["atomaton/issue-123"])]);
++    expect(read.remains).toBe(false);
++  });
++
++  test("a list that cannot be read holds the close", () => {
++    const read = ask([{ match: ["matching-refs"], code: 1, stdout: "", stderr: "HTTP 502" }]);
++    expect(read.remains).toBe(true);
++    expect(read.branches).toEqual([]);
++    expect(read.unreadable).toContain("HTTP 502");
++  });
++});
+diff --git a/src/adapters/github/issue-branches.ts b/src/adapters/github/issue-branches.ts
+index 2975fe573..254c289f7 100644
+--- a/src/adapters/github/issue-branches.ts
++++ b/src/adapters/github/issue-branches.ts
+@@ -21,15 +21,6 @@ import { ordinalToResume, type OwnedBranch } from "../../domain/work/issue-branc
+  */
+ export interface IssueBranch extends OwnedBranch {
+   name: string;
+-  /**
+-   * Why the `merged` flag could not be read, when it could not be.
+-   *
+-   * `collectIssueBranches` collapses a failed read into `merged: false`, which is
+-   * the safe direction for the resume rule it feeds — but a caller that must not
+-   * act on a guess (`branch-delivery.ts`, which gates the close on it) needs the
+-   * failure named rather than flattened.
+-   */
+-  unreadable?: string;
+ }
+ 
+ function log(message: string): void {
+@@ -84,11 +75,9 @@ export type IssueBranchesRead =
+  * The remote branches this issue owns, with the tip each points at — the listing
+  * and the ownership, and nothing about delivery.
+  *
+- * Split out of `collectIssueBranches` so a caller that asks the delivery
+- * question differently (`branch-delivery.ts` filters the pull requests by the
+- * branch the work merges into, where this one asks only whether a tip landed
+- * anywhere) reads the same list once rather than keeping two copies of the
+- * listing and the ownership.
++ * Split out of `collectIssueBranches` so a caller that only asks which branches
++ * exist (`remaining-branches.ts`) reads the same list once rather than keeping two
++ * copies of the listing and the ownership.
+  */
+ export interface ListedBranch {
+   name: string;
+@@ -140,13 +129,11 @@ export function collectIssueBranches(repo: string, issueNumber: number): IssueBr
+     const read = tipDelivered(repo, entry.name, entry.tip);
+     // A failed read stays "unmerged": resuming a branch that turned out to have
+     // nothing new costs a run that starts one branch too early, and reporting a
+-    // branch with undelivered work as landed loses it. The failure is carried so a
+-    // caller that cannot act on a guess does not have to (`branch-delivery.ts`).
++    // branch with undelivered work as landed loses it.
+     return {
+       name: entry.name,
+       ordinal: entry.ordinal,
+       merged: read.known ? read.delivered : false,
+-      ...(read.known ? {} : { unreadable: read.why }),
+     };
+   });
+   return { known: true, branches };
+diff --git a/src/adapters/github/merge-execution.ts b/src/adapters/github/merge-execution.ts
+index dde672d38..bc641234a 100644
+--- a/src/adapters/github/merge-execution.ts
++++ b/src/adapters/github/merge-execution.ts
+@@ -97,6 +97,12 @@ export interface MergeExecution {
+   stage: "not-ready" | "refused" | "merged";
+   /** Why it did not merge: the blockers numbered, or one sentence. Empty when merged. */
+   detail: string;
++  /**
++   * The head branch a merged pull request left behind because deleting it failed. The
++   * merge stands; the branch is what keeps the issue it belongs to from closing, so
++   * `merge_pr` says so rather than leaving it in a log.
++   */
++  branchRemains?: string;
+ }
+ 
+ /**
+@@ -164,8 +170,9 @@ export function executeMerge(request: MergeRequest): MergeExecution {
+   // branch and the update branch are pushed again by the next run of the same job —
+   // while an issue's branch is what the next piece of work on that issue wants the
+   // plain name of. See `deleteMergedBranch`.
++  let branchRemains: string | undefined;
+   if (actor === "agent") {
+-    deleteMergedBranch(repo, refs.headRefName);
++    if (!deleteMergedBranch(repo, refs.headRefName)) branchRemains = refs.headRefName;
+     // Nothing else will: this merge produced no `push` event, because GitHub starts no
+     // workflow run for events the run's own token triggered.
+     //
+@@ -176,7 +183,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
+     dispatchCd(refs.baseRefName);
+   }
+ 
+-  return { standing, declared, refs, readiness, stage: "merged", detail: "" };
++  return { standing, declared, refs, readiness, stage: "merged", detail: "", ...(branchRemains ? { branchRemains } : {}) };
+ }
+ 
+ /**
+@@ -274,18 +281,19 @@ function mergeIdentity(token?: UpdateToken): string {
+  * left to count up from, and the new branch is cut from the base rather than
+  * from released history — the same outcome the suffix exists to produce.
+  *
+- * Never fails the merge. The merge is the outcome the agent was asked for, and a
+- * branch that outlives it is untidy, not broken.
++ * Never fails the merge. The merge is the outcome the agent was asked for. A branch
++ * that outlives it keeps its issue from closing, so the answer says whether it is gone.
+  */
+-function deleteMergedBranch(repo: string, branch: string): void {
+-  if (!branch) return;
++function deleteMergedBranch(repo: string, branch: string): boolean {
++  if (!branch) return true;
+   const { code, stderr, stdout } = gh("api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${branch}`);
+   if (code) {
+     // The merge is done and this does not undo it, but a token that cannot delete
+     // a ref is an environment fault -- and this repository accumulated 72 stray
+     // branches once already.
+     log(`WARN merged, but could not delete the branch ${branch}: ${stderr || stdout}`);
+-    return;
++    return false;
+   }
+   log(`deleted merged branch ${branch}`);
++  return true;
+ }
+diff --git a/src/adapters/github/remaining-branches.ts b/src/adapters/github/remaining-branches.ts
+new file mode 100644
+index 000000000..fb03631e4
+--- /dev/null
++++ b/src/adapters/github/remaining-branches.ts
+@@ -0,0 +1,28 @@
++/**
++ * remaining-branches.ts — which of an issue's own branches are still on the remote.
++ *
++ * The one question every close asks: a branch that has been merged is deleted, so one
++ * that is still there holds work nobody has taken in. A pure read, with no pull request
++ * in it — whether a pull request merged is not what decides, the branch is.
++ *
++ * A read that fails answers "remains". Closing an issue on a guess that its branch is
++ * gone is the direction that loses work; refusing on a guess costs one retry.
++ */
++import { listedIssueBranches } from "./issue-branches.ts";
++
++export interface RemainingBranches {
++  /** The issue's branches that exist on the remote, empty when none do or the read failed. */
++  readonly branches: readonly string[];
++  /** Why the list could not be read; set only when the read failed. */
++  readonly unreadable?: string;
++  /** Whether the close must be held: a branch is there, or nobody could tell. */
++  readonly remains: boolean;
++}
++
++/** The branches of #issue (`atomaton/issue-N`, `-2`, …) still on the remote. */
++export function remainingIssueBranches(repo: string, issue: number): RemainingBranches {
++  const listed = listedIssueBranches(repo, issue);
++  if (!listed.known) return { branches: [], unreadable: listed.why, remains: true };
++  const branches = listed.branches.map((branch) => branch.name);
++  return { branches, remains: branches.length > 0 };
++}
+diff --git a/src/domain/delivery/shipped-workflows.ts b/src/domain/delivery/shipped-workflows.ts
+index 218a19e24..f4712f513 100644
+--- a/src/domain/delivery/shipped-workflows.ts
++++ b/src/domain/delivery/shipped-workflows.ts
+@@ -109,6 +109,12 @@ export const RUNNER_WORKFLOW = dispatchableWorkflow("atomaton-runner.yml");
+  */
+ export const PR_VALIDATION_WORKFLOW = dispatchableWorkflow("atomaton-validate-pr.yml");
+ 
++/**
++ * The workflow that runs when an issue closes. A close made with `GITHUB_TOKEN` raises no
++ * event for it, so `!close_with_remove_branch` starts it by name.
++ */
++export const ISSUE_CLOSED_WORKFLOW = dispatchableWorkflow("atomaton-sub-issue-closed.yml");
++
+ /** The update machinery, started by `!upgrade` and by the release that just landed. */
+ export const UPDATE_WORKFLOW = dispatchableWorkflow("atomaton-update.yml");
+ 
+diff --git a/src/domain/work/close-readiness.test.ts b/src/domain/work/close-readiness.test.ts
+index c2f86036e..c8c7d13a2 100644
+--- a/src/domain/work/close-readiness.test.ts
++++ b/src/domain/work/close-readiness.test.ts
+@@ -2,32 +2,35 @@ import { describe, expect, test } from "bun:test";
+ import { blockedCloseMessage, forceCloseComment } from "./close-readiness.ts";
+ 
+ /**
+- * #1156: the branch gate's two words — the refusal the agent reads and the
+- * warning the person reads — pinned in pieces, because both have to survive a
+- * reword and each names a different reader.
++ * The branch gate's two words — the refusal the agent reads and the warning the person
++ * reads — pinned in pieces, because both have to survive a reword and each names a
++ * different reader.
+  */
+ describe("close-readiness", () => {
+   describe("blockedCloseMessage", () => {
+-    test("names the issue, the branch and the destination", () => {
+-      const message = blockedCloseMessage(1069, ["atomaton/issue-1069"], "atomaton/issue-1057");
++    test("names the issue and the branch that is still there", () => {
++      const message = blockedCloseMessage(1069, ["atomaton/issue-1069"]);
+       expect(message).toContain("#1069");
+       expect(message).toContain("`atomaton/issue-1069`");
+-      expect(message).toContain("`atomaton/issue-1057`");
+-      expect(message).toContain("not been delivered");
+-    });
+-
+-    test("tells the agent what to do instead, and that force is not a close", () => {
+-      const message = blockedCloseMessage(1069, ["atomaton/issue-1069"], "main");
+       expect(message).toContain("create_pr");
+       expect(message).toContain("force: true");
+       expect(message).toContain("warns a person on the issue and asks them to decide");
+     });
+ 
+-    test("several undelivered branches are named together", () => {
+-      const message = blockedCloseMessage(1069, ["atomaton/issue-1069", "atomaton/issue-1069-2"], "main");
++    test("offers !close_with_remove_branch as the way out", () => {
++      expect(blockedCloseMessage(1069, ["atomaton/issue-1069"])).toContain("!close_with_remove_branch");
++    });
++
++    test("several branches are named together", () => {
++      const message = blockedCloseMessage(1069, ["atomaton/issue-1069", "atomaton/issue-1069-2"]);
+       expect(message).toContain("`atomaton/issue-1069`, `atomaton/issue-1069-2`");
+       expect(message).toContain("branches");
+-      expect(message).toContain("hold");
++    });
++
++    test("a list that could not be read says so rather than naming a branch", () => {
++      const message = blockedCloseMessage(1069, [], "HTTP 502");
++      expect(message).toContain("could not be listed");
++      expect(message).toContain("HTTP 502");
+     });
+   });
+ 
+@@ -39,15 +42,11 @@ describe("close-readiness", () => {
+         notify: "yuma-seno",
+         issue: 1069,
+         branches: ["atomaton/issue-1069"],
+-        destination: "main",
+         body,
+       });
+       expect(comment.startsWith("@yuma-seno")).toBe(true);
+       expect(comment).toContain("not closed");
+       expect(comment).toContain("`atomaton/issue-1069`");
+-      expect(comment).toContain("`main`");
+-      // The person judging whether to close over the branch reads the agent's
+-      // conclusion too.
+       expect(comment).toContain("It landed.");
+       // The ask comes before the report, because it is the sentence the reader
+       // acts on.
+@@ -59,12 +58,12 @@ describe("close-readiness", () => {
+         notify: "",
+         issue: 1069,
+         branches: ["atomaton/issue-1069"],
+-        destination: "main",
+         body,
+       });
+       expect(comment).not.toContain("@");
+       expect(comment).toContain("still not a close");
+       expect(comment).toContain("Close the issue yourself");
++      expect(comment).toContain("!close_with_remove_branch");
+     });
+   });
+ });
+diff --git a/src/domain/work/close-readiness.ts b/src/domain/work/close-readiness.ts
+index 2191f2622..82adf7c4f 100644
+--- a/src/domain/work/close-readiness.ts
++++ b/src/domain/work/close-readiness.ts
+@@ -1,15 +1,14 @@
+ /**
+- * close-readiness.ts — an issue is not closed as complete while its branch is
+- * undelivered (#1156), or while it holds a child nobody ever started (#1283).
++ * close-readiness.ts — an issue is not closed as complete while its own branch is
++ * still on the remote (#1156, #1760), or while it holds a child nobody ever started
++ * (#1283).
+  *
+  * #1069 is the shape the first rule answers: six children's pull requests merged
+  * into `atomaton/issue-1069`, none out of it, and the issue closed as complete
+  * with a comment promising the parent the aggregation — while every commit the
+- * branch held stayed off main. The read that decides lives in
+- * `adapters/github/branch-delivery.ts`, which answers with the names of the
+- * branches whose work has landed in no merged pull request aimed at the branch
+- * their work merges into; a non-empty answer holds the close, however many other
+- * branches delivered.
++ * branch held stayed off main. A merged branch is deleted, so the read that decides
++ * is whether any branch is left (`adapters/github/remaining-branches.ts`); a branch
++ * that is, or a list that could not be read, holds the close.
+  *
+  * The second rule is `unlaunchedChildrenMessage` below: palm #142 accepted its
+  * children's work and concluded while a child it had never started was still
+@@ -26,11 +25,6 @@
+  */
+ import { mentionPrefix } from "./mention.ts";
+ 
+-/** The clause naming where an issue's work has to land. */
+-function destinationClause(destination: string): string {
+-  return `the branch its work merges into (\`${destination}\`)`;
+-}
+-
+ /**
+  * The refusal for a close that would leave a child behind (#1283, #1703).
+  *
+@@ -69,6 +63,42 @@ export function unlaunchedChildrenMessage(
+   return lines.join("\n");
+ }
+ 
++/** The sentence naming what holds the close: the branches left, or the read that failed. */
++function heldClause(branches: readonly string[], unreadable: string | undefined): string {
++  if (branches.length === 0) {
++    return `its branches could not be listed (${unreadable ?? "no reason given"}), so whether any is left is unknown`;
++  }
++  const held = branches.map((name) => `\`${name}\``).join(", ");
++  return `its branch${branches.length > 1 ? "es" : ""} ${held} ${branches.length > 1 ? "are" : "is"} still on the remote, so the work has not been merged`;
++}
++
++/** The way out for the person, written once so both refusals offer the same one. */
++const CLOSE_WITH_REMOVE_BRANCH =
++  "To close it anyway, comment `!close_with_remove_branch` on the issue: that deletes the branch and closes it.";
++
++/**
++ * The comment that reopens an issue closed while its branch is still on the remote.
++ *
++ * Written for the person, not the agent: the close it undoes may have been theirs, so it
++ * says why it was undone and the two ways out — merge the branch (and have it deleted),
++ * or `!close_with_remove_branch`. The automatic-deletion pointer is there because a branch
++ * a person merged by hand and left behind reads exactly like an unmerged one.
++ */
++export function reopenedNotice(
++  login: string,
++  issue: number,
++  branches: readonly string[],
++  unreadable?: string,
++): string {
++  return [
++    `${login ? `@${login} ` : ""}Issue #${issue} was closed and has been reopened: ${heldClause(branches, unreadable)}.`,
++    "",
++    "If the branch was merged, delete it and close this issue again. Turning on \"Automatically delete head branches\" " +
++      "in the repository settings does that after every merge.",
++    CLOSE_WITH_REMOVE_BRANCH,
++  ].join("\n");
++}
++
+ /**
+  * The refusal handed back to the agent that asked for the close.
+  *
+@@ -81,18 +111,16 @@ export function unlaunchedChildrenMessage(
+ export function blockedCloseMessage(
+   issue: number,
+   branches: readonly string[],
+-  destination: string,
++  unreadable?: string,
+ ): string {
+-  const held = branches.map((name) => `\`${name}\``).join(", ");
+-  const plural = branches.length > 1;
+   return [
+-    `Issue #${issue} is not closed: its branch${plural ? "es" : ""} ${held} ` +
+-      `hold${plural ? "" : "s"} work that has not been delivered — no merged pull request has landed ` +
+-      `the current tip into ${destinationClause(destination)}.`,
++    `Issue #${issue} is not closed: ${heldClause(branches, unreadable)}.`,
+     "",
+-    "Deliver the branch first: open its pull request with create_pr, and request this close again once it has merged.",
++    "Deliver the branch first: open its pull request with create_pr, and request this close again once it has merged " +
++      "and the branch is gone.",
+     "If the work is unwanted, or has landed another way, call this again with force: true — that still does not " +
+       "close the issue; it warns a person on the issue and asks them to decide.",
++    CLOSE_WITH_REMOVE_BRANCH,
+   ].join("\n");
+ }
+ 
+@@ -109,23 +137,67 @@ export function forceCloseComment(request: {
+   notify?: string;
+   issue: number;
+   branches: readonly string[];
+-  destination: string;
++  /** Why the branches could not be listed, when `branches` is empty for that reason. */
++  unreadable?: string;
+   /** The agent's conclusion, posted underneath the warning. */
+   body: string;
+ }): string {
+   const mention = mentionPrefix(request.notify);
+-  const held = request.branches.map((name) => `\`${name}\``).join(", ");
+-  const plural = request.branches.length > 1;
+   return [
+-    `${mention}**This issue was not closed: ${held} still hold${plural ? "" : "s"} work ` +
+-      `that has not been delivered into ${destinationClause(request.destination)}.**`,
++    `${mention}**This issue was not closed: ${heldClause(request.branches, request.unreadable)}.**`,
+     "",
+     "The agent asked for the close to be forced, and that is still not a close: this asks you instead, " +
+-      "because the branch's current tip has landed in no merged pull request and the work may still be missing.",
++      "because the branch may still hold work that is missing.",
+     "",
+     "Close the issue yourself only if that work is unwanted, or has landed another way; " +
+       "otherwise the branch still needs its pull request upward.",
++    CLOSE_WITH_REMOVE_BRANCH,
+     "",
+     request.body,
+   ].join("\n");
+ }
++
++/**
++ * The receipt for `!close_with_remove_branch`: the branches that were deleted, named, and
++ * what happens next. Posted before the close, so a reader of the thread sees what was
++ * thrown away even when the close that follows fails.
++ */
++export function branchesRemovedNotice(issue: number, branches: readonly string[]): string {
++  const named =
++    branches.length === 0
++      ? `Neither #${issue} nor anything under it had a branch left on the remote, so none was deleted.`
++      : `Deleted ${branches.length === 1 ? "this branch" : "these branches"}, whose work was not merged: ` +
++        `${branches.map((name) => `\`${name}\``).join(", ")}.`;
++  return `${named}\n\nClosing #${issue} as not planned.`;
++}
++
++/**
++ * Why `!close_with_remove_branch` did nothing. Nothing was deleted and nothing was closed,
++ * and each reason names its own way forward.
++ */
++export function closeWithRemoveBranchRefusal(
++  issue: number,
++  why:
++    | { readonly kind: "pull-request" }
++    | { readonly kind: "running"; readonly nodes: readonly number[] }
++    | { readonly kind: "unreadable"; readonly detail: string }
++    | { readonly kind: "not-deleted"; readonly branches: readonly string[]; readonly deleted: readonly string[] },
++): string {
++  const head = "`!close_with_remove_branch` did nothing";
++  switch (why.kind) {
++    case "pull-request":
++      return `${head}: it acts on an issue, and #${issue} is a pull request. Comment it on the issue the pull request belongs to.`;
++    case "running":
++      return (
++        `${head}: a run is working on ${why.nodes.map((n) => `#${n}`).join(", ")}, and a branch deleted under a running ` +
++        "agent is created again by its next push. Comment `!stop` on the issue first, then `!close_with_remove_branch` again."
++      );
++    case "unreadable":
++      return `${head}: ${why.detail}. Nothing was deleted and #${issue} is still open. Comment it again to retry.`;
++    case "not-deleted": {
++      const left = why.branches.map((name) => `\`${name}\``).join(", ");
++      const gone = why.deleted.length > 0 ? ` Already deleted: ${why.deleted.map((name) => `\`${name}\``).join(", ")}.` : "";
++      return `${head} to the end: could not delete ${left}.${gone} #${issue} is still open. Comment it again to retry.`;
++    }
++  }
++}
+diff --git a/src/domain/work/comment-command.test.ts b/src/domain/work/comment-command.test.ts
+index e03299aed..570b81358 100644
+--- a/src/domain/work/comment-command.test.ts
++++ b/src/domain/work/comment-command.test.ts
+@@ -85,6 +85,21 @@ describe("parseCommentCommand", () => {
+     expect(result.error).toContain("'/<agent>'");
+   });
+ 
++  test("`!close_with_remove_branch` is a control command, and widening the name rule leaves the others alone", () => {
++    expect(parseCommentCommand("!close_with_remove_branch")).toEqual({
++      agent: "",
++      control: "close_with_remove_branch",
++      sessionMode: "continue",
++      error: "",
++    });
++    expect(parseCommentCommand("!stop").control).toBe("stop");
++    expect(parseCommentCommand("!close_with_remove_branch now").error).toContain("takes nothing after it");
++    // A name with an underscore that is not a control command is still prose.
++    expect(parseCommentCommand("!close_with_other_thing").control).toBe("");
++    // `recover` stays the agent command's modifier, not a control command.
++    expect(parseCommentCommand("/engineer recover")).toMatchObject({ agent: "engineer", sessionMode: "recover" });
++  });
++
+   /**
+    * A bang followed by a letter happens in ordinary prose ("!important", an
+    * emphatic "!nice"). Only the names the machinery answers to may become
+diff --git a/src/domain/work/comment-command.ts b/src/domain/work/comment-command.ts
+index ce782af5c..a4107ad4f 100644
+--- a/src/domain/work/comment-command.ts
++++ b/src/domain/work/comment-command.ts
+@@ -41,7 +41,7 @@ const COMMAND_RE = new RegExp(`^\\/(${AGENT_NAME_PATTERN})(?:\\s+(.*))?$`);
+  * slash stays the agent's, and `/stop` asks for an agent by that name rather than
+  * reaching here.
+  */
+-const CONTROL_RE = /^!([a-z][a-z0-9-]*)(?:\s+(.*))?$/;
++const CONTROL_RE = /^!([a-z][a-z0-9_-]*)(?:\s+(.*))?$/;
+ // Deliberately NOT `DISPATCH_TAG.read` from `adapters/github/tags.ts`, and the
+ // difference is load-bearing: this must be anchored to the start of a line so a
+ // dispatch marker quoted inside a human's comment cannot trigger a run, whereas
+diff --git a/src/domain/work/control-commands.ts b/src/domain/work/control-commands.ts
+index ba13e31ef..c1667115a 100644
+--- a/src/domain/work/control-commands.ts
++++ b/src/domain/work/control-commands.ts
+@@ -31,6 +31,11 @@
+  * `!upgrade` takes a newer template release onto this repository — the one command
+  * that acts on the deployment rather than on a run. See the update workflow.
+  *
++ * `!close_with_remove_branch` is the way out for an issue whose branch is still on the
++ * remote and is not going to be merged: it deletes the branches of the issue and of
++ * everything under it, and closes the issue as not planned. See
++ * `entrypoints/machinery/close-with-remove-branch.ts`.
++ *
+  * Neither stop nor resume is a state. A stopped run has ended and handed back to a
+  * person, which is the same terminal state as an agent that finished its turn, ran
+  * out of time, or hit the chain's limit — `domain/work/turn.ts` tells them apart by
+@@ -40,7 +45,7 @@
+  */
+ 
+ /** Every control command, as it is typed after the bang. */
+-export const CONTROL_COMMAND_NAMES = ["stop", "resume", "upgrade"] as const;
++export const CONTROL_COMMAND_NAMES = ["stop", "resume", "upgrade", "close_with_remove_branch"] as const;
+ 
+ export type ControlCommand = (typeof CONTROL_COMMAND_NAMES)[number] | "";
+ 
+diff --git a/src/entrypoints/machinery/close-with-remove-branch.test.ts b/src/entrypoints/machinery/close-with-remove-branch.test.ts
+new file mode 100644
+index 000000000..288a9ea1e
+--- /dev/null
++++ b/src/entrypoints/machinery/close-with-remove-branch.test.ts
+@@ -0,0 +1,136 @@
++import { describe, expect, test } from "bun:test";
++import { rmSync } from "node:fs";
++import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import type { FakeGhRule } from "./testing/harness.ts";
++
++const ROOT = 803;
++const CHILD = 807;
++const IDLE_THREAD = "[]";
++const RUNNING_THREAD = JSON.stringify([
++  { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } },
++  { id: 2, body: "<!-- atomaton:took=1 run=7 -->", user: { type: "Bot" } },
++]);
++
++const refs = (issue: number, ...names: string[]): FakeGhRule => ({
++  match: ["matching-refs", `heads/atomaton/issue-${issue}`],
++  stdout: JSON.stringify(names.map((name) => ({ ref: `refs/heads/${name}`, object: { sha: "abc" } }))),
++});
++
++const tree = (...children: number[]): FakeGhRule => ({
++  match: ["api", "graphql"],
++  stdout: JSON.stringify({
++    data: {
++      repository: {
++        issueOrPullRequest: {
++          __typename: "Issue",
++          parent: null,
++          subIssues: { nodes: children.map((number) => ({ number, title: `#${number}`, state: "OPEN", labels: { nodes: [] } })) },
++          closedByPullRequestsReferences: { nodes: [] },
++          timelineItems: { nodes: [] },
++        },
++      },
++    },
++  }),
++});
++
++const open = (number: number): FakeGhRule => ({
++  match: ["api", `issues/${number}`],
++  notMatch: ["comments", "PATCH"],
++  stdout: JSON.stringify({ state: "open", labels: [] }),
++});
++
++/** `first` answers before the defaults do: the one thing a test needs to be different from an idle tree. */
++function run(rules: FakeGhRule[], type = "issue", first: FakeGhRule[] = []) {
++  const configDir = makeConfigDir({});
++  try {
++    const result = runWithFakeGh(scriptPath("close-with-remove-branch.ts"), ["--number", String(ROOT), "--commenter", "octocat", "--type", type], {
++      cwd: configDir,
++      env: { GITHUB_REPOSITORY: "owner/repo" },
++      rules: [
++        ...first,
++        ...COMMENT_READBACK_RULES,
++        linkHistoryRule(ROOT, null),
++        linkHistoryRule(CHILD, ROOT),
++        { match: ["pr", "list", "parent-issue="], stdout: "[]" },
++        { match: ["api", `issues/${ROOT}/comments`], stdout: IDLE_THREAD },
++        { match: ["api", `issues/${CHILD}/comments`], stdout: IDLE_THREAD },
++        ...rules,
++        { match: ["DELETE"] },
++        { match: ["PATCH"], stdout: "{}" },
++        { match: ["workflow", "run"] },
++        { match: ["issue", "comment"] },
++      ],
++    });
++    const calls = result.ghCalls.map((call) => call.join(" "));
++    return {
++      ...result,
++      deletes: calls.filter((call) => call.includes("DELETE")),
++      closes: calls.filter((call) => call.includes("PATCH") && call.includes("state=closed")),
++      dispatches: calls.filter((call) => call.includes("workflow") && call.includes("run")),
++      said: commentWrites(result.ghCalls).map((write) => write.body).join("\n"),
++    };
++  } finally {
++    rmSync(configDir, { recursive: true, force: true });
++  }
++}
++
++describe("close-with-remove-branch.ts", () => {
++  test("deletes the branches of the issue and of what is under it, names them, closes as not planned, and starts the close workflow", () => {
++    const r = run([open(ROOT), open(CHILD), tree(CHILD), refs(ROOT, `atomaton/issue-${ROOT}`), refs(CHILD, `atomaton/issue-${CHILD}`, `atomaton/issue-${CHILD}-2`)]);
++    expect(r.status).toBe(0);
++    expect(r.deletes.map((call) => call.split("git/refs/heads/")[1])).toEqual([
++      `atomaton/issue-${ROOT}`,
++      `atomaton/issue-${CHILD}`,
++      `atomaton/issue-${CHILD}-2`,
++    ]);
++    for (const branch of [`atomaton/issue-${ROOT}`, `atomaton/issue-${CHILD}`, `atomaton/issue-${CHILD}-2`]) expect(r.said).toContain(branch);
++    expect(r.closes).toHaveLength(1);
++    expect(r.closes[0]).toContain("state_reason=not_planned");
++    expect(r.dispatches).toHaveLength(1);
++    expect(r.dispatches[0]).toContain("atomaton-sub-issue-closed.yml");
++    expect(r.dispatches[0]).toContain(`number=${ROOT}`);
++    expect(r.dispatches[0]).toContain("closer=octocat");
++  });
++
++  test("a pull request thread is told no, and nothing is read or touched", () => {
++    const r = run([], "pr");
++    expect(r.status).toBe(0);
++    expect(r.said).toContain("is a pull request");
++    expect(r.deletes).toEqual([]);
++    expect(r.closes).toEqual([]);
++    expect(r.dispatches).toEqual([]);
++  });
++
++  test("a run anywhere in the tree refuses it and says to stop first", () => {
++    const r = run([open(ROOT), open(CHILD), tree(CHILD)], "issue", [{ match: ["api", `issues/${CHILD}/comments`], stdout: RUNNING_THREAD }]);
++    expect(r.status).toBe(0);
++    expect(r.said).toContain("!stop");
++    expect(r.said).toContain(`#${CHILD}`);
++    expect(r.deletes).toEqual([]);
++    expect(r.closes).toEqual([]);
++    expect(r.dispatches).toEqual([]);
++  });
++
++  test("a branch that cannot be deleted leaves the issue open", () => {
++    const r = run([open(ROOT), open(CHILD), tree(), refs(ROOT, `atomaton/issue-${ROOT}`), { match: ["DELETE"], code: 1, stderr: "HTTP 422" }]);
++    expect(r.status).toBe(1);
++    expect(r.said).toContain(`atomaton/issue-${ROOT}`);
++    expect(r.closes).toEqual([]);
++    expect(r.dispatches).toEqual([]);
++  });
++
++  test("a branch list that cannot be read deletes nothing and closes nothing", () => {
++    const r = run([open(ROOT), tree(), { match: ["matching-refs"], code: 1, stderr: "HTTP 502" }]);
++    expect(r.status).toBe(1);
++    expect(r.deletes).toEqual([]);
++    expect(r.closes).toEqual([]);
++  });
++
++  test("an issue with no branch left is just closed", () => {
++    const r = run([open(ROOT), tree(), refs(ROOT)]);
++    expect(r.status).toBe(0);
++    expect(r.deletes).toEqual([]);
++    expect(r.closes).toHaveLength(1);
++    expect(r.dispatches).toHaveLength(1);
++  });
++});
+diff --git a/src/entrypoints/machinery/close-with-remove-branch.ts b/src/entrypoints/machinery/close-with-remove-branch.ts
+new file mode 100644
+index 000000000..5999c5f28
+--- /dev/null
++++ b/src/entrypoints/machinery/close-with-remove-branch.ts
+@@ -0,0 +1,118 @@
++#!/usr/bin/env bun
++/**
++ * close-with-remove-branch.ts — `!close_with_remove_branch`: throw an issue's unmerged work
++ * away on purpose, and close the issue over it.
++ *
++ * A branch still on the remote means its work was not merged, so an issue cannot close
++ * over one (`close-readiness.ts`, `reopen-if-branch-remains.ts`). This is the explicit way
++ * out, and it does four things in order:
++ *
++ *   1. delete the branches of the issue and of everything under it;
++ *   2. say which, on the thread;
++ *   3. close the issue as not planned;
++ *   4. start what a close sets going (`atomaton-sub-issue-closed.yml`).
++ *
++ * The fourth is a dispatch because this close is made with `GITHUB_TOKEN`, which raises
++ * no `issues: closed` event. That workflow stops the runs under the issue, closes the
++ * sub-issues, strips the turn labels, prunes and rewrites the dashboard, so there is one
++ * place that knows what closing means. Its branch guard does not run for the dispatch:
++ * the branches are gone, and a person asked for this close.
++ *
++ * Deleting comes first and is all-or-nothing about the close: an issue that could not be
++ * cleared is left open, because closing it over a branch that is still there is what the
++ * guard would undo. The order also makes a retry safe — a second command finds what is
++ * left.
++ *
++ * Refused, with a comment saying why and nothing touched: on a pull request, and while a
++ * run is working anywhere in the tree (a branch deleted under a running agent comes back
++ * with its next push). Who may type the command is the parse step's: it reads nothing from
++ * a person who cannot write to the repository.
++ *
++ * Env: GITHUB_REPOSITORY, GH_TOKEN
++ * Usage: close-with-remove-branch.ts --number N --commenter LOGIN --type issue|pr
++ */
++import { parseArgs } from "node:util";
++import { dispatchIssueClosed } from "../../adapters/actions/dispatch-targets.ts";
++import { commentOn } from "../../adapters/github/comments.ts";
++import { gh } from "../../adapters/github/gh.ts";
++import { listedIssueBranches } from "../../adapters/github/issue-branches.ts";
++import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
++import { readWorkTree } from "../../adapters/github/work-tree.ts";
++import { branchesRemovedNotice, closeWithRemoveBranchRefusal } from "../../domain/work/close-readiness.ts";
++import { subtree } from "../../domain/work/work-tree.ts";
++import { defineScript } from "./lib/script-ref.ts";
++
++export interface CloseWithRemoveBranchArgs {
++  number: string | number;
++  commenter: string;
++  type: string;
++}
++
++export const ref = defineScript<CloseWithRemoveBranchArgs>(import.meta.url);
++
++function main(): void {
++  const { values } = parseArgs({
++    args: Bun.argv.slice(2),
++    options: { number: { type: "string" }, commenter: { type: "string" }, type: { type: "string" } },
++  });
++  const repo = process.env.GITHUB_REPOSITORY ?? "";
++  const number = Number(values.number);
++  const commenter = (values.commenter ?? "").trim();
++  if (!repo || !Number.isInteger(number) || number <= 0 || !commenter) {
++    console.error("usage: GITHUB_REPOSITORY=owner/repo close-with-remove-branch.ts --number N --commenter LOGIN --type issue|pr");
++    process.exit(2);
++  }
++
++  const say = (body: string): void => {
++    if (!commentOn(repo, number, `${LLM_CONTEXT_TAG.write("exclude")}\n${body}`)) {
++      console.error(`::warning::could not post the notice on #${number}`);
++    }
++  };
++  const refuse = (why: Parameters<typeof closeWithRemoveBranchRefusal>[1], fatal: boolean): never => {
++    say(closeWithRemoveBranchRefusal(number, why));
++    process.exit(fatal ? 1 : 0);
++  };
++
++  if (values.type === "pr") refuse({ kind: "pull-request" }, false);
++
++  // The whole tree, or nothing: a branch under a child this could not read would be left
++  // behind, and the close would then stand over it.
++  const { nodes, problems } = readWorkTree(repo, number);
++  if (nodes.length === 0 || problems.length > 0) {
++    refuse({ kind: "unreadable", detail: `could not read the work under #${number} (${problems.join("; ")})` }, true);
++  }
++  const tree = subtree(nodes, number);
++
++  const running = tree.filter((node) => node.running).map((node) => node.number);
++  if (running.length > 0) refuse({ kind: "running", nodes: running }, false);
++
++  const branches: string[] = [];
++  for (const node of tree.filter((candidate) => candidate.kind === "issue")) {
++    const listed = listedIssueBranches(repo, node.number);
++    if (!listed.known) refuse({ kind: "unreadable", detail: listed.why }, true);
++    else branches.push(...listed.branches.map((branch) => branch.name));
++  }
++
++  const deleted: string[] = [];
++  const kept: string[] = [];
++  for (const name of branches) {
++    // `-X DELETE` on the ref, as the merge's own cleanup does (`merge-execution.ts`).
++    (gh("api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${name}`).code === 0 ? deleted : kept).push(name);
++  }
++  if (kept.length > 0) refuse({ kind: "not-deleted", branches: kept, deleted }, true);
++
++  say(branchesRemovedNotice(number, deleted));
++
++  const close = gh("api", "--method", "PATCH", `repos/${repo}/issues/${number}`, "-f", "state=closed", "-f", "state_reason=not_planned");
++  if (close.code !== 0) {
++    console.error(`::error::Could not close #${number}: ${(close.stderr || close.stdout).trim()}`);
++    process.exit(1);
++  }
++  if (!dispatchIssueClosed(repo, number, commenter)) {
++    console.error(`::error::#${number} is closed, but the workflow that acts on a close could not be started.`);
++    process.exit(1);
++  }
++  console.error(`#${number} closed as not planned by ${commenter}; deleted: ${deleted.join(", ") || "none"}`);
++}
++
++if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/reopen-if-branch-remains.test.ts b/src/entrypoints/machinery/reopen-if-branch-remains.test.ts
+new file mode 100644
+index 000000000..25f12fac1
+--- /dev/null
++++ b/src/entrypoints/machinery/reopen-if-branch-remains.test.ts
+@@ -0,0 +1,72 @@
++import { describe, expect, test } from "bun:test";
++import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { commentWrites, parseGithubOutput, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import type { FakeGhRule } from "./testing/harness.ts";
++
++const ISSUE = 12;
++
++const branches = (...names: string[]): FakeGhRule => ({
++  match: ["matching-refs", `heads/atomaton/issue-${ISSUE}`],
++  stdout: JSON.stringify(names.map((name) => ({ ref: `refs/heads/${name}`, object: { sha: "abc" } }))),
++});
++const issueRead: FakeGhRule = {
++  match: [`repos/owner/repo/issues/${ISSUE}`],
++  notMatch: ["PATCH", "matching-refs", "comments"],
++  stdout: JSON.stringify({ body: "<!-- atomaton:notify=alice -->", user: { login: "github-actions[bot]", type: "Bot" } }),
++};
++
++const reopenOk: FakeGhRule = { match: ["PATCH"], stdout: "{}" };
++
++function run(rules: FakeGhRule[]) {
++  const dir = mkdtempSync(join(tmpdir(), "atomaton-test-"));
++  try {
++    const outputFile = join(dir, "out");
++    writeFileSync(outputFile, "");
++    const result = runWithFakeGh(scriptPath("reopen-if-branch-remains.ts"), [], {
++      env: { GITHUB_OUTPUT: outputFile, GITHUB_REPOSITORY: "owner/repo", NUMBER: String(ISSUE) },
++      rules,
++    });
++    const reopens = result.ghCalls.filter((call) => call.includes("PATCH"));
++    return { ...result, reopens, out: parseGithubOutput(readFileSync(outputFile, "utf8")) };
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++}
++
++describe("reopen-if-branch-remains.ts", () => {
++  test("a child merged into its parent's branch has no branch left, so nothing is reopened", () => {
++    const r = run([branches()]);
++    expect(r.status).toBe(0);
++    expect(r.out.reopened).toBe("false");
++    expect(r.reopens).toEqual([]);
++    expect(commentWrites(r.ghCalls)).toEqual([]);
++  });
++
++  test("a parent closed before it reached main still has its branch: reopened, with the person mentioned and the way out", () => {
++    const r = run([reopenOk, branches(`atomaton/issue-${ISSUE}`), issueRead]);
++    expect(r.status).toBe(0);
++    expect(r.out.reopened).toBe("true");
++    expect(r.reopens).toHaveLength(1);
++    expect(r.reopens[0]!.join(" ")).toContain("state=open");
++    const body = commentWrites(r.ghCalls).find((write) => write.number === String(ISSUE))?.body ?? "";
++    expect(body).toContain("@alice");
++    expect(body).toContain(`atomaton/issue-${ISSUE}`);
++    expect(body).toContain("!close_with_remove_branch");
++    expect(body).toContain("Automatically delete head branches");
++  });
++
++  test("a branch list that cannot be read reopens rather than letting the close stand", () => {
++    const r = run([reopenOk, { match: ["matching-refs"], code: 1, stderr: "HTTP 502" }, issueRead]);
++    expect(r.out.reopened).toBe("true");
++    expect(r.reopens).toHaveLength(1);
++    expect(commentWrites(r.ghCalls).find((write) => write.number === String(ISSUE))?.body).toContain("could not be listed");
++  });
++
++  test("a reopen GitHub refuses fails the job, so the jobs behind it do not run", () => {
++    const r = run([branches(`atomaton/issue-${ISSUE}`), { match: ["PATCH"], code: 1, stderr: "HTTP 500" }]);
++    expect(r.status).toBe(1);
++    expect(r.out.reopened).toBeUndefined();
++  });
++});
+diff --git a/src/entrypoints/machinery/reopen-if-branch-remains.ts b/src/entrypoints/machinery/reopen-if-branch-remains.ts
+new file mode 100644
+index 000000000..c43123891
+--- /dev/null
++++ b/src/entrypoints/machinery/reopen-if-branch-remains.ts
+@@ -0,0 +1,60 @@
++#!/usr/bin/env bun
++/**
++ * reopen-if-branch-remains.ts — an issue closed while its own branch is still on the
++ * remote is reopened, and the person it belongs to is told why.
++ *
++ * A merged branch is deleted, so one that is still there holds work nobody has taken in
++ * (`adapters/github/remaining-branches.ts`). The close tools refuse at the close; this
++ * is the net under them for the closes they never see — a person's, and `not planned`
++ * ones. It cannot be the only check: an agent's close goes through `GITHUB_TOKEN`, which
++ * raises no `issues: closed` event, so this workflow never hears of it.
++ *
++ * A branch list that cannot be read counts as "remains": reopening on a guess costs one
++ * more close, closing on a guess loses work.
++ *
++ * Env: GITHUB_REPOSITORY, GH_TOKEN, NUMBER
++ * Writes to $GITHUB_OUTPUT: reopened (true when the issue was reopened). Exits 1 when it
++ * had to reopen and could not, so no job that needs this one runs over a close nobody
++ * checked.
++ */
++import { commentOn } from "../../adapters/github/comments.ts";
++import { gh } from "../../adapters/github/gh.ts";
++import { resolveNotify } from "../../adapters/github/notify.ts";
++import { remainingIssueBranches } from "../../adapters/github/remaining-branches.ts";
++import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
++import { reopenedNotice } from "../../domain/work/close-readiness.ts";
++import { defineScript } from "./lib/script-ref.ts";
++import { writeStepOutput } from "./lib/step-output.ts";
++
++export const ref = defineScript(import.meta.url);
++
++function main(): void {
++  const repo = process.env.GITHUB_REPOSITORY ?? "";
++  const number = Number(process.env.NUMBER ?? "");
++  if (!repo || !Number.isInteger(number) || number <= 0) {
++    console.error("usage: GITHUB_REPOSITORY=owner/repo NUMBER=N reopen-if-branch-remains.ts");
++    process.exit(2);
++  }
++
++  const left = remainingIssueBranches(repo, number);
++  if (!left.remains) {
++    console.error(`#${number} has no branch left on the remote. Nothing to reopen.`);
++    writeStepOutput({ reopened: false });
++    return;
++  }
++
++  const reopen = gh("api", "--method", "PATCH", `repos/${repo}/issues/${number}`, "-f", "state=open");
++  if (reopen.code !== 0) {
++    console.error(`::error::Could not reopen #${number}: ${(reopen.stderr || reopen.stdout).trim()}`);
++    process.exit(1);
++  }
++
++  const notice = reopenedNotice(resolveNotify(repo, number), number, left.branches, left.unreadable);
++  if (!commentOn(repo, number, `${LLM_CONTEXT_TAG.write("exclude")}\n${notice}`)) {
++    console.error(`::warning::#${number} was reopened but the comment saying why could not be posted.`);
++  }
++  console.error(`#${number} reopened: ${left.branches.join(", ") || left.unreadable}`);
++  writeStepOutput({ reopened: true });
++}
++
++if (import.meta.main) main();
+diff --git a/src/entrypoints/tools/lib/conclude-issue.ts b/src/entrypoints/tools/lib/conclude-issue.ts
+index d78c32e9c..7488401a8 100644
+--- a/src/entrypoints/tools/lib/conclude-issue.ts
++++ b/src/entrypoints/tools/lib/conclude-issue.ts
+@@ -13,7 +13,7 @@ import {
+   unlaunchedChildrenMessage,
+ } from "../../../domain/work/close-readiness.ts";
+ import { siblingsHoldingClose } from "../../../adapters/github/sibling-check.ts";
+-import { readBranchDelivery } from "../../../adapters/github/branch-delivery.ts";
++import { remainingIssueBranches } from "../../../adapters/github/remaining-branches.ts";
+ import { actorOfIsBot } from "../../../adapters/github/actor.ts";
+ import { commentIdFromUrl } from "../../../adapters/github/ending-comment.ts";
+ import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
+@@ -84,11 +84,11 @@ export interface ConcludeIssueResult {
+  * — see `domain/work/close-request.ts` for the reports that came out of answering it
+  * the other way, and for why the state is read before anything is written (#1054).
+  *
+- * `force` is the agent asking to close over undelivered work. It is honoured
+- * only as far as #1156 allows: the gate on the bot path below still refuses to
+- * close, and instead posts the warning that asks a person to decide. The no-force
+- * path through the gate refuses outright and the run keeps its turn — the agent is
+- * the one caller that can deliver the branch.
++ * `force` is the agent asking to close over a branch that is still there. It is
++ * honoured only as far as #1156 allows: the branch gate still refuses to close, and
++ * instead posts the warning that asks a person to decide. The no-force path through
++ * the gate refuses outright and the run keeps its turn — the agent is the one caller
++ * that can deliver the branch.
+  */
+ export async function concludeIssue(
+   issue: number,
+@@ -118,6 +118,43 @@ export async function concludeIssue(
+   // was the report.
+   const body = `Atomaton: the agent on this issue considers its work complete.\n\n${summary}`;
+ 
++  // The branch gate (#1156, #1760), before the author is asked about: an issue is closed
++  // as complete only when its own branches are gone from the remote, and a merged branch
++  // is deleted. Pull requests are not consulted — #1069 closed with six children's
++  // pull requests merged into its branch and none out of it, and a branch that is still
++  // there is that state however the pull requests read.
++  //
++  // Ahead of the person branch because asking a person to close an issue whose branch
++  // is still there sends them to close the very thing the gate holds. A list that could
++  // not be read counts as "still there": closing on a guess is the direction that loses
++  // work.
++  const left = remainingIssueBranches(repo, issue);
++  if (left.remains) {
++    if (force) {
++      // Force is not a close either: it asks a person. The comment is the run's ending —
++      // the run is over, the issue stays open, and the ball is with the reader.
++      const request = forceCloseComment({
++        notify: resolveNotify(repo, issue),
++        issue,
++        branches: left.branches,
++        unreadable: left.unreadable,
++        body,
++      });
++      const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }));
++      mustSucceed(posted, `comment on issue #${issue}`);
++      console.error(`close held for a person: issue=#${issue} (branch remains, force asked)`);
++      return { outcome: "close-requested", commentId: commentIdFromUrl(posted.stdout) };
++    }
++    // Returned, not thrown: the caller turns it into the tool error, without the
++    // "Failed to conclude" prefix a thrown error would carry — this is the conclusion
++    // being refused until the branch is gone, not a failure to conclude.
++    console.error(`close blocked: issue=#${issue} (${left.unreadable ?? left.branches.join(", ")} remains)`);
++    return {
++      outcome: "blocked",
++      message: blockedCloseMessage(issue, left.branches, left.unreadable),
++    };
++  }
++
+   let commentId: string | undefined;
+ 
+   if (!isBot) {
+@@ -155,8 +192,7 @@ export async function concludeIssue(
+     // on this path — a close that already ran the gate answers `already-aggregated`,
+     // because the gate's marker is per closed sub-issue.
+   } else {
+-    // The ordering gate (#1283), before the delivery gate below because it is the
+-    // earlier step of the same sequence: what a child delivers cannot be in this
++    // The ordering gate (#1283): what a child delivers cannot be in this
+     // issue's branch until that child has run. A close that lands while an open child
+     // of this issue has no dispatch record is the parent finishing before its child:
+     // palm #142 accepted its children's work with #144 unlaunched, concluded, and a
+@@ -168,7 +204,7 @@ export async function concludeIssue(
+     // could read: closing on a guess about the children is the direction this refuses.
+     //
+     // `force` does not stand down here. It is the agent's judgement that undelivered
+-    // work is unwanted, and that judgement is taken below, against the branch. A child
++    // work is unwanted, and that judgement is taken above, against the branch. A child
+     // nobody started is not a question about delivery: the way out is to start it, or
+     // to close it if its work is not wanted, and the refusal says both.
+     let held: { unlaunched: number[]; startedElsewhere: number[] };
+@@ -191,56 +227,6 @@ export async function concludeIssue(
+       };
+     }
+ 
+-    // The delivery gate (#1156). An issue is closed as complete only when its own
+-    // branch has been taken in — a merged pull request from it, aimed at the
+-    // branch its work merges into, has landed its current tip. #1069 closed
+-    // without that check and left main without every commit its branch held, six
+-    // children's pull requests having merged into it and none out of it. The gate
+-    // lives on the bot-authored path only: this is the point the machinery itself
+-    // closes, and the person-opened path never closes.
+-    //
+-    // A read that failed stops the close rather than answering it, whichever read
+-    // it was — the branches, the pull requests, or the destination the work has
+-    // to reach. Closing an issue on a guess about whether its work landed is the
+-    // failure this exists for, in the one direction that loses work.
+-    const delivery = readBranchDelivery(repo, issue);
+-    if (!delivery.known) {
+-      throw new Error(
+-        `Could not read the branch delivery of issue #${issue} — its branches, and where their work ` +
+-          `has to land — so this cannot tell whether closing it would leave undelivered work behind: ` +
+-          `${delivery.why}`,
+-      );
+-    }
+-    const undelivered = delivery.undelivered;
+-    if (undelivered.length > 0) {
+-      const to = delivery.destination!;
+-      if (force) {
+-        // Force is not a close either (#1156): it asks a person. The comment is the
+-        // run's ending, as the person-opened path's is — the run is over, the issue
+-        // stays open, and the ball is with the reader.
+-        const request = forceCloseComment({
+-          notify: resolveNotify(repo, issue),
+-          issue,
+-          branches: undelivered,
+-          destination: to,
+-          body,
+-        });
+-        const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }));
+-        mustSucceed(posted, `comment on issue #${issue}`);
+-        console.error(`close held for a person: issue=#${issue} (branch undelivered, force asked)`);
+-        return { outcome: "close-requested", commentId: commentIdFromUrl(posted.stdout) };
+-      }
+-      // Returned, not thrown: the caller turns it into the tool error, without the
+-      // "Failed to conclude" prefix a thrown error would carry — this is not a
+-      // failure to conclude, it is the conclusion being refused until the branch
+-      // is delivered.
+-      console.error(`close blocked: issue=#${issue} (${undelivered.join(", ")} undelivered)`);
+-      return {
+-        outcome: "blocked",
+-        message: blockedCloseMessage(issue, undelivered, to),
+-      };
+-    }
+-
+     // The conclusion itself. `audience: "model"` because this is what the parent agent
+     // reads when it aggregates what its children found — the summary is written for that
+     // reader, and was reaching it only because an untagged comment is included by
+diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
+index 955213927..9c4f4111b 100644
+--- a/src/entrypoints/tools/mcp/lib/github/issues.ts
++++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
+@@ -16,6 +16,7 @@ import { describeGateResult, dispatchOrchestratorIfSubIssueReady, needsAttention
+ import { logOp } from "../../../../../adapters/runner/ops-log.ts";
+ import { conclusionComment } from "../../../../../domain/work/close-request.ts";
+ import { readTargetState } from "../../../../../adapters/github/target-state.ts";
++import { remainingIssueBranches } from "../../../../../adapters/github/remaining-branches.ts";
+ import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
+ import { WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
+ import { endingIdentity } from "../../../lib/turn-identity.ts";
+@@ -697,7 +698,7 @@ export function getIssueComments(a: z.infer<typeof ISSUE_COMMENTS_SCHEMA>): stri
+  * `CloseAsk`: an issue found closed is closed, so it is answered `"closed"` and the
+  * caller goes on to tell the parent. The comment is simply not written.
+  */
+-type CloseOutcome = "closed" | "asked" | "state-unreadable";
++type CloseOutcome = "closed" | "asked" | "state-unreadable" | "branch-remains";
+ 
+ /**
+  * Close the issue, or ask the person who opened it to.
+@@ -726,6 +727,15 @@ type CloseOutcome = "closed" | "asked" | "state-unreadable";
+ function closeIssue(a: z.infer<typeof ISSUE_NUMBER_ARG_SCHEMA>): CloseOutcome {
+   const num = a[ISSUE_NUMBER_ARG];
+   log(`closeIssue: #${num}`);
++  // The same branch gate `request_close_issue` applies (#1760), ahead of the author: a
++  // branch that is still there, or a list nobody could read, means the work may not be
++  // taken in, and neither closing nor asking a person to close is right.
++  const left = remainingIssueBranches(REPO, num);
++  if (left.remains) {
++    log(`closeIssue: #${num} not closed, ${left.unreadable ?? left.branches.join(", ")} remains`);
++    logOp("close_issue", { number: num, closed: false, branch_remains: true });
++    return "branch-remains";
++  }
+   // NOTE: `gh issue view --json author` returns {id, is_bot, login, name} --
+   // there is NO `.type` field (that only exists on the REST
+   // `gh api repos/OWNER/REPO/issues/N` endpoint, as `.user.type`). Use the
+@@ -793,6 +803,14 @@ async function closeIssueAndDispatch(
+   const closed = closeIssue(a);
+   const num = a[ISSUE_NUMBER_ARG];
+ 
++  if (closed === "branch-remains") {
++    return JSON.stringify({
++      ok: true,
++      closed: null,
++      branch_remains: num,
++      note: `Issue #${num} was not closed: its branch is still on the remote, or the branch list could not be read. Nothing further is needed from you; deliver or delete the branch and close the issue.`,
++    });
++  }
+   if (closed !== "closed") {
+     // Success, stated as what happened rather than as what was declined. It says
+     // the close was requested because an agent that believed it had closed the
+@@ -867,8 +885,19 @@ export async function closeParentAndReport(
+       await closeIssueAndDispatch({ [ISSUE_NUMBER_ARG]: parentIssue }, { continuesChain: true }),
+     ) as {
+       close_requested?: number;
+-      close_request_state?: Exclude<CloseOutcome, "closed">;
++      close_request_state?: Exclude<CloseOutcome, "closed" | "branch-remains">;
++      branch_remains?: number;
+     };
++    if (outcome.branch_remains !== undefined) {
++      return JSON.stringify({
++        merged: true,
++        closed_issue: null,
++        parent_issue: parentIssue,
++        parent_outcome: "branch-remains",
++        ...extra,
++        note: `The pull request merged. Issue #${parentIssue} was not closed: its branch is still on the remote, or the branch list could not be read. Delete the branch and close the issue, or use \`!close_with_remove_branch\`.`,
++      });
++    }
+     if (outcome.close_requested !== undefined) {
+       // Which of the two the thread says, not one sentence for both: the author was
+       // asked only when the issue was read as open, and on the other path nobody
+diff --git a/src/entrypoints/tools/mcp/lib/github/merge.ts b/src/entrypoints/tools/mcp/lib/github/merge.ts
+index ee82f4d84..f2bd002a3 100644
+--- a/src/entrypoints/tools/mcp/lib/github/merge.ts
++++ b/src/entrypoints/tools/mcp/lib/github/merge.ts
+@@ -53,7 +53,17 @@ export async function mergePr(): Promise<string> {
+   // On every answer, refusal and merge alike: a stacked merge skipped the three
+   // checks that ask whether an agent may merge at all, and an answer that says
+   // "merged" in one word is the one nobody can audit afterwards.
+-  const stackedMerge = stackedMergeFields(declared);
++  const stackedMerge = {
++    ...stackedMergeFields(declared),
++    // The merge stands, but a branch that could not be deleted keeps its issue open
++    // (#1760), and the agent is the one that can see to it.
++    ...(execution.branchRemains
++      ? {
++          branch_remains: execution.branchRemains,
++          branch_remains_note: `The pull request merged, but its branch ${execution.branchRemains} could not be deleted and is still on the remote. An issue is not closed while its branch remains.`,
++        }
++      : {}),
++  };
+   if (execution.stage === "not-ready") {
+     log(`mergePr: refusing PR #${num} — ${readiness.blockers.map((b) => b.kind).join(", ")}`);
+     // Validation, not the check workflow directly: only the mirror it writes satisfies a
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 79272f837..e5bced45e 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -5544,6 +5544,8 @@ describe("mcp/github.ts", () => {
+             ATOMATON_MACHINERY_ROOT: configDir,
+             FAKE_GH_LOG: ghLog,
+             FAKE_GH_RESPONSES: JSON.stringify([
++              // The branch gate (#1760) reads the issue's branches first: none is left.
++              { match: ["matching-refs"], stdout: "[]" },
+               // First: the fake takes the first matching rule, and a GraphQL query's own text
+               // carries "issue" and "close", so a later `gh issue close` rule swallows it.
+               // #300 is a sub-issue: it is under #250, and #802 is what delivered it.
+@@ -5620,6 +5622,179 @@ describe("mcp/github.ts", () => {
+       }
+     }, 30_000);
+ 
++    test("merge_pr's close-directly does not close an issue whose branch is still on the remote", async () => {
++      const dir = mkdtempSync(join(tmpdir(), "atomaton-close-branch-remains-"));
++      const ghLog = join(dir, "gh.log");
++      const configDir = makeConfigDir({ merge: { policy: "auto" } });
++      try {
++        const r = await sendRequest(
++          "github.ts",
++          { jsonrpc: "2.0", id: 48, method: "tools/call", params: { name: "merge_pr", arguments: {} } },
++          {
++            ...fakeGhSeam(),
++            GITHUB_REPOSITORY: "owner/repo",
++            TYPE: "pr",
++            NUMBER: "802",
++            ATOMATON_MACHINERY_ROOT: configDir,
++            FAKE_GH_LOG: ghLog,
++            FAKE_GH_RESPONSES: JSON.stringify([
++              // The branch gate (#1760) reads the issue's branches first: none is left.
++              { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-300", object: { sha: "abc123" } }]) },
++              // First: the fake takes the first matching rule, and a GraphQL query's own text
++              // carries "issue" and "close", so a later `gh issue close` rule swallows it.
++              // #300 is a sub-issue: it is under #250, and #802 is what delivered it.
++              ...parentChain(300, 250),
++              {
++                match: ["graphql", "number=300"],
++                stdout: JSON.stringify({
++                  data: {
++                    repository: {
++                      issueOrPullRequest: {
++                        __typename: "Issue",
++                        subIssues: { nodes: [] },
++                        closedByPullRequestsReferences: {
++                          nodes: [{ number: 802, title: "Deliver #300", state: "MERGED", merged: true, body: "" }],
++                        },
++                        timelineItems: { nodes: [] },
++                      },
++                    },
++                  },
++                }),
++              },
++              {
++                match: ["pr", "view", "802", "isDraft,author"],
++                stdout: JSON.stringify({
++                  isDraft: false,
++                  author: { is_bot: true, login: "engineer" },
++                  state: "OPEN",
++                  headRefOid: "abc123",
++                  headRefName: "atomaton/issue-300",
++                  baseRefName: "atomaton/issue-300",
++                  title: "Deliver #300",
++                  labels: [],
++                }),
++              },
++              { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
++              {
++                match: ["commits/abc123/check-runs"],
++                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }] }),
++              },
++              { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
++              { match: ["rules/branches/atomaton/issue-300"], stdout: "[]" },
++              { match: ["pulls/802/files"], stdout: "" },
++              // The thread, which the merge judgment reads beside the pull request (#1149):
++              // empty, so nothing on it hands this pull request to a person.
++              { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
++              { match: ["pr", "merge", "802"], stdout: "" },
++              { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
++              // The pull request delivers #300 and tags NO origin agent: nothing
++              // re-invokes anything, so the merge closes the issue itself.
++              { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },
++              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
++              { match: ["issue", "view", "300"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
++              { match: ["issue", "close", "300"], stdout: "" },
++            ]),
++          },
++        );
++        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
++        const parsed = JSON.parse(r.result.content[0].text) as { merged: boolean; parent_outcome: string };
++        expect(parsed).toMatchObject({ merged: true, closed_issue: null, parent_outcome: "branch-remains" });
++        const calls = readFileSync(ghLog, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
++        expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the branch is still there, so nothing is closed").toBe(false);
++        expect(calls.some((c) => c[0] === "issue" && c[1] === "comment" && c[2] === "300"), "nobody is asked to close it either").toBe(false);
++      } finally {
++        removeTemp(dir);
++        rmSync(configDir, { recursive: true, force: true });
++      }
++    }, 30_000);
++
++
++    test("merge_pr says the branch remains when deleting it fails, and the merge stands", async () => {
++      const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-delete-fails-"));
++      const ghLog = join(dir, "gh.log");
++      const configDir = makeConfigDir({ merge: { policy: "auto" } });
++      try {
++        const r = await sendRequest(
++          "github.ts",
++          { jsonrpc: "2.0", id: 48, method: "tools/call", params: { name: "merge_pr", arguments: {} } },
++          {
++            ...fakeGhSeam(),
++            GITHUB_REPOSITORY: "owner/repo",
++            TYPE: "pr",
++            NUMBER: "802",
++            ATOMATON_MACHINERY_ROOT: configDir,
++            FAKE_GH_LOG: ghLog,
++            FAKE_GH_RESPONSES: JSON.stringify([
++              // The branch gate (#1760) reads the issue's branches first: none is left.
++              { match: ["matching-refs"], stdout: "[]" },
++              // First: the fake takes the first matching rule, and a GraphQL query's own text
++              // carries "issue" and "close", so a later `gh issue close` rule swallows it.
++              // #300 is a sub-issue: it is under #250, and #802 is what delivered it.
++              ...parentChain(300, 250),
++              {
++                match: ["graphql", "number=300"],
++                stdout: JSON.stringify({
++                  data: {
++                    repository: {
++                      issueOrPullRequest: {
++                        __typename: "Issue",
++                        subIssues: { nodes: [] },
++                        closedByPullRequestsReferences: {
++                          nodes: [{ number: 802, title: "Deliver #300", state: "MERGED", merged: true, body: "" }],
++                        },
++                        timelineItems: { nodes: [] },
++                      },
++                    },
++                  },
++                }),
++              },
++              {
++                match: ["pr", "view", "802", "isDraft,author"],
++                stdout: JSON.stringify({
++                  isDraft: false,
++                  author: { is_bot: true, login: "engineer" },
++                  state: "OPEN",
++                  headRefOid: "abc123",
++                  headRefName: "atomaton/issue-300",
++                  baseRefName: "atomaton/issue-300",
++                  title: "Deliver #300",
++                  labels: [],
++                }),
++              },
++              { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
++              {
++                match: ["commits/abc123/check-runs"],
++                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }] }),
++              },
++              { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
++              { match: ["rules/branches/atomaton/issue-300"], stdout: "[]" },
++              { match: ["pulls/802/files"], stdout: "" },
++              // The thread, which the merge judgment reads beside the pull request (#1149):
++              // empty, so nothing on it hands this pull request to a person.
++              { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
++              { match: ["pr", "merge", "802"], stdout: "" },
++              { match: ["git/refs/heads/atomaton/issue-300"], code: 1, stderr: "HTTP 403" },
++              // The pull request delivers #300 and tags NO origin agent: nothing
++              // re-invokes anything, so the merge closes the issue itself.
++              { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },
++              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
++              { match: ["issue", "view", "300"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
++              { match: ["issue", "close", "300"], stdout: "" },
++            ]),
++          },
++        );
++        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
++        const parsed2 = JSON.parse(r.result.content[0].text) as { merged: boolean; branch_remains?: string; branch_remains_note?: string };
++        expect(parsed2.merged).toBe(true);
++        expect(parsed2.branch_remains).toBe("atomaton/issue-300");
++        expect(parsed2.branch_remains_note).toContain("could not be deleted");
++      } finally {
++        removeTemp(dir);
++        rmSync(configDir, { recursive: true, force: true });
++      }
++    }, 30_000);
++
++
+     /**
+      * The other half of #1054, on the path `merge_pr` owns.
+      *
+@@ -5648,6 +5823,8 @@ describe("mcp/github.ts", () => {
+             ATOMATON_MACHINERY_ROOT: configDir,
+             FAKE_GH_LOG: ghLog,
+             FAKE_GH_RESPONSES: JSON.stringify([
++              // The branch gate (#1760) reads the issue's branches first: none is left.
++              { match: ["matching-refs"], stdout: "[]" },
+               // First, for the reason the test above gives: a GraphQL query's own text
+               // carries "issue" and "close", so a later `gh issue close` rule swallows it.
+               {
+@@ -6263,6 +6440,8 @@ describe("mcp/github.ts", () => {
+           ATOMATON_RUN_DIR: dir,
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
++            // The branch gate (#1760) reads the issue's branches first: none is left.
++            { match: ["matching-refs"], stdout: "[]" },
+             // A person opened it, so the tool asks rather than closes.
+             { match: ["issue", "view"], stdout: JSON.stringify({ author: { id: "1", is_bot: false, login: "alice", name: "Alice" } }) },
+             // resolveNotify reads the issue's own body and author, with a `--jq` of its own.
+@@ -6323,6 +6502,8 @@ describe("mcp/github.ts", () => {
+           ATOMATON_RUN_DIR: dir,
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
++            // The branch gate (#1760) reads the issue's branches first: none is left.
++            { match: ["matching-refs"], stdout: "[]" },
+             { match: ["issue", "view"], stdout: JSON.stringify({ author: { id: "1", is_bot: false, login: "alice", name: "Alice" } }) },
+             { match: ["api", "--jq"], stdout: JSON.stringify({ body: "no tag", login: "alice", type: "User" }) },
+             // The state read: a person closed it themselves before this run concluded.
+@@ -6381,6 +6562,8 @@ describe("mcp/github.ts", () => {
+           // No rule answers the state read (`gh api repos/owner/repo/issues/12`, without
+           // the notify lookup's `--jq`), so the fake exits 1 and the read fails.
+           FAKE_GH_RESPONSES: JSON.stringify([
++            // The branch gate (#1760) reads the issue's branches first: none is left.
++            { match: ["matching-refs"], stdout: "[]" },
+             { match: ["issue", "view"], stdout: JSON.stringify({ author: { id: "1", is_bot: false, login: "alice", name: "Alice" } }) },
+             { match: ["api", "--jq"], stdout: JSON.stringify({ body: "no tag", login: "alice", type: "User" }) },
+             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/12#issuecomment-779" },
+@@ -7906,14 +8089,18 @@ describe("mcp/atomaton.ts", () => {
+   });
+ 
+   /**
+-   * #1156: the branch gate. An issue whose branch holds work no merged pull
+-   * request has landed is not closed as complete — the close is refused and the
+-   * refusal says where the work has to go, so the agent can deliver the branch
+-   * and ask again. #1069 closed the other way: six children's pull requests
+-   * merged into `atomaton/issue-1069`, none out of it, and the issue closed as
+-   * complete while main held none of it.
++   * #1156, #1760: the branch gate. An issue whose own branch is still on the remote is
++   * not closed as complete — a merged branch is deleted, so one that is left holds work
++   * nobody took in. The refusal names the branch so the agent can deliver it and ask
++   * again. #1069 closed the other way: six children's pull requests merged into
++   * `atomaton/issue-1069`, none out of it, and the issue closed as complete while main
++   * held none of it. Pull requests are not consulted: no rule answers them here.
+    */
+-  test("request_close_issue refuses while the branch is undelivered, and says where the work goes", async () => {
++  const BRANCH_LEFT = { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) };
++  const closeCalls = (log: string) =>
++    readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
++
++  test("request_close_issue refuses a bot's issue while its branch is still on the remote", async () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-close-gate-"));
+     const log = join(dir, "gh.log");
+     try {
+@@ -7929,33 +8116,21 @@ describe("mcp/atomaton.ts", () => {
+           ATOMATON_RUN_DIR: dir,
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
+-            // No child of #1069 is open and unstarted, so the ordering gate (#1283)
+-            // passes and the branch gate below is the one that refuses.
+-            ...issueLinksGraphql(1069, { parent: 1057 }),
+             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+-            // The branch exists, and no pull request from it has ever merged: the
+-            // tip has landed nowhere.
+-            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) },
+-            { match: ["head=owner:atomaton/issue-1069"], stdout: "[]" },
+-            // #1069 is under #1057, so the work has to reach the parent's branch — which
+-            // is the parent's, and not somewhere above it: no landing out of #1057's
+-            // branch has moved its work upward.
+-            { match: ["head=owner:atomaton/issue-1057"], stdout: "[]" },
+-            ...parentChain(1069, 1057),
++            BRANCH_LEFT,
+           ]),
+         },
+       );
+       expect(r.result.isError, "a blocked close is a refusal to act on, not a failure").toBe(true);
+       const text = r.result.content[0].text;
+       expect(text).toContain("`atomaton/issue-1069`");
+-      expect(text).toContain("`atomaton/issue-1057`");
+       expect(text).toContain("create_pr");
++      expect(text).toContain("!close_with_remove_branch");
+       expect(r.result._meta?.session_ends, "the refusal keeps the session open: the agent delivers the branch").toBeUndefined();
+ 
+-      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
++      const calls = closeCalls(log);
+       expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
+-      // Nothing was posted either: the refusal is the agent's to read and act on,
+-      // and the agent's own report reaches the thread on the turn that follows.
++      // Nothing was posted either: the refusal is the agent's to read and act on.
+       expect(calls.some((c) => c[0] === "issue" && c[1] === "comment")).toBe(false);
+       expect(existsSync(join(dir, "ending-comment.json"))).toBe(false);
+     } finally {
+@@ -7963,23 +8138,15 @@ describe("mcp/atomaton.ts", () => {
+     }
+   });
+ 
+-  /**
+-   * The delivery question is about the path, not its last stop. #1069's work landed in
+-   * `atomaton/issue-1057`, and that branch was itself delivered into `main` and deleted —
+-   * so where #1069's work has to go *now* is the base branch, and a test against that
+-   * name alone says a child whose pull request merged one hop earlier delivered nothing.
+-   * The close would then be refused with advice nobody can carry out: the work is on
+-   * `main` already.
+-   */
+-  test("request_close_issue closes when the work landed one hop below the end of the walk", async () => {
+-    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-delivered-chain-"));
++  test("request_close_issue refuses a person's issue while its branch is still on the remote, and asks nobody to close it", async () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-gate-person-"));
+     const log = join(dir, "gh.log");
+     try {
+       const r = await sendRequest(
+         "atomaton.ts",
+         {
+-          jsonrpc: "2.0", id: 48, method: "tools/call",
+-          params: { name: "request_close_issue", arguments: { summary: "The interface landed." } },
++          jsonrpc: "2.0", id: 45, method: "tools/call",
++          params: { name: "request_close_issue", arguments: { summary: "It is done." } },
+         },
+         {
+           ...fakeGhSeam(),
+@@ -7987,40 +8154,56 @@ describe("mcp/atomaton.ts", () => {
+           ATOMATON_RUN_DIR: dir,
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
+-            ...issueLinksGraphql(1069, { parent: 1057 }),
++            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: false, login: "yuma-seno" } }) },
++            BRANCH_LEFT,
++          ]),
++        },
++      );
++      expect(r.result.isError).toBe(true);
++      expect(r.result.content[0].text).toContain("`atomaton/issue-1069`");
++      const calls = closeCalls(log);
++      expect(calls.some((c) => c[0] === "issue" && (c[1] === "close" || c[1] === "comment"))).toBe(false);
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  test("request_close_issue closes once the issue's branch is gone", async () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-delivered-"));
++    const log = join(dir, "gh.log");
++    try {
++      const r = await sendRequest(
++        "atomaton.ts",
++        {
++          jsonrpc: "2.0", id: 48, method: "tools/call",
++          params: { name: "request_close_issue", arguments: { summary: "It landed in #123." } },
++        },
++        {
++          ...fakeGhSeam(),
++          NUMBER: "5",
++          ATOMATON_RUN_DIR: dir,
++          FAKE_GH_LOG: log,
++          FAKE_GH_RESPONSES: JSON.stringify([
++            ...issueLinksGraphql(5),
+             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+-            // #1069's own branch is there, and its pull request merged into the parent's.
+-            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) },
+-            { match: ["head=owner:atomaton/issue-1069"], stdout: JSON.stringify([
+-              { merged_at: "2026-01-02T00:00:00Z", head: { sha: "ce8798c" }, merge_commit_sha: "", base: { ref: "atomaton/issue-1057" } },
+-            ]) },
+-            // #1069 is under #1057, whose own branch has been delivered into `main` and
+-            // deleted: the walk reaches the base branch, and the child's landing stays
+-            // where the child put it.
+-            ...parentChain(1069, 1057),
+-            { match: ["head=owner:atomaton/issue-1057"], stdout: JSON.stringify([
+-              { merged_at: "2026-01-03T00:00:00Z", head: { sha: "d0d0d0" }, merge_commit_sha: "", base: { ref: "main" } },
+-            ]) },
+-            { match: ["repos/owner/repo", "--jq"], stdout: "main" },
+-            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1069#issuecomment-4242" },
++            { match: ["matching-refs"], stdout: "[]" },
++            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
+             { match: ["issue", "close"], stdout: "" },
++            linkHistoryRule(5, null),
+           ]),
+         },
+       );
+       expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+       expect(r.result._meta).toEqual({ session_ends: true });
+-      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+-      expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the work is delivered, so the close goes through").toBe(true);
++      expect(closeCalls(log).some((c) => c[0] === "issue" && c[1] === "close")).toBe(true);
+     } finally {
+       removeTemp(dir);
+     }
+   });
+ 
+   /**
+-   * The other half of #1156's force flag: `force: true` is still not a close.
+-   * It warns a person on the issue — with the branch and the destination named —
+-   * and asks them to decide. The comment is the run's ending, as the
+-   * person-opened path's is.
++   * `force: true` is still not a close: it warns a person on the issue, with the branch
++   * named, and asks them to decide. The comment is the run's ending.
+    */
+   test("request_close_issue with force does not close either; it asks a person", async () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-close-force-"));
+@@ -8041,12 +8224,8 @@ describe("mcp/atomaton.ts", () => {
+           ATOMATON_RUN_DIR: dir,
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
+-            ...issueLinksGraphql(1069, { parent: 1057 }),
+             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+-            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) },
+-            { match: ["head=owner:atomaton/issue-1069"], stdout: "[]" },
+-            { match: ["head=owner:atomaton/issue-1057"], stdout: "[]" },
+-            ...parentChain(1069, 1057),
++            BRANCH_LEFT,
+             // resolveNotify: the notify tag is on the issue itself, so the walk
+             // stops at the first hop.
+             {
+@@ -8062,7 +8241,7 @@ describe("mcp/atomaton.ts", () => {
+       expect(JSON.parse(readFileSync(join(dir, "ending-comment.json"), "utf8")))
+         .toEqual({ commentId: "4242", node: "1069" });
+ 
+-      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
++      const calls = closeCalls(log);
+       expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
+       const comment = calls.find((c) => c[0] === "issue" && c[1] === "comment");
+       const body = comment?.[comment.indexOf("--body") + 1] ?? "";
+@@ -8071,7 +8250,7 @@ describe("mcp/atomaton.ts", () => {
+       expect(body).toContain("@yuma-seno");
+       expect(body).toContain("not closed");
+       expect(body).toContain("`atomaton/issue-1069`");
+-      expect(body).toContain("`atomaton/issue-1057`");
++      expect(body).toContain("!close_with_remove_branch");
+       expect(body).toContain("All six children landed.");
+       expect(body.indexOf("Close the issue yourself")).toBeLessThan(body.indexOf("All six children landed."));
+       expect(readers.ending(body)).toBe("returned");
+@@ -8081,156 +8260,19 @@ describe("mcp/atomaton.ts", () => {
+   });
+ 
+   /**
+-   * The gate answers "delivered" the resume rule's way: a merged pull request
+-   * from the branch has landed its current tip. Only then does the close
+-   * happen — this is the ordinary close, held back one check.
++   * Fail-closed: a branch list that cannot be read is not a branch that is gone, so the
++   * close stops. No rule for matching-refs here: the list cannot be read.
+    */
+-  test("request_close_issue closes when a merged pull request has landed the branch's tip", async () => {
+-    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-delivered-"));
+-    const log = join(dir, "gh.log");
+-    try {
+-      const r = await sendRequest(
+-        "atomaton.ts",
+-        {
+-          jsonrpc: "2.0", id: 48, method: "tools/call",
+-          params: { name: "request_close_issue", arguments: { summary: "It landed in #123." } },
+-        },
+-        {
+-          ...fakeGhSeam(),
+-          NUMBER: "5",
+-          ATOMATON_RUN_DIR: dir,
+-          FAKE_GH_LOG: log,
+-          FAKE_GH_RESPONSES: JSON.stringify([
+-            ...issueLinksGraphql(5),
+-            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+-            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
+-            // A root issue aims at the repository's default branch, read from
+-            // GitHub rather than the remote's symref so the fake can answer it.
+-            { match: [".default_branch"], stdout: "main" },
+-            // The landing: merged, aimed at the branch the work merges into, and
+-            // the tip is the commit it delivered. The base is part of the
+-            // verdict now (#1156): a merged pull request aimed elsewhere is
+-            // undelivered work.
+-            {
+-              match: ["head=owner:atomaton/issue-5"],
+-              stdout: JSON.stringify([{
+-                merged_at: "2026-01-01T00:00:00Z",
+-                head: { sha: "abc123" },
+-                merge_commit_sha: "def456",
+-                base: { ref: "main" },
+-              }]),
+-            },
+-            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
+-            { match: ["issue", "close"], stdout: "" },
+-            linkHistoryRule(5, null),
+-          ]),
+-        },
+-      );
+-      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+-      expect(r.result._meta).toEqual({ session_ends: true });
+-
+-      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+-      expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(true);
+-    } finally {
+-      removeTemp(dir);
+-    }
+-  });
+-
+-  /**
+-   * The other half of the destination filter: a merged pull request from the
+-   * branch that was aimed at some OTHER branch is the resume rule's "delivered"
+-   * and the close gate's undelivered. The work reached a branch, not the branch
+-   * this issue's work merges into — #1156 asks for the destination's actual
+-   * state, and this is what reading it buys.
+-   */
+-  test("request_close_issue refuses when the landing was aimed at another branch", async () => {
+-    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-misaimed-"));
+-    const log = join(dir, "gh.log");
+-    try {
+-      const r = await sendRequest(
+-        "atomaton.ts",
+-        {
+-          jsonrpc: "2.0", id: 51, method: "tools/call",
+-          params: { name: "request_close_issue", arguments: { summary: "It landed in #123." } },
+-        },
+-        {
+-          ...fakeGhSeam(),
+-          NUMBER: "5",
+-          ATOMATON_RUN_DIR: dir,
+-          FAKE_GH_LOG: log,
+-          FAKE_GH_RESPONSES: JSON.stringify([
+-            ...issueLinksGraphql(5),
+-            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+-            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
+-            linkHistoryRule(5, null),
+-            { match: [".default_branch"], stdout: "main" },
+-            {
+-              match: ["head=owner:atomaton/issue-5"],
+-              stdout: JSON.stringify([{
+-                merged_at: "2026-01-01T00:00:00Z",
+-                head: { sha: "abc123" },
+-                merge_commit_sha: "def456",
+-                base: { ref: "release/other" },
+-              }]),
+-            },
+-          ]),
+-        },
+-      );
+-      expect(r.result.isError).toBe(true);
+-      const text = r.result.content[0].text;
+-      expect(text).toContain("`atomaton/issue-5`");
+-      expect(text).toContain("`main`");
+-
+-      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+-      expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
+-    } finally {
+-      removeTemp(dir);
+-    }
+-  });
+-
+-  /**
+-   * Fail-closed, the half #1156 states outright: a branch state that cannot be
+-   * read is not a branch that was delivered, so the close stops. Two reads can
+-   * fail — the branch list, and the pull requests that answer whether a tip
+-   * landed — and both are pinned here on one path.
+-   */
+-  test("request_close_issue stops rather than closing when the branch state cannot be read", async () => {
++  test("request_close_issue stops rather than closing when the branch list cannot be read", async () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-close-unreadable-"));
+     const log = join(dir, "gh.log");
+     try {
+-      // No rule for matching-refs: the branch list cannot be read.
+-      const unreadList = await sendRequest(
++      const r = await sendRequest(
+         "atomaton.ts",
+         {
+           jsonrpc: "2.0", id: 49, method: "tools/call",
+           params: { name: "request_close_issue", arguments: { summary: "It landed." } },
+         },
+-        {
+-          ...fakeGhSeam(),
+-          NUMBER: "5",
+-          ATOMATON_RUN_DIR: dir,
+-          FAKE_GH_LOG: log,
+-          FAKE_GH_RESPONSES: JSON.stringify([
+-            // The children read answers, so the ordering gate (#1283) passes and the
+-            // branch read below is the one that cannot.
+-            ...issueLinksGraphql(5),
+-            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+-          ]),
+-        },
+-      );
+-      expect(unreadList.result.isError).toBe(true);
+-      expect(unreadList.result.content[0].text).toContain("Could not read the branch delivery of issue #5");
+-
+-      // The list reads, one branch, but the pull requests that would answer
+-      // whether its tip landed cannot be read. The destination has to be
+-      // readable to reach that far — the verdict is asked against it — so the
+-      // fixture answers the parent and the default branch first.
+-      const unreadPulls = await sendRequest(
+-        "atomaton.ts",
+-        {
+-          jsonrpc: "2.0", id: 50, method: "tools/call",
+-          params: { name: "request_close_issue", arguments: { summary: "It landed." } },
+-        },
+         {
+           ...fakeGhSeam(),
+           NUMBER: "5",
+@@ -8239,17 +8281,12 @@ describe("mcp/atomaton.ts", () => {
+           FAKE_GH_RESPONSES: JSON.stringify([
+             ...issueLinksGraphql(5),
+             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+-            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
+-            linkHistoryRule(5, null),
+-            { match: [".default_branch"], stdout: "main" },
+           ]),
+         },
+       );
+-      expect(unreadPulls.result.isError).toBe(true);
+-      expect(unreadPulls.result.content[0].text).toContain("could not read pull requests for atomaton/issue-5");
+-
+-      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+-      expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
++      expect(r.result.isError).toBe(true);
++      expect(r.result.content[0].text).toContain("could not be listed");
++      expect(closeCalls(log).some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
+       expect(existsSync(join(dir, "ending-comment.json"))).toBe(false);
+     } finally {
+       removeTemp(dir);
+diff --git a/src/workflows/atomaton-manual-comment.wac.ts b/src/workflows/atomaton-manual-comment.wac.ts
+index 3e09fbd1a..022186c91 100644
+--- a/src/workflows/atomaton-manual-comment.wac.ts
++++ b/src/workflows/atomaton-manual-comment.wac.ts
+@@ -14,6 +14,7 @@ import { ref as guardCommandOnClosedRef } from "../entrypoints/machinery/guard-c
+ import { ref as requestStopRef } from "../entrypoints/machinery/request-stop.ts";
+ import { ref as resolveResumeAgentRef } from "../entrypoints/machinery/resolve-resume-agent.ts";
+ import { ref as resumeSubtreeRef } from "../entrypoints/machinery/resume-subtree.ts";
++import { ref as closeWithRemoveBranchRef } from "../entrypoints/machinery/close-with-remove-branch.ts";
+ import { ref as dispatchPrValidationRef } from "../entrypoints/machinery/dispatch-pr-validation.ts";
+ import { ref as dispatchUpdateRef } from "../entrypoints/machinery/dispatch-update.ts";
+ import { DISPATCH_TAG, LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
+@@ -194,6 +195,28 @@ echo "notify=\${NOTIFY}" >> "$GITHUB_OUTPUT"
+   ["number", "type", "notify"] as const,
+ );
+ 
++/**
++ * `!close_with_remove_branch`: delete the branches under this issue and close it.
++ *
++ * Behind both guards: the in-progress guard is what refuses it while a run holds the
++ * issue (and tells the person to `!stop` first), and the closed guard refuses a close of
++ * what is already closed. The script refuses a pull request and a run further down the
++ * tree itself, because those are facts about the tree and not about this comment.
++ */
++const closeWithRemoveBranchStep = new TypedOutputsStep({
++  name: "Delete the branches and close the issue",
++  if: `${parseCommandStep.rawOutputs.control} == 'close_with_remove_branch' && ${guardStep.rawOutputs.blocked} != 'true' && ${closedGuardStep.rawOutputs.blocked} != 'true'`,
++  shell: "bash",
++  env: {
++    GH_TOKEN: "${{ github.token }}",
++    GITHUB_REPOSITORY: "${{ github.repository }}",
++    NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
++    COMMENTER: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.user.login),
++    TYPE: targetStep.outputs.type,
++  },
++  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, closeWithRemoveBranchRef, { number: "\${NUMBER}", commenter: "\${COMMENTER}", type: "\${TYPE}" })}\n`,
++});
++
+ /**
+  * `/stop`: take the comment out of the thread and leave the request the run polls for.
+  *
+@@ -441,6 +464,7 @@ export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
+       targetStep,
+       stopStep,
+       upgradeStep,
++      closeWithRemoveBranchStep,
+       resumeStep,
+       resumeSubtreeStep,
+       dispatchStep,
+diff --git a/src/workflows/atomaton-sub-issue-closed.wac.ts b/src/workflows/atomaton-sub-issue-closed.wac.ts
+index 4051fbd26..03053c318 100644
+--- a/src/workflows/atomaton-sub-issue-closed.wac.ts
++++ b/src/workflows/atomaton-sub-issue-closed.wac.ts
+@@ -13,13 +13,24 @@ import { ref as pruneAtomaDataRef } from "../entrypoints/machinery/prune-atomato
+ import { ref as stopOnCloseRef } from "../entrypoints/machinery/stop-on-close.ts";
+ import { ref as resumeWaitingIssueRef } from "../entrypoints/machinery/resume-waiting-issue.ts";
+ import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
++import { ref as reopenIfBranchRemainsRef } from "../entrypoints/machinery/reopen-if-branch-remains.ts";
+ import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
+ 
++// The closed issue's number, from whichever way this ran. `!close_with_remove_branch` closes
++// with `GITHUB_TOKEN`, which raises no `issues: closed` event, so it starts this workflow by
++// name with the number as an input; there is then no `issue` in the payload.
++const ISSUE_NUMBER = "${{ github.event.issue.number || github.event.inputs.number }}";
++
++// Whether this is that dispatch. Its sender is the dispatching token's bot, so what the event
++// says about the closer is not the person: the command passes them as `closer`.
++const DISPATCHED = "github.event_name == 'workflow_dispatch'";
++
+ // FALLBACK for manually closed sub-issues.
+ // Primary aggregation happens in atomaton-pr-closed.wac.ts (pull_request_target).
+ // This handles the case where a human closes a sub-issue manually.
+ //
+ // Job graph:
++//   branch-guard --> every job below (skipped when it reopened the issue)
+ //   check --> aggregate
+ //   prune            (independent; every closed issue, not only sub-issues)
+ //   stop-run         (independent; a person closing an issue an agent is working on)
+@@ -69,9 +80,9 @@ const stopOnCloseStep = new TypedOutputsStep(
+     env: {
+       GH_TOKEN: "${{ github.token }}",
+       GITHUB_REPOSITORY: "${{ github.repository }}",
+-      NUMBER: githubEvent<IssuesClosedEvent>((e) => e.issue.number),
+-      CLOSER: githubEvent<IssuesClosedEvent>((e) => e.sender.login),
+-      CLOSER_TYPE: githubEvent<IssuesClosedEvent>((e) => e.sender.type),
++      NUMBER: ISSUE_NUMBER,
++      CLOSER: `\${{ ${DISPATCHED} && github.event.inputs.closer || github.event.sender.login }}`,
++      CLOSER_TYPE: `\${{ ${DISPATCHED} && 'User' || github.event.sender.type }}`,
+     },
+     run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, stopOnCloseRef, {
+       number: "\${NUMBER}",
+@@ -97,7 +108,7 @@ const resumeWaitingStep = new TypedOutputsStep(
+     env: {
+       GH_TOKEN: "${{ github.token }}",
+       GITHUB_REPOSITORY: "${{ github.repository }}",
+-      NUMBER: githubEvent<IssuesClosedEvent>((e) => e.issue.number),
++      NUMBER: ISSUE_NUMBER,
+     },
+     run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, resumeWaitingIssueRef, { number: "\${NUMBER}" })}
+ `,
+@@ -111,7 +122,7 @@ const checkStep = new TypedOutputsStep(
+     id: "check",
+     shell: "bash",
+     env: {
+-      CLOSED_NUM: githubEvent<IssuesClosedEvent>((e) => e.issue.number),
++      CLOSED_NUM: ISSUE_NUMBER,
+       GH_TOKEN: "${{ github.token }}",
+       OWNER: "${{ github.repository_owner }}",
+       REPO: githubEvent<IssuesClosedEvent>((e) => e.repository.name),
+@@ -138,7 +149,7 @@ const stripTurnLabelsStep = new TypedOutputsStep(
+     shell: "bash",
+     env: {
+       GH_TOKEN: "${{ github.token }}",
+-      NUMBER: githubEvent<IssuesClosedEvent>((e) => e.issue.number),
++      NUMBER: ISSUE_NUMBER,
+     },
+     run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { act: "closing", number: "\${NUMBER}" })}
+ `,
+@@ -178,10 +189,55 @@ const writeDashboardStep = new TypedOutputsStep(
+   [] as const,
+ );
+ 
++/**
++ * An issue closed with its own branch still on the remote is reopened (#1760).
++ *
++ * The first job, and every other job needs it: a close that was undone must not
++ * aggregate into the parent, stop a run, strip labels, resume a waiter, prune the
++ * session or mark the page `done`. It is a net under the tools' own check at the close,
++ * which an agent's close (`GITHUB_TOKEN`, no event here) never reaches, and which a
++ * person's close or a `not planned` one bypasses.
++ */
++const branchGuardStep = new TypedOutputsStep(
++  {
++    name: "Reopen the issue if its branch is still on the remote",
++    id: "guard",
++    // Not for `!close_with_remove_branch`: it deleted the branches first, and the person asked.
++    if: `!(${DISPATCHED})`,
++    shell: "bash",
++    env: {
++      GH_TOKEN: "${{ github.token }}",
++      GITHUB_REPOSITORY: "${{ github.repository }}",
++      NUMBER: ISSUE_NUMBER,
++    },
++    run: `${scriptCommand(WORKTREE_MACHINERY, reopenIfBranchRemainsRef)}\n`,
++  },
++  ["reopened"] as const,
++);
++
++const branchGuard = new DefinedJob(
++  "branch-guard",
++  {
++    "runs-on": runsOn("default"),
++    "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
++    outputs: { reopened: branchGuardStep.outputs.reopened },
++  },
++  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), branchGuardStep],
++);
++
++/** The close stood: every other job runs only then. */
++const closeStood = JobCondition.isNot(branchGuard.rawOutputs.reopened, "true");
++
+ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", {
+   name: "Atomaton Sub-Issue Closed",
+   on: {
+     issues: { types: ["closed"] },
++    workflow_dispatch: {
++      inputs: {
++        number: { description: "The issue that was closed.", required: true, type: "string" },
++        closer: { description: "The person whose command closed it.", required: true, type: "string" },
++      },
++    },
+   },
+   permissions: ATOMATON_WORKFLOW_PERMISSIONS,
+ }).addJobs(
+@@ -190,6 +246,8 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed",
+     {
+       "runs-on": runsOn("default"),
+       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
++      if: closeStood,
++      needs: [branchGuard],
+       // No trust guard here, and none is needed. This workflow fires on
+       // `issues: closed`, and GitHub starts no run for an event its own token
+       // raised -- so an agent closing a sub-issue (GITHUB_TOKEN) never reaches
+@@ -230,7 +288,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed",
+                 OWNER: "${{ github.repository_owner }}",
+                 REPO: githubEvent<IssuesClosedEvent>((e) => e.repository.name),
+                 PARENT: checkJob.outputs.parent_number,
+-                CLOSED_NUM: githubEvent<IssuesClosedEvent>((e) => e.issue.number),
++                CLOSED_NUM: ISSUE_NUMBER,
+               },
+               run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchIfSiblingsDoneRef, { repo: "\${OWNER}/\${REPO}", parent: "\${PARENT}", "closed-num": "\${CLOSED_NUM}" })}
+ `,
+@@ -240,12 +298,16 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed",
+     )
+     .jobs()
+     .concat([
++      branchGuard,
+       new DefinedJob(
+         "stop-run",
+         {
+           "runs-on": runsOn("default"),
+           "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+-          if: JobCondition.isNot(githubEventRaw<IssuesClosedEvent>((e) => e.sender.type), "Bot"),
++          // A person's close. The dispatch is the command's close, made by a bot token on a
++          // person's behalf, so it counts as a person's.
++          if: JobCondition.isNot(githubEventRaw<IssuesClosedEvent>((e) => e.sender.type), "Bot").or(JobCondition.of(DISPATCHED)).and(closeStood),
++          needs: [branchGuard],
+         },
+         [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), stopOnCloseStep],
+       ),
+@@ -254,20 +316,22 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed",
+         {
+           "runs-on": runsOn("default"),
+           "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
++          if: closeStood,
++          needs: [branchGuard],
+         },
+         [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), stripTurnLabelsStep],
+       ),
+-      new DefinedJob("resume-waiting", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
++      new DefinedJob("resume-waiting", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
+         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+         ...setupBunSteps(),
+         resumeWaitingStep,
+       ]),
+-      new DefinedJob("prune", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
++      new DefinedJob("prune", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
+         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+         ...setupBunSteps(),
+         pruneStep,
+       ]),
+-      new DefinedJob("dashboard", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
++      new DefinedJob("dashboard", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
+         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+         ...setupBunSteps(),
+         writeDashboardStep,
+diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
+index 0f641b5bf..ece272e04 100644
+--- a/tests/contract/generated-workflows.test.ts
++++ b/tests/contract/generated-workflows.test.ts
+@@ -1910,9 +1910,72 @@ describe("generated workflows", () => {
+     expect(job, "closing an issue must be able to stop the run on it").toBeDefined();
+     expect(job?.if ?? "", "an agent closing its own issue is how it finishes").toContain("sender.type != 'Bot'");
+     expect((job?.steps ?? []).some((candidate) => scriptsOf(candidate).includes("stop-on-close.ts"))).toBe(true);
+-    // It depends on nothing: the aggregation half of this workflow is gated on the
+-    // issue being a tracked sub-issue, and a run is just as live on one that is not.
+-    expect(job).not.toHaveProperty("needs");
++    // It does not wait for the aggregation half, which is gated on the issue being a
++    // tracked sub-issue: a run is just as live on one that is not. It waits only for the
++    // guard, so a close that was undone stops nothing.
++    expect(job?.needs).toEqual(["branch-guard"]);
++  });
++
++  /**
++   * A close that leaves the issue's own branch on the remote is undone (#1760), and then
++   * nothing else in this workflow may act on it. The first half is the guard, with its
++   * answer exposed; the second is that every other job waits for it and skips when it
++   * reopened — a job that forgot would aggregate a parent over work that never landed.
++   */
++  test("a close with the branch still there is reopened, and no other job runs over it", () => {
++    const jobs = load("atomaton-sub-issue-closed.yml").jobs ?? {};
++    const guard = jobs["branch-guard"];
++    expect(guard, "a close has to be checked against the branch").toBeDefined();
++    expect(guard).not.toHaveProperty("needs");
++    expect((guard?.steps ?? []).some((candidate) => scriptsOf(candidate).includes("reopen-if-branch-remains.ts"))).toBe(true);
++    expect(guard?.outputs?.reopened ?? "", "the other jobs read whether it reopened").toContain("outputs.reopened");
++
++    const others = Object.entries(jobs).filter(([name]) => name !== "branch-guard");
++    expect(others.length, "the workflow has jobs besides the guard").toBeGreaterThan(0);
++    for (const [name, job] of others) {
++      if (name === "aggregate") continue; // behind `check`, which is behind the guard
++      expect(job.needs, `${name} must wait for the guard`).toContain("branch-guard");
++      expect(job.if ?? "", `${name} must not run over a reopened issue`).toContain(
++        "needs.branch-guard.outputs.reopened != 'true'",
++      );
++    }
++    expect(jobs["aggregate"]?.needs).toEqual(["check"]);
++  });
++
++  /**
++   * `!close_with_remove_branch` closes with `GITHUB_TOKEN`, which raises no `issues: closed`
++   * event, so the close workflow is started by name (#1760). Three things have to hold: the
++   * dispatch takes the issue and the person, the branch guard stays out of it (the branches
++   * are deleted and the issue must not be reopened), and `stop-run` still runs although the
++   * dispatching sender is a bot.
++   */
++  test("the close workflow can be dispatched for a command's close, without the branch guard reopening it", () => {
++    const workflow = load("atomaton-sub-issue-closed.yml");
++    const inputs = (workflow.on as { workflow_dispatch?: { inputs?: Record<string, { required?: boolean }> } }).workflow_dispatch?.inputs;
++    expect(Object.keys(inputs ?? {}).sort()).toEqual(["closer", "number"]);
++    const guardStep = (workflow.jobs?.["branch-guard"]?.steps ?? []).find((candidate) =>
++      scriptsOf(candidate).includes("reopen-if-branch-remains.ts"),
++    );
++    expect(guardStep?.if ?? "", "the guard must not run for the dispatch").toContain("workflow_dispatch");
++    expect(workflow.jobs?.["stop-run"]?.if ?? "", "a dispatched close is a person's").toContain("workflow_dispatch");
++    for (const [name, job] of Object.entries(workflow.jobs ?? {})) {
++      for (const step of job.steps ?? []) {
++        for (const value of Object.values(step.env ?? {})) {
++          expect(String(value), `${name} must read the issue number from the dispatch too`).not.toContain("github.event.issue.number }}");
++        }
++      }
++    }
++  });
++
++  test("`!close_with_remove_branch` is behind both comment guards, and the in-progress guard does not exempt it", () => {
++    const steps = load("atomaton-manual-comment.yml").jobs?.["parse"]?.steps ?? [];
++    const command = steps.find((candidate) => scriptsOf(candidate).includes("close-with-remove-branch.ts"));
++    expect(command, "the command needs a step").toBeDefined();
++    expect(command?.if ?? "").toContain("== 'close_with_remove_branch'");
++    expect(command?.if ?? "").toContain("steps.guard.outputs.blocked != 'true'");
++    expect(command?.if ?? "").toContain("steps.closed-guard.outputs.blocked != 'true'");
++    const guard = steps.find((candidate) => candidate.id === "guard");
++    expect(guard?.if ?? "", "only `!stop` is let through a running node").not.toContain("close_with_remove_branch");
+   });
+ 
+   /**
+@@ -1920,7 +1983,7 @@ describe("generated workflows", () => {
+    *
+    * The page is otherwise written only at a run's start and end, so a close between two
+    * runs left it stale until something else happened. It rides this event like `prune`
+-   * and `stop-run` do, and depends on nothing: the render reads the closed state, not
++   * and `stop-run` do, and depends only on the guard: the render reads the closed state, not
+    * the turn labels the job beside it is removing.
+    *
+    * `--run-number` is the other half. A run's own two steps name the run; the close step
+@@ -1930,7 +1993,7 @@ describe("generated workflows", () => {
+   test("a close regenerates the dashboard, with no run number to borrow", () => {
+     const job = load("atomaton-sub-issue-closed.yml").jobs?.["dashboard"];
+     expect(job, "closing an issue must regenerate the dashboard").toBeDefined();
+-    expect(job).not.toHaveProperty("needs");
++    expect(job?.needs).toEqual(["branch-guard"]);
+     const write = (job?.steps ?? []).find((candidate) =>
+       scriptsOf(candidate).includes("write-issue-tree-dashboard.ts"),
+     );
+diff --git a/tests/e2e/request-close-issue.e2e.test.ts b/tests/e2e/request-close-issue.e2e.test.ts
+index 76ca654d8..b66986d9f 100644
+--- a/tests/e2e/request-close-issue.e2e.test.ts
++++ b/tests/e2e/request-close-issue.e2e.test.ts
+@@ -31,6 +31,8 @@ describe.skipIf(!atomaAvailable)("E2E: real atoma binary + real mcp/atomaton.ts"
+       { toolCalls: [{ id: "call_1", name: "request_close_issue", arguments: { summary: "All done. Shipped it." } }] },
+     ]);
+     const fakeGh = setupFakeGh([
++      // The branch gate (#1760) reads the issue's branches before it asks the person: none is left.
++      { match: ["matching-refs"], stdout: "[]" },
+       // concludeIssue: `gh issue view 99 --repo ... --json author`
+       { match: ["issue", "view"], stdout: JSON.stringify({ author: { id: "1", is_bot: false, login: "alice", name: "Alice" } }) },
+       // resolveNotify: `gh api repos/.../issues/99 --jq ...`
