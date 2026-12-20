@@ -1,9 +1,91 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T08:21:09.557Z",
+  "generatedAt": "2026-12-20T08:25:08.062Z",
   "runNumber": "2886",
   "issues": [
+    {
+      "number": 1792,
+      "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1792",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1794,
+          "title": "通知本文を PAT の有無で出し分け、detection_scope 既定を all にし、docs を直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1794",
+          "state": "done",
+          "parent": 1792,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T07:52:56Z",
+          "prs": [
+            {
+              "number": 1796,
+              "title": "Notice: offer !upgrade or update.ts by PAT presence; detection_scope defaults to all",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1796",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T07:48:44Z"
+            }
+          ]
+        },
+        {
+          "number": 1793,
+          "title": "ローカル更新の入口 update.ts を足す（update-atomaton.ts の PR 作成までを切り出す）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1793",
+          "state": "done",
+          "parent": 1792,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T07:41:53Z",
+          "prs": [
+            {
+              "number": 1797,
+              "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1797",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T07:37:52Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 2
+      },
+      "updatedAt": "2026-12-20T08:25:05Z",
+      "prs": [
+        {
+          "number": 1802,
+          "title": "PAT なしでもローカルで更新できるようにする: local-scripts/update.ts、通知の出し分け、detection_scope 既定 all",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1802",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T08:19:21Z"
+        },
+        {
+          "number": 1797,
+          "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1797",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T07:37:52Z"
+        }
+      ]
+    },
     {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
@@ -336,88 +418,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-20T06:38:30Z"
-        }
-      ]
-    },
-    {
-      "number": 1792,
-      "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1792",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1794,
-          "title": "通知本文を PAT の有無で出し分け、detection_scope 既定を all にし、docs を直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1794",
-          "state": "done",
-          "parent": 1792,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T07:52:56Z",
-          "prs": [
-            {
-              "number": 1796,
-              "title": "Notice: offer !upgrade or update.ts by PAT presence; detection_scope defaults to all",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1796",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T07:48:44Z"
-            }
-          ]
-        },
-        {
-          "number": 1793,
-          "title": "ローカル更新の入口 update.ts を足す（update-atomaton.ts の PR 作成までを切り出す）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1793",
-          "state": "done",
-          "parent": 1792,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T07:41:53Z",
-          "prs": [
-            {
-              "number": 1797,
-              "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1797",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T07:37:52Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 2
-      },
-      "updatedAt": "2026-12-20T08:21:08Z",
-      "prs": [
-        {
-          "number": 1802,
-          "title": "PAT なしでもローカルで更新できるようにする: local-scripts/update.ts、通知の出し分け、detection_scope 既定 all",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1802",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T08:19:21Z"
-        },
-        {
-          "number": 1797,
-          "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1797",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T07:37:52Z"
         }
       ]
     },
