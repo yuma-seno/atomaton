@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T16:25:38.845Z",
-  "runNumber": "1476",
+  "generatedAt": "2026-12-20T16:28:27.735Z",
+  "runNumber": "3011",
   "issues": [
     {
       "number": 1759,
@@ -15,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T16:04:02Z",
+      "updatedAt": "2026-12-20T16:27:21Z",
       "prs": [
         {
           "number": 1762,
@@ -39,7 +39,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T16:03:56Z",
+      "updatedAt": "2026-12-20T16:27:14Z",
       "prs": [
         {
           "number": 1784,
@@ -112,7 +112,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T16:03:53Z",
+      "updatedAt": "2026-12-20T16:27:09Z",
       "prs": [
         {
           "number": 1795,
@@ -185,7 +185,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T16:03:50Z",
+      "updatedAt": "2026-12-20T16:27:00Z",
       "prs": [
         {
           "number": 1802,
@@ -199,10 +199,71 @@
       ]
     },
     {
+      "number": 1816,
+      "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1816",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T16:26:29Z",
+      "prs": [
+        {
+          "number": 1843,
+          "title": "dashboard: simpler filter — state chips, search, fold below matches",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1843",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T12:48:27Z"
+        },
+        {
+          "number": 1817,
+          "title": "dashboard: sub-issue PRs no longer also appear under the parent",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1817",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T10:37:45Z"
+        }
+      ]
+    },
+    {
+      "number": 1818,
+      "title": "run 終了の出口：答えなしで終わった run を giving-back に決め打ちせず reconciling にする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1818",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T16:26:25Z",
+      "prs": []
+    },
+    {
+      "number": 1839,
+      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T16:28:02Z",
+      "prs": []
+    },
+    {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1799",
-      "state": "needs",
+      "state": "running",
       "parent": null,
       "children": [
         {
@@ -216,7 +277,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T16:03:23Z",
+          "updatedAt": "2026-12-20T16:26:00Z",
           "prs": []
         },
         {
@@ -382,68 +443,7 @@
         "done": 7,
         "total": 8
       },
-      "updatedAt": "2026-12-20T16:03:47Z",
-      "prs": []
-    },
-    {
-      "number": 1816,
-      "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1816",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T16:03:42Z",
-      "prs": [
-        {
-          "number": 1843,
-          "title": "dashboard: simpler filter — state chips, search, fold below matches",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1843",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T12:48:27Z"
-        },
-        {
-          "number": 1817,
-          "title": "dashboard: sub-issue PRs no longer also appear under the parent",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1817",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T10:37:45Z"
-        }
-      ]
-    },
-    {
-      "number": 1818,
-      "title": "run 終了の出口：答えなしで終わった run を giving-back に決め打ちせず reconciling にする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1818",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T16:03:39Z",
-      "prs": []
-    },
-    {
-      "number": 1839,
-      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T16:25:38Z",
+      "updatedAt": "2026-12-20T16:26:52Z",
       "prs": []
     },
     {
@@ -464,8 +464,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T16:16:17Z",
-          "prs": []
+          "updatedAt": "2026-12-20T16:28:26Z",
+          "prs": [
+            {
+              "number": 1865,
+              "title": "木の中で見つけた不具合を持ち主のスレッドに返す report_to_owner を足す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1865",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T16:26:47Z"
+            }
+          ]
         },
         {
           "number": 1848,
@@ -558,13 +568,13 @@
         "done": 4,
         "total": 5
       },
-      "updatedAt": "2026-12-20T16:09:32Z",
+      "updatedAt": "2026-12-20T16:26:15Z",
       "prs": []
     },
     {
-      "number": 1778,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1778",
+      "number": 1866,
+      "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1866",
       "state": "open",
       "parent": null,
       "children": [],
@@ -572,7 +582,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T16:04:11Z",
+      "updatedAt": "2026-12-20T16:27:34Z",
       "prs": []
     },
     {
@@ -615,6 +625,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 1778,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1778",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T16:27:33Z",
       "prs": []
     },
     {
@@ -11006,30 +11030,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-03T05:13:37Z"
-        }
-      ]
-    },
-    {
-      "number": 849,
-      "title": "search サーバーがインデックスの保存に失敗し、毎検索で再構築している",
-      "url": "https://github.com/yuma-seno/atomaton/issues/849",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-03T05:17:13Z",
-      "prs": [
-        {
-          "number": 868,
-          "title": "search サーバーのインデックス保存失敗が原因を名指すよう直す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/868",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-03T05:15:06Z"
         }
       ]
     }
