@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T08:38:10.382Z",
-  "runNumber": "2888",
+  "generatedAt": "2026-12-20T08:40:33.721Z",
+  "runNumber": "2890",
   "issues": [
     {
       "number": 1800,
@@ -449,23 +449,23 @@
       "number": 1806,
       "title": "launch_sub_agent が open な sub-issue を「not open」と拒否する",
       "url": "https://github.com/yuma-seno/atomaton/issues/1806",
-      "state": "needs",
+      "state": "running",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T08:32:16Z",
+      "updatedAt": "2026-12-20T08:40:33Z",
       "prs": [
         {
           "number": 1807,
           "title": "launch_sub_agent: report the real reason a start is refused (#1806)",
           "url": "https://github.com/yuma-seno/atomaton/pull/1807",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T08:36:32Z"
+          "updatedAt": "2026-12-20T08:40:30Z"
         }
       ]
     },
