@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T07:57:59.457Z",
-  "runNumber": "1425",
+  "generatedAt": "2026-12-20T08:07:36.983Z",
+  "runNumber": "2882",
   "issues": [
     {
       "number": 1799,
@@ -15,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T07:57:58Z",
+      "updatedAt": "2026-12-20T08:06:28Z",
       "prs": []
     },
     {
@@ -29,7 +29,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T07:33:12Z",
+      "updatedAt": "2026-12-20T08:04:45Z",
       "prs": []
     },
     {
@@ -43,7 +43,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T07:33:10Z",
+      "updatedAt": "2026-12-20T08:04:42Z",
       "prs": []
     },
     {
@@ -57,7 +57,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T07:33:07Z",
+      "updatedAt": "2026-12-20T08:04:38Z",
       "prs": []
     },
     {
@@ -71,7 +71,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T07:33:04Z",
+      "updatedAt": "2026-12-20T08:04:34Z",
       "prs": []
     },
     {
@@ -119,7 +119,7 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-20T07:33:01Z",
+      "updatedAt": "2026-12-20T08:04:29Z",
       "prs": [
         {
           "number": 1692,
@@ -143,7 +143,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T07:32:58Z",
+      "updatedAt": "2026-12-20T08:04:25Z",
       "prs": [
         {
           "number": 1762,
@@ -167,7 +167,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T07:32:55Z",
+      "updatedAt": "2026-12-20T08:04:22Z",
       "prs": [
         {
           "number": 1776,
@@ -191,7 +191,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T07:32:49Z",
+      "updatedAt": "2026-12-20T08:04:14Z",
       "prs": [
         {
           "number": 1784,
@@ -264,7 +264,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T07:32:46Z",
+      "updatedAt": "2026-12-20T08:04:09Z",
       "prs": [
         {
           "number": 1795,
@@ -290,7 +290,7 @@
       "number": 1792,
       "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1792",
-      "state": "running",
+      "state": "needs",
       "parent": null,
       "children": [
         {
@@ -346,7 +346,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T07:57:43Z",
+      "updatedAt": "2026-12-20T08:04:05Z",
       "prs": [
         {
           "number": 1802,
@@ -355,7 +355,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T07:56:08Z"
+          "updatedAt": "2026-12-20T08:03:29Z"
         },
         {
           "number": 1797,
@@ -365,6 +365,30 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-20T07:37:52Z"
+        }
+      ]
+    },
+    {
+      "number": 1798,
+      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T08:03:58Z",
+      "prs": [
+        {
+          "number": 1801,
+          "title": "patrol: 起動歴のないノードに turn ラベルを付けない (#1798)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1801",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T08:07:35Z"
         }
       ]
     },
@@ -379,32 +403,8 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T07:53:02Z",
+      "updatedAt": "2026-12-20T08:03:48Z",
       "prs": []
-    },
-    {
-      "number": 1798,
-      "title": "patrol のラベル掃き直しが、一度も起動していない Issue にも atomaton/waiting-for-person を付けてしまう",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1798",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T07:50:45Z",
-      "prs": [
-        {
-          "number": 1801,
-          "title": "patrol: 起動歴のないノードに turn ラベルを付けない (#1798)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1801",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T07:49:06Z"
-        }
-      ]
     },
     {
       "number": 1781,
