@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T13:51:10.942Z",
-  "runNumber": "2969",
+  "generatedAt": "2026-12-20T13:51:19.536Z",
+  "runNumber": "2970",
   "issues": [
     {
       "number": 1855,
@@ -15,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T13:51:02Z",
+      "updatedAt": "2026-12-20T13:51:14Z",
       "prs": []
     },
     {
@@ -712,6 +712,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1847,
+          "title": "マージツールが、マージ先より遅れている PR を入れない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1847",
+          "state": "needs",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T13:51:17Z",
+          "prs": []
+        },
+        {
           "number": 1848,
           "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
           "url": "https://github.com/yuma-seno/atomaton/issues/1848",
@@ -723,20 +737,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-20T13:51:08Z",
-          "prs": []
-        },
-        {
-          "number": 1847,
-          "title": "マージツールが、マージ先より遅れている PR を入れない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1847",
-          "state": "needs",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T13:50:39Z",
           "prs": []
         },
         {
