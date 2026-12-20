@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T18:38:14.945Z",
-  "runNumber": "3030",
+  "generatedAt": "2026-12-20T18:41:33.799Z",
+  "runNumber": "3031",
   "issues": [
     {
       "number": 1759,
@@ -357,7 +357,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T18:34:01Z"
+          "updatedAt": "2026-12-20T18:39:42Z"
         }
       ]
     },
@@ -422,6 +422,20 @@
         "total": 2
       },
       "updatedAt": "2026-12-20T18:33:12Z",
+      "prs": []
+    },
+    {
+      "number": 1875,
+      "title": "reviewer が大きな diff の一部しか読まずに「止める欠陥なし」と結論する（読んだ範囲が結論に出ない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1875",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T18:40:42Z",
       "prs": []
     },
     {
@@ -629,7 +643,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T18:38:13Z",
+          "updatedAt": "2026-12-20T18:41:33Z",
           "prs": []
         }
       ],
@@ -10986,30 +11000,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-02T16:15:29Z"
-        }
-      ]
-    },
-    {
-      "number": 838,
-      "title": "資格情報サーバーの登録と harden を一箇所に寄せる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/838",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-03T05:59:04Z",
-      "prs": [
-        {
-          "number": 860,
-          "title": "Make the startup hardening a condition of serving rather than a line each entry remembers",
-          "url": "https://github.com/yuma-seno/atomaton/pull/860",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-03T05:32:22Z"
         }
       ]
     }
