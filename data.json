@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T22:16:34.351Z",
-  "runNumber": "3068",
+  "generatedAt": "2026-12-20T22:17:11.788Z",
+  "runNumber": "3070",
   "issues": [
     {
       "number": 1759,
@@ -490,14 +490,14 @@
               "number": 1889,
               "title": "一時的な provider 障害で終わった run は ending とメンションを書かず、patrol の再開に任せる（書く側）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1889",
-              "state": "open",
+              "state": "running",
               "parent": 1887,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-20T22:14:48Z",
+              "updatedAt": "2026-12-20T22:17:10Z",
               "prs": []
             }
           ],
