@@ -1,9 +1,38 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:55:38.414Z",
-  "runNumber": "2916",
+  "generatedAt": "2026-12-20T10:57:00.484Z",
+  "runNumber": "2912",
   "issues": [
+    {
+      "number": 1826,
+      "title": "子 Issue が無いのに「子の終わり待ち」として、人のコメントと ! の操作を消す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1826",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1831,
+          "title": "待ちの間に人のコメントと ! 操作が消される不具合の修正と試験",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1831",
+          "state": "running",
+          "parent": 1826,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T10:55:37Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 1
+      },
+      "updatedAt": "2026-12-20T10:56:25Z",
+      "prs": []
+    },
     {
       "number": 1825,
       "title": "GitHub の障害でジョブが作られなかった実行を、Atomaton が自分で気づいて立て直す",
@@ -406,35 +435,6 @@
       "prs": []
     },
     {
-      "number": 1826,
-      "title": "子 Issue が無いのに「子の終わり待ち」として、人のコメントと ! の操作を消す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1826",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1831,
-          "title": "待ちの間に人のコメントと ! 操作が消される不具合の修正と試験",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1831",
-          "state": "running",
-          "parent": 1826,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T10:55:37Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 1
-      },
-      "updatedAt": "2026-12-20T10:55:05Z",
-      "prs": []
-    },
-    {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1799",
@@ -452,7 +452,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T10:55:21Z",
+          "updatedAt": "2026-12-20T10:56:59Z",
           "prs": [
             {
               "number": 1832,
@@ -484,8 +484,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1824",
               "state": "OPEN",
               "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T10:39:43Z"
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-20T10:56:39Z"
             }
           ]
         },
@@ -637,7 +637,7 @@
           "state": "CLOSED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T10:49:13Z"
+          "updatedAt": "2026-12-20T10:56:44Z"
         }
       ]
     },
