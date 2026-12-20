@@ -220,6 +220,15 @@ export const RULESETS_DIR = `${USER_ROOT}/rulesets`;
  */
 export const SCRIPTS_DIR = `${RUNTIME_ROOT}/scripts`;
 
+/**
+ * The scripts a person runs by hand from their own checkout.
+ *
+ * Beside [`SCRIPTS_DIR`] rather than in it: those are started by GitHub Actions and
+ * read the run's environment, these are started by a person with their own `gh` login.
+ * Keeping them apart is what stops a workflow step from naming one.
+ */
+export const LOCAL_SCRIPTS_DIR = `${RUNTIME_ROOT}/local-scripts`;
+
 /** What the deployed release is, written by the deploy and read to decide whether an upgrade is due. */
 export const RELEASE_MANIFEST = ".github/atomaton-release.json";
 
@@ -337,6 +346,7 @@ export const UNTRUSTED_USER = "atomaton-untrusted";
 export const BUILT_FROM: ReadonlyArray<readonly [deployed: string, source: string]> = [
   [USER_ROOT, "content"],
   [SCRIPTS_DIR, "entrypoints/machinery"],
+  [LOCAL_SCRIPTS_DIR, "entrypoints/local"],
   [TOOLS_DIR, "entrypoints/tools"],
   [DEFAULTS_FILE, "entrypoints/defaults.yaml"],
 ];

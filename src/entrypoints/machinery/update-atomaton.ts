@@ -662,43 +662,78 @@ function defaultBranch(repo: string): string | null {
   return branch === "" ? null : branch;
 }
 
-function main(): void {
-  const { values } = parseArgs({
-    args: Bun.argv.slice(2),
-    options: {
-      repo: { type: "string" },
-      source: { type: "string" },
-      tag: { type: "string" },
-    },
-  });
+/** What an entrance asks of `openUpdatePullRequest`. */
+export interface UpdateRun {
+  repo: string;
+  /** The thread to answer in; 0 when nobody asked. */
+  source: number;
+  /** The release to take; "" for the newest one upstream has. */
+  tag: string;
+  token: UpdateToken;
+  /**
+   * Stop, before anything is written, when a pull request already stands on this
+   * version's branch. The workflow resumes it (an hourly re-dispatch is the ordinary
+   * case); a person running the update by hand is told where it is instead.
+   */
+  stopIfOpen: boolean;
+}
 
-  const repo = (values.repo ?? process.env.GITHUB_REPOSITORY ?? "").trim();
-  if (!repo) {
-    console.error("usage: update-atomaton.ts --repo OWNER/REPO [--source N] [--tag vX.Y.Z]");
-    process.exit(2);
+/** Why a run ended without a pull request of its own to carry on with. */
+export interface StoppedUpdate {
+  readonly stopped: "up-to-date" | "nothing-to-change" | "declined" | "pr-open" | "branch-differs";
+  /** The pull request the stop is about, when there is one. */
+  readonly pr?: number;
+  readonly why: string;
+}
+
+/** The pull request the update stands on, and what the rest of the run decides the merge from. */
+export interface OpenedUpdate {
+  readonly prNumber: number;
+  readonly branch: string;
+  readonly plan: UpdatePlan;
+  readonly checks: ChecksVerdict;
+  readonly localDifferences: number;
+  /** The open notice, or null/0 when there is none. */
+  readonly notice: number | null;
+}
+
+/**
+ * Refuse a tree that is not clean, before anything is written.
+ *
+ * The update writes whole files and pushes a branch; uncommitted work would be mixed
+ * into its commit. Exported for the local entrance, which asks it before switching
+ * branches.
+ */
+export function requireCleanTree(): void {
+  const status = gitOrFail(["status", "--porcelain"], "read the working tree's status");
+  if ("fail" in status) {
+    console.error(`::error::${status.fail}. The update applies to a checkout, and this run is not standing in one it can trust.`);
+    process.exit(1);
   }
-  const source = values.source !== undefined && values.source !== "" ? Number(values.source) : 0;
-
-  const token = updateTokenFromEnv();
-  if (token === null) {
+  if (status.stdout.trim() !== "") {
     console.error(
-      "::error::ATOMATON_UPDATE_TOKEN is not set. The update pushes a branch and asks for a merge, " +
-        "which this workflow's own token may not do: a push from it would run none of the checks the " +
-        "merge is meant to gate. Set the repository secret ATOMATON_UPDATE_TOKEN to a classic PAT " +
-        "with repo and workflow scope, or a fine-grained token with Contents and Pull requests read " +
-        "and write and Workflows write — the release ships workflows, and a push that updates one is " +
-        "refused without it. Then run this again. Nothing has been changed.",
+      "::error::the working tree is not clean. The update writes whole files and pushes a branch; " +
+        "uncommitted work would be mixed into its commit. Run it from a clean checkout.",
     );
     process.exit(1);
   }
+}
 
+/**
+ * Everything up to and including the pull request: read the releases, plan, overwrite,
+ * commit, push, open (or edit) the pull request. What follows it -- waiting for the
+ * checks, merging, the notices -- is the workflow's own (`main`); the local entrance
+ * stops here.
+ */
+export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpdate {
+  const { repo, source, token } = run;
   const local = readLocalManifest();
   if (!("manifest" in local)) {
     console.error(`::error::${local.why}. An update cannot be applied to a tree that cannot say what it is on.`);
     process.exit(1);
   }
 
-  const targetTag = (values.tag ?? "").trim() || latestReleaseTag();
+  const targetTag = run.tag.trim() || latestReleaseTag();
   if (targetTag === null) {
     console.error(
       `::error::could not read ${UPSTREAM_REPOSITORY}'s latest release, so there is nothing to take. ` +
@@ -714,24 +749,13 @@ function main(): void {
         withLLMContext("exclude", `This tree is already on ${targetTag}, which is the release asked for. Nothing to do.`));
       if (!said.ok) log(`WARN could not answer in #${source}: ${said.stderr.trim()}`);
     }
-    return;
+    return { stopped: "up-to-date", why: `already on ${targetTag}` };
   }
 
   // The run is about to write to the checkout and push a branch. A dirty tree
   // would mix a person's or another run's work into the update's commit — refuse
   // before anything is written, not after.
-  const status = gitOrFail(["status", "--porcelain"], "read the working tree's status");
-  if ("fail" in status) {
-    console.error(`::error::${status.fail}. The update applies to a checkout, and this run is not standing in one it can trust.`);
-    process.exit(1);
-  }
-  if (status.stdout.trim() !== "") {
-    console.error(
-      "::error::the working tree is not clean. The update writes whole files and pushes a branch; " +
-        "uncommitted work would be mixed into its commit. Run it from a clean checkout.",
-    );
-    process.exit(1);
-  }
+  requireCleanTree();
 
   // The three sides, read before anything is decided. A release that cannot be
   // read is a red run with the reason — never a guess about what it held.
@@ -777,7 +801,7 @@ function main(): void {
         withLLMContext("exclude", `${targetTag} differs from ${local.manifest.version} by name only: applying it would change nothing on this tree.`));
       if (!said.ok) log(`WARN could not answer in #${source}: ${said.stderr.trim()}`);
     }
-    return;
+    return { stopped: "nothing-to-change", why: `${targetTag} changes nothing here` };
   }
 
   // A pull request a person closed without merging is a decision about THIS version:
@@ -785,20 +809,21 @@ function main(): void {
   // request is the way back, and needs no state of its own: an open one on the branch is
   // what the ordinary path below resumes on.
   const branch = updateBranchFor(targetTag);
-  const standDownDeclined = (closed: number): void => {
+  const standDownDeclined = (closed: number): StoppedUpdate => {
     log(
       `pull request #${closed} on ${branch} was closed without being merged, so ${targetTag} is declined: ` +
         "no pull request is opened for it and no update is started",
     );
     reportDeclinedUpdate(repo, { tag: targetTag, branch, pr: closed, source });
+    return { stopped: "declined", pr: closed, why: `${targetTag} was declined on #${closed}` };
   };
 
   // Asked here, before the plan is written into the tree, so a declined version does not
   // rewrite the branch the person just closed the pull request of.
   const onHead = prOnHead(repo, branch, token);
-  if (onHead.kind === "closed") {
-    standDownDeclined(onHead.number);
-    return;
+  if (onHead.kind === "closed") return standDownDeclined(onHead.number);
+  if (onHead.kind === "open" && run.stopIfOpen) {
+    return { stopped: "pr-open", pr: onHead.number, why: `a pull request for ${targetTag} is already open` };
   }
 
   // Leftovers are sorted by the past: what a release once shipped and the tree still holds
@@ -931,7 +956,7 @@ function main(): void {
           `touched; nothing upstream changed. ${nextStepOnBranch(targetTag, branch, openPr)}`,
       );
       reportBranchDisagreement(repo, targetTag, branch, openPr, source);
-      return;
+      return { stopped: "branch-differs", why: `${branch} holds a tree this run did not produce`, ...(openPr > 0 ? { pr: openPr } : {}) };
     }
   }
 
@@ -958,10 +983,7 @@ function main(): void {
   // second `pr create` refused as a duplicate, or an edit of a pull request that was just
   // declined. The edit-or-open decision is about now.
   const atUse = prOnHead(repo, branch, token);
-  if (atUse.kind === "closed") {
-    standDownDeclined(atUse.number);
-    return;
-  }
+  if (atUse.kind === "closed") return standDownDeclined(atUse.number);
   const existing = atUse.kind === "open" ? atUse.number : 0;
   let prNumber: number;
   if (existing > 0) {
@@ -1012,6 +1034,43 @@ function main(): void {
   // adds `atomaton-pr-entry.yml`.
   startValidationIfNoEntryWould(repo, prNumber, branch);
 
+  return { prNumber, branch, plan, checks, localDifferences: localDifferences.length, notice };
+}
+
+function main(): void {
+  const { values } = parseArgs({
+    args: Bun.argv.slice(2),
+    options: {
+      repo: { type: "string" },
+      source: { type: "string" },
+      tag: { type: "string" },
+    },
+  });
+
+  const repo = (values.repo ?? process.env.GITHUB_REPOSITORY ?? "").trim();
+  if (!repo) {
+    console.error("usage: update-atomaton.ts --repo OWNER/REPO [--source N] [--tag vX.Y.Z]");
+    process.exit(2);
+  }
+  const source = values.source !== undefined && values.source !== "" ? Number(values.source) : 0;
+
+  const token = updateTokenFromEnv();
+  if (token === null) {
+    console.error(
+      "::error::ATOMATON_UPDATE_TOKEN is not set. The update pushes a branch and asks for a merge, " +
+        "which this workflow's own token may not do: a push from it would run none of the checks the " +
+        "merge is meant to gate. Set the repository secret ATOMATON_UPDATE_TOKEN to a classic PAT " +
+        "with repo and workflow scope, or a fine-grained token with Contents and Pull requests read " +
+        "and write and Workflows write — the release ships workflows, and a push that updates one is " +
+        "refused without it. Then run this again. Nothing has been changed.",
+    );
+    process.exit(1);
+  }
+
+  const opened = openUpdatePullRequest({ repo, source, tag: values.tag ?? "", token, stopIfOpen: false });
+  if ("stopped" in opened) return;
+  const { prNumber, branch, plan, checks, localDifferences, notice } = opened;
+
   // The merge is this run's, and only for an update the overwrite lost nothing on and
   // whose green covers the checks this tree will have. A tree whose paths were replaced
   // has restoring commits still to land on this branch — the follow-up issue is opened by
@@ -1024,7 +1083,7 @@ function main(): void {
   // Everything the verdict decides is read from the PLAN and the two releases, so it is
   // the same answer whether this run is the one that applied the overwrite or a later one
   // re-dispatched onto the same branch.
-  const decision = updateMergeVerdict({ localDifferences: localDifferences.length, checks });
+  const decision = updateMergeVerdict({ localDifferences, checks });
   let merging = false;
   if (!decision.merge) {
     log(`#${prNumber} stands unmerged: ${decision.why}`);
@@ -1110,7 +1169,7 @@ function main(): void {
     const told = commentOnDetailed(repo, source, said);
     if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
   }
-  log(`update to ${targetTag} is on #${prNumber}${merging ? ", merged after the repository's checks passed" : ""}`);
+  log(`update to ${plan.target} is on #${prNumber}${merging ? ", merged after the repository's checks passed" : ""}`);
 }
 
 /**

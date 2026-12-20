@@ -8,6 +8,8 @@
  *
  *   - `src/entrypoints/machinery/**` (the glue a `*.wac.ts` file's `run:` step invokes)
  *     -> `dist/.github/atomaton-runtime/scripts/`.
+ *   - `src/entrypoints/local/**` (the scripts a person runs from their own checkout)
+ *     -> `dist/.github/atomaton-runtime/local-scripts/`.
  *   - `src/entrypoints/tools/**` (the MCP servers and hooks `atoma` starts)
  *     -> `dist/.github/atomaton-runtime/tools/`, with `packages.json` and
  *     `run_as_untrusted.sh` copied beside them.
@@ -47,6 +49,7 @@ import {
   CONFIG_DECLARATION,
   DEFAULTS_FILE,
   RELEASE_MANIFEST,
+  LOCAL_SCRIPTS_DIR,
   SCRIPTS_DIR,
   sourceOf,
   TOOLS_DIR,
@@ -304,6 +307,7 @@ function writeConfigDeclaration(): void {
 
 async function main(): Promise<void> {
   await bundleTree(from(SCRIPTS_DIR), into(SCRIPTS_DIR), new Set(["lib", "testing"]));
+  await bundleTree(from(LOCAL_SCRIPTS_DIR), into(LOCAL_SCRIPTS_DIR));
   await bundleTree(from(TOOLS_DIR), into(TOOLS_DIR), new Set(["lib"]));
   copyStaticAtomatonContent();
   writeConfigDeclaration();
