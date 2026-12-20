@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:40:11.405Z",
+  "generatedAt": "2026-12-20T12:43:37.668Z",
   "runNumber": "2950",
   "issues": [
     {
@@ -473,7 +473,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:40:09Z"
+              "updatedAt": "2026-12-20T12:43:35Z"
             }
           ]
         },
@@ -669,6 +669,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T12:34:06Z",
+      "prs": []
+    },
+    {
+      "number": 1845,
+      "title": "子の PR が、遅れた枝のまま親に入り、親の枝で初めてテストが食い違う",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1845",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T12:42:43Z",
       "prs": []
     },
     {
@@ -11200,20 +11214,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-02T17:24:03Z",
-      "prs": []
-    },
-    {
-      "number": 830,
-      "title": "placeholder",
-      "url": "https://github.com/yuma-seno/atomaton/issues/830",
-      "state": "done",
-      "parent": 827,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-02T16:17:34Z",
       "prs": []
     }
   ]
