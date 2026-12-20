@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T15:17:15.337Z",
-  "runNumber": "2995",
+  "generatedAt": "2026-12-20T15:19:07.674Z",
+  "runNumber": "2996",
   "issues": [
     {
       "number": 1759,
@@ -417,31 +417,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T15:17:11Z"
-        }
-      ]
-    },
-    {
-      "number": 1850,
-      "title": "子の完了を待っている親に「人待ち」が付く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T15:16:20Z",
-      "prs": [
-        {
-          "number": 1856,
-          "title": "Keep a parent waiting on launched children off waiting-for-person (#1850)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1856",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T15:16:11Z"
+          "updatedAt": "2026-12-20T15:18:09Z"
         }
       ]
     },
@@ -615,7 +591,7 @@
         "done": 7,
         "total": 7
       },
-      "updatedAt": "2026-12-20T15:15:06Z",
+      "updatedAt": "2026-12-20T15:19:06Z",
       "prs": [
         {
           "number": 1809,
@@ -683,6 +659,30 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 1850,
+      "title": "子の完了を待っている親に「人待ち」が付く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T15:18:49Z",
+      "prs": [
+        {
+          "number": 1856,
+          "title": "Keep a parent waiting on launched children off waiting-for-person (#1850)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1856",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T15:16:11Z"
+        }
+      ]
     },
     {
       "number": 1855,
