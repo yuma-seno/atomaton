@@ -14,15 +14,14 @@
  */
 import { parseArgs } from "node:util";
 import { syncAncestorBranches } from "../../adapters/github/ancestor-sync.ts";
-import { commentOn, commentOnWithId } from "../../adapters/github/comments.ts";
+import { commentOn } from "../../adapters/github/comments.ts";
 import { ghRead } from "../../adapters/github/gh.ts";
 import { issueOfPullRequest } from "../../adapters/github/workspace-scope.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { listComments } from "../../adapters/github/thread.ts";
-import { DISPATCH_TAG, withLLMContext } from "../../adapters/github/tags.ts";
-import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
 import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
-import { gateRun, inFlightFrom, RESOLVER_AGENT, type GateEffects } from "./lib/base-sync-gate.ts";
+import { gateRun, inFlightFrom, type GateEffects } from "./lib/base-sync-gate.ts";
+import { requestResolution } from "./lib/request-resolution.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
@@ -58,32 +57,7 @@ function effects(repo: string, issue: number): GateEffects {
     comment: (number, body) => commentOn(repo, number, body),
     inFlight: (number) => inFlightFrom(threadStandingOn({ repo, number, runLiveness: true })),
     requestResolution: (ancestor, child) => {
-      // The request is a comment of its own, used as the dispatch's marker: the agent reads
-      // the thread, and a marker alone only says it is starting. A refused dispatch takes
-      // the comment back down.
-      const request = withLLMContext(
-        "include",
-        [
-          DISPATCH_TAG.write(RESOLVER_AGENT),
-          `Atomaton: #${child} cannot start because the base branch conflicts with this issue's branch.`,
-          "Call `merge_base_into_branch` to bring the base into the branch, resolve the conflicts and push.",
-          "Do not open a pull request, and end without calling anyone.",
-        ].join("\n"),
-      );
-      const id = commentOnWithId(repo, ancestor, request);
-      if (id === null) {
-        log(`WARN could not post the resolution request on #${ancestor}`);
-        return;
-      }
-      const outcome = dispatchRunner({
-        context: `resolving the base conflict on #${ancestor} for #${child}`,
-        agent: RESOLVER_AGENT,
-        type: "issue",
-        number: ancestor,
-        repo,
-        markerCommentId: id,
-      });
-      log(`resolution request to ${RESOLVER_AGENT} on #${ancestor}: ${outcome}`);
+      requestResolution(repo, ancestor, child, log);
     },
     validateOpenPullRequests: (branches) => {
       for (const branch of branches) {
