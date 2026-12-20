@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:26:44.894Z",
-  "runNumber": "2948",
+  "generatedAt": "2026-12-20T12:28:55.685Z",
+  "runNumber": "2944",
   "issues": [
     {
       "number": 1839,
@@ -454,7 +454,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T12:25:59Z"
+              "updatedAt": "2026-12-20T12:28:37Z"
             }
           ]
         },
@@ -640,8 +640,17 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T12:18:08Z",
+      "updatedAt": "2026-12-20T12:28:54Z",
       "prs": [
+        {
+          "number": 1843,
+          "title": "dashboard: simpler filter — state chips, search, fold below matches",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1843",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T12:27:04Z"
+        },
         {
           "number": 1817,
           "title": "dashboard: sub-issue PRs no longer also appear under the parent",
