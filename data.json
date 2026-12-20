@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T15:29:24.040Z",
-  "runNumber": "3000",
+  "generatedAt": "2026-12-20T15:31:27.274Z",
+  "runNumber": "3002",
   "issues": [
+    {
+      "number": 1852,
+      "title": "PR で push したあと、次の相手を書かずに終える・書いた /reviewer が CI を待たない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1852",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T15:30:47Z",
+      "prs": [
+        {
+          "number": 1859,
+          "title": "Hold a push's hand-off for CI; refuse an unchecked head where no ruleset requires one (#1852)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1859",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T15:30:44Z"
+        }
+      ]
+    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -304,7 +328,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-20T15:29:21Z"
+              "updatedAt": "2026-12-20T15:30:36Z"
             }
           ]
         },
@@ -384,7 +408,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-20T15:29:21Z"
+          "updatedAt": "2026-12-20T15:30:36Z"
         },
         {
           "number": 1858,
@@ -394,30 +418,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-20T14:20:08Z"
-        }
-      ]
-    },
-    {
-      "number": 1852,
-      "title": "PR で push したあと、次の相手を書かずに終える・書いた /reviewer が CI を待たない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1852",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T15:03:48Z",
-      "prs": [
-        {
-          "number": 1859,
-          "title": "Hold a push's hand-off for CI; refuse an unchecked head where no ruleset requires one (#1852)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1859",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T15:27:15Z"
         }
       ]
     },
