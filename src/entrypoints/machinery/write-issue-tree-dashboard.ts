@@ -238,11 +238,18 @@ export function checksOf(pr: PrNode): PrData["checks"] {
   return "PENDING";
 }
 
-/** The issues a pull request's own record links it to. */
+/**
+ * The issues a pull request's own record links it to.
+ *
+ * An atomaton branch names the one issue the PR delivers, and that wins: the body of a
+ * sub-issue's PR also says `Part of #<parent>`, and reading that too put the same PR
+ * under both the child and its parent (#1816). Only a PR with no such branch falls back
+ * to its body's keywords.
+ */
 export function issuesForPr(pr: PrNode): number[] {
-  const found = new Set<number>();
   const branch = /(?:^|\/)issue-(\d+)(?:$|-)/.exec(pr.headRefName);
-  if (branch) found.add(Number(branch[1]));
+  if (branch) return [Number(branch[1])];
+  const found = new Set<number>();
   for (const m of pr.body.matchAll(/(?:close[sd]?|fix(?:e[sd]?)?|resolve[sd]?|part\s+of)\s+#(\d+)/gi)) {
     found.add(Number(m[1]));
   }
