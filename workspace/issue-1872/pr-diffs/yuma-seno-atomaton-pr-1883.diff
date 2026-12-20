@@ -1,0 +1,576 @@
+diff --git a/src/domain/work/turn-standing.ts b/src/domain/work/turn-standing.ts
+index 1bb2c2ff8..864a79d2f 100644
+--- a/src/domain/work/turn-standing.ts
++++ b/src/domain/work/turn-standing.ts
+@@ -68,6 +68,8 @@ export interface RunWord {
+    * reads a destination, never a name.
+    */
+   readonly directive?: Addressee;
++  /** The commit the run pushed, when it did (`TurnSignals.pushedSha`). */
++  readonly pushedSha?: string;
+   /** The cross-run chain reached its own limit, counted from the thread by its owner. */
+   readonly loopLimitReached: boolean;
+   /**
+@@ -202,6 +204,7 @@ export function endingFromStanding(standing: ThreadStanding, word: RunWord): Sta
+       chainContinuesUnread: dispatch === "unknown",
+       ...openUnder,
+       directive: word.directive,
++      ...(word.pushedSha === undefined ? {} : { pushedSha: word.pushedSha }),
+       reported: word.reported,
+       checksNotLanded: checks === "waiting",
+       checksUnread: checks === "unread",
+diff --git a/src/domain/work/turn.test.ts b/src/domain/work/turn.test.ts
+index 132717454..7bfd6fa5b 100644
+--- a/src/domain/work/turn.test.ts
++++ b/src/domain/work/turn.test.ts
+@@ -168,21 +168,34 @@ describe("endingOf", () => {
+   });
+ 
+   /**
+-   * #1852: a hand-off written after a push is held for the head's checks, as `create_pr`'s
+-   * call is. The ending keeps the name — the result comment carries the call the armed
+-   * validation starts — but dispatches nobody itself.
++   * A hand-off written after a push always waits for that commit's checks, whatever the
++   * head's checks read at the moment of the ending (#1872): the read raced the push.
++   * Nobody is dispatched by the ending; the validation of that sha starts the agent.
+    */
+-  test("a hand-off written while the head's checks have not landed is held for them", () => {
+-    for (const held of [{ checksNotLanded: true }, { checksUnread: true }]) {
+-      const ending = endingFor({ ...held, directive: addressed("reviewer") });
+-      expect(ending.ended).toBe("awaiting-checks");
++  test("a hand-off after a push always carries the pushed sha as its condition", () => {
++    for (const read of [{}, { checksNotLanded: true }, { checksUnread: true }, { checksNotLanded: false }]) {
++      const ending = endingFor({ ...read, directive: addressed("reviewer"), pushedSha: "abc1234" });
++      expect(ending.ended).toBe("handed-off");
+       expect(ending.next).toEqual({ agent: addressed("reviewer") });
+-      expect(nextToDispatch(ending), "nobody is dispatched before CI lands").toBeUndefined();
+-      expect(armsChecksWait(ending)).toBe(true);
++      expect(ending.checksSha).toBe("abc1234");
++      expect(nextToDispatch(ending), "a conditioned request is not dispatched by the ending").toBeUndefined();
+       expect(shouldReleaseGuard(ending)).toBe(false);
+     }
+-    // Settled checks — green, or red, which waiting cannot change — hand off at once.
+-    expect(endingFor({ checksNotLanded: false, directive: addressed("reviewer") }).ended).toBe("handed-off");
++  });
++
++  test("a hand-off with no push has no condition and is dispatched at once", () => {
++    for (const read of [{}, { checksNotLanded: true }, { checksUnread: true }]) {
++      const ending = endingFor({ ...read, directive: addressed("reviewer") });
++      expect(ending.ended).toBe("handed-off");
++      expect(ending.checksSha).toBeUndefined();
++      expect(nextToDispatch(ending)).toEqual({ agent: addressed("reviewer") });
++    }
++  });
++
++  test("a hand-off after a push that is already merged has nothing to wait for", () => {
++    const ending = endingFor({ directive: addressed("engineer"), pushedSha: "abc1234", merged: true });
++    expect(ending.checksSha).toBeUndefined();
++    expect(nextToDispatch(ending)).toEqual({ agent: addressed("engineer") });
+   });
+ 
+   /** A judgement delivered is not a wait, whatever the readiness answer said. */
+diff --git a/src/domain/work/turn.ts b/src/domain/work/turn.ts
+index 72cc3cefc..9118b6b63 100644
+--- a/src/domain/work/turn.ts
++++ b/src/domain/work/turn.ts
+@@ -185,6 +185,12 @@ export interface TurnEnding {
+    * the run is already going.
+    */
+   readonly next?: NextTurn;
++  /**
++   * On `handed-off`: the request waits for the checks of this commit (`when=checks@<sha>`)
++   * and is not dispatched by the ending. Present exactly when the run pushed and the work
++   * is not merged; absent means the request has no condition and is dispatched now.
++   */
++  readonly checksSha?: string;
+   /**
+    * A run this turn started has not been taken up yet, so "nothing runs next" is
+    * not true even though this node has handed back.
+@@ -227,6 +233,11 @@ export interface TurnEnding {
+ 
+ /** The raw signals a finished run leaves behind, as the workflow reads them. */
+ export interface TurnSignals {
++  /**
++   * The commit this run pushed, as `commit_and_push` recorded it; absent when it pushed
++   * nothing. Never the API's head: that read can still show the commit before the push.
++   */
++  pushedSha?: string;
+   /** Did the agent step complete, as opposed to crashing or being skipped? */
+   succeeded: boolean;
+   /**
+@@ -419,13 +430,20 @@ export function endingOf(signals: TurnSignals): TurnEnding {
+   // makes the dispatch below it the right thing to send rather than a second run
+   // stacked on a held node.
+   //
+-  // Unless the head's checks have not settled: a hand-off written after a push is held
+-  // for them, as `create_pr`'s call is, and the validation armed for the wait starts the
+-  // agent named here once CI is green (or sends the work back to this one on red). The
+-  // name stays on the ending so the result comment still carries the call.
+-  if (next && !signals.merged && (signals.checksUnread === true || signals.checksNotLanded === true))
+-    return { ended: "awaiting-checks", next, ...(stillComing ? { continues: true as const } : {}) };
+-  if (next) return { ended: "handed-off", next, ...(stillComing ? { continues: true as const } : {}) };
++  // A hand-off written after a push is always conditioned on that commit's checks
++  // (`checksSha`), whatever the head's checks look like at this instant: the moment's read
++  // raced the push (#1872), and a condition written from it was wrong whenever the API
++  // still showed the commit before. A conditioned request is not dispatched here
++  // (`nextToDispatch`); the validation of that sha starts it.
++  //
++  // Not once the work is merged: nothing is left to check.
++  if (next)
++    return {
++      ended: "handed-off",
++      next,
++      ...(signals.pushedSha !== undefined && !signals.merged ? { checksSha: signals.pushedSha } : {}),
++      ...(stillComing ? { continues: true as const } : {}),
++    };
+   // A park is read from the thread, not from this run's path (#1118): work is open
+   // under this node. It beats every ordinary ending below, because that work is
+   // running under the node and the aggregation re-invocation is what collects the
+@@ -542,7 +560,7 @@ export function armsChecksWait(ending: TurnEnding): boolean {
+ 
+ /** Who to start now, when this turn handed off to somebody and the chain may continue. */
+ export function nextToDispatch(ending: TurnEnding): NextTurn | undefined {
+-  return ending.ended === "handed-off" ? ending.next : undefined;
++  return ending.ended === "handed-off" && ending.checksSha === undefined ? ending.next : undefined;
+ }
+ 
+ /**
+diff --git a/src/entrypoints/machinery/decide-turn-ending.ts b/src/entrypoints/machinery/decide-turn-ending.ts
+index e4c550ae3..5d802f7b4 100644
+--- a/src/entrypoints/machinery/decide-turn-ending.ts
++++ b/src/entrypoints/machinery/decide-turn-ending.ts
+@@ -110,16 +110,24 @@ export const ref = defineScript<DecideTurnEndingArgs>(import.meta.url);
+  * handover stood the ending down), the ending named no agent, and the name no longer
+  * resolves against the roster. All three are the direction that starts nothing.
+  */
+-function handedOffByRun(standing: ThreadStanding, runId: number): ReturnType<typeof addresseeOf> {
+-  if (!standing.readable || runId <= 0) return undefined;
++function handedOffByRun(
++  standing: ThreadStanding,
++  runId: number,
++): { directive?: ReturnType<typeof addresseeOf>; pushedSha?: string } {
++  if (!standing.readable || runId <= 0) return {};
+   for (let index = standing.comments.length - 1; index >= 0; index -= 1) {
+     const body = standing.comments[index]!.body;
+     if (!isResultComment(body)) continue;
+     if (ENDED_TAG.readProse(body)?.run !== runId) continue;
+     const named = NEXT_TAG.readProse(body);
+-    return named === undefined ? undefined : addresseeOf(agentResolver()(named));
++    // The sha is read off the same comment as the name: the comment is where the push's
++    // `when=checks@<sha>` was written, so this step cannot disagree with it.
++    return {
++      directive: named === undefined ? undefined : addresseeOf(agentResolver()(named)),
++      pushedSha: ENDED_TAG.readProse(body)?.checksSha,
++    };
+   }
+-  return undefined;
++  return {};
+ }
+ 
+ function main(): void {
+@@ -154,6 +162,7 @@ function main(): void {
+     mergeSignals: isPullRequest,
+   });
+ 
++  const handed = handedOffByRun(standing, runId);
+   const decided = endingFromStanding(standing, {
+     succeeded: values.outcome === "success",
+     endedBecause: values["ended-because"] ?? "",
+@@ -163,7 +172,8 @@ function main(): void {
+     // Read off the comment this run wrote, not passed beside it (#1122). A failed or
+     // stopped run's comment carries no `next` — its closing message was not a hand-off —
+     // so failure and interruption still outrank any name its text contained.
+-    directive: handedOffByRun(standing, runId),
++    directive: handed.directive,
++    ...(handed.pushedSha === undefined ? {} : { pushedSha: handed.pushedSha }),
+   });
+   const ending = decided.ending;
+ 
+diff --git a/src/entrypoints/machinery/lib/agent-env.test.ts b/src/entrypoints/machinery/lib/agent-env.test.ts
+index cb9337a2b..4ea78090e 100644
+--- a/src/entrypoints/machinery/lib/agent-env.test.ts
++++ b/src/entrypoints/machinery/lib/agent-env.test.ts
+@@ -14,7 +14,7 @@ import { describe, expect, test } from "bun:test";
+ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { agentBudget, buildAgentEnv, changedSoFar } from "./agent-env.ts";
++import { agentBudget, buildAgentEnv, changedSoFar, pushedShaOf } from "./agent-env.ts";
+ import { removeTemp } from "../testing/harness.ts";
+ 
+ function source(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
+@@ -127,6 +127,44 @@ describe("agentBudget", () => {
+   });
+ });
+ 
++describe("pushedShaOf", () => {
++  const logWith = (...lines: string[]) => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-pushed-sha-"));
++    const path = join(dir, "atomaton_ops.log");
++    writeFileSync(path, lines.join("\n") + "\n");
++    return { path, dir };
++  };
++
++  test("is the sha of the last push the log records, and undefined when there was none", () => {
++    const { path, dir } = logWith(
++      '{"op":"commit_and_push","committed":true,"sha":"aaaaaaa1"}',
++      '{"op":"create_pr","number":3}',
++      '{"op":"commit_and_push","committed":true,"sha":"bbbbbbb2"}',
++    );
++    try {
++      expect(pushedShaOf(path)).toBe("bbbbbbb2");
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++    const none = logWith('{"op":"create_pr","number":3}', '{"op":"commit_and_push","committed":false}');
++    try {
++      expect(pushedShaOf(none.path)).toBeUndefined();
++    } finally {
++      rmSync(none.dir, { recursive: true, force: true });
++    }
++    expect(pushedShaOf(undefined)).toBeUndefined();
++  });
++
++  test("a clean base merge pushes too, and counts", () => {
++    const { path, dir } = logWith('{"op":"merge_base_into_branch","status":"merged","commit":"ccccccc3"}');
++    try {
++      expect(pushedShaOf(path)).toBe("ccccccc3");
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++});
++
+ describe("changedSoFar", () => {
+   test("a commit, a pull request or a merge is progress", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-progress-"));
+diff --git a/src/entrypoints/machinery/lib/agent-env.ts b/src/entrypoints/machinery/lib/agent-env.ts
+index f9ea5a8bb..b9d288921 100644
+--- a/src/entrypoints/machinery/lib/agent-env.ts
++++ b/src/entrypoints/machinery/lib/agent-env.ts
+@@ -147,3 +147,39 @@ export function changedSoFar(opsLogPath: string | undefined): boolean {
+       /"op":"(commit_and_push|create_pr|merge_pr)"/.test(line) || /"op":"merge_base_into_branch".*"status":"merged"/.test(line),
+   );
+ }
++
++/**
++ * The commit this run last pushed, from the structured ops log: `commit_and_push`'s `sha`,
++ * or `merge_base_into_branch`'s `commit` when the merge was clean (it pushes too).
++ *
++ * The log is the carrier because the push already records itself there and the ending is
++ * written by a later step of the same run; the alternative, the local HEAD, is the same
++ * commit but would be a second source for a fact the push has already written down.
++ * Undefined when the run pushed nothing, or the log cannot be read.
++ */
++export function pushedShaOf(opsLogPath: string | undefined): string | undefined {
++  if (!opsLogPath) return undefined;
++  let content: string;
++  try {
++    content = readFileSync(opsLogPath, "utf8");
++  } catch {
++    return undefined;
++  }
++  let sha: string | undefined;
++  for (const line of content.split("\n")) {
++    let entry: { op?: string; sha?: unknown; commit?: unknown; status?: unknown };
++    try {
++      entry = JSON.parse(line);
++    } catch {
++      continue;
++    }
++    const found =
++      entry.op === "commit_and_push"
++        ? entry.sha
++        : entry.op === "merge_base_into_branch" && entry.status === "merged"
++          ? entry.commit
++          : undefined;
++    if (typeof found === "string" && /^[0-9a-f]{7,64}$/.test(found)) sha = found;
++  }
++  return sha;
++}
+diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+index 21a92a0ab..0dda2d7ca 100644
+--- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
++++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+@@ -20,7 +20,7 @@ import { endingFromStanding } from "../../../../domain/work/turn-standing.ts";
+ import { redact } from "../../../../shared/redaction.ts";
+ import { failureLines, type FailureCause } from "../failure-notice.ts";
+ import { isTrue } from "../flags.ts";
+-import { cutShort, endedTag, howItWasCutShort } from "./ending.ts";
++import { cutShort, endedTag, howItWasCutShort, requestTags } from "./ending.ts";
+ import { buildFooter } from "./footer.ts";
+ 
+ /**
+@@ -170,6 +170,8 @@ export function endingHere(
+     reported?: boolean;
+     /** The agent its closing line named, resolved. The hand-off this ending may be. */
+     directive?: Addressee;
++    /** The commit this run pushed, from the ops log (`pushedShaOf`). */
++    pushedSha?: string;
+     isPullRequest: boolean;
+   },
+ ): TurnEnding {
+@@ -190,6 +192,7 @@ export function endingHere(
+     loopLimitReached: false,
+     reported: word.reported === true,
+     directive: word.directive,
++    ...(word.pushedSha === undefined ? {} : { pushedSha: word.pushedSha }),
+     isPullRequest: word.isPullRequest,
+   }).ending;
+ }
+@@ -253,6 +256,8 @@ export function buildCommentBody(args: {
+   agent: string;
+   notify?: string;
+   directive?: Addressee;
++  /** The commit this run pushed; a hand-off after a push waits for its checks. */
++  pushedSha?: string;
+   /**
+    * The thread as it stands, read by the caller at the moment it decided (#1122).
+    *
+@@ -444,6 +449,7 @@ export function buildCommentBody(args: {
+       verb: endedTag(ending),
+       answers: Number(args.ask ?? 0) || 0,
+       run: Number(args["run-id"] ?? 0) || 0,
++      ...requestTags(ending),
+     }),
+     // Who this ending handed the node to (#1122). Written only where the ending named
+     // somebody, and read off THIS comment by `decide-turn-ending.ts` — the label and the
+diff --git a/src/entrypoints/machinery/lib/post-result/ending.ts b/src/entrypoints/machinery/lib/post-result/ending.ts
+index 8d86a3b5b..3ea7715cb 100644
+--- a/src/entrypoints/machinery/lib/post-result/ending.ts
++++ b/src/entrypoints/machinery/lib/post-result/ending.ts
+@@ -41,6 +41,23 @@ import type { TurnEnding } from "../../../../domain/work/turn.ts";
+  * agent with nothing left to do. What that run needs is a person, and the mention
+  * below is what fetches one.
+  */
++/**
++ * The request tags an ending carries: who it is for, and the commit whose checks it waits
++ * for. A hand-off is for the agent it named; a park or a checks wait is for the subtree
++ * (the machinery collects it). Every other ending makes no request.
++ */
++export function requestTags(ending: TurnEnding): { to?: "agent" | "subtree"; checksSha?: string } {
++  switch (ending.ended) {
++    case "handed-off":
++      return { to: "agent", ...(ending.checksSha === undefined ? {} : { checksSha: ending.checksSha }) };
++    case "parked":
++    case "awaiting-checks":
++      return { to: "subtree" };
++    default:
++      return {};
++  }
++}
++
+ export function endedTag(ending: TurnEnding): string {
+   switch (ending.ended) {
+     case "stopped":
+diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
+index ea13f6983..1433c863c 100644
+--- a/src/entrypoints/machinery/post-result-comment.test.ts
++++ b/src/entrypoints/machinery/post-result-comment.test.ts
+@@ -97,7 +97,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
+       output: "The required check `test` has not finished, so this merge cannot be decided.",
+     };
+     const body = buildCommentBody(args);
+-    expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 -->");
++    expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 to=subtree -->");
+     expect(body).not.toContain("handoff");
+     expect(body).not.toContain("@octocat");
+     expect(makesCompletionMention(args)).toBe(false);
+@@ -132,17 +132,46 @@ describe("post-result-comment.ts buildCommentBody", () => {
+     expect(handedOff).toContain("<!-- atomaton:ended=handoff");
+     expect(handedOff).not.toContain("@octocat");
+ 
+-    // Before the checks land the hand-off is held, but the report still carries the call.
++    // No push: no condition, whatever the head's checks read.
++    expect(handedOff).toContain("to=agent -->");
++    expect(handedOff).not.toContain("when=");
++  });
++
++  /**
++   * A hand-off after a push is conditioned on the pushed commit's checks, written from the
++   * sha the push recorded — never from the head's checks at this moment, which can still
++   * show the commit before the push.
++   */
++  test.each([
++    ["checks not landed", CHECKS_NOT_LANDED],
++    ["checks landed", CHECKS_LANDED],
++  ])("a hand-off after a push is written with when=checks@<sha> (%s)", (_name, mergeSignals) => {
+     const held = buildCommentBody({
+-      agent: "reviewer",
++      agent: "engineer",
+       notify: "octocat",
+-      standing: standingOf({ mergeSignals: CHECKS_NOT_LANDED }),
+-      directive: addressed("engineer"),
++      standing: standingOf({ mergeSignals }),
++      directive: addressed("reviewer"),
++      pushedSha: "abc1234def",
+       runUrl: "http://example.com/run/1",
+-      output: "Three defects.\n\n/engineer",
++      output: "Ready.\n\n/reviewer",
+     });
+-    expect(held).toContain("<!-- atomaton:ended=waiting");
+-    expect(held).toContain("\n/engineer");
++    expect(held).toContain("<!-- atomaton:ended=handoff answers=0 run=0 to=agent when=checks@abc1234def -->");
++    expect(held).toContain("\n/reviewer");
++  });
++
++  test("a park and a checks wait write to=subtree; a plain finish writes no request", () => {
++    expect(
++      buildCommentBody({
++        agent: "engineer",
++        isPullRequest: false,
++        standing: standingOf({ siblings: openChildren(1) }),
++        runUrl: "http://example.com/run/1",
++        output: "Started.",
++      }),
++    ).toContain("ended=waiting answers=0 run=0 to=subtree -->");
++    expect(buildCommentBody({ agent: "engineer", runUrl: "http://example.com/run/1", output: "Done." })).not.toContain(
++      " to=",
++    );
+   });
+ 
+   /**
+@@ -2771,7 +2800,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+       expect(r.status, r.stderr).toBe(0);
+       const posted = r.ghCalls.find((call) => call.includes("--method") && call.includes("POST")) ?? [];
+       const body = postedBody(posted);
+-      expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 -->");
++      expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 to=subtree -->");
+       // The tag is `waiting` and the sentence agrees with it: a park neither mentions the
+       // person nor claims that nothing runs next, and it does not ask the handover
+       // judgment — a judgment that could stand the ending down would leave the thread
+@@ -3164,7 +3193,7 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
+     const r = run(PARK_ARGS, [parkListing([claimedMarker(810), hold(811)]), PR_VIEW, BRANCH_RULES, checkRuns("in_progress"), post]);
+     expect(r.status, r.stderr).toBe(0);
+     expect(r.post, "the park is written").toHaveLength(1);
+-    expect(r.body).toContain("<!-- atomaton:ended=waiting answers=810 run=42 -->");
++    expect(r.body).toContain("<!-- atomaton:ended=waiting answers=810 run=42 to=subtree -->");
+   });
+ 
+   test("the park stands down when the checks have their conclusion — the verdict owns the hand-off", () => {
+diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
+index f3b138412..389843b30 100644
+--- a/src/entrypoints/machinery/post-result-comment.ts
++++ b/src/entrypoints/machinery/post-result-comment.ts
+@@ -82,6 +82,7 @@ import { escapeUnknownMentions } from "../../domain/work/mention.ts";
+ import { calledHumans } from "../../domain/work/ending-calls.ts";
+ import { redact } from "../../shared/redaction.ts";
+ import { readCalleesFile } from "./lib/callees.ts";
++import { pushedShaOf } from "./lib/agent-env.ts";
+ import { directiveOf } from "./lib/directive.ts";
+ import { failureCauseFrom, logExcerptFrom } from "./lib/failure-notice.ts";
+ import { isTrue } from "./lib/flags.ts";
+@@ -117,6 +118,8 @@ export interface PostResultCommentArgs {
+   "messages-before"?: string | number;
+   /** "true" when this run pushed a commit, opened a pull request, or merged one. */
+   changed?: string;
++  /** The run's ops log: where the commit it pushed was recorded (`pushedShaOf`). */
++  "ops-log"?: string;
+   /**
+    * The session, read only to salvage something when the run ran out of iterations.
+    *
+@@ -245,6 +248,7 @@ async function main(): Promise<void> {
+       "messages-before": { type: "string" },
+       "run-url": { type: "string" },
+       changed: { type: "string" },
++      "ops-log": { type: "string" },
+       session: { type: "string" },
+       output: { type: "string" },
+       "logs-file": { type: "string" },
+@@ -466,6 +470,7 @@ async function main(): Promise<void> {
+   // Nothing that was not a call names anybody: a salvaged fragment, a run cut short, and
+   // a message the one-call rule refused all carry their calls as text (see `notACall`).
+   const directive = notACall ? undefined : directiveOf(output);
++  const pushedSha = pushedShaOf(values["ops-log"]);
+ 
+   // ## The forum this comment is written in, read once (#1122)
+   //
+@@ -500,6 +505,7 @@ async function main(): Promise<void> {
+     loopLimitReached: false,
+     reported: isTrue(values.reported),
+     directive,
++    ...(pushedSha === undefined ? {} : { pushedSha }),
+     isPullRequest,
+   };
+   const standingEnding = endingFromStanding(standing, word);
+@@ -636,6 +642,7 @@ async function main(): Promise<void> {
+     escapedMentions: checked.escaped,
+     escapedMentionsReason: notACall ? "not-a-call" : "unknown",
+     changed: isTrue(values.changed),
++    ...(pushedSha === undefined ? {} : { pushedSha }),
+     // The same boundary the salvage uses, for the same reason: a session accumulates
+     // across runs, and a count taken from the top would put an earlier run's trouble
+     // under this one's comment.
+diff --git a/src/entrypoints/tools/mcp/lib/github/git.ts b/src/entrypoints/tools/mcp/lib/github/git.ts
+index 4e145bebb..f431b46a9 100644
+--- a/src/entrypoints/tools/mcp/lib/github/git.ts
++++ b/src/entrypoints/tools/mcp/lib/github/git.ts
+@@ -502,7 +502,13 @@ export function commitAndPush(a: z.infer<typeof COMMIT_AND_PUSH_SCHEMA>): string
+   // was right -- there was a commit waiting to be pushed -- but a call that commits
+   // nothing AND pushes nothing must not register as progress, or the fix to one
+   // failure would have quietly disarmed a guard against another.
+-  if (committed || pushed) logOp("commit_and_push", { committed });
++  // `sha` is the commit the branch was pushed at: the ending's `when=checks@<sha>` is
++  // written from it (`pushedShaOf`), because the API's head read can still show the
++  // commit before this one.
++  if (committed || pushed) {
++    const head = gitRun("rev-parse", "HEAD");
++    logOp("commit_and_push", { committed, ...(head.code === 0 ? { sha: head.stdout.trim() } : {}) });
++  }
+ 
+   // `committed: false, pushed: false` is the honest report of a call that found nothing
+   // to do. It used to be an error, which stopped the run; it is a fact the agent can
+diff --git a/src/workflows/runner/report.ts b/src/workflows/runner/report.ts
+index 5484e92b8..0e57679cc 100644
+--- a/src/workflows/runner/report.ts
++++ b/src/workflows/runner/report.ts
+@@ -386,6 +386,8 @@ export const postResultCommentStep = new TypedOutputsStep(
+       // agent said -- see post-result-comment.ts. Measurement showed what the alternative
+       // costs: 17 minutes of work and a one-line notice.
+       session: `${RUN_DIR}/session.json`,
++      // The commit this run pushed, which the ending's `when=checks@<sha>` is written from.
++      "ops-log": `${RUN_DIR}/atomaton_ops.log`,
+       output: `${RUN_DIR}/atomaton_output.txt`,
+       "logs-file": `${RUN_DIR}/atomaton_logs.txt`,
+       // Where a session-ending tool recorded the comment this run ended on, when
+diff --git a/tests/contract/awaiting-checks.test.ts b/tests/contract/awaiting-checks.test.ts
+index 9ef6b0925..1f2336e7d 100644
+--- a/tests/contract/awaiting-checks.test.ts
++++ b/tests/contract/awaiting-checks.test.ts
+@@ -175,9 +175,15 @@ describe("the ending itself (#937)", () => {
+     }
+   });
+ 
+-  test("a directive written before the checks land is held, keeping its name", () => {
+-    const ending = endingOn2(SUITE_STANDING, REVIEWER);
+-    expect(ending.ended).toBe("awaiting-checks");
++  test("a directive written after a push is held for that commit's checks, keeping its name", () => {
++    const ending = endingFromStanding(SUITE_STANDING, { ...word, directive: REVIEWER, pushedSha: "abc1234" }).ending;
++    expect(ending.ended).toBe("handed-off");
++    expect(ending.checksSha).toBe("abc1234");
++    expect(ending.next).toEqual({ agent: REVIEWER });
++    // No push: nothing to wait for, whatever the head's checks read.
++    const unconditioned = endingOn2(SUITE_STANDING, REVIEWER);
++    expect(unconditioned.ended).toBe("handed-off");
++    expect(unconditioned.checksSha).toBeUndefined();
+   });
+ });
+ 
+@@ -189,7 +195,7 @@ describe("the wire word the comment carries (#937)", () => {
+   test("the ending is written as `waiting`, and never as a hand-off", () => {
+     expect(endedTag(waiting)).toBe("waiting");
+     const tag = ENDED_TAG.readProse(resultComment());
+-    expect(tag).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN });
++    expect(tag).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN, to: "subtree" });
+   });
+ 
+   /**
+@@ -694,7 +700,7 @@ describe("a head nobody could read (#947)", () => {
+       runUrl: "https://example.test/run/1",
+       output: "The readiness read failed, so this merge cannot be decided.",
+     });
+-    expect(ENDED_TAG.readProse(body)).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN });
++    expect(ENDED_TAG.readProse(body)).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN, to: "subtree" });
+     expect(endingOn(standing).ended).toBe("awaiting-checks");
+     expect(makesCompletionMention(standing, { notify: "octocat", reported: true, isPullRequest: true })).toBe(false);
+   });
