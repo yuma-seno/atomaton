@@ -23,6 +23,7 @@ import { ref as checkLiveToolsRef } from "../entrypoints/machinery/check-live-to
 import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
 import { ref as checkVerdictRef } from "../entrypoints/machinery/check-verdict.ts";
 import { ref as launchGateRef } from "../entrypoints/machinery/launch-gate.ts";
+import { ref as launchGateWaitingRef } from "../entrypoints/machinery/launch-gate-waiting.ts";
 
 /** The step of the verdict job that finds the parent branch, and the job that settles its launch. */
 const LAUNCH_PARENT_STEP_ID = "launch_parent";
@@ -602,7 +603,7 @@ export const checkResultJob = new DefinedJob<Record<"parent", string>>(
           // be part of every pull request's CI. An unreadable thread skips the job; the patrol
           // settles a record nothing else did.
           'if [ -n "${parent}" ]; then',
-          '  gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${parent}/comments" --jq ".[].body" 2>/dev/null | grep -q "atomaton:launch-gate=" || parent=""',
+          `  ${scriptCommandWithArgs(WORKTREE_MACHINERY, launchGateWaitingRef, { repo: "\${GITHUB_REPOSITORY}", parent: "\${parent}" })} || parent=""`,
           "fi",
           'echo "parent=${parent}" >> "${GITHUB_OUTPUT}"',
           "",
