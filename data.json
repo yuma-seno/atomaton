@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T21:37:00.741Z",
-  "runNumber": "3063",
+  "generatedAt": "2026-12-20T21:37:03.343Z",
+  "runNumber": "3064",
   "issues": [
     {
       "number": 1759,
@@ -585,14 +585,14 @@
           "number": 1887,
           "title": "run の途中で provider や GitHub が落ちたとき、一時的な障害かを run が区別して書き、patrol が自動再開できるようにする",
           "url": "https://github.com/yuma-seno/atomaton/issues/1887",
-          "state": "open",
+          "state": "running",
           "parent": 1799,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T21:36:55Z",
+          "updatedAt": "2026-12-20T21:37:02Z",
           "prs": []
         },
         {
