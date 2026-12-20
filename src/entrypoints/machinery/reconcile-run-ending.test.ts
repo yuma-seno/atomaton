@@ -19,9 +19,10 @@ import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 const REPO = "o/r";
 const AGENT = "engineer";
 const NUMBER = 7;
-const RUN_URL = "https://github.com/o/r/actions/runs/123";
 /** The watched run's id — `github.event.workflow_run.id` in the workflow. */
 const RUN_ID = 424242;
+/** The log link the notice carries: built from the id, not passed in. */
+const RUN_URL = `https://github.com/o/r/actions/runs/${RUN_ID}`;
 /** The ask the watched run claimed. */
 const ASK = 55;
 /** When the watched run started — `github.event.workflow_run.run_started_at`. */
@@ -36,7 +37,6 @@ function argv(overrides: Record<string, string> = {}): string[] {
   return [
     "--display-title", overrides["display-title"] ?? `${AGENT} on #${NUMBER}`,
     "--run-id", overrides["run-id"] ?? String(RUN_ID),
-    "--run-url", overrides["run-url"] ?? RUN_URL,
     "--started-at", overrides["started-at"] ?? STARTED_AT,
     ...(overrides.conclusion === undefined ? [] : ["--conclusion", overrides.conclusion]),
   ];

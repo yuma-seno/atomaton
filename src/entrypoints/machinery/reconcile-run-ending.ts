@@ -153,7 +153,7 @@
  *
  * Usage:
  *   reconcile-run-ending.ts --display-title "agent on #N" | "#N"
- *     [--run-id ID] [--run-url URL] [--conclusion WORD] [--started-at ISO]
+ *     [--run-id ID] [--conclusion WORD] [--started-at ISO]
  *
  * Requires GITHUB_REPOSITORY (owner/repo) in the environment.
  */
@@ -183,6 +183,7 @@ import {
   turnClaimedBy,
 } from "../../domain/work/run-report.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { runUrlOf } from "./lib/run-url.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 
 export interface ReconcileRunEndingArgs {
@@ -195,8 +196,6 @@ export interface ReconcileRunEndingArgs {
    * unreadable input here takes.
    */
   "run-id"?: string;
-  /** The watched run's URL, for the notice. */
-  "run-url"?: string;
   /** The watched run's conclusion; `skipped` means no run happened to reconcile. */
   conclusion?: string;
   /**
@@ -218,7 +217,7 @@ export const ref = defineScript<ReconcileRunEndingArgs>(import.meta.url);
  * notice. `resolveNotify` already answers the repository owner rather than nobody when
  * no requester can be found, so an empty string here is a read that threw.
  */
-function notifyOn(repo: string, number: number): string {
+export function notifyOn(repo: string, number: number): string {
   try {
     return resolveNotify(repo, number);
   } catch (error) {
@@ -254,7 +253,6 @@ function notifyOn(repo: string, number: number): string {
  */
 export function missingEndingNotice(
   agent: string,
-  runUrl: string,
   identity: { ask: number; watchRunId: number },
   notify = "",
   parentWait?: ParentWait,
@@ -272,7 +270,7 @@ export function missingEndingNotice(
     "",
     "Nothing was decided by that run: whatever it reached — commits, pull requests,",
     "saved history — is whatever reached GitHub before it stopped. Its log:",
-    runUrl,
+    runUrlOf(identity.watchRunId),
     ...(parent === undefined ? [] : ["", parent]),
     "",
     ...recoveryLines(agent),
@@ -339,13 +337,12 @@ function settleHandoverNeverTaken(args: {
   number: number;
   watchRunId: number;
   agent: string | undefined;
-  runUrl: string;
   conclusion: string | undefined;
   startedAt: string | undefined;
   /** What the thread says now — the one read the caller made, for these gates and the judgment alike. */
   standing: ReadableStanding;
 }): boolean {
-  const { repo, number, watchRunId, runUrl, standing } = args;
+  const { repo, number, watchRunId, standing } = args;
 
   // Has this run already said its piece? An ending carrying its run id, or the record
   // the inside writer posted before the job came down — #847's point is that these are
@@ -451,7 +448,7 @@ function settleHandoverNeverTaken(args: {
   // would have carried it to the close that park waits for (`parked-parent.ts`).
   const body = handoverRecordBody(
     decision.record,
-    handoverFailureNotice(agent, runUrl, notify, parkedParentOf(repo, number)).join("\n"),
+    handoverFailureNotice(agent, runUrlOf(watchRunId), notify, parkedParentOf(repo, number)).join("\n"),
   );
   const posted = commentOnDetailed(repo, number, body);
   if (!posted.ok) {
@@ -476,7 +473,7 @@ function watchEnding(args: {
   number: number;
   watchRunId: number;
   titledAgent: string | undefined;
-  values: { "run-url"?: string; conclusion?: string; "started-at"?: string };
+  values: { conclusion?: string; "started-at"?: string };
   standing: ReadableStanding;
 }): boolean {
   const { repo, number, watchRunId, titledAgent, values, standing } = args;
@@ -498,7 +495,6 @@ function watchEnding(args: {
       number,
       watchRunId,
       agent: titledAgent,
-      runUrl: values["run-url"] ?? "",
       conclusion: values.conclusion,
       startedAt: values["started-at"],
       standing,
@@ -559,7 +555,6 @@ function watchEnding(args: {
   // write, because both are read off a thread that may have moved since the gates.
   const body = missingEndingNotice(
     agent,
-    values["run-url"] ?? "",
     { ask: claimedAsk, watchRunId },
     notifyOn(repo, number),
     parkedParentOf(repo, number),
@@ -581,7 +576,6 @@ function main(): void {
     options: {
       "display-title": { type: "string" },
       "run-id": { type: "string" },
-      "run-url": { type: "string" },
       conclusion: { type: "string" },
       "started-at": { type: "string" },
     },

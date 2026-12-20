@@ -184,7 +184,6 @@ export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
         // an env value like the rest: a claim read off the thread names a run id,
         // and the comparison is ids, not timestamps.
         RUN_ID: githubEvent<WorkflowRunCompletedEvent>((e) => e.workflow_run.id),
-        RUN_URL: githubEvent<WorkflowRunCompletedEvent>((e) => e.workflow_run.html_url),
         CONCLUSION: githubEvent<WorkflowRunCompletedEvent>((e) => e.workflow_run.conclusion),
         // When the watched run started — the other end of "was this ask placed before the
         // run it is read against". A request that arrived afterwards is a later turn's,
@@ -195,7 +194,6 @@ export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
       run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, reconcileRunEndingRef, {
         "display-title": "\${DISPLAY_TITLE}",
         "run-id": "\${RUN_ID}",
-        "run-url": "\${RUN_URL}",
         conclusion: "\${CONCLUSION}",
         "started-at": "\${STARTED_AT}",
       })}\n`,
