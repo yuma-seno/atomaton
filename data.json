@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:57:31.659Z",
-  "runNumber": "2965",
+  "generatedAt": "2026-12-20T12:58:11.505Z",
+  "runNumber": "2962",
   "issues": [
+    {
+      "number": 1782,
+      "title": "CI が失敗したままの PR で、同じ依頼を何度も受け取るだけで直さずに回り続ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1782",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T12:57:57Z",
+      "prs": [
+        {
+          "number": 1784,
+          "title": "Stop restarting the same ask on an unmoved red head; lift the park when nobody is started (#1782)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1784",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T05:15:58Z"
+        }
+      ]
+    },
     {
       "number": 1845,
       "title": "子の PR が、遅れた枝のまま親に入り、親の枝で初めてテストが食い違う",
@@ -139,30 +163,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-19T18:57:06Z"
-        }
-      ]
-    },
-    {
-      "number": 1782,
-      "title": "CI が失敗したままの PR で、同じ依頼を何度も受け取るだけで直さずに回り続ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1782",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T12:34:50Z",
-      "prs": [
-        {
-          "number": 1784,
-          "title": "Stop restarting the same ask on an unmoved red head; lift the park when nobody is started (#1782)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1784",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T05:15:58Z"
         }
       ]
     },
@@ -590,10 +590,38 @@
       "prs": []
     },
     {
+      "number": 1852,
+      "title": "PR で push したあと、次の相手を書かずに終える・書いた /reviewer が CI を待たない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1852",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T12:57:24Z",
+      "prs": []
+    },
+    {
+      "number": 1850,
+      "title": "子の完了を待っている親に「人待ち」が付く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T12:57:04Z",
+      "prs": []
+    },
+    {
       "number": 1825,
       "title": "GitHub の障害でジョブが作られなかった実行を、Atomaton が自分で気づいて立て直す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1825",
-      "state": "running",
+      "state": "open",
       "parent": null,
       "children": [
         {
@@ -739,7 +767,7 @@
         "done": 7,
         "total": 7
       },
-      "updatedAt": "2026-12-20T12:57:30Z",
+      "updatedAt": "2026-12-20T12:58:10Z",
       "prs": [
         {
           "number": 1853,
@@ -760,34 +788,6 @@
           "updatedAt": "2026-12-20T11:56:39Z"
         }
       ]
-    },
-    {
-      "number": 1852,
-      "title": "PR で push したあと、次の相手を書かずに終える・書いた /reviewer が CI を待たない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1852",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T12:57:24Z",
-      "prs": []
-    },
-    {
-      "number": 1850,
-      "title": "子の完了を待っている親に「人待ち」が付く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T12:57:04Z",
-      "prs": []
     },
     {
       "number": 1778,
