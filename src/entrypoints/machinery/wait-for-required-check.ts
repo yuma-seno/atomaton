@@ -52,7 +52,7 @@ function main(): void {
   const wait = waitForRequiredCheck(repo, pr);
   if (!wait.found) {
     console.error(
-      `::error::the required check never registered on #${pr} in fifteen minutes. ` +
+      `::error::the required check never registered on #${pr} in an hour. ` +
         "Read the check workflow's run; once it has run, merge by hand and re-run this job.",
     );
     process.exit(1);

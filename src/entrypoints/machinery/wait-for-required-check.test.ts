@@ -16,6 +16,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { checkWaitOptions } from "./lib/wait-for-required-check.ts";
 
 const SCRIPT = scriptPath("wait-for-required-check.ts");
 const ARGS = ["--repo", "owner/repo", "--pr", "9"];
@@ -61,7 +62,7 @@ describe("wait-for-required-check", () => {
     const run = runWithFakeGh(SCRIPT, ARGS, { rules: [rollup(OTHER_CHECKS)], env: env(2) });
 
     expect(run.status).toBe(1);
-    expect(run.stderr).toContain("::error::the required check never registered on #9 in fifteen minutes.");
+    expect(run.stderr).toContain("::error::the required check never registered on #9 in an hour.");
     expect(run.stderr).toContain("Read the check workflow's run");
     // Two attempts configured, two reads made: the poll count is honoured rather
     // than the loop running to its own idea of a bound.
@@ -84,5 +85,12 @@ describe("wait-for-required-check", () => {
     expect(run.status).toBe(2);
     expect(run.stderr).toContain("usage: wait-for-required-check.ts --repo OWNER/REPO --pr NUMBER");
     expect(run.ghCalls).toHaveLength(0);
+  });
+});
+
+describe("checkWaitOptions", () => {
+  test("by default it waits an hour, so a congested Actions queue does not fail a release", () => {
+    const { attempts, intervalMs } = checkWaitOptions({});
+    expect(attempts * intervalMs).toBe(60 * 60 * 1000);
   });
 });
