@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T19:09:40.217Z",
+  "generatedAt": "2026-12-20T19:14:06.482Z",
   "runNumber": "3034",
   "issues": [
     {
@@ -356,8 +356,8 @@
           "url": "https://github.com/yuma-seno/atomaton/pull/1873",
           "state": "OPEN",
           "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T19:03:55Z"
+          "checks": "FAILURE",
+          "updatedAt": "2026-12-20T19:13:15Z"
         }
       ]
     },
@@ -449,16 +449,16 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-20T19:03:33Z",
+              "updatedAt": "2026-12-20T19:12:04Z",
               "prs": [
                 {
                   "number": 1881,
                   "title": "requestOf(thread) と ended タグの to=/when= 、古いタグの読み替え",
                   "url": "https://github.com/yuma-seno/atomaton/pull/1881",
-                  "state": "OPEN",
+                  "state": "MERGED",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-20T19:09:38Z"
+                  "updatedAt": "2026-12-20T19:14:01Z"
                 }
               ]
             },
