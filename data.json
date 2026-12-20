@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T09:48:57.007Z",
-  "runNumber": "2901",
+  "generatedAt": "2026-12-20T09:53:00.844Z",
+  "runNumber": "2900",
   "issues": [
     {
       "number": 1799,
@@ -11,6 +11,30 @@
       "state": "needs",
       "parent": null,
       "children": [
+        {
+          "number": 1811,
+          "title": "`atomaton/waiting-for-retry` ラベルを足す（再起動待ちの状態）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1811",
+          "state": "running",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T09:52:59Z",
+          "prs": [
+            {
+              "number": 1814,
+              "title": "atomaton/waiting-for-retry ラベルを足す（再起動待ちの状態）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1814",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T09:51:17Z"
+            }
+          ]
+        },
         {
           "number": 1812,
           "title": "patrol の再起動を人と同じスラッシュコマンドのコメントで行う",
@@ -34,20 +58,6 @@
               "updatedAt": "2026-12-20T09:47:09Z"
             }
           ]
-        },
-        {
-          "number": 1811,
-          "title": "`atomaton/waiting-for-retry` ラベルを足す（再起動待ちの状態）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1811",
-          "state": "running",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T09:37:39Z",
-          "prs": []
         },
         {
           "number": 1803,
