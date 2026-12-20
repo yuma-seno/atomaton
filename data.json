@@ -1,9 +1,52 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T08:14:24.205Z",
-  "runNumber": "2884",
+  "generatedAt": "2026-12-20T08:14:32.181Z",
+  "runNumber": "1426",
   "issues": [
+    {
+      "number": 1799,
+      "title": "patrol の機能を棚卸しして見直す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1799",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1804,
+          "title": "patrol の runner 変数の警告を消し、queued 滞留の通知 Issue 作成時にメンションを足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1804",
+          "state": "open",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T08:11:27Z",
+          "prs": []
+        },
+        {
+          "number": 1803,
+          "title": "patrol の再起動の数え方を変え、人へ上げる条件と cancel を覆さない条件を入れる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1803",
+          "state": "open",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T08:11:22Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 2
+      },
+      "updatedAt": "2026-12-20T08:14:30Z",
+      "prs": []
+    },
     {
       "number": 1778,
       "title": "Atomaton: workflow runs are stuck in the queue",
@@ -365,7 +408,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T08:14:23Z",
+      "updatedAt": "2026-12-20T08:14:29Z",
       "prs": []
     },
     {
@@ -391,49 +434,6 @@
           "updatedAt": "2026-12-20T08:11:21Z"
         }
       ]
-    },
-    {
-      "number": 1799,
-      "title": "patrol の機能を棚卸しして見直す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1799",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1804,
-          "title": "patrol の runner 変数の警告を消し、queued 滞留の通知 Issue 作成時にメンションを足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1804",
-          "state": "open",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T08:11:27Z",
-          "prs": []
-        },
-        {
-          "number": 1803,
-          "title": "patrol の再起動の数え方を変え、人へ上げる条件と cancel を覆さない条件を入れる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1803",
-          "state": "open",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T08:11:22Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 2
-      },
-      "updatedAt": "2026-12-20T08:14:02Z",
-      "prs": []
     },
     {
       "number": 1800,
