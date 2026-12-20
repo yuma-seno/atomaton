@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:47:08.178Z",
-  "runNumber": "2952",
+  "generatedAt": "2026-12-20T12:48:30.266Z",
+  "runNumber": "2951",
   "issues": [
     {
       "number": 1816,
@@ -24,7 +24,7 @@
           "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T12:46:54Z"
+          "updatedAt": "2026-12-20T12:48:27Z"
         },
         {
           "number": 1817,
@@ -299,8 +299,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1824",
               "state": "OPEN",
               "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-12-20T12:46:31Z"
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T12:48:17Z"
             }
           ]
         },
@@ -677,12 +677,69 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1845",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1849,
+          "title": "木の中で気づいた不具合は、持ち主のスレッドに返し、親の無い Issue にしない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1849",
+          "state": "open",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:48:08Z",
+          "prs": []
+        },
+        {
+          "number": 1848,
+          "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1848",
+          "state": "open",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:47:59Z",
+          "prs": []
+        },
+        {
+          "number": 1847,
+          "title": "マージツールが、マージ先より遅れている PR を入れない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1847",
+          "state": "open",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:47:51Z",
+          "prs": []
+        },
+        {
+          "number": 1846,
+          "title": "配るルールセットで main の「チェック必須」を最新要求にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1846",
+          "state": "open",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:47:42Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 4
       },
-      "updatedAt": "2026-12-20T12:44:30Z",
+      "updatedAt": "2026-12-20T12:48:11Z",
       "prs": []
     },
     {
@@ -11129,92 +11186,6 @@
           "updatedAt": "2026-12-02T21:02:24Z"
         }
       ]
-    },
-    {
-      "number": 896,
-      "title": "PR が workflow ファイルに触れたら、その変更はこの PR には効かないことを通知する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/896",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-02T18:41:47Z",
-      "prs": [
-        {
-          "number": 897,
-          "title": "Notice a pull request that edits workflows that the edits are not live yet",
-          "url": "https://github.com/yuma-seno/atomaton/pull/897",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-02T17:04:52Z"
-        }
-      ]
-    },
-    {
-      "number": 894,
-      "title": "人が作成した PR では検証が自動で始まるようにする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/894",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-02T18:29:32Z",
-      "prs": [
-        {
-          "number": 898,
-          "title": "人を起点にした検証で「CI 実行中」の合図を出す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/898",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-02T18:15:55Z"
-        }
-      ]
-    },
-    {
-      "number": 843,
-      "title": "get-config-value.ts を型付き reader に置き換え、必須 agents キーを実行時にも保証する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/843",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-02T17:30:42Z",
-      "prs": [
-        {
-          "number": 895,
-          "title": "Read config.yaml only through its typed readers, and stop a required agents key from meaning \"start nobody\" silently",
-          "url": "https://github.com/yuma-seno/atomaton/pull/895",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-02T16:37:04Z"
-        }
-      ]
-    },
-    {
-      "number": 875,
-      "title": "The run's GitHub App cannot push a workflow file, so no agent can close a merge path inside .github/workflows",
-      "url": "https://github.com/yuma-seno/atomaton/issues/875",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-02T17:24:03Z",
-      "prs": []
     }
   ]
 }
