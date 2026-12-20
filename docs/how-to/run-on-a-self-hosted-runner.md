@@ -133,8 +133,7 @@ two small jobs, and it is the only way the notice can arrive while the pool is e
 | Pull request check *Warn about runner variables that are invalid or ignored* | a variable is not a JSON array, is an empty list, or has an entry that is not a non-empty string | "repository variable … is invalid", with the reason |
 | the same | the repository is public and a variable is set | "… is set but ignored", because the repository is public |
 | the same | the repository is public and a `runs_on` in `checks.jobs` or `deploy.on_merge` names a self-hosted label | "… names a self-hosted runner in a public repository" |
-| `atomaton-patrol` | the same variable problems, read on the default branch, under *Atomaton runner variables* | the same sentences |
-| `atomaton-patrol` | a run queued more than 15 minutes | the notice issue described above |
+| `atomaton-patrol` | a run queued more than 15 minutes | the notice issue described above, which mentions the repository owner once, when it is opened |
 
 The pull request step never fails the check: a warning that blocked merging would be a
 second outage on top of the first. The pull request step reads the variables from the

@@ -1,16 +1,14 @@
 /**
- * runner-health.ts — what the patrol says about the runners the repository variables name.
+ * runner-health.ts — what the patrol says about runs stuck in the queue.
  *
- * Two questions, both answerable without a runner of the kind in question:
+ * Is a workflow run still `queued` long after it should have started? With every job on
+ * a self-hosted pool, zero registered runners leaves jobs queued for ever: GitHub has no
+ * queue timeout, and `timeout-minutes` only counts from the start. Answerable without a
+ * runner of the kind in question.
  *
- * - Is a workflow run still `queued` long after it should have started? With every job on
- *   a self-hosted pool, zero registered runners leaves jobs queued for ever: GitHub has no
- *   queue timeout, and `timeout-minutes` only counts from the start.
- * - Do `ATOMATON_RUNS_ON`, `_AGENT` and `_WATCH` hold what `runs-on` can use?
- *
- * Pure: the caller reads the API and the environment.
+ * Pure: the caller reads the API. The runner variables themselves are checked on pull
+ * requests by `warn-runs-on.ts`, not here.
  */
-import { resolveRunsOn } from "./runner-label.ts";
 
 /**
  * How long a run may stay queued before the patrol says so.
@@ -67,52 +65,22 @@ export function stalledQueuedRuns(
   return stalled.sort((a, b) => b.minutesQueued - a.minutesQueued);
 }
 
-/** The three variables, in the order they are reported. */
-export const RUNS_ON_VARIABLES = ["ATOMATON_RUNS_ON", "ATOMATON_RUNS_ON_AGENT", "ATOMATON_RUNS_ON_WATCH"] as const;
-
-/**
- * Warnings about the runner variables, one sentence each.
- *
- * An unset or blank variable is fine and says nothing: that is the hosted default. The
- * value is a JSON array of labels; it is parsed here and the result handed to
- * `resolveRunsOn`, so a string form that function learns to read later is caught by the
- * same call and this parse can be dropped then.
- *
- * `isPrivate` is the repository's own answer from the API and not the event payload, which
- * may not carry it on `schedule`. A public repository ignores the variables (the
- * `runs-on` expression is gated on `private`), so a value there is a mistake worth saying.
- */
-export function runnerVariableWarnings(
-  env: Readonly<Record<string, string | undefined>>,
-  isPrivate: boolean,
-): string[] {
-  const warnings: string[] = [];
-  for (const name of RUNS_ON_VARIABLES) {
-    const raw = env[name]?.trim();
-    if (!raw) continue;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      warnings.push(`${name} is not valid JSON (expected an array such as ["self-hosted","linux"]): ${raw}`);
-      continue;
-    }
-    for (const problem of resolveRunsOn(parsed).problems) warnings.push(`${name}: ${problem}`);
-    if (typeof parsed === "string") warnings.push(`${name} is a JSON string; write a JSON array of labels`);
-    if (!isPrivate) {
-      warnings.push(`${name} is set but this repository is public, so it is ignored and every job runs on ubuntu-latest`);
-    }
-  }
-  return warnings;
-}
-
 /** Marks the issue the patrol keeps for stalled runs, so it is found again and kept to one. */
 export const RUNNER_STALL_MARKER = "<!-- atomaton:runner-stall -->";
 
 export const RUNNER_STALL_TITLE = "Atomaton: workflow runs are stuck in the queue";
 
-/** The notice's body: the marker, what is wrong, and the runs, longest-waiting first. */
-export function stalledRunsBody(stalled: readonly StalledRun[], thresholdMinutes: number = QUEUED_ALERT_MINUTES): string {
+/**
+ * The notice's body: the marker, what is wrong, and the runs, longest-waiting first.
+ *
+ * `mention` is a login to call in, passed only when the issue is being opened: only a
+ * person can register a runner, and calling them again on every edit would be noise.
+ */
+export function stalledRunsBody(
+  stalled: readonly StalledRun[],
+  thresholdMinutes: number = QUEUED_ALERT_MINUTES,
+  mention?: string,
+): string {
   const lines = stalled.map((run) => `- ${run.url ? `[${run.name}](${run.url})` : run.name}: ${run.minutesQueued} min`);
   return [
     RUNNER_STALL_MARKER,
@@ -123,6 +91,9 @@ export function stalledRunsBody(stalled: readonly StalledRun[], thresholdMinutes
     "",
     ...lines,
     "",
+    ...(mention
+      ? [`@${mention} — only a person can bring up a runner; re-dispatching these runs would only add to the queue.`, ""]
+      : []),
     "The patrol updates this issue while runs stay queued and closes it once none are.",
   ].join("\n");
 }
