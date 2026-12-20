@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T13:01:10.571Z",
-  "runNumber": "1451",
+  "generatedAt": "2026-12-20T13:02:41.233Z",
+  "runNumber": "2964",
   "issues": [
     {
       "number": 1782,
@@ -36,20 +36,6 @@
       "parent": null,
       "children": [
         {
-          "number": 1848,
-          "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1848",
-          "state": "running",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T12:57:22Z",
-          "prs": []
-        },
-        {
           "number": 1846,
           "title": "配るルールセットで main の「チェック必須」を最新要求にする",
           "url": "https://github.com/yuma-seno/atomaton/issues/1846",
@@ -72,6 +58,20 @@
               "updatedAt": "2026-12-20T12:51:53Z"
             }
           ]
+        },
+        {
+          "number": 1848,
+          "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1848",
+          "state": "open",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T13:02:40Z",
+          "prs": []
         },
         {
           "number": 1847,
@@ -553,6 +553,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T12:57:04Z",
+      "prs": []
+    },
+    {
+      "number": 1855,
+      "title": "Actions が混んでいるだけで、リリースが必須チェックの待ち 15 分を過ぎて失敗する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1855",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T13:02:24Z",
       "prs": []
     },
     {
@@ -11169,30 +11183,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-03T05:15:06Z"
-        }
-      ]
-    },
-    {
-      "number": 906,
-      "title": "`get_pr_diff` returns GitHub's 406 and no diff at all for pull requests over 20000 lines",
-      "url": "https://github.com/yuma-seno/atomaton/issues/906",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-03T02:29:15Z",
-      "prs": [
-        {
-          "number": 907,
-          "title": "Read a pull request diff GitHub refuses to render whole from the per-file patches",
-          "url": "https://github.com/yuma-seno/atomaton/pull/907",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-03T02:20:53Z"
         }
       ]
     }
