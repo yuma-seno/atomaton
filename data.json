@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T01:08:11.392Z",
-  "runNumber": "2839",
+  "generatedAt": "2026-12-20T03:12:24.974Z",
+  "runNumber": "397",
   "issues": [
     {
       "number": 1769,
@@ -111,6 +111,20 @@
       ]
     },
     {
+      "number": 1781,
+      "title": "まだ起動していない子 Issue の本文を直す道具と、閉じる道具",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1781",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T03:12:23Z",
+      "prs": []
+    },
+    {
       "number": 1778,
       "title": "Atomaton: workflow runs are stuck in the queue",
       "url": "https://github.com/yuma-seno/atomaton/issues/1778",
@@ -121,7 +135,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T01:03:29Z",
+      "updatedAt": "2026-12-20T03:03:52Z",
       "prs": []
     },
     {
@@ -11285,35 +11299,11 @@
               "updatedAt": "2026-11-30T16:08:33Z"
             }
           ]
-        },
-        {
-          "number": 748,
-          "title": "生成YAMLのbash文面一致を構造不変条件に置き換える（tests/contract/generated-workflows.test.ts）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/748",
-          "state": "done",
-          "parent": 737,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-11-30T15:30:50Z",
-          "prs": [
-            {
-              "number": 763,
-              "title": "テスト: 生成YAMLのbash文面一致を構造の不変条件に置き換える",
-              "url": "https://github.com/yuma-seno/atomaton/pull/763",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-30T15:27:19Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 2,
-        "total": 2
+        "done": 1,
+        "total": 1
       },
       "updatedAt": "2026-11-30T17:01:27Z",
       "prs": [
