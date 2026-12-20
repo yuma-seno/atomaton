@@ -1,81 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T15:03:50.647Z",
-  "runNumber": "2990",
+  "generatedAt": "2026-12-20T15:05:06.014Z",
+  "runNumber": "2991",
   "issues": [
-    {
-      "number": 1852,
-      "title": "PR で push したあと、次の相手を書かずに終える・書いた /reviewer が CI を待たない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1852",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T15:03:48Z",
-      "prs": [
-        {
-          "number": 1859,
-          "title": "Hold a push's hand-off for CI; refuse an unchecked head where no ruleset requires one (#1852)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1859",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-20T15:03:45Z"
-        }
-      ]
-    },
-    {
-      "number": 1759,
-      "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1759",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T14:33:47Z",
-      "prs": [
-        {
-          "number": 1762,
-          "title": "Give the untrusted tool user its own USER, LOGNAME and XDG_RUNTIME_DIR",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1762",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T18:57:06Z"
-        }
-      ]
-    },
-    {
-      "number": 1782,
-      "title": "CI が失敗したままの PR で、同じ依頼を何度も受け取るだけで直さずに回り続ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1782",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T14:33:41Z",
-      "prs": [
-        {
-          "number": 1784,
-          "title": "Stop restarting the same ask on an unmoved red head; lift the park when nobody is started (#1782)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1784",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T05:15:58Z"
-        }
-      ]
-    },
     {
       "number": 1785,
       "title": "atomaton が engineer に渡すと結論したまま自分に /atomaton を返し続ける。止めたあと新しいコメントが全部削除される詰まりが残る",
@@ -136,7 +64,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T14:33:38Z",
+      "updatedAt": "2026-12-20T15:05:05Z",
       "prs": [
         {
           "number": 1795,
@@ -218,7 +146,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T14:33:34Z",
+      "updatedAt": "2026-12-20T15:05:00Z",
       "prs": [
         {
           "number": 1802,
@@ -258,7 +186,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T14:33:19Z",
+          "updatedAt": "2026-12-20T15:04:42Z",
           "prs": [
             {
               "number": 1832,
@@ -267,7 +195,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T14:33:12Z"
+              "updatedAt": "2026-12-20T15:04:36Z"
             }
           ]
         },
@@ -410,7 +338,7 @@
         "done": 6,
         "total": 7
       },
-      "updatedAt": "2026-12-20T14:33:31Z",
+      "updatedAt": "2026-12-20T15:04:56Z",
       "prs": [
         {
           "number": 1809,
@@ -434,7 +362,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T14:33:26Z",
+      "updatedAt": "2026-12-20T15:04:51Z",
       "prs": [
         {
           "number": 1843,
@@ -467,7 +395,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T14:33:22Z",
+      "updatedAt": "2026-12-20T15:04:46Z",
       "prs": []
     },
     {
@@ -481,7 +409,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T14:33:03Z",
+      "updatedAt": "2026-12-20T15:04:09Z",
       "prs": []
     },
     {
@@ -495,14 +423,14 @@
           "number": 1848,
           "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
           "url": "https://github.com/yuma-seno/atomaton/issues/1848",
-          "state": "running",
+          "state": "needs",
           "parent": 1845,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T15:00:58Z",
+          "updatedAt": "2026-12-20T15:04:00Z",
           "prs": [
             {
               "number": 1860,
@@ -582,7 +510,7 @@
         "done": 3,
         "total": 4
       },
-      "updatedAt": "2026-12-20T14:32:59Z",
+      "updatedAt": "2026-12-20T15:04:05Z",
       "prs": [
         {
           "number": 1860,
@@ -615,7 +543,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T14:32:51Z",
+      "updatedAt": "2026-12-20T15:03:53Z",
       "prs": [
         {
           "number": 1856,
@@ -624,7 +552,79 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T15:03:39Z"
+          "updatedAt": "2026-12-20T15:05:02Z"
+        }
+      ]
+    },
+    {
+      "number": 1852,
+      "title": "PR で push したあと、次の相手を書かずに終える・書いた /reviewer が CI を待たない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1852",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T15:03:48Z",
+      "prs": [
+        {
+          "number": 1859,
+          "title": "Hold a push's hand-off for CI; refuse an unchecked head where no ruleset requires one (#1852)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1859",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "FAILURE",
+          "updatedAt": "2026-12-20T15:03:45Z"
+        }
+      ]
+    },
+    {
+      "number": 1759,
+      "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1759",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T14:33:47Z",
+      "prs": [
+        {
+          "number": 1762,
+          "title": "Give the untrusted tool user its own USER, LOGNAME and XDG_RUNTIME_DIR",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1762",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T18:57:06Z"
+        }
+      ]
+    },
+    {
+      "number": 1782,
+      "title": "CI が失敗したままの PR で、同じ依頼を何度も受け取るだけで直さずに回り続ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1782",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T14:33:41Z",
+      "prs": [
+        {
+          "number": 1784,
+          "title": "Stop restarting the same ask on an unmoved red head; lift the park when nobody is started (#1782)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1784",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T05:15:58Z"
         }
       ]
     },
