@@ -1373,6 +1373,44 @@ describe("guard-comment-during-run.ts", () => {
   });
 
   /**
+   * A patrol restart's marker opens with the `/agent` line a person would have written and
+   * carries the patrol's record. When no run ever took it up, it is the same dead request
+   * as the hand-off's above: a person's comment on a node waiting for the retry is kept.
+   */
+  const RESTART_MARKER =
+    "/engineer\n<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:patrol=redispatched -->\n" +
+    "Atomaton: nothing was going to start `engineer` from [the request above](#issuecomment-90), " +
+    "so the patrol started it (attempt 1 of 3).";
+
+  test("keeps a person's comment when the patrol's restart marker has no run coming", () => {
+    const configDir = makeConfigDir({});
+    try {
+      const r = runWithFakeGh(
+        scriptPath("guard-comment-during-run.ts"),
+        ["--number", "9", "--comment-id", "101", "--commenter", "octocat"],
+        {
+          cwd: configDir,
+          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
+          rules: [
+            ...threadAs([
+              [RESTART_MARKER, false, new Date(Date.now() - 70 * 60_000).toISOString()],
+              ["my careful note", true],
+            ]),
+            ...runList({ runner: listing({ id: 500, title: "#9", status: "in_progress" }) }),
+            readBack(101, "my careful note"),
+            { match: ["api", "DELETE"] },
+            { match: ["issue", "comment"] },
+          ],
+        },
+      );
+      expect(r.status).toBe(0);
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
+  /**
    * A run listing nobody could read is not "no run is coming". Removing a live run's
    * comments is the harm this guard exists to prevent, so the unreadable answer keeps the
    * old behaviour — the same asymmetry every read here has.

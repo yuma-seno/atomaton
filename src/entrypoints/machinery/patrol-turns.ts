@@ -33,9 +33,12 @@
  *      refuses a closed target, posts the marker before starting, verifies the ordering
  *      and writes the ops-log entry. The patrol is dispatch site number seven; writing
  *      `gh workflow run` here would be the sixth time that reasoning had to be repeated.
- *   4. Record the attempt on the thread as `atomaton:patrol=redispatched` (see
- *      `PATROL_TAG`), so the next pass — a different process with no memory of this one —
- *      can count how long this has been going on.
+ *   4. The marker that dispatch posts is the record: it opens with the `/agent` line a person
+ *      would have written and carries `atomaton:patrol=redispatched` (see `PATROL_TAG`), so
+ *      the next pass — a different process with no memory of this one — can count how long
+ *      this has been going on. It is posted with `GITHUB_TOKEN`, so its author is a bot and
+ *      the line is no person's request. An attempt whose marker was taken back
+ *      (`unconfirmed`, `unidentified`) is recorded by a comment of its own instead.
  *
  * ## What it does not touch, and why each one is a rule
  *
@@ -847,6 +850,9 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
     // stands for ever and the next validation dispatches the same agent again, for work
     // this run already did.
     fulfils: ask,
+    // The marker is also the record of this attempt and the request line a person would
+    // have written, so one comment per restart is what the next pass counts.
+    restart: { ask, attempt: records.attempts + 1, limit: PATROL_ATTEMPT_LIMIT },
   });
 
   // `dispatched`, `unconfirmed` and `unidentified` are restarts: the patrol tried and no ending
@@ -868,6 +874,14 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
     log(`#${number}: GitHub refused the dispatch for good, so ${told ? "a person was told" : "nothing was written"}`);
     return told ? "escalated" : "skipped";
   }
+  // A started run left its marker on the thread, and the marker IS the record: a second comment
+  // would be counted twice and would be the third comment for one restart.
+  if (outcome === "dispatched") {
+    log(`#${number}: ${agent} re-dispatched`);
+    return "redispatched";
+  }
+  // `unconfirmed` and `unidentified` took their marker back, so nothing on the thread counts the
+  // attempt unless a record of its own does (#1185).
   return recordAttempt({
     repo,
     number,
@@ -875,10 +889,10 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
     agent,
     ask,
     attempt: records.attempts + 1,
-    started: outcome === "dispatched",
+    started: false,
     body: redispatchRecordBody(agent, records.attempts + 1, refusal),
     lastRefusal: refusal,
-    done: `${agent} ${outcome === "dispatched" ? "re-dispatched" : `attempted and ${outcome}`}`,
+    done: `${agent} attempted and ${outcome}`,
   });
 }
 
