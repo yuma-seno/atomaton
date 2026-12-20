@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T15:10:29.941Z",
-  "runNumber": "2990",
+  "generatedAt": "2026-12-20T15:10:52.209Z",
+  "runNumber": "2993",
   "issues": [
     {
       "number": 1759,
@@ -227,14 +227,14 @@
           "number": 1820,
           "title": "受け取り後に消えた run（claim 済み・終了コメントなし）を patrol の再起動対象にする",
           "url": "https://github.com/yuma-seno/atomaton/issues/1820",
-          "state": "needs",
+          "state": "running",
           "parent": 1799,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T15:08:33Z",
+          "updatedAt": "2026-12-20T15:10:51Z",
           "prs": [
             {
               "number": 1832,
