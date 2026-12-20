@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:12:53.705Z",
-  "runNumber": "404",
+  "generatedAt": "2026-12-20T10:15:33.892Z",
+  "runNumber": "2904",
   "issues": [
     {
       "number": 1799,
@@ -22,16 +22,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T10:02:51Z",
+          "updatedAt": "2026-12-20T10:15:29Z",
           "prs": [
             {
               "number": 1814,
               "title": "atomaton/waiting-for-retry ラベルを足す（再起動待ちの状態）",
               "url": "https://github.com/yuma-seno/atomaton/pull/1814",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T10:11:09Z"
+              "updatedAt": "2026-12-20T10:15:29Z"
             }
           ]
         },
@@ -442,8 +442,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:12:53Z",
-      "prs": []
+      "updatedAt": "2026-12-20T10:15:18Z",
+      "prs": [
+        {
+          "number": 1817,
+          "title": "dashboard: sub-issue PRs no longer also appear under the parent",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1817",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T10:15:16Z"
+        }
+      ]
     },
     {
       "number": 1806,
