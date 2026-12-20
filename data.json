@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:53:33.732Z",
-  "runNumber": "2961",
+  "generatedAt": "2026-12-20T12:54:12.274Z",
+  "runNumber": "2957",
   "issues": [
     {
       "number": 1825,
@@ -22,7 +22,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T12:53:27Z",
+          "updatedAt": "2026-12-20T12:53:41Z",
           "prs": [
             {
               "number": 1842,
@@ -154,7 +154,7 @@
         "done": 7,
         "total": 7
       },
-      "updatedAt": "2026-12-20T12:53:30Z",
+      "updatedAt": "2026-12-20T12:53:34Z",
       "prs": [
         {
           "number": 1841,
@@ -174,6 +174,20 @@
       "state": "needs",
       "parent": null,
       "children": [
+        {
+          "number": 1848,
+          "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1848",
+          "state": "running",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:54:11Z",
+          "prs": []
+        },
         {
           "number": 1846,
           "title": "配るルールセットで main の「チェック必須」を最新要求にする",
@@ -197,20 +211,6 @@
               "updatedAt": "2026-12-20T12:51:53Z"
             }
           ]
-        },
-        {
-          "number": 1848,
-          "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1848",
-          "state": "running",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T12:52:34Z",
-          "prs": []
         },
         {
           "number": 1847,
