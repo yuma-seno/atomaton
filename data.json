@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:51:19.056Z",
-  "runNumber": "2952",
+  "generatedAt": "2026-12-20T12:51:33.071Z",
+  "runNumber": "2959",
   "issues": [
     {
       "number": 1759,
@@ -424,14 +424,14 @@
           "number": 1836,
           "title": "workflow_dispatch のあと、実行にジョブが作られたか確かめ、作られていなければ起動し直す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1836",
-          "state": "needs",
+          "state": "running",
           "parent": 1825,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T12:49:13Z",
+          "updatedAt": "2026-12-20T12:51:32Z",
           "prs": [
             {
               "number": 1842,
@@ -594,7 +594,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T12:34:16Z",
+          "updatedAt": "2026-12-20T12:51:27Z",
           "prs": [
             {
               "number": 1844,
