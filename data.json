@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T12:49:49.346Z",
-  "runNumber": "2956",
+  "generatedAt": "2026-12-20T12:50:00.266Z",
+  "runNumber": "2957",
   "issues": [
     {
       "number": 1759,
@@ -679,6 +679,34 @@
       "parent": null,
       "children": [
         {
+          "number": 1848,
+          "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1848",
+          "state": "running",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:49:59Z",
+          "prs": []
+        },
+        {
+          "number": 1849,
+          "title": "木の中で気づいた不具合は、持ち主のスレッドに返し、親の無い Issue にしない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1849",
+          "state": "running",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:49:58Z",
+          "prs": []
+        },
+        {
           "number": 1847,
           "title": "マージツールが、マージ先より遅れている PR を入れない",
           "url": "https://github.com/yuma-seno/atomaton/issues/1847",
@@ -704,34 +732,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-20T12:49:38Z",
-          "prs": []
-        },
-        {
-          "number": 1849,
-          "title": "木の中で気づいた不具合は、持ち主のスレッドに返し、親の無い Issue にしない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1849",
-          "state": "open",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T12:48:08Z",
-          "prs": []
-        },
-        {
-          "number": 1848,
-          "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1848",
-          "state": "open",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T12:47:59Z",
           "prs": []
         }
       ],
