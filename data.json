@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T08:55:46.166Z",
-  "runNumber": "2892",
+  "generatedAt": "2026-12-20T08:59:24.494Z",
+  "runNumber": "2893",
   "issues": [
     {
       "number": 1799,
@@ -11,6 +11,20 @@
       "state": "needs",
       "parent": null,
       "children": [
+        {
+          "number": 1808,
+          "title": "設計：patrol の再起動を「人と同じスラッシュコマンドのコメント」にし、waiting-for-retry ラベルを足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1808",
+          "state": "running",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T08:59:23Z",
+          "prs": []
+        },
         {
           "number": 1804,
           "title": "patrol の runner 変数の警告を消し、queued 滞留の通知 Issue 作成時にメンションを足す",
@@ -34,20 +48,6 @@
               "updatedAt": "2026-12-20T08:54:15Z"
             }
           ]
-        },
-        {
-          "number": 1808,
-          "title": "設計：patrol の再起動を「人と同じスラッシュコマンドのコメント」にし、waiting-for-retry ラベルを足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1808",
-          "state": "running",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T08:50:22Z",
-          "prs": []
         },
         {
           "number": 1803,
