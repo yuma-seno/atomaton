@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T18:04:57.238Z",
-  "runNumber": "3021",
+  "generatedAt": "2026-12-20T18:05:09.950Z",
+  "runNumber": "3023",
   "issues": [
     {
       "number": 1818,
@@ -43,14 +43,14 @@
           "number": 1864,
           "title": "木の中で気づいた不具合は、持ち主のスレッドに返し、親の無い Issue にしない（#1849 の再実施）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1864",
-          "state": "needs",
+          "state": "running",
           "parent": 1845,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-20T18:04:00Z",
+          "updatedAt": "2026-12-20T18:05:09Z",
           "prs": [
             {
               "number": 1865,
@@ -184,7 +184,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T18:05:01Z"
+              "updatedAt": "2026-12-20T18:05:08Z"
             }
           ]
         },
