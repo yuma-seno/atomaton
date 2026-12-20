@@ -154,6 +154,10 @@ import { mentionPrefix } from "../../domain/work/mention.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { dispatchWorkflowRetrying, gh, ghRead } from "../../adapters/github/gh.ts";
 import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
+import { findReusableCiRun, listCiRuns, pickDispatchedRun, type RunRef } from "../../adapters/actions/ci-run.ts";
+
+// Kept importable from here: the validation's own tests and the update machinery name them here.
+export { findReusableCiRun, pickDispatchedRun, type RunRef };
 import { readBranchRules } from "../../adapters/github/branch-rules.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
@@ -178,7 +182,6 @@ import { threadStandingOn } from "./lib/thread-standing.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 import { fileUpdateFollowUp } from "./lib/update-follow-up.ts";
 import {
-  isPassingCheckRun,
   mirrorCheckRuns,
   type ReportedCheckRun,
 } from "../../domain/delivery/standing-verdict.ts";
@@ -306,187 +309,6 @@ export const ref = defineScript<ValidatePullRequestArgs>(import.meta.url);
 
 function log(message: string): void {
   console.error(`[atomaton-validate-pr] ${message}`);
-}
-
-export interface RunRef {
-  id: number;
-  status: string;
-  conclusion: string | null;
-}
-
-/**
- * Find the dispatched run.
- *
- * `gh workflow run` returns nothing identifying, so the run has to be recognised
- * afterwards. Matching on the HEAD COMMIT rather than the branch is what keeps a
- * human's concurrent push to the same branch from being mistaken for this one: that
- * push produces a different commit.
- *
- * `since` excludes runs that already existed, so a previous validation of the
- * same commit cannot be adopted as this one.
- */
-export function pickDispatchedRun(
-  runs: {
-    id: number;
-    status: string;
-    conclusion: string | null;
-    head_sha: string;
-    display_title: string;
-    created_at: string;
-    event: string;
-  }[],
-  headSha: string,
-  since: string,
-): RunRef | undefined {
-  const candidates = runs
-    .filter((run) => run.event === "workflow_dispatch")
-    .filter((run) => aboutHead(run, headSha))
-    .filter((run) => run.created_at >= since)
-    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
-  const run = candidates[0];
-  return run ? { id: run.id, status: run.status, conclusion: run.conclusion } : undefined;
-}
-
-/**
- * Whether a run was dispatched for this pull request head.
- *
- * The head is recorded in one of two places, and both are proof. A dispatch at the
- * pull request's branch ran ON that commit, so `head_sha` names it. A dispatch at the
- * default branch runs on the default branch's head instead and carries the commit
- * under test in its title -- `run-name` reading the `pr_head` input -- because
- * `head_sha` can no longer say which pull request the run is about. The first form is
- * what a repository without the input still produces; neither is a guess.
- *
- * A run that records neither is some other pull request's run of the same workflow,
- * and adopting it would report a stranger's verdict as this one's.
- */
-function aboutHead(run: { head_sha: string; display_title: string }, prHead: string): boolean {
-  if (!prHead) return false;
-  return run.head_sha === prHead || run.display_title.includes(prHead);
-}
-
-/** A CI run as the Actions API reports it, for the question asked of it here. */
-interface CiRun {
-  id: number;
-  status: string;
-  conclusion: string | null;
-  head_sha: string;
-  /** The run's own title, which a default-branch dispatch writes the head commit into. */
-  display_title: string;
-  path: string;
-  created_at: string;
-  event: string;
-}
-
-/**
- * The events whose run says something about this commit.
- *
- * `workflow_dispatch` is what this script starts. `pull_request` is what GitHub
- * starts by itself when a person opens or pushes to a pull request -- and a person's
- * `/reviewer` arriving while that run was already green used to dispatch a second
- * run for the same commit, wait for it, and announce "CI is running" on a pull
- * request whose checks were all green (#471). Reading the run GitHub had already
- * finished is the whole fix; the announcement then has no wait left to describe.
- *
- * ## The two runs do not check out the same tree, and that is why this is right
- *
- * A `pull_request` run takes the merge of base and head; a run this script dispatches
- * takes the head branch alone. So a green `pull_request` run is not literally the same
- * test. Two things decide that it is still the verdict to report:
- *
- * - **For an agent's pull request -- the case this script exists for -- it cannot
- *   arise.** GitHub holds the `pull_request` run a bot's pull request triggered at
- *   `action_required`, so it never executes, and `reusableVerdict` excludes that
- *   conclusion by name. Nothing here changes what an agent's validation runs against.
- * - **For a person's pull request, the merge tree is the one a merge produces.** That
- *   run is not held, it executes, and it is the green the person is looking at on the
- *   pull request. Its tree is what merging this pull request yields, so its verdict
- *   answers the question a merge asks at least as well as the head alone -- and the
- *   commit it is tied to is this head, which is the commit the verdict is mirrored
- *   onto.
- */
-const VERDICT_EVENTS = new Set(["workflow_dispatch", "pull_request"]);
-
-/**
- * Whether a run concluded a pass, and so may be adopted instead of asking CI again.
- *
- * A pass and nothing else. `findReusableCiRun` says why a failure is not adopted; the
- * other two conclusions excluded here never judged the commit at all:
- *
- * - `cancelled` was superseded rather than judged.
- * - `action_required` never ran -- that is the hold GitHub puts on a bot's pull request.
- */
-function reusableVerdict(run: CiRun): boolean {
-  return isPassingCheckRun(run);
-}
-
-/**
- * Whether a run is worth waiting for rather than duplicating.
- *
- * A run this script dispatched, and nothing else. The asymmetry is deliberate: a
- * verdict can be read off any event, but only a run known to count down is safe to
- * wait on.
- *
- * A `pull_request` run of an agent's pull request is GitHub's hold, and its listed
- * shape is `completed`/`action_required` -- measured on `cd27fe3` of #469, run
- * 42333586737. `reusableVerdict` rejects that conclusion, so it is never read as a
- * verdict.
- * Waiting on it would be right only while that shape holds; if the hold is ever listed
- * as running instead, every agent validation would sit out the full timeout and write a
- * failing check for a commit nothing was wrong with. So a `pull_request` run
- * contributes verdicts only.
- *
- * The cost is a duplicate in one narrow window -- a person pushes and comments
- * `/reviewer` before that push's own run finishes -- and it is the cheaper mistake: a
- * wasted runner and a real wait, against a pull request that could not merge at all.
- */
-function waitable(run: CiRun): boolean {
-  return run.status !== "completed" && run.event === "workflow_dispatch";
-}
-
-/**
- * A CI run this validation may adopt instead of asking CI again, if one does.
- *
- * CI is dispatched more than once for the same head. `create_pr` starts a
- * validation, `commit_and_push` starts another, a person's `/agent` comment
- * starts a third, and `check_merge_readiness` starts one when it finds
- * validation missing -- and each of those used to run CI again from scratch. Where the
- * commit already carries a PASS, the second and third runs bought nothing but runner
- * time.
- *
- * ## Only a pass, because a red run may be about something else
- *
- * What CI checks is not this pull request's tree alone: the machinery it runs includes
- * the default branch's own state, so a red run stays red after the default branch is
- * fixed -- and the head does not move when the default branch does, so nothing ever
- * asks the question again. #811 is that shape (a preceding deployment merged after the
- * pull request, validation re-asked, the old failure returned, a person re-ran the job
- * by hand); the pull request it was measured on is in the issue. Adopting a failure is
- * what made it permanent. So a failure is re-asked: the same commit, dispatched again,
- * is a run of a tree that has changed underneath it, and it is the only way a fixed
- * default branch reaches a head that has not moved.
- *
- * ## Which runs are about this head at all
- *
- * "For this head" is `aboutHead`'s question, not a `head_sha` comparison: the runs
- * this script dispatches now run on the default branch and name the commit in their
- * title. Both forms are candidates, because either one is a verdict on this commit.
- *
- * A run still going is worth waiting for rather than duplicating: it is counting down
- * to an answer about this commit, and the wait costs less than a second dispatch. It
- * comes second, so a commit that already passed is not made to wait for a run somebody
- * started afterwards. Among equals the newest wins, because a re-run is the one
- * somebody just asked for.
- */
-export function findReusableCiRun(runs: CiRun[], workflow: string, headSha: string): RunRef | undefined {
-  const onThisCommit = runs
-    .filter((run) => VERDICT_EVENTS.has(run.event))
-    .filter((run) => aboutHead(run, headSha))
-    .filter((run) => run.path.endsWith(`/${workflow}`));
-  const newest = (candidates: CiRun[]): CiRun | undefined =>
-    [...candidates].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
-  const run = newest(onThisCommit.filter(reusableVerdict)) ?? newest(onThisCommit.filter(waitable));
-  return run ? { id: run.id, status: run.status, conclusion: run.conclusion } : undefined;
 }
 
 /**
@@ -1112,13 +934,7 @@ function runCiAndWait(
   // project's own CI reports on the commit, and asking only for `workflow_dispatch` is
   // what made this script unable to see a green PR (#471). Which events count is
   // `findReusableCiRun`'s decision, and putting it there keeps this call one read.
-  const listRuns = (): CiRun[] => {
-    // `ghRead`, because this is a read: a blip here would otherwise parse as "no runs
-    // for this commit", which is the answer that dispatches a duplicate.
-    const listed = ghRead("api", `repos/${repo}/actions/workflows/${workflow}/runs?per_page=100`).stdout;
-    const { workflow_runs = [] } = JSON.parse(listed || "{}") as { workflow_runs?: CiRun[] };
-    return workflow_runs;
-  };
+  const listRuns = () => listCiRuns(repo, workflow);
 
   // Adopt a run already answering for this head only where it passed. `findReusableCiRun`
   // has excluded the runs that concluded anything else -- a failure may have been decided

@@ -21,7 +21,15 @@
  */
 import { gh } from "../../../adapters/github/gh.ts";
 import { dispatchSubAgent } from "../lib/dispatch-sub-agent.ts";
-import { acceptedAddressee } from "../../../domain/work/addressee.ts";
+import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee.ts";
+import { commentOn } from "../../../adapters/github/comments.ts";
+import { listComments } from "../../../adapters/github/thread.ts";
+import { gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../../adapters/github/launch-gate-thread.ts";
+import { listCiRuns, startCi } from "../../../adapters/actions/ci-run.ts";
+import { gateStanding } from "../../../domain/work/launch-gate.ts";
+import { holdLaunchForCi, type HoldDeps, type HoldResult } from "../lib/hold-launch.ts";
+import { getWorkflowName } from "../../../adapters/runner/config.ts";
+import { DEFAULT_CI_WORKFLOW } from "../../../domain/delivery/shipped-workflows.ts";
 import { agentResolver, unresolvedAddresseeRefusal } from "../../../adapters/runner/agent-definitions.ts";
 import { childCheck } from "../../../adapters/github/parent-issue.ts";
 import { LLM_CONTEXT_TAG } from "../../../adapters/github/tags.ts";
@@ -99,6 +107,96 @@ const REQUEST_CLOSE_ISSUE_SCHEMA = z.object({
 
 function mcpFail(message: string): never {
   throw new Error(message);
+}
+
+function liveHoldDeps(repo: string, parent: number): HoldDeps {
+  const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
+  let head: { value: string | undefined } | undefined;
+  return {
+    // Read once: the refusal path and the hold must agree on the head they saw.
+    branchHead: () => (head ??= { value: readBranchHead(repo, parentBranch(parent)) }).value,
+    runs: () => listCiRuns(repo, workflow),
+    workflow,
+    standing: () => gateStanding(gateEntries(listComments(repo, parent))),
+    writeRecord: (record) => {
+      const sentence = `Launch held until CI is green on \`${record.sha.slice(0, 7)}\`, the head of the branch the children are cut from.`;
+      if (!commentOn(repo, parent, recordBody(record, sentence))) {
+        throw new Error(`could not write the launch record on #${parent}`);
+      }
+    },
+    startCi: (sha) => startCi(repo, workflow, sha, parentBranch(parent)),
+    newId: newGateId,
+  };
+}
+
+/**
+ * Holds the launch for CI when its branch needs it, ending the session; returns the tool's
+ * result when it did, and `undefined` when the children start now as they always did.
+ *
+ * Refused whole, never partly, whenever the hold applies: a plan with a bad member that
+ * dispatched its good ones would hand a possibly red head to them.
+ */
+function holdOrStart(
+  parent: number,
+  repo: string,
+  tasks: readonly { issue: number; agent: string }[],
+  errors: string[],
+  resolveAgent: ReturnType<typeof agentResolver>,
+): McpToolResult | undefined {
+  const deps = liveHoldDeps(repo, parent);
+  let branchExists: boolean;
+  try {
+    branchExists = deps.branchHead() !== undefined;
+  } catch (e) {
+    // A dispatch cannot be taken back, so a branch that cannot be read is not one that is absent.
+    mcpFail(`nothing was dispatched: ${(e as Error).message}. Try again.`);
+  }
+  if (!branchExists) return undefined;
+  if (errors.length > 0) {
+    mcpFail(`Nothing was dispatched: this launch waits for CI, and a plan with a bad member is refused whole. ${errors.join("; ")}`);
+  }
+
+  const named: { issue: number; agent: string }[] = [];
+  for (const { issue, agent } of tasks) {
+    const resolution = resolveAgent(agent);
+    const refusal = unresolvedAddresseeRefusal(resolution);
+    if (refusal) mcpFail(`Nothing was dispatched: #${issue}/${agent}: ${refusal} Pass one of those as \`agent\`.`);
+    const addressee = acceptedAddressee(resolution);
+    if (addressee === undefined) mcpFail(`Nothing was dispatched: agent must be a valid lowercase agent name, got: ${agent}`);
+    named.push({ issue, agent: addresseeName(addressee) });
+  }
+
+  let result: HoldResult;
+  try {
+    result = holdLaunchForCi(named, runAgent(), deps);
+  } catch (e) {
+    mcpFail(`Nothing was dispatched: ${(e as Error).message}. Try again.`);
+  }
+  if (!result.held) return undefined;
+
+  const list = named.map((task) => `- #${task.issue}→${task.agent}`);
+  const bodyLines = [
+    ...turnHeader({ ended: "waiting", audience: "person", agent: runAgent(), ...endingIdentity() }),
+    `Atomaton: Launch held until CI is green on \`${result.sha.slice(0, 7)}\`:`,
+    ...list,
+  ];
+  postTurnComment({ number: String(parent), body: bodyLines.join("\n"), sessionEnds: true });
+  return {
+    text: JSON.stringify({
+      held: true,
+      sha: result.sha,
+      tasks: named,
+      ...(result.ciRefusal !== undefined ? { ciRefusal: result.ciRefusal } : {}),
+      note:
+        "No child was started. CI runs on the pushed head of your branch; the children start when it is green, " +
+        "and if it is red you are started again with what failed. Work that is not pushed is not tested. " +
+        "This session ends here." +
+        (result.ciRefusal !== undefined
+          ? ` CI could not be started now (${result.ciRefusal}); the patrol will start it again.`
+          : ""),
+    }),
+    meta: { session_ends: true },
+  };
 }
 
 function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): McpToolResult {
@@ -207,6 +305,16 @@ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): Mc
   // stop the rest — each is dispatched on its own line, and a batch half launched is
   // reported as what actually ran.
   const resolveAgent = agentResolver();
+
+  // Children are cut from the head of this issue's branch, so a red head is handed to
+  // all of them. CI on that head must be green first: see `../lib/hold-launch.ts` for when
+  // the launch starts now and when it is held, and `machinery/launch-gate.ts` for what
+  // runs when CI ends. Held means NOTHING is dispatched here and the run ends.
+  if (parentIssue !== undefined) {
+    const held = holdOrStart(parentIssue, repo, tasks, errors, resolveAgent);
+    if (held) return held;
+  }
+
   for (const { issue, agent } of tasks) {
     try {
       const resolution = resolveAgent(agent);
@@ -575,6 +683,11 @@ const { tools: TOOLS, dispatch } = buildMcpTools([
     description:
       "Dispatch Atomaton agents onto sub-issues and immediately end the atomaton session. " +
       "Call this ONCE after creating all sub-issues via GitHub MCP. " +
+      "Children are cut from the pushed head of your branch, so CI runs on that head first: if it " +
+      "has no green run the call records the launch and ENDS YOUR RUN without starting anything; the " +
+      "children start when CI is green, and if it is red you are started again with the failed jobs " +
+      "and log tails to fix on your branch before calling this again. Work you have not pushed is not " +
+      "tested, so `commit_and_push` before calling. A branch that does not exist yet launches at once. " +
       "Each sub-issue can be assigned a different agent. " +
       "Each sub-issue's body is the hand-off: write there how the work divides among its siblings, " +
       "any interface they share, and what has already been decided — the child starts from its own " +
