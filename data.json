@@ -1,33 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T15:16:14.632Z",
-  "runNumber": "2994",
+  "generatedAt": "2026-12-20T15:16:21.607Z",
+  "runNumber": "2997",
   "issues": [
-    {
-      "number": 1850,
-      "title": "子の完了を待っている親に「人待ち」が付く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T15:14:19Z",
-      "prs": [
-        {
-          "number": 1856,
-          "title": "Keep a parent waiting on launched children off waiting-for-person (#1850)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1856",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T15:16:11Z"
-        }
-      ]
-    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -442,6 +418,30 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-20T15:15:37Z"
+        }
+      ]
+    },
+    {
+      "number": 1850,
+      "title": "子の完了を待っている親に「人待ち」が付く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1850",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T15:16:20Z",
+      "prs": [
+        {
+          "number": 1856,
+          "title": "Keep a parent waiting on launched children off waiting-for-person (#1850)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1856",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T15:16:11Z"
         }
       ]
     },
