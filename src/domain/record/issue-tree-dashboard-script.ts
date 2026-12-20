@@ -4,7 +4,7 @@
  * Embedded inline by `issue-tree-dashboard.ts`, so the page stays one file with no
  * request of its own. It lives here rather than in that file because nothing in it is
  * reachable from the renderer: it runs in the browser, and it is the whole of the
- * page's Show / People / Sort / search / fold / theme / refresh behaviour.
+ * page's Show / Sort / search / fold / theme / refresh behaviour.
  *
  * Written as `String.raw` because it is JavaScript — the backslashes belong to the
  * page's own regexes and any other template would eat them — and it therefore uses no
@@ -13,19 +13,22 @@
  *
  * ## What it remembers and where
  *
- * The filter, the search text, the sort, the person and the folded nodes go to
+ * The state chip, the search text, the sort and the folds the person made go to
  * localStorage, so the next visit opens the way this one was left. `atomaton-theme`
  * is the design's key, unchanged (#1399's v6 prototype already wrote it).
  *
- * ## Folding, and how a choice survives new data
+ * ## What a filter shows, and how a choice survives it
  *
- * A fold key is `n:<issue>` or `p:<pull request>` — the number, not the DOM node,
- * because the board is replaced wholesale whenever a newer build lands. The refresh
- * re-applies the remembered keys over the new DOM rather than trying to diff it.
+ * A row that passes the chip and the search is a match. A tree with a match is shown
+ * whole, and what is open follows the matches: an issue opens when something under it
+ * matches, a pull-request group opens when one of its pull requests does, and every
+ * other node folds to its summary. So a match with no match beneath it is the end of
+ * the open path, and a match with another match beneath it stays open to reach it.
  *
- * On the first visit to a phone-sized page the pull-request groups start folded, the
- * way the design has them: the row above already carries the title. Once there is a
- * remembered set, that set is the truth and no default applies.
+ * That is only the default. A fold key is `n:<issue>` or `p:<pull request>` — the
+ * number, not the DOM node, because the board is replaced wholesale whenever a newer
+ * build lands. A node the person opened or closed by hand is remembered under its key
+ * as open or closed, and wins over the default from then on, whatever the filter says.
  */
 export const DASHBOARD_SCRIPT = String.raw`
 (() => {
@@ -36,10 +39,9 @@ export const DASHBOARD_SCRIPT = String.raw`
     show: "atomaton-dash.show",
     sort: "atomaton-dash.sort",
     search: "atomaton-dash.search",
-    people: "atomaton-dash.people",
-    folded: "atomaton-dash.folded",
+    folds: "atomaton-dash.folds",
   };
-  const SHOW_WORD = { active: "Active", needs: "Needs you", running: "Running", open: "Open", done: "Done", all: "All" };
+  const SHOWS = ["needs", "running", "open", "done", "all"];
   const SORT_WORD = { needs: "Needs you first", newest: "Newest first", oldest: "Oldest first", title: "Title A-Z" };
   const RANK = { needs: 3, running: 2, open: 1, done: 0 };
 
@@ -58,13 +60,13 @@ export const DASHBOARD_SCRIPT = String.raw`
     } catch (error) { return fallback; }
   };
 
-  const rememberedFolds = read(KEY.folded);
   const state = {
-    show: read(KEY.show) || "active",
+    // an unknown value -- one an older page wrote -- is the default
+    show: SHOWS.includes(read(KEY.show)) ? read(KEY.show) : "needs",
     sort: read(KEY.sort) || "needs",
     search: read(KEY.search) || "",
-    people: json(read(KEY.people), { mode: "author", login: "" }),
-    folded: new Set(json(rememberedFolds, [])),
+    // fold key -> open, only for what the person set by hand
+    folds: json(read(KEY.folds), {}),
   };
   let totals = { issues: 0, prs: 0 };
   let visible = { issues: 0, prs: 0 };
@@ -98,80 +100,55 @@ export const DASHBOARD_SCRIPT = String.raw`
     const query = state.search.trim().toLowerCase().replace(/^#/, "");
     if (query) {
       const ttl = row.querySelector(".ttl");
-      const title = ttl ? ttl.textContent.toLowerCase() : "";
-      if (!title.includes(query) && row.dataset.num !== query) return false;
+      const found = [ttl ? ttl.textContent : "", row.dataset.author, row.dataset.agent]
+        .some((text) => (text || "").toLowerCase().includes(query));
+      if (!found && row.dataset.num !== query) return false;
     }
-    if (!ignoreShow && state.show !== "all") {
-      const shown = row.dataset.state;
-      if (state.show === "active" ? shown === "done" : shown !== state.show) return false;
-    }
-    if (state.people.login) {
-      if (state.people.mode === "author") {
-        if ((row.dataset.author || "") !== state.people.login) return false;
-      } else if (!(row.dataset.commenters || "").split(/\s+/).includes(state.people.login)) {
-        return false;
-      }
-    }
+    if (!ignoreShow && state.show !== "all" && row.dataset.state !== state.show) return false;
     return true;
   }
 
   /**
-   * Walk the tree bottom-up: a row shows when it matches, or when something under it
-   * does. A row that is only there to hold a match is drawn as context, so the eye
-   * can tell the answer from the path to it.
+   * Walk the tree bottom-up and say whether it holds a match, itself included. Nothing
+   * is hidden inside a tree that has one: rows that did not match are drawn as context,
+   * and what is open follows the matches ("want", applied by applyFolds).
    */
   function visitNode(el) {
-    if (!el) return false;
     const row = el.matches("details.node") ? el.querySelector(":scope > summary.row") : el;
     const self = matches(row, false);
-    let shown = self;
+    let below = false;
     const box = el.querySelector(":scope > .children");
     if (box) {
       for (const child of [...box.children]) {
-        if (child.matches("details.prfold") ? visitPrGroup(child) : visitNode(child)) shown = true;
+        if (child.matches("details.prfold") ? visitPrGroup(child) : visitNode(child)) below = true;
       }
     }
-    el.hidden = !shown;
-    row.classList.toggle("context", shown && !self);
+    if (el.matches("details.node")) el.dataset.want = below ? "1" : "0";
+    row.classList.toggle("context", !self);
     if (self) visible.issues += 1;
-    return shown;
+    return self || below;
   }
 
+  /** A group with a match shows only its matches; one without folds with all of them in its count. */
   function visitPrGroup(el) {
-    let shown = 0;
-    for (const row of el.querySelectorAll(":scope > .row.prrow")) {
-      const ok = matches(row, false);
-      row.hidden = !ok;
-      if (ok) shown += 1;
+    const rows = [...el.querySelectorAll(":scope > .row.prrow")];
+    const hits = rows.filter((row) => matches(row, false));
+    for (const row of rows) {
+      const ok = hits.includes(row);
+      row.hidden = hits.length > 0 && !ok;
+      row.classList.toggle("context", !ok);
     }
-    el.hidden = shown === 0;
+    el.dataset.want = hits.length > 0 ? "1" : "0";
     const label = el.querySelector(".prsum b");
-    if (label) label.textContent = String(shown);
-    visible.prs += shown;
-    return shown > 0;
-  }
-
-  /**
-   * A tree with a match in it is shown whole — parents, children and pull requests —
-   * so the match is read in its context. Rows that did not match are drawn as context.
-   */
-  function revealTree(tree) {
-    for (const el of tree.querySelectorAll("[hidden]")) el.hidden = false;
-    for (const row of tree.querySelectorAll(".row")) {
-      row.classList.toggle("context", !matches(row, false));
-    }
-    for (const group of tree.querySelectorAll("details.prfold")) {
-      const label = group.querySelector(".prsum b");
-      if (label) label.textContent = String(group.querySelectorAll(":scope > .row.prrow").length);
-    }
+    if (label) label.textContent = String(hits.length > 0 ? hits.length : rows.length);
+    visible.prs += hits.length;
+    return hits.length > 0;
   }
 
   function applyFilter() {
     visible = { issues: 0, prs: 0 };
     for (const tree of document.querySelectorAll("section.tree")) {
-      const shown = visitNode(tree.firstElementChild);
-      tree.hidden = !shown;
-      if (shown) revealTree(tree);
+      tree.hidden = !visitNode(tree.firstElementChild);
     }
     drawCounts();
   }
@@ -186,7 +163,7 @@ export const DASHBOARD_SCRIPT = String.raw`
       line.innerHTML = "<b>" + visible.issues + "</b> of " + totals.issues + " issues · <b>" +
         visible.prs + "</b> of " + totals.prs + " pull requests";
     }
-    // The menu's own numbers follow the search and the person, so they say what the
+    // The chips' own numbers follow the search, so they say what the
     // Show filter is about to show rather than what the page was generated with.
     for (const item of document.querySelectorAll("#show .mitem")) {
       const want = item.dataset.show;
@@ -194,7 +171,7 @@ export const DASHBOARD_SCRIPT = String.raw`
       for (const row of issueRows()) {
         const shown = row.dataset.state;
         if (!matches(row, true)) continue;
-        if (want === "all" || (want === "active" ? shown !== "done" : shown === want)) count += 1;
+        if (want === "all" || shown === want) count += 1;
       }
       const badge = item.querySelector(".n");
       if (badge) badge.textContent = String(count);
@@ -233,11 +210,16 @@ export const DASHBOARD_SCRIPT = String.raw`
     const head = details.querySelector(":scope > summary .num") || details.querySelector(".num");
     return (details.classList.contains("prfold") ? "p:" : "n:") + (head ? head.textContent.replace("#", "") : "");
   };
-  const rememberFolds = () => write(KEY.folded, JSON.stringify([...state.folded]));
+  const rememberFolds = () => write(KEY.folds, JSON.stringify(state.folds));
 
+  // The filter's default for a node, unless the person has set it by hand. "auto" is
+  // the state the page last put the node in, which is how the toggle event below tells
+  // the page's own change from a click: it fires after the fact, for both.
   function applyFolds() {
     for (const details of document.querySelectorAll("details.node, details.prfold")) {
-      const open = !state.folded.has(foldKey(details));
+      const key = foldKey(details);
+      const open = Object.prototype.hasOwnProperty.call(state.folds, key) ? state.folds[key] === true : details.dataset.want === "1";
+      details.dataset.auto = open ? "1" : "0";
       if (details.open !== open) details.open = open;
     }
   }
@@ -245,8 +227,10 @@ export const DASHBOARD_SCRIPT = String.raw`
   document.addEventListener("toggle", (event) => {
     const details = event.target;
     if (!details || !details.matches || !details.matches("details.node, details.prfold")) return;
-    if (details.open) state.folded.delete(foldKey(details));
-    else state.folded.add(foldKey(details));
+    const now = details.open ? "1" : "0";
+    if (details.dataset.auto === now) return;
+    details.dataset.auto = now;
+    state.folds[foldKey(details)] = details.open;
     rememberFolds();
   }, true);
 
@@ -254,8 +238,8 @@ export const DASHBOARD_SCRIPT = String.raw`
     const button = document.getElementById(id);
     if (!button) continue;
     button.addEventListener("click", () => {
-      state.folded.clear();
-      if (!open) for (const details of document.querySelectorAll("details.node, details.prfold")) state.folded.add(foldKey(details));
+      state.folds = {};
+      for (const details of document.querySelectorAll("details.node, details.prfold")) state.folds[foldKey(details)] = open;
       rememberFolds();
       applyFolds();
     });
@@ -264,23 +248,14 @@ export const DASHBOARD_SCRIPT = String.raw`
   /* ---------- the controls ---------- */
   function drawControls() {
     for (const item of document.querySelectorAll("#show .mitem")) item.classList.toggle("on", item.dataset.show === state.show);
-    const showValue = document.querySelector("#show .val");
-    if (showValue) showValue.textContent = SHOW_WORD[state.show] || "Active";
     for (const item of document.querySelectorAll("#sort .mitem")) item.classList.toggle("on", item.dataset.sort === state.sort);
     const sortValue = document.querySelector("#sort .val");
     if (sortValue) sortValue.textContent = SORT_WORD[state.sort] || SORT_WORD.needs;
-    for (const tab of document.querySelectorAll("#people .pm")) tab.classList.toggle("on", tab.dataset.mode === state.people.mode);
-    for (const list of document.querySelectorAll("#people .mlist")) list.hidden = list.dataset.mode !== state.people.mode;
-    for (const item of document.querySelectorAll("#people .mitem")) {
-      item.classList.toggle("on", (item.dataset.login || "") === (state.people.login || ""));
-    }
   }
 
   function closeMenus() {
     for (const details of document.querySelectorAll(".filters details[open]")) details.open = false;
   }
-
-  const savePeople = () => write(KEY.people, JSON.stringify(state.people));
 
   const search = document.querySelector(".search input");
   if (search) {
@@ -289,12 +264,13 @@ export const DASHBOARD_SCRIPT = String.raw`
       state.search = search.value;
       write(KEY.search, state.search);
       applyFilter();
+      applyFolds();
     });
   }
 
   document.addEventListener("click", (event) => {
     const target = event.target;
-    const control = target.closest ? target.closest("[data-show], [data-sort], [data-mode], [data-login], #clearall") : null;
+    const control = target.closest ? target.closest("[data-show], [data-sort], #clearall") : null;
     if (!control) {
       // A click anywhere but a control closes an open menu -- unless it is the menu's
       // own summary being clicked, which the browser has just opened.
@@ -304,12 +280,10 @@ export const DASHBOARD_SCRIPT = String.raw`
     event.preventDefault();
     if (control.id === "clearall") {
       state.search = "";
-      state.show = "active";
-      state.people = { mode: "author", login: "" };
+      state.show = "all";
       if (search) search.value = "";
       write(KEY.search, "");
       write(KEY.show, state.show);
-      savePeople();
     } else {
       if (control.dataset.show) {
         state.show = control.dataset.show;
@@ -318,15 +292,6 @@ export const DASHBOARD_SCRIPT = String.raw`
       if (control.dataset.sort) {
         state.sort = control.dataset.sort;
         write(KEY.sort, state.sort);
-      }
-      if (control.dataset.mode) {
-        state.people.mode = control.dataset.mode;
-        savePeople();
-      }
-      if (control.hasAttribute("data-login")) {
-        const login = control.dataset.login || "";
-        state.people.login = state.people.login === login ? "" : login;
-        savePeople();
       }
     }
     closeMenus();
@@ -377,17 +342,11 @@ export const DASHBOARD_SCRIPT = String.raw`
   function applyAll() {
     countTotals();
     applySort();
-    applyFolds();
     drawControls();
     applyFilter();
+    applyFolds();
   }
 
-  // A phone's first visit folds the pull-request groups; from then on the remembered
-  // set is the answer to what is open, and no default is applied over it.
-  if (rememberedFolds === null && matchMedia("(max-width: 900px)").matches) {
-    for (const details of document.querySelectorAll("details.prfold")) state.folded.add(foldKey(details));
-    rememberFolds();
-  }
   applyAll();
 
   /* ---------- keeping the page current without a reload ----------
