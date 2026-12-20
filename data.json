@@ -1,47 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-20T10:29:57.113Z",
-  "runNumber": "2910",
+  "generatedAt": "2026-12-20T10:33:28.249Z",
+  "runNumber": "2911",
   "issues": [
-    {
-      "number": 1818,
-      "title": "run 終了の出口：答えなしで終わった run を giving-back に決め打ちせず reconciling にする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1818",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T10:23:37Z",
-      "prs": []
-    },
-    {
-      "number": 1816,
-      "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1816",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T10:18:04Z",
-      "prs": [
-        {
-          "number": 1817,
-          "title": "dashboard: sub-issue PRs no longer also appear under the parent",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1817",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T10:15:16Z"
-        }
-      ]
-    },
     {
       "number": 1778,
       "title": "Atomaton: workflow runs are stuck in the queue",
@@ -53,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:03:30Z",
+      "updatedAt": "2026-12-20T10:33:11Z",
       "prs": []
     },
     {
@@ -67,7 +29,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:03:28Z",
+      "updatedAt": "2026-12-20T10:33:08Z",
       "prs": []
     },
     {
@@ -81,7 +43,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:03:25Z",
+      "updatedAt": "2026-12-20T10:33:04Z",
       "prs": []
     },
     {
@@ -95,7 +57,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:03:22Z",
+      "updatedAt": "2026-12-20T10:33:00Z",
       "prs": []
     },
     {
@@ -109,7 +71,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:03:17Z",
+      "updatedAt": "2026-12-20T10:32:55Z",
       "prs": [
         {
           "number": 1762,
@@ -133,7 +95,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:03:10Z",
+      "updatedAt": "2026-12-20T10:32:47Z",
       "prs": [
         {
           "number": 1784,
@@ -206,7 +168,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T10:03:07Z",
+      "updatedAt": "2026-12-20T10:32:43Z",
       "prs": [
         {
           "number": 1795,
@@ -288,7 +250,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-20T10:03:04Z",
+      "updatedAt": "2026-12-20T10:32:39Z",
       "prs": [
         {
           "number": 1802,
@@ -321,7 +283,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T10:03:02Z",
+      "updatedAt": "2026-12-20T10:32:35Z",
       "prs": [
         {
           "number": 1801,
@@ -335,12 +297,78 @@
       ]
     },
     {
+      "number": 1816,
+      "title": "dashboardで、サブIssueから作られたPRが親Issue側にも出る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1816",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T10:32:25Z",
+      "prs": [
+        {
+          "number": 1817,
+          "title": "dashboard: sub-issue PRs no longer also appear under the parent",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1817",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T10:33:26Z"
+        }
+      ]
+    },
+    {
+      "number": 1818,
+      "title": "run 終了の出口：答えなしで終わった run を giving-back に決め打ちせず reconciling にする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1818",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-20T10:32:12Z",
+      "prs": []
+    },
+    {
       "number": 1799,
       "title": "patrol の機能を棚卸しして見直す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1799",
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 1821,
+          "title": "patrol のラベル付け直しを、ターン歴のあるノードだけに絞る",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1821",
+          "state": "open",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T10:32:46Z",
+          "prs": []
+        },
+        {
+          "number": 1820,
+          "title": "受け取り後に消えた run（claim 済み・終了コメントなし）を patrol の再起動対象にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1820",
+          "state": "open",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T10:32:37Z",
+          "prs": []
+        },
         {
           "number": 1812,
           "title": "patrol の再起動を人と同じスラッシュコマンドのコメントで行う",
@@ -361,7 +389,7 @@
               "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-20T10:25:21Z"
+              "updatedAt": "2026-12-20T10:32:47Z"
             }
           ]
         },
@@ -454,9 +482,9 @@
       ],
       "progress": {
         "done": 5,
-        "total": 5
+        "total": 7
       },
-      "updatedAt": "2026-12-20T10:29:56Z",
+      "updatedAt": "2026-12-20T10:32:50Z",
       "prs": [
         {
           "number": 1809,
@@ -11217,54 +11245,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-02T13:20:35Z"
-        }
-      ]
-    },
-    {
-      "number": 820,
-      "title": "引き継ぎ先に存在しないエージェント名を指定しても受理され、後続が黙って止まる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/820",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-02T11:30:12Z",
-      "prs": [
-        {
-          "number": 823,
-          "title": "Refuse agent names with no definition at the tool boundaries",
-          "url": "https://github.com/yuma-seno/atomaton/pull/823",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-02T10:11:37Z"
-        }
-      ]
-    },
-    {
-      "number": 818,
-      "title": "tools チェックがモデルの初回読み込みで 120 秒制限に引っかかる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/818",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-02T06:59:33Z",
-      "prs": [
-        {
-          "number": 819,
-          "title": "Give an MCP server 300 seconds to start, in both tool checks",
-          "url": "https://github.com/yuma-seno/atomaton/pull/819",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-02T06:28:49Z"
         }
       ]
     }
