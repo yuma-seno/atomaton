@@ -10,6 +10,7 @@ import { describe, expect, test } from "bun:test";
 import {
   isMirrorCheckRun,
   mirrorCheckRuns,
+  mirrorCiTitle,
   standingFor,
   standingVerdict,
   standingVerdicts,
@@ -182,6 +183,20 @@ describe("a mirror against the latest attempt of CI's run", () => {
   ])("a %s mirror beside a CI run that is now %s is stale: %p", (mirrorConclusion, ciConclusion, expected) => {
     const verdict = stale(mirrorConclusion, { status: "completed", conclusion: ciConclusion });
     expect(verdict.stale).toBe(expected);
+  });
+
+  // The mirror is the whole validation's verdict: a deliverable problem fails it while CI
+  // passed. It records the CI answer it stands on, and that is what CI's run is compared with.
+  test("a mirror failed for a reason other than CI is not behind a CI run that passed", () => {
+    const notCi = { ...mirror("failure"), output: { title: mirrorCiTitle("success") } };
+    expect(standingVerdict([notCi], CHECK, { status: "completed", conclusion: "success" }).stale).toBe(false);
+  });
+
+  test("a mirror that recorded a CI failure is behind a Re-run that passed, and the reverse", () => {
+    const failed = { ...mirror("failure"), output: { title: mirrorCiTitle("failure") } };
+    const passed = { ...mirror("success"), output: { title: mirrorCiTitle("success") } };
+    expect(standingVerdict([failed], CHECK, { status: "completed", conclusion: "success" }).stale).toBe(true);
+    expect(standingVerdict([passed], CHECK, { status: "completed", conclusion: "failure" }).stale).toBe(true);
   });
 
   test("a Re-run still going says nothing yet", () => {

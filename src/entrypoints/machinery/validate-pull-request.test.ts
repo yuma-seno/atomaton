@@ -2059,12 +2059,14 @@ describe("notifyCiWaiting, through the whole script", () => {
     });
 
     /** A check run as the list read reports one. The marker is what makes it a mirror. */
-    const listedRun = (id: number, conclusion: string, externalId = "atomaton-mirror") => ({
+    // Every run here stands on the CI run the fixtures adopt, which passed.
+    const listedRun = (id: number, conclusion: string, externalId = "atomaton-mirror", ciTitle = "CI: success") => ({
       id,
       name: "atomaton-check",
       status: "completed",
       conclusion,
       external_id: externalId,
+      output: { title: ciTitle },
     });
 
     test("a write that fails once is retried, and the check is written", () => {
@@ -2139,6 +2141,17 @@ describe("notifyCiWaiting, through the whole script", () => {
       });
       expect(writes(v).length).toBe(0);
       expect(v.stderr).toContain('check "atomaton-check" is already success');
+    });
+
+    // A mirror written before mirrors recorded their CI answer is moved once, to record it.
+    test("a mirror that recorded no CI answer is moved to record it, and never twice", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        asked: false,
+        extraRules: [required, listed([listedRun(11, "success", "atomaton-mirror", "")]), { match: ["--method", "PATCH"], stdout: "{}" }],
+      });
+      expect(patches(v).length).toBe(1);
+      expect(patches(v)[0]?.join(" ")).toContain("output[title]=CI: success");
     });
 
     // The commit the incident was about had no mirror at all under the old name rule, so

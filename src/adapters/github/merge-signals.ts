@@ -330,6 +330,16 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {
     }));
 }
 
+/** What the CI runs that name a head say: those still going, whether any exists, and the newest. */
+interface CiRunsNamingHead {
+  active: ActiveRun[];
+  namesHead: boolean;
+  /** The latest attempt of the run that started last; `undefined` when none names the head. */
+  latest?: CiRunVerdict;
+}
+
+const NO_CI_RUNS: CiRunsNamingHead = { active: [], namesHead: false };
+
 /**
  * The runs of the CI workflow that name this commit in their title, and whether any of
  * them exists at all.
@@ -356,16 +366,6 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {
  * question must not refuse a merge, and a failed read here costs one duplicate validation
  * at worst.
  */
-/** What the CI runs that name a head say: those still going, whether any exists, and the newest. */
-interface CiRunsNamingHead {
-  active: ActiveRun[];
-  namesHead: boolean;
-  /** The latest attempt of the run that started last; `undefined` when none names the head. */
-  latest?: CiRunVerdict;
-}
-
-const NO_CI_RUNS: CiRunsNamingHead = { active: [], namesHead: false };
-
 function readCiRunsNamingHead(repo: string, sha: string): CiRunsNamingHead {
   const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
   const { code, stdout, stderr } = ghRead("api", `repos/${repo}/actions/workflows/${workflow}/runs?per_page=100`);
@@ -398,7 +398,12 @@ function readCiRunsNamingHead(repo: string, sha: string): CiRunsNamingHead {
         status: run.status ?? "",
         conclusion: run.conclusion ?? null,
       }))
-      .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))[0],
+      // Equal start times keep the first listed (the API lists newest first), so the
+      // answer does not depend on the sort's treatment of ties.
+      .reduce<{ startedAt: string; status: string; conclusion: string | null } | undefined>(
+        (best, run) => (best === undefined || run.startedAt > best.startedAt ? run : best),
+        undefined,
+      ),
   };
 }
 

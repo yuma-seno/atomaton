@@ -67,6 +67,27 @@ import { conclusionPassed } from "../work/pr-validation.ts";
 /** The marker this repository stamps on the check runs it writes. */
 export const MIRROR_EXTERNAL_ID = "atomaton-mirror";
 
+const MIRROR_CI_PREFIX = "CI: ";
+
+/**
+ * What a mirror records of the CI conclusion it was derived from, as its `output.title`.
+ *
+ * A mirror's own conclusion is the whole validation's verdict, which a deliverable or
+ * machinery problem can fail while CI passed. Comparing that conclusion with CI's run would
+ * call such a correct mirror behind, and rewriting it would only produce the same mirror
+ * again. So the mirror says which CI answer it stands on, and that is what a later CI run
+ * is compared with. An empty conclusion is written as `none`: CI never concluded.
+ */
+export function mirrorCiTitle(ciConclusion: string): string {
+  return `${MIRROR_CI_PREFIX}${ciConclusion.trim() || "none"}`;
+}
+
+/** The CI conclusion a mirror recorded, or `undefined` for one written before it did. */
+function recordedCiConclusion(mirror: Pick<ReportedCheckRun, "output">): string | undefined {
+  const title = mirror.output?.title ?? "";
+  return title.startsWith(MIRROR_CI_PREFIX) ? title.slice(MIRROR_CI_PREFIX.length) : undefined;
+}
+
 /**
  * A check run as a commit's listing reports it, cut to what a verdict reads.
  *
@@ -85,6 +106,8 @@ export interface ReportedCheckRun {
   /** When it concluded, comparable as a string: both are `Z`-suffixed and fixed-width. */
   completed_at?: string | null;
   details_url?: string;
+  /** The check run's `output`; a mirror's title records the CI conclusion it came from. */
+  output?: { title?: string | null } | null;
 }
 
 /** Whether `run` is a mirror this repository wrote rather than a workflow's own run. */
@@ -205,11 +228,15 @@ function verdictFor(runs: readonly ReportedCheckRun[], name: string, ci?: CiRunV
   const spoken = speaking.reduce((a, b) => (RANK[standingOf(b)] > RANK[standingOf(a)] ? b : a));
   const standing = standingOf(spoken);
 
-  // The mirror says something other than what CI's run says now. Either direction: a
-  // Re-run that passed leaves a failing mirror behind, and one that failed leaves a
-  // passing mirror behind. A mirror still being written is not behind anything.
+  // The mirror stands on a CI answer other than the one CI's run gives now. Either
+  // direction: a Re-run that passed leaves a failing mirror behind, and one that failed
+  // leaves a passing mirror behind. A mirror that did not record its CI answer (written
+  // before it did) is read by its own conclusion. A mirror still being written is not
+  // behind anything.
+  const recorded = mirrors.length > 0 ? recordedCiConclusion(spoken) : undefined;
+  const mirroredCiPassed = recorded === undefined ? standing === "passing" : conclusionPassed(recorded);
   const behindCiRun =
-    ci !== undefined && judged(ci) && standing !== "pending" && (standing === "passing") !== (standingOf(ci) === "passing");
+    ci !== undefined && judged(ci) && standing !== "pending" && mirroredCiPassed !== (standingOf(ci) === "passing");
   const behindJobRun =
     standing !== "passing" &&
     ofName.some(
