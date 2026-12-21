@@ -140,6 +140,9 @@ const CONFIG_SCHEMA: ConfigSchema = {
     // `update`: whether `on`/`off` is one of the modes is a rule about the value.
     patrol: { children: { mode: null } },
     api_quota: { children: { defer_below: null } },
+    // `command` and `paths` are checked for shape by `configProblems` below: the
+    // rule is about the value, not about the key's name.
+    release: { children: { bump: { children: { command: null, paths: null } } } },
     // The agents a workflow starts when no thread can name one. Enumerated rather
     // than `anyName`, because each key is a specific workflow's decision and a
     // misspelled one would silently start nobody -- the failure this whole module
@@ -513,6 +516,27 @@ export function configProblems(facts: DeliverableFacts): string[] {
           `\`${section}.your_workflow\` resolves to '${effective}', which is not a file in .github/workflows/. ` +
             (configured ? "Check the name." : "The shipped default is missing from this repository."),
         );
+      }
+    }
+  }
+
+  // ── release.bump ─────────────────────────────────────────────────────────
+  //
+  // Unset is valid (the release workflow refuses and names the key). Set, both
+  // halves are required: a command with no `paths` could change anything, and
+  // `paths` with no command changes nothing.
+  const release = isRecord(config.release) ? config.release : {};
+  if (release.bump !== undefined) {
+    const bump = isRecord(release.bump) ? release.bump : undefined;
+    if (bump === undefined) {
+      problems.push("`release.bump` must be a mapping with `command` and `paths`.");
+    } else {
+      if (typeof bump.command !== "string" || bump.command.trim() === "") {
+        problems.push("`release.bump.command` must be a non-empty command.");
+      }
+      const paths = bump.paths;
+      if (!Array.isArray(paths) || paths.length === 0 || paths.some((p) => typeof p !== "string" || p.trim() === "")) {
+        problems.push("`release.bump.paths` must be a non-empty list of file paths.");
       }
     }
   }

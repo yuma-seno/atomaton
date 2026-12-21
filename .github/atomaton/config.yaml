@@ -77,6 +77,13 @@ checks:
 # script did both, which meant this repository shipped `on_tag` and never used it
 # — and the path that carries a tag into a deployment had no traffic on it to
 # show that it was broken. Now every release goes through it.
+# How a release changes the version. The release workflow runs this with
+# patch|minor|major as $1 and refuses to go on if anything but `paths` changed.
+release:
+  bump:
+    command: "./.github/atomaton/scripts/bump-version.sh"
+    paths: ["package.json"]
+
 deploy:
   # Bump the version, merge, and this tags. Idempotent: it runs after every merge
   # and stops at once when the version already has a release.
