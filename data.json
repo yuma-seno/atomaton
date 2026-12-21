@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T07:00:23.499Z",
-  "runNumber": "3165",
+  "generatedAt": "2026-12-21T07:02:50.225Z",
+  "runNumber": "3164",
   "issues": [
     {
       "number": 1930,
@@ -586,7 +586,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T06:57:15Z"
+              "updatedAt": "2026-12-21T07:01:54Z"
             }
           ]
         },
@@ -753,7 +753,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T06:58:17Z"
+          "updatedAt": "2026-12-21T07:02:47Z"
         }
       ]
     },
@@ -817,8 +817,18 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-21T07:00:22Z",
-      "prs": []
+      "updatedAt": "2026-12-21T07:02:48Z",
+      "prs": [
+        {
+          "number": 1933,
+          "title": "死んだ run の待ちを解き、人の !stop を仕組みの状態より優先する (#1895)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1933",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T07:02:47Z"
+        }
+      ]
     },
     {
       "number": 1915,
