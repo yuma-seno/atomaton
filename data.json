@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T14:34:32.928Z",
-  "runNumber": "3300",
+  "generatedAt": "2026-12-21T14:35:29.432Z",
+  "runNumber": "3301",
   "issues": [
     {
       "number": 1978,
@@ -15,14 +15,14 @@
           "number": 1987,
           "title": "Trace and fix: validation run 50761961415 never registered as atomaton-check on PR #1942's head",
           "url": "https://github.com/yuma-seno/atomaton/issues/1987",
-          "state": "open",
+          "state": "running",
           "parent": 1978,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T14:33:01Z",
+          "updatedAt": "2026-12-21T14:35:28Z",
           "prs": []
         },
         {
@@ -725,7 +725,7 @@
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-21T14:17:52Z",
+                  "updatedAt": "2026-12-21T14:34:44Z",
                   "prs": []
                 },
                 {
@@ -757,7 +757,7 @@
                 "done": 1,
                 "total": 2
               },
-              "updatedAt": "2026-12-21T14:33:14Z",
+              "updatedAt": "2026-12-21T14:34:46Z",
               "prs": []
             },
             {
