@@ -10,7 +10,7 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 1,510 | 0.5% | 36 | 4,391 | 7 | 7.1 |
+| Last 7 days | 1,509 | 0.5% | 36 | 4,391 | 7 | 7.1 |
 | Last 30 days | 3,706 | 3.5% | 94 | 5,108 | 10 | 10.0 |
 | Last year | 4,489 | 4.2% | 133 | 10,246 | 10 | 11.2 |
 | All time | 4,489 | 4.2% | 133 | 10,246 | 10 | 11.2 |
@@ -28,18 +28,18 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 ## Last 7 days
 
-677 sessions.
+676 sessions.
 
-**Ran to an end without a report:** 146 of 676 sessions whose last run the core recorded as `completed` — 21.6%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
+**Ran to an end without a report:** 145 of 675 sessions whose last run the core recorded as `completed` — 21.5%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| messages per session | 41 | 140 | 294 | 345 | 41,133 |
+| messages per session | 41 | 139 | 294 | 345 | 40,924 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
-| `reviewer` | 231 | 34.1% |
-| `engineer` | 226 | 33.4% |
+| `reviewer` | 231 | 34.2% |
+| `engineer` | 225 | 33.3% |
 | `atomaton` | 153 | 22.6% |
 | `architect` | 61 | 9% |
 | `designer` | 6 | 0.9% |
@@ -48,31 +48,31 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
-| `bash` | 6,704 | 255 | 110 | 3.8% |
+| `bash` | 6,627 | 253 | 110 | 3.8% |
 | `read` | 3,071 | 94 | 3 | 3.1% |
 | `grep` | 1,810 | 129 | 4 | 7.1% |
 | `edit` | 991 | 23 | 1 | 2.3% |
-| `create_pr` | 403 | 121 | 3 | 30% |
+| `create_pr` | 402 | 121 | 3 | 30.1% |
 | `check_merge_readiness` | 383 | 3 | 0 | 0.8% |
-| `commit_and_push` | 381 | 19 | 2 | 5% |
-| `load_skill` | 255 | 1 | 2 | 0.4% |
-| `request_close_issue` | 230 | 0 | 0 | 0% |
-| `get_pr` | 211 | 3 | 2 | 1.4% |
+| `commit_and_push` | 377 | 18 | 2 | 4.8% |
+| `load_skill` | 254 | 1 | 2 | 0.4% |
+| `request_close_issue` | 229 | 0 | 0 | 0% |
+| `get_pr` | 210 | 3 | 2 | 1.4% |
 | `get_issue` | 202 | 2 | 0 | 1% |
-| `write` | 193 | 3 | 0 | 1.6% |
 | `merge_pr` | 191 | 1 | 0 | 0.5% |
 | `get_issue_comments` | 186 | 4 | 2 | 2.2% |
 | `fetch` | 185 | 8 | 0 | 4.3% |
+| `write` | 183 | 3 | 0 | 1.6% |
 | `get_check_runs` | 179 | 6 | 0 | 3.4% |
 | `create_sub_issue` | 151 | 5 | 2 | 3.3% |
-| `get_pr_diff` | 142 | 0 | 0 | 0% |
 | `search_code` | 142 | 0 | 0 | 0% |
+| `get_pr_diff` | 141 | 0 | 0 | 0% |
 | `get_branch` | 117 | 1 | 0 | 0.9% |
 | `render` | 112 | 1 | 0 | 0.9% |
 | `search_issues` | 105 | 1 | 0 | 1% |
 | `glob` | 103 | 1 | 0 | 1% |
 | `launch_sub_agent` | 103 | 7 | 1 | 6.8% |
-| `update_pr` | 86 | 8 | 0 | 9.3% |
+| `update_pr` | 84 | 7 | 0 | 8.3% |
 | `get_job_log` | 78 | 4 | 1 | 5.1% |
 | `get_workflow_run` | 74 | 1 | 2 | 1.4% |
 | `delegate` | 73 | 1 | 0 | 1.4% |
@@ -101,16 +101,16 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | act | calls | share |
 | --- | ---: | ---: |
-| `other` | 4,785 | 71.4% |
-| `edit` | 1,046 | 15.6% |
+| `other` | 4,721 | 71.2% |
+| `edit` | 1,033 | 15.6% |
 | `search` | 387 | 5.8% |
 | `open` | 326 | 4.9% |
 | `verify` | 160 | 2.4% |
 
 | skill | loads | share |
 | --- | ---: | ---: |
-| `conventions` | 129 | 50.6% |
-| `japanese` | 106 | 41.6% |
+| `conventions` | 129 | 50.8% |
+| `japanese` | 105 | 41.3% |
 | `invariant-shape` | 6 | 2.4% |
 | `reference-repos` | 4 | 1.6% |
 | `vector-design` | 3 | 1.2% |
