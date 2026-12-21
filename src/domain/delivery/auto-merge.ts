@@ -18,8 +18,8 @@
  * `decideMergeReadiness`'s, asked before this.
  */
 
-import { pathClaimedBy } from "../delivery/path-patterns.ts";
-import type { MergeDecision } from "./final-verdict.ts";
+import { pathClaimedBy } from "./path-patterns.ts";
+import type { MergeDecision } from "../machinery/final-verdict.ts";
 
 /** The commit status that says the release or update job wrote this head. */
 export const PROVENANCE_CONTEXT = "atomaton/auto-merge";

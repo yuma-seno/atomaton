@@ -48,7 +48,7 @@ import {
   type AutoMergeFacts,
   type AutoMergeParams,
   type AutoMergeToken,
-} from "../../domain/machinery/auto-merge.ts";
+} from "../../domain/delivery/auto-merge.ts";
 import {
   decideMergeReadiness,
   formatBlockers,
@@ -77,7 +77,7 @@ export interface MergeRequest {
    */
   token?: UpdateToken;
   /**
-   * What the auto-merge kinds need from the caller (`domain/machinery/auto-merge.ts`).
+   * What the auto-merge kinds need from the caller (`domain/delivery/auto-merge.ts`).
    * Absent allows no file, so a machinery merge without it is refused rather than open.
    */
   autoMerge?: AutoMergeParams;

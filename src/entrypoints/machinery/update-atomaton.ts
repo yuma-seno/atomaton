@@ -233,7 +233,7 @@ export function updateBody(report: UpdateReport): string {
   const { plan } = report;
   const differences = plan.localDifferences.length;
   const lines: string[] = [
-    "<!-- atomaton:update -->",
+    "<!-- atomaton:auto-merge=update -->",
     differences === 0
       ? `Taking ${plan.target} onto this tree overwrote the machinery — the runtime, the workflows and the ` +
           `release ledger — with the release's own files. Nothing of this repository's stood in the way on ` +
@@ -1132,6 +1132,7 @@ function main(): void {
           number: prNumber,
           actor: "machinery",
           token,
+          autoMerge: { releasePaths: [], update: decision },
           throwOnFailure: (message) => {
             throw new Error(message);
           },

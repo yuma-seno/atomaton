@@ -287,7 +287,7 @@ describe("executeMerge", () => {
    * The machinery's exemption, bounded by the pull request rather than by a path list: a
    * marked, bot-authored pull request whose head carries the provenance status written by
    * the Actions bot, and whose files the kind allows. The cases of the rule itself are in
-   * `domain/machinery/auto-merge.test.ts`; these pin that the merge is wired through it.
+   * `domain/delivery/auto-merge.test.ts`; these pin that the merge is wired through it.
    */
   const RELEASE_PR = {
     ...PR_VIEW,
