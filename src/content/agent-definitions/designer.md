@@ -7,6 +7,7 @@ mcp_servers:
   - files
   - shell
   - web
+  - github_public
   - search
   # The primary instrument, where the project has one: a server that paints an SVG
   # file this run wrote to a PNG at the pixel width being judged, and hands the

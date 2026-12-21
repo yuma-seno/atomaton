@@ -27,6 +27,7 @@ mcp_servers:
   # a published advisory before it becomes a finding, and that is a fetch.
   - web
   # Where things are in a tree nobody has read yet.
+  - github_public
   - search
   # The read-only delegate, and not `delegate`. The filter pass in the skill is a
   # sub-run that reads a candidate list and argues it down, and a sub-run holding
