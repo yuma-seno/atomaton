@@ -1,0 +1,1132 @@
+diff --git a/src/adapters/github/gh-call-file.test.ts b/src/adapters/github/gh-call-file.test.ts
+new file mode 100644
+index 000000000..f17d63810
+--- /dev/null
++++ b/src/adapters/github/gh-call-file.test.ts
+@@ -0,0 +1,21 @@
++import { describe, expect, test } from "bun:test";
++import { mkdtempSync, readFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { appendGhCallLine, readGhCallLines } from "./gh-call-file.ts";
++
++describe("gh call file", () => {
++  test("appends one line per call to the file the env names", () => {
++    const file = join(mkdtempSync(join(tmpdir(), "ghcalls-")), "gh-calls.jsonl");
++    const env = { ATOMATON_GH_CALLS_FILE: file };
++    appendGhCallLine('{"counts":{"a":1}}', env);
++    appendGhCallLine('{"coreUsed":{"end":3}}', env);
++    expect(readFileSync(file, "utf8")).toBe('{"counts":{"a":1}}\n{"coreUsed":{"end":3}}\n');
++    expect(readGhCallLines(file).filter((l) => l !== "")).toHaveLength(2);
++  });
++  test("writes nothing without the env, and an unwritable path does not throw", () => {
++    appendGhCallLine("x", {});
++    appendGhCallLine("x", { ATOMATON_GH_CALLS_FILE: "/nonexistent-dir/f" });
++    expect(readGhCallLines("/nonexistent-dir/f")).toEqual([]);
++  });
++});
+diff --git a/src/adapters/github/gh-call-file.ts b/src/adapters/github/gh-call-file.ts
+new file mode 100644
+index 000000000..427fb4318
+--- /dev/null
++++ b/src/adapters/github/gh-call-file.ts
+@@ -0,0 +1,25 @@
++/**
++ * gh-call-file.ts — the file a job's processes append their `gh` call counts to.
++ *
++ * The path is an env var rather than a convention so a child process (an MCP server
++ * inherits the job's env) writes where its parent job reads. Unset means nobody
++ * asked for a record, and nothing is written.
++ */
++import { appendFileSync, existsSync, readFileSync } from "node:fs";
++import { GH_CALLS_FILE_ENV } from "../../domain/delivery/api-usage.ts";
++
++/** Append one JSONL line. Never throws: a measurement must not fail the process it measures. */
++export function appendGhCallLine(line: string, env: Readonly<Record<string, string | undefined>> = process.env): void {
++  const file = env[GH_CALLS_FILE_ENV];
++  if (!file) return;
++  try {
++    appendFileSync(file, `${line}\n`);
++  } catch {
++    // An unwritable file loses this process's counts; the stderr line still has them.
++  }
++}
++
++/** The lines of the job's file; empty when there is none. */
++export function readGhCallLines(file: string): string[] {
++  return existsSync(file) ? readFileSync(file, "utf8").split("\n") : [];
++}
+diff --git a/src/adapters/github/gh.ts b/src/adapters/github/gh.ts
+index fa453d06a..d43423f27 100644
+--- a/src/adapters/github/gh.ts
++++ b/src/adapters/github/gh.ts
+@@ -17,7 +17,8 @@
+  */
+ import type { DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+ import { classifyDispatchRejection, type DispatchRejection } from "../../domain/work/closed-target.ts";
+-import { CallCounter } from "../../domain/delivery/api-usage.ts";
++import { CallCounter, ghCallLine } from "../../domain/delivery/api-usage.ts";
++import { appendGhCallLine } from "./gh-call-file.ts";
+ import type { UpdateToken } from "./update-token.ts";
+ 
+ export interface RunResult {
+@@ -41,7 +42,10 @@ function countCall(args: readonly string[]): void {
+     process.on("exit", () => {
+       const line = calls.summary();
+       // stderr: machinery scripts print values on stdout that workflows and tests parse.
+-      if (line !== "") console.error(line);
++      if (line === "") return;
++      console.error(line);
++      // The job-wide file is how an MCP process's calls reach its parent job's record.
++      appendGhCallLine(ghCallLine({ counts: calls.snapshot() }));
+     });
+   }
+   calls.record(args);
+diff --git a/src/domain/delivery/api-usage.test.ts b/src/domain/delivery/api-usage.test.ts
+index 5c1db8810..30d09cee9 100644
+--- a/src/domain/delivery/api-usage.test.ts
++++ b/src/domain/delivery/api-usage.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, test } from "bun:test";
+-import { CallCounter, endpointKey, parseCoreRateLimit, rateLimitLine } from "./api-usage.ts";
++import { buildGhCallRecord, CallCounter, endpointKey, ghCallLine, ghCallRecordLine, parseCoreRateLimit, rateLimitLine } from "./api-usage.ts";
+ 
+ describe("endpointKey", () => {
+   test("an api path loses its query, repository and numbers", () => {
+@@ -38,3 +38,38 @@ describe("rate limit", () => {
+     expect(parseCoreRateLimit(null)).toBeNull();
+   });
+ });
++
++describe("buildGhCallRecord", () => {
++  const env = { GITHUB_RUN_ID: "9", GITHUB_RUN_ATTEMPT: "2", GITHUB_WORKFLOW: "Runner", GITHUB_JOB: "agent" };
++  test("sums the counts of every process and names the job", () => {
++    const lines = [
++      ghCallLine({ counts: { "api rate_limit": 1, "pr view": 2 } }),
++      ghCallLine({ counts: { "pr view": 3 } }),
++    ];
++    const record = buildGhCallRecord(lines, env, "2026-01-01T00:00:00.000Z");
++    expect(record).toEqual({
++      runId: "9", attempt: "2", workflow: "Runner", job: "agent", at: "2026-01-01T00:00:00.000Z",
++      counts: { "api rate_limit": 1, "pr view": 5 },
++    });
++    expect(ghCallRecordLine(record)).toBe("[gh-calls] workflow=Runner job=agent total=6");
++  });
++  test("coreUsed takes start and end from separate lines", () => {
++    const lines = [ghCallLine({ coreUsed: { start: 10 } }), ghCallLine({ counts: { "pr view": 1 } }), ghCallLine({ coreUsed: { end: 25 } })];
++    expect(buildGhCallRecord(lines, env, "t").coreUsed).toEqual({ start: 10, end: 25 });
++  });
++  test("a torn or blank line is skipped, and no lines make an empty record", () => {
++    expect(buildGhCallRecord(["", "{\"counts\":{\"a\":", ghCallLine({ counts: { a: 1 } })], env, "t").counts).toEqual({ a: 1 });
++    const empty = buildGhCallRecord([], env, "t");
++    expect(empty.counts).toEqual({});
++    expect(empty.coreUsed).toBeUndefined();
++  });
++});
++
++describe("CallCounter.snapshot", () => {
++  test("is the tally by endpoint", () => {
++    const counter = new CallCounter();
++    counter.record(["pr", "view", "1"]);
++    counter.record(["pr", "view", "2"]);
++    expect(counter.snapshot()).toEqual({ "pr view": 2 });
++  });
++});
+diff --git a/src/domain/delivery/api-usage.ts b/src/domain/delivery/api-usage.ts
+index 27b55e297..0202642a8 100644
+--- a/src/domain/delivery/api-usage.ts
++++ b/src/domain/delivery/api-usage.ts
+@@ -45,6 +45,11 @@ export class CallCounter {
+     this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
+   }
+ 
++  /** The tally as a plain object, for the JSONL line a process leaves behind. */
++  snapshot(): Record<string, number> {
++    return Object.fromEntries(this.counts);
++  }
++
+   get total(): number {
+     let sum = 0;
+     for (const n of this.counts.values()) sum += n;
+@@ -88,3 +93,85 @@ export function rateLimitLine(phase: string, core: CoreRateLimit, resetAt: strin
+ export function quotaLow(core: CoreRateLimit, threshold: number): boolean {
+   return core.remaining < threshold;
+ }
++
++/**
++ * One job's calls, as the records a reader aggregates over. Shared with the metrics
++ * breakdown, so a change to this shape is written on the thread that owns it.
++ */
++export interface GhCallRecord {
++  runId: string; // GITHUB_RUN_ID
++  attempt: string; // GITHUB_RUN_ATTEMPT
++  workflow: string; // GITHUB_WORKFLOW
++  job: string; // GITHUB_JOB
++  step?: string;
++  /** ISO time of the record, passed in because `domain/` does not read a clock. */
++  at: string;
++  /** `endpointKey` -> number of calls. */
++  counts: Record<string, number>;
++  /** `core.used` at the start and end of the job, to check the counts against. */
++  coreUsed?: { start?: number; end?: number };
++}
++
++/**
++ * One line of a job's `gh-calls.jsonl`. A `gh` process writes `counts` at exit and
++ * `log-rate-limit.ts` writes `coreUsed`; either may be absent.
++ */
++export interface GhCallLine {
++  counts?: Record<string, number>;
++  coreUsed?: { start?: number; end?: number };
++}
++
++/** The env name of the file every process in a job appends its `GhCallLine` to. */
++export const GH_CALLS_FILE_ENV = "ATOMATON_GH_CALLS_FILE";
++
++/** One JSONL line. */
++export function ghCallLine(line: GhCallLine): string {
++  return JSON.stringify(line);
++}
++
++/**
++ * Sum a job's JSONL lines into one record. A line that is not JSON is skipped: an
++ * MCP process killed mid-write must not lose the rest of the job's counts. When
++ * several lines carry the same `coreUsed` side, the last one wins.
++ */
++export function buildGhCallRecord(
++  lines: readonly string[],
++  env: Readonly<Record<string, string | undefined>>,
++  at: string,
++): GhCallRecord {
++  const counts: Record<string, number> = {};
++  const coreUsed: { start?: number; end?: number } = {};
++  for (const text of lines) {
++    if (text.trim() === "") continue;
++    let line: GhCallLine;
++    try {
++      line = JSON.parse(text) as GhCallLine;
++    } catch {
++      continue;
++    }
++    for (const [key, n] of Object.entries(line.counts ?? {})) counts[key] = (counts[key] ?? 0) + n;
++    if (line.coreUsed?.start !== undefined) coreUsed.start = line.coreUsed.start;
++    if (line.coreUsed?.end !== undefined) coreUsed.end = line.coreUsed.end;
++  }
++  const step = env.GITHUB_STEP_NAME;
++  return {
++    runId: env.GITHUB_RUN_ID ?? "",
++    attempt: env.GITHUB_RUN_ATTEMPT ?? "",
++    workflow: env.GITHUB_WORKFLOW ?? "",
++    job: env.GITHUB_JOB ?? "",
++    ...(step ? { step } : {}),
++    at,
++    counts,
++    ...(Object.keys(coreUsed).length > 0 ? { coreUsed } : {}),
++  };
++}
++
++/** Total calls in a record. */
++export function ghCallTotal(record: GhCallRecord): number {
++  return Object.values(record.counts).reduce((a, b) => a + b, 0);
++}
++
++/** The job's line for the log: `[gh-calls] workflow=… job=… total=…`. */
++export function ghCallRecordLine(record: GhCallRecord): string {
++  return `[gh-calls] workflow=${record.workflow} job=${record.job} total=${ghCallTotal(record)}`;
++}
+diff --git a/src/domain/record/gh-calls.test.ts b/src/domain/record/gh-calls.test.ts
+new file mode 100644
+index 000000000..689956237
+--- /dev/null
++++ b/src/domain/record/gh-calls.test.ts
+@@ -0,0 +1,42 @@
++import { describe, expect, test } from "bun:test";
++import { hourLabel, lastHour, type GhCallRecord, renderGhCalls, usageByHour, usageByRun } from "./gh-calls.ts";
++
++const rec = (o: Partial<GhCallRecord>): GhCallRecord => ({
++  runId: "1", attempt: "1", workflow: "wf", job: "j", at: "2026-01-01T10:10:00Z", counts: {}, ...o,
++});
++const now = new Date("2026-01-01T10:30:00Z");
++const records = [
++  rec({ counts: { "pr view": 2 }, step: "s", coreUsed: { start: 10, end: 15 } }),
++  rec({ job: "k", counts: { "api repos/:repo/issues/:n": 3 } }),
++  rec({ runId: "2", workflow: "other", at: "2026-01-01T09:50:00Z", counts: { "pr view": 4 } }),
++  rec({ runId: "3", at: "2026-01-01T07:00:00Z", counts: { "pr view": 7 } }),
++];
++
++describe("gh calls", () => {
++  test("per run: totals, stage breakdown (step when present) and core.used delta", () => {
++    const [r1] = usageByRun(records);
++    expect(r1!.total).toBe(5);
++    expect(r1!.byStage["wf / j / s"]).toEqual({ "pr view": 2 });
++    expect(r1!.byStage["wf / k"]).toEqual({ "api repos/:repo/issues/:n": 3 });
++    expect(r1!.coreUsedDelta).toBe(5);
++  });
++  test("per hour sums every run by workflow", () => {
++    const hours = usageByHour(records);
++    expect(hours.map((h) => hourLabel(h.hour))).toEqual(["2026-01-01 07:00", "2026-01-01 09:00", "2026-01-01 10:00"]);
++    expect(hourLabel(Date.parse("2024-02-29T23:30:00Z"))).toBe("2024-02-29 23:00");
++    expect(hours[1]!.byWorkflow).toEqual({ other: { "pr view": 4 } });
++    expect(hours[2]!.total).toBe(5);
++  });
++  test("last hour keeps only the last 60 minutes", () => {
++    expect(lastHour(records, now).map((r) => r.runId)).toEqual(["1", "1", "2"]);
++  });
++  test("report shows last hour by workflow and endpoint, and stages per run", () => {
++    const text = renderGhCalls(records, now).join("\n");
++    expect(text).toContain("| wf | `pr view` | 2 |");
++    expect(text).toContain("| other | `pr view` | 4 |");
++    expect(text).toContain("| 1 | wf / j / s | `pr view` | 2 |");
++  });
++  test("empty input renders an explanation", () => {
++    expect(renderGhCalls([], now).join("\n")).toContain("No `gh` call records yet");
++  });
++});
+diff --git a/src/domain/record/gh-calls.ts b/src/domain/record/gh-calls.ts
+new file mode 100644
+index 000000000..c48ed907b
+--- /dev/null
++++ b/src/domain/record/gh-calls.ts
+@@ -0,0 +1,181 @@
++/**
++ * gh-calls.ts — who spent the GitHub quota, per run and per hour.
++ *
++ * Pure: records in, markdown out. The standard token's limit is shared by every run of
++ * a repository, so the hour table sums across runs; the run table answers "which run".
++ * `now` is passed in, as in `within`, so the same input renders the same output.
++ */
++
++/** What one job (or step) of one run asked GitHub for. Written by the job, read by the metrics report. */
++export interface GhCallRecord {
++  runId: string;
++  attempt: string;
++  workflow: string;
++  job: string;
++  step?: string;
++  /** ISO time. */
++  at: string;
++  /** endpointKey -> count. */
++  counts: Record<string, number>;
++  /** `[rate-limit]` core.used before and after. */
++  coreUsed?: { start?: number; end?: number };
++}
++
++const HOUR_MS = 3_600_000;
++
++const total = (counts: Record<string, number>): number =>
++  Object.values(counts).reduce((a, b) => a + b, 0);
++
++function add(into: Record<string, number>, from: Record<string, number>): void {
++  for (const [key, n] of Object.entries(from)) into[key] = (into[key] ?? 0) + n;
++}
++
++export interface RunUsage {
++  runId: string;
++  attempt: string;
++  total: number;
++  /** `workflow / job` or `workflow / job / step` -> endpointKey -> count. */
++  byStage: Record<string, Record<string, number>>;
++  /** Sum of end - start over the records that carry both; undefined when none does. */
++  coreUsedDelta?: number;
++}
++
++export function stageOf(r: GhCallRecord): string {
++  return [r.workflow, r.job, r.step].filter((s) => s !== undefined && s !== "").join(" / ");
++}
++
++/** One row per (run, attempt), in the order the runs were first seen. */
++export function usageByRun(records: readonly GhCallRecord[]): RunUsage[] {
++  const runs = new Map<string, RunUsage>();
++  for (const r of records) {
++    const key = `${r.runId}#${r.attempt}`;
++    let run = runs.get(key);
++    if (!run) {
++      run = { runId: r.runId, attempt: r.attempt, total: 0, byStage: {} };
++      runs.set(key, run);
++    }
++    run.total += total(r.counts);
++    add((run.byStage[stageOf(r)] ??= {}), r.counts);
++    const { start, end } = r.coreUsed ?? {};
++    if (start !== undefined && end !== undefined) run.coreUsedDelta = (run.coreUsedDelta ?? 0) + (end - start);
++  }
++  return [...runs.values()];
++}
++
++export interface HourUsage {
++  /** Start of the hour, epoch milliseconds. */
++  hour: number;
++  total: number;
++  byWorkflow: Record<string, Record<string, number>>;
++  runs: number;
++}
++
++/** Records bucketed by the clock hour their `at` falls in, oldest first. */
++export function usageByHour(records: readonly GhCallRecord[]): HourUsage[] {
++  const hours = new Map<number, { usage: HourUsage; runs: Set<string> }>();
++  for (const r of records) {
++    const at = Date.parse(r.at);
++    if (Number.isNaN(at)) continue;
++    const start = Math.floor(at / HOUR_MS) * HOUR_MS;
++    let h = hours.get(start);
++    if (!h) {
++      h = { usage: { hour: start, total: 0, byWorkflow: {}, runs: 0 }, runs: new Set() };
++      hours.set(start, h);
++    }
++    h.usage.total += total(r.counts);
++    h.runs.add(`${r.runId}#${r.attempt}`);
++    add((h.usage.byWorkflow[r.workflow] ??= {}), r.counts);
++  }
++  return [...hours.entries()]
++    .sort((a, b) => a[0] - b[0])
++    .map(([, h]) => ({ ...h.usage, runs: h.runs.size }));
++}
++
++/** Records whose `at` is within the hour before `now`. */
++export function lastHour(records: readonly GhCallRecord[], now: Date): GhCallRecord[] {
++  return records.filter((r) => {
++    const at = Date.parse(r.at);
++    return !Number.isNaN(at) && at <= now.getTime() && now.getTime() - at <= HOUR_MS;
++  });
++}
++
++/**
++ * `YYYY-MM-DD HH:00`, UTC. Written by hand because the layering contract keeps clock construction
++ * out of the domain; this is the civil-from-days conversion for non-negative days.
++ */
++export function hourLabel(ms: number): string {
++  const days = Math.floor(ms / 86_400_000);
++  const hh = Math.floor((ms % 86_400_000) / HOUR_MS);
++  const z = days + 719_468;
++  const era = Math.floor(z / 146_097);
++  const doe = z - era * 146_097;
++  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36_524) - Math.floor(doe / 146_096)) / 365);
++  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
++  const mp = Math.floor((5 * doy + 2) / 153);
++  const day = doy - Math.floor((153 * mp + 2) / 5) + 1;
++  const month = mp < 10 ? mp + 3 : mp - 9;
++  const year = yoe + era * 400 + (month <= 2 ? 1 : 0);
++  const p = (n: number) => String(n).padStart(2, "0");
++  return `${year}-${p(month)}-${p(day)} ${p(hh)}:00`;
++}
++
++function sortedRows(counts: Record<string, number>): [string, number][] {
++  return Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
++}
++
++function table(header: string[], rows: (string | number)[][]): string[] {
++  return [
++    `| ${header.join(" | ")} |`,
++    `| ${header.map(() => "---").join(" | ")} |`,
++    ...rows.map((r) => `| ${r.join(" | ")} |`),
++  ];
++}
++
++/** How many runs the per-run table lists, newest records last in the input. */
++const RUNS_SHOWN = 20;
++
++export function renderGhCalls(records: readonly GhCallRecord[], now: Date): string[] {
++  const out = ["## GitHub API calls", ""];
++  if (records.length === 0) {
++    out.push("No `gh` call records yet; jobs write them from the release that added `GhCallRecord`.", "");
++    return out;
++  }
++
++  out.push("### Last hour, all runs", "");
++  const recent = lastHour(records, now);
++  const byWorkflow: Record<string, Record<string, number>> = {};
++  for (const r of recent) add((byWorkflow[r.workflow] ??= {}), r.counts);
++  if (recent.length === 0) out.push("No call was recorded in the last hour.", "");
++  else {
++    const rows: (string | number)[][] = [];
++    for (const [wf, counts] of Object.entries(byWorkflow).sort((a, b) => total(b[1]) - total(a[1]) || a[0].localeCompare(b[0]))) {
++      rows.push([`**${wf}**`, "(all)", total(counts)]);
++      for (const [key, n] of sortedRows(counts)) rows.push([wf, `\`${key}\``, n]);
++    }
++    out.push(...table(["workflow", "endpoint", "calls"], rows));
++    out.push("", `Total: ${recent.reduce((s, r) => s + total(r.counts), 0)} calls.`, "");
++  }
++
++  out.push("### By hour", "");
++  const hours = usageByHour(records);
++  out.push(...table(["hour (UTC)", "runs", "calls", "by workflow"], hours.map((h) => [
++    hourLabel(h.hour),
++    h.runs,
++    h.total,
++    Object.entries(h.byWorkflow).map(([wf, c]) => `${wf}: ${total(c)}`).join(", "),
++  ])));
++  out.push("");
++
++  out.push(`### By run (latest ${RUNS_SHOWN})`, "");
++  const runs = usageByRun(records).slice(-RUNS_SHOWN);
++  const rows: (string | number)[][] = [];
++  for (const run of runs) {
++    rows.push([`**${run.runId}#${run.attempt}**`, "", "", run.total, run.coreUsedDelta ?? ""]);
++    for (const [stage, counts] of Object.entries(run.byStage)) {
++      for (const [key, n] of sortedRows(counts)) rows.push([run.runId, stage, `\`${key}\``, n, ""]);
++    }
++  }
++  out.push(...table(["run", "workflow / job / step", "endpoint", "calls", "core.used Δ"], rows));
++  out.push("");
++  return out;
++}
+diff --git a/src/entrypoints/machinery/lib/gh-call-records.test.ts b/src/entrypoints/machinery/lib/gh-call-records.test.ts
+new file mode 100644
+index 000000000..3eec56224
+--- /dev/null
++++ b/src/entrypoints/machinery/lib/gh-call-records.test.ts
+@@ -0,0 +1,51 @@
++import { describe, expect, test } from "bun:test";
++import { crc32 } from "node:zlib";
++import { listGhCallRecords, type ArtifactSource } from "./gh-call-records.ts";
++
++/** A STORED zip of one member. */
++function zipOf(name: string, content: string): Uint8Array {
++  const raw = Buffer.from(content);
++  const nameBytes = Buffer.from(name);
++  const crc = crc32(raw);
++  const local = Buffer.alloc(30);
++  local.writeUInt32LE(0x04034b50, 0);
++  local.writeUInt16LE(20, 4);
++  local.writeUInt32LE(crc, 14);
++  local.writeUInt32LE(raw.length, 18);
++  local.writeUInt32LE(raw.length, 22);
++  local.writeUInt16LE(nameBytes.length, 26);
++  const header = Buffer.alloc(46);
++  header.writeUInt32LE(0x02014b50, 0);
++  header.writeUInt16LE(20, 4);
++  header.writeUInt16LE(20, 6);
++  header.writeUInt32LE(crc, 16);
++  header.writeUInt32LE(raw.length, 20);
++  header.writeUInt32LE(raw.length, 24);
++  header.writeUInt16LE(nameBytes.length, 28);
++  const offset = local.length + nameBytes.length + raw.length;
++  const eocd = Buffer.alloc(22);
++  eocd.writeUInt32LE(0x06054b50, 0);
++  eocd.writeUInt16LE(1, 8);
++  eocd.writeUInt16LE(1, 10);
++  eocd.writeUInt32LE(header.length + nameBytes.length, 12);
++  eocd.writeUInt32LE(offset, 16);
++  return Buffer.concat([local, nameBytes, raw, header, nameBytes, eocd]);
++}
++
++describe("listGhCallRecords", () => {
++  test("downloads only gh-calls-* artifacts and returns their records", async () => {
++    const record = { runId: "1", attempt: "1", workflow: "W", job: "a", at: "t", counts: { "pr view": 2 } };
++    const downloaded: number[] = [];
++    const source: ArtifactSource = {
++      async list() {
++        return [{ id: 1, name: "gh-calls-a" }, { id: 2, name: "logs" }, { id: 3, name: "gh-calls-broken" }];
++      },
++      async download(id) {
++        downloaded.push(id);
++        return id === 1 ? zipOf("gh-calls-a.json", JSON.stringify(record)) : null;
++      },
++    };
++    expect(await listGhCallRecords(source)).toEqual([record]);
++    expect(downloaded).toEqual([1, 3]);
++  });
++});
+diff --git a/src/entrypoints/machinery/lib/gh-call-records.ts b/src/entrypoints/machinery/lib/gh-call-records.ts
+new file mode 100644
+index 000000000..53edb2108
+--- /dev/null
++++ b/src/entrypoints/machinery/lib/gh-call-records.ts
+@@ -0,0 +1,64 @@
++/**
++ * gh-call-records.ts — read back the per-job `GhCallRecord`s that `record-gh-calls.ts`
++ * leaves as artifacts.
++ *
++ * Artifacts, not `atomaton-data` commits: a push per job is dozens of pushes a run
++ * with conflicts between them, and an artifact upload spends none of the workflow
++ * token's API quota. Reading costs one list call plus one download per artifact.
++ */
++import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { ghBytes, ghPaginated } from "../../../adapters/github/gh.ts";
++import type { GhCallRecord } from "../../../domain/delivery/api-usage.ts";
++import { zipRawEntries } from "./zip-read.ts";
++
++export const GH_CALLS_ARTIFACT_PREFIX = "gh-calls-";
++
++export interface ArtifactSource {
++  list(): Promise<{ id: number; name: string }[]>;
++  download(id: number): Promise<Uint8Array | null>;
++}
++
++const ghArtifacts: ArtifactSource = {
++  async list() {
++    return ghPaginated<{ id: number; name: string }>(
++      "api",
++      "repos/{owner}/{repo}/actions/artifacts?per_page=100",
++      "--jq",
++      "[.artifacts[] | select(.expired | not) | {id, name}]",
++    );
++  },
++  async download(id) {
++    const { code, bytes } = ghBytes("api", `repos/{owner}/{repo}/actions/artifacts/${id}/zip`);
++    return code === 0 ? bytes : null;
++  },
++};
++
++/** Every `gh-calls-*` artifact's records. An artifact that cannot be read is skipped. */
++export async function listGhCallRecords(source: ArtifactSource = ghArtifacts): Promise<GhCallRecord[]> {
++  const records: GhCallRecord[] = [];
++  const dir = mkdtempSync(join(tmpdir(), "gh-calls-"));
++  try {
++    for (const artifact of await source.list()) {
++      if (!artifact.name.startsWith(GH_CALLS_ARTIFACT_PREFIX)) continue;
++      const bytes = await source.download(artifact.id);
++      if (bytes === null) continue;
++      const zip = join(dir, `${artifact.id}.zip`);
++      writeFileSync(zip, bytes);
++      const read = zipRawEntries(zip);
++      if ("why" in read) continue;
++      for (const [name, content] of read.entries) {
++        if (!name.endsWith(".json")) continue;
++        try {
++          records.push(JSON.parse(new TextDecoder().decode(content)) as GhCallRecord);
++        } catch {
++          // A malformed member loses that record only.
++        }
++      }
++    }
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++  return records;
++}
+diff --git a/src/entrypoints/machinery/log-rate-limit.ts b/src/entrypoints/machinery/log-rate-limit.ts
+index 5ec2dd8c5..65d592a52 100644
+--- a/src/entrypoints/machinery/log-rate-limit.ts
++++ b/src/entrypoints/machinery/log-rate-limit.ts
+@@ -11,7 +11,8 @@
+  */
+ import { parseArgs } from "node:util";
+ import { ghJson } from "../../adapters/github/gh.ts";
+-import { parseCoreRateLimit, rateLimitLine } from "../../domain/delivery/api-usage.ts";
++import { appendGhCallLine } from "../../adapters/github/gh-call-file.ts";
++import { ghCallLine, parseCoreRateLimit, rateLimitLine } from "../../domain/delivery/api-usage.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+ /** CLI contract for this script, used by the `*.wac.ts` workflows to build a typed argv. */
+@@ -26,6 +27,7 @@ function main(): void {
+   const phase = values.phase ?? "start";
+   try {
+     const core = parseCoreRateLimit(ghJson("api", "rate_limit"));
++    if (core !== null) appendGhCallLine(ghCallLine({ coreUsed: { [phase === "end" ? "end" : "start"]: core.used } }));
+     console.log(core === null ? `[rate-limit] ${phase} core is missing from the response` : rateLimitLine(phase, core, new Date(core.reset * 1000).toISOString()));
+   } catch (error) {
+     console.log(`[rate-limit] ${phase} could not be read: ${(error as Error).message.split("\n")[0]}`);
+diff --git a/src/entrypoints/machinery/record-gh-calls.test.ts b/src/entrypoints/machinery/record-gh-calls.test.ts
+new file mode 100644
+index 000000000..75e0528d6
+--- /dev/null
++++ b/src/entrypoints/machinery/record-gh-calls.test.ts
+@@ -0,0 +1,21 @@
++import { describe, expect, test } from "bun:test";
++import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++
++const script = join(import.meta.dir, "record-gh-calls.ts");
++
++describe("record-gh-calls.ts", () => {
++  test("sums the job's file into gh-calls-<job>.json and logs the total", () => {
++    const dir = mkdtempSync(join(tmpdir(), "record-gh-"));
++    const file = join(dir, "gh-calls.jsonl");
++    writeFileSync(file, '{"coreUsed":{"start":5}}\n{"counts":{"pr view":2}}\n{"counts":{"pr view":1}}\n{"coreUsed":{"end":9}}\n');
++    const proc = Bun.spawnSync({
++      cmd: [process.execPath, script, "--out-dir", dir],
++      env: { ...process.env, ATOMATON_GH_CALLS_FILE: file, GITHUB_RUN_ID: "7", GITHUB_RUN_ATTEMPT: "1", GITHUB_WORKFLOW: "Patrol", GITHUB_JOB: "scan" },
++    });
++    expect(proc.stdout.toString()).toBe("[gh-calls] workflow=Patrol job=scan total=3\n");
++    const record = JSON.parse(readFileSync(join(dir, "gh-calls-scan.json"), "utf8"));
++    expect(record).toMatchObject({ runId: "7", job: "scan", counts: { "pr view": 3 }, coreUsed: { start: 5, end: 9 } });
++  });
++});
+diff --git a/src/entrypoints/machinery/record-gh-calls.ts b/src/entrypoints/machinery/record-gh-calls.ts
+new file mode 100644
+index 000000000..9a58d0294
+--- /dev/null
++++ b/src/entrypoints/machinery/record-gh-calls.ts
+@@ -0,0 +1,47 @@
++/**
++ * record-gh-calls.ts — sum a job's `gh` call file into one `GhCallRecord`.
++ *
++ * Run as a job's last step (`if: always()`). Prints
++ * `[gh-calls] workflow=… job=… total=…` and writes `gh-calls-<job>.json`, which the
++ * job uploads as an artifact named `gh-calls-<job>` (read back by
++ * `lib/gh-call-records.ts`). Exits 0 whatever happens.
++ *
++ * Needs env `ATOMATON_GH_CALLS_FILE` (the file every process of the job appends to),
++ * plus `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT`, `GITHUB_WORKFLOW`, `GITHUB_JOB`.
++ *
++ * Usage:
++ *
++ *   record-gh-calls.ts [--out-dir DIR]     (default: the current directory)
++ */
++import { writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { parseArgs } from "node:util";
++import { readGhCallLines } from "../../adapters/github/gh-call-file.ts";
++import { buildGhCallRecord, GH_CALLS_FILE_ENV, ghCallRecordLine, type GhCallRecord } from "../../domain/delivery/api-usage.ts";
++import { defineScript } from "./lib/script-ref.ts";
++
++/** CLI contract for this script, used by the `*.wac.ts` workflows to build a typed argv. */
++export interface RecordGhCallsArgs {
++  "out-dir"?: string;
++}
++
++export const ref = defineScript<RecordGhCallsArgs>(import.meta.url);
++
++/** The artifact file name for a job; the reader finds artifacts by this prefix. */
++export function recordFileName(record: GhCallRecord): string {
++  return `gh-calls-${record.job}.json`;
++}
++
++function main(): void {
++  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { "out-dir": { type: "string" } } });
++  try {
++    const lines = readGhCallLines(process.env[GH_CALLS_FILE_ENV] ?? "");
++    const record = buildGhCallRecord(lines, process.env, new Date().toISOString());
++    console.log(ghCallRecordLine(record));
++    writeFileSync(join(values["out-dir"] ?? ".", recordFileName(record)), `${JSON.stringify(record)}\n`);
++  } catch (error) {
++    console.log(`[gh-calls] could not be recorded: ${(error as Error).message.split("\n")[0]}`);
++  }
++}
++
++if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/write-metrics-report.ts b/src/entrypoints/machinery/write-metrics-report.ts
+index 7fcdcbdf8..ece05a668 100644
+--- a/src/entrypoints/machinery/write-metrics-report.ts
++++ b/src/entrypoints/machinery/write-metrics-report.ts
+@@ -47,6 +47,8 @@ import { leftClosingReport } from "../../domain/record/closing-report.ts";
+ import type { Session } from "../../domain/work/session.ts";
+ import { sessionEndedAt, within, type RunRecord, type Window } from "../../domain/record/metrics-windows.ts";
+ import { renderReport } from "../../domain/record/metrics-report.ts";
++import { listGhCallRecords } from "./lib/gh-call-records.ts";
++import { renderGhCalls, type GhCallRecord } from "../../domain/record/gh-calls.ts";
+ import { parseTokenLine } from "../../domain/record/token-line.ts";
+ 
+ export const ref = defineScript(import.meta.url);
+@@ -391,7 +393,20 @@ function sessionDates(paths: readonly string[]): Map<string, string> {
+   return out;
+ }
+ 
+-function main(): void {
++/**
++ * The per-job records the jobs leave as artifacts. Like the tokens, one section of the
++ * report: failing to list them costs that section, not the sessions.
++ */
++async function ghCallRecords(): Promise<GhCallRecord[]> {
++  try {
++    return await listGhCallRecords();
++  } catch (error) {
++    log(`could not read the gh call records: ${(error as Error).message}`);
++    return [];
++  }
++}
++
++async function main(): Promise<void> {
+   const { values } = parseArgs({
+     args: Bun.argv.slice(2),
+     options: { repo: { type: "string" }, stdout: { type: "boolean" } },
+@@ -443,7 +458,10 @@ function main(): void {
+       // window printed the all-time total under its own heading.
+       tokens.filter((t) => within(t.at, window, now)),
+     );
+-  const report = renderReport(metricsOf(sessions, tools, skills, tokens), forWindow, now);
++  const ghCalls = await ghCallRecords();
++  const report =
++    renderReport(metricsOf(sessions, tools, skills, tokens), forWindow, now) +
++    `\n${renderGhCalls(ghCalls, now).join("\n")}`;
+   const runs = sessions.flatMap((s) => s.runs);
+   log(`${sessions.length} sessions, ${runs.length} recorded runs, ${tokens.length} reporting tokens`);
+ 
+@@ -454,7 +472,7 @@ function main(): void {
+   // Beside the report, and the reason it exists: the report answers the questions it
+   // was built for, and this answers the ones nobody has asked yet. Every finding this
+   // repository has made about its own agents came from a question of the second kind.
+-  const rowsWhy = saveSession(ROWS_PATH, `${JSON.stringify(rowsOf(sessions), null, 2)}\n`, `atomaton: metric rows from ${sessions.length} sessions`);
++  const rowsWhy = saveSession(ROWS_PATH, `${JSON.stringify({ sessions: rowsOf(sessions), ghCalls }, null, 2)}\n`, `atomaton: metric rows from ${sessions.length} sessions`);
+   if (rowsWhy !== undefined) {
+     log(`could not write the rows; the report is unaffected: ${rowsWhy}`);
+   }
+@@ -464,4 +482,4 @@ function main(): void {
+   }
+ }
+ 
+-if (import.meta.main) main();
++if (import.meta.main) await main();
+diff --git a/src/workflows/actions/base.ts b/src/workflows/actions/base.ts
+index 7b81eac31..f9baf4258 100644
+--- a/src/workflows/actions/base.ts
++++ b/src/workflows/actions/base.ts
+@@ -24,6 +24,9 @@
+  */
+ import { NormalJob, ReusableWorkflowCallJob, Step } from "@github-actions-workflow-ts/lib";
+ import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
++import { GH_CALLS_FILE_ENV } from "../../domain/delivery/api-usage.ts";
++import { ref as recordGhCallsRef } from "../../entrypoints/machinery/record-gh-calls.ts";
++import { scriptCommandWithArgs, WORKTREE_MACHINERY, type MachineryTree } from "./script-call.ts";
+ 
+ /**
+  * The props a step accepts.
+@@ -358,8 +361,60 @@ export type DefinedJobProps<TOutputsMap extends Record<string, string>> = Omit<
+    * `JobOutputRef` makes about reading an output.
+    */
+   needs?: DefinedJob[];
++  /**
++   * Which tree the job's machinery scripts come from; see `MachineryTree`. It decides
++   * where the closing `gh`-call record step finds its script, so a job that moved the
++   * machinery out of its work tree says `EXPORTED_MACHINERY` here.
++   */
++  machinery?: MachineryTree;
+ };
+ 
++/**
++ * The job-level env that makes every process of a job -- the steps, and the MCP tool
++ * servers an agent starts, which inherit it -- append its `gh` call counts to one file.
++ * `file` is a workflow expression; the default is outside the work tree.
++ */
++export function ghCallEnv(file = "${{ runner.temp }}/gh-calls.jsonl"): Record<string, string> {
++  return { [GH_CALLS_FILE_ENV]: file };
++}
++
++/**
++ * The closing pair that leaves one `GhCallRecord` per job as the artifact
++ * `gh-calls-<job>`: sum the job's file, then upload the result.
++ *
++ * Both steps are `if: always()` -- a failed job spent its calls too -- and both
++ * `continue-on-error`, because a measurement must not fail the job it measures.
++ * Uploaded with `actions/upload-artifact` directly rather than `UploadArtifactAction`:
++ * that class lives in `third-party.ts`, which imports this module.
++ *
++ * `matrix` adds the entry's index to the name: one job id runs once per entry, and a
++ * second upload of the same name is refused. The reader selects by the `gh-calls-`
++ * prefix, so the suffix costs it nothing.
++ */
++export function ghCallSteps(tree: MachineryTree, matrix = false): Step[] {
++  return [
++    new TypedOutputsStep({
++      name: "Total this job's gh calls",
++      if: "always()",
++      "continue-on-error": true,
++      shell: "bash",
++      run: `${scriptCommandWithArgs(tree, recordGhCallsRef, { "out-dir": "\${RUNNER_TEMP}" })}\n`,
++    }),
++    new TypedOutputsStep({
++      name: "Keep this job's gh call record",
++      if: "always()",
++      "continue-on-error": true,
++      uses: "actions/upload-artifact@v4",
++      with: {
++        name: `gh-calls-\${{ github.job }}${matrix ? "-${{ strategy.job-index }}" : ""}`,
++        path: "${{ runner.temp }}/gh-calls-${{ github.job }}.json",
++        "if-no-files-found": "ignore",
++        overwrite: true,
++      },
++    }),
++  ];
++}
++
+ /**
+  * The bound a job that is one script long declares.
+  *
+@@ -409,10 +464,16 @@ export class DefinedJob<TOutputsMap extends Record<string, string> = Record<neve
+     // `needs:` is taken out for the same reason in the other direction: the library
+     // wants names, and this class takes the jobs themselves. `this.needs()` is what
+     // turns them back into names, from the jobs' own `name`.
+-    const { if: condition, needs: dependencies, ...rest } = jobProps;
+-    super(name, { ...rest, ...(condition === undefined ? {} : { if: condition.toString() }) } as GWT.NormalJob);
++    const { if: condition, needs: dependencies, machinery = WORKTREE_MACHINERY, ...rest } = jobProps;
++    super(name, {
++      ...rest,
++      env: { ...(rest.env as Record<string, string> | undefined), ...ghCallEnv() },
++      ...(condition === undefined ? {} : { if: condition.toString() }),
++    } as GWT.NormalJob);
+     if (dependencies && dependencies.length > 0) this.needs(dependencies);
+-    if (steps.length > 0) this.addSteps(steps);
++    // Every job ends by recording its `gh` calls, so a job added later is counted
++    // without anyone remembering to; `gh-call-steps.test.ts` holds the exceptions.
++    if (steps.length > 0) this.addSteps([...steps, ...ghCallSteps(machinery, rest.strategy !== undefined)]);
+ 
+     this.outputs = {} as Record<keyof TOutputsMap & string, string>;
+     this.rawOutputs = {} as Record<keyof TOutputsMap & string, JobOutputRef>;
+diff --git a/src/workflows/actions/declared-job.ts b/src/workflows/actions/declared-job.ts
+index 3a950ad5c..17fa4121c 100644
+--- a/src/workflows/actions/declared-job.ts
++++ b/src/workflows/actions/declared-job.ts
+@@ -15,6 +15,7 @@
+  */
+ import { type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
+ import { DefinedJob, JobCondition } from "./base.ts";
++import type { MachineryTree } from "./script-call.ts";
+ import { SECRET_NAMES_VAR, SECRET_SLOT_PREFIX, SECRET_SLOTS } from "../../domain/delivery/declared-secrets.ts";
+ 
+ /** The entry's commands, as JSON, for the loop below to run in order. */
+@@ -120,6 +121,8 @@ export function matrixJob(
+     readonly after?: readonly DefinedJob<Record<string, string>>[];
+     readonly failFast: boolean;
+     readonly permissions: Readonly<Record<string, string>>;
++    /** Where the job's machinery scripts come from; see `DefinedJobProps.machinery`. */
++    readonly machinery?: MachineryTree;
+   },
+   steps: readonly unknown[],
+ ): DefinedJob {
+@@ -160,6 +163,7 @@ export function matrixJob(
+       "runs-on": "${{ fromJSON(matrix.runs_on) }}" as unknown as string,
+       "timeout-minutes": "${{ fromJSON(matrix.timeout_minutes) }}" as unknown as number,
+       permissions: options.permissions,
++      machinery: options.machinery,
+       strategy: {
+         // No `max-parallel`: everything in a wave runs at the same time, and the batches
+         // are the wave jobs' `needs` chain rather than one job's inner queue.
+diff --git a/src/workflows/atomaton-check.wac.ts b/src/workflows/atomaton-check.wac.ts
+index 528648245..1408c07c3 100644
+--- a/src/workflows/atomaton-check.wac.ts
++++ b/src/workflows/atomaton-check.wac.ts
+@@ -340,6 +340,9 @@ function runCredentialledChecks() {
+ /** One check's problem should not hide another's, so no wave stops at the first failure. */
+ const CHECK_MATRIX = { failFast: false, permissions: { contents: "read" } } as const;
+ 
++/** The plain checks move the machinery out of the pull request's tree; see `plainCheckSteps`. */
++const PLAIN_CHECK_MATRIX = { ...CHECK_MATRIX, machinery: EXPORTED_MACHINERY } as const;
++
+ /** What a check that named no secret runs: the pull request's tree, and no credential slot. */
+ function plainCheckSteps(): readonly unknown[] {
+   return [
+@@ -393,7 +396,7 @@ const waveJobs: DefinedJob[] = [];
+     const plain = matrixJob(
+       `${CHECKS_JOB_PREFIX}-w${slot}`,
+       planChecksJob,
+-      { output: checkOutput(slot, "PLAIN"), after, ...CHECK_MATRIX },
++      { output: checkOutput(slot, "PLAIN"), after, ...PLAIN_CHECK_MATRIX },
+       plainCheckSteps(),
+     );
+     const credentialled = matrixJob(
+@@ -444,6 +447,7 @@ const toolsJob = new DefinedJob<{ degraded: string }>(
+     "runs-on": runsOn("default"),
+     "timeout-minutes": 30,
+     permissions: { contents: "read" },
++    machinery: EXPORTED_MACHINERY,
+     outputs: { degraded: `\${{ steps.${TOOLS_CHECK_STEP_ID}.outputs.degraded }}` },
+   },
+   [
+diff --git a/src/workflows/atomaton-pr-closed.wac.ts b/src/workflows/atomaton-pr-closed.wac.ts
+index ccf2b9d1b..485b83723 100644
+--- a/src/workflows/atomaton-pr-closed.wac.ts
++++ b/src/workflows/atomaton-pr-closed.wac.ts
+@@ -432,6 +432,10 @@ export const atomatonPrClosed = new Workflow("atomaton-pr-closed", {
+       needs: NOTIFY_AND_AGGREGATE_NEEDS,
+     },
+     [
++      // Not for the comment, which is a bare `gh`: the closing record step needs the
++      // machinery and bun, which this job did not have.
++      defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
++      ...setupBunSteps(),
+       new TypedOutputsStep({
+         name: "Comment on parent issue",
+         shell: "bash",
+diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
+index e8d9e59c9..e39e51888 100644
+--- a/src/workflows/atomaton-runner.wac.ts
++++ b/src/workflows/atomaton-runner.wac.ts
+@@ -2,7 +2,7 @@ import { runsOn } from "./actions/runs-on.ts";
+ import { Workflow, NormalJob } from "@github-actions-workflow-ts/lib";
+ import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
+ import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
+-import { JobCondition, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
++import { ghCallEnv, ghCallSteps, JobCondition, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
+ import { ATOMA_DEFAULT_VERSION, ATOMA_VERSION_DESC, checkoutAtomaSourceStep } from "./actions/atoma-cli.ts";
+ import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
+ import {
+@@ -163,6 +163,9 @@ const runJob = new NormalJob("run", {
+     "cancel-in-progress": false,
+   },
+   permissions: ATOMATON_WORKFLOW_PERMISSIONS,
++  // Under the run directory because that is what the tool users may write: the agent's
++  // MCP servers inherit this variable and append their `gh` counts to the same file.
++  env: ghCallEnv("${{ runner.temp }}/atomaton-run/gh-calls.jsonl"),
+   // `ATOMATON_MACHINERY_ROOT` is deliberately NOT a job-level `env:` any more. It used
+   // to be, set to the relative `atomaton-machinery`, and the step that moves the
+   // machinery out of the work tree then wrote the absolute path to `$GITHUB_ENV`.
+@@ -975,6 +978,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
+     env: { GH_TOKEN: "${{ github.token }}" },
+     run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, logRateLimitRef, { phase: "end" })}\n`,
+   }),
++  ...ghCallSteps(EXPORTED_MACHINERY),
+ ]);
+ 
+ export const atomatonRunner = new Workflow("atomaton-runner", {
+diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
+index 97b75a355..701875b18 100644
+--- a/tests/contract/generated-workflows.test.ts
++++ b/tests/contract/generated-workflows.test.ts
+@@ -1568,7 +1568,11 @@ describe("generated workflows", () => {
+       .map((candidate) => executed(candidate))
+       .join("\n")
+       .match(/atomaton-runtime\/scripts\/[\w.-]+\.ts/g) ?? [];
+-    expect(new Set(scripts), "the entry runs one merged script and nothing else").toEqual(
++    expect(
++      // Every job's closing `gh`-call record step, from the same default-branch machinery.
++      new Set(scripts.filter((script) => !script.endsWith("/record-gh-calls.ts"))),
++      "the entry runs one merged script and nothing else",
++    ).toEqual(
+       new Set(["atomaton-runtime/scripts/dispatch-deploy-entry.ts"]),
+     );
+     // The one push that finds no script: the update pull request that puts this file on
+diff --git a/tests/contract/gh-call-steps.test.ts b/tests/contract/gh-call-steps.test.ts
+new file mode 100644
+index 000000000..180b00497
+--- /dev/null
++++ b/tests/contract/gh-call-steps.test.ts
+@@ -0,0 +1,112 @@
++/**
++ * gh-call-steps.test.ts — every job leaves one `GhCallRecord` behind, or says why not.
++ *
++ * A job that ends without the closing pair is not an error to GitHub: its `gh` calls
++ * are spent all the same and nothing records them. So the generated workflows are
++ * read job by job, and a job with neither the steps nor a line in `EXCLUDED` fails here.
++ */
++import { describe, expect, test } from "bun:test";
++import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { GH_CALLS_FILE_ENV } from "../../src/domain/delivery/api-usage.ts";
++import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
++
++interface Step {
++  name?: string;
++  uses?: string;
++  if?: string;
++  run?: string;
++  with?: { name?: string };
++}
++interface Job {
++  uses?: string;
++  steps?: Step[];
++  env?: Record<string, string>;
++}
++
++const WORKFLOWS = "dist/.github/workflows";
++
++const jobs = readdirSync(WORKFLOWS)
++  .filter((file) => file.endsWith(".yml"))
++  .sort()
++  .flatMap((file) => {
++    const workflow = Bun.YAML.parse(readFileSync(`${WORKFLOWS}/${file}`, "utf8")) as { jobs?: Record<string, Job> };
++    return Object.entries(workflow.jobs ?? {}).map(([name, job]) => ({ key: `${file}:${name}`, job }));
++  });
++
++/**
++ * Jobs that cannot carry the steps. A job that calls a reusable workflow has no
++ * `steps:` to add to, and the job it calls -- the runner's `run` -- records the calls.
++ */
++const EXCLUDED: Record<string, string> = {
++  "atomaton-entry.yml:run": "calls atomaton-runner.yml; the runner's own `run` job records",
++  "atomaton-manual-comment.yml:run": "calls atomaton-runner.yml; the runner's own `run` job records",
++};
++
++function hasClosingPair(job: Job): boolean {
++  const steps = job.steps ?? [];
++  const total = steps.findIndex((step) => step.run?.includes("record-gh-calls.ts") && step.if === "always()");
++  const keep = steps.findIndex(
++    (step) =>
++      step.uses?.startsWith("actions/upload-artifact@") &&
++      step.if === "always()" &&
++      String(step.with?.name).startsWith("gh-calls-"),
++  );
++  return total >= 0 && keep > total;
++}
++
++describe("the closing gh-call steps", () => {
++  test("every job has them, or is excluded with a reason", () => {
++    expect(jobs.length).toBeGreaterThan(0);
++    const missing = jobs
++      .filter(({ key, job }) => !(key in EXCLUDED) && !hasClosingPair(job))
++      .map(({ key }) => key);
++    expect(missing, "jobs that end without recording their gh calls").toEqual([]);
++  });
++
++  test("an exclusion is a job that exists and really cannot carry steps", () => {
++    for (const key of Object.keys(EXCLUDED)) {
++      const found = jobs.find((entry) => entry.key === key);
++      expect(found, `${key} is excluded but no such job is generated`).toBeDefined();
++      expect(found?.job.uses, `${key} has steps and so needs no exclusion`).toBeDefined();
++    }
++  });
++
++  test("every job with steps names the file its processes append to", () => {
++    const without = jobs
++      .filter(({ job }) => job.steps !== undefined && job.env?.[GH_CALLS_FILE_ENV] === undefined)
++      .map(({ key }) => key);
++    expect(without).toEqual([]);
++  });
++});
++
++describe("a tool server's gh calls", () => {
++  test("go through the shared wrapper, so they reach the parent job's file", () => {
++    const direct: string[] = [];
++    for (const file of new Bun.Glob("src/entrypoints/tools/**/*.ts").scanSync(".")) {
++      if (file.endsWith(".test.ts")) continue;
++      // A `gh` spawned here would bypass the counter in `adapters/github/gh.ts`.
++      if (/(spawn|spawnSync|exec|execFile)\w*\(\s*(\[\s*)?["']gh["']/.test(readFileSync(file, "utf8"))) direct.push(file);
++    }
++    expect(direct).toEqual([]);
++  });
++
++  test("a child process that inherits the env appends to the same file", () => {
++    const dir = mkdtempSync(join(tmpdir(), "gh-calls-"));
++    const bin = join(dir, "bin");
++    mkdirSync(bin);
++    writeFileSync(join(bin, "gh"), "#!/bin/sh\necho '{}'\n");
++    chmodSync(join(bin, "gh"), 0o755);
++    const file = join(dir, "calls.jsonl");
++    const script = join(dir, "child.ts");
++    writeFileSync(
++      script,
++      `import { gh } from ${JSON.stringify(join(process.cwd(), "src/adapters/github/gh.ts"))};\ngh("api", "rate_limit");\n`,
++    );
++    const env = { ...hermeticEnv(), PATH: `${bin}:${process.env.PATH}`, [GH_CALLS_FILE_ENV]: file };
++    const child = Bun.spawnSync({ cmd: ["bun", "run", script], env, stderr: "pipe" });
++    expect(child.exitCode, child.stderr.toString()).toBe(0);
++    expect(readFileSync(file, "utf8").trim().split("\n").length).toBe(1);
++  });
++});
+diff --git a/tests/contract/new-release-notice.test.ts b/tests/contract/new-release-notice.test.ts
+index fc01654b5..49857a258 100644
+--- a/tests/contract/new-release-notice.test.ts
++++ b/tests/contract/new-release-notice.test.ts
+@@ -97,7 +97,11 @@ describe("the new-release notice", () => {
+       .map((step) => step.run ?? "")
+       .flatMap((body) => [...body.matchAll(/bun run "[^"]*\/([a-z_-]+\.ts)"/g)].map((m) => m[1] ?? ""));
+     expect(writes, "the step that writes the notice").toContain("notify-new-release.ts");
+-    expect(writes, "one script, so the whole behaviour is in one place").toEqual(["notify-new-release.ts"]);
++    // The closing `gh`-call record step is on every job and writes no issue.
++    expect(
++      writes.filter((script) => script !== "record-gh-calls.ts"),
++      "one script, so the whole behaviour is in one place",
++    ).toEqual(["notify-new-release.ts"]);
+   });
+ 
+   /**
+diff --git a/tests/contract/second-stage-definitions.test.ts b/tests/contract/second-stage-definitions.test.ts
+index 58694b333..68f8464bd 100644
+--- a/tests/contract/second-stage-definitions.test.ts
++++ b/tests/contract/second-stage-definitions.test.ts
+@@ -150,7 +150,11 @@ describe("the second stage of an update pull request's validation", () => {
+     const deployed = (definitions.steps ?? []).flatMap((candidate) => [
+       ...(candidate.run ?? "").matchAll(/atomaton-runtime\/scripts\/([a-z0-9_-]+\.ts)/g),
+     ]);
+-    expect(deployed.map((match) => match[1]), "only the runner is written into this job").toEqual([SECOND_STAGE]);
++    // The closing `gh`-call record step is on every job and runs from the default branch.
++    expect(
++      deployed.map((match) => match[1]).filter((script) => script !== "record-gh-calls.ts"),
++      "only the runner is written into this job",
++    ).toEqual([SECOND_STAGE]);
+   });
+ 
+   /**
