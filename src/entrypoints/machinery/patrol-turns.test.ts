@@ -1691,6 +1691,52 @@ describe("an issue held on an ancestor whose branch conflicts (`base-sync-hold`)
     expect(dispatches(r.ghCalls)).toEqual([]);
     expect(posted(r.ghCalls).filter((body) => body.includes("atomaton:patrol="))).toEqual([]);
   });
+
+  const hours = (ms: number) => ms / 3_600_000;
+  const escalationOf = (r: ReturnType<typeof run>) => posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+  /** A run of #5 that is over, as `gh run list` reports it. */
+  const endedOn5 = (conclusion: string): FakeGhRule => ({
+    match: ["run", "list"],
+    stdout: JSON.stringify([
+      { databaseId: 8, displayTitle: "engineer on #5", status: "completed", conclusion, createdAt: hoursAgo(0.5), url: "https://example.test/runs/8" },
+    ]),
+  });
+
+  test("a hold that has gone the stall limit with no attempt counted tells a person", () => {
+    // Refusals that can pass leave no record, so the count stays at zero while the clock runs.
+    const r = run(PASS, nodes([hold(900, 5, hours(PATROL_STALL_MS) + 0.1)]));
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    expect(requestsOn5(r.ghCalls)).toEqual([]);
+    const notice = escalationOf(r);
+    expect(notice).toContain("6 hours");
+    expect(notice).toContain("@alice");
+  });
+
+  test("a hold a little short of the stall limit still asks", () => {
+    // A minute of margin: the pass runs in a subprocess, so the age grows while it starts.
+    const r = run(PASS, nodes([hold(900, 5, hours(PATROL_STALL_MS - 60_000))]));
+    expect(escalationOf(r)).toBeUndefined();
+    expect(dispatches(r.ghCalls).length).toBe(1);
+  });
+
+  test("an ancestor whose run ended in startup_failure tells a person on that pass, with no attempt made", () => {
+    const r = run(PASS, [endedOn5("startup_failure"), ...nodes([hold(900, 5, 3)])]);
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    expect(requestsOn5(r.ghCalls)).toEqual([]);
+    const notice = escalationOf(r);
+    expect(notice).toContain("startup_failure");
+    expect(notice).toContain("https://example.test/runs/8");
+    expect(notice).toContain("@alice");
+  });
+
+  test("an ancestor a person stopped is still asked by the hold, and the hold is not handed to a person for it", () => {
+    const stop = { id: 701, body: "<!-- atomaton:stop=requested -->\n\nAtomaton: stop requested.", user: { type: "Bot" }, created_at: hoursAgo(1) };
+    const r = run(PASS, [endedOn5("cancelled"), ...nodes([hold(900, 5, 3)], [ending(700, "waiting", 600, 30), stop])]);
+    expect(escalationOf(r)).toBeUndefined();
+    // The request is posted and the dispatch is the one that answers for the stop, as before.
+    expect(requestsOn5(r.ghCalls).length).toBe(1);
+    expect(r.stdout).toContain("the request to resolve #5 was not started");
+  });
 });
 
 /**

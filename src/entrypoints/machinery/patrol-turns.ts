@@ -170,7 +170,7 @@ import { deferReason } from "../../adapters/github/quota-gate.ts";
 import { getLabel, getPatrolMode } from "../../adapters/runner/config.ts";
 import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
-import { PATROL_ATTEMPT_LIMIT, restartDecision, type RestartFacts } from "../../domain/work/patrol-restart.ts";
+import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS, restartDecision, type RestartFacts } from "../../domain/work/patrol-restart.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { ASK_RUN_GRACE_MINUTES, validationHoldStale } from "../../domain/work/stale-lock.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
@@ -425,8 +425,10 @@ export function escalationBody(args: {
   heldOn?: number;
 }): string {
   const what = args.type === "pr" ? "pull request" : "issue";
+  // A reason says why the patrol stopped before the attempts ran out; the hold's own sentence
+  // counts attempts, which is not what happened then.
   const tried =
-    args.heldOn !== undefined
+    args.heldOn !== undefined && args.reason === undefined
       ? `Atomaton: this issue is held on #${args.heldOn}, whose branch would not take the base. The patrol asked ` +
         `\`${args.agent}\` to resolve it ${args.attempts} time${args.attempts === 1 ? "" : "s"} and no run is working on it.`
       : triedSentence(args, what);
@@ -830,7 +832,16 @@ function patrolBaseSyncHold(repo: string, node: OpenNode, standing: ReadableStan
 
   const records = patrolRecords(standing.comments);
   if (records.escalated) return "skipped";
-  if (records.attempts >= PATROL_ATTEMPT_LIMIT) {
+  // The same grounds as `restartDecision`, and the same constants. The hold's own declaration
+  // dates the wait: it is the newest ending on this thread, so anything that made progress
+  // since has already replaced it. A run of #P cancelled by `!stop` is not read: a stopped
+  // thread is independent, and a separate wait waking it is intended.
+  const heldRun = runOutcomeFor(runs(), hold.on, hold.at);
+  const failedStart = heldRun?.kind === "startup-failure";
+  const spent = records.attempts >= PATROL_ATTEMPT_LIMIT;
+  const stalled = Date.now() - hold.at >= PATROL_STALL_MS;
+  if (failedStart || spent || stalled) {
+    const reason: ImmediateReason | undefined = failedStart ? "startup-failure" : spent ? undefined : "stalled";
     const told = escalate({
       repo,
       number,
@@ -840,8 +851,10 @@ function patrolBaseSyncHold(repo: string, node: OpenNode, standing: ReadableStan
       ask: hold.id,
       lastRefusal: records.lastRefusal,
       heldOn: hold.on,
+      reason,
+      runnerFailure: failedStart ? heldRun.url : undefined,
     });
-    log(`#${number}: held on #${hold.on}, ${records.attempts} resolution requests and no run, so ${told ? "a person was told" : "nothing was written"}`);
+    log(`#${number}: held on #${hold.on}, ${reason ?? `${records.attempts} resolution requests`} and no run, so ${told ? "a person was told" : "nothing was written"}`);
     return told ? "escalated" : "skipped";
   }
 

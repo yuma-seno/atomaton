@@ -331,6 +331,25 @@ describe("the reviewer's handoff rule", () => {
 });
 
 /**
+ * A child concludes on its own scope; the parent's merged tree is the parent's to check.
+ *
+ * Seen in a project where a child's pull request had merged into the parent's branch and
+ * the parent then merged its own parent's branch (no CI on that push): the child refused
+ * to close and asked a person to choose how to validate the parent's head.
+ */
+describe("a conclusion is judged in its own scope", () => {
+  const template = readFileSync(join(process.cwd(), "src/content/prompt-template.md"), "utf8");
+
+  test("the prompt names the child's scope, the owner of the merged tree, and forbids deferring to a person", () => {
+    expect(template).toContain("A conclusion is judged inside its own scope");
+    expect(template).toContain("that pull request's CI\nand review");
+    expect(template).toContain("checked by the owner of the branch");
+    expect(template).toContain("never\nhold a conclusion, and never put a decision to a person");
+    expect(template).toContain("checks it");
+  });
+});
+
+/**
  * A pull request's next agent is written, not assumed.
  *
  * `create_pr(reviewer=...)` names who comes after CI only when the pull request opens; a
