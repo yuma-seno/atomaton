@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T08:19:29.870Z",
-  "runNumber": "3185",
+  "generatedAt": "2026-12-21T08:20:35.698Z",
+  "runNumber": "3187",
   "issues": [
     {
       "number": 1872,
@@ -146,7 +146,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T08:18:46Z"
+              "updatedAt": "2026-12-21T08:20:33Z"
             }
           ]
         },
@@ -388,7 +388,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T08:19:26Z"
+              "updatedAt": "2026-12-21T08:20:39Z"
             }
           ]
         },
@@ -412,7 +412,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T08:18:42Z"
+              "updatedAt": "2026-12-21T08:19:49Z"
             }
           ]
         },
@@ -423,6 +423,20 @@
           "state": "running",
           "parent": 1935,
           "children": [
+            {
+              "number": 1946,
+              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
+              "state": "running",
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T08:20:19Z",
+              "prs": []
+            },
             {
               "number": 1943,
               "title": "canary-verdict.ts: canary の事実から promote/hold を決める純粋関数とテスト",
@@ -446,20 +460,6 @@
                   "updatedAt": "2026-12-21T08:16:43Z"
                 }
               ]
-            },
-            {
-              "number": 1946,
-              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
-              "state": "running",
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T08:18:14Z",
-              "prs": []
             },
             {
               "number": 1944,
