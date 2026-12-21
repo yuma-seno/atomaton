@@ -1,0 +1,257 @@
+diff --git a/.github/atomaton/scripts/bump-version.sh b/.github/atomaton/scripts/bump-version.sh
+new file mode 100755
+index 000000000..dceafae9b
+--- /dev/null
++++ b/.github/atomaton/scripts/bump-version.sh
+@@ -0,0 +1,46 @@
++#!/usr/bin/env bash
++#
++# bump-version.sh — bump `version` in package.json by patch, minor or major.
++#
++# Declared as `release.bump.command`; the release workflow passes the bump as $1
++# and checks afterwards that only package.json changed. It prints nothing the
++# caller relies on: tag-release.sh reads the merged file.
++#
++# A prerelease suffix is dropped by minor and major, and kept by patch, which moves
++# the last segment (`0.3.0-rc.1` -> `0.3.0-rc.2`).
++set -euo pipefail
++
++BUMP="${1:-}"
++FILE="package.json"
++
++CURRENT=$(jq -r '.version // empty' "$FILE")
++if [ -z "$CURRENT" ]; then
++  echo "::error::$FILE declares no version; there is nothing to bump." >&2
++  exit 1
++fi
++
++case "$BUMP" in
++  patch)
++    LAST="${CURRENT##*.}"
++    [[ "$LAST" =~ ^[0-9]+$ ]] || { echo "::error::cannot bump the last segment of '${CURRENT}': it is not a number." >&2; exit 1; }
++    NEW="${CURRENT%.*}.$(( LAST + 1 ))"
++    ;;
++  minor)
++    MIDDLE="${CURRENT#*.}"; MIDDLE="${MIDDLE%%.*}"
++    [[ "$MIDDLE" =~ ^[0-9]+$ ]] || { echo "::error::cannot bump the middle segment of '${CURRENT}': it is not a number." >&2; exit 1; }
++    NEW="${CURRENT%%.*}.$(( MIDDLE + 1 )).0"
++    ;;
++  major)
++    FIRST="${CURRENT%%.*}"
++    [[ "$FIRST" =~ ^[0-9]+$ ]] || { echo "::error::cannot bump the first segment of '${CURRENT}': it is not a number." >&2; exit 1; }
++    NEW="$(( FIRST + 1 )).0.0"
++    ;;
++  *)
++    echo "::error::usage: bump-version.sh patch|minor|major (got '${BUMP}')." >&2
++    exit 1
++    ;;
++esac
++
++# Replace the one line rather than re-serialising, so nothing else in the file moves.
++sed -i -E "0,/^(\s*\"version\"\s*:\s*)\"[^\"]*\"/s//\1\"${NEW}\"/" "$FILE"
++[ "$(jq -r .version "$FILE")" = "$NEW" ] || { echo "::error::could not write version '${NEW}' to $FILE." >&2; exit 1; }
+diff --git a/docs/reference/config.md b/docs/reference/config.md
+index 29be33751..46ca6878e 100644
+--- a/docs/reference/config.md
++++ b/docs/reference/config.md
+@@ -39,6 +39,8 @@ This is the same check that runs as the required check on an agent's pull reques
+ | `chain.labels.launched` | `atomaton/launched` | a label name |
+ | `patrol.mode` | `on` | `on`, `off` |
+ | `api_quota.defer_below` | `200` | a number ≥ 0; `0` never defers |
++| `release.bump.command` | unset | a non-empty command |
++| `release.bump.paths` | unset | a non-empty list of file paths |
+ | `agents.on_config_finding` | `engineer` | an agent name; required |
+ | `agents.on_agent_issue` | `atomaton` | an agent name, or `off`; required |
+ | `tools.secrets` | `[]` | list of secret names |
+@@ -215,6 +217,24 @@ The five state labels the machinery writes ([commands-and-labels.md](commands-an
+ 
+ Whether the half-hourly pass may re-dispatch a turn nobody is taking up: an agent was asked for and started nothing, or a run ended and the next never began. `on` (default; also what an absent key means) lets it look; it dispatches again a few times, then tells a person. `off` reads the threads and starts nothing. It never touches a node a person is holding, a request from outside the repository, or a node whose run is queued or running.
+ 
++## `release`
++
++### `release.bump`
++
++How your repository changes its version, the only part of a release that differs between repositories. Unset (the default), the release workflow refuses and names this key.
++
++```yaml
++release:
++  bump:
++    command: "./.github/atomaton/scripts/bump-version.sh"   # receives patch|minor|major as $1
++    paths: ["package.json"]                                   # the only files it may change
++```
++
++- `command` runs in the release workflow on a checkout of the default branch, with no token. It receives `patch`, `minor` or `major` as `$1`. There is no contract for printing the version: whatever needs the new version reads the merged file.
++- `paths` lists the only files the command may change. After it runs, the workflow compares the changed files with `paths` and fails if anything else changed, or if nothing did. The merge gate checks the same list on the release pull request.
++- Both are required once `release.bump` is set; an empty `command` or a `paths` that is not a non-empty list is reported by the check on your pull request, naming the key.
++- The release pull request is opened by the workflow, so the repository setting "Allow GitHub Actions to create and approve pull requests" must be enabled.
++
+ ## `api_quota`
+ 
+ ### `api_quota.defer_below`
+diff --git a/src/content/config.yaml b/src/content/config.yaml
+index 909375680..264d6287f 100644
+--- a/src/content/config.yaml
++++ b/src/content/config.yaml
+@@ -198,6 +198,16 @@ patrol:
+   mode: on
+ 
+ 
++# How a release changes the version -- the one step that differs per repository.
++# Unset, the release workflow refuses and names this key. The command runs in the
++# release workflow on the default branch, with no token, and receives
++# patch|minor|major as $1; it may change only the files in `paths`.
++# release:
++#   bump:
++#     command: "./scripts/bump-version.sh"
++#     paths: ["package.json"]
++
++
+ # The agents a workflow starts when no issue or pull request can name one.
+ #
+ # Almost every run is started by something that already knows who it wants: a
+diff --git a/src/domain/delivery/declared-config.ts b/src/domain/delivery/declared-config.ts
+index 88b596802..1b2c1c6aa 100644
+--- a/src/domain/delivery/declared-config.ts
++++ b/src/domain/delivery/declared-config.ts
+@@ -263,6 +263,20 @@ export interface AtomatonConfig {
+     mode?: PatrolMode;
+   };
+ 
++  /**
++   * How a release changes the version, the one part that differs per repository.
++   * Unset means the release workflow refuses and names this key. See
++   * `docs/reference/config.md`.
++   */
++  release?: {
++    bump?: {
++      /** Run with `patch`, `minor` or `major` as `$1`. */
++      command?: string;
++      /** The only files the command may change; the merge gate checks the same list. */
++      paths?: string[];
++    };
++  };
++
+   /**
+    * What to do when the token's remaining API quota is low. See
+    * `docs/reference/config.md`.
+diff --git a/src/domain/delivery/deliverable-integrity.test.ts b/src/domain/delivery/deliverable-integrity.test.ts
+index 08e9238a4..cbd77ca5d 100644
+--- a/src/domain/delivery/deliverable-integrity.test.ts
++++ b/src/domain/delivery/deliverable-integrity.test.ts
+@@ -44,6 +44,26 @@ const facts = (config: unknown, declaration?: ConfigDeclaration) => ({
+ 
+ const problemsFor = (config: unknown, declaration?: ConfigDeclaration) => configProblems(facts(config, declaration));
+ 
++describe("release.bump", () => {
++  const withBump = (bump: unknown) => problemsFor({ ...SOUND, release: { bump } });
++
++  test("unset, or well-formed, reports nothing", () => {
++    expect(problemsFor(SOUND)).toEqual([]);
++    expect(withBump({ command: "./bump.sh", paths: ["package.json"] })).toEqual([]);
++  });
++
++  test("an empty command, or paths that are not a non-empty list, name the key", () => {
++    expect(withBump({ command: "", paths: ["package.json"] })).toEqual(["`release.bump.command` must be a non-empty command."]);
++    expect(withBump({ command: "x", paths: "package.json" })).toEqual(["`release.bump.paths` must be a non-empty list of file paths."]);
++    expect(withBump({ command: "x", paths: [] })).toHaveLength(1);
++    expect(withBump("x")).toEqual(["`release.bump` must be a mapping with `command` and `paths`."]);
++  });
++
++  test("a misspelled key is reported as unknown", () => {
++    expect(withBump({ command: "x", paths: ["a"], path: ["b"] }).length).toBeGreaterThan(0);
++  });
++});
++
+ describe("a sound deliverable", () => {
+   test("reports nothing", () => {
+     expect(problemsFor(SOUND)).toEqual([]);
+diff --git a/src/domain/delivery/deliverable-integrity.ts b/src/domain/delivery/deliverable-integrity.ts
+index d89474b56..a60f5cea9 100644
+--- a/src/domain/delivery/deliverable-integrity.ts
++++ b/src/domain/delivery/deliverable-integrity.ts
+@@ -140,6 +140,9 @@ const CONFIG_SCHEMA: ConfigSchema = {
+     // `update`: whether `on`/`off` is one of the modes is a rule about the value.
+     patrol: { children: { mode: null } },
+     api_quota: { children: { defer_below: null } },
++    // `command` and `paths` are checked for shape by `configProblems` below: the
++    // rule is about the value, not about the key's name.
++    release: { children: { bump: { children: { command: null, paths: null } } } },
+     // The agents a workflow starts when no thread can name one. Enumerated rather
+     // than `anyName`, because each key is a specific workflow's decision and a
+     // misspelled one would silently start nobody -- the failure this whole module
+@@ -517,6 +520,27 @@ export function configProblems(facts: DeliverableFacts): string[] {
+     }
+   }
+ 
++  // ── release.bump ─────────────────────────────────────────────────────────
++  //
++  // Unset is valid (the release workflow refuses and names the key). Set, both
++  // halves are required: a command with no `paths` could change anything, and
++  // `paths` with no command changes nothing.
++  const release = isRecord(config.release) ? config.release : {};
++  if (release.bump !== undefined) {
++    const bump = isRecord(release.bump) ? release.bump : undefined;
++    if (bump === undefined) {
++      problems.push("`release.bump` must be a mapping with `command` and `paths`.");
++    } else {
++      if (typeof bump.command !== "string" || bump.command.trim() === "") {
++        problems.push("`release.bump.command` must be a non-empty command.");
++      }
++      const paths = bump.paths;
++      if (!Array.isArray(paths) || paths.length === 0 || paths.some((p) => typeof p !== "string" || p.trim() === "")) {
++        problems.push("`release.bump.paths` must be a non-empty list of file paths.");
++      }
++    }
++  }
++
+   // ── labels ───────────────────────────────────────────────────────────────
+   //
+   // A label configured as "" is applied as "" and matched as "", so a filter on it
+diff --git a/tests/contract/bump-version.test.ts b/tests/contract/bump-version.test.ts
+new file mode 100644
+index 000000000..317d036a5
+--- /dev/null
++++ b/tests/contract/bump-version.test.ts
+@@ -0,0 +1,42 @@
++import { afterEach, describe, expect, test } from "bun:test";
++import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++
++const script = join(import.meta.dir, "../../.github/atomaton/scripts/bump-version.sh");
++const sample = (version: string) => `{\n  "name": "x",\n  "version": "${version}",\n  "scripts": {\n    "a": "b"\n  }\n}\n`;
++
++const dirs: string[] = [];
++afterEach(() => {
++  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
++});
++
++function bump(version: string, arg?: string) {
++  const dir = mkdtempSync(join(tmpdir(), "bump-"));
++  dirs.push(dir);
++  writeFileSync(join(dir, "package.json"), sample(version));
++  const r = Bun.spawnSync(["bash", script, ...(arg === undefined ? [] : [arg])], { cwd: dir });
++  return { code: r.exitCode, pkg: readFileSync(join(dir, "package.json"), "utf8"), files: readdirSync(dir) };
++}
++
++describe("bump-version.sh", () => {
++  test.each([
++    ["patch", "0.45.18", "0.45.19"],
++    ["minor", "0.45.18", "0.46.0"],
++    ["major", "0.45.18", "1.0.0"],
++  ])("%s", (arg, from, to) => {
++    const r = bump(from, arg);
++    expect(r.code).toBe(0);
++    // Only the version line differs: the rest of the file is byte-identical.
++    expect(r.pkg).toBe(sample(to));
++    expect(r.files).toEqual(["package.json"]);
++  });
++
++  test("an invalid or missing argument fails and changes nothing", () => {
++    for (const arg of ["huge", undefined]) {
++      const r = bump("1.2.3", arg);
++      expect(r.code).not.toBe(0);
++      expect(r.pkg).toBe(sample("1.2.3"));
++    }
++  });
++});
