@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T08:43:48.155Z",
-  "runNumber": "3195",
+  "generatedAt": "2026-12-21T08:45:18.758Z",
+  "runNumber": "1585",
   "issues": [
     {
       "number": 1954,
@@ -489,14 +489,14 @@
               "number": 1946,
               "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
               "url": "https://github.com/yuma-seno/atomaton/issues/1946",
-              "state": "running",
+              "state": "open",
               "parent": 1937,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T08:34:14Z",
+              "updatedAt": "2026-12-21T08:45:16Z",
               "prs": []
             },
             {
