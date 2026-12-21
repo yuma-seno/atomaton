@@ -1,144 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T02:24:48.013Z",
-  "runNumber": "3107",
+  "generatedAt": "2026-12-21T02:25:09.238Z",
+  "runNumber": "3108",
   "issues": [
-    {
-      "number": 1845,
-      "title": "子の PR が、遅れた枝のまま親に入り、親の枝で初めてテストが食い違う",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1845",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1864,
-          "title": "木の中で気づいた不具合は、持ち主のスレッドに返し、親の無い Issue にしない（#1849 の再実施）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1864",
-          "state": "done",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T18:08:50Z",
-          "prs": [
-            {
-              "number": 1865,
-              "title": "木の中で見つけた不具合を持ち主のスレッドに返す report_to_owner を足す",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1865",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T18:04:52Z"
-            }
-          ]
-        },
-        {
-          "number": 1848,
-          "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1848",
-          "state": "done",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T16:05:19Z",
-          "prs": [
-            {
-              "number": 1860,
-              "title": "Hold sub-agent launch until CI on the parent's head is green (#1848)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1860",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T16:00:44Z"
-            }
-          ]
-        },
-        {
-          "number": 1847,
-          "title": "マージツールが、マージ先より遅れている PR を入れない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1847",
-          "state": "done",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T14:24:35Z",
-          "prs": [
-            {
-              "number": 1858,
-              "title": "merge_pr refuses a pull request whose branch lacks its base's head",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1858",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T14:20:08Z"
-            }
-          ]
-        },
-        {
-          "number": 1846,
-          "title": "配るルールセットで main の「チェック必須」を最新要求にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1846",
-          "state": "done",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T13:20:13Z",
-          "prs": [
-            {
-              "number": 1851,
-              "title": "配るルールセットで main の「チェック必須」を最新要求にする",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1851",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T13:15:58Z"
-            }
-          ]
-        },
-        {
-          "number": 1849,
-          "title": "木の中で気づいた不具合は、持ち主のスレッドに返し、親の無い Issue にしない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1849",
-          "state": "done",
-          "parent": 1845,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T12:54:52Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 5,
-        "total": 5
-      },
-      "updatedAt": "2026-12-21T02:22:33Z",
-      "prs": [
-        {
-          "number": 1873,
-          "title": "遅れた枝の PR を親・main に入れない（#1845）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1873",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T02:22:39Z"
-        }
-      ]
-    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -950,6 +815,141 @@
       },
       "updatedAt": "2026-12-21T02:04:37Z",
       "prs": []
+    },
+    {
+      "number": 1845,
+      "title": "子の PR が、遅れた枝のまま親に入り、親の枝で初めてテストが食い違う",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1845",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1864,
+          "title": "木の中で気づいた不具合は、持ち主のスレッドに返し、親の無い Issue にしない（#1849 の再実施）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1864",
+          "state": "done",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T18:08:50Z",
+          "prs": [
+            {
+              "number": 1865,
+              "title": "木の中で見つけた不具合を持ち主のスレッドに返す report_to_owner を足す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1865",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T18:04:52Z"
+            }
+          ]
+        },
+        {
+          "number": 1848,
+          "title": "子を起動する前に、親の先頭で CI を回し、緑のときだけ起動する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1848",
+          "state": "done",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T16:05:19Z",
+          "prs": [
+            {
+              "number": 1860,
+              "title": "Hold sub-agent launch until CI on the parent's head is green (#1848)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1860",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T16:00:44Z"
+            }
+          ]
+        },
+        {
+          "number": 1847,
+          "title": "マージツールが、マージ先より遅れている PR を入れない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1847",
+          "state": "done",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T14:24:35Z",
+          "prs": [
+            {
+              "number": 1858,
+              "title": "merge_pr refuses a pull request whose branch lacks its base's head",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1858",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T14:20:08Z"
+            }
+          ]
+        },
+        {
+          "number": 1846,
+          "title": "配るルールセットで main の「チェック必須」を最新要求にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1846",
+          "state": "done",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T13:20:13Z",
+          "prs": [
+            {
+              "number": 1851,
+              "title": "配るルールセットで main の「チェック必須」を最新要求にする",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1851",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T13:15:58Z"
+            }
+          ]
+        },
+        {
+          "number": 1849,
+          "title": "木の中で気づいた不具合は、持ち主のスレッドに返し、親の無い Issue にしない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1849",
+          "state": "done",
+          "parent": 1845,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T12:54:52Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 5,
+        "total": 5
+      },
+      "updatedAt": "2026-12-21T02:25:08Z",
+      "prs": [
+        {
+          "number": 1873,
+          "title": "遅れた枝の PR を親・main に入れない（#1845）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1873",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T02:22:39Z"
+        }
+      ]
     },
     {
       "number": 1866,
