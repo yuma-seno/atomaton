@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T23:09:17.382Z",
+  "generatedAt": "2026-12-21T23:35:55.030Z",
   "runNumber": "3394",
   "issues": [
     {
@@ -31,7 +31,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T22:58:28Z"
+              "updatedAt": "2026-12-21T23:13:25Z"
             }
           ]
         },
@@ -1220,8 +1220,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T23:09:16Z",
-          "prs": []
+          "updatedAt": "2026-12-21T23:35:53Z",
+          "prs": [
+            {
+              "number": 2018,
+              "title": "Remove the dispatch from check_merge_readiness; an unstarted head becomes a validation-not-started blocker",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2018",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T23:34:04Z"
+            }
+          ]
         },
         {
           "number": 1987,
@@ -1290,7 +1300,7 @@
         "done": 3,
         "total": 4
       },
-      "updatedAt": "2026-12-21T23:09:08Z",
+      "updatedAt": "2026-12-21T23:11:00Z",
       "prs": [
         {
           "number": 2011,
@@ -10513,7 +10523,7 @@
           "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-08T11:11:21Z"
+          "updatedAt": "2026-12-21T23:35:26Z"
         }
       ]
     },
