@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T15:15:27.578Z",
-  "runNumber": "3307",
+  "generatedAt": "2026-12-21T15:19:15.592Z",
   "issues": [
     {
       "number": 1782,
@@ -1337,6 +1336,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 1990,
+      "title": "Release run waits for the update PR's checks by polling and uses up the API limit",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1990",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T15:18:47Z",
       "prs": []
     },
     {
@@ -10810,30 +10823,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-06T17:28:31Z"
-        }
-      ]
-    },
-    {
-      "number": 1026,
-      "title": "The update lane force-pushed a second identical commit under an open update pull request, so the resolver's push cannot land",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1026",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-06T22:57:34Z",
-      "prs": [
-        {
-          "number": 1027,
-          "title": "Read the update branch before force-pushing it",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1027",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-06T22:55:30Z"
         }
       ]
     }
