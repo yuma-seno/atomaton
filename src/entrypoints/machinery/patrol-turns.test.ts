@@ -1035,6 +1035,16 @@ describe("patrol-turns.ts", () => {
     expect(dispatched(r.ghCalls)).toBeUndefined();
   });
 
+  test("a person's /reviewer run on a pull request is the node's live run, so the request is not re-dispatched", () => {
+    const live: FakeGhRule = {
+      match: ["run", "list"],
+      stdout: JSON.stringify([{ databaseId: 7, displayTitle: "#5 [manual-comment]", status: "in_progress" }]),
+    };
+    const r = run(PASS, rules([marker(900, "reviewer", 3)], [live]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+  });
+
   test("the run listing is read once per workflow however many nodes are open", () => {
     const stale = [marker(900, "reviewer", 3)];
     // Every node has a live run, so each is judged and none is re-dispatched: a dispatch
