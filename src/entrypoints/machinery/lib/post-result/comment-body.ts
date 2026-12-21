@@ -252,6 +252,15 @@ export function makesCompletionMention(
   });
 }
 
+/**
+ * A run that failed on a temporary provider fault writes neither its ending tag nor the
+ * mention: the unanswered ask is what the patrol picks up and resumes (#1820), and an
+ * ending would close that path.
+ */
+export function leavesForPatrol(endedBecause: string | undefined, cause: FailureCause | undefined): boolean {
+  return endedBecause === "failed" && cause === "transient";
+}
+
 export function buildCommentBody(args: {
   agent: string;
   notify?: string;
@@ -445,12 +454,16 @@ export function buildCommentBody(args: {
     // `answers` and `run` are the turn's identity closing (#285): what this comment
     // answers, and which run answered it. The runner passes the ask it claimed and its
     // own run id; `0` on either is "claimed nothing", which matches no real id.
-    ENDED_TAG.write({
-      verb: endedTag(ending),
-      answers: Number(args.ask ?? 0) || 0,
-      run: Number(args["run-id"] ?? 0) || 0,
-      ...requestTags(ending),
-    }),
+    ...(leavesForPatrol(args.endedBecause, args.cause)
+      ? []
+      : [
+          ENDED_TAG.write({
+            verb: endedTag(ending),
+            answers: Number(args.ask ?? 0) || 0,
+            run: Number(args["run-id"] ?? 0) || 0,
+            ...requestTags(ending),
+          }),
+        ]),
     // Who this ending handed the node to (#1122). Written only where the ending named
     // somebody, and read off THIS comment by `decide-turn-ending.ts` — the label and the
     // dispatch then come from the word the thread carries rather than from a step output
@@ -512,7 +525,7 @@ export function buildCommentBody(args: {
   const escapedNotice = escapedMentionNotice(args.escapedMentions ?? [], args.escapedMentionsReason ?? "unknown");
   if (escapedNotice !== undefined) lines.push("", escapedNotice, "");
 
-  if (makesCompletionMention(args.standing, args)) {
+  if (!leavesForPatrol(args.endedBecause, args.cause) && makesCompletionMention(args.standing, args)) {
     lines.push(mentionLine(ending, args), "");
   }
 

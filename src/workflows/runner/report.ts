@@ -556,6 +556,8 @@ export const preClaimFailureCommentStep = new TypedOutputsStep({
     // again from the thread — the same fallback that step makes, through the same
     // function. A failure nobody is told about is the state this exists to end.
     NOTIFY: notifyStep.outputs.notify,
+    // A cancelled job is a stop; the script cannot read that of its own run from the listing.
+    CANCELLED: "${{ cancelled() }}",
   },
   run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, reportPreClaimFailureRef, {
     number: "\${NUMBER}",
@@ -565,21 +567,24 @@ export const preClaimFailureCommentStep = new TypedOutputsStep({
     // The log is where the failing step is named, and the notice cannot name it.
     "run-url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
     notify: "\${NOTIFY}",
+    cancelled: "\${CANCELLED}",
   })}\n`,
 });
 
 export const preClaimFailureLabelStep = new TypedOutputsStep({
-  name: "Move the turn labels: a run that stopped before claiming hands back",
+  name: "Move the turn labels: a run that stopped before claiming",
   if: diedBeforeClaim,
   shell: "bash",
   env: {
     GH_TOKEN: "${{ github.token }}",
     NUMBER: "${{ inputs.number }}",
+    ASK: "${{ inputs.ask }}",
+    CANCELLED: "${{ cancelled() }}",
   },
-  // The same single call every other release makes: the in-progress guard comes off
-  // and the waiting-for-person label goes on, and a node that closed meanwhile gets
-  // neither.
-  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { act: "giving-back", number: "\${NUMBER}" })
+  // Reconciling, not a hand-back: the projection says `waiting-for-retry` when the patrol
+  // will restart the request the run was started for, and `waiting-for-person` when the
+  // comment step above told a person (the budget spent, a person's stop, a cancel).
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { act: "reconciling", number: "\${NUMBER}", ask: "\${ASK}", cancelled: "\${CANCELLED}" })
 }`,
 });
 

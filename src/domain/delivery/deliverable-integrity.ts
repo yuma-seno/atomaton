@@ -129,7 +129,7 @@ const CONFIG_SCHEMA: ConfigSchema = {
     chain: {
       children: {
         after_runs_without_change: null,
-        // The four names come from `CHAIN_LABELS`, which is also what
+        // The names come from `CHAIN_LABELS`, which is also what
         // `AtomatonConfig.chain.labels` names: `labels`'s index signature lets a
         // project add its own, which is why this level is one the compiler cannot
         // see inside and why the four have to come from one list.

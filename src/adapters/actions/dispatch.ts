@@ -47,7 +47,7 @@ import {
 } from "../../adapters/github/thread.ts";
 import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
-import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PATROL_REDISPATCHED, PATROL_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
 import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
@@ -222,6 +222,16 @@ export interface RunnerDispatch {
    * is the caller's own comment — see `DISPATCHES_TAG`.
    */
   fulfils?: number;
+  /**
+   * This dispatch is the patrol restarting `ask`: its marker then also carries the
+   * `/<agent>` line a person would have written and the `atomaton:patrol=redispatched`
+   * record, so one comment says who asked, for what, and counts as one attempt.
+   *
+   * The marker is posted with the workflow's `GITHUB_TOKEN`, never a PAT: the author
+   * being a bot is what keeps `isHuman` false, so the line is not read as a person's
+   * request and does not reset the attempt count.
+   */
+  restart?: { ask: number; attempt: number; limit: number };
   /**
    * Recognise a standing request as a PEER of this dispatch's own marker (#1196).
    *
@@ -587,7 +597,7 @@ function defers(d: RunnerDispatch, cause: string): boolean {
  * Leave the dispatch for the patrol: write nothing, end no turn, tell nobody.
  *
  * A thread that reads "an agent was asked for" with no run coming is what the patrol
- * exists to collect, and it counts attempts and tells a person when they run out. The
+ * exists to collect, and it counts the restarts that came to nothing, and tells a person when they run out. The
  * ops log is the only record here, so a transient refusal that clears on its own leaves
  * no notice behind.
  */
@@ -665,12 +675,19 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
   const body = withLLMContext(
     "exclude",
     [
+      // A restart reads as a person's request would: the command line comes first, so the
+      // thread says who asked for what in the one shape every reader already knows.
+      ...(d.restart === undefined ? [] : [`/${d.agent}`]),
       DISPATCH_TAG.write(d.agent),
+      ...(d.restart === undefined ? [] : [PATROL_TAG.write(PATROL_REDISPATCHED)]),
       ...(startedBy === "" ? [] : [DISPATCHED_BY_TAG.write(startedBy)]),
       // The request this dispatch went out for (#1299), so the thread can say it was
       // served. Absent when the caller named none, which spends nothing.
       ...(d.fulfils === undefined ? [] : [DISPATCHES_TAG.write({ kind: "comment", id: d.fulfils })]),
-      `Atomaton: \`${d.agent}\` starting on this ${d.type === "pr" ? "pull request" : "issue"}.`,
+      d.restart === undefined
+        ? `Atomaton: \`${d.agent}\` starting on this ${d.type === "pr" ? "pull request" : "issue"}.`
+        : `Atomaton: nothing was going to start \`${d.agent}\` from [the request above](#issuecomment-${d.restart.ask}), ` +
+          `so the patrol started it (attempt ${d.restart.attempt} of ${d.restart.limit}).`,
     ].join("\n"),
   );
   const { code, stdout, stderr } = gh(
@@ -1044,7 +1061,8 @@ function refuseUnconfirmed(d: RunnerDispatch, why: string): "unconfirmed" {
       agent: d.agent,
       number: Number(d.number),
       context: d.context,
-      notify: d.notify ?? "",
+      // The patrol restarts a request comment; with none, this notice is the only word.
+      ...(d.fulfils === undefined ? { nothingToRestart: { notify: d.notify ?? "" } } : {}),
     }),
   ].join("\n");
   const { code, stdout, stderr } = gh(

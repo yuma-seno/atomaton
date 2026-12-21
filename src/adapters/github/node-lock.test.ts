@@ -138,9 +138,13 @@ function ask(number: number, ownRunId: number | undefined = undefined, exclude?:
  * Every run gets an id, because the read has to tell the run that is asking from the runs
  * that are coming. `id` defaults to one no case here asks with.
  */
-function listing(...runs: { title: string; status: string; id?: number }[]): string {
+function listing(...runs: { title: string; status: string; id?: number; conclusion?: string; createdAt?: string }[]): string {
   return JSON.stringify(
-    runs.map((run) => ({ databaseId: run.id ?? 999, displayTitle: run.title, status: run.status })),
+    runs.map((run) => ({ databaseId: run.id ?? 999, displayTitle: run.title,
+      status: run.status,
+      conclusion: run.conclusion,
+      createdAt: run.createdAt,
+    })),
   );
 }
 
@@ -209,7 +213,16 @@ describe("liveRunForNode", () => {
       runs({ runner: listing({ title: "engineer on #42", status: "completed" }) }),
       () => presence(42, undefined),
     );
-    expect(read.result).toEqual({ read: true, live: false });
+    expect(read.result).toMatchObject({ read: true, live: false });
+  });
+
+  test("how the newest finished run ended is carried with the answer", () => {
+    const at = "2026-01-01T00:00:00Z";
+    const read = withFakeGh(
+      runs({ runner: listing({ title: "engineer on #42", status: "completed", conclusion: "failure", createdAt: at }) }),
+      () => presence(42, undefined),
+    );
+    expect(read.result).toEqual({ read: true, live: false, lastEnded: { failure: true, at } });
   });
 
   test("another node's run, and a title that names no node, are not this node's", () => {
