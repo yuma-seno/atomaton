@@ -1,9 +1,57 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T05:15:14.029Z",
-  "runNumber": "426",
+  "generatedAt": "2026-12-21T05:18:45.394Z",
+  "runNumber": "3145",
   "issues": [
+    {
+      "number": 1912,
+      "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1912",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T05:16:54Z",
+      "prs": [
+        {
+          "number": 1925,
+          "title": "patrolBaseSyncHold: hand a hold to a person after 6 hours and on startup_failure",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1925",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T05:17:16Z"
+        }
+      ]
+    },
+    {
+      "number": 1926,
+      "title": "CI の run を Re-run した結論を、PR の鏡の check に写す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1926",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T05:16:48Z",
+      "prs": [
+        {
+          "number": 1927,
+          "title": "CI の Re-run が通ったら、失敗の鏡を stale と読む",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1927",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T05:13:32Z"
+        }
+      ]
+    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -773,57 +821,9 @@
       "prs": []
     },
     {
-      "number": 1912,
-      "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1912",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T05:04:30Z",
-      "prs": [
-        {
-          "number": 1925,
-          "title": "patrolBaseSyncHold: hand a hold to a person after 6 hours and on startup_failure",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1925",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T05:14:17Z"
-        }
-      ]
-    },
-    {
       "number": 1923,
       "title": "子の結論は子の範囲で判定し、親の枝のまとめた木は親が確かめる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1923",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T05:03:50Z",
-      "prs": [
-        {
-          "number": 1924,
-          "title": "子の結論は子の範囲で判定し、親の枝の木は親が確かめる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1924",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T05:03:45Z"
-        }
-      ]
-    },
-    {
-      "number": 1926,
-      "title": "CI の run を Re-run した結論を、PR の鏡の check に写す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1926",
       "state": "running",
       "parent": null,
       "children": [],
@@ -831,16 +831,16 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T05:15:12Z",
+      "updatedAt": "2026-12-21T05:18:44Z",
       "prs": [
         {
-          "number": 1927,
-          "title": "CI の Re-run が通ったら、失敗の鏡を stale と読む",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1927",
-          "state": "OPEN",
+          "number": 1924,
+          "title": "子の結論は子の範囲で判定し、親の枝の木は親が確かめる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1924",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T05:13:32Z"
+          "updatedAt": "2026-12-21T05:18:49Z"
         }
       ]
     },
