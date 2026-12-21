@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T13:08:01.883Z",
-  "runNumber": "3274",
+  "generatedAt": "2026-12-21T13:09:45.979Z",
+  "runNumber": "3275",
   "issues": [
     {
       "number": 1935,
@@ -152,41 +152,17 @@
           "prs": []
         },
         {
-          "number": 1936,
-          "title": "CI: 生成した配布ワークフローを actionlint で検査し、落ちたら PR を通さない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1936",
-          "state": "running",
-          "parent": 1935,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T13:06:46Z",
-          "prs": [
-            {
-              "number": 1940,
-              "title": "CI: lint generated workflows with actionlint after synth",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1940",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T13:03:42Z"
-            }
-          ]
-        },
-        {
           "number": 1938,
           "title": "マージ判断: 取り込み PR は atomaton-check だけでなく head の全 run を見て、落ちた run があればマージしない",
           "url": "https://github.com/yuma-seno/atomaton/issues/1938",
-          "state": "running",
+          "state": "done",
           "parent": 1935,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T13:06:26Z",
+          "updatedAt": "2026-12-21T13:09:02Z",
           "prs": [
             {
               "number": 1942,
@@ -198,13 +174,37 @@
               "updatedAt": "2026-12-21T13:03:51Z"
             }
           ]
+        },
+        {
+          "number": 1936,
+          "title": "CI: 生成した配布ワークフローを actionlint で検査し、落ちたら PR を通さない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1936",
+          "state": "done",
+          "parent": 1935,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T13:08:42Z",
+          "prs": [
+            {
+              "number": 1940,
+              "title": "CI: lint generated workflows with actionlint after synth",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1940",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T13:03:42Z"
+            }
+          ]
         }
       ],
       "progress": {
-        "done": 0,
+        "done": 2,
         "total": 3
       },
-      "updatedAt": "2026-12-21T13:04:06Z",
+      "updatedAt": "2026-12-21T13:08:27Z",
       "prs": []
     },
     {
@@ -344,7 +344,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T13:06:48Z"
+              "updatedAt": "2026-12-21T13:09:03Z"
             }
           ]
         }
@@ -488,8 +488,18 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T12:52:46Z",
-              "prs": []
+              "updatedAt": "2026-12-21T13:09:21Z",
+              "prs": [
+                {
+                  "number": 1984,
+                  "title": "patrol が期限切れの待ちの依頼を requestOf で判断し returned に動かす（#1898 の 3/6）",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1984",
+                  "state": "OPEN",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-21T13:09:45Z"
+                }
+              ]
             },
             {
               "number": 1909,
@@ -591,7 +601,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-21T13:07:18Z"
+              "updatedAt": "2026-12-21T13:09:44Z"
             }
           ]
         },
@@ -1165,6 +1175,49 @@
       ]
     },
     {
+      "number": 1978,
+      "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1978",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1981,
+          "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1981",
+          "state": "running",
+          "parent": 1978,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T13:09:03Z",
+          "prs": []
+        },
+        {
+          "number": 1982,
+          "title": "Find why the base-merge pushes on PR #1942 started no validation",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1982",
+          "state": "done",
+          "parent": 1978,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T13:08:37Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 2
+      },
+      "updatedAt": "2026-12-21T13:08:07Z",
+      "prs": []
+    },
+    {
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
       "url": "https://github.com/yuma-seno/atomaton/issues/1974",
@@ -1191,49 +1244,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T12:36:32Z",
-      "prs": []
-    },
-    {
-      "number": 1978,
-      "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1978",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1981,
-          "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1981",
-          "state": "running",
-          "parent": 1978,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T13:06:24Z",
-          "prs": []
-        },
-        {
-          "number": 1982,
-          "title": "Find why the base-merge pushes on PR #1942 started no validation",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1982",
-          "state": "running",
-          "parent": 1978,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T13:05:53Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 2
-      },
-      "updatedAt": "2026-12-21T11:39:18Z",
       "prs": []
     },
     {
