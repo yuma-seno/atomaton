@@ -12,7 +12,7 @@ import {
 import { stopRequested } from "./watch-for-stop.ts";
 import { COMMENT_READBACK_RULES, commentWrites, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
-import { ENDED_TAG, HANDOVER_TAG, isQuotation, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
+import { ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { shapedThread } from "../../domain/work/thread.ts";
 import type { StandingAsk } from "../../domain/work/stale-lock.ts";
@@ -522,6 +522,36 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     expect(r.ghCalls.some((c) => c[0] === "run" && c[1] === "cancel")).toBe(false);
   });
 
+  /** A person's stop outranks the machinery's own waits, whether or not a run is alive. */
+  describe("releases what the machinery was waiting on", () => {
+    const HOLD = { id: 600, body: `${HOLD_TAG.write({ head: "abc1234" })}\n\nWaiting for CI.`, created_at: minutesAgo(30), user: { type: "Bot" } };
+    const RECORD = { id: "g1", sha: "abc1234", by: "atomaton", reds: 0, tasks: [{ issue: 10, agent: "engineer" }] };
+    const GATE = { id: 601, body: `${LAUNCH_GATE_TAG.write(RECORD)}\n\nwaiting`, created_at: minutesAgo(30), user: { type: "Bot" } };
+
+    test("a pending launch record is settled as stopped, and a receipt says so", () => {
+      const r = stop([GATE], []);
+      expect(r.status).toBe(0);
+      const bodies = posted(r);
+      const done = bodies.find((body) => LAUNCH_GATE_DONE_TAG.readProse(body) !== undefined);
+      expect(LAUNCH_GATE_DONE_TAG.readProse(done ?? "")).toEqual({ id: "g1", outcome: "stopped", reds: 0 });
+      expect(bodies.some((body) => body.includes("the launch waiting for CI") && body.includes("- "))).toBe(true);
+    });
+
+    test("a launch record that already ended is left alone", () => {
+      const ended = { id: 602, body: LAUNCH_GATE_DONE_TAG.write({ id: "g1", outcome: "launched", reds: 0 }), created_at: minutesAgo(20), user: { type: "Bot" } };
+      const r = stop([GATE, ended], []);
+      expect(posted(r).some((body) => LAUNCH_GATE_DONE_TAG.readProse(body) !== undefined)).toBe(false);
+    });
+
+    test("a stale CI-wait hold marker is taken down", () => {
+      const r = stop([HOLD], []);
+      expect(r.status).toBe(0);
+      const deleted = r.ghCalls.filter((call) => call.includes("DELETE") && call.join(" ").includes("/issues/comments/600"));
+      expect(deleted).toHaveLength(1);
+      expect(posted(r).some((body) => body.includes("the wait for CI"))).toBe(true);
+    });
+  });
+
   test("inside the dispatch window the stop settles the ask", () => {
     const r = stop([ask(5)], []);
     expect(r.status).toBe(0);
@@ -815,8 +845,10 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     // which the notice follows. The tail in this file's `thread()` fixture IS that fourth
     // read, so the "claimed in the window" case below puts a claim on it that the
     // before never saw; a handback judged on a reused listing never reads it. The fifth
-    // is the holding read the receipt's own sentence is written from (#1051).
-    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(5);
+    // is the holding read the receipt's own sentence is written from (#1051). The sixth
+    // and seventh are the releases every stop makes whatever it finds: the hold-marker
+    // takedown's read and the launch-gate record's.
+    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(7);
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     expect(posted(r), "the receipt, then the record").toHaveLength(2);
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
