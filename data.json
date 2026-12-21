@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T03:33:21.314Z",
-  "runNumber": "3126",
+  "generatedAt": "2026-12-21T03:35:17.399Z",
+  "runNumber": "3125",
   "issues": [
     {
       "number": 1912,
@@ -15,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T03:25:18Z",
+      "updatedAt": "2026-12-21T03:33:25Z",
       "prs": []
     },
     {
@@ -66,7 +66,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T03:31:00Z"
+                  "updatedAt": "2026-12-21T03:35:08Z"
                 }
               ]
             },
@@ -160,7 +160,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-21T03:33:24Z"
+              "updatedAt": "2026-12-21T03:35:20Z"
             }
           ]
         },
@@ -724,6 +724,44 @@
       "prs": []
     },
     {
+      "number": 1908,
+      "title": "diff を渡す道具が、切ったときに全体の量と外れたファイルを言わない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1908",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T03:35:16Z",
+      "prs": [
+        {
+          "number": 1919,
+          "title": "Say what a truncated PR diff left out",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1919",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T03:34:19Z"
+        }
+      ]
+    },
+    {
+      "number": 1920,
+      "title": "何も作らずに完了とした run は、知らせにそう出す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1920",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T03:34:20Z",
+      "prs": []
+    },
+    {
       "number": 1907,
       "title": "search MCP の起動が外からのモデル取得を待ち、live-tools ガードが時々 300 秒で落ちる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1907",
@@ -743,31 +781,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T03:31:42Z"
-        }
-      ]
-    },
-    {
-      "number": 1908,
-      "title": "diff を渡す道具が、切ったときに全体の量と外れたファイルを言わない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1908",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T03:26:32Z",
-      "prs": [
-        {
-          "number": 1919,
-          "title": "Say what a truncated PR diff left out",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1919",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T03:33:21Z"
+          "updatedAt": "2026-12-21T03:34:40Z"
         }
       ]
     },
@@ -798,7 +812,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T03:31:28Z"
+              "updatedAt": "2026-12-21T03:35:01Z"
             }
           ]
         },
@@ -10843,35 +10857,11 @@
           },
           "updatedAt": "2026-12-03T16:00:34Z",
           "prs": []
-        },
-        {
-          "number": 938,
-          "title": "validation 成功後の dispatch 拒否を、一時は bounded retry で拾い、恒久は原因本文付きで人に返す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/938",
-          "state": "done",
-          "parent": 933,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-03T14:04:26Z",
-          "prs": [
-            {
-              "number": 941,
-              "title": "dispatch: retry a refused hand-off, and give up with the cause",
-              "url": "https://github.com/yuma-seno/atomaton/pull/941",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-03T14:00:56Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 3,
-        "total": 3
+        "done": 2,
+        "total": 2
       },
       "updatedAt": "2026-12-03T18:52:46Z",
       "prs": [
