@@ -1,81 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T02:03:33.371Z",
+  "generatedAt": "2026-12-21T02:06:33.816Z",
+  "runNumber": "3103",
   "issues": [
-    {
-      "number": 1867,
-      "title": "子が親に頼んで保留したのに親が起きず、親子でお互いを待ったまま止まる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1867",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1868,
-          "title": "base-sync gate: 子待ちで駐機中の祖先を「作業中」と数えず、解消を頼む",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1868",
-          "state": "done",
-          "parent": 1867,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T20:01:01Z",
-          "prs": [
-            {
-              "number": 1870,
-              "title": "base-sync gate: an ancestor parked on its sub-issues is asked to resolve",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1870",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T19:27:05Z"
-            }
-          ]
-        },
-        {
-          "number": 1869,
-          "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす（子待ちの guard に塞がれない）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1869",
-          "state": "done",
-          "parent": 1867,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T17:53:22Z",
-          "prs": [
-            {
-              "number": 1871,
-              "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1871",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T17:48:09Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 2
-      },
-      "updatedAt": "2026-12-21T02:03:10Z",
-      "prs": [
-        {
-          "number": 1885,
-          "title": "子が親に頼んで保留したとき、親を起こす（駐機中でも）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1885",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-20T20:27:57Z"
-        }
-      ]
-    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -87,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T01:38:10Z",
+      "updatedAt": "2026-12-21T02:06:27Z",
       "prs": [
         {
           "number": 1762,
@@ -111,7 +39,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T01:38:05Z",
+      "updatedAt": "2026-12-21T02:06:22Z",
       "prs": [
         {
           "number": 1784,
@@ -184,7 +112,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-21T01:38:01Z",
+      "updatedAt": "2026-12-21T02:06:18Z",
       "prs": [
         {
           "number": 1795,
@@ -257,7 +185,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-21T01:37:52Z",
+      "updatedAt": "2026-12-21T02:06:08Z",
       "prs": [
         {
           "number": 1802,
@@ -537,7 +465,7 @@
         "done": 9,
         "total": 9
       },
-      "updatedAt": "2026-12-21T01:37:43Z",
+      "updatedAt": "2026-12-21T02:05:59Z",
       "prs": [
         {
           "number": 1904,
@@ -546,7 +474,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T02:00:15Z"
+          "updatedAt": "2026-12-21T02:03:56Z"
         }
       ]
     },
@@ -561,7 +489,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T01:37:17Z",
+      "updatedAt": "2026-12-21T02:05:32Z",
       "prs": []
     },
     {
@@ -575,7 +503,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T01:37:13Z",
+      "updatedAt": "2026-12-21T02:05:27Z",
       "prs": []
     },
     {
@@ -700,7 +628,7 @@
         "done": 5,
         "total": 5
       },
-      "updatedAt": "2026-12-21T01:37:08Z",
+      "updatedAt": "2026-12-21T02:05:22Z",
       "prs": [
         {
           "number": 1873,
@@ -709,7 +637,80 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T01:52:08Z"
+          "updatedAt": "2026-12-21T02:04:44Z"
+        }
+      ]
+    },
+    {
+      "number": 1867,
+      "title": "子が親に頼んで保留したのに親が起きず、親子でお互いを待ったまま止まる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1867",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1868,
+          "title": "base-sync gate: 子待ちで駐機中の祖先を「作業中」と数えず、解消を頼む",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1868",
+          "state": "done",
+          "parent": 1867,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T20:01:01Z",
+          "prs": [
+            {
+              "number": 1870,
+              "title": "base-sync gate: an ancestor parked on its sub-issues is asked to resolve",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1870",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T19:27:05Z"
+            }
+          ]
+        },
+        {
+          "number": 1869,
+          "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす（子待ちの guard に塞がれない）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1869",
+          "state": "done",
+          "parent": 1867,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T17:53:22Z",
+          "prs": [
+            {
+              "number": 1871,
+              "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1871",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T17:48:09Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 2
+      },
+      "updatedAt": "2026-12-21T02:05:06Z",
+      "prs": [
+        {
+          "number": 1885,
+          "title": "子が親に頼んで保留したとき、親を起こす（駐機中でも）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1885",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T20:27:57Z"
         }
       ]
     },
@@ -721,30 +722,6 @@
       "parent": null,
       "children": [
         {
-          "number": 1899,
-          "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1899",
-          "state": "needs",
-          "parent": 1872,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T01:35:57Z",
-          "prs": [
-            {
-              "number": 1903,
-              "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1903",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-12-21T01:39:30Z"
-            }
-          ]
-        },
-        {
           "number": 1898,
           "title": "読み手を requestOf 1 つにまとめる（ガード・dispatch・request-stop・patrol）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1898",
@@ -755,14 +732,14 @@
               "number": 1901,
               "title": "ガードを requestOf だけで判断する（#1898 の 1/6）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1901",
-              "state": "running",
+              "state": "needs",
               "parent": 1898,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T01:49:08Z",
+              "updatedAt": "2026-12-21T02:04:15Z",
               "prs": [
                 {
                   "number": 1906,
@@ -770,8 +747,8 @@
                   "url": "https://github.com/yuma-seno/atomaton/pull/1906",
                   "state": "OPEN",
                   "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-21T01:47:28Z"
+                  "checks": "FAILURE",
+                  "updatedAt": "2026-12-21T02:06:32Z"
                 }
               ]
             },
@@ -804,8 +781,32 @@
             "done": 1,
             "total": 2
           },
-          "updatedAt": "2026-12-21T01:58:38Z",
+          "updatedAt": "2026-12-21T02:04:28Z",
           "prs": []
+        },
+        {
+          "number": 1899,
+          "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1899",
+          "state": "needs",
+          "parent": 1872,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T02:04:20Z",
+          "prs": [
+            {
+              "number": 1903,
+              "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1903",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-21T02:04:07Z"
+            }
+          ]
         },
         {
           "number": 1874,
@@ -933,7 +934,7 @@
         "done": 1,
         "total": 3
       },
-      "updatedAt": "2026-12-21T01:36:43Z",
+      "updatedAt": "2026-12-21T02:04:57Z",
       "prs": []
     },
     {
@@ -947,7 +948,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T01:36:16Z",
+      "updatedAt": "2026-12-21T02:04:37Z",
       "prs": []
     },
     {
@@ -1087,7 +1088,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T02:03:07Z",
+      "updatedAt": "2026-12-21T02:03:37Z",
       "prs": [
         {
           "number": 1880,
