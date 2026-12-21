@@ -1,9 +1,91 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T08:07:13.856Z",
-  "runNumber": "3182",
+  "generatedAt": "2026-12-21T08:07:07.760Z",
+  "runNumber": "3178",
   "issues": [
+    {
+      "number": 1895,
+      "title": "死んだ run（ジョブ 0 件など）の報告を待ち続け、人の !stop も効かない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1895",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1913,
+          "title": "「死んでいる run」の判定を 1 か所に持たせ、待ち・ガード・巡回・保留の記録がそこを見る",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1913",
+          "state": "done",
+          "parent": 1895,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T07:00:14Z",
+          "prs": [
+            {
+              "number": 1922,
+              "title": "One judgement of whether a run is dead, shared by the waits (#1913)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1922",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T06:52:56Z"
+            }
+          ]
+        },
+        {
+          "number": 1914,
+          "title": "人の `!stop` を仕組みの状態より必ず優先する（待ち・保留・保留中の起動の記録も解く）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1914",
+          "state": "done",
+          "parent": 1895,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T05:44:06Z",
+          "prs": [
+            {
+              "number": 1917,
+              "title": "!stop releases CI-wait holds and pending launch records",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1917",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T05:39:56Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 2
+      },
+      "updatedAt": "2026-12-21T08:05:35Z",
+      "prs": [
+        {
+          "number": 1939,
+          "title": "test: !stop on a queued zero-job validation run (#1895)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1939",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T08:05:09Z"
+        },
+        {
+          "number": 1933,
+          "title": "死んだ run の待ちを解き、人の !stop を仕組みの状態より優先する (#1895)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1933",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T07:27:35Z"
+        }
+      ]
+    },
     {
       "number": 1872,
       "title": "push 後の /reviewer が CI の緑のあと起動されない：Validate PR は保留を外し、ガードは依頼待ちと見て人のコメントを消す（依頼の状態が場所ごとに食い違う）",
@@ -276,90 +358,8 @@
         "done": 1,
         "total": 3
       },
-      "updatedAt": "2026-12-21T08:07:13Z",
+      "updatedAt": "2026-12-21T08:04:51Z",
       "prs": []
-    },
-    {
-      "number": 1895,
-      "title": "死んだ run（ジョブ 0 件など）の報告を待ち続け、人の !stop も効かない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1895",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1913,
-          "title": "「死んでいる run」の判定を 1 か所に持たせ、待ち・ガード・巡回・保留の記録がそこを見る",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1913",
-          "state": "done",
-          "parent": 1895,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T07:00:14Z",
-          "prs": [
-            {
-              "number": 1922,
-              "title": "One judgement of whether a run is dead, shared by the waits (#1913)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1922",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T06:52:56Z"
-            }
-          ]
-        },
-        {
-          "number": 1914,
-          "title": "人の `!stop` を仕組みの状態より必ず優先する（待ち・保留・保留中の起動の記録も解く）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1914",
-          "state": "done",
-          "parent": 1895,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T05:44:06Z",
-          "prs": [
-            {
-              "number": 1917,
-              "title": "!stop releases CI-wait holds and pending launch records",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1917",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T05:39:56Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 2
-      },
-      "updatedAt": "2026-12-21T08:05:35Z",
-      "prs": [
-        {
-          "number": 1939,
-          "title": "test: !stop on a queued zero-job validation run (#1895)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1939",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T08:05:09Z"
-        },
-        {
-          "number": 1933,
-          "title": "死んだ run の待ちを解き、人の !stop を仕組みの状態より優先する (#1895)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1933",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T07:27:35Z"
-        }
-      ]
     },
     {
       "number": 1935,
@@ -424,20 +424,6 @@
           "parent": 1935,
           "children": [
             {
-              "number": 1946,
-              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
-              "state": "running",
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T08:07:11Z",
-              "prs": []
-            },
-            {
               "number": 1943,
               "title": "canary-verdict.ts: canary の事実から promote/hold を決める純粋関数とテスト",
               "url": "https://github.com/yuma-seno/atomaton/issues/1943",
@@ -477,6 +463,20 @@
                 "total": 0
               },
               "updatedAt": "2026-12-21T08:06:42Z",
+              "prs": []
+            },
+            {
+              "number": 1946,
+              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
+              "state": "open",
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T08:07:03Z",
               "prs": []
             },
             {
