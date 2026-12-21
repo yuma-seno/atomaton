@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T04:07:02.866Z",
-  "runNumber": "3132",
+  "generatedAt": "2026-12-21T04:10:26.933Z",
+  "runNumber": "3131",
   "issues": [
+    {
+      "number": 1907,
+      "title": "search MCP の起動が外からのモデル取得を待ち、live-tools ガードが時々 300 秒で落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1907",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T04:09:15Z",
+      "prs": [
+        {
+          "number": 1918,
+          "title": "search MCP: model preload moves behind the handshake; searches wait a bounded time for it",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1918",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T04:09:38Z"
+        }
+      ]
+    },
     {
       "number": 1912,
       "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
@@ -468,7 +492,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "FAILURE",
-                  "updatedAt": "2026-12-21T04:06:56Z"
+                  "updatedAt": "2026-12-21T04:09:10Z"
                 }
               ]
             },
@@ -750,7 +774,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-21T04:07:00Z"
+              "updatedAt": "2026-12-21T04:09:26Z"
             }
           ]
         },
@@ -774,7 +798,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T04:06:53Z"
+              "updatedAt": "2026-12-21T04:09:07Z"
             }
           ]
         }
@@ -785,54 +809,6 @@
       },
       "updatedAt": "2026-12-21T03:36:49Z",
       "prs": []
-    },
-    {
-      "number": 1907,
-      "title": "search MCP の起動が外からのモデル取得を待ち、live-tools ガードが時々 300 秒で落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1907",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T03:36:04Z",
-      "prs": [
-        {
-          "number": 1918,
-          "title": "search MCP: model preload moves behind the handshake; searches wait a bounded time for it",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1918",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T04:06:51Z"
-        }
-      ]
-    },
-    {
-      "number": 1920,
-      "title": "何も作らずに完了とした run は、知らせにそう出す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1920",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T03:41:45Z",
-      "prs": [
-        {
-          "number": 1921,
-          "title": "何も作らずに完了とした run は、知らせにそう出す (#1920)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1921",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T04:06:42Z"
-        }
-      ]
     },
     {
       "number": 1908,
@@ -854,7 +830,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T04:06:46Z"
+          "updatedAt": "2026-12-21T04:08:59Z"
         }
       ]
     },
@@ -941,6 +917,30 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 1920,
+      "title": "何も作らずに完了とした run は、知らせにそう出す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1920",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T04:10:21Z",
+      "prs": [
+        {
+          "number": 1921,
+          "title": "何も作らずに完了とした run は、知らせにそう出す (#1920)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1921",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T04:09:55Z"
+        }
+      ]
     },
     {
       "number": 1799,
