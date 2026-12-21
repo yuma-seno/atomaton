@@ -1,33 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T10:19:16.312Z",
-  "runNumber": "3220",
+  "generatedAt": "2026-12-21T10:20:02.102Z",
   "issues": [
-    {
-      "number": 1959,
-      "title": "人に返事を求めて終わった run が「子の完了待ち」の印を残し、人の返事が消される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1959",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T10:19:12Z",
-      "prs": [
-        {
-          "number": 1971,
-          "title": "Read a childless `waiting` park as the person's turn (#1959)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1971",
-          "state": "CLOSED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T10:17:09Z"
-        }
-      ]
-    },
     {
       "number": 1954,
       "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
@@ -1351,6 +1326,30 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 1959,
+      "title": "人に返事を求めて終わった run が「子の完了待ち」の印を残し、人の返事が消される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1959",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T10:19:58Z",
+      "prs": [
+        {
+          "number": 1971,
+          "title": "Read a childless `waiting` park as the person's turn (#1959)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1971",
+          "state": "CLOSED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T10:19:29Z"
+        }
+      ]
     },
     {
       "number": 1950,
