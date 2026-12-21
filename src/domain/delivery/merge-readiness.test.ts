@@ -106,6 +106,7 @@ function standingOf(s: Signals, over: Partial<ReadableStanding> = {}): ReadableS
     checks: undefined,
     comments: [],
     readers: NO_READERS,
+    request: undefined,
     // The ordinary case: an agent holds this pull request's turn. Whether the ball is a
     // person's is its own test below, because it is a fact of the THREAD and not of the
     // pull request.
