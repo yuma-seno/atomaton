@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T11:50:25.594Z",
-  "runNumber": "3250",
+  "generatedAt": "2026-12-21T12:12:26.850Z",
+  "runNumber": "3255",
   "issues": [
     {
       "number": 1974,
@@ -101,7 +101,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T11:45:39Z"
+          "updatedAt": "2026-12-21T12:12:20Z"
         }
       ]
     },
@@ -170,7 +170,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T11:41:40Z"
+              "updatedAt": "2026-12-21T12:10:38Z"
             }
           ]
         }
@@ -231,14 +231,14 @@
                   "number": 1969,
                   "title": "gh 呼び出し記録 1/2: GhCallRecord・書き出し・集計 script・listGhCallRecords（workflow 変更なし）",
                   "url": "https://github.com/yuma-seno/atomaton/issues/1969",
-                  "state": "open",
+                  "state": "running",
                   "parent": 1962,
                   "children": [],
                   "progress": {
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-21T11:44:33Z",
+                  "updatedAt": "2026-12-21T12:12:26Z",
                   "prs": []
                 }
               ],
@@ -637,7 +637,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T11:44:13Z"
+                  "updatedAt": "2026-12-21T12:05:11Z"
                 }
               ]
             },
