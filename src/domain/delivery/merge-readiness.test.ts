@@ -59,6 +59,8 @@ const NO_READERS = {} as TurnReaders;
 function signals(overrides: Partial<Signals> = {}): Signals {
   return {
     verdict: "clear",
+    // Level with its base: the ordinary head. An unread distance blocks, and has its own test.
+    behindBy: 0,
     isOpen: true,
     isDraft: false,
     // The agent path is what most of these cases are about, so it is the default
@@ -293,9 +295,15 @@ describe("decideMergeReadiness", () => {
     expect(kinds(signals({ behindBy: 1, stackedMerge: stackedIntoParent }))).toEqual(["behind"]);
   });
 
-  test("a branch that holds its base's head, or whose distance was not read, is not held back", () => {
+  test("a branch that holds its base's head is not held back", () => {
     expect(kinds(signals({ behindBy: 0 }))).toEqual([]);
-    expect(kinds(signals({}))).toEqual([]);
+  });
+
+  test("a distance from the base that could not be read blocks, and says so", () => {
+    const result = decide(signals({ behindBy: undefined }));
+    expect(result.blockers.map((b) => b.kind)).toEqual(["behind"]);
+    expect(result.blockers[0]?.detail).toContain("could not be checked");
+    expect(kinds(signals({ behindBy: undefined, verdict: "behind" }))).toEqual(["behind"]);
   });
 
   // The case that actually occurs. A forge reports a draft as clean -- GitHub does --

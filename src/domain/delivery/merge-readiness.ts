@@ -695,8 +695,15 @@ export function decideMergeReadiness(
   // work branch. Guarded on the verdict so a ruleset repository reports it once. Only an
   // agent's merge is asked: the machinery's own pull requests (the update, the release)
   // have no run that could bring the base in, and would be refused for good.
-  if (actor === "agent" && signals.verdict !== "behind" && (signals.behindBy ?? 0) > 0) {
-    blockers.push(behindBlocker(`branch is ${signals.behindBy} commit(s) behind its base`));
+  //
+  // A distance that could not be read blocks too: for a stacked pull request this compare is
+  // the only guard, and a guard that lets the merge through when it cannot answer is no guard.
+  if (actor === "agent" && signals.verdict !== "behind") {
+    if (signals.behindBy === undefined) {
+      blockers.push(behindBlocker("the difference from the base could not be checked (向き先との差を確かめられなかった)"));
+    } else if (signals.behindBy > 0) {
+      blockers.push(behindBlocker(`branch is ${signals.behindBy} commit(s) behind its base`));
+    }
   }
 
   // A mirror that holds an older verdict than CI's own run of the same name. Outside the

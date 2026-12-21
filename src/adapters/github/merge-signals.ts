@@ -178,8 +178,8 @@ function mergeVerdict(reported: string): MergeVerdict {
 /**
  * How many commits `base` holds that `head` does not, or `undefined` when it could not be read.
  *
- * Unreadable is not blocking: GitHub's own `behind` verdict is still read where a ruleset
- * asks for it, and a transient compare failure must not refuse a merge that is current.
+ * Unreadable blocks the merge (`decideMergeReadiness`): into a parent's branch this compare
+ * is the only guard, so a failed read cannot be taken for "level". The caller retries.
  */
 function readBehindBy(repo: string, base: string, head: string): number | undefined {
   if (!base || !head) return undefined;
