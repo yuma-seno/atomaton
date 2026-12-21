@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T13:33:09.119Z",
-  "runNumber": "3280",
+  "generatedAt": "2026-12-21T13:37:17.474Z",
+  "runNumber": "3276",
   "issues": [
     {
       "number": 1872,
@@ -19,6 +19,30 @@
           "parent": 1872,
           "children": [
             {
+              "number": 1910,
+              "title": "stale-lock と patrol を requestOf で判断する（#1898 の 3/6）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1910",
+              "state": "needs",
+              "parent": 1898,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T13:34:59Z",
+              "prs": [
+                {
+                  "number": 1984,
+                  "title": "patrol が期限切れの待ちの依頼を requestOf で判断し returned に動かす（#1898 の 3/6）",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1984",
+                  "state": "OPEN",
+                  "draft": false,
+                  "checks": "FAILURE",
+                  "updatedAt": "2026-12-21T13:37:20Z"
+                }
+              ]
+            },
+            {
               "number": 1911,
               "title": "保留の印を requestOf の表示だけにする（#1898 の 4/6）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1911",
@@ -31,30 +55,6 @@
               },
               "updatedAt": "2026-12-21T07:33:29Z",
               "prs": []
-            },
-            {
-              "number": 1910,
-              "title": "stale-lock と patrol を requestOf で判断する（#1898 の 3/6）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1910",
-              "state": "running",
-              "parent": 1898,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T13:11:21Z",
-              "prs": [
-                {
-                  "number": 1984,
-                  "title": "patrol が期限切れの待ちの依頼を requestOf で判断し returned に動かす（#1898 の 3/6）",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1984",
-                  "state": "OPEN",
-                  "draft": false,
-                  "checks": "FAILURE",
-                  "updatedAt": "2026-12-21T13:33:07Z"
-                }
-              ]
             },
             {
               "number": 1909,
@@ -156,7 +156,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T13:23:42Z"
+              "updatedAt": "2026-12-21T13:35:06Z"
             }
           ]
         },
@@ -1221,8 +1221,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T13:14:31Z",
-          "prs": []
+          "updatedAt": "2026-12-21T13:37:16Z",
+          "prs": [
+            {
+              "number": 1985,
+              "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1985",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T13:35:39Z"
+            }
+          ]
         },
         {
           "number": 1982,
@@ -1244,20 +1254,6 @@
         "total": 2
       },
       "updatedAt": "2026-12-21T13:08:07Z",
-      "prs": []
-    },
-    {
-      "number": 1955,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1955",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T08:37:42Z",
       "prs": []
     },
     {
@@ -1342,6 +1338,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 1955,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1955",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T13:36:47Z",
       "prs": []
     },
     {
