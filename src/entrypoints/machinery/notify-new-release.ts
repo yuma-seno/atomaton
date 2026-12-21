@@ -78,7 +78,9 @@ import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
 import { ADOPT_MARK, ADOPT_TOKEN } from "../../domain/machinery/release-mark.ts";
 import { noLongerShipped } from "../../domain/machinery/release-manifest.ts";
 import type { PlanEntry } from "../../domain/machinery/update-plan.ts";
-import { planUpdate, verdictSentence } from "../../domain/machinery/update-plan.ts";
+import { verdictSentence } from "../../domain/machinery/update-plan.ts";
+import { changedDefinitionPaths } from "./lib/definition-diff.ts";
+import { overwritePlan } from "./lib/overwrite-plan.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
 import { prOnHead } from "./lib/open-pull-request.ts";
@@ -370,6 +372,8 @@ export interface PlanSummary {
    * tree and the release.
    */
   readonly localDifferences: readonly PlanEntry[];
+  /** Definitions the release changed. The update leaves them alone; the pull request shows their diff. */
+  readonly definitionChanges: readonly string[];
 }
 
 /**
@@ -481,6 +485,19 @@ export function noticeBody(input: NoticeInput): string {
         "",
         ...plan.localDifferences.slice(0, 10).map((entry) => `- \`${entry.path}\` (upstream ${entry.upstream})`),
         ...(plan.localDifferences.length > 10 ? [`- …and ${plan.localDifferences.length - 10} more`] : []),
+        "",
+      );
+    }
+    lines.push("## Definitions the release changes (left alone)", "");
+    if (plan.definitionChanges.length === 0) {
+      lines.push("None: the release changes no definition.", "");
+    } else {
+      lines.push(
+        "The update writes none of these, so nothing you edited in them is replaced. The pull request",
+        "shows the release's change to each as a diff; taking any of it is your own change:",
+        "",
+        ...plan.definitionChanges.slice(0, 10).map((path) => `- \`${path}\``),
+        ...(plan.definitionChanges.length > 10 ? [`- …and ${plan.definitionChanges.length - 10} more`] : []),
         "",
       );
     }
@@ -796,7 +813,9 @@ function main(): void {
   } else {
     const paths = new Set([...baseRelease.files.files.keys(), ...targetRelease.files.files.keys()]);
     const tree = readTreeFiles(paths);
-    const computed = planUpdate(
+    // The plan the update itself acts on: definitions are left alone, so they are
+    // neither counted nor listed as overwritten. They get their own heading.
+    const computed = overwritePlan(
       local.manifest.version,
       latest.tag,
       baseRelease.files.files,
@@ -808,6 +827,7 @@ function main(): void {
       add: computed.add,
       deleted: computed.delete,
       localDifferences: computed.localDifferences,
+      definitionChanges: changedDefinitionPaths(baseRelease.files.files, targetRelease.files.files),
     };
   }
 

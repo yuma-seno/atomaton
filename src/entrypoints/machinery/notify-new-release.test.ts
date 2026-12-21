@@ -467,6 +467,28 @@ describe("the plan inside the notice", () => {
     expect(body).toContain(`\`${GONE}\``);
   });
 
+  /** A definition is left alone by the update, so it is never listed as a path the overwrite replaces. */
+  test("an edited definition is shown under its own heading, not as an overwritten path", () => {
+    const MODELS = ".github/atomaton/models.yaml";
+    const CONFIG = ".github/atomaton/config.yaml";
+    const base = { ...BASE_FILES, [MODELS]: "m: stock\n", [CONFIG]: "c: stock\n" };
+    const target = { ...TARGET_FILES, [MODELS]: "m: new\n", [CONFIG]: "c: new\n" };
+    const dir = checkout({ ...base, [MODELS]: "m: adopter\n", [CONFIG]: "c: adopter\n" }, "v0.1.0");
+    const r = runWithFakeGh(scriptPath("notify-new-release.ts"), ["--repo", "owner/repo"], {
+      cwd: dir,
+      rules: [...reads("v0.2.0", { base, target }), search(0), { match: ["issue", "create"] }],
+    });
+    expect(r.status).toBe(0);
+    const body = writeBody(r.ghCalls.find((call) => call[1] === "create") ?? []);
+    const [beforeDefinitions, afterDefinitions] = body.split("## Definitions the release changes (left alone)");
+    expect(afterDefinitions).toBeDefined();
+    expect(beforeDefinitions).not.toContain(MODELS);
+    expect(beforeDefinitions).not.toContain(CONFIG);
+    expect(beforeDefinitions).toContain("| Paths where this tree differs from v0.1.0 | 0 |");
+    expect(afterDefinitions).toContain(`\`${MODELS}\``);
+    expect(afterDefinitions).toContain(`\`${CONFIG}\``);
+  });
+
   /**
    * The base release failing to read is the plan going dark while the announcement
    * still stands: the notice says what it could not compute and why, and still says
@@ -980,7 +1002,7 @@ describe("how the notice says to start the update", () => {
   });
   const plans: Array<[string, NoticeInput["plan"]]> = [
     ["a plan that was not computed", null],
-    ["a computed plan", { take: [], add: [], deleted: [], localDifferences: [] }],
+    ["a computed plan", { take: [], add: [], deleted: [], localDifferences: [], definitionChanges: [] }],
   ];
   const LOCAL = "bun .github/atomaton-runtime/local-scripts/update.ts";
 

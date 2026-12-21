@@ -144,6 +144,41 @@ describe("a clean update", () => {
     expect(r.ghCalls.filter((call) => call[0] === "workflow")).toEqual([]);
   });
 
+  const runsRule = (runs: unknown[], attempt?: number): FakeGhRule => ({
+    match: ["actions/runs?head_sha="],
+    ...(attempt === undefined ? {} : { attempt }),
+    stdout: JSON.stringify({ workflow_runs: runs }),
+  });
+  const FAST_WAIT = { ATOMATON_UPDATE_TOKEN: "tok", ATOMATON_CHECK_WAIT_ATTEMPTS: "3", ATOMATON_CHECK_WAIT_INTERVAL_MS: "1" };
+  const merges = (r: { ghCalls: string[][] }) => r.ghCalls.filter((c) => c[0] === "pr" && c[1] === "merge");
+
+  test.each(["failure", "startup_failure", "timed_out"])(
+    "a run on the head that ended %s stops the merge even when atomaton-check is green",
+    (conclusion) => {
+      const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+      const bad = { name: "CD", status: "completed", conclusion, html_url: "https://example.test/run/7" };
+      const r = run(dir, [], FAST_WAIT, {}, [runsRule([bad])]);
+      expect(merges(r)).toEqual([]);
+      expect(r.stderr).toContain("CD");
+      expect(r.stderr).toContain("https://example.test/run/7");
+    },
+  );
+
+  test("a run still going holds the merge until every run on the head has passed", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const going = { name: "CD", status: "in_progress", conclusion: null, html_url: "u" };
+    const done = { name: "CD", status: "completed", conclusion: "success", html_url: "u" };
+    const r = run(dir, [], FAST_WAIT, {}, [runsRule([going], 1), runsRule([done], 2)]);
+    expect(merges(r)).toHaveLength(1);
+  });
+
+  test("a run that stays unfinished past the wait is not merged over", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const going = { name: "CD", status: "queued", conclusion: null, html_url: "u" };
+    const r = run(dir, [], FAST_WAIT, {}, [runsRule([going])]);
+    expect(merges(r)).toEqual([]);
+  });
+
   /**
    * A fork holds branches of its own, and `atomaton/update-<tag>` in somebody's fork is
    * the same name as this repository's. The read that looks for an existing pull request

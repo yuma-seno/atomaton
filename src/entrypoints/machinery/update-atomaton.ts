@@ -118,7 +118,8 @@ import { readConfigText } from "../../adapters/runner/config.ts";
 import { refusedAbandonedPaths } from "../../domain/machinery/refused-paths.ts";
 import { REFUSED_TRAILER } from "./lib/git-read.ts";
 import { classifyLeftovers } from "../../domain/machinery/abandoned-files.ts";
-import { leftoversOf, planUpdate, restrictPlan, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
+import { leftoversOf, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
+import { overwritePlan } from "./lib/overwrite-plan.ts";
 import {
   checksVerdict,
   updateMergeVerdict,
@@ -141,6 +142,7 @@ import { definitionDiff } from "./lib/definition-diff.ts";
 import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
 import { applyPlan, insideTree } from "./lib/update-apply.ts";
 import { waitForRequiredCheck } from "./lib/wait-for-required-check.ts";
+import { headRunsReason, waitForHeadRuns, type HeadRunsVerdict } from "./lib/head-runs.ts";
 import {
   UPSTREAM_REPOSITORY,
   latestReleaseTag,
@@ -783,10 +785,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
   const tree = readTreeFiles(paths);
   // `plan` is the machinery's: what this branch writes, and what it replaced. The
   // definitions are never written, only shown: the diff between the two releases.
-  const plan = restrictPlan(
-    planUpdate(local.manifest.version, targetTag, baseRelease.files.files, targetRelease.files.files, tree),
-    isOverwrittenByUpdate,
-  );
+  const plan = overwritePlan(local.manifest.version, targetTag, baseRelease.files.files, targetRelease.files.files, tree);
   const definitionsDiff = definitionDiff(baseRelease.files.files, targetRelease.files.files);
   const configProblemList = configProblemsOf(targetTag, targetRelease.files);
   // No proposal AND no local difference: with a difference the overwrite has something
@@ -1102,6 +1101,7 @@ function main(): void {
     // `lib/wait-for-required-check.ts`, the function `release.yml`'s merge calls
     // through its CLI.
     const wait = waitForRequiredCheck(repo, prNumber);
+    let headRuns: HeadRunsVerdict;
     if (!wait.found) {
       log(
         `WARN the required check never registered on #${prNumber} in an hour — the pull request stands, ` +
@@ -1113,6 +1113,10 @@ function main(): void {
       // A red change is not merged, and the pull request stands with the checks
       // that said so.
       log(`WARN the checks on #${prNumber} did not pass — the pull request stands with them.`);
+    } else if ((headRuns = waitForHeadRuns(repo, prNumber)).kind !== "clear") {
+      // `gh pr checks` does not see a run that failed to start (`startup_failure`), so the
+      // head's workflow runs are read as well. See `lib/head-runs.ts`.
+      log(`WARN #${prNumber} is not merged — ${headRunsReason(headRuns)}`);
     } else {
       // Merged as the update token, like the opening above: a merge made with
       // the workflow's own token fires no `push`, and `deploy.on_merge` is what
