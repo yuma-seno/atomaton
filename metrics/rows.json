@@ -83179,12 +83179,12 @@
   {
     "path": "sessions/issue-1923/atomaton.json",
     "agent": "atomaton",
-    "messages": 36,
+    "messages": 42,
     "calls": 16,
     "failed": 3,
     "refused": 0,
     "skills": [],
-    "reported": false,
+    "reported": true,
     "tools": {
       "grep": 2,
       "list": 1,
@@ -83223,6 +83223,17 @@
             "bash": 4
           }
         },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-21T05:20:36Z",
+        "ended": "2026-12-21T05:20:46Z",
+        "seconds": 10,
+        "ended_because": "completed",
+        "messages": 42,
+        "compactions": 0,
+        "iterations": 1,
+        "server_calls": {},
         "loop_recoveries": 0
       }
     ]
