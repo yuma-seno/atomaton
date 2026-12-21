@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T08:08:26.695Z",
-  "runNumber": "3177",
+  "generatedAt": "2026-12-21T08:11:36.614Z",
+  "runNumber": "3183",
   "issues": [
     {
       "number": 1872,
@@ -146,7 +146,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T08:07:34Z"
+              "updatedAt": "2026-12-21T08:11:34Z"
             }
           ]
         },
@@ -276,7 +276,7 @@
         "done": 1,
         "total": 3
       },
-      "updatedAt": "2026-12-21T08:07:13Z",
+      "updatedAt": "2026-12-21T08:10:12Z",
       "prs": []
     },
     {
@@ -348,7 +348,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T08:07:29Z"
+          "updatedAt": "2026-12-21T08:10:58Z"
         },
         {
           "number": 1933,
@@ -388,7 +388,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T08:08:24Z"
+              "updatedAt": "2026-12-21T08:09:47Z"
             }
           ]
         },
@@ -424,6 +424,30 @@
           "parent": 1935,
           "children": [
             {
+              "number": 1945,
+              "title": "releaseNotes() から prerelease を除く",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1945",
+              "state": "running",
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T08:11:10Z",
+              "prs": [
+                {
+                  "number": 1949,
+                  "title": "releaseNotes() から prerelease を除く",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1949",
+                  "state": "OPEN",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-21T08:11:02Z"
+                }
+              ]
+            },
+            {
               "number": 1946,
               "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
               "url": "https://github.com/yuma-seno/atomaton/issues/1946",
@@ -449,20 +473,6 @@
                 "total": 0
               },
               "updatedAt": "2026-12-21T08:07:06Z",
-              "prs": []
-            },
-            {
-              "number": 1945,
-              "title": "releaseNotes() から prerelease を除く",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1945",
-              "state": "running",
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T08:06:52Z",
               "prs": []
             },
             {
