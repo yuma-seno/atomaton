@@ -1708,6 +1708,20 @@ describe("a failed run that said nothing", () => {
   });
 
   /** No log, no excerpt: the notice is what has to go out. */
+  test("a temporary provider fault writes no ending tag and no mention, and says patrol resumes", () => {
+    const body = buildCommentBody({ ...base, cause: "transient" });
+    expect(body).not.toContain("atomaton:ended=");
+    expect(body).not.toContain("@octocat");
+    expect(body).toContain("the patrol will resume this run");
+  });
+
+  test("any other failure keeps the tag and the mention", () => {
+    const body = buildCommentBody({ ...base, cause: "provider" });
+    expect(body).toContain("<!-- atomaton:ended=done answers=11 run=22 -->");
+    expect(body).toContain("@octocat");
+    expect(body).not.toContain("patrol will resume");
+  });
+
   test("posts without an excerpt when the log gave up nothing", () => {
     expect(buildCommentBody(base)).not.toContain("```");
   });
@@ -2287,6 +2301,20 @@ describe("the log excerpt a failure notice carries", () => {
       ...Array.from({ length: 8 }, (_, i) => `error: noise ${i}`),
     ].join("\n");
     expect(logExcerpt(log)).toBe("ATOMA_LLM_ERROR: label=x code=401 type=authentication_error bad key");
+  });
+
+  describe("a temporary provider fault, from the last recorded error only", () => {
+    const line = (detail: string) => `ATOMA_LLM_ERROR: label=x ${detail} upstream`;
+    for (const detail of ["code=429", "code=502", "code=503", "code=504", "code=529", "type=overloaded_error", "type=rate_limit_error"]) {
+      test(`${detail} is transient`, () => expect(failureCause(line(detail))).toBe("transient"));
+    }
+    for (const detail of ["code=500 type=api_error", "code=401", "code=403", "code=400", "code=404", "connection reset"]) {
+      test(`${detail} is not transient`, () => expect(failureCause(line(detail))).not.toBe("transient"));
+    }
+    test("only the last error line decides", () => {
+      expect(failureCause([line("code=503"), line("code=500 type=api_error")].join("\n"))).toBe("provider");
+      expect(failureCause([line("code=500 type=api_error"), line("code=503")].join("\n"))).toBe("transient");
+    });
   });
 
   describe("the kind of failure, from the record", () => {
