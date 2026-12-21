@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T01:11:14.218Z",
-  "runNumber": "3088",
+  "generatedAt": "2026-12-21T01:11:19.901Z",
+  "runNumber": "3089",
   "issues": [
     {
       "number": 1759,
@@ -750,6 +750,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1899,
+          "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1899",
+          "state": "running",
+          "parent": 1872,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T01:11:19Z",
+          "prs": []
+        },
+        {
           "number": 1898,
           "title": "読み手を requestOf 1 つにまとめる（ガード・dispatch・request-stop・patrol）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1898",
@@ -761,20 +775,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-21T01:11:13Z",
-          "prs": []
-        },
-        {
-          "number": 1899,
-          "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1899",
-          "state": "open",
-          "parent": 1872,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T01:09:11Z",
           "prs": []
         },
         {
