@@ -97,7 +97,11 @@ describe("the new-release notice", () => {
       .map((step) => step.run ?? "")
       .flatMap((body) => [...body.matchAll(/bun run "[^"]*\/([a-z_-]+\.ts)"/g)].map((m) => m[1] ?? ""));
     expect(writes, "the step that writes the notice").toContain("notify-new-release.ts");
-    expect(writes, "one script, so the whole behaviour is in one place").toEqual(["notify-new-release.ts"]);
+    // The closing `gh`-call record step is on every job and writes no issue.
+    expect(
+      writes.filter((script) => script !== "record-gh-calls.ts"),
+      "one script, so the whole behaviour is in one place",
+    ).toEqual(["notify-new-release.ts"]);
   });
 
   /**
