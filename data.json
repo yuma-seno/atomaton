@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T06:49:40.392Z",
-  "runNumber": "3161",
+  "generatedAt": "2026-12-21T06:52:59.473Z",
+  "runNumber": "3159",
   "issues": [
+    {
+      "number": 1759,
+      "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1759",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T06:49:43Z",
+      "prs": [
+        {
+          "number": 1762,
+          "title": "Give the untrusted tool user its own USER, LOGNAME and XDG_RUNTIME_DIR",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1762",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-19T18:57:06Z"
+        }
+      ]
+    },
     {
       "number": 1782,
       "title": "CI が失敗したままの PR で、同じ依頼を何度も受け取るだけで直さずに回り続ける",
@@ -538,7 +562,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T06:49:31Z"
+              "updatedAt": "2026-12-21T06:52:13Z"
             }
           ]
         },
@@ -703,16 +727,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T06:46:48Z",
+          "updatedAt": "2026-12-21T06:50:58Z",
           "prs": [
             {
               "number": 1922,
               "title": "One judgement of whether a run is dead, shared by the waits (#1913)",
               "url": "https://github.com/yuma-seno/atomaton/pull/1922",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T06:48:41Z"
+              "updatedAt": "2026-12-21T06:52:56Z"
             }
           ]
         },
@@ -773,30 +797,6 @@
       ]
     },
     {
-      "number": 1759,
-      "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1759",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T06:08:57Z",
-      "prs": [
-        {
-          "number": 1762,
-          "title": "Give the untrusted tool user its own USER, LOGNAME and XDG_RUNTIME_DIR",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1762",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-19T18:57:06Z"
-        }
-      ]
-    },
-    {
       "number": 1930,
       "title": "v0.45.15 の atomaton-runner.yml が env で cancelled() を使い、GitHub に workflow として読まれない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1930",
@@ -807,7 +807,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T06:49:39Z",
+      "updatedAt": "2026-12-21T06:51:49Z",
       "prs": [
         {
           "number": 1931,
