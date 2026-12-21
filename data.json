@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T22:34:48.406Z",
+  "generatedAt": "2026-12-21T22:39:14.376Z",
   "runNumber": "3389",
   "issues": [
     {
@@ -31,7 +31,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-21T22:24:30Z"
+              "updatedAt": "2026-12-21T22:38:52Z"
             }
           ]
         },
@@ -885,7 +885,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T22:34:46Z"
+              "updatedAt": "2026-12-21T22:39:12Z"
             }
           ]
         }
@@ -1403,6 +1403,54 @@
       "prs": []
     },
     {
+      "number": 2007,
+      "title": "merge_base_into_branch が変更を適用したあとにタイムアウトする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2007",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T22:36:08Z",
+      "prs": [
+        {
+          "number": 2010,
+          "title": "Raise github server request timeout so merge_base_into_branch reports its result (#2007)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2010",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T21:13:19Z"
+        }
+      ]
+    },
+    {
+      "number": 347,
+      "title": "外部の主張が偽になっても検出されない箇所（#158 の型、未修正6件）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/347",
+      "state": "done",
+      "parent": 149,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T22:35:04Z",
+      "prs": [
+        {
+          "number": 366,
+          "title": "Give each stale claim its failure signal, and read the tool docs against the roster",
+          "url": "https://github.com/yuma-seno/atomaton/pull/366",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "FAILURE",
+          "updatedAt": "2026-12-21T22:07:02Z"
+        }
+      ]
+    },
+    {
       "number": 1839,
       "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1839",
@@ -1496,30 +1544,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-21T18:53:27Z"
-        }
-      ]
-    },
-    {
-      "number": 2007,
-      "title": "merge_base_into_branch が変更を適用したあとにタイムアウトする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2007",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T21:17:43Z",
-      "prs": [
-        {
-          "number": 2010,
-          "title": "Raise github server request timeout so merge_base_into_branch reports its result (#2007)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2010",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T21:13:19Z"
         }
       ]
     },
@@ -4921,7 +4945,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-17T11:47:52Z",
+          "updatedAt": "2026-12-21T22:36:22Z",
           "prs": [
             {
               "number": 1594,
@@ -9154,7 +9178,7 @@
           "state": "MERGED",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-11T00:59:54Z"
+          "updatedAt": "2026-12-21T22:37:04Z"
         }
       ]
     },
@@ -10881,30 +10905,6 @@
       },
       "updatedAt": "2026-12-07T16:16:08Z",
       "prs": []
-    },
-    {
-      "number": 1038,
-      "title": "ボールが落ちる形の全体点検：dispatch・claim 前終了・release の届かない経路を洗う",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1038",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-07T16:16:08Z",
-      "prs": [
-        {
-          "number": 1039,
-          "title": "A machinery-dispatched run carrying an ask always takes its turn (#1037 shape)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1039",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-07T16:00:38Z"
-        }
-      ]
     }
   ]
 }
