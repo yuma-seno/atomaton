@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T18:59:58.963Z",
-  "runNumber": "3358",
+  "generatedAt": "2026-12-21T19:03:33.420Z",
+  "runNumber": "3357",
   "issues": [
     {
       "number": 1839,
@@ -563,7 +563,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T17:02:50Z",
+              "updatedAt": "2026-12-21T19:02:58Z",
               "prs": [
                 {
                   "number": 1951,
@@ -682,7 +682,7 @@
             "done": 2,
             "total": 5
           },
-          "updatedAt": "2026-12-21T17:03:28Z",
+          "updatedAt": "2026-12-21T19:03:31Z",
           "prs": []
         },
         {
@@ -1280,22 +1280,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T18:58:33Z",
-      "prs": []
-    },
-    {
-      "number": 2007,
-      "title": "merge_base_into_branch が変更を適用したあとにタイムアウトする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2007",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T18:58:32Z",
-      "prs": []
+      "updatedAt": "2026-12-21T19:03:32Z",
+      "prs": [
+        {
+          "number": 2009,
+          "title": "patrol: strip turn labels left on closed nodes",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2009",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T19:02:39Z"
+        }
+      ]
     },
     {
       "number": 1978,
@@ -1308,14 +1304,14 @@
           "number": 1987,
           "title": "Trace and fix: validation run 50761961415 never registered as atomaton-check on PR #1942's head",
           "url": "https://github.com/yuma-seno/atomaton/issues/1987",
-          "state": "running",
+          "state": "done",
           "parent": 1978,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T18:59:58Z",
+          "updatedAt": "2026-12-21T19:02:04Z",
           "prs": [
             {
               "number": 1989,
@@ -1368,11 +1364,35 @@
         }
       ],
       "progress": {
-        "done": 2,
+        "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-21T18:57:50Z",
+      "updatedAt": "2026-12-21T19:01:58Z",
       "prs": []
+    },
+    {
+      "number": 2007,
+      "title": "merge_base_into_branch が変更を適用したあとにタイムアウトする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2007",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T19:01:51Z",
+      "prs": [
+        {
+          "number": 2010,
+          "title": "Raise github server request timeout so merge_base_into_branch reports its result (#2007)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2010",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T19:02:18Z"
+        }
+      ]
     },
     {
       "number": 1974,
