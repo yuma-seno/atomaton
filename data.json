@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T03:10:46.875Z",
-  "runNumber": "3118",
+  "generatedAt": "2026-12-21T03:12:23.279Z",
+  "runNumber": "3116",
   "issues": [
     {
       "number": 1872,
@@ -43,6 +43,20 @@
           "parent": 1872,
           "children": [
             {
+              "number": 1910,
+              "title": "stale-lock と patrol を requestOf で判断する（#1898 の 3/6）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1910",
+              "state": "running",
+              "parent": 1898,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T03:12:22Z",
+              "prs": []
+            },
+            {
               "number": 1911,
               "title": "保留の印を requestOf の表示だけにする（#1898 の 4/6）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1911",
@@ -53,7 +67,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T03:08:49Z",
+              "updatedAt": "2026-12-21T03:12:14Z",
               "prs": []
             },
             {
@@ -67,21 +81,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T03:08:45Z",
-              "prs": []
-            },
-            {
-              "number": 1910,
-              "title": "stale-lock と patrol を requestOf で判断する（#1898 の 3/6）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1910",
-              "state": "open",
-              "parent": 1898,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T03:08:37Z",
+              "updatedAt": "2026-12-21T03:11:57Z",
               "prs": []
             },
             {
@@ -980,7 +980,7 @@
         "done": 9,
         "total": 9
       },
-      "updatedAt": "2026-12-21T03:09:42Z",
+      "updatedAt": "2026-12-21T03:11:53Z",
       "prs": [
         {
           "number": 1904,
