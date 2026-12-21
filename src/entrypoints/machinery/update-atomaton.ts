@@ -118,7 +118,8 @@ import { readConfigText } from "../../adapters/runner/config.ts";
 import { refusedAbandonedPaths } from "../../domain/machinery/refused-paths.ts";
 import { REFUSED_TRAILER } from "./lib/git-read.ts";
 import { classifyLeftovers } from "../../domain/machinery/abandoned-files.ts";
-import { leftoversOf, planUpdate, restrictPlan, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
+import { leftoversOf, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
+import { overwritePlan } from "./lib/overwrite-plan.ts";
 import {
   checksVerdict,
   updateMergeVerdict,
@@ -783,10 +784,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
   const tree = readTreeFiles(paths);
   // `plan` is the machinery's: what this branch writes, and what it replaced. The
   // definitions are never written, only shown: the diff between the two releases.
-  const plan = restrictPlan(
-    planUpdate(local.manifest.version, targetTag, baseRelease.files.files, targetRelease.files.files, tree),
-    isOverwrittenByUpdate,
-  );
+  const plan = overwritePlan(local.manifest.version, targetTag, baseRelease.files.files, targetRelease.files.files, tree);
   const definitionsDiff = definitionDiff(baseRelease.files.files, targetRelease.files.files);
   const configProblemList = configProblemsOf(targetTag, targetRelease.files);
   // No proposal AND no local difference: with a difference the overwrite has something
