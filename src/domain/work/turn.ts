@@ -520,9 +520,8 @@ export function workOpenUnder(
  * readiness read that failed (#947). Both are settled by one validation of the same
  * head — a check that lands, and a re-read of the answer nobody could read.
  *
- * It is deliberately NOT suppressed by an earlier dispatch. `check_merge_readiness`
- * starts a validation itself for a required check that has never run
- * (`needsCiDispatch`), and that dispatch carries no ask of its own — so the verdict's
+ * It is deliberately NOT suppressed by an earlier dispatch. `create_pr` and
+ * `commit_and_push` start a validation that carries no ask of its own — so the verdict's
  * dispatch answers whatever the pull request's thread still asks for (#1230). Two runs
  * in `atomaton-validate-<number>` cancel each other on that group, so arming over the
  * earlier one costs a cancelled start and is the only way the wait ends with a dispatch

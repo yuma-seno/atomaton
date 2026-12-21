@@ -13,7 +13,7 @@ import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { mergedNodeOn } from "../../../../../adapters/github/merged-node.ts";
 import { decidePostMergeHandoff } from "../../../../../domain/work/handoff.ts";
 import { isIssueRun, isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
-import { dispatchPostMergeAgent, dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
+import { dispatchPostMergeAgent } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { formatBlockers } from "../../../../../domain/delivery/merge-readiness.ts";
 import { executeMerge } from "../../../../../adapters/github/merge-execution.ts";
 import { log, REPO, mcpFail } from "./plumbing.ts";
@@ -47,8 +47,7 @@ export async function mergePr(): Promise<string> {
   // This call site supplies the actor (an agent), and nothing here builds a merge
   // command — which is what `tests/contract/merge-sites.test.ts` holds.
   const execution = executeMerge({ repo: REPO, number: num, actor: "agent", throwOnFailure: mcpFail });
-  const { declared, refs } = execution;
-  const { headRefName } = refs;
+  const { declared } = execution;
   const readiness = execution.readiness;
   // On every answer, refusal and merge alike: a stacked merge skipped the three
   // checks that ask whether an agent may merge at all, and an answer that says
@@ -66,23 +65,10 @@ export async function mergePr(): Promise<string> {
   };
   if (execution.stage === "not-ready") {
     log(`mergePr: refusing PR #${num} — ${readiness.blockers.map((b) => b.kind).join(", ")}`);
-    // Validation, not the check workflow directly: only the mirror it writes satisfies a
-    // required context. See `dispatchPrValidation`. Two reasons ask for one, and a single
-    // run answers both: a required context nothing has written yet (`needsCiDispatch`),
-    // and a mirror holding an older verdict than CI's own run of that name — the state
-    // #807's merge was refused in, where the verdict exists and only the check run the
-    // ruleset reads is behind it.
-    const dispatched =
-      (readiness.needsCiDispatch || readiness.needsValidationDispatch) && headRefName
-        ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false, head: refs.headRefOid })
-        : false;
     return JSON.stringify({
       merged: false,
       blockers: readiness.blockers,
       ...stackedMerge,
-      // Which recovery this was, if any: the two are one dispatch but not one reason.
-      ci_dispatched: dispatched && readiness.needsCiDispatch,
-      validation_dispatched: dispatched && readiness.needsValidationDispatch,
       reason: `Not mergeable:\n${formatBlockers(readiness.blockers)}`,
     });
   }

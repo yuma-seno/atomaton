@@ -302,8 +302,8 @@ function readChangedFiles(repo: string, num: number): ChangedFilesRead {
  *
  * Degrades to an empty list rather than failing the call. Empty reads as "no run is
  * known to be going", which is what this module answered before the read existed: a
- * `checks-missing` blocker and one dispatch attempt. So a failure costs a duplicate run
- * at worst, where throwing would refuse a merge over a read that only refines a blocker.
+ * `checks-missing` blocker. So a failure costs a misleading blocker at worst, where
+ * throwing would refuse a merge over a read that only refines a blocker.
  */
 function readActiveRuns(repo: string, sha: string): ActiveRun[] {
   const { code, stdout, stderr } = ghRead("api", `repos/${repo}/actions/runs?head_sha=${sha}`);
@@ -353,8 +353,7 @@ const NO_CI_RUNS: CiRunsNamingHead = { active: [], namesHead: false };
  *
  * `active` is the unfinished ones: without it the whole CI window looks like
  * `checks-missing` — the required context is not written until the run finishes, nothing
- * is active on the commit, so the gate reports "nobody started it" and dispatches a
- * second run on every call. The gate is asking "is anything running that will write this
+ * is active on the commit, so the gate reports "nobody started it". The gate is asking "is anything running that will write this
  * context", and after #813 the answer includes a run that names this commit in its title.
  *
  * `namesHead` is the durable half of the same read: a run that has FINISHED still names
@@ -467,8 +466,8 @@ export function stackedMergeOf(repo: string, body: string, baseRefName: string):
  * Read from the hold markers on the pull request (#965): the machinery's own statement
  * that it has asked for a run here. Every site that dispatches validation writes one, and
  * each only after the dispatch was ACCEPTED — `commit_and_push` strips the marker back off
- * its push comment when the dispatch is refused, `create_pr` and `check_merge_readiness`
- * post theirs after the dispatch succeeds. So a hold still standing is a dispatch that went
+ * its push comment when the dispatch is refused, `create_pr` posts
+ * its after the dispatch succeeds. So a hold still standing is a dispatch that went
  * out, which is the one fact about a validation in progress that nothing else records.
  *
  * The MARKER, not the wording, and the machinery's comments only: a person quoting one in

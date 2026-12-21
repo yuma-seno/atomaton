@@ -229,6 +229,7 @@ export type BlockerKind =
   | "behind"
   | "blocked"
   | "checks-missing"
+  | "validation-not-started"
   | "checks-pending"
   | "checks-failing"
   | "checks-stale"
@@ -248,101 +249,9 @@ export interface Blocker {
   detail: string;
 }
 
-/**
- * Blockers that mean this head commit is going to change, so anything started against it
- * now is written on the wrong commit.
- *
- * The narrow rule, and the one both recovery paths below share: a draft, a conflict, a
- * branch behind its base, a closed pull request and a mergeability nobody has computed
- * are all about to move the head. Everything else leaves it exactly as it is.
- */
-const HEAD_WILL_CHANGE: ReadonlySet<BlockerKind> = new Set([
-  "not-open",
-  "draft",
-  "conflicting",
-  "behind",
-  "mergeability-unknown",
-]);
-
-/**
- * Blockers that mean a CI run started against this head commit would be thrown away.
- *
- * `needsCiDispatch` is the recovery path for a required check that never got
- * written -- the normal path is `create_pr` and `commit_and_push` dispatching
- * validation, and this exists for when that did not happen. It fires when a
- * check is missing and nothing in this list is in the way. What the caller starts is
- * a validation, because a validation is what writes the context: the check run of a
- * `workflow_dispatch` run on its own is not counted by a ruleset.
- *
- * It used to fire only when `checks-missing` was the sole blocker, which is a
- * different and much narrower rule: at the time `merge.policy` defaulted to
- * `"manual"`, and that added a `merge-policy` blocker to every pull request. So
- * on any project then using the default -- most of them -- the recovery path
- * could never run at all, and the person who has to do the merge was left
- * waiting on a required check that nothing was going to create.
- *
- * The rule is now about the commit rather than about the merge. `merge-policy`,
- * `human-authored`, `governance-change`, `merge-gate`, `gate-config-invalid`,
- * `governance-unknown` and `blocked` all stop the agent from merging and leave
- * the head commit exactly as it is -- so the check is still needed, and still
- * worth writing, by whoever ends up merging. The kinds below are the ones where
- * it is not: the commit must change first, or there is nothing to validate.
- *
- * `checks-pending` and `checks-failing` are here for the other reason: a run
- * already exists for this commit, so starting a second one duplicates it.
- *
- * That second reason is why a VALIDATION cannot use this set — see
- * `needsValidationDispatch`, which reads `HEAD_WILL_CHANGE` instead. A stale mirror is
- * itself a required check that is failing or pending, so sharing this set made the
- * validation guard fire exactly in the state it exists for: under `blocked`, which is
- * what a failing required check produces, `needsValidationDispatch` was false every
- * time. Not starting a second CI run is a reason about CI; it is not a reason to leave
- * the mirror holding a verdict CI has already replaced (#807).
- */
-const CI_WOULD_BE_WASTED: ReadonlySet<BlockerKind> = new Set([
-  ...HEAD_WILL_CHANGE,
-  "checks-pending",
-  "checks-failing",
-]);
-
 export interface MergeReadiness {
   ready: boolean;
   blockers: Blocker[];
-  /**
-   * True when a required check has never run on the head commit and nothing is
-   * running there either.
-   *
-   * A required context that has not registered while a workflow run for the commit is
-   * unfinished is `checks-pending`, not a reason to dispatch: the run in flight will
-   * create it.
-   */
-  needsCiDispatch: boolean;
-  /**
-   * True when a validation would add something the head commit does not have, and the
-   * head is not about to change.
-   *
-   * Two states ask for one. A mirror holding an older verdict than CI's own run of the
-   * same name (#807): the recovery is a validation rather than CI, because the verdict
-   * already exists and what is missing is the check run the ruleset reads, which
-   * `validate-pull-request.ts` writes — one dispatch moves the mirror and the next
-   * readiness check is clear. Before #807 this state was invisible: the listing's
-   * default answer reported CI's own run as the context's verdict, so this module
-   * reported the pull request ready and the merge call came back `Required status check
-   * ... is failing`.
-   *
-   * And a head commit nothing was ever started for (#1229): no check run, no run on it,
-   * no CI run naming it. On a base branch that requires a check, `needsCiDispatch` is
-   * what notices an absent one — but a stacked pull request's base requires none, so
-   * nothing noticed at all, and a lost `create_pr` dispatch left the commit unvalidated
-   * with no reviewer ever started. `needsCiDispatch` stands down here rather than
-   * stacking: one validation answers both, and `ci_dispatched` beside this is what says
-   * which recovery it was.
-   *
-   * `validationInFlight` holds both reasons down while a dispatch of this pull request is
-   * still on its way: the run that would answer either question is already coming, and a
-   * second one would cancel it.
-   */
-  needsValidationDispatch: boolean;
 }
 
 /**
@@ -547,16 +456,9 @@ function unenforcedCheckBlockers(signals: MergeStanding): Blocker[] {
  */
 export type MergeActor = "agent" | "machinery";
 
-/**
- * The answer when the judgment cannot reach a verdict at all — one blocker, and no
- * recovery dispatch.
- *
- * `needsCiDispatch` and `needsValidationDispatch` are false deliberately: both start a
- * run against a head nobody has read, and a read that failed is not evidence about that
- * head. The caller reports the blocker and asks again.
- */
+/** The answer when the judgment cannot reach a verdict at all — one blocker. The caller reports it and asks again. */
 function stoodDown(blocker: Blocker): MergeReadiness {
-  return { ready: false, blockers: [blocker], needsCiDispatch: false, needsValidationDispatch: false };
+  return { ready: false, blockers: [blocker] };
 }
 
 /**
@@ -887,33 +789,23 @@ export function decideMergeReadiness(
     }
   }
 
-  // Only where a ruleset reads the missing context: there a CI run writes it. Where none
-  // does, the missing context is `atomaton-check` itself, which only a validation writes.
-  const needsCiDispatch =
-    rulesetRequiresChecks &&
-    blockers.some((b) => b.kind === "checks-missing") && !blockers.some((b) => CI_WOULD_BE_WASTED.has(b.kind));
+  // A head nothing was ever started for (#1229) is a person's to start: this judgment only
+  // reads, and the dispatches that should have started it (`create_pr`, `commit_and_push`)
+  // are what failed. It replaces `checks-missing` rather than joining it, because it is the
+  // cause of that absence. `validationInFlight` keeps a validation dispatched a minute ago
+  // out of it: that one is on its way, and the person's start would cancel it.
+  if (!signals.validationInFlight && !signals.headStarted) {
+    const rest = blockers.filter((b) => b.kind !== "checks-missing");
+    rest.push({
+      kind: "validation-not-started",
+      detail:
+        "no validation was ever started for this head commit, so nothing has checked it; " +
+        'a person must start "Atomaton Validate PR" for this pull request',
+    });
+    return { ready: false, blockers: rest };
+  }
 
-  // The other recovery path, and the NARROWER guard. `CI_WOULD_BE_WASTED` cannot stand in
-  // here: a stale mirror is a required check that is failing or pending, so that set
-  // holds in exactly the state this exists for, and the dispatch never happened. Only a
-  // head that is going to change stops it.
-  //
-  // `!headStarted` is the second state that asks for one — see `needsValidationDispatch`.
-  // It is subordinate to `needsCiDispatch` rather than an alternative to it: a commit
-  // with a required check missing is the CI recovery's, and saying both had fired would
-  // make one dispatch read as two.
-  //
-  // `!validationInFlight` is the repeat call: a validation dispatched a minute ago is
-  // already answering whichever question is open here, and the workflow replaces a running
-  // validation rather than joining it — so the second dispatch destroys the first instead
-  // of being redundant.
-  const needsValidationDispatch =
-    !needsCiDispatch &&
-    !signals.validationInFlight &&
-    (blockers.some((b) => b.kind === "checks-stale") || !signals.headStarted) &&
-    !blockers.some((b) => HEAD_WILL_CHANGE.has(b.kind));
-
-  return { ready: blockers.length === 0, blockers, needsCiDispatch, needsValidationDispatch };
+  return { ready: blockers.length === 0, blockers };
 }
 
 /** Render blockers as a numbered list for a tool result or an issue comment. */

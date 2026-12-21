@@ -176,10 +176,10 @@ describe("ciDispatchArgs' refusals", () => {
 /**
  * One validation per head (#1318), which is the second half of #1316's report.
  *
- * Three paths in one run start a validation for the same commit — `commit_and_push`, then
- * `check_merge_readiness`, then the arm behind a parked turn — and each dispatch cancels
- * the one before it in the workflow's `concurrency` group, so one push started three runs
- * and two of them died mid-flight. The funnel asks the two facts that answer "is this head
+ * Paths in one run start a validation for the same commit — `commit_and_push`, then
+ * the arm behind a parked turn — and each dispatch cancels the one before it in the
+ * workflow's `concurrency` group, so one push started several runs and all but one died
+ * mid-flight. The funnel asks the two facts that answer "is this head
  * already being validated": the newest hold on the pull request (every dispatch path posts
  * one, naming its head) and a validation run that has not finished, created after that
  * hold. Anything it cannot read dispatches, because a spare run only costs a cancellation

@@ -157,7 +157,7 @@ describe("handoffValidationNeeded", () => {
     expect(handoffValidationNeeded(signals({ isDraft: true })).dispatch).toBe(false);
   });
 
-  // `merge-readiness.ts`'s `CI_WOULD_BE_WASTED`: the commit changes before the person
+  // The commit changes before the person
   // merges it, so a check written now would be written on the wrong commit.
   test("a head commit that is about to change is not validated", () => {
     for (const mergeStateStatus of ["DIRTY", "BEHIND", "DRAFT", "UNKNOWN", "HAS_HOOKS", ""]) {

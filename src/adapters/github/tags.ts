@@ -509,7 +509,7 @@ export const EXPIRY_HEAD_TAG = stringTag("expiry-head", "[0-9a-f]{7,40}");
  * Validation reports on a pull request — the failure brief, and the notice that the tree
  * is waiting for its conflict markers to be resolved — and every one of them used to be
  * a new comment. A head is validated more than once (`create_pr`, `commit_and_push`, a
- * person's `/agent`, `check_merge_readiness`, a re-validation after a token blip), so one
+ * person's `/agent`, a re-validation after a token blip), so one
  * head could carry the same failing brief several times over, and the marker notice —
  * which had no duplicate check at all — was re-posted in full on every re-validation of
  * an unresolved tree.
@@ -582,7 +582,7 @@ export interface MachineryHold {
  * questions a dispatch asks (`askSuperseded`'s run-coming branch, the outstanding-request
  * ordering check) do not see it, and a push ask keeps exactly the identity it had.
  *
- * Written by the three things that can start a validation:
+ * Written by the sites that start a validation on a pull request's own thread:
  *
  *   - `commit_and_push`'s push comment, which is also the ask the re-validated run
  *     claims — the claim closes the hold the way a claim closes an ask, and the tag
@@ -590,11 +590,6 @@ export interface MachineryHold {
  *   - `create_pr`, on the pull request, AFTER the dispatch succeeded. Posted before, a
  *     refused dispatch would leave a hold nothing will ever take up, and the guard
  *     would remove every person's comment on that pull request for good.
- *   - `check_merge_readiness`, on the pull request, under the same rule: it starts a
- *     validation of its own for a required context nothing has written, and the window
- *     that opens is the same one. Its dispatch names no ask, so no run claims the marker
- *     — the verdict's take-down, or the dispatch's when the agent it named was not
- *     started (#1230), is the only end it has.
  *
  * The other end of its life is `validate-pull-request.ts`: a verdict that dispatches
  * nobody deletes the unclaimed hold markers, because nothing is coming to take them.
