@@ -2,7 +2,7 @@ import { runsOn } from "./actions/runs-on.ts";
 import { Workflow, NormalJob } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
-import { JobCondition, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
+import { ghCallEnv, ghCallSteps, JobCondition, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
 import { ATOMA_DEFAULT_VERSION, ATOMA_VERSION_DESC, checkoutAtomaSourceStep } from "./actions/atoma-cli.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import {
@@ -163,6 +163,9 @@ const runJob = new NormalJob("run", {
     "cancel-in-progress": false,
   },
   permissions: ATOMATON_WORKFLOW_PERMISSIONS,
+  // Under the run directory because that is what the tool users may write: the agent's
+  // MCP servers inherit this variable and append their `gh` counts to the same file.
+  env: ghCallEnv("${{ runner.temp }}/atomaton-run/gh-calls.jsonl"),
   // `ATOMATON_MACHINERY_ROOT` is deliberately NOT a job-level `env:` any more. It used
   // to be, set to the relative `atomaton-machinery`, and the step that moves the
   // machinery out of the work tree then wrote the absolute path to `$GITHUB_ENV`.
@@ -975,6 +978,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     env: { GH_TOKEN: "${{ github.token }}" },
     run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, logRateLimitRef, { phase: "end" })}\n`,
   }),
+  ...ghCallSteps(EXPORTED_MACHINERY),
 ]);
 
 export const atomatonRunner = new Workflow("atomaton-runner", {
