@@ -278,6 +278,9 @@ describe("tools.yaml is valid YAML with the shape atoma expects", () => {
       // that answers: a call cut off here is discarded and the answer arrives after
       // nobody is waiting for it.
       "attachments",
+      // `commit_and_push` and `merge_base_into_branch` push over the network; a call
+      // cut off at the default 60s has already moved the branch (#2007).
+      "github",
     ]);
     for (const [name, entry] of Object.entries(parse(SOURCE))) {
       if (entry.request_timeout_secs === undefined) continue;

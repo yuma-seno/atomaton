@@ -124,6 +124,11 @@ tools:
         - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/github.ts"
       env:
         GH_TOKEN: "${GH_TOKEN}"
+      # The default 60 cuts a call off AFTER its git work has landed: a push (or the
+      # `fetch --unshallow` before a merge) that outlasts it comes back as "The
+      # operation timed out." while the branch has moved (#2007), and the caller reads
+      # a merge that happened as one that did not.
+      request_timeout_secs: 300
       hooks:
         {}
     # Somebody ELSE's repository, read and never written. A second entry rather than two
