@@ -86719,15 +86719,16 @@
   {
     "path": "sessions/issue-1968/reviewer.json",
     "agent": "reviewer",
-    "messages": 10,
-    "calls": 2,
-    "failed": 0,
+    "messages": 19,
+    "calls": 5,
+    "failed": 2,
     "refused": 0,
     "skills": [],
     "reported": true,
     "tools": {
       "grep": 1,
-      "check_merge_readiness": 1
+      "check_merge_readiness": 3,
+      "merge_base_into_branch": 1
     },
     "acts": {},
     "runs": [
@@ -86745,6 +86746,22 @@
           },
           "github": {
             "check_merge_readiness": 1
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-21T11:38:06Z",
+        "ended": "2026-12-21T11:39:39Z",
+        "seconds": 93,
+        "ended_because": "completed",
+        "messages": 19,
+        "compactions": 0,
+        "iterations": 4,
+        "server_calls": {
+          "github": {
+            "check_merge_readiness": 2,
+            "merge_base_into_branch": 1
           }
         },
         "loop_recoveries": 0
