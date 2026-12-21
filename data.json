@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T00:46:13.229Z",
+  "generatedAt": "2026-12-21T00:50:14.040Z",
   "runNumber": "3083",
   "issues": [
     {
@@ -558,7 +558,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T00:45:44Z"
+              "updatedAt": "2026-12-21T00:50:22Z"
             }
           ]
         }
@@ -626,14 +626,14 @@
               "number": 1893,
               "title": "一時的な provider 障害の run が patrol に再開される挙動の試験を足す（読む側）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1893",
-              "state": "running",
+              "state": "done",
               "parent": 1887,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T00:46:12Z",
+              "updatedAt": "2026-12-21T00:50:12Z",
               "prs": [
                 {
                   "number": 1894,
@@ -672,10 +672,10 @@
             }
           ],
           "progress": {
-            "done": 1,
+            "done": 2,
             "total": 2
           },
-          "updatedAt": "2026-12-21T00:06:23Z",
+          "updatedAt": "2026-12-21T00:48:25Z",
           "prs": []
         },
         {
