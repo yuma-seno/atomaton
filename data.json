@@ -1,62 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T14:13:08.956Z",
-  "runNumber": "3291",
+  "generatedAt": "2026-12-21T14:14:17.824Z",
+  "runNumber": "1635",
   "issues": [
-    {
-      "number": 1978,
-      "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1978",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1981,
-          "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1981",
-          "state": "done",
-          "parent": 1978,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T14:03:55Z",
-          "prs": [
-            {
-              "number": 1985,
-              "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1985",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T14:00:21Z"
-            }
-          ]
-        },
-        {
-          "number": 1982,
-          "title": "Find why the base-merge pushes on PR #1942 started no validation",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1982",
-          "state": "done",
-          "parent": 1978,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T13:10:22Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 2
-      },
-      "updatedAt": "2026-12-21T14:11:42Z",
-      "prs": []
-    },
     {
       "number": 1872,
       "title": "push 後の /reviewer が CI の緑のあと起動されない：Validate PR は保留を外し、ガードは依頼待ちと見て人のコメントを消す（依頼の状態が場所ごとに食い違う）",
@@ -726,7 +673,7 @@
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-21T14:13:05Z",
+                  "updatedAt": "2026-12-21T14:13:23Z",
                   "prs": [
                     {
                       "number": 1983,
@@ -744,7 +691,7 @@
                 "done": 1,
                 "total": 1
               },
-              "updatedAt": "2026-12-21T14:13:07Z",
+              "updatedAt": "2026-12-21T14:13:13Z",
               "prs": []
             }
           ],
@@ -1214,8 +1161,17 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T14:09:23Z",
+      "updatedAt": "2026-12-21T14:14:17Z",
       "prs": [
+        {
+          "number": 1986,
+          "title": "Agents: distributed machinery is fixed upstream, reported through a person",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1986",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T14:14:15Z"
+        },
         {
           "number": 1977,
           "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
@@ -1226,6 +1182,59 @@
           "updatedAt": "2026-12-21T12:25:17Z"
         }
       ]
+    },
+    {
+      "number": 1978,
+      "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1978",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1981,
+          "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1981",
+          "state": "done",
+          "parent": 1978,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T14:03:55Z",
+          "prs": [
+            {
+              "number": 1985,
+              "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1985",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T14:00:21Z"
+            }
+          ]
+        },
+        {
+          "number": 1982,
+          "title": "Find why the base-merge pushes on PR #1942 started no validation",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1982",
+          "state": "done",
+          "parent": 1978,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T13:10:22Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 2
+      },
+      "updatedAt": "2026-12-21T14:14:16Z",
+      "prs": []
     },
     {
       "number": 1974,
