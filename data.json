@@ -1,9 +1,127 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T21:01:22.382Z",
-  "runNumber": "3377",
+  "generatedAt": "2026-12-21T21:04:04.006Z",
   "issues": [
+    {
+      "number": 1991,
+      "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1991",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 1999,
+          "title": "L6: Atomaton only: delete release.yml, its contract test and unused release scripts",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1999",
+          "state": "open",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T21:03:31Z",
+          "prs": []
+        },
+        {
+          "number": 1998,
+          "title": "L5: update PR goes through the auto-merge job; delete the check-watching loop in update-atomaton.ts",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1998",
+          "state": "open",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T16:30:42Z",
+          "prs": []
+        },
+        {
+          "number": 1997,
+          "title": "L4: auto-merge job in validate-pr, dispatchCd on workflow token, statuses:write contract test",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1997",
+          "state": "open",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T16:30:37Z",
+          "prs": []
+        },
+        {
+          "number": 1996,
+          "title": "L3: Shipped release workflow atomaton-release.wac.ts that opens a marked PR",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1996",
+          "state": "open",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T16:30:32Z",
+          "prs": []
+        },
+        {
+          "number": 1995,
+          "title": "L2: `release.bump` config key (schema, docs, shipped default, atomaton's bump script)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1995",
+          "state": "done",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T21:04:03Z",
+          "prs": [
+            {
+              "number": 2000,
+              "title": "L2: `release.bump` config key (schema, docs, atomaton's bump script)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2000",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T21:02:08Z"
+            }
+          ]
+        },
+        {
+          "number": 1994,
+          "title": "L1: Auto-merge eligibility in machineryMayMerge (marker kind table, provenance status)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1994",
+          "state": "done",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T17:59:43Z",
+          "prs": [
+            {
+              "number": 2001,
+              "title": "L1: auto-merge eligibility inside machineryMayMerge",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2001",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T17:52:47Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 6
+      },
+      "updatedAt": "2026-12-21T21:03:14Z",
+      "prs": []
+    },
     {
       "number": 1978,
       "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
@@ -111,7 +229,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T20:50:21Z"
+          "updatedAt": "2026-12-21T21:02:38Z"
         }
       ]
     },
@@ -211,125 +329,6 @@
           "updatedAt": "2026-12-21T18:53:27Z"
         }
       ]
-    },
-    {
-      "number": 1991,
-      "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1991",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1995,
-          "title": "L2: `release.bump` config key (schema, docs, shipped default, atomaton's bump script)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1995",
-          "state": "needs",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T17:33:26Z",
-          "prs": [
-            {
-              "number": 2000,
-              "title": "L2: `release.bump` config key (schema, docs, atomaton's bump script)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2000",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T20:03:30Z"
-            }
-          ]
-        },
-        {
-          "number": 1999,
-          "title": "L6: Atomaton only: delete release.yml, its contract test and unused release scripts",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1999",
-          "state": "open",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T16:30:47Z",
-          "prs": []
-        },
-        {
-          "number": 1998,
-          "title": "L5: update PR goes through the auto-merge job; delete the check-watching loop in update-atomaton.ts",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1998",
-          "state": "open",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T16:30:42Z",
-          "prs": []
-        },
-        {
-          "number": 1997,
-          "title": "L4: auto-merge job in validate-pr, dispatchCd on workflow token, statuses:write contract test",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1997",
-          "state": "open",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T16:30:37Z",
-          "prs": []
-        },
-        {
-          "number": 1996,
-          "title": "L3: Shipped release workflow atomaton-release.wac.ts that opens a marked PR",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1996",
-          "state": "open",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T16:30:32Z",
-          "prs": []
-        },
-        {
-          "number": 1994,
-          "title": "L1: Auto-merge eligibility in machineryMayMerge (marker kind table, provenance status)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1994",
-          "state": "done",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T17:59:43Z",
-          "prs": [
-            {
-              "number": 2001,
-              "title": "L1: auto-merge eligibility inside machineryMayMerge",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2001",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T17:52:47Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 6
-      },
-      "updatedAt": "2026-12-21T17:57:09Z",
-      "prs": []
     },
     {
       "number": 1957,
