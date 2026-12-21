@@ -220,6 +220,8 @@ On re-entry:
 
 `request_close_issue` carries the consolidated result in `summary`. Whether it closes the issue itself or asks the person who opened it to close it is the tool's own decision, taken from who opened it — not something to check first, and not something to report. For those two post-merge outcomes, never replace the call with a plain final response — the ending for a question or an investigation is the other one, stated in `What the person asked for` above.
 
+**A conclusion that made nothing says why, criterion by criterion.** When you conclude with no pull request, commit or sub-issue on the thread, `summary` states, for each acceptance criterion, whether it is met and the evidence (what you read or ran). The tool tells the person "concluded without making anything" and shows your summary as the reason, so a one-word summary leaves them with nothing to judge by.
+
 **The conclusion is written once.** Whatever this run was waiting on is on the
 thread above it — a child's report, a merged pull request, the comment the issue
 asked for. `summary` adds what that does not already say: what you verified, and
