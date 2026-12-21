@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T03:15:57.300Z",
-  "runNumber": "3118",
+  "generatedAt": "2026-12-21T03:16:07.768Z",
+  "runNumber": "3121",
   "issues": [
     {
       "number": 1872,
@@ -43,6 +43,20 @@
           "parent": 1872,
           "children": [
             {
+              "number": 1911,
+              "title": "保留の印を requestOf の表示だけにする（#1898 の 4/6）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1911",
+              "state": "running",
+              "parent": 1898,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T03:16:07Z",
+              "prs": []
+            },
+            {
               "number": 1910,
               "title": "stale-lock と patrol を requestOf で判断する（#1898 の 3/6）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1910",
@@ -68,20 +82,6 @@
                 "total": 0
               },
               "updatedAt": "2026-12-21T03:13:14Z",
-              "prs": []
-            },
-            {
-              "number": 1911,
-              "title": "保留の印を requestOf の表示だけにする（#1898 の 4/6）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1911",
-              "state": "running",
-              "parent": 1898,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T03:12:42Z",
               "prs": []
             },
             {
@@ -994,6 +994,20 @@
       "prs": []
     },
     {
+      "number": 1908,
+      "title": "diff を渡す道具が、切ったときに全体の量と外れたファイルを言わない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1908",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T03:15:59Z",
+      "prs": []
+    },
+    {
       "number": 1907,
       "title": "search MCP の起動が外からのモデル取得を待ち、live-tools ガードが時々 300 秒で落ちる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1907",
@@ -1033,20 +1047,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-21T02:35:52Z",
-      "prs": []
-    },
-    {
-      "number": 1908,
-      "title": "diff を渡す道具が、切ったときに全体の量と外れたファイルを言わない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1908",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T02:03:03Z",
       "prs": []
     },
     {
