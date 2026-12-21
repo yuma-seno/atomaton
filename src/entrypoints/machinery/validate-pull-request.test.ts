@@ -465,6 +465,10 @@ describe("notifyCiWaiting, through the whole script", () => {
       // commit as an input, or -- where the input is not declared yet -- the branch.
       { match: ["-f", "pr_head="], stdout: "" },
       { match: ["workflow", "run", CI, "--repo"], stdout: "" },
+      // The mirrored check's writes land by default, because an unanswered write now ends
+      // the script red (#1987). Only `the mirrored check` tests override this, in front.
+      { match: ["POST", "check-runs"], stdout: "{}" },
+      { match: ["PATCH", "check-runs"], stdout: "{}" },
     ];
     const dir = mkdtempSync(join(tmpdir(), "atomaton-validate-"));
     // No `checks.your_workflow`: the SHIPPED check workflow, which is the arm #832
@@ -541,7 +545,11 @@ describe("notifyCiWaiting, through the whole script", () => {
           ...(options.ask === undefined ? [] : ["--ask", String(options.ask)]),
           "--timeout-seconds", options.timeoutSeconds ?? "1",
         ],
-        { rules, env: { GITHUB_OUTPUT: outputFile, ATOMATON_MACHINERY_ROOT: configDir } },
+        {
+          rules,
+          // Three retries of a failed check write, none of them waited for.
+          env: { GITHUB_OUTPUT: outputFile, ATOMATON_MACHINERY_ROOT: configDir, ATOMATON_CHECK_WRITE_BACKOFF_SECONDS: "0,0,0" },
+        },
       );
       if (result.status !== (options.exit ?? 0)) throw new Error(`script failed: ${result.stderr}`);
       const comments = result.ghCalls
@@ -2048,12 +2056,9 @@ describe("notifyCiWaiting, through the whole script", () => {
    * The mirror is the only check a ruleset accepts (see the script's header), and a
    * write that failed used to be a warning with a green exit: the run looked fine, the
    * head commit carried no required check, and the pull request went to a person who
-   * could not merge it (#632). It is retried once now, and a second failure is an error
-   * annotation naming the check.
-   *
-   * The exit code still does not follow the failure. The steps after this one read this
-   * script's outputs through `if:`, so a red step would take the verdict with it — and
-   * the verdict is written either way.
+   * could not merge it (#632). It is retried with backoff now, and a write that never
+   * lands is an error annotation naming the check and a red exit (#1987), taken after
+   * the outputs and comments are written.
    */
   describe("the mirrored check", () => {
     /** One required context on the base branch, so the mirror loop writes exactly one. */
@@ -2101,7 +2106,7 @@ describe("notifyCiWaiting, through the whole script", () => {
         ],
       });
       expect(posts(v).length).toBe(2);
-      expect(v.stderr).toContain("retrying once");
+      expect(v.stderr).toContain("retrying in");
       expect(v.stderr).toContain('wrote check "atomaton-check" as success');
     }, WAIT);
 
@@ -2205,19 +2210,41 @@ describe("notifyCiWaiting, through the whole script", () => {
       expect(v.stderr).toContain("could not list the check runs");
     });
 
-    test("a write that keeps failing is an error naming the check, and the run still ends green", () => {
+    // #1987: a 403 rate limit hit the write, the run ended green, and PR #1942's head never
+    // carried the check. The write is retried with backoff (1 try + 3 retries) and, when it
+    // never lands, the run ends red — after the outputs are written.
+    test("a write that keeps failing on a rate limit is retried, then fails the run visibly", () => {
       const v = runValidation({
         existing: ciActionRun("completed", "success"),
         asked: false,
-        extraRules: [required, { match: ["POST", "check-runs"], code: 1, stdout: "HTTP 500" }],
+        exit: 1,
+        extraRules: [
+          required,
+          { match: ["POST", "check-runs"], code: 1, stdout: "gh: API rate limit exceeded for installation (HTTP 403)" },
+        ],
       });
-      expect(v.status).toBe(0);
-      expect(posts(v).length).toBe(2);
+      expect(v.status).toBe(1);
+      expect(posts(v).length).toBe(4);
       expect(v.stderr).toContain("::error::");
       expect(v.stderr).toContain('"atomaton-check"');
-      // The outputs the steps after this one read are still written.
+      // The outputs are written before the red exit.
       expect(v.out.conclusion).toBe("success");
       expect(v.out.verdict_passed).toBe("true");
+    }, WAIT);
+
+    test("a write that lands after rate-limit failures ends green", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        asked: false,
+        extraRules: [
+          required,
+          { match: ["POST", "check-runs"], code: 1, stdout: "HTTP 403 rate limit", attempt: 1 },
+          { match: ["POST", "check-runs"], code: 1, stdout: "HTTP 403 rate limit", attempt: 2 },
+          { match: ["POST", "check-runs"], stdout: "{}" },
+        ],
+      });
+      expect(v.status).toBe(0);
+      expect(posts(v).length).toBe(3);
     }, WAIT);
   });
 });
