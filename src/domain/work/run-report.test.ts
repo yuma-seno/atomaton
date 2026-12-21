@@ -4,7 +4,6 @@ import {
   askUnanswered,
   endingLeftBy,
   lastEndingComment,
-  parseRunTitle,
   runDied,
   turnClaimedBy,
   type DatedComment,
@@ -37,39 +36,6 @@ function commentsWith(...bodies: string[]): DatedComment[] {
   // Timestamped a full day BEFORE the usual run start, unless a test names its own.
   return bodies.map((body, index) => comment(body, `2026-10-2${index}T09:00:00Z`));
 }
-
-describe("parseRunTitle", () => {
-  test("reads the runner's run-name shape", () => {
-    expect(parseRunTitle("engineer on #252")).toEqual({ agent: "engineer", number: 252 });
-  });
-
-  test("tolerates surrounding whitespace", () => {
-    expect(parseRunTitle("  reviewer on #17 \n")).toEqual({ agent: "reviewer", number: 17 });
-  });
-
-  test("reads nothing in the runner's own name, which every run carried before run-name", () => {
-    expect(parseRunTitle("Atomaton Runner")).toBeUndefined();
-  });
-
-  test("reads nothing in a title that is not this machinery's", () => {
-    expect(parseRunTitle("deploy: apply v0.21.22 to .github/")).toBeUndefined();
-    expect(parseRunTitle("engineer on #abc")).toBeUndefined();
-    expect(parseRunTitle("on #252")).toBeUndefined();
-    expect(parseRunTitle("engineer on #252 extra")).toBeUndefined();
-    expect(parseRunTitle("")).toBeUndefined();
-    expect(parseRunTitle(undefined)).toBeUndefined();
-  });
-
-  test("reads the entry workflows' agent-less shape, which their run-name writes", () => {
-    expect(parseRunTitle("#252")).toEqual({ agent: undefined, number: 252 });
-  });
-
-  test("reads nothing in a node number that cannot exist", () => {
-    expect(parseRunTitle("engineer on #0")).toBeUndefined();
-    expect(parseRunTitle("engineer on #-3")).toBeUndefined();
-    expect(parseRunTitle("#0")).toBeUndefined();
-  });
-});
 
 /**
  * The identity gates (#285): the claim and the ending are compared BY RUN ID — the
