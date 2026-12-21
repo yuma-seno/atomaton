@@ -88,3 +88,18 @@ export function rateLimitLine(phase: string, core: CoreRateLimit, resetAt: strin
 export function quotaLow(core: CoreRateLimit, threshold: number): boolean {
   return core.remaining < threshold;
 }
+
+/** What one job (or step) of one run asked GitHub for. Written by the job, read by the metrics report. */
+export interface GhCallRecord {
+  runId: string;
+  attempt: string;
+  workflow: string;
+  job: string;
+  step?: string;
+  /** ISO time. */
+  at: string;
+  /** endpointKey -> count. */
+  counts: Record<string, number>;
+  /** `[rate-limit]` core.used before and after. */
+  coreUsed?: { start?: number; end?: number };
+}

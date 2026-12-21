@@ -47,6 +47,8 @@ import { leftClosingReport } from "../../domain/record/closing-report.ts";
 import type { Session } from "../../domain/work/session.ts";
 import { sessionEndedAt, within, type RunRecord, type Window } from "../../domain/record/metrics-windows.ts";
 import { renderReport } from "../../domain/record/metrics-report.ts";
+import { renderGhCalls } from "../../domain/record/gh-calls.ts";
+import type { GhCallRecord } from "../../domain/delivery/api-usage.ts";
 import { parseTokenLine } from "../../domain/record/token-line.ts";
 
 export const ref = defineScript(import.meta.url);
@@ -391,6 +393,14 @@ function sessionDates(paths: readonly string[]): Map<string, string> {
   return out;
 }
 
+/**
+ * Where the records are read from. The writing side (`listGhCallRecords` in api-usage.ts)
+ * is a separate change; until it lands there is nothing to read and the section says so.
+ */
+function ghCallRecords(): GhCallRecord[] {
+  return [];
+}
+
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -443,7 +453,10 @@ function main(): void {
       // window printed the all-time total under its own heading.
       tokens.filter((t) => within(t.at, window, now)),
     );
-  const report = renderReport(metricsOf(sessions, tools, skills, tokens), forWindow, now);
+  const ghCalls = ghCallRecords();
+  const report =
+    renderReport(metricsOf(sessions, tools, skills, tokens), forWindow, now) +
+    `\n${renderGhCalls(ghCalls, now).join("\n")}`;
   const runs = sessions.flatMap((s) => s.runs);
   log(`${sessions.length} sessions, ${runs.length} recorded runs, ${tokens.length} reporting tokens`);
 
@@ -454,7 +467,7 @@ function main(): void {
   // Beside the report, and the reason it exists: the report answers the questions it
   // was built for, and this answers the ones nobody has asked yet. Every finding this
   // repository has made about its own agents came from a question of the second kind.
-  const rowsWhy = saveSession(ROWS_PATH, `${JSON.stringify(rowsOf(sessions), null, 2)}\n`, `atomaton: metric rows from ${sessions.length} sessions`);
+  const rowsWhy = saveSession(ROWS_PATH, `${JSON.stringify({ sessions: rowsOf(sessions), ghCalls }, null, 2)}\n`, `atomaton: metric rows from ${sessions.length} sessions`);
   if (rowsWhy !== undefined) {
     log(`could not write the rows; the report is unaffected: ${rowsWhy}`);
   }
