@@ -18,7 +18,7 @@
 import { parseArgs } from "node:util";
 import { gh, ghJson } from "../../adapters/github/gh.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
-import { runHasJobs } from "../../adapters/github/run-status.ts";
+import { judgeRun, runHasJobs } from "../../adapters/github/run-status.ts";
 import {
   JOBLESS_RUN_MARKER,
   JOBLESS_RUN_TITLE,
@@ -60,12 +60,12 @@ function checkQueue(repo: string): void {
     return;
   }
   const stalled = stalledQueuedRuns(runs, new Date());
-  // An unreadable job count leaves the run out of this set: it stays "waiting for a runner".
+  // Jobless is the shared "dead" verdict; an unknown one stays "waiting for a runner".
+  const createdAt = new Map(runs.map((run) => [run.id, run.created_at ?? ""]));
   const joblessIds = new Set(
-    stalled.filter((run) => {
-      const jobs = runHasJobs(repo, run.id);
-      return jobs.read && !jobs.hasJobs;
-    }).map((run) => run.id),
+    stalled.filter((run) =>
+      judgeRun({ status: "queued", conclusion: "", createdAt: createdAt.get(run.id) ?? "" }, () => runHasJobs(repo, run.id)).kind === "dead",
+    ).map((run) => run.id),
   );
   const { waiting, jobless } = splitStalledRuns(stalled, joblessIds);
   syncWaitingNotice(repo, waiting);
