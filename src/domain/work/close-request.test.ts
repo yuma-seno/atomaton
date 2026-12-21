@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   ALREADY_CLOSED_LINE,
   CLOSE_REQUEST_LINE,
+  NOTHING_MADE_LINE,
   conclusionComment,
   type CloseAsk,
 } from "./close-request.ts";
@@ -77,5 +78,22 @@ describe("conclusionComment", () => {
     expect(comment).toContain("HTTP 502: Bad Gateway");
     expect(comment).toContain("Shipped it.");
     expect(ask).toBe<CloseAsk>("state-unreadable");
+  });
+
+  /** #1920: "complete" with nothing on the thread must not read as a delivery. */
+  test("says so when nothing was made, between the request and the reason", () => {
+    const { comment } = conclusionComment({ notify: "alice", body: "Because x.", state: OPEN, madeNothing: true });
+    expect(comment).toContain(NOTHING_MADE_LINE);
+    expect(comment.indexOf(CLOSE_REQUEST_LINE)).toBeLessThan(comment.indexOf(NOTHING_MADE_LINE));
+    expect(comment.indexOf(NOTHING_MADE_LINE)).toBeLessThan(comment.indexOf("Because x."));
+  });
+
+  test("says nothing of the kind when something was made", () => {
+    expect(conclusionComment({ notify: "alice", body: "Shipped.", state: OPEN }).comment).not.toContain(
+      NOTHING_MADE_LINE,
+    );
+    expect(
+      conclusionComment({ notify: "alice", body: "Shipped.", state: OPEN, madeNothing: false }).comment,
+    ).not.toContain(NOTHING_MADE_LINE);
   });
 });
