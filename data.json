@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T03:21:01.047Z",
-  "runNumber": "1553",
+  "generatedAt": "2026-12-21T03:21:18.846Z",
+  "runNumber": "3123",
   "issues": [
     {
       "number": 1872,
@@ -990,14 +990,14 @@
           "number": 1914,
           "title": "人の `!stop` を仕組みの状態より必ず優先する（待ち・保留・保留中の起動の記録も解く）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1914",
-          "state": "open",
+          "state": "running",
           "parent": 1895,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T03:19:12Z",
+          "updatedAt": "2026-12-21T03:21:18Z",
           "prs": []
         },
         {
@@ -1011,7 +1011,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T03:19:06Z",
+          "updatedAt": "2026-12-21T03:21:13Z",
           "prs": []
         }
       ],
