@@ -1,9 +1,57 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T07:29:43.261Z",
+  "generatedAt": "2026-12-21T07:33:55.572Z",
   "runNumber": "3168",
   "issues": [
+    {
+      "number": 1926,
+      "title": "CI の run を Re-run した結論を、PR の鏡の check に写す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1926",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T07:33:21Z",
+      "prs": [
+        {
+          "number": 1927,
+          "title": "CI の Re-run が通ったら、失敗の鏡を stale と読む",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1927",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T07:33:14Z"
+        }
+      ]
+    },
+    {
+      "number": 1930,
+      "title": "v0.45.15 の atomaton-runner.yml が env で cancelled() を使い、GitHub に workflow として読まれない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1930",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T07:33:02Z",
+      "prs": [
+        {
+          "number": 1931,
+          "title": "Fix atomaton-runner.yml: use job.status, not cancelled(), in step env",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1931",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T06:49:25Z"
+        }
+      ]
+    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -428,6 +476,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1899,
+          "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1899",
+          "state": "needs",
+          "parent": 1872,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T07:33:52Z",
+          "prs": [
+            {
+              "number": 1903,
+              "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1903",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T07:33:45Z"
+            }
+          ]
+        },
+        {
           "number": 1898,
           "title": "読み手を requestOf 1 つにまとめる（ガード・dispatch・request-stop・patrol）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1898",
@@ -445,7 +517,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T07:04:35Z",
+              "updatedAt": "2026-12-21T07:33:29Z",
               "prs": []
             },
             {
@@ -459,7 +531,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T07:04:42Z",
+              "updatedAt": "2026-12-21T07:33:35Z",
               "prs": []
             },
             {
@@ -541,30 +613,6 @@
           },
           "updatedAt": "2026-12-21T07:05:13Z",
           "prs": []
-        },
-        {
-          "number": 1899,
-          "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1899",
-          "state": "needs",
-          "parent": 1872,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T07:04:55Z",
-          "prs": [
-            {
-              "number": 1903,
-              "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1903",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T07:17:31Z"
-            }
-          ]
         },
         {
           "number": 1874,
@@ -710,54 +758,6 @@
       "prs": []
     },
     {
-      "number": 1926,
-      "title": "CI の run を Re-run した結論を、PR の鏡の check に写す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1926",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T07:04:26Z",
-      "prs": [
-        {
-          "number": 1927,
-          "title": "CI の Re-run が通ったら、失敗の鏡を stale と読む",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1927",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T07:24:19Z"
-        }
-      ]
-    },
-    {
-      "number": 1930,
-      "title": "v0.45.15 の atomaton-runner.yml が env で cancelled() を使い、GitHub に workflow として読まれない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1930",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T07:04:07Z",
-      "prs": [
-        {
-          "number": 1931,
-          "title": "Fix atomaton-runner.yml: use job.status, not cancelled(), in step env",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1931",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T06:49:25Z"
-        }
-      ]
-    },
-    {
       "number": 1895,
       "title": "死んだ run（ジョブ 0 件など）の報告を待ち続け、人の !stop も効かない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1895",
@@ -817,7 +817,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-21T07:29:42Z",
+      "updatedAt": "2026-12-21T07:33:54Z",
       "prs": [
         {
           "number": 1933,
@@ -829,6 +829,20 @@
           "updatedAt": "2026-12-21T07:27:35Z"
         }
       ]
+    },
+    {
+      "number": 1935,
+      "title": "配るワークフローを、配る前に CI・CD で確かめる（v0.45.15 の再発を防ぐ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1935",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T07:33:01Z",
+      "prs": []
     },
     {
       "number": 1915,
@@ -10922,30 +10936,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-04T01:12:34Z"
-        }
-      ]
-    },
-    {
-      "number": 933,
-      "title": "reviewer がチェック実行中でターンを終えると、完了後に再判定する者がいない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/933",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-03T18:52:46Z",
-      "prs": [
-        {
-          "number": 946,
-          "title": "チェック待ちで終わったターンを機械が保持し、チェックの着地で再判定する（#933: awaiting-checks と dispatch retry）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/946",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-03T18:34:17Z"
         }
       ]
     }
