@@ -89893,15 +89893,17 @@
   {
     "path": "sessions/issue-1995/reviewer.json",
     "agent": "reviewer",
-    "messages": 11,
-    "calls": 2,
+    "messages": 20,
+    "calls": 4,
     "failed": 0,
     "refused": 0,
     "skills": [],
     "reported": true,
     "tools": {
       "search_code": 1,
-      "grep": 1
+      "grep": 1,
+      "get_pr_diff": 1,
+      "check_merge_readiness": 1
     },
     "acts": {},
     "runs": [
@@ -89919,6 +89921,22 @@
           },
           "search": {
             "search_code": 1
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-21T19:36:58Z",
+        "ended": "2026-12-21T19:37:16Z",
+        "seconds": 18,
+        "ended_because": "completed",
+        "messages": 20,
+        "compactions": 0,
+        "iterations": 4,
+        "server_calls": {
+          "github": {
+            "check_merge_readiness": 1,
+            "get_pr_diff": 1
           }
         },
         "loop_recoveries": 0
