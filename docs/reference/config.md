@@ -34,6 +34,7 @@ This is the same check that runs as the required check on an agent's pull reques
 | `chain.after_runs_without_change` | `2` | whole number; `0` means the default |
 | `chain.labels.in_progress` | `atomaton/in-progress` | a label name |
 | `chain.labels.waiting_for_person` | `atomaton/waiting-for-person` | a label name |
+| `chain.labels.waiting_for_retry` | `atomaton/waiting-for-retry` | a label name |
 | `chain.labels.sub_issue` | `atomaton/sub-issue` | a label name |
 | `chain.labels.launched` | `atomaton/launched` | a label name |
 | `patrol.mode` | `on` | `on`, `off` |
@@ -206,7 +207,7 @@ How many consecutive runs may push no commit, open no pull request and merge non
 
 ### `chain.labels`
 
-The four state labels the machinery writes ([commands-and-labels.md](commands-and-labels.md#state-labels)): `chain.labels.in_progress`, `chain.labels.waiting_for_person`, `chain.labels.sub_issue` and `chain.labels.launched`, with the defaults in the table above. Change them only on a name collision. This level accepts names of your own, so a misspelling here is not caught by the config check; the check does require every value to be a non-empty label name. They are not the labels in `merge.gates`, which a person applies.
+The five state labels the machinery writes ([commands-and-labels.md](commands-and-labels.md#state-labels)): `chain.labels.in_progress`, `chain.labels.waiting_for_person`, `chain.labels.waiting_for_retry`, `chain.labels.sub_issue` and `chain.labels.launched`, with the defaults in the table above. Change them only on a name collision. This level accepts names of your own, so a misspelling here is not caught by the config check; the check does require every value to be a non-empty label name. They are not the labels in `merge.gates`, which a person applies.
 
 ## `patrol`
 

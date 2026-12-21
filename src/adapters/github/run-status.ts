@@ -31,8 +31,9 @@
 import { ghRead } from "./gh.ts";
 import { QUEUED_ALERT_MINUTES } from "../../domain/delivery/runner-health.ts";
 import { parseRunTitle } from "../../domain/work/run-report.ts";
-import type { ClaimLiveness, RunPresenceRead, RunStatusRead } from "../../domain/work/stale-lock.ts";
+import type { ClaimLiveness, EndedRunFact, RunPresenceRead, RunStatusRead } from "../../domain/work/stale-lock.ts";
 import type { OpenClaim, RunLiveness } from "../../domain/work/thread-standing.ts";
+import { runOutcomeSince, type EndedRun, type RunOutcome } from "../../domain/work/patrol-restart.ts";
 
 /**
  * The one status GitHub reports for a run that is over.
@@ -159,7 +160,8 @@ export function runHasJobs(repo: string, runId: number): RunJobsRead {
  * resolves a file name or a numeric id and not a display name.
  */
 const VALIDATION_WORKFLOW = "atomaton-validate-pr.yml";
-const TURN_WORKFLOWS = ["atomaton-runner.yml", "atomaton-entry.yml", "atomaton-manual-comment.yml", VALIDATION_WORKFLOW] as const;
+const RUNNER_WORKFLOW = "atomaton-runner.yml";
+const TURN_WORKFLOWS = [RUNNER_WORKFLOW, "atomaton-entry.yml", "atomaton-manual-comment.yml", VALIDATION_WORKFLOW] as const;
 
 /**
  * The run making this read, from `GITHUB_RUN_ID`, so `liveRunForNode` does not count the
@@ -214,9 +216,25 @@ export function liveRunForNode(
   ownRunId: number | undefined,
   listing?: LiveRunListing,
 ): RunPresenceRead {
-  const listed = liveRunsFor(TURN_WORKFLOWS, repo, number, ownRunId, listing);
+  const read = listing ?? listLiveRuns(repo);
+  if (!read.read) return { read: false, why: read.why };
+  const listed = liveRunsFor(TURN_WORKFLOWS, repo, number, ownRunId, read);
   if (!listed.read) return { read: false, why: listed.why };
-  return { read: true, live: listed.runs.length > 0 };
+  const lastEnded = newestEndedFor(read.ended, number);
+  return { read: true, live: listed.runs.length > 0, ...(lastEnded === undefined ? {} : { lastEnded }) };
+}
+
+/**
+ * The newest finished run of a request's workflows for `number`. A validation is not a run of
+ * the request, the same exclusion `runOutcomeFor` makes.
+ */
+function newestEndedFor(ended: readonly EndedRun[], number: number): EndedRunFact | undefined {
+  let newest: EndedRun | undefined;
+  for (const run of ended) {
+    if (run.number !== number || run.workflow === VALIDATION_WORKFLOW) continue;
+    if (newest === undefined || Date.parse(run.createdAt) > Date.parse(newest.createdAt)) newest = run;
+  }
+  return newest === undefined ? undefined : { failure: newest.conclusion === "failure", at: newest.createdAt };
 }
 
 /**
@@ -306,7 +324,9 @@ interface LiveRun {
  * and hands one of these to each `runLivenessOn`, so the number of listing calls does not
  * grow with the number of nodes.
  */
-export type LiveRunListing = { readonly read: true; readonly runs: readonly LiveRun[] } | { readonly read: false; readonly why: string };
+export type LiveRunListing =
+  | { readonly read: true; readonly runs: readonly LiveRun[]; readonly ended: readonly EndedRun[] }
+  | { readonly read: false; readonly why: string };
 
 /** Whether a run created at `createdAt` has been queued past the patrol's alert threshold; an unreadable time is young. */
 function queuedPastAlert(createdAt: string): boolean {
@@ -314,9 +334,15 @@ function queuedPastAlert(createdAt: string): boolean {
   return !Number.isNaN(created) && (Date.now() - created) / 60_000 > QUEUED_ALERT_MINUTES;
 }
 
-/** One read per workflow, folded here so the questions above cannot disagree about what a listing means. */
+/**
+ * One read per workflow, folded here so the questions above cannot disagree about what a listing means.
+ *
+ * The runs that are over are kept too (`ended`), from the same read: how the newest run for a
+ * request ended — cancelled by a person, or never started — is what the patrol must not undo.
+ */
 export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_WORKFLOWS): LiveRunListing {
   const found: LiveRun[] = [];
+  const ended: EndedRun[] = [];
   for (const workflow of workflows) {
     const read = ghRead(
       "run",
@@ -328,7 +354,7 @@ export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_W
       "--limit",
       "50",
       "--json",
-      "databaseId,displayTitle,status,createdAt",
+      "databaseId,displayTitle,status,conclusion,createdAt,url",
     );
     if (read.code !== 0) {
       return { read: false, why: (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split("\n")[0] ?? "" };
@@ -344,7 +370,16 @@ export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_W
       if (typeof raw !== "object" || raw === null) continue;
       const run = raw as Record<string, unknown>;
       if (typeof run.displayTitle !== "string" || typeof run.status !== "string") continue;
-      if (runFinished(run.status)) continue;
+      if (runFinished(run.status)) {
+        ended.push({
+          workflow,
+          number: parseRunTitle(run.displayTitle)?.number,
+          createdAt: typeof run.createdAt === "string" ? run.createdAt : "",
+          conclusion: typeof run.conclusion === "string" ? run.conclusion : "",
+          url: typeof run.url === "string" ? run.url : "",
+        });
+        continue;
+      }
       const id = typeof run.databaseId === "number" ? run.databaseId : undefined;
       const number = parseRunTitle(run.displayTitle)?.number;
       const createdAt = typeof run.createdAt === "string" ? run.createdAt : "";
@@ -357,7 +392,23 @@ export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_W
       found.push({ id, number, createdAt });
     }
   }
-  return { read: true, runs: found };
+  return { read: true, runs: found, ended };
+}
+
+/**
+ * How the newest run for `number` since `sinceMs` ended, when it did.
+ *
+ * A validation is not a run of the request (a cancelled one is a newer push's doing), so it is
+ * left out; the runner and the two entry workflows are the runs a request starts.
+ */
+export function runOutcomeFor(listing: LiveRunListing, number: number, sinceMs: number): RunOutcome | undefined {
+  if (!listing.read) return undefined;
+  return runOutcomeSince(
+    listing.ended.filter((run) => run.workflow !== VALIDATION_WORKFLOW),
+    number,
+    sinceMs,
+    RUNNER_WORKFLOW,
+  );
 }
 
 /**

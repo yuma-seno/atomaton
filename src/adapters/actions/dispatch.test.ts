@@ -1615,6 +1615,8 @@ describe("the dispatch's own evidence", () => {
     target: number;
     /** Post the dispatch's own marker rather than a caller supplying one. */
     ask?: number;
+    /** The request comment this dispatch went out for. */
+    fulfils?: number;
   }): { outcome: string; stderr: string; ghCalls: string[][] } {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-no-marker-"));
     const shim = join(dir, "shim.ts");
@@ -1627,7 +1629,9 @@ const outcome = dispatchRunner({
   type: "issue",
   number: ${opts.target},
   repo: "owner/repo",
+  notify: "alice",
   ${opts.ask === undefined ? "" : `ask: ${opts.ask},`}
+  ${opts.fulfils === undefined ? "" : `fulfils: ${opts.fulfils},`}
 });
 console.log(outcome);
 `,
@@ -1662,6 +1666,20 @@ console.log(outcome);
     expect(notice.join(" ")).toContain("was not started");
     expect(notice.join(" ")).toContain("could not be confirmed");
     expect(stderr).toContain("could not be posted");
+  });
+
+  test("with no request comment on the thread there is nothing for the patrol to restart, so a person is mentioned", () => {
+    const { ghCalls } = runMarkerless({ target: 500 });
+    const notice = (ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? []).join(" ");
+    expect(notice).toContain("@alice");
+    expect(notice).toContain("nothing to restart");
+  });
+
+  test("with a request comment the patrol restarts it, so the notice mentions nobody", () => {
+    const { ghCalls } = runMarkerless({ target: 500, fulfils: 77 });
+    const notice = (ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? []).join(" ");
+    expect(notice).toContain("was not started");
+    expect(notice).not.toContain("@alice");
   });
 
   test("a dispatch whose caller named the ask still goes out, with the check skipped", () => {

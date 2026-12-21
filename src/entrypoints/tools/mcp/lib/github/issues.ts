@@ -98,7 +98,7 @@ function checkedIssueBody(body: string, instead: string, why: string): string {
  * `chain.labels` refuses the names it actually uses.
  */
 function refuseTurnLabels(labels: readonly string[], what: string): void {
-  const turnLabels = [getLabel("in_progress"), getLabel("waiting_for_person")];
+  const turnLabels = [getLabel("in_progress"), getLabel("waiting_for_person"), getLabel("waiting_for_retry")];
   const offending = labels.find((label) => turnLabels.includes(label));
   if (offending === undefined) return;
   mcpFail(

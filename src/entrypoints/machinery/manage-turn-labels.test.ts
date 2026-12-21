@@ -309,6 +309,56 @@ describe("manage-turn-labels.ts", () => {
       expect(r.stderr).not.toContain("stands down");
     });
 
+    /**
+     * #1861: the exit of a run that stopped before it claimed names the request it was
+     * started for. The patrol restarts that request unless a person decided otherwise, and
+     * the label is the projection of the same `restartDecision`.
+     */
+    describe("a run that stopped before claiming names its request", () => {
+      const recent = (id: number, body: string) => ({
+        id,
+        body,
+        created_at: new Date(Date.now() - 3_600_000).toISOString(),
+        user: { type: "Bot" },
+      });
+      const marker = recent(900, "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.");
+      const exit = (extra: string[] = [], comments: Record<string, unknown>[] = [marker]) => {
+        const configDir = makeConfigDir({ patrol: { mode: "on" } });
+        try {
+          return runWithFakeGh(
+            scriptPath("manage-turn-labels.ts"),
+            ["--act", "reconciling", "--number", "42", "--ask", "900", ...extra],
+            {
+              cwd: configDir,
+              env: { GITHUB_REPOSITORY: "owner/repo" },
+              rules: [
+                { match: ["run", "list"], stdout: "[]" },
+                thread(comments),
+                inProgressOnly,
+                ...labelRulesOnly,
+              ],
+            },
+          );
+        } finally {
+          rmSync(configDir, { recursive: true, force: true });
+        }
+      };
+
+      test("the patrol restarts it: waiting-for-retry only", () => {
+        const r = exit();
+        expect(r.status).toBe(0);
+        expect(addsOf(r).map((c) => c.trim())).toEqual(["atomaton/waiting-for-retry"]);
+        expect(removesOf(r).map((c) => c.trim())).toEqual(["atomaton/in-progress"]);
+      });
+
+      test("GitHub cancelled the job: waiting-for-person only", () => {
+        const r = exit(["--cancelled", "true"]);
+        expect(r.status).toBe(0);
+        expect(addsOf(r).map((c) => c.trim())).toEqual(["atomaton/waiting-for-person"]);
+        expect(removesOf(r).map((c) => c.trim())).toEqual(["atomaton/in-progress"]);
+      });
+    });
+
     test("a thread nobody could read moves nothing, and says so", () => {
       // The harness answers a thread nobody stubbed as empty (`NO_THREAD_RULE`), and an
       // empty thread is a read that succeeded — so the refusal this test is about is

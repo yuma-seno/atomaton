@@ -5,7 +5,6 @@ import {
   knownJoblessRunIds,
   QUEUED_ALERT_MINUTES,
   RUNNER_STALL_MARKER,
-  runnerVariableWarnings,
   splitStalledRuns,
   stalledQueuedRuns,
   stalledRunsBody,
@@ -35,38 +34,19 @@ describe("stalledQueuedRuns", () => {
   });
 });
 
-describe("runnerVariableWarnings", () => {
-  test("nothing set says nothing, public or private", () => {
-    expect(runnerVariableWarnings({}, true)).toEqual([]);
-    expect(runnerVariableWarnings({ ATOMATON_RUNS_ON: " " }, false)).toEqual([]);
-  });
-
-  test("a valid array on a private repository is fine", () => {
-    expect(runnerVariableWarnings({ ATOMATON_RUNS_ON: '["self-hosted","linux"]' }, true)).toEqual([]);
-  });
-
-  test("a value that is not JSON, an empty array and a bad entry are each reported by name", () => {
-    const warnings = runnerVariableWarnings(
-      { ATOMATON_RUNS_ON: "self-hosted", ATOMATON_RUNS_ON_AGENT: "[]", ATOMATON_RUNS_ON_WATCH: '["a", 3]' },
-      true,
-    );
-    expect(warnings.some((w) => w.startsWith("ATOMATON_RUNS_ON is not valid JSON"))).toBe(true);
-    expect(warnings.some((w) => w.startsWith("ATOMATON_RUNS_ON_AGENT:"))).toBe(true);
-    expect(warnings.some((w) => w.startsWith("ATOMATON_RUNS_ON_WATCH:"))).toBe(true);
-  });
-
-  test("a variable on a public repository is reported as ignored", () => {
-    const warnings = runnerVariableWarnings({ ATOMATON_RUNS_ON: '["self-hosted"]' }, false);
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("public");
-  });
-});
-
 describe("stalledRunsBody", () => {
-  test("carries the marker the next pass finds it by, and one line per run", () => {
-    const body = stalledRunsBody([{ id: 1, name: "ci", url: "https://x/1", minutesQueued: 40 }]);
-    expect(body.startsWith(RUNNER_STALL_MARKER)).toBe(true);
-    expect(body).toContain("[ci](https://x/1): 40 min");
+  const stalled = [{ id: 1, name: "w1", url: "https://example.test/1", minutesQueued: 30 }];
+
+  test("a new notice mentions the person once", () => {
+    const body = stalledRunsBody(stalled, QUEUED_ALERT_MINUTES, "alice");
+    expect(body).toContain(RUNNER_STALL_MARKER);
+    expect(body.match(/@alice/g)).toHaveLength(1);
+  });
+
+  test("an update carries no mention", () => {
+    const body = stalledRunsBody(stalled);
+    expect(body).toContain(RUNNER_STALL_MARKER);
+    expect(body).not.toContain("@");
   });
 });
 

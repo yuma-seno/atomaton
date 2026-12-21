@@ -98,17 +98,12 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, patrolTurnsRef, { repo: "\${REPO}" })}\n`,
       }),
       // Its own step so a failure here cannot cost the pass above, and the other way round.
-      // The variables arrive as `env` because the script reads the repository's own
-      // settings, and the warnings it prints are for the run log of whoever opens it.
       new TypedOutputsStep({
-        name: "Warn about runner variables and runs stuck in the queue",
+        name: "Report runs stuck in the queue",
         shell: "bash",
         env: {
           GH_TOKEN: "${{ github.token }}",
           REPO: "${{ github.repository }}",
-          ATOMATON_RUNS_ON: "${{ vars.ATOMATON_RUNS_ON }}",
-          ATOMATON_RUNS_ON_AGENT: "${{ vars.ATOMATON_RUNS_ON_AGENT }}",
-          ATOMATON_RUNS_ON_WATCH: "${{ vars.ATOMATON_RUNS_ON_WATCH }}",
         },
         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, patrolRunnerHealthRef, { repo: "\${REPO}" })}\n`,
       }),
