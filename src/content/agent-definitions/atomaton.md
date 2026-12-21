@@ -17,6 +17,7 @@ mcp_servers:
   - shell
   - github
   - web
+  - github_public
   - search
   - atomaton
   # Where a document a person attached to an issue comes in, and where one this run
