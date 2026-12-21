@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T03:20:36.917Z",
-  "runNumber": "1561",
+  "generatedAt": "2026-12-21T03:21:01.047Z",
+  "runNumber": "1553",
   "issues": [
     {
       "number": 1872,
@@ -980,48 +980,6 @@
       "prs": []
     },
     {
-      "number": 1907,
-      "title": "search MCP の起動が外からのモデル取得を待ち、live-tools ガードが時々 300 秒で落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1907",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T03:20:35Z",
-      "prs": []
-    },
-    {
-      "number": 1908,
-      "title": "diff を渡す道具が、切ったときに全体の量と外れたファイルを言わない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1908",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T03:20:08Z",
-      "prs": []
-    },
-    {
-      "number": 1912,
-      "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1912",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T03:20:05Z",
-      "prs": []
-    },
-    {
       "number": 1895,
       "title": "死んだ run（ジョブ 0 件など）の報告を待ち続け、人の !stop も効かない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1895",
@@ -1061,7 +1019,49 @@
         "done": 0,
         "total": 2
       },
-      "updatedAt": "2026-12-21T03:19:14Z",
+      "updatedAt": "2026-12-21T03:20:59Z",
+      "prs": []
+    },
+    {
+      "number": 1907,
+      "title": "search MCP の起動が外からのモデル取得を待ち、live-tools ガードが時々 300 秒で落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1907",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T03:20:35Z",
+      "prs": []
+    },
+    {
+      "number": 1908,
+      "title": "diff を渡す道具が、切ったときに全体の量と外れたファイルを言わない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1908",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T03:20:08Z",
+      "prs": []
+    },
+    {
+      "number": 1912,
+      "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1912",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T03:20:05Z",
       "prs": []
     },
     {
