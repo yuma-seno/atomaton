@@ -264,6 +264,20 @@ export interface AtomatonConfig {
   };
 
   /**
+   * How a release changes the version, the one part that differs per repository.
+   * Unset means the release workflow refuses and names this key. See
+   * `docs/reference/config.md`.
+   */
+  release?: {
+    bump?: {
+      /** Run with `patch`, `minor` or `major` as `$1`. */
+      command?: string;
+      /** The only files the command may change; the merge gate checks the same list. */
+      paths?: string[];
+    };
+  };
+
+  /**
    * What to do when the token's remaining API quota is low. See
    * `docs/reference/config.md`.
    */
