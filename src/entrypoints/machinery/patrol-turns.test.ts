@@ -1035,6 +1035,16 @@ describe("patrol-turns.ts", () => {
     expect(dispatched(r.ghCalls)).toBeUndefined();
   });
 
+  test("a person's /reviewer run on a pull request is the node's live run, so the request is not re-dispatched", () => {
+    const live: FakeGhRule = {
+      match: ["run", "list"],
+      stdout: JSON.stringify([{ databaseId: 7, displayTitle: "#5 [manual-comment]", status: "in_progress" }]),
+    };
+    const r = run(PASS, rules([marker(900, "reviewer", 3)], [live]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+  });
+
   test("the run listing is read once per workflow however many nodes are open", () => {
     const stale = [marker(900, "reviewer", 3)];
     // Every node has a live run, so each is judged and none is re-dispatched: a dispatch
@@ -1414,6 +1424,55 @@ describe("patrol-turns.ts", () => {
       const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
       expect(notice, "the escalation names the person and carries the record that stops the next pass").toContain("@alice");
     });
+
+    describe("when GitHub's API limit (HTTP 403) refused the validation dispatch", () => {
+      const LIMITED = "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)";
+      const listed = { body: AGENT_BODY, created_at: hoursAgo(1) };
+      /** An attempt a previous pass recorded, quoting the refusal as `validationRecordBody` does. */
+      const refusedAttempt = (id: number, attempt: number, hours: number) => ({
+        ...record(id, "redispatched", hours),
+        body: validationRecordBody(attempt, LIMITED),
+      });
+      const quota = (remaining: number): FakeGhRule => ({
+        match: ["api", "rate_limit"],
+        stdout: JSON.stringify({ resources: { core: { limit: 5000, used: 5000 - remaining, remaining, reset: 1_800_000_000 } } }),
+      });
+
+      test("a pull request with no hold is dispatched again by the next pass, counted as the next attempt", () => {
+        const r = run(
+          PASS,
+          pullRequestRules([refusedAttempt(910, 1, 1)], { listed, headCommittedAt: hoursAgo(1) }),
+        );
+        expect(r.status).toBe(0);
+        expect(dispatched(r.ghCalls)).toContain("number=5");
+        const recorded = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
+        expect(recorded).toContain(`attempt 2 of ${PATROL_ATTEMPT_LIMIT}`);
+      });
+
+      test("the third refusal tells a person, with the refusal quoted, through the same escalation as an agent's", () => {
+        const r = run(
+          PASS,
+          pullRequestRules([refusedAttempt(910, 1, 3), refusedAttempt(911, 2, 2), refusedAttempt(912, 3, 1)], {
+            listed: { ...listed, created_at: hoursAgo(4) },
+            headCommittedAt: hoursAgo(4),
+          }),
+        );
+        expect(r.status).toBe(0);
+        expect(dispatched(r.ghCalls)).toBeUndefined();
+        const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+        expect(notice).toContain("@alice");
+        expect(notice).toContain("API rate limit exceeded");
+      });
+
+      test("a pass deferred for low quota starts nothing, and the next pass does", () => {
+        const comments = [refusedAttempt(910, 1, 1)];
+        const options = { listed, headCommittedAt: hoursAgo(1) };
+        const deferred = run(PASS, [quota(150), ...pullRequestRules(comments, options)]);
+        expect(deferred.ghCalls).toEqual([["api", "rate_limit"]]);
+        const next = run(PASS, [quota(4000), ...pullRequestRules(comments, options)]);
+        expect(dispatched(next.ghCalls)).toContain("number=5");
+      });
+    });
   });
 
   /**
@@ -1596,6 +1655,22 @@ describe("patrol-turns.ts", () => {
   });
 });
 
+describe("a closed node that still wears a turn label (#2008)", () => {
+  test("loses it, found by a closed listing filtered on the label", () => {
+    const r = run(PASS, [
+      { match: ["api", "issues?state=closed", "labels=atomaton%2Fin-progress"], stdout: JSON.stringify([{ number: 9 }]) },
+      {
+        match: ["api", "issues/9"],
+        stdout: JSON.stringify({ state: "closed", login: "alice", type: "User", labels: [{ name: "atomaton/in-progress" }] }),
+      },
+      ...rules([]),
+    ]);
+    expect(r.status).toBe(0);
+    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
+    expect(addedLabels(r.ghCalls)).toEqual([]);
+  });
+});
+
 describe("a low API quota defers the pass", () => {
   const quota = (remaining: number) => ({
     match: ["api", "rate_limit"],
@@ -1660,6 +1735,31 @@ describe("the label reconcile reaches only nodes with a turn history", () => {
     expect(r.status).toBe(0);
     expect(addedLabels(r.ghCalls)).toEqual([]);
     expect(removedLabels(r.ghCalls)).toEqual([]);
+  });
+
+  test("a label write refused by a rate limit is made by the next pass", () => {
+    const labels = [{ name: "atomaton/in-progress" }];
+    const refused = run(PASS, [
+      { match: ["api", "labels", "DELETE"], code: 1, stdout: RATE_LIMITED },
+      listed({ comments: 1, labels }),
+      ...rulesWearing([], ["atomaton/in-progress"]),
+    ]);
+    expect(refused.status).toBe(0);
+    const next = run(PASS, [listed({ comments: 1, labels }), ...rulesWearing([], ["atomaton/in-progress"])]);
+    expect(removedLabels(next.ghCalls)).toEqual(["atomaton/in-progress"]);
+  });
+
+  test("a pass deferred for low quota writes no label, and the next pass does", () => {
+    const labels = [{ name: "atomaton/in-progress" }];
+    const quota = (remaining: number): FakeGhRule => ({
+      match: ["api", "rate_limit"],
+      stdout: JSON.stringify({ resources: { core: { limit: 5000, used: 5000 - remaining, remaining, reset: 1_800_000_000 } } }),
+    });
+    const body = [listed({ comments: 1, labels }), ...rulesWearing([], ["atomaton/in-progress"])];
+    const deferred = run(PASS, [quota(150), ...body]);
+    expect(removedLabels(deferred.ghCalls)).toEqual([]);
+    const next = run(PASS, [quota(4000), ...body]);
+    expect(removedLabels(next.ghCalls)).toEqual(["atomaton/in-progress"]);
   });
 
   test("a write refused by a rate limit is left to the next pass, not raised", () => {
@@ -1878,5 +1978,45 @@ describe("a run that failed on a temporary provider fault and left its ask unans
     const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3), took(901, 900, 2.9), failed], [failedRun("failure", 2.9)]));
     expect(dispatched(r.ghCalls)).toBeUndefined();
     expect(posted(r.ghCalls)).toEqual([]);
+  });
+});
+
+/**
+ * #1966: a run that fails before it takes a request (a GitHub 5xx, a 429) leaves a
+ * `wrapped-up` record, which used to make the request read as settled and never re-dispatched.
+ * A settlement is not a report: the request stands, nothing reported, no run is going.
+ */
+describe("a person's request whose run died before taking it", () => {
+  const failedRun = (conclusion: string, hours: number): FakeGhRule => ({
+    match: ["run", "list"],
+    stdout: JSON.stringify([
+      { databaseId: 8, displayTitle: "engineer on #5", status: "completed", conclusion, createdAt: hoursAgo(hours), url: "https://example.test/runs/8" },
+    ]),
+  });
+  const escalationOf = (r: ReturnType<typeof run>) =>
+    posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+  const settled = () => [comment(900, "/engineer", 3), wrappedUp(901, 900, 2.8)];
+
+  test("a failed run after the ask, nothing running: re-dispatched as attempt 1, nobody mentioned", () => {
+    const r = run(PASS, rules([markerVisible(), ...settled()], [failedRun("failure", 2.9)]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeDefined();
+    const marked = markersPosted(r.ghCalls).join("\n");
+    expect(marked).toContain("atomaton:patrol=redispatched");
+    expect(marked).toContain(`attempt 1 of ${PATROL_ATTEMPT_LIMIT}`);
+    expect(marked).not.toContain("@");
+    expect(escalationOf(r)).toBeUndefined();
+  });
+
+  test("a run that was cancelled is left alone", () => {
+    const r = run(PASS, rules([markerVisible(), ...settled()], [failedRun("cancelled", 2.9)]));
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+  });
+
+  test("after three re-dispatches a person is mentioned", () => {
+    const spent = Array.from({ length: PATROL_ATTEMPT_LIMIT }, (_, i) => record(910 + i, "redispatched", 2.7 - i * 0.1));
+    const r = run(PASS, rules([markerVisible(), ...settled(), ...spent], [failedRun("failure", 2.9)]));
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(escalationOf(r)).toContain("@alice");
   });
 });

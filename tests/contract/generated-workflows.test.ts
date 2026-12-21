@@ -249,11 +249,6 @@ describe("generated workflows", () => {
     expect(load("atomaton-entry.yml")["run-name"], "an entry run is named after its node").toBe(
       "#${{ github.event.issue.number }}",
     );
-    const manual = load("atomaton-manual-comment.yml")["run-name"] ?? "";
-    expect(manual, "a comment on a pull request is not a node").toContain(
-      "github.event.issue.pull_request == null",
-    );
-    expect(manual, "and anything else is").toContain("format('#{0}', github.event.issue.number)");
   });
 
   /** A recover command has to reach the runner as a session mode, and one that cannot be read has to say so. */

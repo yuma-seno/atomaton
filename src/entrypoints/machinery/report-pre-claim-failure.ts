@@ -53,20 +53,20 @@
  * visible in this writer's own ask and run, which is why the record used to say "no
  * further run is coming" over the successor that was starting.
  *
- * ## Why it does not re-dispatch itself, and when it stays silent
+ * ## Why it does not re-dispatch itself: the patrol counts and does it
  *
- * The failure that filed this was transient: a non-standard HTTP 618 from a release
- * download, four minutes after the same URL answered. A run that stopped before the claim
- * has done nothing yet, so starting its request again is safe, and the patrol does it:
- * the ask stands unclaimed with nothing live behind it, and each restart is counted from
- * the thread's own records (`restartDecision`). So when that decision is `restart`, this
- * script writes NOTHING — a handover record would settle the ask the patrol is to restart,
- * and its mention would tell a person about a failure that heals itself. The label step
- * beside it asks the same decision and says `waiting-for-retry`.
+ * A run that stopped before the claim has done nothing yet, so starting its request again
+ * is safe whatever stopped it, transient or not. The patrol does it, counting each restart
+ * from the thread's own records (`restartDecision`) and re-dispatching up to
+ * `PATROL_ATTEMPT_LIMIT` times before a person is told. The record this script writes does
+ * not stop that: a `wrapped-up` settlement followed by a failed run with nothing live
+ * reads as stale (`askFreshness`). So when the decision is `restart`, this script writes
+ * NOTHING; the label step beside it asks the same decision and says `waiting-for-retry`.
  *
- * Everything the patrol would not restart keeps the record and the mention: the budget
- * spent, a person's stop or comment after the ask, and a job GitHub cancelled (`--cancelled`,
- * which the run listing cannot show from inside the job).
+ * Everything the patrol would not restart keeps the record: the budget spent, a person's
+ * stop or comment after the ask, and a job GitHub cancelled (`--cancelled`, which the run
+ * listing cannot show from inside the job). Those, and `ask = 0` (a new issue's body,
+ * which the patrol cannot find), keep the mention: nothing will re-dispatch them.
  *
  * ## What it does not say
  *
@@ -224,6 +224,9 @@ function main(): void {
     // The parent, when it is parked on this node: the run that died is the one that
     // would have carried this issue to the close the park waits for, and no other
     // thread says the parent is waiting (`parked-parent.ts`).
+    // Mentions the person even when `ask > 0`: this record is reached only when the patrol
+    // will NOT restart (budget spent, a person's word after the ask, a cancelled job), so
+    // saying it re-dispatches would be false.
     handoverFailureNotice(agent, values["run-url"] ?? "", notify, parkedParentOf(repo, number)).join("\n"),
   );
   const posted = commentOnDetailed(repo, number, body);
