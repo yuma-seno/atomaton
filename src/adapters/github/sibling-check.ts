@@ -54,6 +54,7 @@ import { issueLinks } from "./issue-links.ts";
 import { reportedChildren } from "./sub-issue-report.ts";
 import { listComments, wasLaunchedByAgentOn, wasLaunchedOn } from "./thread.ts";
 import { gateEntries } from "./launch-gate-thread.ts";
+import { commitCiStranded } from "./run-status.ts";
 import { gateStanding } from "../../domain/work/launch-gate.ts";
 
 export interface CountOpenSiblingsOptions {
@@ -61,10 +62,15 @@ export interface CountOpenSiblingsOptions {
   parent: number;
 }
 
-/** How many tasks the parent's newest unsettled launch-gate record holds (0 when there is none). */
+/**
+ * How many tasks the parent's newest unsettled launch-gate record holds (0 when there is
+ * none, and 0 when the CI it waits for is stranded: nothing will ever answer it, and
+ * counting it keeps the parent from being woken to collect its children).
+ */
 function heldLaunchTasks(repo: string, parent: number): number {
   const standing = gateStanding(gateEntries(listComments(repo, parent)));
-  return standing !== undefined && standing.done === undefined ? standing.record.tasks.length : 0;
+  if (standing === undefined || standing.done !== undefined) return 0;
+  return commitCiStranded(repo, standing.record.sha) ? 0 : standing.record.tasks.length;
 }
 
 /**

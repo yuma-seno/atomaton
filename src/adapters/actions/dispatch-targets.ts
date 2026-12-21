@@ -55,7 +55,7 @@
  */
 import { dispatchWorkflow, dispatchWorkflowRetrying, ghRead } from "../../adapters/github/gh.ts";
 import { logOp } from "../../adapters/runner/ops-log.ts";
-import { askingRunId, liveValidationRun, runHasJobs, startedValidationRun } from "../../adapters/github/run-status.ts";
+import { askingRunId, judgeRun, liveValidationRun, runHasJobs, startedValidationRun } from "../../adapters/github/run-status.ts";
 import { listComments, type Comment } from "../../adapters/github/thread.ts";
 import { runWaitOptions, waitForDispatchRunNamed, type WorkflowRun } from "../../adapters/github/workflow-runs.ts";
 import {
@@ -273,14 +273,18 @@ function verifyValidationHasJobs(repo: string, prNumber: number, dispatchedAt: n
       continue;
     }
     if (found.run === null) continue;
-    if (found.run.conclusion === "startup_failure") {
-      return { kind: "no-jobs", runId: found.run.id, why: "startup_failure" };
+    const { id, status, conclusion, createdAt } = found.run;
+    // Age is not the question here (the run is seconds old): threshold 0, and the loop below
+    // decides how long an empty queued run is given.
+    const verdict = judgeRun({ status, conclusion, createdAt }, () => runHasJobs(repo, id), Date.now(), 0);
+    if (verdict.kind === "unknown") return { kind: "unknown", why: `run ${id}: ${verdict.why}` };
+    if (verdict.kind === "alive" || !verdict.stranded) return { kind: "ok" };
+    why = verdict.why;
+    if (status === "queued" && look < VERIFY_LOOKS - 1) {
+      why = "no jobs yet";
+      continue;
     }
-    const jobs = runHasJobs(repo, found.run.id);
-    if (!jobs.read) return { kind: "unknown", why: `the jobs of run ${found.run.id} could not be read: ${jobs.why}` };
-    if (jobs.hasJobs) return { kind: "ok" };
-    why = "no jobs yet";
-    if (look === VERIFY_LOOKS - 1) return { kind: "no-jobs", runId: found.run.id, why };
+    return { kind: "no-jobs", runId: id, why };
   }
   return { kind: "unknown", why };
 }

@@ -918,6 +918,85 @@ describe("translating GitHub's words into what the decision reads", () => {
     }
   }, 30_000);
 
+  // The mirror is judged against the run CI last spoke through. A listed run reports its
+  // LATEST attempt, and a Re-run moves `run_started_at` while `created_at` stays, so of
+  // several runs naming the head the one that started last is the one that speaks.
+  describe.each([
+    {
+      title: "first attempt failed and the Re-run passed",
+      mirror: "failure",
+      runs: [{ conclusion: "success", created_at: "2026-12-01T00:50:00Z", run_started_at: "2026-12-01T04:10:00Z" }],
+      stale: true,
+    },
+    {
+      title: "first attempt passed and the Re-run failed",
+      mirror: "success",
+      runs: [{ conclusion: "failure", created_at: "2026-12-01T00:50:00Z", run_started_at: "2026-12-01T04:10:00Z" }],
+      stale: true,
+    },
+    {
+      title: "the mirror already says what the latest attempt says",
+      mirror: "success",
+      runs: [{ conclusion: "success", created_at: "2026-12-01T00:50:00Z", run_started_at: "2026-12-01T04:10:00Z" }],
+      stale: false,
+    },
+    {
+      title: "an older run of the same head failed but a Re-run of a newer one passed after the mirror",
+      mirror: "failure",
+      runs: [
+        { conclusion: "failure", created_at: "2026-12-01T02:00:00Z", run_started_at: "2026-12-01T02:00:00Z" },
+        { conclusion: "success", created_at: "2026-12-01T01:00:00Z", run_started_at: "2026-12-01T04:10:00Z" },
+      ],
+      stale: true,
+    },
+    {
+      title: "the Re-run is still going",
+      mirror: "failure",
+      runs: [{ conclusion: null, status: "in_progress", created_at: "2026-12-01T00:50:00Z", run_started_at: "2026-12-01T04:10:00Z" }],
+      stale: false,
+    },
+  ])("$title", ({ mirror, runs, stale }) => {
+    test(`the mirror is ${stale ? "" : "not "}behind`, () => {
+      const { configDir, log, cleanUp } = fixture();
+      try {
+        const answer = gather(
+          [
+            { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+            ...REST_OF_THE_READS.filter(
+              (rule) =>
+                !rule.match.includes("commits/abc123/check-runs") &&
+                !rule.match.includes("actions/workflows/atomaton-check.yml/runs"),
+            ),
+            {
+              match: ["commits/abc123/check-runs"],
+              stdout: JSON.stringify({
+                check_runs: [
+                  { name: "atomaton-check", status: "completed", conclusion: mirror, external_id: "atomaton-mirror" },
+                ],
+              }),
+            },
+            {
+              // Dispatched at the default branch, so a run names the head only in its title.
+              match: ["actions/workflows/atomaton-check.yml/runs"],
+              stdout: JSON.stringify({
+                workflow_runs: runs.map((run) => ({
+                  name: "Atomaton Check",
+                  status: "completed",
+                  display_title: "Atomaton Check on abc123",
+                  ...run,
+                })),
+              }),
+            },
+          ],
+          { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+        );
+        expect(answer.checks?.[0]?.stale).toBe(stale);
+      } finally {
+        cleanUp();
+      }
+    }, 30_000);
+  });
+
   // Several mirrors and one of them failing is not a name that passed: the ruleset asks
   // once, and this cannot see which run it reads.
   test("the worst of several mirrors speaks for the name", () => {
