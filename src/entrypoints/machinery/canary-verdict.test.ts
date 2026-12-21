@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { canaryVerdict, type CanaryFacts } from "./canary-verdict.ts";
+import { hermeticEnv } from "./testing/harness.ts";
 
 const good = (): CanaryFacts => ({
   tag: "v1.2.3",
@@ -62,6 +63,7 @@ describe("entrypoint", () => {
       spawnSync("bun", ["run", new URL("./canary-verdict.ts", import.meta.url).pathname], {
         input,
         encoding: "utf8",
+        env: hermeticEnv(),
       }).stdout,
     );
 
