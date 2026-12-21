@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T21:07:56.786Z",
-  "runNumber": "3380",
+  "generatedAt": "2026-12-21T21:12:12.461Z",
+  "runNumber": "3379",
   "issues": [
+    {
+      "number": 2007,
+      "title": "merge_base_into_branch が変更を適用したあとにタイムアウトする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2007",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T21:11:10Z",
+      "prs": [
+        {
+          "number": 2010,
+          "title": "Raise github server request timeout so merge_base_into_branch reports its result (#2007)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2010",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T21:11:27Z"
+        }
+      ]
+    },
     {
       "number": 1978,
       "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
@@ -88,30 +112,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-21T20:03:53Z"
-        }
-      ]
-    },
-    {
-      "number": 2007,
-      "title": "merge_base_into_branch が変更を適用したあとにタイムアウトする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2007",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T19:32:24Z",
-      "prs": [
-        {
-          "number": 2010,
-          "title": "Raise github server request timeout so merge_base_into_branch reports its result (#2007)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2010",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T21:07:54Z"
         }
       ]
     },
@@ -1387,7 +1387,7 @@
         "done": 2,
         "total": 6
       },
-      "updatedAt": "2026-12-21T21:07:23Z",
+      "updatedAt": "2026-12-21T21:12:11Z",
       "prs": []
     },
     {
