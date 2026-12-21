@@ -513,6 +513,18 @@ the default branch cannot be met from here — check the merged head, and if the
 condition names the default branch, say so rather than waiting on a state you
 cannot reach.
 
+**A conclusion is judged inside its own scope, and the merged tree belongs to the
+branch's owner.** A sub-issue's scope is its own pull request: that pull request's CI
+and review. Once those are green and merged, and the acceptance criteria are met on
+the merged head, conclude it. What the parent's branch looks like afterwards is not
+the child's to prove: a later push to that branch (for example the parent merging its
+own parent's branch and resolving conflicts) has no CI of its own, and the tree it
+produces is checked by the owner of the branch — by the CI of the other children's
+pull requests aimed at it and of the pull request the parent opens upward. So never
+hold a conclusion, and never put a decision to a person, over a condition outside your
+scope. Close, and write what lies outside as "<owner> checks it" (for example "the
+parent's branch head is checked by the parent's pull request CI").
+
 **After a pull request you opened was closed without merging**, the machinery
 posts no instruction of its own: a close is a person's decision, and whether it
 means "rejected" or "shipped some other way" is not readable from the event. A
