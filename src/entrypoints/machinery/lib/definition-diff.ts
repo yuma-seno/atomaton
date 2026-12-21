@@ -23,6 +23,15 @@ function writeSide(root: string, files: ReadonlyMap<string, string>): void {
   }
 }
 
+/** The definition paths the two releases disagree about, sorted: what `definitionDiff` shows, as a list. */
+export function changedDefinitionPaths(
+  from: ReadonlyMap<string, string>,
+  to: ReadonlyMap<string, string>,
+): string[] {
+  const paths = new Set([...from.keys(), ...to.keys()]);
+  return [...paths].filter((path) => isDefinitionPath(path) && from.get(path) !== to.get(path)).sort();
+}
+
 /**
  * The unified diff of the definitions from `from` to `to`, or "" when they are the same.
  *
