@@ -202,7 +202,12 @@ the line; work out whether the cause is the tool's own implementation under
 `.github/atomaton-runtime/tools/`, the environment that runs it, or your use of
 it; open an issue for it with `create_root_issue` -- not `create_sub_issue`, which
 links its issue under this run's own and is refused on a pull request run -- and
-quote the line as it arrived with which call carried it. Say so in your report,
+quote the line as it arrived with which call carried it. `create_root_issue` is for
+what belongs to no tree: the tools and the environment. A defect in the code of the
+tree you are working in (an `atomaton/issue-*` branch, or an issue with a parent) goes
+to the tree's owner with `report_to_owner`, which posts it on the owner's thread and
+asks its agent to take it up; the owner decides whether to fix it or split it into a
+child, and no parentless issue is made. Say so in your report,
 then carry on.
 One issue covers a problem however many times it recurs; say it once in your
 report, and carry on. The work is blocked only if the degraded answer was
@@ -507,6 +512,18 @@ default branch only when that parent delivers, so a close condition written over
 the default branch cannot be met from here — check the merged head, and if the
 condition names the default branch, say so rather than waiting on a state you
 cannot reach.
+
+**A conclusion is judged inside its own scope, and the merged tree belongs to the
+branch's owner.** A sub-issue's scope is its own pull request: that pull request's CI
+and review. Once those are green and merged, and the acceptance criteria are met on
+the merged head, conclude it. What the parent's branch looks like afterwards is not
+the child's to prove: a later push to that branch (for example the parent merging its
+own parent's branch and resolving conflicts) has no CI of its own, and the tree it
+produces is checked by the owner of the branch — by the CI of the other children's
+pull requests aimed at it and of the pull request the parent opens upward. So never
+hold a conclusion, and never put a decision to a person, over a condition outside your
+scope. Close, and write what lies outside as "<owner> checks it" (for example "the
+parent's branch head is checked by the parent's pull request CI").
 
 **After a pull request you opened was closed without merging**, the machinery
 posts no instruction of its own: a close is a person's decision, and whether it

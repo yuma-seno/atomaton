@@ -34,7 +34,7 @@ describe("a run that stopped before it claimed the turn", () => {
   const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []);
 
   const REPORT = "Report a run that stopped before it claimed the turn";
-  const LABELS = "Move the turn labels: a run that stopped before claiming hands back";
+  const LABELS = "Move the turn labels: a run that stopped before claiming";
 
   test("the comment step exists, and catches exactly the run that never claimed", () => {
     const step = steps.find((s) => s.name === REPORT);
@@ -52,6 +52,19 @@ describe("a run that stopped before it claimed the turn", () => {
     expect(step?.if ?? "").not.toContain("claimed");
   });
 
+  test("no step passes a status function through env: GitHub rejects the whole file", () => {
+    for (const step of Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []) as {
+      name?: string;
+      env?: Record<string, unknown>;
+    }[]) {
+      for (const [key, value] of Object.entries(step.env ?? {})) {
+        expect(String(value), `${step.name}: env ${key}`).not.toMatch(
+          /\b(cancelled|failure|success|always)\(\)/,
+        );
+      }
+    }
+  });
+
   test("it posts the ending through the script that owns its words", () => {
     const step = steps.find((s) => s.name === REPORT);
     expect(step?.run ?? "").toContain("report-pre-claim-failure.ts");
@@ -66,13 +79,43 @@ describe("a run that stopped before it claimed the turn", () => {
     expect(step?.run ?? "", "carries the ask it was dispatched for").toContain("--ask");
   });
 
-  test("the labels go back to the person under the same gate", () => {
+  test("the labels follow the projection under the same gate, so a restart reads waiting-for-retry", () => {
     const step = steps.find((s) => s.name === LABELS);
     expect(step, "the label step must exist").toBeDefined();
     expect(step?.if ?? "").toContain("failure()");
     expect(step?.if ?? "").toContain("cancelled()");
     expect(step?.if ?? "").toContain("steps.claim.outcome != 'success'");
-    expect(step?.run ?? "").toContain('--act "giving-back"');
+    // Not a hand-back: the patrol restarts what it can, and the projection says which.
+    expect(step?.run ?? "").toContain('--act "reconciling"');
+    expect(step?.run ?? "").not.toContain("giving-back");
+    // The request the run was started for, and whether GitHub cancelled it: the projection
+    // cannot see either from inside the still-running job.
+    for (const flag of ["--ask", "--cancelled"]) {
+      expect(step?.run ?? "", `carries ${flag}`).toContain(flag);
+    }
+    expect(steps.find((s) => s.name === REPORT)?.run ?? "").toContain("--cancelled");
+  });
+
+  /**
+   * The order the patrol's restart depends on (#1861). A run that reports writes its ending
+   * BEFORE the session is saved, and the label move reads the thread AFTER both, so a run
+   * that dies in between leaves a claim with no ending (which the patrol restarts) and
+   * never a label that says a person's turn over an ending nobody wrote. On the pre-claim
+   * pair the comment comes before the label, for the same reason: the comment step may
+   * write nothing (the patrol restarts), and the label then follows the projection.
+   */
+  test("the ending is written before the session is saved, and the labels follow both", () => {
+    const at = (name: string) => {
+      const index = steps.findIndex((s) => s.name === name);
+      expect(index, `step "${name}" must exist`).toBeGreaterThanOrEqual(0);
+      return index;
+    };
+    const comment = at("Post result comment");
+    const save = at("Save session to atomaton-data branch");
+    const labels = at("Move the turn labels: the labels the thread now says");
+    expect(comment).toBeLessThan(save);
+    expect(save).toBeLessThan(labels);
+    expect(at(REPORT)).toBeLessThan(at(LABELS));
   });
 
   /**

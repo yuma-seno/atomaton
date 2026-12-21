@@ -248,6 +248,7 @@ chain:
   labels:
     in_progress: atomaton/in-progress
     waiting_for_person: atomaton/waiting-for-person
+    waiting_for_retry: atomaton/waiting-for-retry
     sub_issue: atomaton/sub-issue
     launched: atomaton/launched
 

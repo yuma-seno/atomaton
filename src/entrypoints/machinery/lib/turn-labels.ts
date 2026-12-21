@@ -1,12 +1,13 @@
 /**
- * turn-labels.ts — the two labels that say whose ball a node's turn is, moved together.
+ * turn-labels.ts — the labels that say whose ball a node's turn is, moved together.
  *
  * `atomaton/in-progress` says work is in flight under the node: a run executing, or
  * a turn parked on agents working under it (#208). `atomaton/waiting-for-person`
- * says the turn came back and the machinery is waiting for a person (#223). The two
- * are complementary by construction, which is why one function moves both: a caller
- * that remembered to add one and forgot the other would leave a node wearing both
- * or neither, and neither state is readable.
+ * says the turn came back and the machinery is waiting for a person (#223).
+ * `atomaton/waiting-for-retry` says the turn stopped and the patrol will restart it by
+ * itself, so nobody is asked. They are exclusive by construction, which is why one
+ * function moves all three: a caller that remembered to add one and forgot the others
+ * would leave a node wearing two or none, and neither state is readable.
  *
  * A closed node — an issue closed, a pull request merged or dropped — carries
  * NEITHER (#352). The turn is over, and a label naming who holds it names nobody:
@@ -134,6 +135,7 @@ export function applyTurnLabels(
 ): void {
   const inProgress = getLabel("in_progress");
   const waitingForPerson = getLabel("waiting_for_person");
+  const waitingForRetry = getLabel("waiting_for_retry");
 
   // The REST issues endpoints, which answer for a pull request number too — see the
   // module's "two writes" section for why this is not `gh issue edit`. With no repository
@@ -207,10 +209,11 @@ export function applyTurnLabels(
   }
   // `untouched` strips an open node too, which is why it is not `closed` (that phase bends
   // to "write nothing" on an open node above). It also skips the hand-off check below:
-  // a node that never started has no turn to hand over.
-  const handoff = effective !== "untouched" && options.handoffCheck !== false;
+  // a node that never started has no turn to hand over. `waiting-for-retry` hands nothing
+  // over either: the patrol, not a person, is who acts next.
+  const handoff = effective !== "untouched" && effective !== "waiting-for-retry" && options.handoffCheck !== false;
 
-  // What the node must be wearing when this returns: exactly one of the two, or
+  // What the node must be wearing when this returns: exactly one of the three, or
   // neither on a closed node (#352). The read-back is judged against this and nothing
   // else, so an unrelated label the node carries is none of this function's business.
   const onto =
@@ -218,13 +221,15 @@ export function applyTurnLabels(
       ? { label: inProgress, color: "0366d6", description: "Issue is being worked on by an Atomaton agent" }
       : effective === "with-person"
         ? { label: waitingForPerson, color: "fbca04", description: "The turn is with a person on this issue or pull request" }
-        : undefined;
+        : effective === "waiting-for-retry"
+          ? { label: waitingForRetry, color: "d4c5f9", description: "Stopped; the patrol will restart it by itself" }
+          : undefined;
   const target = onto === undefined ? [] : [onto.label];
 
   if (onto !== undefined) create(onto.label, onto.color, onto.description);
 
-  // The two labels this function moves, in the order they are named everywhere else.
-  const ofInterest = [inProgress, waitingForPerson];
+  // The labels this function moves, in the order they are named everywhere else.
+  const ofInterest = [inProgress, waitingForPerson, waitingForRetry];
 
   // One idempotent statement of the target state, made as many times as it takes: what
   // belongs on the node goes on, what does not comes off unless the read already said

@@ -16,13 +16,15 @@
  * |---|---|
  * | `dispatchPrValidation` | `pull_request.opened`, for an agent's pull request |
  * | `dispatchCi` | `push` to a pull request's head branch -- the `workflow_dispatch` that names the head commit, for the one script that still starts the checks without a verdict behind them |
- * | `dispatchCd` | `push` to the branch a merge landed on |
+ * | `startCi` | `push` to the parent's branch, for the CI a launch waits on -- never exits, because it runs inside an MCP server |
+| `dispatchCd` | `push` to the branch a merge landed on |
  * | `dispatchDeployForPush` | `push`, for the deploy that must not be started by the pushed tree |
  * | `dispatchTagDeploy` | `push` of a tag a deployment created, and the publish that follows |
  * | `dispatchPostMergeAgent` | `pull_request.closed`, when an agent did the merging |
  * | `dispatchIssueClosed` | `issues.closed`, which GitHub does not deliver for the close `!close_with_remove_branch` makes |
  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |
  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |
+ * | `dispatchAgentOnOwnerReport` | `issue_comment.created`, which GitHub does not deliver for the report `report_to_owner` posts on the owner's thread with the run's own token |
  * | `dispatchAgentOnResumedIssue` | `issues.closed`, which GitHub does not deliver to the issue that was waiting on the one just closed |
  * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report-config-findings.ts` used to post |
  * | `dispatchRunner` (`dispatch.ts`) | every hand-off from one agent to the next |
@@ -63,6 +65,7 @@ import {
   RESUMED_BY_TAG,
   VALIDATION_REFUSED_TAG,
   withLLMContext,
+  withoutTags,
 } from "../../adapters/github/tags.ts";
 import { commentOn, commentOnWithId } from "../../adapters/github/comments.ts";
 import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
@@ -863,6 +866,38 @@ export function dispatchAgentOnFiledIssue(
 }
 
 /**
+ * Put a defect an agent found inside a work tree on the thread of the issue that owns the
+ * tree, and ask the agent that was on it to take it up.
+ *
+ * The alternative is a root issue, which belongs to no tree: nobody who owns the code
+ * decides about it, and a tree's shape changes only by its owner's hand. The owner's own
+ * agent gets the report and decides whether to fix it or split it into a child, so no run
+ * is started that the owner did not choose. `body` is the reporting agent's text and is
+ * written by the caller already checked; it is untagged here for the reason
+ * `linkToExisting` gives.
+ */
+export function dispatchAgentOnOwnerReport(
+  repo: string,
+  owner: number,
+  agent: string,
+  options: { body: string; notify?: string; report?: ReportingRun },
+): DispatchOutcome {
+  const notify = (options.notify ?? "").trim();
+  const from = reportedFromLine(options.report ?? {});
+  return dispatchDirective(repo, owner, agent, {
+    context: `a defect found in the work tree of #${owner} was reported to it, so ${agent} was asked to take it up`,
+    notify,
+    directive:
+      `${mentionPrefix(notify)}\`${agent}\` is asked to take up this report.\n\n` +
+      "An agent working inside this issue's tree found a defect in the tree's code. No issue was " +
+      "opened for it: whether to fix it here or to split it into a child is this issue's decision.\n" +
+      (from === "" ? "" : `${from}\n`) +
+      "\n---\n\n" +
+      withoutTags(options.body),
+  });
+}
+
+/**
  * What to tell the caller when the run on a just-filed issue did not start.
  *
  * The outcome alone is not enough for the agent that filed the issue: three of these
@@ -975,4 +1010,18 @@ function dispatchDirective(
     ...(request.continuesChain === true ? { continuesChain: true } : {}),
     log,
   });
+}
+
+export type CiStart = { started: true } | { started: false; reason: string };
+
+/**
+ * Start CI for one commit, in the form `ciDispatchArgs` says is valid, and report why not
+ * where it cannot. Never exits: the pull request validation maps a refusal onto its own exit
+ * codes, and `launch_sub_agent` runs inside an MCP server.
+ */
+export function startCi(repo: string, workflow: DispatchableWorkflow, headSha: string, branch: string): CiStart {
+  const dispatch = ciDispatchArgs(repo, workflow, headSha, branch);
+  if (dispatch.form === "refused") return { started: false, reason: dispatch.reason };
+  const started = dispatchWorkflowRetrying(`CI for ${branch}`, workflow, dispatch.args);
+  return started.started ? { started: true } : { started: false, reason: started.cause };
 }

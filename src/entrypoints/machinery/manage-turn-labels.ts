@@ -56,7 +56,7 @@
  *
  * Usage:
  *   manage-turn-labels.ts --act taking|giving-back|reconciling|closing --number N
- *     [--repo OWNER/REPO] [--ask ID] [--run-id ID] [--ending-comment-id ID]
+ *     [--repo OWNER/REPO] [--ask ID] [--run-id ID] [--ending-comment-id ID] [--cancelled true]
  */
 import { parseArgs } from "node:util";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
@@ -64,6 +64,7 @@ import { threadStandingOn } from "./lib/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { projectTurnLabels, type TurnLabelAct } from "../../domain/work/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { restartFactsForAsk } from "./patrol-turns.ts";
 
 export interface ManageTurnLabelsArgs {
   act: TurnLabelAct;
@@ -86,6 +87,12 @@ export interface ManageTurnLabelsArgs {
    * nothing may have moved the turn.
    */
   "ending-comment-id"?: string;
+  /**
+   * `"true"` when GitHub cancelled the caller's job. With `ask` on a `reconciling` move it
+   * tells the projection the request stopped for a person's reason, which the run listing
+   * cannot show while the caller's own job is still running.
+   */
+  cancelled?: string;
 }
 
 export const ref = defineScript<ManageTurnLabelsArgs>(import.meta.url);
@@ -102,6 +109,7 @@ function main(): void {
       ask: { type: "string" },
       "run-id": { type: "string" },
       "ending-comment-id": { type: "string" },
+      cancelled: { type: "string" },
     },
   });
 
@@ -142,7 +150,15 @@ function main(): void {
         })
       : undefined;
 
-  const move = projectTurnLabels(standing, act);
+  // A `reconciling` caller that names the request it was started for is a run still inside
+  // its failing job: the patrol will restart that request unless a person decided otherwise,
+  // and the listing cannot call it stranded while this job lives, so the facts come from the
+  // ask and go through the same `restartDecision` the patrol acts on.
+  const retry =
+    reconciled && askId > 0 && standing?.readable === true
+      ? restartFactsForAsk(repo, Number(number), standing, askId, values.cancelled === "true")
+      : undefined;
+  const move = projectTurnLabels(standing, act, retry);
   if (!move.write) {
     console.error(`the label move on #${number} stands down: ${move.why}`);
     return;

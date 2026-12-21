@@ -52,11 +52,19 @@
 import { childStillWorking } from "../../domain/work/thread-standing.ts";
 import { issueLinks } from "./issue-links.ts";
 import { reportedChildren } from "./sub-issue-report.ts";
-import { wasLaunchedByAgentOn, wasLaunchedOn } from "./thread.ts";
+import { listComments, wasLaunchedByAgentOn, wasLaunchedOn } from "./thread.ts";
+import { gateEntries } from "./launch-gate-thread.ts";
+import { gateStanding } from "../../domain/work/launch-gate.ts";
 
 export interface CountOpenSiblingsOptions {
   repo: string;
   parent: number;
+}
+
+/** How many tasks the parent's newest unsettled launch-gate record holds (0 when there is none). */
+function heldLaunchTasks(repo: string, parent: number): number {
+  const standing = gateStanding(gateEntries(listComments(repo, parent)));
+  return standing !== undefined && standing.done === undefined ? standing.record.tasks.length : 0;
 }
 
 /**
@@ -75,14 +83,19 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
     throw new Error(`countOpenSiblings: could not read the sub-issues of #${opts.parent}: ${links.unavailable}`);
   }
 
+  // A launch held for CI has children no run was started on yet, so nothing below counts
+  // them -- and with every earlier child closed the count would reach zero and wake the
+  // parent into concluding over work it has not handed out. Its tasks count as working.
+  const held = heldLaunchTasks(opts.repo, opts.parent);
+
   const open = links.children.filter((child) => child.state === "open");
   // Nothing to ask about, so nothing is read: a parent whose children are all closed
   // costs one request, not one per child plus its own thread.
-  if (open.length === 0) return 0;
+  if (open.length === 0) return held;
 
   const reported = reportedChildren(opts.repo, opts.parent);
 
-  return open.filter((child) =>
+  return held + open.filter((child) =>
     childStillWorking({
       // Only a child this issue started is one it waits for (#1283). A child a person
       // started by hand is running on their account: counting it here would hold the

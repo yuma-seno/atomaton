@@ -125,7 +125,7 @@ export const DEFAULT_DEFER_BELOW = 200;
  * enumerate these four. All three read this list instead, which is the only way they
  * can be spelled the same.
  */
-export const CHAIN_LABELS = ["in_progress", "waiting_for_person", "sub_issue", "launched"] as const;
+export const CHAIN_LABELS = ["in_progress", "waiting_for_person", "waiting_for_retry", "sub_issue", "launched"] as const;
 
 /** One of [`CHAIN_LABELS`]. */
 export type ChainLabelName = (typeof CHAIN_LABELS)[number];

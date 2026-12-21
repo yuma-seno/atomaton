@@ -59,6 +59,8 @@ const NO_READERS = {} as TurnReaders;
 function signals(overrides: Partial<Signals> = {}): Signals {
   return {
     verdict: "clear",
+    // Level with its base: the ordinary head. An unread distance blocks, and has its own test.
+    behindBy: 0,
     isOpen: true,
     isDraft: false,
     // The agent path is what most of these cases are about, so it is the default
@@ -99,7 +101,7 @@ function signals(overrides: Partial<Signals> = {}): Signals {
 
 /** The reading half, as the canonical read hands it over. */
 function standingOf(s: Signals, over: Partial<ReadableStanding> = {}): ReadableStanding {
-  const { verdict, isOpen, isDraft, authoredByAgent, checks, activeRuns, headStarted, validationInFlight, requiredChecks, requiredChecksEnforceable, labels } = s;
+  const { verdict, behindBy, isOpen, isDraft, authoredByAgent, checks, activeRuns, headStarted, validationInFlight, requiredChecks, requiredChecksEnforceable, labels } = s;
   return {
     readable: true,
     nodeClosed: false,
@@ -114,7 +116,7 @@ function standingOf(s: Signals, over: Partial<ReadableStanding> = {}): ReadableS
     mergeSignals: {
       source: "merge-signals",
       read: true,
-      signals: { verdict, isOpen, isDraft, authoredByAgent, checks, activeRuns, headStarted, validationInFlight, requiredChecks, requiredChecksEnforceable, labels },
+      signals: { verdict, behindBy, isOpen, isDraft, authoredByAgent, checks, activeRuns, headStarted, validationInFlight, requiredChecks, requiredChecksEnforceable, labels },
     },
     runLiveness: undefined,
     sessions: undefined,
@@ -280,6 +282,29 @@ describe("decideMergeReadiness", () => {
     expect(kinds(signals({ verdict: "behind" }))).toEqual(["behind"]);
     expect(kinds(signals({ verdict: "draft" }))).toEqual(["draft"]);
     expect(kinds(signals({ isOpen: false }))).toContain("not-open");
+  });
+
+  // Where no ruleset says `behind` — no rulesets at all, or a stacked pull request's work
+  // branch — the commits themselves do. Both bases are asked, and a ruleset's own verdict
+  // is not reported a second time.
+  test("a branch behind its base blocks whatever the base is, once, and says how to recover", () => {
+    const result = decide(signals({ behindBy: 2 }));
+    expect(result.blockers.map((b) => b.kind)).toEqual(["behind"]);
+    expect(result.blockers[0]?.detail).toContain("merge_base_into_branch");
+    expect(kinds(signals({ behindBy: 2, verdict: "behind" }))).toEqual(["behind"]);
+    const stackedIntoParent = { deliveryIssue: 301, baseBranchOwner: 300, baseRefName: "atomaton/issue-300" };
+    expect(kinds(signals({ behindBy: 1, stackedMerge: stackedIntoParent }))).toEqual(["behind"]);
+  });
+
+  test("a branch that holds its base's head is not held back", () => {
+    expect(kinds(signals({ behindBy: 0 }))).toEqual([]);
+  });
+
+  test("a distance from the base that could not be read blocks, and says so", () => {
+    const result = decide(signals({ behindBy: undefined }));
+    expect(result.blockers.map((b) => b.kind)).toEqual(["behind"]);
+    expect(result.blockers[0]?.detail).toContain("could not be checked");
+    expect(kinds(signals({ behindBy: undefined, verdict: "behind" }))).toEqual(["behind"]);
   });
 
   // The case that actually occurs. A forge reports a draft as clean -- GitHub does --

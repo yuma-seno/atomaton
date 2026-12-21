@@ -142,6 +142,52 @@ describe("fetch-events.ts", () => {
     }
   });
 
+  // A diff that fits is delivered exactly as it was before the marker grew: fenced, no marker.
+  test.each([
+    ["under the limit", 10],
+    ["exactly at the limit", 0],
+  ])("a diff %s carries no truncation marker", (_name, headroom) => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-test-"));
+    try {
+      const outFile = join(dir, "events.json");
+      const outputFile = join(dir, "out");
+      writeFileSync(outputFile, "");
+      const diff = "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n+x";
+      const r = runWithFakeGh(
+        scriptPath("fetch-events.ts"),
+        ["--type", "pr", "--number", "9", "--max-diff-chars", String(diff.length + headroom), "--out", outFile],
+        {
+          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
+          rules: [
+            { match: ["pulls/9", "application/vnd.github.v3.diff"], stdout: diff },
+            { match: ["pulls/9/reviews"], stdout: "[]" },
+            { match: ["pulls/9/comments"], stdout: "[]" },
+            { match: ["issues/9/comments"], stdout: "[]" },
+            {
+              match: ["pulls/9"],
+              stdout: JSON.stringify({
+                number: 9,
+                title: "t",
+                body: "",
+                user: { login: "engineer" },
+                created_at: "2026-01-01T00:00:00Z",
+                updated_at: "2026-01-02T00:00:00Z",
+                labels: [],
+                head: { sha: "abcd1234" },
+              }),
+            },
+          ],
+        },
+      );
+
+      expect(r.status).toBe(0);
+      const events = JSON.parse(readFileSync(outFile, "utf8")) as { event_type: string; content: string }[];
+      expect(events.find((e) => e.event_type === "pr_diff")?.content).toBe("```diff\n" + diff + "\n```");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   // A sub-issue's run context is built from its own issue's events alone, so the
   // parent has to be ON the body event for the child to see it at all — the same
   // reason a PR body event carries `**Linked Issue:** #N`. The parent comes from
