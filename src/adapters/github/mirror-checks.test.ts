@@ -12,19 +12,21 @@ import { mirrorCheckRunBody } from "./mirror-checks.ts";
  */
 describe("the body that creates a mirror", () => {
   test("carries the marker, whatever the caller passes", () => {
-    expect(mirrorCheckRunBody("atomaton-check", "abc1234", "completed", "success")).toEqual({
+    expect(mirrorCheckRunBody("atomaton-check", "abc1234", "completed", "success", "success")).toEqual({
       name: "atomaton-check",
       head_sha: "abc1234",
       status: "completed",
       conclusion: "success",
       external_id: MIRROR_EXTERNAL_ID,
+      "output[title]": "CI: success",
+      "output[summary]": "CI: success",
     });
   });
 
   // The point of the builder: a creation body is not assembled field by field at the
   // call site, so no verdict can be written without the marker a later read needs.
   test("is a mirror to the read above", () => {
-    const body = mirrorCheckRunBody("atomaton-check", "abc1234", "completed", "failure");
+    const body = mirrorCheckRunBody("atomaton-check", "abc1234", "completed", "failure", "");
     expect(isMirrorCheckRun(body)).toBe(true);
   });
 });

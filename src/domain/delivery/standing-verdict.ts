@@ -67,6 +67,27 @@ import { conclusionPassed } from "../work/pr-validation.ts";
 /** The marker this repository stamps on the check runs it writes. */
 export const MIRROR_EXTERNAL_ID = "atomaton-mirror";
 
+const MIRROR_CI_PREFIX = "CI: ";
+
+/**
+ * What a mirror records of the CI conclusion it was derived from, as its `output.title`.
+ *
+ * A mirror's own conclusion is the whole validation's verdict, which a deliverable or
+ * machinery problem can fail while CI passed. Comparing that conclusion with CI's run would
+ * call such a correct mirror behind, and rewriting it would only produce the same mirror
+ * again. So the mirror says which CI answer it stands on, and that is what a later CI run
+ * is compared with. An empty conclusion is written as `none`: CI never concluded.
+ */
+export function mirrorCiTitle(ciConclusion: string): string {
+  return `${MIRROR_CI_PREFIX}${ciConclusion.trim() || "none"}`;
+}
+
+/** The CI conclusion a mirror recorded, or `undefined` for one written before it did. */
+function recordedCiConclusion(mirror: Pick<ReportedCheckRun, "output">): string | undefined {
+  const title = mirror.output?.title ?? "";
+  return title.startsWith(MIRROR_CI_PREFIX) ? title.slice(MIRROR_CI_PREFIX.length) : undefined;
+}
+
 /**
  * A check run as a commit's listing reports it, cut to what a verdict reads.
  *
@@ -85,6 +106,8 @@ export interface ReportedCheckRun {
   /** When it concluded, comparable as a string: both are `Z`-suffixed and fixed-width. */
   completed_at?: string | null;
   details_url?: string;
+  /** The check run's `output`; a mirror's title records the CI conclusion it came from. */
+  output?: { title?: string | null } | null;
 }
 
 /** Whether `run` is a mirror this repository wrote rather than a workflow's own run. */
@@ -173,35 +196,64 @@ const COMPLETED = "completed";
  * answer and no reader sees the vocabulary. A run that has not finished is pending
  * whatever its conclusion field holds.
  */
-function standingOf(run: ReportedCheckRun): "passing" | "pending" | "failing" {
+function standingOf(run: Pick<ReportedCheckRun, "status" | "conclusion">): "passing" | "pending" | "failing" {
   if (run.status !== COMPLETED) return "pending";
   return conclusionPassed(run.conclusion) ? "passing" : "failing";
 }
 
+/**
+ * What CI's own run of the workflow says now, as the Actions API lists it: the status
+ * and conclusion of the run's LATEST attempt, whichever attempt that is.
+ */
+export interface CiRunVerdict {
+  status: string;
+  conclusion: string | null;
+}
+
+/**
+ * Whether the run judged the commit, so that its conclusion is something a mirror can
+ * disagree with. `cancelled` was superseded and `action_required` never ran
+ * (`adapters/actions/ci-run.ts`), so neither says anything about the commit.
+ */
+export function ciRunJudged(ci: CiRunVerdict): boolean {
+  const conclusion = (ci.conclusion ?? "").trim().toLowerCase();
+  return ci.status === COMPLETED && (conclusionPassed(conclusion) || conclusion === "failure" || conclusion === "timed_out");
+}
+
 /** The verdict for ONE name, from a listing that has at least one run of it. */
-function verdictFor(runs: readonly ReportedCheckRun[], name: string): CheckVerdict {
+function verdictFor(runs: readonly ReportedCheckRun[], name: string, ci?: CiRunVerdict): CheckVerdict {
   const ofName = runs.filter((run) => run.name === name);
   const mirrors = mirrorCheckRuns(ofName);
   const speaking = mirrors.length > 0 ? mirrors : ofName;
   const spoken = speaking.reduce((a, b) => (RANK[standingOf(b)] > RANK[standingOf(a)] ? b : a));
   const standing = standingOf(spoken);
 
+  // The mirror stands on a CI answer other than the one CI's run gives now. Either
+  // direction: a Re-run that passed leaves a failing mirror behind, and one that failed
+  // leaves a passing mirror behind. A mirror that did not record its CI answer (written
+  // before it did) is read by its own conclusion. A mirror still being written is not
+  // behind anything.
+  const recorded = mirrors.length > 0 ? recordedCiConclusion(spoken) : undefined;
+  const mirroredCiPassed = recorded === undefined ? standing === "passing" : conclusionPassed(recorded);
+  const behindCiRun =
+    ci !== undefined && ciRunJudged(ci) && standing !== "pending" && mirroredCiPassed !== (standingOf(ci) === "passing");
+  const behindJobRun =
+    standing !== "passing" &&
+    ofName.some(
+      (run) =>
+        !isMirrorCheckRun(run) &&
+        standingOf(run) === "passing" &&
+        // A run with no completion time has not concluded, and any concluded run is
+        // later; both are `Z`-suffixed and fixed-width, so this is a time comparison.
+        (run.completed_at ?? "") > (spoken.completed_at ?? ""),
+    );
+
   return {
     name,
     standing,
     evidence: { status: spoken.status, conclusion: spoken.conclusion },
     ...(spoken.details_url ? { detailsUrl: spoken.details_url } : {}),
-    stale:
-      mirrors.length > 0 &&
-      standing !== "passing" &&
-      ofName.some(
-        (run) =>
-          !isMirrorCheckRun(run) &&
-          standingOf(run) === "passing" &&
-          // A run with no completion time has not concluded, and any concluded run is
-          // later; both are `Z`-suffixed and fixed-width, so this is a time comparison.
-          (run.completed_at ?? "") > (spoken.completed_at ?? ""),
-      ),
+    stale: mirrors.length > 0 && (behindCiRun || behindJobRun),
   };
 }
 
@@ -212,8 +264,8 @@ function verdictFor(runs: readonly ReportedCheckRun[], name: string): CheckVerdi
  * per name, and it chose a green re-run over the failing mirror the merge was refused
  * over (#807).
  */
-export function standingVerdicts(runs: readonly ReportedCheckRun[]): CheckVerdict[] {
-  return [...new Set(runs.map((run) => run.name))].map((name) => verdictFor(runs, name));
+export function standingVerdicts(runs: readonly ReportedCheckRun[], ci?: CiRunVerdict): CheckVerdict[] {
+  return [...new Set(runs.map((run) => run.name))].map((name) => verdictFor(runs, name, ci));
 }
 
 /**
@@ -223,9 +275,9 @@ export function standingVerdicts(runs: readonly ReportedCheckRun[]): CheckVerdic
  * #632 state, and a reader that had to remember the difference would be holding the
  * rule this object exists to hold.
  */
-export function standingVerdict(runs: readonly ReportedCheckRun[], name: string): StandingVerdict {
+export function standingVerdict(runs: readonly ReportedCheckRun[], name: string, ci?: CiRunVerdict): StandingVerdict {
   return runs.some((run) => run.name === name)
-    ? verdictFor(runs, name)
+    ? verdictFor(runs, name, ci)
     : { name, standing: "absent", stale: false };
 }
 

@@ -44,6 +44,7 @@ import { validationStranded } from "./run-status.ts";
 import type { MergeStanding } from "../../domain/work/thread-standing.ts";
 import {
   standingVerdicts,
+  type CiRunVerdict,
   type ReportedCheckRun,
 } from "../../domain/delivery/standing-verdict.ts";
 import { pathPatternListProblem, pathPatternProblem } from "../../domain/delivery/path-patterns.ts";
@@ -97,7 +98,14 @@ interface CheckRunsResponse {
 }
 
 interface WorkflowRunsResponse {
-  workflow_runs?: { name?: string; status?: string; display_title?: string }[];
+  workflow_runs?: {
+    name?: string;
+    status?: string;
+    conclusion?: string | null;
+    display_title?: string;
+    created_at?: string;
+    run_started_at?: string;
+  }[];
 }
 
 function log(message: string): void {
@@ -323,6 +331,16 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {
     }));
 }
 
+/** What the CI runs that name a head say: those still going, whether any exists, and the newest. */
+interface CiRunsNamingHead {
+  active: ActiveRun[];
+  namesHead: boolean;
+  /** The latest attempt of the run that started last; `undefined` when none names the head. */
+  latest?: CiRunVerdict;
+}
+
+const NO_CI_RUNS: CiRunsNamingHead = { active: [], namesHead: false };
+
 /**
  * The runs of the CI workflow that name this commit in their title, and whether any of
  * them exists at all.
@@ -349,19 +367,19 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {
  * question must not refuse a merge, and a failed read here costs one duplicate validation
  * at worst.
  */
-function readCiRunsNamingHead(repo: string, sha: string): { active: ActiveRun[]; namesHead: boolean } {
+function readCiRunsNamingHead(repo: string, sha: string): CiRunsNamingHead {
   const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
   const { code, stdout, stderr } = ghRead("api", `repos/${repo}/actions/workflows/${workflow}/runs?per_page=100`);
   if (code) {
     log(`WARN could not list the runs of ${workflow} that name ${sha}: ${stderr || stdout}`);
-    return { active: [], namesHead: false };
+    return NO_CI_RUNS;
   }
   let answer: WorkflowRunsResponse;
   try {
     answer = stdout ? (JSON.parse(stdout) as WorkflowRunsResponse) : {};
   } catch {
     log(`WARN could not parse the runs of ${workflow}`);
-    return { active: [], namesHead: false };
+    return NO_CI_RUNS;
   }
   const naming = (answer?.workflow_runs ?? []).filter((run) => (run.display_title ?? "").includes(sha));
   return {
@@ -372,6 +390,21 @@ function readCiRunsNamingHead(repo: string, sha: string): { active: ActiveRun[];
         evidence: { status: run.status ?? "unknown" },
       })),
     namesHead: naming.length > 0,
+    // `status` and `conclusion` of a listed run are those of its LATEST attempt, and a
+    // Re-run moves `run_started_at` to that attempt's start while `created_at` stays, so
+    // the newest-started run is the one CI last spoke through, whichever attempt it is.
+    latest: naming
+      .map((run) => ({
+        startedAt: run.run_started_at ?? run.created_at ?? "",
+        status: run.status ?? "",
+        conclusion: run.conclusion ?? null,
+      }))
+      // Equal start times keep the first listed (the API lists newest first), so the
+      // answer does not depend on the sort's treatment of ties.
+      .reduce<{ startedAt: string; status: string; conclusion: string | null } | undefined>(
+        (best, run) => (best === undefined || run.startedAt > best.startedAt ? run : best),
+        undefined,
+      ),
   };
 }
 
@@ -565,13 +598,15 @@ export function gatherMergeSignals(
   const runs = sha
     ? json<CheckRunsResponse>("api", `repos/${repo}/commits/${sha}/check-runs?filter=all&per_page=100`)
     : null;
-  const checks = standingVerdicts(runs?.check_runs ?? []);
   // Read every time, not only when a required context is absent: the question it
   // answers — is anything still running on this commit — is the one that turns an
   // absence into `checks-pending`, and a conditional read would put the condition in
   // two places. `signals.checks` is what the caller reads; this is what decides
   // whether an absence there is a missing run or a run that has not registered.
-  const ciRuns = sha ? readCiRunsNamingHead(repo, sha) : { active: [], namesHead: false };
+  const ciRuns = sha ? readCiRunsNamingHead(repo, sha) : NO_CI_RUNS;
+  // The mirror is judged against what CI's run says NOW (its latest attempt), not against
+  // the attempt the mirror happened to copy: a Re-run changes the run and nothing on the head.
+  const checks = standingVerdicts(runs?.check_runs ?? [], ciRuns.latest);
   const activeRuns = sha ? [...readActiveRuns(repo, sha), ...ciRuns.active] : [];
   // Whether anything at all says a run was started for this commit: a check run of any
   // name, a run still going on it, or a CI run whose title names it. See
