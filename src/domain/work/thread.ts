@@ -318,6 +318,12 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
    */
   agentTurn: boolean;
   /**
+   * Whether `requestOf` says the newest request waits for an agent inside the stale-ask
+   * grace — the claim-free half of `agentTurn`, and what a dispatch asks before it starts a
+   * run: a request somebody made and nobody has handed over, withdrawn or given back.
+   */
+  requestWaiting: boolean;
+  /**
    * Who holds the turn when the walk ends: the agent while a claim is open, the
    * machinery while a request of its own stands unclaimed, and the person after an
    * ending handed the node back (#965).
@@ -918,6 +924,7 @@ export function shapedThread<T extends ThreadEntry>(
   const handover: HandoverState =
     openClaim !== undefined ? "claimed" : events[events.length - 1] === "wrapped-up" ? "wrapped-up" : "unclaimed";
   const holding = holderOf(handover);
+  const requestWaiting = agentRequestWaiting(requests, ats, nowMs);
   return {
     comments: kept,
     events,
@@ -926,7 +933,8 @@ export function shapedThread<T extends ThreadEntry>(
     holder: holding === "machine" && whoseTurn(events) === "person" ? "person" : holding,
     // The guard's answer for a comment arriving now: a claim is open, or the newest request
     // waits for an agent inside the grace.
-    agentTurn: openClaim !== undefined || agentRequestWaiting(requests, ats, nowMs),
+    agentTurn: openClaim !== undefined || requestWaiting,
+    requestWaiting,
     ...(openClaim !== undefined ? { openClaim: { ask: openClaim, run: openClaimRun ?? 0 } } : {}),
   };
 }

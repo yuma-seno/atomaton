@@ -8,7 +8,10 @@ import {
   stopRequestedNotice,
   strandedAskExit,
   strandedAskNotice,
+  withdrawalNotice,
 } from "./request-stop.ts";
+import { requestOf, type RequestEntry } from "../../domain/work/request.ts";
+import { requestFieldsOf } from "../../adapters/github/request-fields.ts";
 import { stopRequested } from "./watch-for-stop.ts";
 import { COMMENT_READBACK_RULES, commentWrites, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
@@ -16,6 +19,18 @@ import { ENDED_TAG, HANDOVER_TAG, isQuotation, LLM_CONTEXT_TAG, QUOTES_TAG, STOP
 import { readers } from "../../adapters/github/thread.ts";
 import { shapedThread } from "../../domain/work/thread.ts";
 import type { StandingAsk } from "../../domain/work/stale-lock.ts";
+
+describe("withdrawalNotice", () => {
+  // After a stop no reader takes the request for a wait: the notice points at the
+  // request's own comment, which is what moves it to `withdrawn`.
+  test("moves the request it answers out of waiting", () => {
+    const ask: RequestEntry = { id: 501, ended: { verb: "waiting", answers: 500, to: "subtree" } };
+    expect(requestOf([ask])?.state).toBe("waiting");
+    const notice = withdrawalNotice(501);
+    const withdrawal: RequestEntry = { id: 502, ...requestFieldsOf(notice) };
+    expect(requestOf([ask, withdrawal])?.state).toBe("withdrawn");
+  });
+});
 
 describe("request-stop.ts", () => {
   // The notice IS the request: the running job polls for this tag. A notice that

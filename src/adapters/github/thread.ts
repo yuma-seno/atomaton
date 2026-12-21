@@ -63,7 +63,6 @@ import {
   askSuperseded,
   latestRequest,
   newestEventEntry,
-  requestOutstanding,
   shapedThread,
   threadHold,
   wasLaunched,
@@ -921,7 +920,7 @@ export function wasLaunchedByAgentOn(repo: string, number: string | number): boo
  * its author it will not be acted on.
  */
 export function requestOutstandingOn(repo: string, number: string | number, excludeCommentId?: string | number): boolean {
-  return requestOutstanding(readThread(repo, number, excludeCommentId).shaped.events);
+  return readThread(repo, number, excludeCommentId).shaped.requestWaiting;
 }
 
 /** What a dispatch learns from one read of the thread after posting its marker. */
@@ -1014,7 +1013,7 @@ export function checkDispatchMarker(
   const peerIds = peersWith === undefined ? [] : standingPeers(entries, peersWith);
   return {
     markerVisible,
-    outstanding: requestOutstanding(shapedThread(entries, readers).events),
+    outstanding: shapedThread(entries, readers).requestWaiting,
     ...(peerIds.length === 0 ? {} : { peer: peerOf(peerIds, marker) }),
   };
 }
@@ -1183,11 +1182,10 @@ export function readThreadRequest(repo: string, number: string | number): Thread
 /** One read, one walk: the two answers `latestRequestOn` and `readThreadRequest` return. */
 function requestRead(repo: string, number: string | number, forAgent: TurnReaders): ThreadRequestRead {
   const { body, entries, shaped } = readThread(repo, number);
-  const hold = holdHealed(repo, number, shaped);
+  const { hold, released } = holdHealed(repo, number, shaped);
   // A hold healed to `free` is a lock whose run is dead. The guard keeps a person's command
   // written under it, so the request is read from the thread with nothing dropped: shaped
   // as it stood, the command was gone and a verdict dispatched nobody for it (#1537).
-  const released = hold.kind === "free" && threadHold(shaped.events, shaped.openClaim).kind !== "free";
   const comments = released ? entries : shaped.comments;
   const newest = latestRequest(body, comments, forAgent, released);
   const heldFrom = heldHandOffAuthor(comments, newest);
@@ -1293,9 +1291,9 @@ function holdHealed(
   repo: string,
   number: string | number,
   shaped: ShapedThread<DatedEntry>,
-): ThreadHold {
+): { hold: ThreadHold; released: boolean } {
   const hold = threadHold(shaped.events, shaped.openClaim);
-  if (hold.kind !== "in-flight" && hold.kind !== "parked") return hold;
+  if (hold.kind !== "in-flight" && hold.kind !== "parked") return { hold, released: false };
 
   // The lock facts from the SAME read — `lockOf` folds what `shapedThread` already
   // walked — plus the two outside reads the verdict needs. A claim without a run id
@@ -1319,5 +1317,5 @@ function holdHealed(
     nowMs: Date.now(),
   });
   // `undetermined` is not an answer, and the side that starts nothing stays.
-  return verdict === "release" ? { kind: "free" } : hold;
+  return verdict === "release" ? { hold: { kind: "free" }, released: true } : { hold, released: false };
 }

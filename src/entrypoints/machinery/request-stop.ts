@@ -104,6 +104,7 @@ import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, 
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { openClaimOn } from "../../adapters/github/thread.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
+import { readRequest } from "../../adapters/github/request-thread.ts";
 import { standingAskOn } from "../../adapters/github/node-lock.ts";
 import { askingRunId, listLiveRuns, liveRunForNode, liveRunIdsFor, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
@@ -247,6 +248,19 @@ export function parkEndedNotice(park: { ask: number; run: number }, agent: strin
     ENDED_TAG.write({ verb: "stopped", answers: park.ask, run: 0 }),
     wording,
   ].join("\n");
+}
+
+/**
+ * The comment that withdraws the request the thread still holds waiting.
+ *
+ * `answers=` names the request's own comment (`requestOf`'s `ask`), which is not the claim's
+ * ask the park's ending answers: the park's `waiting` ending is itself the request, and only
+ * a comment pointing at it moves it to `withdrawn`. Afterwards `requestOf` returns no wait,
+ * so no reader — guard, dispatch, patrol — takes the node for one still waiting. Its own
+ * comment, like the other two, so a quotation in the receipt cannot carry it out of sight.
+ */
+export function withdrawalNotice(ask: number): string {
+  return [LLM_CONTEXT_TAG.write("exclude"), ENDED_TAG.write({ verb: "stopped", answers: ask, run: 0 })].join("\n");
 }
 
 /**
@@ -660,6 +674,24 @@ function main(): void {
     } else {
       console.error(`#${number}'s stranded-ask handback stands down: ${verdict.why}`);
     }
+  }
+
+  // The request, withdrawn last: the park's ending and the stranded record above are judged
+  // against the newest comment of the thread, and this one is newer than both.
+  try {
+    const waiting = readRequest(repo, number);
+    if (waiting?.state === "waiting") {
+      const withdrawn = gh("issue", "comment", String(number), "--body", withdrawalNotice(waiting.ask));
+      if (withdrawn.code !== 0) {
+        console.error(
+          `::error::could not withdraw the request on #${number}, so it still reads as waiting: ${withdrawn.stderr || withdrawn.stdout}`,
+        );
+        failed = true;
+      }
+    }
+  } catch (e) {
+    console.error(`::error::could not read the request on #${number}, so this stop could not withdraw it: ${e}`);
+    failed = true;
   }
 
   console.error(
