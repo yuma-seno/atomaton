@@ -266,6 +266,14 @@ describe("handoverFailureNotice", () => {
     expect(lines.join("\n")).toContain("/engineer recover");
   });
 
+  test("when the patrol re-dispatches (ask > 0) it explains that and mentions nobody", () => {
+    const text = handoverFailureNotice("engineer", "https://example.test/runs/1", "", undefined, true).join("\n");
+    expect(text).not.toContain("@");
+    expect(text).toContain("The patrol re-dispatches");
+    expect(text).not.toContain("no further run is coming");
+    expect(text).toContain("https://example.test/runs/1");
+  });
+
   test("with nobody to mention it addresses nobody, rather than an empty `@`", () => {
     expect(handoverFailureNotice("engineer", "").join("\n")).not.toContain("@ ");
   });

@@ -2,6 +2,7 @@ import { DEFAULT_CHECK_WAIT_MINUTES, WAIT_MARGIN_MINUTES } from "../delivery/wav
 import { describe, expect, test } from "bun:test";
 import {
   ASK_RUN_GRACE_MINUTES,
+  ASK_UNSEEN_GRACE_SECONDS,
   AWAITING_CHECKS_GRACE_MINUTES,
   CLAIM_WITHOUT_RUN_MINUTES,
   PARK_COLLECTION_MINUTES,
@@ -426,7 +427,28 @@ describe("the machinery's standing ask (#985)", () => {
       "hold",
     );
     expect(verdictOf(standing({ answered: true }))).toBe("hold");
-    expect(verdictOf(standing({ settled: true }))).toBe("hold");
+    expect(verdictOf(standing({ settled: true, at: ago(0) }))).toBe("hold");
+  });
+
+  describe("a settled ask is judged by the run facts, not by the settlement", () => {
+    const settled = (run: RunPresenceRead, over: Partial<StandingAsk> = {}) =>
+      verdictOf(standing({ settled: true, run, ...over }));
+    const secondsAgo = (seconds: number): string => new Date(NOW - seconds * 1000).toISOString();
+
+    test("a failed run after the ask with nothing running is stale", () => {
+      expect(settled({ read: true, live: false, lastEnded: ended("failure") })).toBe("release");
+    });
+
+    test("a run before the ask, a cancelled run, or a live run is fresh", () => {
+      expect(settled({ read: true, live: false, lastEnded: ended("failure", -5) })).toBe("hold");
+      expect(settled({ read: true, live: false, lastEnded: ended("cancelled") })).toBe("hold");
+      expect(settled({ read: true, live: true, lastEnded: ended("failure") })).toBe("hold");
+    });
+
+    test("with no run after the ask, 30 seconds is the line", () => {
+      expect(settled(NO_RUN, { at: secondsAgo(ASK_UNSEEN_GRACE_SECONDS - 1) })).toBe("hold");
+      expect(settled(NO_RUN, { at: secondsAgo(ASK_UNSEEN_GRACE_SECONDS) })).toBe("release");
+    });
   });
 
   test("a claimed ask whose run failed and left no ending is stranded", () => {

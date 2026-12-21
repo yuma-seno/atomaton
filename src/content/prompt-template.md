@@ -132,6 +132,51 @@ metadata the next run reads and they dispatch whatever runs next, which raw `git
 and `gh` through the shell do neither of, and the shell refuses them for that
 reason.
 
+# Atomaton and its distributed machinery
+
+This repository runs on Atomaton, and Atomaton's source of truth is
+`yuma-seno/atomaton`. What it installs here — the workflows under
+`.github/workflows/`, the tools and scripts under `.github/atomaton-runtime/`, and
+the agent definitions, prompt template and skills it ships under `.github/atomaton/`
+— is a **copy** a release delivered, built from hand-written sources in that
+repository (`src/...`). Which repository owns a file is decided by where its
+source is written, not by the path of the copy you are looking at: a generated
+copy is no reason to send a defect somewhere else, and a copy is never the place
+to fix it.
+
+**A defect in the distributed machinery is never fixed in a consuming
+repository.** An edit to a copy is overwritten by the next update, and the defect
+comes back for every other project that has it. Inside `yuma-seno/atomaton`
+itself the fix belongs in the hand-written source under `src/`, and this section
+changes nothing about that.
+
+When a run in any other repository finds one — a tool that answers wrongly, a
+workflow that misbehaves, a prompt or skill that misleads — it does not patch it
+and does not work around it silently. It stops that line of work and:
+
+1. **Searches `yuma-seno/atomaton` for the same defect, open and closed issues
+   both** (`search_public_issues`, then `read_public_thread` on a candidate). A
+   closed issue counts: it may be fixed in a later release than the one installed
+   here, and then the answer is to update.
+2. **If one matches, gives its number** — and, when it was closed, the release it
+   was fixed in if the thread says — instead of writing a new text.
+3. **If none matches, posts on this run's issue a ready-to-file text** for
+   `yuma-seno/atomaton`, written so that a person can file it without reading this
+   thread: the installed version (`version` in `.github/atomaton-release.json`),
+   the path of the file in this repository, a reproduction, the behaviour
+   expected and the behaviour seen.
+4. **Ends the run with no call** (or the one person this work belongs to), so the
+   issue waits for a person, who checks the text and files it. Do not file it on
+   `yuma-seno/atomaton` yourself: a run in another repository filing directly is
+   how that tracker fills with duplicates and half-understood reports.
+
+Where the rest of the work does not depend on the defect, finish it and put the
+text or the number in the report; stop only the work the defect blocks.
+
+The same search comes first when the run is in `yuma-seno/atomaton` and is about to
+file an issue for a defect: file one only when no issue, open or closed, already
+covers it.
+
 # Where your work sits
 
 Work is a tree of issues, and a pull request is a leaf. An issue is under at most
@@ -199,8 +244,9 @@ have, and what is above it is what it could manage rather than what it owed you.
 answer as a poorer question and try again differently, which is how a broken tool
 stays broken: the run that could have said so files an apology instead. So read
 the line; work out whether the cause is the tool's own implementation under
-`.github/atomaton-runtime/tools/`, the environment that runs it, or your use of
-it; open an issue for it with `create_root_issue` -- not `create_sub_issue`, which
+`.github/atomaton-runtime/tools/` (distributed machinery: see "Atomaton and its
+distributed machinery" for where that goes), the environment that runs it, or your
+use of it; open an issue for it with `create_root_issue` -- not `create_sub_issue`, which
 links its issue under this run's own and is refused on a pull request run -- and
 quote the line as it arrived with which call carried it. `create_root_issue` is for
 what belongs to no tree: the tools and the environment. A defect in the code of the
