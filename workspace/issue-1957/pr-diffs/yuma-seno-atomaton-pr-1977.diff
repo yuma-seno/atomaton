@@ -1,0 +1,238 @@
+diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
+index 3c06b33d8..d2d3ea82a 100644
+--- a/src/entrypoints/tools/mcp/github.ts
++++ b/src/entrypoints/tools/mcp/github.ts
+@@ -93,13 +93,13 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+   }),
+   defineMcpTool({
+     name: "report_to_owner",
+-    description: "Report a defect you noticed in the code of the work tree this run is in -- a run on an `atomaton/issue-*` branch, an issue that has a parent, or a pull request that delivers one -- to the issue that owns the tree: the report is posted on its thread and the agent that was on it is asked to take it up. It decides whether to fix the defect itself or split it into a child; no issue is created and no run is started on anything but the owner. Use this INSTEAD of create_root_issue for such defects, which would be an issue with no parent that no tree counts and no owner chose; create_root_issue stays for what is not the tree's code -- a defect in the tools or the environment. The owner is found from this run's own node: an issue's parent, or the issue a pull request delivers. Refused on a run whose issue has no parent, since that run owns its tree and decides itself. This mutates GitHub and records the operation in Atomaton's audit log.",
++    description: "Report a defect you noticed in the code of the work tree this run is in -- a run on an `atomaton/issue-*` branch, an issue that has a parent, or a pull request that delivers one -- to the issue that owns the tree: the report is posted on its thread and the agent that was on it is asked to take it up. It decides whether to fix the defect itself or split it into a child; no issue is created and no run is started on anything but the owner. Use this INSTEAD of create_root_issue for such defects (but a root in `.github/atomaton-runtime/` or `.github/workflows/` is delivered machinery: file it with create_root_issue and `path`, so it lands in yuma-seno/atomaton), which would be an issue with no parent that no tree counts and no owner chose; create_root_issue stays for what is not the tree's code -- a defect in the tools or the environment. The owner is found from this run's own node: an issue's parent, or the issue a pull request delivers. Refused on a run whose issue has no parent, since that run owns its tree and decides itself. This mutates GitHub and records the operation in Atomaton's audit log.",
+     schema: REPORT_TO_OWNER_SCHEMA,
+     handler: reportToOwner,
+   }),
+   defineMcpTool({
+     name: "create_root_issue",
+-    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): that goes to the tree's owner with report_to_owner, which makes no issue. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. An open issue that already carries the same title is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number): once the new issue is closed as completed the machinery comments on the waiting issue and starts an agent on it again, and a close as not planned starts nothing. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the title.",
++    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): that goes to the tree's owner with report_to_owner, which makes no issue. Use this to report a defect in the tools or the environment, and pass `path` when the root is in `.github/atomaton-runtime/` or `.github/workflows/` (delivered machinery an update overwrites): the issue is then filed in yuma-seno/atomaton, never here, and with `waiting_issue` it is refused, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. An open issue that already carries the same title is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number): once the new issue is closed as completed the machinery comments on the waiting issue and starts an agent on it again, and a close as not planned starts nothing. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the title.",
+     schema: ROOT_ISSUE_ARGS_SCHEMA,
+     handler: createRootIssue,
+   }),
+diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
+index 53b6718b5..f205568e4 100644
+--- a/src/entrypoints/tools/mcp/lib/github/issues.ts
++++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
+@@ -40,6 +40,8 @@ import { readPullRequest } from "../../../../../adapters/github/pull-request.ts"
+ import { mostRecentAgentOn } from "../../../../../adapters/github/agent-on-issue.ts";
+ import { dispatchAgentOnFiledIssue, dispatchAgentOnOwnerReport, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
+ import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
++import { isOverwrittenByUpdate } from "../../../../../domain/machinery/machinery-code.ts";
++import { UPSTREAM_REPOSITORY } from "../../../../machinery/lib/release-files.ts";
+ import type { ReportingRun } from "../../../../../domain/work/filed-issue.ts";
+ import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, REPORT_TO_OWNER_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
+ import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
+@@ -421,29 +423,60 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
+   // defect and one run. `null` is a search that could not be read, and the report is
+   // filed anyway: losing a defect an agent found is worse than filing it twice, and a
+   // refusal here would be a tool failure wearing the second one's clothes.
+-  const duplicate = findOpenIssueWithTitle(REPO, title);
++  const upstream = a.path !== undefined && isOverwrittenByUpdate(a.path) && REPO !== UPSTREAM_REPOSITORY;
++  const target = upstream ? UPSTREAM_REPOSITORY : REPO;
++  if (upstream && a.waiting_issue !== undefined) {
++    // The tag is a bare number, read in the repository the closed issue lives in; upstream's
++    // close would resume that number in upstream, a different issue. No fallback is built.
++    mcpFail(
++      `\`waiting_issue\` cannot be combined with an upstream filing: \`${a.path}\` is delivered machinery, so the ` +
++        `issue goes to ${UPSTREAM_REPOSITORY}, whose close cannot resume #${a.waiting_issue} here. Nothing was created. ` +
++        "Drop `waiting_issue` and say in this run's report what is waiting.",
++    );
++  }
++  // An issue in another repository gets no auto-started agent (it would run here, in the
++  // consumer's repository) and says where the defect was found; the path in the consumer's
++  // tree is a delivered copy, not the source.
++  const filedBodyText = upstream
++    ? `${body}\n\n---\nFound in \`${REPO}\` at \`${a.path}\`. That path is a copy delivered by an update; ` +
++      "the source is the matching file under `src/` in this repository."
++    : body;
++
++  const duplicate = findOpenIssueWithTitle(target, title);
+ 
+   if (duplicate !== null && duplicate > 0) {
+-    return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true });
++    const linked = linkToExisting(duplicate, title, filedBodyText, { filedBy: "create_root_issue", start: !upstream, repo: target });
++    if (upstream) leaveUpstreamLink(`https://github.com/${target}/issues/${duplicate}`);
++    return linked;
+   }
+ 
+   // The tag is how the close of this issue finds the one waiting for it
+   // (`resume-waiting-issue.ts`). Written only when asked for, so a call without the
+   // argument files a body byte-identical to before.
+-  const filedBody = a.waiting_issue === undefined ? body : `${body}\n\n${WAITING_ISSUE_TAG.write(a.waiting_issue)}`;
+-  const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", filedBody];
++  const filedBody = a.waiting_issue === undefined ? filedBodyText : `${filedBodyText}\n\n${WAITING_ISSUE_TAG.write(a.waiting_issue)}`;
++  const cmd = ["issue", "create", "--repo", target, "--title", title, "--body", filedBody];
+   for (const l of labels) cmd.push("--label", l);
+ 
+   const { code, stdout, stderr } = gh(...cmd);
+-  if (code) mcpFail(stderr || stdout);
++  if (code) {
++    mcpFail(
++      upstream
++        ? `Could not file in ${UPSTREAM_REPOSITORY} (${stderr || stdout}). \`${a.path}\` is delivered machinery, so the issue ` +
++            "belongs there and nothing was filed in this repository instead; this run's token may not write issues to " +
++            "that repository. Report in your closing message that it could not be filed upstream."
++        : stderr || stdout,
++    );
++  }
+   const num = Number(stdout.trim().split("/").pop());
+   if (!Number.isFinite(num)) mcpFail(`gh issue create: unexpected output: ${stdout.slice(0, 300)}`);
+ 
+-  const autoStart = startAgentOn(num);
++  if (upstream) leaveUpstreamLink(stdout.trim());
++  const autoStart = upstream ? undefined : startAgentOn(num);
+ 
+   logOp("create_root_issue", {
+     number: num,
+     title,
++    ...(upstream ? { repo: target } : {}),
+     duplicate_check: duplicate === null ? "unreadable" : "clear",
+     ...(autoStart === undefined ? {} : { auto_started: autoStart }),
+   });
+@@ -462,6 +495,13 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
+   });
+ }
+ 
++/** On this run's own node, the link to the issue filed upstream and nothing else. */
++function leaveUpstreamLink(url: string): void {
++  const node = nodeNumber();
++  if (node === undefined) return;
++  commentOnDetailed(REPO, node, `The defect is in delivered machinery, so it was filed upstream: ${url}`);
++}
++
+ /**
+  * The issue that owns the tree this run works in, or why this run is not inside one.
+  *
+@@ -592,8 +632,9 @@ function linkToExisting(
+   number: number,
+   title: string,
+   body: string,
+-  found: { filedBy: string; start: boolean },
++  found: { filedBy: string; start: boolean; repo?: string },
+ ): string {
++  const repo = found.repo ?? REPO;
+   const comment = [
+     `Filed again by an agent, under a title this issue already carries.`,
+     "",
+@@ -602,7 +643,7 @@ function linkToExisting(
+     "second filing would have carried is below.",
+     ...(body ? ["", "---", "", withoutTags(body)] : []),
+   ].join("\n");
+-  const posted = commentOnDetailed(REPO, number, comment);
++  const posted = commentOnDetailed(repo, number, comment);
+   if (!posted.ok) {
+     logOp(`${found.filedBy}_duplicate_link_failed`, { number, title });
+   }
+diff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
+index 748433a4f..746070f63 100644
+--- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts
++++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
+@@ -308,6 +308,14 @@ export const ISSUE_ARGS_SCHEMA = z.object({
+  * use for a second edge to an issue that waits for it.
+  */
+ export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
++  path: z
++    .string()
++    .optional()
++    .describe(
++      "Path of the file the defect is in, when you know it. A path under `.github/atomaton-runtime/` or " +
++        "`.github/workflows/` is machinery an update delivers and overwrites, so the issue is filed in " +
++        "yuma-seno/atomaton, not here, and this run's issue gets a comment linking it. Omit it otherwise.",
++    ),
+   waiting_issue: z
+     .number()
+     .int()
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 32f2f0528..55136f3d2 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -3739,6 +3739,80 @@ describe("mcp/github.ts", () => {
+     });
+   }
+ 
++  /**
++   * A root in delivered machinery is filed upstream, where the fix has to go; the run's own
++   * repository gets the link and nothing else. Anything else files where it always did.
++   */
++  describe("create_root_issue with a path", () => {
++    const run = async (args: Record<string, unknown>, env: Record<string, string> = {}, _unused: object[] = [], first: object[] = []) => {
++      const dir = mkdtempSync(join(tmpdir(), "atomaton-root-path-"));
++      const log = join(dir, "gh.log");
++      try {
++        const r = await sendRequest(
++          "github.ts",
++          { jsonrpc: "2.0", id: 70, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "T", body: "B", ...args } } },
++          {
++            ...fakeGhSeam(), TYPE: "issue", NUMBER: "21", FAKE_GH_LOG: log, ...env,
++            FAKE_GH_RESPONSES: JSON.stringify([
++              ...first,
++              { match: ["issue", "list"], stdout: "[]" },
++              { match: ["issue", "create"], stdout: "https://github.com/yuma-seno/atomaton/issues/5" },
++            ]),
++          },
++        );
++        const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]);
++        return { r, calls };
++      } finally {
++        removeTemp(dir);
++      }
++    };
++    const created = (calls: string[][]) => calls.find((c) => c[0] === "issue" && c[1] === "create")!;
++    const repoOf = (argv: string[]) => argv[argv.indexOf("--repo") + 1];
++
++    test("delivered machinery is filed upstream and the run's issue gets only the link", async () => {
++      const { r, calls } = await run({ path: ".github/atomaton-runtime/tools/mcp/shell.ts" });
++      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
++      expect(repoOf(created(calls))).toBe("yuma-seno/atomaton");
++      expect(created(calls).join(" ")).toContain(".github/atomaton-runtime/tools/mcp/shell.ts");
++      const comment = calls.find((c) => c[0] === "issue" && c[1] === "comment")!;
++      expect(repoOf(comment)).toBe("owner/repo");
++      expect(comment).toContain("21");
++      expect(comment.join(" ")).toContain("https://github.com/yuma-seno/atomaton/issues/5");
++      expect(calls.some((c) => c[0] === "workflow" || c.join(" ").includes("dispatches")), "no agent is started upstream").toBe(false);
++    });
++
++    test("a refused upstream write is an error, not a filing in this repository", async () => {
++      const { r, calls } = await run(
++        { path: ".github/workflows/atomaton-check.yml" },
++        {},
++        [],
++        [{ match: ["issue", "create"], code: 1, stderr: "Resource not accessible by integration" }],
++      );
++      expect(r.result.isError).toBe(true);
++      expect(r.result.content[0].text).toContain("yuma-seno/atomaton");
++      expect(calls.filter((c) => c[0] === "issue" && c[1] === "create").map(repoOf)).toEqual(["yuma-seno/atomaton"]);
++    });
++
++    for (const [what, args, env] of [
++      ["a definition path", { path: ".github/atomaton/config.yaml" }, {}],
++      ["no path", {}, {}],
++      ["a run in the upstream repository itself", { path: ".github/atomaton-runtime/tools/mcp/shell.ts" }, { GITHUB_REPOSITORY: "yuma-seno/atomaton" }],
++    ] as const) {
++      test(`${what} files in the run's own repository`, async () => {
++        const { r, calls } = await run(args, env);
++        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
++        expect(repoOf(created(calls))).toBe(env.GITHUB_REPOSITORY ?? "owner/repo");
++        expect(calls.some((c) => c[0] === "issue" && c[1] === "comment")).toBe(false);
++      });
++    }
++
++    test("waiting_issue with an upstream path is refused before anything is created", async () => {
++      const { r, calls } = await run({ path: ".github/workflows/x.yml", waiting_issue: 21 });
++      expect(r.result.isError).toBe(true);
++      expect(calls.some((c) => c[0] === "issue" && c[1] === "create")).toBe(false);
++    });
++  });
++
+   /**
+    * A defect found inside a tree goes to the tree's owner, not to an issue with no parent.
+    * `create_root_issue` stays for what is not the tree's code, and still files from inside
