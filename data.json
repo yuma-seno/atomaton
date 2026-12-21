@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T08:36:02.649Z",
-  "runNumber": "430",
+  "generatedAt": "2026-12-21T08:39:00.368Z",
+  "runNumber": "3192",
   "issues": [
     {
       "number": 1950,
@@ -170,7 +170,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T08:33:09Z"
+              "updatedAt": "2026-12-21T08:39:07Z"
             }
           ]
         },
@@ -551,7 +551,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T08:33:58Z"
+              "updatedAt": "2026-12-21T08:38:57Z"
             }
           ]
         }
@@ -1028,7 +1028,49 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T08:36:01Z",
+      "updatedAt": "2026-12-21T08:38:45Z",
+      "prs": []
+    },
+    {
+      "number": 1957,
+      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T08:38:24Z",
+      "prs": []
+    },
+    {
+      "number": 1956,
+      "title": "shell: タイムアウト後に、子プロセスが pipe を握るとコマンドが戻らない（atoma の shell ツール）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1956",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T08:37:53Z",
+      "prs": []
+    },
+    {
+      "number": 1955,
+      "title": "Atomaton: workflow runs are stuck in the queue",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1955",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T08:37:42Z",
       "prs": []
     },
     {
@@ -10829,68 +10871,6 @@
           "updatedAt": "2026-12-05T04:15:00Z"
         }
       ]
-    },
-    {
-      "number": 978,
-      "title": "hold を書くのは3経路なのに2経路と書かれたままの箇所がある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/978",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-04T23:50:14Z",
-      "prs": [
-        {
-          "number": 979,
-          "title": "hold を書く経路の説明を3経路に揃える（check_merge_readiness の追記）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/979",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-04T23:38:51Z"
-        }
-      ]
-    },
-    {
-      "number": 972,
-      "title": "報告文中に引用された took マーカーが claim として読まれ、スレッドが永久に「エージェントが保持」になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/972",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-04T23:23:00Z",
-      "prs": [
-        {
-          "number": 975,
-          "title": "Read a claim only where the machinery wrote one (#972)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/975",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-04T23:16:29Z"
-        }
-      ]
-    },
-    {
-      "number": 977,
-      "title": "get_issue_comments ignores issue_number when from is passed, and reads the current run's node instead",
-      "url": "https://github.com/yuma-seno/atomaton/issues/977",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-04T23:22:37Z",
-      "prs": []
     }
   ]
 }
