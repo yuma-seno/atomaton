@@ -36,6 +36,8 @@
  */
 import { holderOf, type HandoverState, type ThreadHolder } from "./handover.ts";
 import type { Addressee } from "./addressee.ts";
+import { requestOf, type RequestEntry } from "./request.ts";
+import { ASK_RUN_GRACE_MINUTES } from "./stale-lock.ts";
 
 /**
  * One thing that happened on a node, as far as this question is concerned: where the
@@ -125,6 +127,11 @@ export type TurnHolder = "agent" | "person";
  * not an ending: a person's `/agent` command, or the machinery's dispatch marker.
  */
 export interface TurnReaders {
+  /**
+   * What a machinery comment says about a request (`requestOf`'s fields, without the id).
+   * A person's comment makes none and never reaches this.
+   */
+  request: (body: string) => Omit<RequestEntry, "id">;
   /**
    * How this body ended the turn, or "" when it is not an ending.
    *
@@ -281,6 +288,10 @@ export interface ThreadEntry {
    * `domain/work/author-membership.ts` for that direction.
    */
   authorLogin?: string;
+  /** The comment's GitHub id; what a request's answers name. Absent in a fold over bodies alone. */
+  id?: number;
+  /** When it was written, as GitHub's `created_at`. Absent when the read had none. */
+  at?: string;
 }
 
 /**
@@ -298,6 +309,12 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
   comments: T[];
   /** The turn-changing events those comments are, oldest first. */
   events: TurnEvent[];
+  /**
+   * Whether a person's comment arriving after the whole thread would be removed: a claim is
+   * open, or `requestOf` says the newest request waits for an agent within the stale-ask
+   * grace. Nothing but those two decides the guard.
+   */
+  agentTurn: boolean;
   /**
    * Who holds the turn when the walk ends: the agent while a claim is open, the
    * machinery while a request of its own stands unclaimed, and the person after an
@@ -845,21 +862,28 @@ export function shapedThread<T extends ThreadEntry>(
    * without this saw the thread as it was before the lock was judged and lost the command.
    */
   lockReleased = false,
+  nowMs: number = Date.now(),
 ): ShapedThread<T> {
   const kept: T[] = [];
   const events: TurnEvent[] = [];
+  const requests: RequestEntry[] = [];
+  const ats = new Map<number, string>();
   // The ask id of the newest claim not yet answered — the claimed-and-unanswered
   // state. Undefined is the ball not being a run's, whatever the events say: the claim
   // is what makes the ball the agent's (#285), and the event rule decides the rest.
   let openClaim: number | undefined;
   let openClaimRun: number | undefined;
   for (const entry of comments) {
-    // The comment's own arrival decides it (#206): the claim the walk has open, or the
-    // events BEFORE it leaving a run working or coming. Its own event is not pushed yet,
-    // which is what keeps a person's own command — the request that starts the turn.
-    if (entry.isHuman && !lockReleased && (openClaim !== undefined || whoseTurn(events) === "agent")) continue;
+    // The comment's own arrival decides it: a claim the walk has open, or a request that
+    // still waits for an agent inside the stale-ask grace (`requestOf`, the one reading of
+    // requests). Its own event is not pushed yet, which is what keeps a person's own
+    // command — the request that starts the turn.
+    if (entry.isHuman && !lockReleased && (openClaim !== undefined || agentRequestWaiting(requests, ats, nowMs))) continue;
     kept.push(entry);
     if (!entry.quoted) {
+      const id = entry.id ?? kept.length;
+      requests.push({ id, ...(entry.isHuman ? {} : readers.request(entry.body)) });
+      ats.set(id, entry.at ?? "");
       // Claims and their answers move the state in the same walk that shapes the
       // thread, so a reader of the shaped comments and the holder can never
       // disagree about where the ball was. A quotation carries neither: the tags in
@@ -895,15 +919,26 @@ export function shapedThread<T extends ThreadEntry>(
   return {
     comments: kept,
     events,
-    // `unclaimed` is two states wearing one word (#965): a request nobody has taken up
-    // yet — the machinery's turn, and the window this issue is about — and a request an
-    // ending ANSWERED, which hands the ball back to a person. The event rule is what tells
-    // them apart, and it is the rule the walk applied to every comment above, so the
-    // holder and the shaping cannot disagree about where the ball is. With that, this one
-    // field is the whole answer the guard's removal rule reads.
+    // Still the event rule's answer: the readers that have not moved to `requestOf` read it.
+    // The guard does not — it reads `agentTurn`.
     holder: holding === "machine" && whoseTurn(events) === "person" ? "person" : holding,
+    // The guard's answer for a comment arriving now: a claim is open, or the newest request
+    // waits for an agent inside the grace.
+    agentTurn: openClaim !== undefined || agentRequestWaiting(requests, ats, nowMs),
     ...(openClaim !== undefined ? { openClaim: { ask: openClaim, run: openClaimRun ?? 0 } } : {}),
   };
+}
+
+/**
+ * Whether the newest request waits for an agent and is still inside the stale-ask grace
+ * (`ASK_RUN_GRACE_MINUTES`). An ask whose time cannot be read counts as in time, as
+ * `askFreshness` never calls it stale.
+ */
+function agentRequestWaiting(requests: readonly RequestEntry[], ats: ReadonlyMap<number, string>, nowMs: number): boolean {
+  const request = requestOf(requests);
+  if (request === undefined || request.state !== "waiting" || request.to !== "agent") return false;
+  const written = Date.parse(ats.get(request.ask) ?? "");
+  return !Number.isFinite(written) || nowMs - written < ASK_RUN_GRACE_MINUTES * 60_000;
 }
 
 /**

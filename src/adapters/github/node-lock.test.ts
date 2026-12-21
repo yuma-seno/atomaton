@@ -428,8 +428,11 @@ describe("standingAskOn", () => {
     // The incident's own trap: the guard removes what a person writes while the ball is the
     // machinery's, so their command is not on the shaped thread and cannot be the request
     // that unsticks the node. The shaped listing is what every reader sees, this one too.
-    const removed = command(61, 65);
-    const read = withFakeGh([thread([HANDOFF, removed]), ...runs()], () => ask(42));
+    // The hand-off is inside the stale-ask grace: past it the request holds nothing. The
+    // shaping judges that against the real clock, so the hand-off is dated against it too.
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const removed = { ...command(61, 0), created_at: minutesAgo(20) };
+    const read = withFakeGh([thread([{ ...HANDOFF, created_at: minutesAgo(30) }, removed]), ...runs()], () => ask(42));
     expect(read.result.standing).toMatchObject({ ask: 60 });
   });
 

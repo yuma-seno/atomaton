@@ -28,13 +28,14 @@ import {
 
 import { addressed } from "./testing/addressee.ts";
 import type { IdentifiedComment, TurnReaders } from "./thread.ts";
+import { requestReaderOf } from "./test-request-reader.ts";
 import type { NodeState } from "./work-tree.ts";
 import { shouldMentionOnCompletion } from "./completion-mention.ts";
 import { armsChecksWait, shouldReleaseGuard, type TurnEnding } from "./turn.ts";
 import { endingFromStanding, type RunWord } from "./turn-standing.ts";
 
 /** The vocabulary the fold reads, stubbed — the same shape `thread.test.ts` uses. */
-const readers: TurnReaders = {
+const readersStubs: Omit<TurnReaders, "request"> = {
   ending: (body) => (body.startsWith("WAITING") ? "waiting" : ""),
   requestedAgent: (body) => (body.startsWith("DISPATCH") ? (body.split(/\s/)[1] ?? "") : ""),
   isDispatchMarker: (body) => body.startsWith("DISPATCH"),
@@ -53,6 +54,7 @@ const readers: TurnReaders = {
   },
   dispatches: () => undefined,
 };
+const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs) };
 
 const entry = (id: number, body: string, human = false): IdentifiedComment => ({ id, body, isHuman: human });
 

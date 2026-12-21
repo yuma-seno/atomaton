@@ -33,6 +33,7 @@
  * script's `ref`, and the machinery scripts are bundled one per file — so the shared
  * reader belongs beside the other modules that read a thread, not in either caller.
  */
+import { requestFieldsOf } from "./request-fields.ts";
 import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
 import {
   AGENT_TAG,
@@ -122,6 +123,7 @@ function claimOf(body: string): { ask: number; run: number } | undefined {
  * lost.
  */
 export const readers: TurnReaders = {
+  request: requestFieldsOf,
   // The ending is the tag that means "how this run ended". `handoff` and `waiting` are
   // the two that leave the ball somewhere other than a person; `stopped`/`limit`/`done`
   // all give the node back, and end the turn the same way. `refused` gives it back too
@@ -637,7 +639,7 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
   // position of its own. Judge it as the latest arrival — whose turn the whole listed
   // thread leaves. The same rule as `keptCommentIds`, over the walk already made.
   if (listed === undefined)
-    return { removed: shaped.holder !== "person", parked, awaitingChecks, holder: shaped.holder, lock };
+    return { removed: shaped.agentTurn, parked, awaitingChecks, holder: shaped.holder, lock };
   return { removed: !shaped.comments.includes(listed), parked, awaitingChecks, holder: shaped.holder, lock };
 }
 

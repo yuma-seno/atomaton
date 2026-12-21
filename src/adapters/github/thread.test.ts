@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
 import { endingWalkReaders, keptCommentIds, readers, shapeComment } from "./thread.ts";
-import { AGENT_TAG, ENDED_TAG, QUOTES_TAG, TOOK_TAG } from "./tags.ts";
+import { AGENT_TAG, ENDED_TAG, HOLD_TAG, QUOTES_TAG, TOOK_TAG } from "./tags.ts";
 import { shapedThread, type ThreadEntry } from "../../domain/work/thread.ts";
 import { turnClaimedBy } from "../../domain/work/run-report.ts";
 
@@ -475,6 +475,41 @@ describe("a quoted marker is not a turn marker (#972)", () => {
     expect(readers.ending(thread[2]!.body)).toBe("returned");
   });
 
+  // The guard asks `requestOf` and nothing else about a request: a `!stop` that withdrew
+  // the ask hands the turn back, so the comment that follows it is a person's to make.
+  test("a comment after a stop that answers the ask is kept", () => {
+    const thread = [
+      entry(800, [AGENT_TAG.write("atomaton"), ENDED_TAG.write({ verb: "handoff", answers: 799, run: 5, to: "agent" })].join("\n")),
+      entry(801, ENDED_TAG.write({ verb: "stopped", answers: 800, run: 6 })),
+      entry(802, "now where were we", true),
+    ];
+    const shaped = shapedThread(thread, readers);
+    expect(shaped.comments.map((comment) => comment.id)).toEqual([800, 801, 802]);
+    expect(shaped.agentTurn).toBe(false);
+  });
+
+  test("a comment while the request waits for an agent is removed", () => {
+    const thread = [
+      entry(800, [AGENT_TAG.write("atomaton"), ENDED_TAG.write({ verb: "handoff", answers: 799, run: 5, to: "agent" })].join("\n")),
+      entry(801, "wait, actually", true),
+    ];
+    expect(shapedThread(thread, readers).comments.map((comment) => comment.id)).toEqual([800]);
+  });
+
+  test("a hold marker with no request behind it is not a wait", () => {
+    const thread = [entry(800, HOLD_TAG.write({})), entry(801, "one more thing", true)];
+    const shaped = shapedThread(thread, readers);
+    expect(shaped.comments.map((comment) => comment.id)).toEqual([800, 801]);
+    expect(shaped.agentTurn).toBe(false);
+  });
+
+  test("a request older than the stale-ask grace no longer holds the turn", () => {
+    const ask = { ...entry(800, ENDED_TAG.write({ verb: "handoff", answers: 799, run: 5, to: "agent" })), at: "2026-12-01T00:00:00Z" };
+    const thread = [ask, entry(801, "still there?", true)];
+    expect(shapedThread(thread, readers, false, Date.parse("2026-12-01T00:30:00Z")).agentTurn).toBe(true);
+    expect(shapedThread(thread, readers, false, Date.parse("2026-12-01T05:00:00Z")).agentTurn).toBe(false);
+  });
+
   test("the run watch cannot read a claim out of an ending either", () => {
     const ending = [
       ENDED_TAG.write({ verb: "done", answers: 701, run: 5 }),
@@ -784,8 +819,8 @@ describe("commentWouldBeRemoved, with an identity-carrying hold", () => {
     comment(900, "2026-10-24T09:00:00Z", `${body}\nAtomaton: CI is running on this pull request.`);
   const person = comment(910, "2026-10-24T09:00:30Z", "/engineer", "User");
 
-  test("a hold no run has claimed is the machinery's turn, so the person's comment goes", () => {
-    expect(judged([hold(), person])).toEqual({ removed: true, holder: "machine" });
+  test("a hold no run has claimed is no request, so the person's comment stays", () => {
+    expect(judged([hold(), person])).toEqual({ removed: false, holder: "machine" });
   });
 
   /**
