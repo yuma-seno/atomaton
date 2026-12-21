@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T22:59:00.577Z",
-  "runNumber": "3393",
+  "generatedAt": "2026-12-21T23:03:30.640Z",
+  "runNumber": "1670",
   "issues": [
     {
       "number": 1991,
@@ -36,30 +36,6 @@
           ]
         },
         {
-          "number": 1997,
-          "title": "L4: auto-merge job in validate-pr, dispatchCd on workflow token, statuses:write contract test",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1997",
-          "state": "running",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T22:58:59Z",
-          "prs": [
-            {
-              "number": 2016,
-              "title": "L4: auto-merge job in validate-pr, deploy bridge on workflow-token merges, statuses:write contract",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2016",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T22:56:36Z"
-            }
-          ]
-        },
-        {
           "number": 1999,
           "title": "L6: Atomaton only: delete release.yml, its contract test and unused release scripts",
           "url": "https://github.com/yuma-seno/atomaton/issues/1999",
@@ -86,6 +62,30 @@
           },
           "updatedAt": "2026-12-21T16:30:42Z",
           "prs": []
+        },
+        {
+          "number": 1997,
+          "title": "L4: auto-merge job in validate-pr, dispatchCd on workflow token, statuses:write contract test",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1997",
+          "state": "done",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T23:02:03Z",
+          "prs": [
+            {
+              "number": 2016,
+              "title": "L4: auto-merge job in validate-pr, deploy bridge on workflow-token merges, statuses:write contract",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2016",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T22:56:36Z"
+            }
+          ]
         },
         {
           "number": 1995,
@@ -137,98 +137,11 @@
         }
       ],
       "progress": {
-        "done": 2,
+        "done": 3,
         "total": 6
       },
-      "updatedAt": "2026-12-21T22:56:53Z",
+      "updatedAt": "2026-12-21T23:01:18Z",
       "prs": []
-    },
-    {
-      "number": 1978,
-      "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1978",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1987,
-          "title": "Trace and fix: validation run 50761961415 never registered as atomaton-check on PR #1942's head",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1987",
-          "state": "done",
-          "parent": 1978,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T19:03:47Z",
-          "prs": [
-            {
-              "number": 1989,
-              "title": "Retry the mirrored check write with backoff; fail the validation run when it never lands",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1989",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T18:57:31Z"
-            }
-          ]
-        },
-        {
-          "number": 1981,
-          "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1981",
-          "state": "done",
-          "parent": 1978,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T14:03:55Z",
-          "prs": [
-            {
-              "number": 1985,
-              "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1985",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T14:00:21Z"
-            }
-          ]
-        },
-        {
-          "number": 1982,
-          "title": "Find why the base-merge pushes on PR #1942 started no validation",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1982",
-          "state": "done",
-          "parent": 1978,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T13:10:22Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 3,
-        "total": 3
-      },
-      "updatedAt": "2026-12-21T20:07:56Z",
-      "prs": [
-        {
-          "number": 2011,
-          "title": "Push exit dispatches after retried pushes; mirrored check write retries and fails loudly (part of #1978)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2011",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T20:03:53Z"
-        }
-      ]
     },
     {
       "number": 1957,
@@ -1288,6 +1201,93 @@
       },
       "updatedAt": "2026-12-21T07:34:23Z",
       "prs": []
+    },
+    {
+      "number": 1978,
+      "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1978",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1987,
+          "title": "Trace and fix: validation run 50761961415 never registered as atomaton-check on PR #1942's head",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1987",
+          "state": "done",
+          "parent": 1978,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T19:03:47Z",
+          "prs": [
+            {
+              "number": 1989,
+              "title": "Retry the mirrored check write with backoff; fail the validation run when it never lands",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1989",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T18:57:31Z"
+            }
+          ]
+        },
+        {
+          "number": 1981,
+          "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1981",
+          "state": "done",
+          "parent": 1978,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T14:03:55Z",
+          "prs": [
+            {
+              "number": 1985,
+              "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1985",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T14:00:21Z"
+            }
+          ]
+        },
+        {
+          "number": 1982,
+          "title": "Find why the base-merge pushes on PR #1942 started no validation",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1982",
+          "state": "done",
+          "parent": 1978,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T13:10:22Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 3,
+        "total": 3
+      },
+      "updatedAt": "2026-12-21T23:03:29Z",
+      "prs": [
+        {
+          "number": 2011,
+          "title": "Push exit dispatches after retried pushes; mirrored check write retries and fails loudly (part of #1978)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2011",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T20:03:53Z"
+        }
+      ]
     },
     {
       "number": 1974,
