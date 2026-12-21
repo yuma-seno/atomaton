@@ -645,8 +645,13 @@ function mergeBaseWith(ref: string): string | undefined {
  * that need it (`merge-base` here, the credential scan's branch range) are the ones
  * that can say so and ask.
  */
-function deepenToMergeBase(remoteRef: string): boolean {
-  const fetch = gitRun("fetch", "--unshallow", "origin", "+refs/heads/*:refs/remotes/origin/*");
+function deepenToMergeBase(base: string, branch: string): boolean {
+  // Only the two histories whose merge base is wanted, not `+refs/heads/*`: this
+  // repository keeps one branch per issue, and unshallowing all of them is the one
+  // slow step of a merge, long enough to outlast the caller's request timeout (#2007).
+  // The branch is named without a destination, so it only feeds the shallow update.
+  const remoteRef = `refs/remotes/origin/${base}`;
+  const fetch = gitRun("fetch", "--unshallow", "origin", `+refs/heads/${base}:${remoteRef}`, `refs/heads/${branch}`);
   if (fetch.code) {
     log(`this checkout is shallow, and deepening it failed: ${fetch.stderr || fetch.stdout}`);
     return false;
@@ -723,7 +728,7 @@ function mergeBaseIntoBranchOrThrow(): string {
           `with "fatal: refusing to merge unrelated histories". Nothing was merged.`,
       );
     }
-    deepened = deepenToMergeBase(remoteRef);
+    deepened = deepenToMergeBase(base, branch);
     if (!deepened) {
       mcpFail(
         `Cannot find the merge base between '${branch}' and '${base}': this checkout is shallow (the workflow ` +
@@ -732,7 +737,7 @@ function mergeBaseIntoBranchOrThrow(): string {
           `was merged.`,
       );
     }
-    // The deepening fetched every branch, so where the base's tip is now is worth
+    // The deepening fetched the base again, so where its tip is now is worth
     // re-reading rather than carrying the sha resolved before it.
     baseSha = remoteTip();
   }
@@ -743,6 +748,12 @@ function mergeBaseIntoBranchOrThrow(): string {
 
   const ancestor = gitRun("merge-base", "--is-ancestor", remoteRef, "HEAD");
   if (ancestor.code === 0) {
+    // Pushed here too, so a call is safe to repeat: when an earlier call was cut off
+    // after its merge commit but before the push landed, the base is in HEAD and not on
+    // the remote, and the retry must finish that rather than report a state only this
+    // checkout has (#2007). A branch the remote already has answers "up-to-date" and
+    // dispatches nothing, so an ordinary up-to-date call changes nothing.
+    pushBranch(branch);
     logOp("merge_base_into_branch", { branch, base, status: "up_to_date", base_sha: baseSha, ...deepening });
     return JSON.stringify({ status: "up_to_date", branch, base, base_sha: baseSha });
   }
