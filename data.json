@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T08:28:21.303Z",
+  "generatedAt": "2026-12-21T08:32:09.507Z",
   "runNumber": "3191",
   "issues": [
+    {
+      "number": 1950,
+      "title": "新リリースの知らせが、更新で上書きしない定義（models.yaml など）を上書き対象として並べる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1950",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T08:30:51Z",
+      "prs": [
+        {
+          "number": 1953,
+          "title": "新リリースの知らせ: 上書きされるパスから定義を外し、別見出しで示す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1953",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T08:18:53Z"
+        }
+      ]
+    },
     {
       "number": 1872,
       "title": "push 後の /reviewer が CI の緑のあと起動されない：Validate PR は保留を外し、ガードは依頼待ちと見て人のコメントを消す（依頼の状態が場所ごとに食い違う）",
@@ -146,7 +170,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T08:28:19Z"
+              "updatedAt": "2026-12-21T08:32:07Z"
             }
           ]
         },
@@ -994,30 +1018,6 @@
       ]
     },
     {
-      "number": 1950,
-      "title": "新リリースの知らせが、更新で上書きしない定義（models.yaml など）を上書き対象として並べる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1950",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T08:20:37Z",
-      "prs": [
-        {
-          "number": 1953,
-          "title": "新リリースの知らせ: 上書きされるパスから定義を外し、別見出しで示す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1953",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T08:18:53Z"
-        }
-      ]
-    },
-    {
       "number": 1954,
       "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1954",
@@ -1028,7 +1028,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T08:27:59Z",
+      "updatedAt": "2026-12-21T08:28:27Z",
       "prs": []
     },
     {
