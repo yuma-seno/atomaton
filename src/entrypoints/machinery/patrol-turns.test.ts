@@ -528,6 +528,84 @@ describe("a restart's marker is a bot's request", () => {
   });
 });
 
+describe("a waiting request that expired", () => {
+  /** A hand-off to an agent: the request `requestOf` returns as waiting. */
+  function request(id: number, hours: number) {
+    return {
+      id,
+      body: `<!-- atomaton:ended=handoff answers=1 run=42 to=agent -->\n<!-- atomaton:next=reviewer -->\n\nAtomaton: handed to reviewer.\n\n/reviewer`,
+      user: { type: "Bot" },
+      created_at: hoursAgo(hours),
+    };
+  }
+  const returnedBodies = (calls: readonly (readonly string[])[]) =>
+    [...new Set(posted(calls).filter((body) => body.includes("atomaton:ended=refused answers=900")))];
+
+  test("is moved to returned by the patrol", () => {
+    const r = run(PASS, rules([markerVisible(), request(900, 3)]));
+    expect(r.status).toBe(0);
+    expect(returnedBodies(r.ghCalls)).toHaveLength(1);
+    expect(dispatched(r.ghCalls), "the agent is still started").toContain("agent=reviewer");
+  });
+
+  test("is left waiting inside the grace", () => {
+    const r = run(PASS, rules([request(900, 0.1)]));
+    expect(r.status).toBe(0);
+    expect(returnedBodies(r.ghCalls)).toEqual([]);
+  });
+
+  test("is not touched once a !stop withdrew it", () => {
+    const r = run(PASS, rules([request(900, 3), ending(901, "stopped", 900, 2.9)]));
+    expect(r.status).toBe(0);
+    expect(returnedBodies(r.ghCalls)).toEqual([]);
+  });
+
+  /** A park on children: the request `requestOf` returns as waiting on the subtree. */
+  function park(id: number, hours: number) {
+    return {
+      id,
+      body: `<!-- atomaton:ended=waiting answers=1 run=42 to=subtree -->\n\nAtomaton: waiting on the work under this node.`,
+      user: { type: "Bot" },
+      created_at: hoursAgo(hours),
+    };
+  }
+
+  test("that waits on children when there are none is not returned: a person is told", () => {
+    const r = run(PASS, rules([markerVisible(), park(900, 3)]));
+    expect(r.status).toBe(0);
+    expect(returnedBodies(r.ghCalls)).toEqual([]);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    const told = posted(r.ghCalls).filter((body) => body.includes("atomaton:patrol=escalated"));
+    expect(told.length).toBeGreaterThan(0);
+    expect(told[0]).toContain("contradicts itself");
+    expect(told[0]).toContain("@alice");
+  });
+
+  test("that waits on children when there are none is not told again once a person was told", () => {
+    const told = record(950, "escalated", 2.5);
+    const r = run(PASS, rules([markerVisible(), park(900, 3), told]));
+    expect(r.status).toBe(0);
+    expect(returnedBodies(r.ghCalls)).toEqual([]);
+    expect(posted(r.ghCalls).filter((body) => body.includes("atomaton:patrol="))).toEqual([]);
+  });
+
+  test("is not returned by a pass that only reads it, when the patrol leaves it alone", () => {
+    // A person spoke after the request, so the patrol declines to restart; the label
+    // reconcile still reads the same facts and must write nothing.
+    const r = run(PASS, rulesWearing([markerVisible(), request(900, 3), comment(901, "I will look at it myself", 2)], ["atomaton/in-progress"]));
+    expect(r.status).toBe(0);
+    expect(returnedBodies(r.ghCalls)).toEqual([]);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+  });
+
+  test("that waits on children that are open is left alone", () => {
+    const r = run(PASS, rulesForNodes([{ number: 5, comments: [park(900, 3)], open: { subIssues: [7] } }]));
+    expect(r.status).toBe(0);
+    expect(returnedBodies(r.ghCalls)).toEqual([]);
+    expect(posted(r.ghCalls).filter((body) => body.includes("atomaton:patrol=escalated"))).toEqual([]);
+  });
+});
+
 describe("patrol-turns.ts", () => {
   /**
    * The state the whole pass exists for: an agent was asked for, the dispatch never took,

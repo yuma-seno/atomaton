@@ -382,6 +382,15 @@ export function askFreshness(ask: StandingAsk, nowMs: number): LockFreshness {
 }
 
 /**
+ * Whether a request written at `at` has outlived the stale-ask grace. A time that cannot be
+ * read is not expired, as `askFreshness` never calls such an ask stale.
+ */
+export function askExpired(at: string | undefined, nowMs: number): boolean {
+  const age = ageMinutes(at ?? "", nowMs);
+  return age !== undefined && age >= ASK_RUN_GRACE_MINUTES;
+}
+
+/**
  * Whether a dispatch nobody has taken up yet is still on its way to a node (#1105).
  *
  * The question a finished run's ending asks, in place of grepping its own ops log for
@@ -463,7 +472,7 @@ export type LockVerdict = "release" | "hold" | "undetermined";
  * A node with no claim is two states, not one. It is a person's turn — nothing is working
  * and nothing is coming — and it is also the MACHINERY's: a request was put down (a
  * person's command whose dispatch went out, a marker, a hand-off's result comment) and no
- * run has taken it up yet. `holderOf` names that one `machine`, and the guard removes a
+ * run has taken it up yet. `requestOf` reads that one as `waiting`, and the guard removes a
  * person's comment under it because a run is coming (#965).
  *
  * That is right while a run is coming, and a dispatch that never fires leaves the state
