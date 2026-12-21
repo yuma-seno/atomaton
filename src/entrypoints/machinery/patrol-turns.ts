@@ -274,6 +274,30 @@ function openNodes(repo: string): OpenNode[] {
 }
 
 /**
+ * Closed nodes that still wear a turn label (#2008). The close-event strip can fail (a rate
+ * limit, a 403) after the node has closed, and `openNodes` never lists it again, so without
+ * this sweep nothing would take the label off. One listing per turn label: the issues API
+ * filters by label, so a repository's closed history is not read.
+ */
+function closedNodesWearingTurnLabels(repo: string): OpenNode[] {
+  const seen = new Map<number, OpenNode>();
+  for (const label of turnLabelsFor("running").concat(turnLabelsFor("with-person"), turnLabelsFor("waiting-for-retry"))) {
+    const found = ghPaginated<OpenNode>("api", `repos/${repo}/issues?state=closed&per_page=100&labels=${encodeURIComponent(label)}`);
+    for (const node of found) seen.set(node.number, node);
+  }
+  return [...seen.values()];
+}
+
+/** Strips the turn labels off a closed node. A refused write is left for the next pass. */
+function stripClosedNode(node: OpenNode, repo: string): void {
+  try {
+    applyTurnLabels("closed", repo, String(node.number));
+  } catch (error) {
+    console.error(`[patrol-turns] #${node.number}: closed node's labels not stripped, left for the next pass: ${(error as Error).message}`);
+  }
+}
+
+/**
  * The comment the patrol leaves after a re-dispatch: the record the next pass counts.
  *
  * The shape is load-bearing, and the tests hold it: a tag, a blank line, and prose. No
@@ -1310,6 +1334,11 @@ function main(): void {
       console.error(`[patrol-turns] #${node.number}: ${(error as Error).message}`);
     }
     reconcileLabels(repo, node, runs);
+  }
+  try {
+    for (const node of closedNodesWearingTurnLabels(repo)) stripClosedNode(node, repo);
+  } catch (error) {
+    console.error(`[patrol-turns] closed nodes' labels not listed, left for the next pass: ${(error as Error).message}`);
   }
   log(
     `${nodes.length} open node(s): ${tally.skipped} left alone, ` +

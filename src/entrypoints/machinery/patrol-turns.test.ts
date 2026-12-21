@@ -1655,6 +1655,22 @@ describe("patrol-turns.ts", () => {
   });
 });
 
+describe("a closed node that still wears a turn label (#2008)", () => {
+  test("loses it, found by a closed listing filtered on the label", () => {
+    const r = run(PASS, [
+      { match: ["api", "issues?state=closed", "labels=atomaton%2Fin-progress"], stdout: JSON.stringify([{ number: 9 }]) },
+      {
+        match: ["api", "issues/9"],
+        stdout: JSON.stringify({ state: "closed", login: "alice", type: "User", labels: [{ name: "atomaton/in-progress" }] }),
+      },
+      ...rules([]),
+    ]);
+    expect(r.status).toBe(0);
+    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
+    expect(addedLabels(r.ghCalls)).toEqual([]);
+  });
+});
+
 describe("a low API quota defers the pass", () => {
   const quota = (remaining: number) => ({
     match: ["api", "rate_limit"],
