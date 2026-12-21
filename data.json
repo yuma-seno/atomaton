@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T10:17:15.621Z",
-  "runNumber": "1604",
+  "generatedAt": "2026-12-21T10:19:16.312Z",
+  "runNumber": "3220",
   "issues": [
     {
       "number": 1959,
@@ -15,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T10:16:36Z",
+      "updatedAt": "2026-12-21T10:19:12Z",
       "prs": [
         {
           "number": 1971,
@@ -25,6 +25,30 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-21T10:17:09Z"
+        }
+      ]
+    },
+    {
+      "number": 1954,
+      "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1954",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T10:18:31Z",
+      "prs": [
+        {
+          "number": 1973,
+          "title": "docs: state the known limits of pushing with GITHUB_TOKEN",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1973",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T10:14:50Z"
         }
       ]
     },
@@ -1126,30 +1150,6 @@
       "prs": []
     },
     {
-      "number": 1954,
-      "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1954",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T10:16:48Z",
-      "prs": [
-        {
-          "number": 1973,
-          "title": "docs: state the known limits of pushing with GITHUB_TOKEN",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1973",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T10:14:50Z"
-        }
-      ]
-    },
-    {
       "number": 1957,
       "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1957",
@@ -1190,7 +1190,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-21T10:16:50Z"
+              "updatedAt": "2026-12-21T10:19:14Z"
             }
           ]
         },
@@ -1214,7 +1214,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T10:14:51Z"
+              "updatedAt": "2026-12-21T10:18:52Z"
             }
           ]
         },
