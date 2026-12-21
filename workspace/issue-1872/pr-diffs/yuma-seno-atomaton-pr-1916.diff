@@ -1,0 +1,610 @@
+diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
+index ec061d1d9..f0b301c37 100644
+--- a/src/adapters/actions/dispatch.test.ts
++++ b/src/adapters/actions/dispatch.test.ts
+@@ -1161,7 +1161,16 @@ console.log(outcome);
+   /** The dispatch's own run: in progress, and titled with the node it sits on. */
+   const OWN_RUN = listing({ id: 900, title: "reviewer on #400", status: "in_progress" });
+ 
+-  test("a person's command nobody is coming for is taken down, and the dispatch goes", () => {
++  /** The wrapped-up record a settling dispatch writes; `""` when it wrote none. */
++  const settleRecordOf = (ghCalls: string[][]): string => {
++    const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
++    const body = record[record.indexOf("--body") + 1] ?? "";
++    return body.includes("atomaton:handover=wrapped-up") ? body : "";
++  };
++
++  // A dispatch is held only by a request `requestOf` returns as waiting, and a person's
++  // command is not one: it goes ahead and leaves the command for the claim to sweep.
++  test("a person's command is not an outstanding request, so the dispatch goes and leaves it", () => {
+     const dead = { id: 300, body: "/engineer", user: { type: "User" }, created_at: ago(70) };
+     const { outcome, ghCalls } = runHandoff({
+       target: 400,
+@@ -1172,11 +1181,8 @@ console.log(outcome);
+     });
+     expect(outcome).toBe("dispatched");
+     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
+-    expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/300"))).toBe(true);
+-    const notice = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+-    const body = notice[notice.indexOf("--body") + 1] ?? "";
+-    expect(body).toContain("will never be run");
+-    expect(body).toContain("No run exists for this request");
++    expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/300"))).toBe(false);
++    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+   });
+ 
+   /**
+@@ -1345,7 +1351,7 @@ console.log(outcome);
+     }
+   });
+ 
+-  test("a machinery ask nobody is coming for is settled with its wrapped-up record", () => {
++  test("a dispatch marker is not an outstanding request, so nothing is settled and the dispatch goes", () => {
+     const dead = {
+       id: 300,
+       body: "<!-- atomaton:dispatch=reviewer -->\nAtomaton: `reviewer` starting on this issue.",
+@@ -1361,8 +1367,7 @@ console.log(outcome);
+     });
+     expect(outcome).toBe("dispatched");
+     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
+-    const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+-    expect(record[record.indexOf("--body") + 1] ?? "").toContain("<!-- atomaton:handover=wrapped-up ask=300 run=0 -->");
++    expect(settleRecordOf(ghCalls)).toBe("");
+   });
+ 
+   /**
+@@ -1374,7 +1379,7 @@ console.log(outcome);
+    * as if somebody were still coming for it, while the guard kept taking the person's way
+    * in (#986).
+    */
+-  test("a person's prose does not settle the machinery's dead ask", () => {
++  test("a person's prose neither holds nor settles the dispatch", () => {
+     const dead = {
+       id: 300,
+       body: "<!-- atomaton:dispatch=reviewer -->\nAtomaton: `reviewer` starting on this issue.",
+@@ -1403,13 +1408,12 @@ console.log(outcome);
+       beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, dead.body, "Bot")],
+     });
+     expect(outcome).toBe("dispatched");
+-    const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+-    expect(record[record.indexOf("--body") + 1] ?? "").toContain("<!-- atomaton:handover=wrapped-up ask=300 run=0 -->");
++    expect(settleRecordOf(ghCalls)).toBe("");
+   });
+ 
+-  test("a dead ask with a run for the node queued is still refused", () => {
+-    // The other side of the judgement: a run IS coming, so the ask is live however old it
+-    // is, and the refusal is what keeps a second run off the node.
++  test("a command with a run for the node queued no longer refuses the dispatch", () => {
++    // Only `requestOf` holds a dispatch now. A queued run is the claim path's to keep
++    // apart (`lockOf`), not the outstanding rule's.
+     const dead = { id: 300, body: "/engineer", user: { type: "User" }, created_at: ago(70) };
+     const { outcome, ghCalls } = runHandoff({
+       target: 400,
+@@ -1418,9 +1422,8 @@ console.log(outcome);
+       env: { GITHUB_RUN_ID: "900" },
+       beforeDispatch: listings({ entry: listing({ id: 901, title: "#400", status: "queued" }) }),
+     });
+-    expect(outcome).toBe("refused-outstanding");
+-    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+-    expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/555"))).toBe(true);
++    expect(outcome).toBe("dispatched");
++    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
+     expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/300"))).toBe(false);
+   });
+ 
+@@ -1438,7 +1441,7 @@ console.log(outcome);
+    * is read at the placeholder path by the cleanup, and the judgement's listing is read
+    * against a slug `gh` can answer.
+    */
+-  test("a dispatch with no --repo still releases the dead ask, read against the repository it runs in", () => {
++  test("a dispatch with no --repo goes ahead without reading the node's runs", () => {
+     const dead = {
+       id: 300,
+       body: "<!-- atomaton:dispatch=reviewer -->\nAtomaton: `reviewer` starting on this issue.",
+@@ -1469,12 +1472,9 @@ console.log(outcome);
+     });
+     expect(outcome).toBe("dispatched");
+     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
+-    // The judgement's own read, against a repository `gh` can resolve — not the placeholder.
+-    const listCalls = ghCalls.filter((call) => call[0] === "run" && call[1] === "list");
+-    expect(listCalls).toHaveLength(4);
+-    for (const call of listCalls) expect(call[call.indexOf("--repo") + 1]).toBe("owner/repo");
+-    const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+-    expect(record[record.indexOf("--body") + 1] ?? "").toContain("<!-- atomaton:handover=wrapped-up ask=300 run=0 -->");
++    // No request waits, so the standing-ask judgement and its run listing are never reached.
++    expect(ghCalls.some((call) => call[0] === "run" && call[1] === "list")).toBe(false);
++    expect(settleRecordOf(ghCalls)).toBe("");
+   });
+ 
+   /**
+@@ -1490,7 +1490,7 @@ console.log(outcome);
+    * the same trap: an ending elsewhere on the thread, whose run id a future reader might
+    * reach for.
+    */
+-  test("a run that ended elsewhere on the thread is not the run the settled record names", () => {
++  test("an ending elsewhere on the thread leaves no settled record at all", () => {
+     const handedOff = {
+       id: 280,
+       body: "/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=900 -->",
+@@ -1515,9 +1515,7 @@ console.log(outcome);
+       ],
+     });
+     expect(outcome).toBe("dispatched");
+-    const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+-    expect(record[record.indexOf("--body") + 1] ?? "").toContain("<!-- atomaton:handover=wrapped-up ask=300 run=0 -->");
+-    expect(record[record.indexOf("--body") + 1] ?? "").not.toContain("run=900");
++    expect(settleRecordOf(ghCalls)).toBe("");
+   });
+ });
+ 
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 4752bd34f..c6b1b66f4 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -912,7 +912,7 @@ function refuseOutstandingRequest(
+   let check: MarkerCheck | undefined;
+   for (let attempt = 0; attempt <= delays.length; attempt++) {
+     try {
+-      check = checkDispatchMarker(repoPath, d.number, markerId, d.peerMark);
++      check = checkDispatchMarker(repoPath, d.number, markerId, d.peerMark, d.fulfils);
+     } catch (e) {
+       removeMarker();
+       log(`${d.context}: could not read the thread on #${d.number}, so ${d.agent} was not started: ${e}`);
+@@ -958,8 +958,6 @@ function refuseOutstandingRequest(
+     );
+   }
+ 
+-  if (!check.outstanding) return undefined;
+-
+   // A peer's marker standing at the end of the thread is a TIE, not an ask to defer to
+   // (#1196) — and it is decided here, before the standing-ask judgement below, for a
+   // reason that judgement cannot: it would read the peer's marker as an ask with no run
+@@ -987,6 +985,10 @@ function refuseOutstandingRequest(
+     return "refused-peer";
+   }
+ 
++  // Only a request `requestOf` still returns as waiting holds a dispatch. The peer tie
++  // above is decided first: a peer's marker is a race to settle, not a request to wait on.
++  if (!check.outstanding) return undefined;
++
+   // The outstanding ask may be one nothing is coming for — see this function's doc.
+   //
+   // The judgement is handed a real repository, not the placeholder: it reads the thread
+diff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts
+index 74c04e702..e1ee1edda 100644
+--- a/src/adapters/aggregation.test.ts
++++ b/src/adapters/aggregation.test.ts
+@@ -994,7 +994,7 @@ describe("the aggregation scenes of #1196", () => {
+    * past that window falls to the standing-ask judgement, which settles it where a person
+    * can see it and then dispatches.
+    */
+-  test("a peer marker no run ever came for is settled, and the parent is still woken", () => {
++  test("a peer marker no run ever came for does not stand the parent down", () => {
+     const hoursAgo = new Date(Date.now() - 120 * 60_000).toISOString();
+     const { kind, ghCalls } = runGate([
+       ...NO_SIBLINGS,
+@@ -1012,8 +1012,8 @@ describe("the aggregation scenes of #1196", () => {
+     expect(dispatched(ghCalls)).toBe(true);
+     expect(
+       ghCalls.some((c) => c[0] === "issue" && c[1] === "comment"),
+-      "and the dead claim is written off on the thread, not left standing",
+-    ).toBe(true);
++      "a marker is not a request `requestOf` returns, so there is nothing to write off",
++    ).toBe(false);
+   }, 15_000);
+ 
+   /**
+diff --git a/src/adapters/github/thread.test.ts b/src/adapters/github/thread.test.ts
+index 63414c240..cf0e6bc4d 100644
+--- a/src/adapters/github/thread.test.ts
++++ b/src/adapters/github/thread.test.ts
+@@ -486,6 +486,16 @@ describe("a quoted marker is not a turn marker (#972)", () => {
+     const shaped = shapedThread(thread, readers);
+     expect(shaped.comments.map((comment) => comment.id)).toEqual([800, 801, 802]);
+     expect(shaped.agentTurn).toBe(false);
++    expect(shaped.waitingAsk).toBeUndefined();
++  });
++
++  // A dispatch asks `requestWaiting` and nothing else: it is outstanding only while
++  // `requestOf` returns a wait.
++  test("a dispatch sees an outstanding request only while requestOf returns a wait", () => {
++    const ask = entry(800, [AGENT_TAG.write("atomaton"), ENDED_TAG.write({ verb: "handoff", answers: 799, run: 5, to: "agent" })].join("\n"));
++    expect(shapedThread([ask], readers).waitingAsk).toBe(800);
++    const stopped = entry(801, ENDED_TAG.write({ verb: "stopped", answers: 800, run: 0 }));
++    expect(shapedThread([ask, stopped], readers).waitingAsk).toBeUndefined();
+   });
+ 
+   test("a comment while the request waits for an agent is removed", () => {
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index c5106d890..f39b800ce 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -63,7 +63,6 @@ import {
+   askSuperseded,
+   latestRequest,
+   newestEventEntry,
+-  requestOutstanding,
+   shapedThread,
+   threadHold,
+   wasLaunched,
+@@ -921,7 +920,7 @@ export function wasLaunchedByAgentOn(repo: string, number: string | number): boo
+  * its author it will not be acted on.
+  */
+ export function requestOutstandingOn(repo: string, number: string | number, excludeCommentId?: string | number): boolean {
+-  return requestOutstanding(readThread(repo, number, excludeCommentId).shaped.events);
++  return readThread(repo, number, excludeCommentId).shaped.waitingAsk !== undefined;
+ }
+ 
+ /** What a dispatch learns from one read of the thread after posting its marker. */
+@@ -1002,6 +1001,8 @@ export function checkDispatchMarker(
+   number: string | number,
+   markerId: string | number,
+   peersWith?: (body: string, at: string) => boolean,
++  /** The request this dispatch is serving: waiting is not outstanding when it is the one waiting. */
++  servedAsk?: number,
+ ): MarkerCheck {
+   const comments = listComments(repo, number);
+ 
+@@ -1014,11 +1015,16 @@ export function checkDispatchMarker(
+   const peerIds = peersWith === undefined ? [] : standingPeers(entries, peersWith);
+   return {
+     markerVisible,
+-    outstanding: requestOutstanding(shapedThread(entries, readers).events),
++    outstanding: waitingOther(shapedThread(entries, readers).waitingAsk, servedAsk),
+     ...(peerIds.length === 0 ? {} : { peer: peerOf(peerIds, marker) }),
+   };
+ }
+ 
++/** Whether a request other than the one being served is waiting. */
++function waitingOther(waiting: number | undefined, served: number | undefined): boolean {
++  return waiting !== undefined && waiting !== served;
++}
++
+ /** This dispatch's marker against the oldest peer still standing — `MarkerCheck.peer`. */
+ function peerOf(peerIds: readonly number[], marker: string): NonNullable<MarkerCheck["peer"]> {
+   const oldest = Math.min(...peerIds);
+@@ -1183,11 +1189,10 @@ export function readThreadRequest(repo: string, number: string | number): Thread
+ /** One read, one walk: the two answers `latestRequestOn` and `readThreadRequest` return. */
+ function requestRead(repo: string, number: string | number, forAgent: TurnReaders): ThreadRequestRead {
+   const { body, entries, shaped } = readThread(repo, number);
+-  const hold = holdHealed(repo, number, shaped);
++  const { hold, released } = holdHealed(repo, number, shaped);
+   // A hold healed to `free` is a lock whose run is dead. The guard keeps a person's command
+   // written under it, so the request is read from the thread with nothing dropped: shaped
+   // as it stood, the command was gone and a verdict dispatched nobody for it (#1537).
+-  const released = hold.kind === "free" && threadHold(shaped.events, shaped.openClaim).kind !== "free";
+   const comments = released ? entries : shaped.comments;
+   const newest = latestRequest(body, comments, forAgent, released);
+   const heldFrom = heldHandOffAuthor(comments, newest);
+@@ -1293,9 +1298,9 @@ function holdHealed(
+   repo: string,
+   number: string | number,
+   shaped: ShapedThread<DatedEntry>,
+-): ThreadHold {
++): { hold: ThreadHold; released: boolean } {
+   const hold = threadHold(shaped.events, shaped.openClaim);
+-  if (hold.kind !== "in-flight" && hold.kind !== "parked") return hold;
++  if (hold.kind !== "in-flight" && hold.kind !== "parked") return { hold, released: false };
+ 
+   // The lock facts from the SAME read — `lockOf` folds what `shapedThread` already
+   // walked — plus the two outside reads the verdict needs. A claim without a run id
+@@ -1319,5 +1324,5 @@ function holdHealed(
+     nowMs: Date.now(),
+   });
+   // `undetermined` is not an answer, and the side that starts nothing stays.
+-  return verdict === "release" ? { kind: "free" } : hold;
++  return verdict === "release" ? { hold: { kind: "free" }, released: true } : { hold, released: false };
+ }
+diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
+index 9242e9e54..f2f84b27c 100644
+--- a/src/domain/work/thread.ts
++++ b/src/domain/work/thread.ts
+@@ -317,6 +317,13 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
+    * grace. Nothing but those two decides the guard.
+    */
+   agentTurn: boolean;
++  /**
++   * The comment id of the newest request when `requestOf` says it waits for an agent inside
++   * the stale-ask grace — the claim-free half of `agentTurn`, and what a dispatch asks before
++   * it starts a run: a request somebody made and nobody has handed over, withdrawn or given
++   * back. The id is there so a dispatch can tell the request it is serving from another one.
++   */
++  waitingAsk: number | undefined;
+   /**
+    * Who holds the turn when the walk ends: the agent while a claim is open, the
+    * machinery while a request of its own stands unclaimed, and the person after an
+@@ -918,6 +925,7 @@ export function shapedThread<T extends ThreadEntry>(
+   const handover: HandoverState =
+     openClaim !== undefined ? "claimed" : events[events.length - 1] === "wrapped-up" ? "wrapped-up" : "unclaimed";
+   const holding = holderOf(handover);
++  const waitingAsk = agentRequestWaiting(requests, ats, nowMs);
+   return {
+     comments: kept,
+     events,
+@@ -926,21 +934,26 @@ export function shapedThread<T extends ThreadEntry>(
+     holder: holding === "machine" && whoseTurn(events) === "person" ? "person" : holding,
+     // The guard's answer for a comment arriving now: a claim is open, or the newest request
+     // waits for an agent inside the grace.
+-    agentTurn: openClaim !== undefined || agentRequestWaiting(requests, ats, nowMs),
++    agentTurn: openClaim !== undefined || waitingAsk !== undefined,
++    waitingAsk,
+     ...(openClaim !== undefined ? { openClaim: { ask: openClaim, run: openClaimRun ?? 0 } } : {}),
+   };
+ }
+ 
+ /**
+- * Whether the newest request waits for an agent and is still inside the stale-ask grace
+- * (`ASK_RUN_GRACE_MINUTES`). An ask whose time cannot be read counts as in time, as
+- * `askFreshness` never calls it stale.
++ * The id of the newest request when it waits for an agent and is still inside the stale-ask
++ * grace (`ASK_RUN_GRACE_MINUTES`), else undefined. An ask whose time cannot be read counts
++ * as in time, as `askFreshness` never calls it stale.
+  */
+-function agentRequestWaiting(requests: readonly RequestEntry[], ats: ReadonlyMap<number, string>, nowMs: number): boolean {
++function agentRequestWaiting(
++  requests: readonly RequestEntry[],
++  ats: ReadonlyMap<number, string>,
++  nowMs: number,
++): number | undefined {
+   const request = requestOf(requests);
+-  if (request === undefined || request.state !== "waiting" || request.to !== "agent") return false;
++  if (request === undefined || request.state !== "waiting" || request.to !== "agent") return undefined;
+   const written = Date.parse(ats.get(request.ask) ?? "");
+-  return !Number.isFinite(written) || nowMs - written < ASK_RUN_GRACE_MINUTES * 60_000;
++  return !Number.isFinite(written) || nowMs - written < ASK_RUN_GRACE_MINUTES * 60_000 ? request.ask : undefined;
+ }
+ 
+ /**
+diff --git a/src/entrypoints/machinery/dispatch-agent.test.ts b/src/entrypoints/machinery/dispatch-agent.test.ts
+index d2451f911..202645444 100644
+--- a/src/entrypoints/machinery/dispatch-agent.test.ts
++++ b/src/entrypoints/machinery/dispatch-agent.test.ts
+@@ -102,14 +102,13 @@ describe("dispatch-agent.ts", () => {
+   });
+ 
+   /**
+-   * A node holds one turn. A request that came before this dispatch — a person's
+-   * command, or a marker from a dispatch that already went out — means nobody has
+-   * taken it up, so this would be a second run on a node that already has one.
++   * A node holds one turn. A request that came before this dispatch — one `requestOf`
++   * still returns as waiting — means nobody has taken it up, so this would be a second run on a node that already has one.
+    */
+   test("a request already outstanding is refused, and the marker is removed", () => {
+     const r = run(HANDOFF, [
+       marker,
+-      { match: ["api", "issues/12/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }, { id: 1, body: "/engineer" }]) },
++      { match: ["api", "issues/12/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }, { id: 1, body: "<!-- atomaton:ended=handoff answers=0 run=1 to=agent -->", user: { type: "Bot" } }]) },
+       open,
+       { match: ["api", "DELETE"] },
+       { match: ["workflow", "run"] },
+diff --git a/src/entrypoints/machinery/request-path.test.ts b/src/entrypoints/machinery/request-path.test.ts
+index 3a763a9be..e2bd246d1 100644
+--- a/src/entrypoints/machinery/request-path.test.ts
++++ b/src/entrypoints/machinery/request-path.test.ts
+@@ -140,14 +140,19 @@ function decideEnding(thread: Thread, apiHead: string): Record<string, string> {
+ function dispatchNextAgent(thread: Thread, situation: "rate-limited" | "another-request-outstanding"): RunWithFakeGhResult {
+   const configDir = makeConfigDir({});
+   try {
+-    // Another agent's dispatch marker that nobody has claimed yet, ahead of this dispatch's own:
+-    // a request outstanding on the node, which the marker is ordered against and loses to.
+-    // It stays on the thread afterwards, as it would on GitHub.
++    // The request this dispatch serves is the thread's newest one, until another agent's
++    // hand-off lands after it: a request `requestOf` returns as waiting that this dispatch
++    // is not serving, so it loses to it. Both stay on the thread afterwards, as on GitHub.
++    const served = thread.comments.at(-1)?.id;
+     if (situation === "another-request-outstanding") {
+-      // Recent: an ask older than the lock's patience is judged dead and settled, and the
++      thread.add(
++        `<!-- atomaton:agent=atomaton -->\n<!-- atomaton:next=reviewer -->\n<!-- atomaton:ended=waiting answers=0 run=1 to=agent when=checks@${PUSHED} -->`,
++        bot,
++      );
++      // Recent: a wait older than the stale-ask grace is no longer a request, and the
+       // dispatch goes ahead — the other outcome, which is not what this case is about.
+-      thread.add("<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->", bot);
+-      thread.comments.at(-1)!.created_at = new Date().toISOString();
++      // The standing-ask judgement reads the thread's command too, so every comment is recent.
++      for (const comment of thread.comments) comment.created_at = new Date().toISOString();
+     }
+     const marker = thread.nextId;
+     const read = [
+@@ -168,7 +173,7 @@ function dispatchNextAgent(thread: Thread, situation: "rate-limited" | "another-
+       scriptPath("dispatch-agent.ts"),
+       [
+         "--agent", "reviewer", "--number", PR, "--type", "pr", "--repo", REPO, "--run-id", RUN_ID,
+-        "--ask", String(thread.comments.at(-1)?.id), "--fulfils", String(thread.comments.at(-1)?.id),
++        "--ask", String(served), "--fulfils", String(served),
+         "--context", "the engineer handed off",
+       ],
+       { cwd: configDir, rules },
+diff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts
+index 231f0e5bc..bd4e2bc0c 100644
+--- a/src/entrypoints/machinery/request-stop.test.ts
++++ b/src/entrypoints/machinery/request-stop.test.ts
+@@ -8,7 +8,10 @@ import {
+   stopRequestedNotice,
+   strandedAskExit,
+   strandedAskNotice,
++  withdrawalNotice,
+ } from "./request-stop.ts";
++import { requestOf, type RequestEntry } from "../../domain/work/request.ts";
++import { requestFieldsOf } from "../../adapters/github/request-fields.ts";
+ import { stopRequested } from "./watch-for-stop.ts";
+ import { COMMENT_READBACK_RULES, commentWrites, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
+ import { addedLabels, removedLabels } from "./testing/label-writes.ts";
+@@ -17,6 +20,18 @@ import { readers } from "../../adapters/github/thread.ts";
+ import { shapedThread } from "../../domain/work/thread.ts";
+ import type { StandingAsk } from "../../domain/work/stale-lock.ts";
+ 
++describe("withdrawalNotice", () => {
++  // After a stop no reader takes the request for a wait: the notice points at the
++  // request's own comment, which is what moves it to `withdrawn`.
++  test("moves the request it answers out of waiting", () => {
++    const ask: RequestEntry = { id: 501, ended: { verb: "waiting", answers: 500, to: "subtree" } };
++    expect(requestOf([ask])?.state).toBe("waiting");
++    const notice = withdrawalNotice(501);
++    const withdrawal: RequestEntry = { id: 502, ...requestFieldsOf(notice) };
++    expect(requestOf([ask, withdrawal])?.state).toBe("withdrawn");
++  });
++});
++
+ describe("request-stop.ts", () => {
+   // The notice IS the request: the running job polls for this tag. A notice that
+   // reads well and carries no tag would tell the person a stop is coming and stop
+@@ -551,8 +566,10 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
+     const r = stop(PARKED, []);
+     expect(r.status).toBe(0);
+     const bodies = posted(r);
+-    expect(bodies).toHaveLength(2);
++    // The receipt, the park's ending, and the withdrawal of the waiting request.
++    expect(bodies).toHaveLength(3);
+     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
++    expect(ENDED_TAG.readProse(bodies[2] ?? "")).toMatchObject({ verb: "stopped", run: 0 });
+     expect(HANDOVER_TAG.has(bodies[1] ?? "")).toBe(false);
+     // #1339: the sentence names the agent the parked run was, read off the thread, so the
+     // person is given the command that starts work again rather than told to guess it.
+@@ -577,8 +594,10 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
+     const r = stop(anonymous, []);
+     expect(r.status).toBe(0);
+     const bodies = posted(r);
+-    expect(bodies).toHaveLength(2);
++    // The receipt, the park's ending, and the withdrawal of the waiting request.
++    expect(bodies).toHaveLength(3);
+     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
++    expect(ENDED_TAG.readProse(bodies[2] ?? "")).toMatchObject({ verb: "stopped", run: 0 });
+     expect(bodies[1]).toContain("came back to you");
+     expect(bodies[1]).not.toContain("Comment `/");
+   });
+@@ -724,8 +743,10 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () =>
+     const r = stop(held);
+     expect(r.status).toBe(0);
+     const bodies = posted(r);
+-    expect(bodies).toHaveLength(2);
++    // The receipt, the park's ending, and the withdrawal of the waiting request.
++    expect(bodies).toHaveLength(3);
+     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
++    expect(ENDED_TAG.readProse(bodies[2] ?? "")).toMatchObject({ verb: "stopped", run: 0 });
+     expect(moved(r)).toContain("atomaton/waiting-for-person");
+     expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
+   });
+@@ -815,8 +836,9 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
+     // which the notice follows. The tail in this file's `thread()` fixture IS that fourth
+     // read, so the "claimed in the window" case below puts a claim on it that the
+     // before never saw; a handback judged on a reused listing never reads it. The fifth
+-    // is the holding read the receipt's own sentence is written from (#1051).
+-    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(5);
++    // is the holding read the receipt's own sentence is written from (#1051), and the sixth
++    // is the request read the withdrawal is decided from.
++    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(6);
+     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
+     expect(posted(r), "the receipt, then the record").toHaveLength(2);
+     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+@@ -931,8 +953,10 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
+     );
+     expect(r.status).toBe(0);
+     const bodies = posted(r);
+-    expect(bodies).toHaveLength(2);
++    // The receipt, the park's ending, and the withdrawal of the waiting request.
++    expect(bodies).toHaveLength(3);
+     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
++    expect(ENDED_TAG.readProse(bodies[2] ?? "")).toMatchObject({ verb: "stopped", run: 0 });
+     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+   });
+ });
+diff --git a/src/entrypoints/machinery/request-stop.ts b/src/entrypoints/machinery/request-stop.ts
+index 5c0f4b9cd..6716b5321 100644
+--- a/src/entrypoints/machinery/request-stop.ts
++++ b/src/entrypoints/machinery/request-stop.ts
+@@ -104,6 +104,8 @@ import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG,
+ import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
+ import { openClaimOn } from "../../adapters/github/thread.ts";
+ import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
++import type { Request } from "../../domain/work/request.ts";
++import { readRequest } from "../../adapters/github/request-thread.ts";
+ import { standingAskOn } from "../../adapters/github/node-lock.ts";
+ import { askingRunId, listLiveRuns, liveRunForNode, liveRunIdsFor, type LiveRunListing } from "../../adapters/github/run-status.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+@@ -249,6 +251,19 @@ export function parkEndedNotice(park: { ask: number; run: number }, agent: strin
+   ].join("\n");
+ }
+ 
++/**
++ * The comment that withdraws the request the thread still holds waiting.
++ *
++ * `answers=` names the request's own comment (`requestOf`'s `ask`), which is not the claim's
++ * ask the park's ending answers: the park's `waiting` ending is itself the request, and only
++ * a comment pointing at it moves it to `withdrawn`. Afterwards `requestOf` returns no wait,
++ * so no reader — guard, dispatch, patrol — takes the node for one still waiting. Its own
++ * comment, like the other two, so a quotation in the receipt cannot carry it out of sight.
++ */
++export function withdrawalNotice(ask: number): string {
++  return [LLM_CONTEXT_TAG.write("exclude"), ENDED_TAG.write({ verb: "stopped", answers: ask, run: 0 })].join("\n");
++}
++
+ /**
+  * The settlement a stop writes when the node's last request never reached a run (#987),
+  * from the ask the thread read leaves standing.
+@@ -475,13 +490,28 @@ function main(): void {
+   // way, and the park it might have ended is the smaller loss. `parkExit` decides
+   // whether an ending applies at all.
+   let park: { ask: number; run: number } | undefined;
++  let claim: ReturnType<typeof openClaimOn> = undefined;
+   try {
+-    park = parkExit(openClaimOn(repo, number));
++    claim = openClaimOn(repo, number);
++    park = parkExit(claim);
+   } catch (e) {
+     console.error(`::warning::could not read the thread on #${number}, so a parked turn could not be ended by this stop: ${e}`);
+     park = undefined;
+   }
+ 
++  // The request the stop withdraws, read with the park and before anything is written. Not
++  // while a run still holds the node: its claim is open, the stop reaches the run through the
++  // receipt, and the run's own ending is what answers the request then — one written under
++  // it would be the run's turn closed by somebody else. Best-effort like the park's read:
++  // the stop and its receipt stand either way.
++  let waiting: Request | undefined;
++  try {
++    const request = claim === undefined || park !== undefined ? readRequest(repo, number) : undefined;
++    waiting = request?.state === "waiting" ? request : undefined;
++  } catch (e) {
++    console.error(`::warning::could not read the request on #${number}, so this stop could not withdraw it: ${e}`);
++  }
++
+   // The agent the ending names back (#1339): the same read `/resume` makes to fill in a
+   // name a person left out, and `""` — nothing named one, or the thread could not be read
+   // — is the wording that names no command. Read beside the park, before this run writes.
+@@ -662,6 +692,18 @@ function main(): void {
+     }
+   }
+ 
++  // The request, withdrawn last: the park's ending and the stranded record above are judged
++  // against the newest comment of the thread, and this one is newer than both.
++  if (waiting !== undefined) {
++    const withdrawn = gh("issue", "comment", String(number), "--body", withdrawalNotice(waiting.ask));
++    if (withdrawn.code !== 0) {
++      console.error(
++        `::error::could not withdraw the request on #${number}, so it still reads as waiting: ${withdrawn.stderr || withdrawn.stdout}`,
++      );
++      failed = true;
++    }
++  }
++
+   console.error(
+     `Stop requested across #${root}: ${result.stopped.length ? result.stopped.map((n) => `#${n}`).join(", ") : "no run was holding anything"}` +
+       (result.suppressed.length > 0
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index ab13a5059..2c5f83d3d 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -7713,9 +7713,9 @@ describe("mcp/atomaton.ts", () => {
+             // Listed before the state rule, whose `["api", "issues"]` is a substring
+             // of these paths too.
+             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
+-            // The thread read: a person already asked for an agent. The marker (555)
++            // The thread read: a request for an agent is already waiting. The marker (555)
+             // is present, which is the freshness probe -- the read has caught up.
+-            { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }, { id: 1, body: "/engineer" }]) },
++            { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }, { id: 1, body: "<!-- atomaton:ended=handoff answers=0 run=1 to=agent -->", user: { type: "Bot" } }]) },
+             { match: ["api", "issues/7", "--jq"], stdout: "" },
+             { match: ["api", "DELETE"] },
+             { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) },
