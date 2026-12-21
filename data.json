@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T03:25:45.599Z",
-  "runNumber": "3122",
+  "generatedAt": "2026-12-21T03:26:33.453Z",
+  "runNumber": "3125",
   "issues": [
     {
       "number": 1912,
@@ -67,7 +67,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T03:23:43Z",
+              "updatedAt": "2026-12-21T03:25:55Z",
               "prs": []
             },
             {
@@ -714,20 +714,6 @@
       "prs": []
     },
     {
-      "number": 1907,
-      "title": "search MCP の起動が外からのモデル取得を待ち、live-tools ガードが時々 300 秒で落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1907",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T03:25:34Z",
-      "prs": []
-    },
-    {
       "number": 1908,
       "title": "diff を渡す道具が、切ったときに全体の量と外れたファイルを言わない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1908",
@@ -738,7 +724,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T03:25:06Z",
+      "updatedAt": "2026-12-21T03:26:32Z",
+      "prs": []
+    },
+    {
+      "number": 1907,
+      "title": "search MCP の起動が外からのモデル取得を待ち、live-tools ガードが時々 300 秒で落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1907",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T03:26:18Z",
       "prs": []
     },
     {
