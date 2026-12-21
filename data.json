@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T16:50:37.080Z",
-  "runNumber": "3338",
+  "generatedAt": "2026-12-21T16:53:38.837Z",
+  "runNumber": "3337",
   "issues": [
     {
       "number": 1957,
@@ -148,7 +148,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T16:46:49Z"
+                  "updatedAt": "2026-12-21T16:52:27Z"
                 }
               ]
             },
@@ -636,7 +636,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T16:37:05Z"
+                  "updatedAt": "2026-12-21T16:51:50Z"
                 }
               ]
             },
@@ -700,8 +700,18 @@
                 "done": 2,
                 "total": 2
               },
-              "updatedAt": "2026-12-21T16:48:45Z",
-              "prs": []
+              "updatedAt": "2026-12-21T16:53:37Z",
+              "prs": [
+                {
+                  "number": 2002,
+                  "title": "gh 呼び出しの数え上げを全 job・全 MCP プロセスで記録に残す (#1962)",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2002",
+                  "state": "OPEN",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-21T16:51:27Z"
+                }
+              ]
             }
           ],
           "progress": {
@@ -1195,8 +1205,18 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-21T16:50:36Z",
-      "prs": []
+      "updatedAt": "2026-12-21T16:53:11Z",
+      "prs": [
+        {
+          "number": 2003,
+          "title": "取る前に落ちた依頼を patrol が自動で出し直す／run の名前を 1 つの出入口にする (#1839)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2003",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T16:53:09Z"
+        }
+      ]
     },
     {
       "number": 1991,
