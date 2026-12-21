@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T03:15:06.862Z",
-  "runNumber": "3112",
+  "generatedAt": "2026-12-21T03:15:31.179Z",
+  "runNumber": "1553",
   "issues": [
     {
       "number": 1799,
@@ -983,6 +983,20 @@
       "number": 1895,
       "title": "死んだ run（ジョブ 0 件など）の報告を待ち続け、人の !stop も効かない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1895",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T03:15:30Z",
+      "prs": []
+    },
+    {
+      "number": 1912,
+      "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1912",
       "state": "open",
       "parent": null,
       "children": [],
@@ -990,7 +1004,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T03:12:35Z",
+      "updatedAt": "2026-12-21T03:15:07Z",
       "prs": []
     },
     {
@@ -10872,39 +10886,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-03T12:42:51Z"
-        }
-      ]
-    },
-    {
-      "number": 844,
-      "title": "手作業の更新経路を三方向マージの迂回路として残さない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/844",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-03T13:00:19Z",
-      "prs": [
-        {
-          "number": 935,
-          "title": "手作業の手順のマーカーを、更新と同じくパスでラベル付けする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/935",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-03T12:43:51Z"
-        },
-        {
-          "number": 873,
-          "title": "手作業の更新経路を、上書きではなく三方向マージとして書き直す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/873",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-03T12:26:17Z"
         }
       ]
     }
