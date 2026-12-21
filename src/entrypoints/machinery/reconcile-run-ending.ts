@@ -181,10 +181,10 @@ import {
   askAwaitingRun,
   askUnanswered,
   endingLeftBy,
-  parseRunTitle,
   runDied,
   turnClaimedBy,
 } from "../../domain/work/run-report.ts";
+import { parseRunTitle, type RunKind } from "../../domain/work/run-title.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { runUrlOf } from "./lib/run-url.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
@@ -482,16 +482,25 @@ function watchEnding(args: {
   number: number;
   watchRunId: number;
   titledAgent: string | undefined;
+  kind: RunKind;
   values: { conclusion?: string; "started-at"?: string };
   standing: ReadableStanding;
 }): boolean {
-  const { repo, number, watchRunId, titledAgent, values, standing } = args;
+  const { repo, number, watchRunId, titledAgent, kind, values, standing } = args;
 
   // The gate, one rule for every watched run (#285): the thread says who took the
   // turn and who reported, both by run id. Claimed and unreported is the whole
   // notice; anything else is silence.
   const claimedAsk = turnClaimedBy(standing.comments, watchRunId, endingWalkReaders);
   if (claimedAsk === undefined) {
+    // A manual-comment run routes a person's comment and takes no turn itself: on an
+    // issue the runner it dispatches claims, on a pull request validation runs first and
+    // the runner after it. Its claimlessness is its design, so a request standing
+    // unclaimed is not a handover nobody took.
+    if (kind === "manual-comment") {
+      console.error(`reconcile-run-ending: run ${watchRunId} on #${number} only routes a comment and claims no turn; nothing to do`);
+      return false;
+    }
     // No claim: this run took no turn. That used to be silence whatever happened to
     // it — a run the thread cannot name owes the thread nothing — but a handover the
     // machinery placed and nobody took is exactly what a cancel, a timeout or a lost
@@ -612,7 +621,7 @@ function main(): void {
     return;
   }
 
-  const { agent: titledAgent, number } = title;
+  const { agent: titledAgent, number, kind } = title;
   const watchRunId = Number(values["run-id"]);
   if (!Number.isInteger(watchRunId) || watchRunId <= 0) {
     console.error(
@@ -637,7 +646,7 @@ function main(): void {
     return;
   }
 
-  const posted = watchEnding({ repo, number, watchRunId, titledAgent, values, standing });
+  const posted = watchEnding({ repo, number, watchRunId, titledAgent, kind, values, standing });
 
   // The one exit that moves the labels, whatever the watch did above — a path that stops
   // early must not leave the dead run's `atomaton/in-progress` behind (#1769). A record
