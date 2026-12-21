@@ -103,7 +103,6 @@ export interface GhCallRecord {
   attempt: string; // GITHUB_RUN_ATTEMPT
   workflow: string; // GITHUB_WORKFLOW
   job: string; // GITHUB_JOB
-  step?: string;
   /** ISO time of the record, passed in because `domain/` does not read a clock. */
   at: string;
   /** `endpointKey` -> number of calls. */
@@ -153,13 +152,11 @@ export function buildGhCallRecord(
     if (line.coreUsed?.start !== undefined) coreUsed.start = line.coreUsed.start;
     if (line.coreUsed?.end !== undefined) coreUsed.end = line.coreUsed.end;
   }
-  const step = env.GITHUB_STEP_NAME;
   return {
     runId: env.GITHUB_RUN_ID ?? "",
     attempt: env.GITHUB_RUN_ATTEMPT ?? "",
     workflow: env.GITHUB_WORKFLOW ?? "",
     job: env.GITHUB_JOB ?? "",
-    ...(step ? { step } : {}),
     at,
     counts,
     ...(Object.keys(coreUsed).length > 0 ? { coreUsed } : {}),

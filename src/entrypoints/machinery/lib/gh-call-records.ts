@@ -4,29 +4,42 @@
  *
  * Artifacts, not `atomaton-data` commits: a push per job is dozens of pushes a run
  * with conflicts between them, and an artifact upload spends none of the workflow
- * token's API quota. Reading costs one list call plus one download per artifact.
+ * token's API quota. Reading costs one list call per page plus one download per artifact, so it stops at
+ * the oldest window the report shows: every call here spends the quota being measured.
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ghBytes, ghPaginated } from "../../../adapters/github/gh.ts";
+import { ghBytes, ghJson } from "../../../adapters/github/gh.ts";
 import type { GhCallRecord } from "../../../domain/delivery/api-usage.ts";
+import { GH_CALLS_HOURS_SHOWN } from "../../../domain/record/gh-calls.ts";
 import { zipRawEntries } from "./zip-read.ts";
 
 export const GH_CALLS_ARTIFACT_PREFIX = "gh-calls-";
 
+export interface ArtifactInfo {
+  id: number;
+  name: string;
+  created_at: string;
+}
+
+const PER_PAGE = 100;
+
 export interface ArtifactSource {
-  list(): Promise<{ id: number; name: string }[]>;
+  /** One page, newest first (GitHub's order); an empty or short page is the last. */
+  list(page: number): Promise<ArtifactInfo[]>;
   download(id: number): Promise<Uint8Array | null>;
 }
 
 const ghArtifacts: ArtifactSource = {
-  async list() {
-    return ghPaginated<{ id: number; name: string }>(
-      "api",
-      "repos/{owner}/{repo}/actions/artifacts?per_page=100",
-      "--jq",
-      "[.artifacts[] | select(.expired | not) | {id, name}]",
+  async list(page) {
+    return (
+      ghJson<ArtifactInfo[]>(
+        "api",
+        `repos/{owner}/{repo}/actions/artifacts?per_page=${PER_PAGE}&page=${page}`,
+        "--jq",
+        "[.artifacts[] | select(.expired | not) | {id, name, created_at}]",
+      ) ?? []
     );
   },
   async download(id) {
@@ -35,13 +48,17 @@ const ghArtifacts: ArtifactSource = {
   },
 };
 
-/** Every `gh-calls-*` artifact's records. An artifact that cannot be read is skipped. */
-export async function listGhCallRecords(source: ArtifactSource = ghArtifacts): Promise<GhCallRecord[]> {
+/**
+ * The `gh-calls-*` artifacts' records from the window the report shows, ending at `now`.
+ * An artifact that cannot be read is skipped. Older artifacts are never downloaded, and
+ * paging stops at the first one, because the list is newest first.
+ */
+export async function listGhCallRecords(source: ArtifactSource = ghArtifacts, now: Date = new Date()): Promise<GhCallRecord[]> {
+  const since = now.getTime() - GH_CALLS_HOURS_SHOWN * 3_600_000;
   const records: GhCallRecord[] = [];
   const dir = mkdtempSync(join(tmpdir(), "gh-calls-"));
   try {
-    for (const artifact of await source.list()) {
-      if (!artifact.name.startsWith(GH_CALLS_ARTIFACT_PREFIX)) continue;
+    for (const artifact of await recentArtifacts(source, since)) {
       const bytes = await source.download(artifact.id);
       if (bytes === null) continue;
       const zip = join(dir, `${artifact.id}.zip`);
@@ -61,4 +78,17 @@ export async function listGhCallRecords(source: ArtifactSource = ghArtifacts): P
     rmSync(dir, { recursive: true, force: true });
   }
   return records;
+}
+
+/** The in-window `gh-calls-*` artifacts, paging only while the pages are still in the window. */
+async function recentArtifacts(source: ArtifactSource, since: number): Promise<ArtifactInfo[]> {
+  const found: ArtifactInfo[] = [];
+  for (let page = 1; ; page++) {
+    const artifacts = await source.list(page);
+    for (const a of artifacts) {
+      if (Date.parse(a.created_at) < since) return found;
+      if (a.name.startsWith(GH_CALLS_ARTIFACT_PREFIX)) found.push(a);
+    }
+    if (artifacts.length < PER_PAGE) return found;
+  }
 }

@@ -33,19 +33,46 @@ function zipOf(name: string, content: string): Uint8Array {
 }
 
 describe("listGhCallRecords", () => {
-  test("downloads only gh-calls-* artifacts and returns their records", async () => {
-    const record = { runId: "1", attempt: "1", workflow: "W", job: "a", at: "t", counts: { "pr view": 2 } };
+  const now = new Date("2026-01-01T12:00:00Z");
+  const record = { runId: "1", attempt: "1", workflow: "W", job: "a", at: "t", counts: { "pr view": 2 } };
+  test("downloads only recent gh-calls-* artifacts and never the old ones", async () => {
     const downloaded: number[] = [];
     const source: ArtifactSource = {
-      async list() {
-        return [{ id: 1, name: "gh-calls-a" }, { id: 2, name: "logs" }, { id: 3, name: "gh-calls-broken" }];
+      async list(page) {
+        return page === 1
+          ? [
+              { id: 1, name: "gh-calls-a", created_at: "2026-01-01T11:00:00Z" },
+              { id: 2, name: "logs", created_at: "2026-01-01T11:00:00Z" },
+              { id: 3, name: "gh-calls-broken", created_at: "2026-01-01T10:00:00Z" },
+              { id: 4, name: "gh-calls-old", created_at: "2025-12-01T00:00:00Z" },
+              { id: 5, name: "gh-calls-older", created_at: "2025-11-01T00:00:00Z" },
+            ]
+          : [];
       },
       async download(id) {
         downloaded.push(id);
         return id === 1 ? zipOf("gh-calls-a.json", JSON.stringify(record)) : null;
       },
     };
-    expect(await listGhCallRecords(source)).toEqual([record]);
+    expect(await listGhCallRecords(source, now)).toEqual([record]);
     expect(downloaded).toEqual([1, 3]);
+  });
+  test("stops paging at the first page that reaches past the window", async () => {
+    const pages: number[] = [];
+    const source: ArtifactSource = {
+      async list(page) {
+        pages.push(page);
+        return Array.from({ length: 100 }, (_, i) => ({
+          id: page * 1000 + i,
+          name: "logs",
+          created_at: page === 1 ? "2026-01-01T11:00:00Z" : "2025-12-01T00:00:00Z",
+        }));
+      },
+      async download() {
+        throw new Error("no download expected");
+      },
+    };
+    expect(await listGhCallRecords(source, now)).toEqual([]);
+    expect(pages).toEqual([1, 2]);
   });
 });

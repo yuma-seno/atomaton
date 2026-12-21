@@ -12,7 +12,6 @@ export interface GhCallRecord {
   attempt: string;
   workflow: string;
   job: string;
-  step?: string;
   /** ISO time. */
   at: string;
   /** endpointKey -> count. */
@@ -22,6 +21,13 @@ export interface GhCallRecord {
 }
 
 const HOUR_MS = 3_600_000;
+
+/**
+ * How many hours back the report looks. The reader of the records downloads nothing
+ * older, so this is the one place the window is set. Each download is a call against
+ * the quota being measured, which is why it is not a day.
+ */
+export const GH_CALLS_HOURS_SHOWN = 6;
 
 const total = (counts: Record<string, number>): number =>
   Object.values(counts).reduce((a, b) => a + b, 0);
@@ -34,14 +40,14 @@ export interface RunUsage {
   runId: string;
   attempt: string;
   total: number;
-  /** `workflow / job` or `workflow / job / step` -> endpointKey -> count. */
+  /** `workflow / job` -> endpointKey -> count. */
   byStage: Record<string, Record<string, number>>;
   /** Sum of end - start over the records that carry both; undefined when none does. */
   coreUsedDelta?: number;
 }
 
 export function stageOf(r: GhCallRecord): string {
-  return [r.workflow, r.job, r.step].filter((s) => s !== undefined && s !== "").join(" / ");
+  return [r.workflow, r.job].filter((s) => s !== "").join(" / ");
 }
 
 /** One row per (run, attempt), in the order the runs were first seen. */
@@ -157,7 +163,7 @@ export function renderGhCalls(records: readonly GhCallRecord[], now: Date): stri
   }
 
   out.push("### By hour", "");
-  const hours = usageByHour(records);
+  const hours = usageByHour(records).filter((h) => h.hour >= now.getTime() - GH_CALLS_HOURS_SHOWN * HOUR_MS);
   out.push(...table(["hour (UTC)", "runs", "calls", "by workflow"], hours.map((h) => [
     hourLabel(h.hour),
     h.runs,
@@ -175,7 +181,7 @@ export function renderGhCalls(records: readonly GhCallRecord[], now: Date): stri
       for (const [key, n] of sortedRows(counts)) rows.push([run.runId, stage, `\`${key}\``, n, ""]);
     }
   }
-  out.push(...table(["run", "workflow / job / step", "endpoint", "calls", "core.used Δ"], rows));
+  out.push(...table(["run", "workflow / job", "endpoint", "calls", "core.used Δ"], rows));
   out.push("");
   return out;
 }
