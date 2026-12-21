@@ -51,7 +51,7 @@ import {
   withoutTags,
 } from "./tags.ts";
 import { runLivenessOn } from "./run-status.ts";
-import { openUnderOf } from "./issue-links.ts";
+import { hasLinkedWork, openUnderOf } from "./issue-links.ts";
 import { reopenedAfter } from "./reopened.ts";
 import { awaitingChecksGraceMinutes } from "../runner/config.ts";
 import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from "../../domain/work/addressee.ts";
@@ -176,6 +176,33 @@ export const readers: TurnReaders = {
       : undefined;
   },
 };
+
+/**
+ * The readers for one node, with a childless park read as the person's turn (#1959).
+ *
+ * A `waiting` ending written by a session-ending tool says "parked on the work under this
+ * node", and a node with nothing linked under it has no such work: nothing will ever call
+ * it back, and the guard would remove a person's reply for a wait that has no end. The
+ * ending then reads as `returned`, and every reader of the thread — the guard's removal,
+ * the hold, the stop — follows from the one fold, so none of them needs its own rule.
+ *
+ * A validation's hold on its checks is the same verb on a node that may have no children,
+ * so it is left alone (`isResultComment`). Links that cannot be read keep the park:
+ * releasing a node whose subtree may be working is the error nothing recovers from. The
+ * links are asked for once, and only when a park is met.
+ */
+export function readersAt(repo: string, number: string | number): TurnReaders {
+  let childless: boolean | undefined;
+  return {
+    ...readers,
+    ending: (body) => {
+      const ending = readers.ending(body);
+      if (ending !== "waiting" || isResultComment(body)) return ending;
+      childless ??= hasLinkedWork(repo, number) === false;
+      return childless ? "returned" : ending;
+    },
+  };
+}
 
 /**
  * The walk readers for counting endings over a whole thread — the turn's ending
@@ -415,7 +442,7 @@ export function commentBodies(repo: string, number: string | number): string[] {
  * Throws when the read fails, for the same reason `readThread` does.
  */
 function readComments(repo: string, number: string | number, excludeCommentId?: string | number): ShapedThread<DatedEntry> {
-  return shapedThread(listEntries(repo, number, excludeCommentId), readers);
+  return shapedThread(listEntries(repo, number, excludeCommentId), readersAt(repo, number));
 }
 
 /** The node's comments as the walk reads them, before any is shaped away. */
@@ -446,7 +473,7 @@ function readThread(
   mustSucceed(issue, `read #${number}`);
 
   const entries = listEntries(repo, number, excludeCommentId);
-  return { body: issue.stdout ?? "", entries, shaped: shapedThread(entries, readers) };
+  return { body: issue.stdout ?? "", entries, shaped: shapedThread(entries, readersAt(repo, number)) };
 }
 
 /**
@@ -618,7 +645,7 @@ function newestWaiting<T extends DatedEntry>(
  */
 export function commentWouldBeRemoved(repo: string, number: string | number, commentId: string | number): WouldBeRemoved {
   const entries = listComments(repo, number).map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
-  const shaped = shapedThread(entries, readers);
+  const shaped = shapedThread(entries, readersAt(repo, number));
   const lock = lockOf(entries, shaped);
   const listed = entries.find((entry) => String(entry.id) === String(commentId));
   // The `waiting` ending's two shapes are two different waits (#965): a park on the agents
@@ -791,7 +818,7 @@ export function openClaimStopState(
   number: string | number,
 ): { claimed: boolean; requested: boolean } {
   const entries = listComments(repo, number).map(shapeComment);
-  if (shapedThread(entries, readers).openClaim === undefined) return { claimed: false, requested: false };
+  if (shapedThread(entries, readersAt(repo, number)).openClaim === undefined) return { claimed: false, requested: false };
 
   let claimAt = -1;
   let stopAt = -1;
@@ -1015,7 +1042,7 @@ export function checkDispatchMarker(
   const peerIds = peersWith === undefined ? [] : standingPeers(entries, peersWith);
   return {
     markerVisible,
-    outstanding: requestOutstanding(shapedThread(entries, readers).events),
+    outstanding: requestOutstanding(shapedThread(entries, readersAt(repo, number)).events),
     ...(peerIds.length === 0 ? {} : { peer: peerOf(peerIds, marker) }),
   };
 }
@@ -1108,7 +1135,7 @@ export function readAskState(
   }));
   return {
     probeVisible: probe === undefined ? undefined : comments.some((comment) => String(comment.id) === probe),
-    comments: shapedThread(entries, readers).comments,
+    comments: shapedThread(entries, readersAt(repo, number)).comments,
   };
 }
 

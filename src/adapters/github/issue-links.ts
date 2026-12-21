@@ -57,6 +57,20 @@ export function openUnderOf(repo: string, number: string | number): number | und
   return open(links.children) + open(links.pullRequests);
 }
 
+/**
+ * Whether anything was ever linked under a node — a sub-issue or a pull request, open or
+ * closed — or `undefined` when the links could not be read.
+ *
+ * What a `waiting` park needs to be a park at all: it waits on work under the node, and a
+ * node with none has nothing to collect (#1959). Closed work counts, because a park whose
+ * children have all finished is still the one the aggregation is about to resume.
+ */
+export function hasLinkedWork(repo: string, number: string | number): boolean | undefined {
+  const links = issueLinks(repo, Number(number));
+  if (links.unavailable !== undefined) return undefined;
+  return links.children.length + links.pullRequests.length > 0;
+}
+
 /** How many children and pull requests to ask for. Past this the reader is not reading, they are scrolling. */
 const LINK_LIMIT = 50;
 

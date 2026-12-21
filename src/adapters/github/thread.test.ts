@@ -683,7 +683,7 @@ describe("the park a thread leaves, read by position (#1210)", () => {
   ];
 
   /** Both answers a park's readers give, read through the adapter with the fake `gh`. */
-  function read(comments: unknown[]): { parkedOn: boolean; openClaim: unknown } {
+  function read(comments: unknown[], links?: unknown): { parkedOn: boolean; openClaim: unknown } {
     const script = `
       const { openClaimOn, parkedOn } = await import(${JSON.stringify(SRC)});
       process.stdout.write(
@@ -697,7 +697,10 @@ describe("the park a thread leaves, read by position (#1210)", () => {
       env: {
         ...process.env,
         ATOMATON_FAKE_GH: FAKE_GH_IMPL,
-        FAKE_GH_RESPONSES: JSON.stringify([{ match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(comments) }]),
+        FAKE_GH_RESPONSES: JSON.stringify([
+          { match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(comments) },
+          ...(links === undefined ? [] : [links]),
+        ]),
         GH_TOKEN: "fake-gh-must-be-used",
         GITHUB_TOKEN: "fake-gh-must-be-used",
       },
@@ -723,6 +726,71 @@ describe("the park a thread leaves, read by position (#1210)", () => {
    * The distinction the two callers keep, so neither can quietly take the other's shape:
    * a validation's hold is a wait a person's `/stop` ends, and not a park on a subtree.
    */
+  /** A node's link list, answered as GitHub does: its sub-issues and pull requests, open or not. */
+  const linked = (children: number[]) => ({
+    match: ["graphql"],
+    stdout: JSON.stringify({
+      data: {
+        repository: {
+          issueOrPullRequest: {
+            __typename: "Issue",
+            subIssues: { nodes: children.map((number) => ({ number })) },
+            closedByPullRequestsReferences: { nodes: [] },
+            timelineItems: { nodes: [] },
+          },
+        },
+      },
+    }),
+  });
+
+  /** `commentWouldBeRemoved` for a person's comment 99, read through the adapter with the fake `gh`. */
+  function guard(comments: unknown[], links: unknown): { removed: boolean; parked: boolean } {
+    const script = `
+      const { commentWouldBeRemoved } = await import(${JSON.stringify(SRC)});
+      process.stdout.write(JSON.stringify(commentWouldBeRemoved("o/r", 7, 99)));
+    `;
+    const proc = Bun.spawnSync({
+      cmd: [process.execPath, "-e", script],
+      stdout: "pipe",
+      stderr: "pipe",
+      env: {
+        ...process.env,
+        ATOMATON_FAKE_GH: FAKE_GH_IMPL,
+        FAKE_GH_RESPONSES: JSON.stringify([
+          { match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(comments) },
+          links,
+        ]),
+        GH_TOKEN: "fake-gh-must-be-used",
+        GITHUB_TOKEN: "fake-gh-must-be-used",
+      },
+    });
+    if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString()}`);
+    return JSON.parse(proc.stdout.toString());
+  }
+
+  // #1946's shape: the run asked a person a question and wrote `ended=waiting`, with no
+  // sub-issue under the node. The person's reply was removed as "waiting for sub-issues".
+  const askedAPerson = [
+    ...scene.slice(0, 3),
+    comment(99, "2026-10-24T10:30:00Z", "/atomaton\nyes, go ahead", "User"),
+  ];
+
+  test("a waiting mark on a node with no children is the person's turn, and their reply stays (#1946)", () => {
+    const g = guard(askedAPerson, linked([]));
+    expect(g.removed).toBe(false);
+    expect(g.parked).toBe(false);
+    const answers = read(askedAPerson.slice(0, 3), linked([]));
+    expect(answers.openClaim).toBeUndefined();
+    expect(answers.parkedOn).toBe(false);
+  });
+
+  // Releasing a node whose subtree may be working is the error nothing recovers from.
+  test("the same mark, with the links unreadable, stays a park and the reply is removed", () => {
+    const g = guard(askedAPerson, { match: ["graphql"], code: 1, stdout: "" });
+    expect(g.removed).toBe(true);
+    expect(g.parked).toBe(true);
+  });
+
   test("a validation's hold is a wait to stop, and not a park on children", () => {
     const held = [
       comment(40, "2026-10-24T09:00:00Z", "<!-- atomaton:dispatch=engineer -->"),

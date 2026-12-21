@@ -55,6 +55,11 @@ is an interruption while a spent budget and an ordinary end are not. `limit` and
 stay different words for the person reading the thread — what ran out, or that nothing
 did — even though no reader tells them apart.
 
+A `waiting` park is read together with the node's links: a park on children (not a
+validation's hold on checks) under a node with nothing linked beneath it reads as
+`returned`, because there is nothing to collect and the turn is the person's (#1959).
+Links that cannot be read keep the park.
+
 Two rows carry nothing in the ending column, and neither is an omission. Nothing has
 ended when a run is only asked for, so `asked` has no ending and no tag. And the
 `wrapped-up` record moves the turn without a turn ever ending, so it is written in its
