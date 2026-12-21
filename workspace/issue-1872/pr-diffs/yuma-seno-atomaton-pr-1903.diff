@@ -1,0 +1,518 @@
+diff --git a/src/adapters/github/request-thread.ts b/src/adapters/github/request-thread.ts
+index 9033099b9..a85da8de7 100644
+--- a/src/adapters/github/request-thread.ts
++++ b/src/adapters/github/request-thread.ts
+@@ -14,9 +14,12 @@ import { listComments, type Comment } from "./thread.ts";
+ 
+ /** One comment as a `RequestEntry`; a person's comment carries no tag, only its id. */
+ export function requestEntryOf(comment: Comment): RequestEntry {
+-  const id = comment.id;
+-  if (actorOfUserType(comment.user?.type) === "person") return { id };
+-  const body = comment.body ?? "";
++  return requestEntryOfBody(comment.id, comment.body ?? "", actorOfUserType(comment.user?.type) === "person");
++}
++
++/** The same decoding for a comment already read as `{ id, body, isHuman }`. */
++export function requestEntryOfBody(id: number, body: string, isHuman: boolean): RequestEntry {
++  if (isHuman) return { id };
+   const agent = AGENT_TAG.readProse(body);
+   const next = NEXT_TAG.readProse(body);
+   const ended = ENDED_TAG.readProse(body);
+diff --git a/src/domain/delivery/merge-readiness.test.ts b/src/domain/delivery/merge-readiness.test.ts
+index 58541d858..7b4af98a7 100644
+--- a/src/domain/delivery/merge-readiness.test.ts
++++ b/src/domain/delivery/merge-readiness.test.ts
+@@ -106,6 +106,7 @@ function standingOf(s: Signals, over: Partial<ReadableStanding> = {}): ReadableS
+     checks: undefined,
+     comments: [],
+     readers: NO_READERS,
++    request: undefined,
+     // The ordinary case: an agent holds this pull request's turn. Whether the ball is a
+     // person's is its own test below, because it is a fact of the THREAD and not of the
+     // pull request.
+diff --git a/src/domain/work/thread-standing.ts b/src/domain/work/thread-standing.ts
+index eae389cc0..6ea3ea2b9 100644
+--- a/src/domain/work/thread-standing.ts
++++ b/src/domain/work/thread-standing.ts
+@@ -87,6 +87,7 @@ import {
+   type TurnReaders,
+ } from "./thread.ts";
+ import type { ThreadHolder } from "./handover.ts";
++import type { Request } from "./request.ts";
+ import type { RunPresenceRead, RunStatusRead } from "./stale-lock.ts";
+ import type { NodeState } from "./work-tree.ts";
+ 
+@@ -360,6 +361,8 @@ export interface ThreadStandingReads {
+   readonly mergeSignals?: (facts: ThreadFacts) => MergeSignalsRead;
+   /** This node's children, and whether each posted its completion report here (#1144). */
+   readonly siblings?: (facts: ThreadFacts) => SiblingsRead;
++  /** Fold the request the thread holds (`requestOf`), from the facts' own comments. */
++  readonly request?: (facts: ThreadFacts) => Request | undefined;
+   /**
+    * Whether a body is a stop a person asked for (#1232) — `STOP_TAG`'s receipt.
+    *
+@@ -419,8 +422,18 @@ export interface OutsideFacts {
+   readonly sessions: SessionLedger | undefined;
+   readonly mergeSignals: MergeSignalsRead | undefined;
+   readonly siblings: SiblingsRead | undefined;
++  /**
++   * The newest request the thread holds, wrapped so that `undefined` inside it is "no
++   * request" and an absent wrapper is "not asked". A failed fold is its own `read: false`.
++   */
++  readonly request: RequestRead | undefined;
+ }
+ 
++/** The request the thread holds, or why it could not be folded. */
++export type RequestRead =
++  | { readonly read: true; readonly request: Request | undefined }
++  | { readonly read: false; readonly why: string };
++
+ /**
+  * The thread as it stands, read once at the moment the judgment is asked.
+  *
+@@ -471,6 +484,11 @@ export function readThreadStanding(reads: ThreadStandingReads): ThreadStanding {
+   const sessions = readOrUnreadable(reads.sessions, unreadableSessions, facts);
+   const mergeSignals = readOrUnreadable(reads.mergeSignals, unreadableMergeSignals, facts);
+   const siblings = readOrUnreadable(reads.siblings, unreadableSiblings, facts);
++  const request = readOrUnreadable(
++    reads.request === undefined ? undefined : (f: ThreadFacts): RequestRead => ({ read: true, request: reads.request!(f) }),
++    (why): RequestRead => ({ read: false, why }),
++    facts,
++  );
+   return {
+     readable: true,
+     ...facts,
+@@ -480,6 +498,7 @@ export function readThreadStanding(reads: ThreadStandingReads): ThreadStanding {
+     sessions,
+     mergeSignals,
+     siblings,
++    request,
+   };
+ }
+ 
+diff --git a/src/domain/work/turn-labels.test.ts b/src/domain/work/turn-labels.test.ts
+index 2b684edcc..61c07c21f 100644
+--- a/src/domain/work/turn-labels.test.ts
++++ b/src/domain/work/turn-labels.test.ts
+@@ -10,6 +10,7 @@
+  * a step published about itself.
+  */
+ import { describe, expect, test } from "bun:test";
++import type { Request } from "./request.ts";
+ import { projectTurnLabels } from "./turn-labels.ts";
+ import { readThreadStanding, type ThreadStanding } from "./thread-standing.ts";
+ import type { IdentifiedComment, TurnReaders } from "./thread.ts";
+@@ -61,31 +62,24 @@ const ask = entry(55, "/engineer", { human: true });
+ const claim = entry(902, "CLAIM 55 RUN 4359");
+ const done = entry(900, "RETURNED ANSWERS 55 RUN 4359");
+ 
+-type Child = { launched: boolean; reported: boolean; merged: boolean };
+-const working: Child = { launched: true, reported: false, merged: false };
+-const reported: Child = { launched: true, reported: true, merged: false };
+-const merged: Child = { launched: true, reported: false, merged: true };
+-const unlaunched: Child = { launched: false, reported: false, merged: false };
++/** The request the thread holds, as `requestOf` would fold it. */
++const waitingOn = (to: Request["to"], state: Request["state"] = "waiting"): Request => ({
++  to,
++  when: { kind: "none" },
++  state,
++  ask: 900,
++});
+ 
+ /** A standing over a fixed thread, with the run's liveness read or left out. */
+ const standing = (
+   thread: readonly IdentifiedComment[] | undefined,
+-  over: { openClaimRun?: number; finished?: boolean; liveness?: "asked" | "not-asked"; nodeClosed?: boolean; children?: readonly Child[] } = {},
++  over: { openClaimRun?: number; finished?: boolean; liveness?: "asked" | "not-asked"; nodeClosed?: boolean; request?: Request } = {},
+ ): ThreadStanding =>
+   readThreadStanding({
+     readers,
+     thread: () => thread,
+     ...(over.nodeClosed === true ? { nodeClosed: () => true } : {}),
+-    ...(over.children === undefined
+-      ? {}
+-      : {
+-          siblings: () => ({
+-            source: "issue-tree" as const,
+-            read: true as const,
+-            children: over.children!.map((c, i) => ({ number: 100 + i, state: "open" as const, ...c })),
+-            pullRequests: [],
+-          }),
+-        }),
++    request: () => over.request,
+     ...(over.liveness === "not-asked"
+       ? {}
+       : {
+@@ -213,42 +207,45 @@ describe("projectTurnLabels", () => {
+     expect(projectTurnLabels(standing([ask]), "closing")).toMatchObject({ write: true, phase: "closed" });
+   });
+ 
+-  /** #1850: a parent waiting on children is not waiting on a person. */
+-  describe("a parent with children", () => {
++  /** A node wears `waiting-for-person` only when the open request is a person's, or none is open. */
++  describe("whom the open request waits on", () => {
+     const finishedRun = { finished: true } as const;
+ 
+-    test("giving back with a child still working keeps the turn running", () => {
+-      expect(projectTurnLabels(standing([ask, claim], { children: [working, reported] }), "giving-back")).toMatchObject({
+-        write: true,
++    test("a request for the subtree (a child or `create_pr`'s pull request working) is running when reconciled", () => {
++      const request = waitingOn("subtree");
++      expect(projectTurnLabels(standing([ask, claim], { ...finishedRun, request }), "reconciling")).toMatchObject({
++        phase: "running",
++      });
++      expect(projectTurnLabels(standing([ask, claim, done], { request }), "reconciling")).toMatchObject({
+         phase: "running",
+       });
+     });
+ 
+-    test("reconciling a finished run with a child still working is running, not with-person", () => {
++    test("a request for an agent that has not taken it yet is running", () => {
+       expect(
+-        projectTurnLabels(standing([ask, claim], { ...finishedRun, children: [working] }), "reconciling"),
+-      ).toMatchObject({ write: true, phase: "running" });
++        projectTurnLabels(standing([ask, claim, done], { request: waitingOn("agent") }), "reconciling"),
++      ).toMatchObject({ phase: "running" });
+     });
+ 
+-    test("reconciling a person's turn that wears the label from an earlier run still says running", () => {
+-      expect(projectTurnLabels(standing([ask, claim, done], { children: [working] }), "reconciling")).toMatchObject({
+-        write: true,
+-        phase: "running",
++    test("a request for a person is a person's turn", () => {
++      const request = waitingOn("person");
++      expect(projectTurnLabels(standing([ask, claim, done], { request }), "reconciling")).toMatchObject({
++        phase: "with-person",
+       });
+     });
+ 
+-    test("once every child reported or merged, the hand-back is a person's", () => {
+-      const children = [reported, merged];
+-      expect(projectTurnLabels(standing([ask, claim], { children }), "giving-back")).toMatchObject({ phase: "with-person" });
+-      expect(projectTurnLabels(standing([ask, claim, done], { children }), "reconciling")).toMatchObject({
++    test("giving-back is the caller's word, whatever request still reads as open", () => {
++      expect(projectTurnLabels(standing([ask, claim], { request: waitingOn("subtree") }), "giving-back")).toMatchObject({
+         phase: "with-person",
+       });
+     });
+ 
+-    test("a child no agent launched is not work in progress", () => {
+-      expect(projectTurnLabels(standing([ask, claim], { children: [unlaunched] }), "giving-back")).toMatchObject({
+-        phase: "with-person",
+-      });
++    test("no open request is a person's turn: none, handed over, returned and withdrawn", () => {
++      for (const request of [undefined, waitingOn("agent", "handed-over"), waitingOn("agent", "returned"), waitingOn("subtree", "withdrawn")]) {
++        expect(projectTurnLabels(standing([ask, claim, done], { request }), "reconciling")).toMatchObject({
++          phase: "with-person",
++        });
++      }
+     });
+   });
+ });
+diff --git a/src/domain/work/turn-labels.ts b/src/domain/work/turn-labels.ts
+index 4be24c26b..682b44b59 100644
+--- a/src/domain/work/turn-labels.ts
++++ b/src/domain/work/turn-labels.ts
+@@ -44,7 +44,7 @@
+  * `applyTurnLabels` — the one function every writer already calls, and the one that
+  * verifies the move landed (#1125).
+  */
+-import { childStillWorking, type ThreadStanding } from "./thread-standing.ts";
++import type { ThreadStanding } from "./thread-standing.ts";
+ 
+ /**
+  * Which of the four states the node's labels should show. `untouched` is an open node no
+@@ -110,7 +110,9 @@ export function projectTurnLabels(standing: ThreadStanding | undefined, act: Tur
+       // read taken now may not show it (see the header's "the act").
+       return { write: true, phase: "running", why: "a run took the turn" };
+     case "giving-back":
+-      return handedToPerson(standing, "the caller is handing the turn to a person");
++      // The caller's own word, like `taking`: the request it is answering may still read
++      // as open on a thread that does not show its hand-back yet.
++      return { write: true, phase: "with-person", why: "the caller is handing the turn to a person" };
+     case "reconciling":
+       return reconciled(standing);
+   }
+@@ -141,8 +143,6 @@ function reconciled(standing: ThreadStanding | undefined): TurnLabelMove {
+     return { write: true, phase: "untouched", why: "the thread holds no turn event, so Atomaton never started on this node" };
+   }
+   switch (standing.holder) {
+-    case "person":
+-      return handedToPerson(standing, "the thread's newest word leaves the turn with a person");
+     case "machine":
+       // An ask nobody has claimed is a run on its way (#965), so the work is still in
+       // flight: this is also the state a hand-off ending leaves, which is why a chain
+@@ -152,14 +152,15 @@ function reconciled(standing: ThreadStanding | undefined): TurnLabelMove {
+         phase: "running",
+         why: "a request stands that no run has claimed yet, so a run is on its way (#965)",
+       };
++    case "person":
++      return handedToPerson(standing, "the thread's newest word leaves the turn with a person");
+     case "agent":
+       return claimed(standing);
+   }
+ }
+ 
+ /**
+- * A claimed turn: work in flight while the run that took it is there, and a person's turn
+- * once it is not.
++ * Work in flight while the run that took the turn is there; otherwise the one rule.
+  *
+  * The claim is the thread's word and the run's life is the infrastructure's, which is the
+  * one fact #1122 bounded: a run killed by its budget, a lost runner or a timeout leaves
+@@ -182,22 +183,26 @@ function claimed(standing: Extract<ThreadStanding, { readonly readable: true }>)
+   if (!claim.finished) {
+     return { write: true, phase: "running", why: "the run that claimed the turn is still running" };
+   }
+-  return handedToPerson(standing, "the run that claimed the turn has finished, so nothing is working and the turn is a person's");
++  return handedToPerson(standing, "the run that claimed the turn has finished");
+ }
+ 
+ /**
+- * The turn leaves the run: a person's, unless a child an agent launched is still working
+- * under the node (#1850). A parent waiting on its children is not waiting on a person, so
+- * it keeps `running` — `atomaton/in-progress` already covers "a turn parked on agents
+- * working under it" — and the label that asks a person to act waits for the children's
+- * reports to wake the parent. Decided on the same `childStillWorking` the park and the
+- * aggregation gate use; a standing with no children read (or none readable) decides
+- * nothing here, so the caller that wants this answer reads `siblings`.
++ * The one rule for the person's label: it goes on only when the request the thread holds
++ * is for a person, or when no request is open. Whatever else the turn waits on — a pull
++ * request, CI, a child, the agent a hand-off named — is work in flight, so `running`
++ * (int-agent-platform #11, atomaton #1868). A standing that carries no fold of the
++ * request (the callers that name their side with no read) is the caller's word: a person's.
+  */
+-function handedToPerson(standing: ThreadStanding | undefined, why: string): Extract<TurnLabelMove, { readonly write: true }> {
+-  const siblings = standing?.readable === true ? standing.siblings : undefined;
+-  if (siblings?.read === true && siblings.children.some(childStillWorking)) {
+-    return { write: true, phase: "running", why: "a child an agent launched is still working under this node, so the turn waits on it, not on a person (#1850)" };
++function handedToPerson(
++  standing: ThreadStanding | undefined,
++  why: string,
++): Extract<TurnLabelMove, { readonly write: true }> {
++  const read = standing?.readable === true ? standing.request : undefined;
++  const request = read?.read === true ? read.request : undefined;
++  // `handed-over` is not waiting: the addressee took it, so whether work is in flight is
++  // the claim's liveness, decided before this is reached.
++  if (request?.state === "waiting" && request.to !== "person") {
++    return { write: true, phase: "running", why: `the open request is for ${request.to}, not a person` };
+   }
+   return { write: true, phase: "with-person", why };
+ }
+diff --git a/src/entrypoints/machinery/lib/thread-standing.ts b/src/entrypoints/machinery/lib/thread-standing.ts
+index 3a1c9b05f..817b11cdd 100644
+--- a/src/entrypoints/machinery/lib/thread-standing.ts
++++ b/src/entrypoints/machinery/lib/thread-standing.ts
+@@ -41,9 +41,11 @@ import { readPullRequest } from "../../../adapters/github/pull-request.ts";
+ import { findSubIssueReport } from "../../../adapters/github/sub-issue-report.ts";
+ import { mergedPullRequestOf } from "../../../adapters/github/sibling-check.ts";
+ import { readTargetState } from "../../../adapters/github/target-state.ts";
++import { requestEntryOfBody } from "../../../adapters/github/request-thread.ts";
+ import { STOP_TAG } from "../../../adapters/github/tags.ts";
+ import { readers, threadOrUnreadable, wasLaunchedByAgentOn } from "../../../adapters/github/thread.ts";
+ import { sessionDir } from "../../../domain/machinery/data-layout.ts";
++import { requestOf } from "../../../domain/work/request.ts";
+ import type { NodeType } from "../../../domain/work/node-type.ts";
+ import type { WatchComment } from "../../../domain/work/run-report.ts";
+ import {
+@@ -118,6 +120,8 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
+     ...(source.mergeSignals === true
+       ? { mergeSignals: () => mergeStandingOn(source.repo, Number(number)) }
+       : {}),
++    request: (facts: ThreadFacts) =>
++      requestOf(facts.comments.map((c) => requestEntryOfBody(c.id, c.body, c.isHuman))),
+     ...(source.siblings === true ? { siblings: () => siblingsOn(source.repo, Number(number)) } : {}),
+   });
+ }
+diff --git a/src/entrypoints/machinery/manage-turn-labels.ts b/src/entrypoints/machinery/manage-turn-labels.ts
+index 4f1912fc7..d890491f1 100644
+--- a/src/entrypoints/machinery/manage-turn-labels.ts
++++ b/src/entrypoints/machinery/manage-turn-labels.ts
+@@ -139,7 +139,6 @@ function main(): void {
+           // Only the reconciling act decides about a claim, and "the run that claimed it
+           // is gone" is the run infrastructure's answer.
+           runLiveness: reconciled,
+-          siblings: true,
+         })
+       : undefined;
+ 
+diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
+index a730c2147..89378593b 100644
+--- a/src/entrypoints/machinery/patrol-turns.test.ts
++++ b/src/entrypoints/machinery/patrol-turns.test.ts
+@@ -1251,32 +1251,17 @@ describe("patrol-turns.ts", () => {
+   });
+ 
+   /**
+-   * #1850: a parent whose run ended while a child an agent launched is still working is
+-   * waiting on the child, not on a person. The sweep takes the person's label off, and
+-   * puts the in-progress guard on instead of re-applying the waiting-for-person one.
++   * A parent whose last ending is a `waiting` for its subtree is waiting on that work, not
++   * on a person: the sweep takes the person's label off and puts the guard on.
+    */
+-  test("a parent with a child still working is not given waiting-for-person by the sweep", () => {
+-    // The child's own thread says an agent started it: the fact that makes it work the
+-    // parent waits for (#1283), read by the sweep's sibling read and not by the pass.
+-    const launchedChild: FakeGhRule = {
+-      match: ["api", "issues/7/comments"],
+-      stdout: JSON.stringify([
+-        {
+-          id: 2001,
+-          body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+-          user: { type: "Bot" },
+-          created_at: "2026-06-01T00:00:00Z",
+-        },
+-      ]),
+-    };
++  test("a parent waiting on its subtree is not given waiting-for-person by the sweep", () => {
+     const r = run(
+       PASS,
+       [
+-        launchedChild,
+         ...rulesForNodes([
+           {
+             number: 5,
+-            comments: [marker(900, "engineer", 3), ending(901, "done", 900, 2)],
++            comments: [marker(900, "engineer", 3), ending(901, "waiting", 900, 2)],
+             open: { subIssues: [7] },
+             wearing: ["atomaton/waiting-for-person"],
+           },
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index 55988467d..00813f289 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -989,7 +989,7 @@ function recordAttempt(args: {
+  */
+ function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListing): void {
+   try {
+-    const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, siblings: true, runListing: runs() });
++    const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, runListing: runs() });
+     const move = projectTurnLabels(standing, "reconciling");
+     if (move.write) applyTurnLabels(move.phase, repo, String(node.number));
+   } catch (error) {
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+index 583c0c094..84b00712b 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.test.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+@@ -491,70 +491,23 @@ describe("reconcile-run-ending.ts", () => {
+   });
+ 
+   /**
+-   * #1850: the parent's run ended while a child an agent launched is still working, so the
+-   * turn waits on the child and not on a person. The children are read through the same
+-   * fake `gh` the thread is, so the answer is the production read's.
++   * A parent whose run ended with a `waiting` (`launch_sub_agent`'s, `create_pr`'s) is
++   * waiting on its subtree, not on a person: the request is `to=subtree`.
+    */
+-  describe("a parent whose child is still working", () => {
+-    const CHILD = 9;
+-    const withWorkingChild = (rules: ReturnType<typeof rulesFor>): ReturnType<typeof rulesFor> => [
+-      {
+-        match: [`issues/${CHILD}/comments`],
+-        stdout: JSON.stringify([
+-          {
+-            id: 2001,
+-            body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+-            user: { type: "Bot" },
+-            created_at: PLACED_AT,
+-          },
+-        ]),
+-      },
+-      // The children of the node: the links read, keyed on the node's own number.
+-      {
+-        match: ["graphql", `number=${NUMBER}`],
+-        stdout: JSON.stringify({
+-          data: {
+-            repository: {
+-              issueOrPullRequest: {
+-                __typename: "Issue",
+-                parent: null,
+-                subIssues: { nodes: [{ number: CHILD, title: "child", state: "OPEN", labels: { nodes: [] } }] },
+-                closedByPullRequestsReferences: { nodes: [] },
+-                timelineItems: { nodes: [] },
+-              },
+-            },
+-          },
+-        }),
+-      },
+-      // The link histories the replay confirms the link with, one answer for both aliases.
+-      ...[NUMBER, CHILD].map((first) => ({
+-        match: ["graphql", `n${first}: issueOrPullRequest(number: ${first})`],
+-        stdout: JSON.stringify({
+-          data: {
+-            repository: Object.assign(
+-              {},
+-              ...[linkHistoryRule(NUMBER, null), linkHistoryRule(CHILD, NUMBER)].map(
+-                (rule) => JSON.parse(rule.stdout ?? "{}").data.repository,
+-              ),
+-            ),
+-          },
+-        }),
+-      })),
+-      ...(rules ?? []),
+-    ];
+-
+-    test("the notice a dead run's watch posts does not hand the turn to a person", () => {
+-      const comments = [apiComment(ending("done", 41, 9, "engineer")), apiComment(claim())];
+-      const r = run(argv(), withWorkingChild(rulesFor({ comments })));
++  describe("a parent waiting on its subtree", () => {
++    test("the notice a dead run's watch posts is the caller's hand-back, so the person's label goes on", () => {
++      const comments = [apiComment(ending("waiting", 41, 9, "engineer")), apiComment(claim())];
++      const r = run(argv(), rulesFor({ comments }));
+       expect(r.status).toBe(0);
+       expect(postedNotice(r)).toBeDefined();
+-      expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
+-      expect(removedLabels(r.ghCalls)).not.toContain("atomaton/in-progress");
++      expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+     });
+ 
+     test("a run that ended on its own is reconciled to the guard, not to waiting-for-person", () => {
+-      const comments = [apiComment(claim()), apiComment(ending("done", ASK, RUN_ID, AGENT))];
+-      const r = run(argv(), withWorkingChild(rulesFor({ comments, wearing: ["atomaton/waiting-for-person"] })));
++      const comments = [apiComment(claim(), 900), apiComment(ending("waiting", ASK, RUN_ID, AGENT), 901)];
++      // A `waiting` leaves the claim open, so the run's life decides: it is finished.
++      const finishedRun = { match: ["api", `actions/runs/${RUN_ID}`], stdout: JSON.stringify({ status: "completed" }) };
++      const r = run(argv(), [finishedRun, ...(rulesFor({ comments, wearing: ["atomaton/waiting-for-person"] }) ?? [])]);
+       expect(r.status).toBe(0);
+       expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
+       expect(addedLabels(r.ghCalls)).toContain("atomaton/in-progress");
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts
+index 609e9547e..c344fc646 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.ts
+@@ -607,7 +607,7 @@ function main(): void {
+   // whatever a second read finds later (#1067: no decision on the path's own snapshot). A
+   // failed read is the one thing this script refuses to guess past — "no ending" drawn
+   // from an unreadable thread would post a notice beside a run that may have reported fine.
+-  const standing = threadStandingOn({ repo, number, siblings: true });
++  const standing = threadStandingOn({ repo, number });
+   if (!standing.readable) {
+     console.error(
+       `::error::reconcile-run-ending: could not read the thread on #${number}; the thread decides whether this run owes an ending, so the watch cannot`,
+@@ -624,11 +624,10 @@ function main(): void {
+   // otherwise the thread is read again and the projection answers, a finished run being
+   // no holder.
+   if (posted) {
+-    // The children are not the notice's to change, so the first read's answer stands.
+     applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, String(number));
+     return;
+   }
+-  const after = threadStandingOn({ repo, number, nodeClosed: true, runLiveness: true, siblings: true });
++  const after = threadStandingOn({ repo, number, nodeClosed: true, runLiveness: true });
+   const move = projectTurnLabels(after, "reconciling");
+   if (move.write) applyTurnLabels(move.phase, repo, String(number));
+   else console.error(`reconcile-run-ending: the labels on #${number} stay: ${move.why}`);
+diff --git a/src/entrypoints/machinery/turn-label-exits.test.ts b/src/entrypoints/machinery/turn-label-exits.test.ts
+index 490b82fda..975554477 100644
+--- a/src/entrypoints/machinery/turn-label-exits.test.ts
++++ b/src/entrypoints/machinery/turn-label-exits.test.ts
+@@ -43,7 +43,9 @@ const rows: [string, Record<string, unknown>[]][] = [
+   ],
+   [
+     "died after a hand-off started it",
+-    [bot(ended("handoff", 41, 9), 40), request, bot(claim, 56)],
++    // The marker names the hand-off it dispatched (`dispatches=`), as production's does: the
++    // request is then handed over, so the run's death, not the old request, decides the turn.
++    [bot(ended("handoff", 41, 9), 40), bot(`<!-- atomaton:dispatches=40 -->\n${request.body}`, ASK), bot(claim, 56)],
+   ],
+ ];
