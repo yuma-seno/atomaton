@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T01:22:50.431Z",
-  "runNumber": "3092",
+  "generatedAt": "2026-12-21T01:24:01.494Z",
+  "runNumber": "3093",
   "issues": [
     {
       "number": 1759,
@@ -357,7 +357,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T01:22:45Z"
+          "updatedAt": "2026-12-21T01:23:12Z"
         }
       ]
     },
@@ -740,7 +740,17 @@
         "total": 9
       },
       "updatedAt": "2026-12-21T01:22:01Z",
-      "prs": []
+      "prs": [
+        {
+          "number": 1904,
+          "title": "patrol の見直し：再起動の数え方・waiting-for-retry・環境由来の出口を patrol に任せる (#1799)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1904",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T01:24:08Z"
+        }
+      ]
     },
     {
       "number": 1872,
@@ -749,30 +759,6 @@
       "state": "running",
       "parent": null,
       "children": [
-        {
-          "number": 1899,
-          "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1899",
-          "state": "running",
-          "parent": 1872,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T01:22:28Z",
-          "prs": [
-            {
-              "number": 1903,
-              "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1903",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T01:22:21Z"
-            }
-          ]
-        },
         {
           "number": 1898,
           "title": "読み手を requestOf 1 つにまとめる（ガード・dispatch・request-stop・patrol）",
@@ -813,8 +799,32 @@
             "done": 0,
             "total": 2
           },
-          "updatedAt": "2026-12-21T01:22:14Z",
+          "updatedAt": "2026-12-21T01:23:59Z",
           "prs": []
+        },
+        {
+          "number": 1899,
+          "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1899",
+          "state": "running",
+          "parent": 1872,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T01:22:28Z",
+          "prs": [
+            {
+              "number": 1903,
+              "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1903",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T01:22:21Z"
+            }
+          ]
         },
         {
           "number": 1874,
