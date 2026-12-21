@@ -40,8 +40,6 @@ import { readPullRequest } from "../../../../../adapters/github/pull-request.ts"
 import { mostRecentAgentOn } from "../../../../../adapters/github/agent-on-issue.ts";
 import { dispatchAgentOnFiledIssue, dispatchAgentOnOwnerReport, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
 import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
-import { isOverwrittenByUpdate } from "../../../../../domain/machinery/machinery-code.ts";
-import { UPSTREAM_REPOSITORY } from "../../../../machinery/lib/release-files.ts";
 import type { ReportingRun } from "../../../../../domain/work/filed-issue.ts";
 import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, REPORT_TO_OWNER_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
@@ -423,60 +421,29 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
   // defect and one run. `null` is a search that could not be read, and the report is
   // filed anyway: losing a defect an agent found is worse than filing it twice, and a
   // refusal here would be a tool failure wearing the second one's clothes.
-  const upstream = a.path !== undefined && isOverwrittenByUpdate(a.path) && REPO !== UPSTREAM_REPOSITORY;
-  const target = upstream ? UPSTREAM_REPOSITORY : REPO;
-  if (upstream && a.waiting_issue !== undefined) {
-    // The tag is a bare number, read in the repository the closed issue lives in; upstream's
-    // close would resume that number in upstream, a different issue. No fallback is built.
-    mcpFail(
-      `\`waiting_issue\` cannot be combined with an upstream filing: \`${a.path}\` is delivered machinery, so the ` +
-        `issue goes to ${UPSTREAM_REPOSITORY}, whose close cannot resume #${a.waiting_issue} here. Nothing was created. ` +
-        "Drop `waiting_issue` and say in this run's report what is waiting.",
-    );
-  }
-  // An issue in another repository gets no auto-started agent (it would run here, in the
-  // consumer's repository) and says where the defect was found; the path in the consumer's
-  // tree is a delivered copy, not the source.
-  const filedBodyText = upstream
-    ? `${body}\n\n---\nFound in \`${REPO}\` at \`${a.path}\`. That path is a copy delivered by an update; ` +
-      "the source is the matching file under `src/` in this repository."
-    : body;
-
-  const duplicate = findOpenIssueWithTitle(target, title);
+  const duplicate = findOpenIssueWithTitle(REPO, title);
 
   if (duplicate !== null && duplicate > 0) {
-    const linked = linkToExisting(duplicate, title, filedBodyText, { filedBy: "create_root_issue", start: !upstream, repo: target });
-    if (upstream) leaveUpstreamLink(`https://github.com/${target}/issues/${duplicate}`);
-    return linked;
+    return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true });
   }
 
   // The tag is how the close of this issue finds the one waiting for it
   // (`resume-waiting-issue.ts`). Written only when asked for, so a call without the
   // argument files a body byte-identical to before.
-  const filedBody = a.waiting_issue === undefined ? filedBodyText : `${filedBodyText}\n\n${WAITING_ISSUE_TAG.write(a.waiting_issue)}`;
-  const cmd = ["issue", "create", "--repo", target, "--title", title, "--body", filedBody];
+  const filedBody = a.waiting_issue === undefined ? body : `${body}\n\n${WAITING_ISSUE_TAG.write(a.waiting_issue)}`;
+  const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", filedBody];
   for (const l of labels) cmd.push("--label", l);
 
   const { code, stdout, stderr } = gh(...cmd);
-  if (code) {
-    mcpFail(
-      upstream
-        ? `Could not file in ${UPSTREAM_REPOSITORY} (${stderr || stdout}). \`${a.path}\` is delivered machinery, so the issue ` +
-            "belongs there and nothing was filed in this repository instead; this run's token may not write issues to " +
-            "that repository. Report in your closing message that it could not be filed upstream."
-        : stderr || stdout,
-    );
-  }
+  if (code) mcpFail(stderr || stdout);
   const num = Number(stdout.trim().split("/").pop());
   if (!Number.isFinite(num)) mcpFail(`gh issue create: unexpected output: ${stdout.slice(0, 300)}`);
 
-  if (upstream) leaveUpstreamLink(stdout.trim());
-  const autoStart = upstream ? undefined : startAgentOn(num);
+  const autoStart = startAgentOn(num);
 
   logOp("create_root_issue", {
     number: num,
     title,
-    ...(upstream ? { repo: target } : {}),
     duplicate_check: duplicate === null ? "unreadable" : "clear",
     ...(autoStart === undefined ? {} : { auto_started: autoStart }),
   });
@@ -493,13 +460,6 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
     ...(autoStart === undefined ? {} : { auto_start: autoStart }),
     note: "Created as a root issue: it has no parent, by design rather than because a link failed.",
   });
-}
-
-/** On this run's own node, the link to the issue filed upstream and nothing else. */
-function leaveUpstreamLink(url: string): void {
-  const node = nodeNumber();
-  if (node === undefined) return;
-  commentOnDetailed(REPO, node, `The defect is in delivered machinery, so it was filed upstream: ${url}`);
 }
 
 /**
@@ -632,9 +592,8 @@ function linkToExisting(
   number: number,
   title: string,
   body: string,
-  found: { filedBy: string; start: boolean; repo?: string },
+  found: { filedBy: string; start: boolean },
 ): string {
-  const repo = found.repo ?? REPO;
   const comment = [
     `Filed again by an agent, under a title this issue already carries.`,
     "",
@@ -643,7 +602,7 @@ function linkToExisting(
     "second filing would have carried is below.",
     ...(body ? ["", "---", "", withoutTags(body)] : []),
   ].join("\n");
-  const posted = commentOnDetailed(repo, number, comment);
+  const posted = commentOnDetailed(REPO, number, comment);
   if (!posted.ok) {
     logOp(`${found.filedBy}_duplicate_link_failed`, { number, title });
   }

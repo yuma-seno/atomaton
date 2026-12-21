@@ -67,6 +67,6 @@ servers:
     # A backstop for the server itself dying, not a limit on the work: the sub-run's
     # own ten-minute limit is what stops a long command, and it is enforced by the
     # `atoma` process rather than here.
-    request_timeout_secs: 3600
+    request_timeout_secs: 3660
     hooks:
       before_tool: ./hooks/delegate-shell-guard.ts
