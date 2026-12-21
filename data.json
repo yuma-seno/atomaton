@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T06:49:33.333Z",
-  "runNumber": "3160",
+  "generatedAt": "2026-12-21T06:49:40.392Z",
+  "runNumber": "3161",
   "issues": [
+    {
+      "number": 1782,
+      "title": "CI が失敗したままの PR で、同じ依頼を何度も受け取るだけで直さずに回り続ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1782",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T06:49:37Z",
+      "prs": [
+        {
+          "number": 1784,
+          "title": "Stop restarting the same ask on an unmoved red head; lift the park when nobody is started (#1782)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1784",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-20T05:15:58Z"
+        }
+      ]
+    },
     {
       "number": 1785,
       "title": "atomaton が engineer に渡すと結論したまま自分に /atomaton を返し続ける。止めたあと新しいコメントが全部削除される詰まりが残る",
@@ -725,30 +749,6 @@
       "prs": []
     },
     {
-      "number": 1930,
-      "title": "v0.45.15 の atomaton-runner.yml が env で cancelled() を使い、GitHub に workflow として読まれない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1930",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T06:47:27Z",
-      "prs": [
-        {
-          "number": 1931,
-          "title": "Fix atomaton-runner.yml: use job.status, not cancelled(), in step env",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1931",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T06:49:25Z"
-        }
-      ]
-    },
-    {
       "number": 1926,
       "title": "CI の run を Re-run した結論を、PR の鏡の check に写す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1926",
@@ -797,26 +797,26 @@
       ]
     },
     {
-      "number": 1782,
-      "title": "CI が失敗したままの PR で、同じ依頼を何度も受け取るだけで直さずに回り続ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1782",
-      "state": "needs",
+      "number": 1930,
+      "title": "v0.45.15 の atomaton-runner.yml が env で cancelled() を使い、GitHub に workflow として読まれない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1930",
+      "state": "running",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T06:08:52Z",
+      "updatedAt": "2026-12-21T06:49:39Z",
       "prs": [
         {
-          "number": 1784,
-          "title": "Stop restarting the same ask on an unmoved red head; lift the park when nobody is started (#1782)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1784",
+          "number": 1931,
+          "title": "Fix atomaton-runner.yml: use job.status, not cancelled(), in step env",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1931",
           "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-20T05:15:58Z"
+          "updatedAt": "2026-12-21T06:49:25Z"
         }
       ]
     },
