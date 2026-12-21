@@ -198,7 +198,15 @@ export function rules(
         baseRefName: "main",
         title: "Update to v0.2.0",
         labels: [],
-        body: "",
+        body: "<!-- atomaton:auto-merge=update -->",
+      }),
+    },
+    // The provenance status the update job writes on its head (`domain/delivery/auto-merge.ts`).
+    {
+      match: ["commits/abc123/status"],
+      stdout: JSON.stringify({
+        sha: "abc123",
+        statuses: [{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }],
       }),
     },
     { match: ["pr", "view", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
