@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T10:52:18.514Z",
-  "runNumber": "3235",
+  "generatedAt": "2026-12-21T11:07:12.404Z",
+  "runNumber": "3236",
   "issues": [
     {
       "number": 1954,
@@ -330,7 +330,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-21T10:45:30Z"
+              "updatedAt": "2026-12-21T11:05:00Z"
             }
           ]
         },
@@ -532,7 +532,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T10:42:47Z"
+          "updatedAt": "2026-12-21T11:07:19Z"
         },
         {
           "number": 1933,
@@ -712,7 +712,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T09:04:59Z"
+              "updatedAt": "2026-12-21T10:56:44Z"
             }
           ]
         },
@@ -736,7 +736,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T10:47:44Z"
+              "updatedAt": "2026-12-21T10:56:45Z"
             }
           ]
         }
@@ -1208,37 +1208,9 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T10:41:12Z"
+          "updatedAt": "2026-12-21T11:07:10Z"
         }
       ]
-    },
-    {
-      "number": 1956,
-      "title": "shell: タイムアウト後に、子プロセスが pipe を握るとコマンドが戻らない（atoma の shell ツール）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1956",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T10:52:17Z",
-      "prs": []
-    },
-    {
-      "number": 1978,
-      "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1978",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T10:51:17Z",
-      "prs": []
     },
     {
       "number": 1974,
@@ -1266,7 +1238,35 @@
         "done": 0,
         "total": 1
       },
-      "updatedAt": "2026-12-21T10:50:27Z",
+      "updatedAt": "2026-12-21T10:55:39Z",
+      "prs": []
+    },
+    {
+      "number": 1956,
+      "title": "shell: タイムアウト後に、子プロセスが pipe を握るとコマンドが戻らない（atoma の shell ツール）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1956",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T10:52:17Z",
+      "prs": []
+    },
+    {
+      "number": 1978,
+      "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1978",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T10:51:17Z",
       "prs": []
     },
     {
