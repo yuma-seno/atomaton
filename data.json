@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T14:12:01.992Z",
-  "runNumber": "3290",
+  "generatedAt": "2026-12-21T14:13:08.956Z",
+  "runNumber": "3291",
   "issues": [
     {
       "number": 1978,
@@ -492,7 +492,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T14:11:18Z"
+                  "updatedAt": "2026-12-21T14:13:06Z"
                 }
               ]
             },
@@ -540,7 +540,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T14:11:58Z"
+                  "updatedAt": "2026-12-21T14:13:14Z"
                 }
               ]
             },
@@ -642,7 +642,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T14:11:28Z"
+          "updatedAt": "2026-12-21T14:12:37Z"
         }
       ]
     },
@@ -719,14 +719,14 @@
                   "number": 1969,
                   "title": "gh 呼び出し記録 1/2: GhCallRecord・書き出し・集計 script・listGhCallRecords（workflow 変更なし）",
                   "url": "https://github.com/yuma-seno/atomaton/issues/1969",
-                  "state": "running",
+                  "state": "done",
                   "parent": 1962,
                   "children": [],
                   "progress": {
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-21T14:11:00Z",
+                  "updatedAt": "2026-12-21T14:13:05Z",
                   "prs": [
                     {
                       "number": 1983,
@@ -741,10 +741,10 @@
                 }
               ],
               "progress": {
-                "done": 0,
+                "done": 1,
                 "total": 1
               },
-              "updatedAt": "2026-12-21T09:33:02Z",
+              "updatedAt": "2026-12-21T14:13:07Z",
               "prs": []
             }
           ],
