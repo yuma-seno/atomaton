@@ -1,9 +1,57 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T11:34:39.023Z",
-  "runNumber": "3243",
+  "generatedAt": "2026-12-21T11:36:00.888Z",
+  "runNumber": "3244",
   "issues": [
+    {
+      "number": 1956,
+      "title": "shell: タイムアウト後に、子プロセスが pipe を握るとコマンドが戻らない（atoma の shell ツール）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1956",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T11:35:35Z",
+      "prs": [
+        {
+          "number": 1980,
+          "title": "shell: bound the pipe drain after a timeout and kill descendants outside the process group",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1980",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T11:32:16Z"
+        }
+      ]
+    },
+    {
+      "number": 1957,
+      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T11:35:25Z",
+      "prs": [
+        {
+          "number": 1977,
+          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T11:32:45Z"
+        }
+      ]
+    },
     {
       "number": 1954,
       "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
@@ -55,7 +103,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T11:33:29Z"
+              "updatedAt": "2026-12-21T11:35:58Z"
             }
           ]
         },
@@ -93,7 +141,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T11:33:50Z"
+              "updatedAt": "2026-12-21T11:36:04Z"
             }
           ]
         }
@@ -618,7 +666,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T11:32:11Z"
+                  "updatedAt": "2026-12-21T11:35:47Z"
                 }
               ]
             },
@@ -642,7 +690,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T10:34:45Z"
+                  "updatedAt": "2026-12-21T11:36:07Z"
                 }
               ]
             },
@@ -1230,54 +1278,6 @@
       },
       "updatedAt": "2026-12-21T11:34:28Z",
       "prs": []
-    },
-    {
-      "number": 1956,
-      "title": "shell: タイムアウト後に、子プロセスが pipe を握るとコマンドが戻らない（atoma の shell ツール）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1956",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T11:24:54Z",
-      "prs": [
-        {
-          "number": 1980,
-          "title": "shell: bound the pipe drain after a timeout and kill descendants outside the process group",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1980",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T11:32:16Z"
-        }
-      ]
-    },
-    {
-      "number": 1957,
-      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T10:42:53Z",
-      "prs": [
-        {
-          "number": 1977,
-          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T11:32:45Z"
-        }
-      ]
     },
     {
       "number": 1955,
