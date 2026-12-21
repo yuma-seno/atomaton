@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T01:22:01.741Z",
-  "runNumber": "3094",
+  "generatedAt": "2026-12-21T01:22:50.431Z",
+  "runNumber": "3092",
   "issues": [
     {
       "number": 1759,
@@ -357,7 +357,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T01:22:03Z"
+          "updatedAt": "2026-12-21T01:22:45Z"
         }
       ]
     },
@@ -750,12 +750,50 @@
       "parent": null,
       "children": [
         {
+          "number": 1899,
+          "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1899",
+          "state": "running",
+          "parent": 1872,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T01:22:28Z",
+          "prs": [
+            {
+              "number": 1903,
+              "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1903",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T01:22:21Z"
+            }
+          ]
+        },
+        {
           "number": 1898,
           "title": "読み手を requestOf 1 つにまとめる（ガード・dispatch・request-stop・patrol）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1898",
           "state": "running",
           "parent": 1872,
           "children": [
+            {
+              "number": 1902,
+              "title": "park_record の残りの整理・テスト名・script またぎ試験（#1898 の 6/6）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1902",
+              "state": "open",
+              "parent": 1898,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T01:22:11Z",
+              "prs": []
+            },
             {
               "number": 1901,
               "title": "ガードを requestOf だけで判断する（#1898 の 1/6）",
@@ -769,52 +807,14 @@
               },
               "updatedAt": "2026-12-21T01:22:01Z",
               "prs": []
-            },
-            {
-              "number": 1902,
-              "title": "park_record の残りの整理・テスト名・script またぎ試験（#1898 の 6/6）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1902",
-              "state": "open",
-              "parent": 1898,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T01:21:48Z",
-              "prs": []
             }
           ],
           "progress": {
             "done": 0,
             "total": 2
           },
-          "updatedAt": "2026-12-21T01:19:27Z",
+          "updatedAt": "2026-12-21T01:22:14Z",
           "prs": []
-        },
-        {
-          "number": 1899,
-          "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1899",
-          "state": "running",
-          "parent": 1872,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T01:11:19Z",
-          "prs": [
-            {
-              "number": 1903,
-              "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1903",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T01:22:06Z"
-            }
-          ]
         },
         {
           "number": 1874,
