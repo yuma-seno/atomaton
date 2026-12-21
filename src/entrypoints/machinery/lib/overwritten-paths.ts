@@ -27,7 +27,8 @@
 import { RELEASE_MANIFEST } from "../../../domain/machinery/machinery-layout.ts";
 import { classifyLeftovers, type ReleaseHistoryEntry } from "../../../domain/machinery/abandoned-files.ts";
 import { isOverwrittenByUpdate } from "../../../domain/machinery/machinery-code.ts";
-import { leftoversOf, planUpdate, restrictPlan } from "../../../domain/machinery/update-plan.ts";
+import { leftoversOf } from "../../../domain/machinery/update-plan.ts";
+import { overwritePlan } from "./overwrite-plan.ts";
 import type { OverwrittenPath } from "../../../domain/machinery/update-follow-up.ts";
 import { FROM_TRAILER, OVERWRITE_TRAILER, REFUSED_TRAILER, git, gitOrFail, trailerOf, trailersOf } from "./git-read.ts";
 import { releaseFiles, releaseHistory, type ReleaseFiles, type ReleaseLookup } from "./release-files.ts";
@@ -198,10 +199,7 @@ export function overwrittenPaths(
   // Restricted the way the update run restricts its own plan: definitions are never
   // written by the update branch, so a definition that differs from the stock release
   // (every customised repository's does) was not overwritten and must not be listed.
-  const plan = restrictPlan(
-    planUpdate(trail.from, trail.tag, base.files, target.files, ours),
-    isOverwrittenByUpdate,
-  );
+  const plan = overwritePlan(trail.from, trail.tag, base.files, target.files, ours);
   return {
     differences: plan.localDifferences.map((entry) => ({
       path: entry.path,
