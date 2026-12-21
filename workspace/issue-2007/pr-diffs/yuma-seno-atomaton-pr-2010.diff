@@ -1,0 +1,204 @@
+diff --git a/src/entrypoints/tools/mcp/lib/github/git.ts b/src/entrypoints/tools/mcp/lib/github/git.ts
+index 4cad04549..95ed1a483 100644
+--- a/src/entrypoints/tools/mcp/lib/github/git.ts
++++ b/src/entrypoints/tools/mcp/lib/github/git.ts
+@@ -230,7 +230,7 @@ function undoRefusedPush(refusal: string, branch: string, undo: CommitUndo): str
+  * that retrying cannot change; without it, a refusal is reported as it always was.
+  */
+ function pushBranch(branch: string, undo?: CommitUndo): boolean {
+-  const { code, stdout, stderr } = gitRun("push", "-u", "origin", branch);
++  const { code, stdout, stderr } = timed("push", () => gitRun("push", "-u", "origin", branch));
+   if (code) {
+     const refusal = stderr || stdout;
+     mcpFail(undo && permanentPushRejection(refusal) ? undoRefusedPush(refusal, branch, undo) : refusal);
+@@ -238,7 +238,7 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
+   const pushed = !/Everything up-to-date/i.test(`${stdout} ${stderr}`);
+   // An up-to-date push still dispatches: a call that timed out may have pushed already,
+   // and its retry sees "up to date" with nothing validating the head.
+-  dispatchAfterPush(branch, { retried: !pushed });
++  timed("dispatch", () => dispatchAfterPush(branch, { retried: !pushed }));
+   return pushed;
+ }
+ 
+@@ -431,6 +431,22 @@ function dispatchAfterPush(branch: string, options: { retried?: boolean } = {}):
+   }
+ }
+ 
++/** Seconds spent per stage of the current call, so a slow one can be named afterwards. */
++const stageSecs: Record<string, number> = {};
++
++function secondsSince(start: number): number {
++  return Math.round((Date.now() - start) / 100) / 10;
++}
++
++function timed<T>(stage: string, run: () => T): T {
++  const start = Date.now();
++  try {
++    return run();
++  } finally {
++    stageSecs[stage] = (stageSecs[stage] ?? 0) + secondsSince(start);
++  }
++}
++
+ export function commitAndPush(a: z.infer<typeof COMMIT_AND_PUSH_SCHEMA>): string {
+   const message = a.message;
+   // Before anything is written. A commit message is the other place GitHub acts on a
+@@ -660,8 +676,13 @@ function mergeBaseWith(ref: string): string | undefined {
+  * that need it (`merge-base` here, the credential scan's branch range) are the ones
+  * that can say so and ask.
+  */
+-function deepenToMergeBase(remoteRef: string): boolean {
+-  const fetch = gitRun("fetch", "--unshallow", "origin", "+refs/heads/*:refs/remotes/origin/*");
++function deepenToMergeBase(base: string, branch: string): boolean {
++  // Only the two histories whose merge base is wanted, not `+refs/heads/*`: this
++  // repository keeps one branch per issue, and unshallowing all of them is the one
++  // slow step of a merge, long enough to outlast the caller's request timeout (#2007).
++  // The branch is named without a destination, so it only feeds the shallow update.
++  const remoteRef = `refs/remotes/origin/${base}`;
++  const fetch = gitRun("fetch", "--unshallow", "origin", `+refs/heads/${base}:${remoteRef}`, `refs/heads/${branch}`);
+   if (fetch.code) {
+     log(`this checkout is shallow, and deepening it failed: ${fetch.stderr || fetch.stdout}`);
+     return false;
+@@ -690,6 +711,7 @@ function deepenToMergeBase(remoteRef: string): boolean {
+  * silently rolls a release back.
+  */
+ export function mergeBaseIntoBranch(): string {
++  for (const stage of Object.keys(stageSecs)) delete stageSecs[stage];
+   try {
+     return mergeBaseIntoBranchOrThrow();
+   } catch (error) {
+@@ -697,6 +719,12 @@ export function mergeBaseIntoBranch(): string {
+     // someone reading the log most needs, and it is the one an early return loses.
+     logOp("merge_base_into_branch", { status: "failed", reason: (error as Error).message });
+     throw error;
++  } finally {
++    // Seconds per stage (fetch, deepen, merge, push, dispatch), written even when the
++    // caller has already given up: the handler runs on after a client timeout, and this
++    // entry is what says which stage was the slow one.
++    logOp("merge_base_into_branch_timing", { ...stageSecs });
++    log(`merge_base_into_branch stage seconds: ${JSON.stringify(stageSecs)}`);
+   }
+ }
+ 
+@@ -719,7 +747,7 @@ function mergeBaseIntoBranchOrThrow(): string {
+     mcpFail(`'${base}' is both the branch this run is on and its base, so there is nothing to bring in.`);
+   }
+   const remoteRef = `refs/remotes/origin/${base}`;
+-  const fetch = gitRun("fetch", "origin", `refs/heads/${base}:${remoteRef}`);
++  const fetch = timed("fetch", () => gitRun("fetch", "origin", `refs/heads/${base}:${remoteRef}`));
+   if (fetch.code) mcpFail(`Cannot fetch base branch '${base}': ${fetch.stderr || fetch.stdout}`);
+   const remoteTip = (): string => {
+     const resolved = gitRun("rev-parse", remoteRef);
+@@ -738,7 +766,7 @@ function mergeBaseIntoBranchOrThrow(): string {
+           `with "fatal: refusing to merge unrelated histories". Nothing was merged.`,
+       );
+     }
+-    deepened = deepenToMergeBase(remoteRef);
++    deepened = timed("deepen", () => deepenToMergeBase(base, branch));
+     if (!deepened) {
+       mcpFail(
+         `Cannot find the merge base between '${branch}' and '${base}': this checkout is shallow (the workflow ` +
+@@ -747,7 +775,7 @@ function mergeBaseIntoBranchOrThrow(): string {
+           `was merged.`,
+       );
+     }
+-    // The deepening fetched every branch, so where the base's tip is now is worth
++    // The deepening fetched the base again, so where its tip is now is worth
+     // re-reading rather than carrying the sha resolved before it.
+     baseSha = remoteTip();
+   }
+@@ -758,8 +786,10 @@ function mergeBaseIntoBranchOrThrow(): string {
+ 
+   const ancestor = gitRun("merge-base", "--is-ancestor", remoteRef, "HEAD");
+   if (ancestor.code === 0) {
+-    // A timed-out earlier call may have pushed the merge; its retry lands here.
+-    dispatchAfterPush(branch, { retried: true });
++    // A timed-out earlier call may have pushed the merge, or merged without pushing; its
++    // retry lands here. The push finishes the second and, like every push, dispatches the
++    // validation the head is owed (#2007).
++    pushBranch(branch);
+     logOp("merge_base_into_branch", { branch, base, status: "up_to_date", base_sha: baseSha, ...deepening });
+     return JSON.stringify({ status: "up_to_date", branch, base, base_sha: baseSha });
+   }
+@@ -774,11 +804,12 @@ function mergeBaseIntoBranchOrThrow(): string {
+   // `--no-ff` so the result is always a merge commit: it records that the base was
+   // taken in, and it is one shape for every case rather than a fast-forward whose
+   // history says nothing about why it moved.
+-  const merge = gitRun(
+-    "merge", "--no-ff",
+-    "-m", `Merge base branch '${base}' (${baseSha.slice(0, 12)}) into '${branch}'`,
+-    remoteRef,
+-  );
++  const merge = timed("merge", () =>
++    gitRun(
++      "merge", "--no-ff",
++      "-m", `Merge base branch '${base}' (${baseSha.slice(0, 12)}) into '${branch}'`,
++      remoteRef,
++    ));
+   // Asked of the index rather than read from the merge's exit code: that code is 1 for
+   // a conflict and for several failures that are not one.
+   const unmerged = gitRun("diff", "--name-only", "--diff-filter=U");
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 4402d733f..f170b6862 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -2930,6 +2930,9 @@ describe("mcp/github.ts", () => {
+       expect(existsSync(join(work, ".git", "shallow"))).toBe(true);
+       const baseSha = commitOnMain(seed, "README.md", "readme, updated\n");
+       const before = git(work, "rev-parse", "HEAD");
++      // Another issue's branch: deepening must not fetch it (#2007).
++      git(seed, "checkout", "-b", "atomaton/issue-9", "main");
++      git(seed, "push", "origin", "atomaton/issue-9");
+ 
+       const response = await sendRequest(
+         "github.ts",
+@@ -2952,6 +2955,12 @@ describe("mcp/github.ts", () => {
+         status: "merged",
+         deepened: true,
+       });
++      expect(() => git(work, "rev-parse", "--verify", "refs/remotes/origin/atomaton/issue-9")).toThrow();
++      // Each stage's seconds are written, so the next slow call can be located.
++      const timing = opsLog(dir).find((entry) => entry.op === "merge_base_into_branch_timing") as
++        | Record<string, unknown>
++        | undefined;
++      for (const stage of ["fetch", "deepen", "merge", "push"]) expect(typeof timing?.[stage]).toBe("number");
+     } finally {
+       removeTemp(root);
+       removeTemp(dir);
+@@ -3132,6 +3141,36 @@ describe("mcp/github.ts", () => {
+     }
+   }, 60_000);
+ 
++  /**
++   * #2007: the merge landed locally and the call was cut off before its push. Calling
++   * again must finish the job, so the repeat converges on "the remote's head holds the
++   * base" however the first call ended.
++   */
++  test("merge_base_into_branch pushes a merge an earlier, cut-off call left unpushed", async () => {
++    const { root, seed, work } = makeMergeBaseFixture();
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-base-env-"));
++    try {
++      const baseSha = commitOnMain(seed, "README.md", "readme, updated\n");
++      git(work, "fetch", "origin");
++      git(work, "merge", "--no-ff", "-m", "merge main", "origin/main");
++      const merged = git(work, "rev-parse", "HEAD");
++      expect(git(work, "rev-parse", "origin/atomaton/issue-1")).not.toBe(merged);
++
++      const response = await sendRequest(
++        "github.ts",
++        { jsonrpc: "2.0", id: 29, method: "tools/call", params: { name: "merge_base_into_branch", arguments: {} } },
++        mergeBaseEnv(dir),
++        work,
++      );
++      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
++      expect(JSON.parse(response.result.content[0].text)).toMatchObject({ status: "up_to_date", base_sha: baseSha });
++      expect(git(join(root, "remote.git"), "rev-parse", "atomaton/issue-1")).toBe(merged);
++    } finally {
++      removeTemp(root);
++      removeTemp(dir);
++    }
++  }, 60_000);
++
+   /**
+    * A pull request run has no issue to resolve the tree from: its `NUMBER` is the pull
+    * request, and the base that pull request aims at is the branch it has to take in.
