@@ -681,7 +681,7 @@ export const LAUNCH_GATE_TAG = makeCompoundTag<LaunchGateRecordFields>(
 /** How a launch-gate record ended; the one writer is the settling machinery. */
 export const LAUNCH_GATE_DONE_TAG = makeCompoundTag<LaunchGateDoneFields>(
   "launch-gate-done",
-  String.raw`([A-Za-z0-9]+) outcome=(launched|red|escalated|refused|no-conclusion) reds=(\d+)`,
+  String.raw`([A-Za-z0-9]+) outcome=(launched|red|escalated|refused|no-conclusion|stopped) reds=(\d+)`,
   (m) => ({ id: m[1]!, outcome: m[2] as LaunchGateDoneFields["outcome"], reds: Number(m[3]) }),
   (d) => `${d.id} outcome=${d.outcome} reds=${d.reds}`,
   () => "atomaton:launch-gate-done=",

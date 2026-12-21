@@ -26,6 +26,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hermeticEnv, linkHistoryRule, makeConfigDir, runWithFakeGh, type FakeGhRule, importable } from "../entrypoints/machinery/testing/harness.ts";
+import { LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG } from "../adapters/github/tags.ts";
 import { extractImageUrls, sniffMimeType } from "../adapters/github/issue-images.ts";
 import { looksTransient } from "../adapters/github/gh.ts";
 
@@ -149,6 +150,23 @@ describe("sibling-check.ts countOpenSiblings", () => {
         reports(),
       ]),
     ).toBe("2");
+  });
+
+  /** A launch held for CI counts as working; once a person's stop settles it, it does not. */
+  describe("a launch-gate record on the parent", () => {
+    const record = { id: "g1", sha: "abc1234", by: "atomaton", reds: 0, tasks: [{ issue: 10, agent: "engineer" }, { issue: 11, agent: "engineer" }] };
+    const parentThread = (...bodies: string[]): FakeGhRule => ({
+      match: ["api", "issues/5/comments"],
+      stdout: JSON.stringify(bodies.map((body, index) => ({ id: index + 1, body, user: { type: "Bot" } }))),
+    });
+    const held = LAUNCH_GATE_TAG.write(record);
+    const stopped = LAUNCH_GATE_DONE_TAG.write({ id: "g1", outcome: "stopped", reds: 0 });
+    test("is counted while it waits for CI", () => {
+      expect(count(`{ repo: "owner/repo", parent: 5 }`, [...links(), parentThread(held)])).toBe("2");
+    });
+    test("is not counted once a stop settled it", () => {
+      expect(count(`{ repo: "owner/repo", parent: 5 }`, [...links(), parentThread(held, stopped)])).toBe("0");
+    });
   });
 
   /** The sub-issue link is the parent-child edge; a label is display only (#1703). */
