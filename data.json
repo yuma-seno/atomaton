@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T07:42:15.825Z",
-  "runNumber": "3172",
+  "generatedAt": "2026-12-21T07:42:14.077Z",
+  "runNumber": "3171",
   "issues": [
     {
       "number": 1926,
@@ -847,20 +847,6 @@
       "parent": null,
       "children": [
         {
-          "number": 1938,
-          "title": "マージ判断: 取り込み PR は atomaton-check だけでなく head の全 run を見て、落ちた run があればマージしない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1938",
-          "state": "running",
-          "parent": 1935,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T07:42:15Z",
-          "prs": []
-        },
-        {
           "number": 1937,
           "title": "CD: リリースをまず 1 つの repo に取り込んで確かめ、通ってから他の repo へ配る",
           "url": "https://github.com/yuma-seno/atomaton/issues/1937",
@@ -886,6 +872,20 @@
             "total": 0
           },
           "updatedAt": "2026-12-21T07:41:58Z",
+          "prs": []
+        },
+        {
+          "number": 1938,
+          "title": "マージ判断: 取り込み PR は atomaton-check だけでなく head の全 run を見て、落ちた run があればマージしない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1938",
+          "state": "open",
+          "parent": 1935,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T07:42:07Z",
           "prs": []
         }
       ],
