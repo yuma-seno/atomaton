@@ -1,9 +1,42 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T14:16:23.431Z",
-  "runNumber": "1634",
+  "generatedAt": "2026-12-21T14:18:41.453Z",
+  "runNumber": "1635",
   "issues": [
+    {
+      "number": 1957,
+      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T14:18:08Z",
+      "prs": [
+        {
+          "number": 1986,
+          "title": "Agents: distributed machinery is fixed upstream, reported through a person",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1986",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T14:14:32Z"
+        },
+        {
+          "number": 1977,
+          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T12:25:17Z"
+        }
+      ]
+    },
     {
       "number": 1872,
       "title": "push 後の /reviewer が CI の緑のあと起動されない：Validate PR は保留を外し、ガードは依頼待ちと見て人のコメントを消す（依頼の状態が場所ごとに食い違う）",
@@ -589,7 +622,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T14:15:03Z"
+          "updatedAt": "2026-12-21T14:18:22Z"
         }
       ]
     },
@@ -663,6 +696,20 @@
               "parent": 1960,
               "children": [
                 {
+                  "number": 1988,
+                  "title": "gh 呼び出し記録 2/2: 全 job への終了 step の配線・網羅テスト・synth",
+                  "url": "https://github.com/yuma-seno/atomaton/issues/1988",
+                  "state": "open",
+                  "parent": 1962,
+                  "children": [],
+                  "progress": {
+                    "done": 0,
+                    "total": 0
+                  },
+                  "updatedAt": "2026-12-21T14:17:52Z",
+                  "prs": []
+                },
+                {
                   "number": 1969,
                   "title": "gh 呼び出し記録 1/2: GhCallRecord・書き出し・集計 script・listGhCallRecords（workflow 変更なし）",
                   "url": "https://github.com/yuma-seno/atomaton/issues/1969",
@@ -689,9 +736,9 @@
               ],
               "progress": {
                 "done": 1,
-                "total": 1
+                "total": 2
               },
-              "updatedAt": "2026-12-21T14:15:41Z",
+              "updatedAt": "2026-12-21T14:18:05Z",
               "prs": []
             }
           ],
@@ -1151,45 +1198,26 @@
       ]
     },
     {
-      "number": 1957,
-      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T14:16:21Z",
-      "prs": [
-        {
-          "number": 1986,
-          "title": "Agents: distributed machinery is fixed upstream, reported through a person",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1986",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T14:14:32Z"
-        },
-        {
-          "number": 1977,
-          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T12:25:17Z"
-        }
-      ]
-    },
-    {
       "number": 1978,
       "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
       "url": "https://github.com/yuma-seno/atomaton/issues/1978",
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 1987,
+          "title": "Trace and fix: validation run 50761961415 never registered as atomaton-check on PR #1942's head",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1987",
+          "state": "open",
+          "parent": 1978,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T14:16:26Z",
+          "prs": []
+        },
         {
           "number": 1981,
           "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
@@ -1231,9 +1259,9 @@
       ],
       "progress": {
         "done": 2,
-        "total": 2
+        "total": 3
       },
-      "updatedAt": "2026-12-21T14:14:16Z",
+      "updatedAt": "2026-12-21T14:18:40Z",
       "prs": []
     },
     {
@@ -10796,64 +10824,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-06T22:55:30Z"
-        }
-      ]
-    },
-    {
-      "number": 998,
-      "title": "人への引き渡しは、現在の保持者を確認する単一の判定を通る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/998",
-      "state": "done",
-      "parent": null,
-      "children": [
-        {
-          "number": 1021,
-          "title": "missing-ending notice(reconcile-run-ending)を共有判定に配線する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1021",
-          "state": "done",
-          "parent": 998,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-06T21:25:23Z",
-          "prs": [
-            {
-              "number": 1022,
-              "title": "missing-ending notice(reconcile-run-ending)を共有判定 handbackStands に配線する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1022",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-06T21:29:39Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-06T21:59:33Z",
-      "prs": [
-        {
-          "number": 1023,
-          "title": "missing-ending notice を共有判定に配線し、check-runs 述語の盲いを直す (#998)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1023",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-06T21:45:39Z"
-        },
-        {
-          "number": 1020,
-          "title": "#998 の引き渡し判定を全経路で handbackStands に集約する",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1020",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-06T20:35:42Z"
         }
       ]
     }
