@@ -89005,15 +89005,16 @@
   {
     "path": "sessions/issue-1978/reviewer.json",
     "agent": "reviewer",
-    "messages": 20,
-    "calls": 2,
+    "messages": 27,
+    "calls": 4,
     "failed": 0,
     "refused": 0,
     "skills": [],
     "reported": true,
     "tools": {
       "grep": 1,
-      "check_merge_readiness": 1
+      "check_merge_readiness": 2,
+      "merge_pr": 1
     },
     "acts": {},
     "runs": [
@@ -89031,6 +89032,22 @@
           },
           "github": {
             "check_merge_readiness": 1
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-21T20:01:00Z",
+        "ended": "2026-12-21T20:01:35Z",
+        "seconds": 35,
+        "ended_because": "completed",
+        "messages": 27,
+        "compactions": 0,
+        "iterations": 3,
+        "server_calls": {
+          "github": {
+            "check_merge_readiness": 1,
+            "merge_pr": 1
           }
         },
         "loop_recoveries": 0
