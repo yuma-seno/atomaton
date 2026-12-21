@@ -53,15 +53,20 @@
  * visible in this writer's own ask and run, which is why the record used to say "no
  * further run is coming" over the successor that was starting.
  *
- * ## Why it does not re-dispatch
+ * ## Why it does not re-dispatch itself, and when it stays silent
  *
  * The failure that filed this was transient: a non-standard HTTP 618 from a release
- * download, four minutes after the same URL answered. A retry would probably have
- * carried the run straight past it. It is still not retried here, deliberately — a
- * retry needs a loop guard that outlives the run: a count of consecutive setup
- * failures per node read off the thread, and a rule for the setup that is broken
- * rather than the network. Against that, the handback this posts is the one every
- * failed run already gets, and the mention reaches a person in seconds.
+ * download, four minutes after the same URL answered. A run that stopped before the claim
+ * has done nothing yet, so starting its request again is safe, and the patrol does it:
+ * the ask stands unclaimed with nothing live behind it, and each restart is counted from
+ * the thread's own records (`restartDecision`). So when that decision is `restart`, this
+ * script writes NOTHING — a handover record would settle the ask the patrol is to restart,
+ * and its mention would tell a person about a failure that heals itself. The label step
+ * beside it asks the same decision and says `waiting-for-retry`.
+ *
+ * Everything the patrol would not restart keeps the record and the mention: the budget
+ * spent, a person's stop or comment after the ask, and a job GitHub cancelled (`--cancelled`,
+ * which the run listing cannot show from inside the job).
  *
  * ## What it does not say
  *
@@ -71,7 +76,7 @@
  *
  * Usage:
  *   report-pre-claim-failure.ts --number N --agent AGENT --run-id ID
- *     [--ask ID] [--run-url URL] [--notify LOGIN]
+ *     [--ask ID] [--run-url URL] [--notify LOGIN] [--cancelled true]
  *
  * `--ask` is the ask this run was dispatched for, and empty for a run started by a new
  * issue's body — which mints an ask only at claim (#636), a step that never ran. The
@@ -86,8 +91,10 @@ import { resolveNotify } from "../../adapters/github/notify.ts";
 import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
 import { endingWalkReaders } from "../../adapters/github/thread.ts";
 import { handoverFailureNotice, wrapUpHandover } from "../../domain/work/handover.ts";
+import { restartDecision } from "../../domain/work/patrol-restart.ts";
 import { askStanding } from "../../domain/work/thread.ts";
 import { standingComments } from "../../domain/work/thread-standing.ts";
+import { restartFactsForAsk } from "./patrol-turns.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -101,6 +108,8 @@ export interface ReportPreClaimFailureArgs {
   "run-url"?: string;
   /** Who to mention; resolved from the thread when the run died before that step. */
   notify?: string;
+  /** `"true"` when GitHub cancelled the job: a stop the patrol leaves alone. */
+  cancelled?: string;
 }
 
 export const ref = defineScript<ReportPreClaimFailureArgs>(import.meta.url);
@@ -115,12 +124,13 @@ function main(): void {
       ask: { type: "string" },
       "run-url": { type: "string" },
       notify: { type: "string" },
+      cancelled: { type: "string" },
     },
   });
 
   if (!values.number || !values.agent) {
     console.error(
-      "usage: report-pre-claim-failure.ts --number N --agent AGENT --run-id ID [--ask ID] [--run-url URL] [--notify LOGIN]",
+      "usage: report-pre-claim-failure.ts --number N --agent AGENT --run-id ID [--ask ID] [--run-url URL] [--notify LOGIN] [--cancelled true]",
     );
     process.exit(2);
   }
@@ -185,6 +195,14 @@ function main(): void {
   });
   if (!decision.write) {
     console.log(`info: no handover to post on #${number}: ${decision.why}`);
+    return;
+  }
+
+  // A failure the patrol restarts is left for it, unmarked and unmentioned (see the header).
+  // A cancelled job is a stop, which the patrol leaves alone, so it is never this case.
+  const facts = restartFactsForAsk(repo, number, standing, ask, values.cancelled === "true");
+  if (facts !== undefined && restartDecision(facts).action === "restart") {
+    console.log(`info: run ${Number(values["run-id"] ?? 0) || 0} stopped before claiming ask ${ask} on #${number}; the patrol restarts it, so no record and no mention`);
     return;
   }
 

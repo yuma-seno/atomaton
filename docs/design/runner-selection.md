@@ -32,7 +32,7 @@ ${{ fromJSON(github.event.repository.private && (vars.ATOMATON_RUNS_ON_AGENT || 
 - `plan-checks` / `plan-deploy` も `runsOn("default")` で置く。当初は「config を読むジョブなので自分を config で置けない」として `ubuntu-latest` に固定していたが、それは `config.yaml` 案の理由で、変数はジョブより前に読めるので当たらない。固定のままだと self-hosted のリポでも毎回の実行が hosted と self-hosted の 2 つの配置にまたがり、両者が共有する Actions キャッシュが行き来する。実際に、hosted の `plan-checks` が保存した bun のキャッシュ（`oven-sh/setup-bun` のもの。中身のパスが作業ディレクトリからの相対で、鍵に配置が入らない）を self-hosted のジョブが復元して `bun` が見つからずに落ちた（setup-bun#198）。例外はなくし、契約テストで固定する。
 - reusable workflow `atomaton-runner.yml` に入力は足さない。呼ばれた側でも `vars` は呼び出し元リポの値で、`github.event` は呼び出し元のイベントである（仕様の理解。実測は下記）。
 - `runner-label.ts` の「エージェントは Linux」の決定は維持。
-- 値の検証（JSON 文字列を `resolveRunsOn` で読む）と警告は実装済み（validate-pr と patrol）。式の側で JSON が壊れていればワークフローは起動時にエラーになり、気づかないうちに別のランナーへ流れることはない。
+- 値の検証（JSON 文字列を `resolveRunsOn` で読む）と警告は実装済み（validate-pr のみ。patrol は出さない）。式の側で JSON が壊れていればワークフローは起動時にエラーになり、気づかないうちに別のランナーへ流れることはない。
 
 ## 2. self-hosted イメージに必要な道具
 

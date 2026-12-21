@@ -33,9 +33,12 @@
  *      refuses a closed target, posts the marker before starting, verifies the ordering
  *      and writes the ops-log entry. The patrol is dispatch site number seven; writing
  *      `gh workflow run` here would be the sixth time that reasoning had to be repeated.
- *   4. Record the attempt on the thread as `atomaton:patrol=redispatched` (see
- *      `PATROL_TAG`), so the next pass — a different process with no memory of this one —
- *      can count how long this has been going on.
+ *   4. The marker that dispatch posts is the record: it opens with the `/agent` line a person
+ *      would have written and carries `atomaton:patrol=redispatched` (see `PATROL_TAG`), so
+ *      the next pass — a different process with no memory of this one — can count how long
+ *      this has been going on. It is posted with `GITHUB_TOKEN`, so its author is a bot and
+ *      the line is no person's request. An attempt whose marker was taken back
+ *      (`unconfirmed`, `unidentified`) is recorded by a comment of its own instead.
  *
  * ## What it does not touch, and why each one is a rule
  *
@@ -69,14 +72,22 @@
  *   never became visible is caught by the same rule from the record's side: the patrol's
  *   record is newer than the grace, and the record list is read before anything starts.
  *
- * ## When it gives up
+ * ## When it gives up, and when it leaves
  *
- * `PATROL_ATTEMPT_LIMIT` re-dispatches, counted from the `redispatched` records since
- * the last thing that made progress — a person's comment, a claim, or an ending. Then
- * the pass writes one notice that mentions the person `notify` resolves and moves the
- * labels to `with-person`, and the notice itself carries `atomaton:patrol=escalated` so
- * the next pass sees a person has already been told rather than telling them again every
- * half hour.
+ * The judgement is `restartDecision` (`domain/work/patrol-restart.ts`), which says why each
+ * rule is there. A restart is counted when the run it started vanished without an ending;
+ * `PATROL_ATTEMPT_LIMIT` of them since a person's comment or an
+ * ending, and the pass writes one notice that mentions the person `notify` resolves and moves
+ * the labels to `with-person`. The notice carries `atomaton:patrol=escalated`, so the next pass
+ * sees a person has already been told rather than telling them again every half hour.
+ *
+ * Three things reach a person without the count: a refusal that will repeat (a 403, 404 or 422,
+ * a disabled workflow), a runner run that ended `startup_failure`, and a request that has hung
+ * for six hours. The last is what bounds a refusal that is NOT counted — a rate limit or a 5xx
+ * (`deferred`) is GitHub saying "not now", leaves no record and is tried again next pass.
+ *
+ * A person's decision after the request (a stop, a `stopped` ending, a cancelled run, a
+ * comment) and a closed node leave the node alone: restarting would undo what somebody chose. The restart's own record mentions nobody; only the notice does.
  *
  * The label move passes `handbackStands` first, the judgment every person-ward handover
  * passes (`dispatch-agent.ts`'s refusal path is the shape): the read the decision was
@@ -85,10 +96,6 @@
  * node can close while the pass walks the listing it took at the top: a closed node is
  * nobody's turn, so it gets no notice and no label move — rather than a thread saying "a
  * person has this" on a node `applyTurnLabels` has just stripped both labels off.
- *
- * A re-dispatch GitHub refused is one of those attempts, whatever the reason: a rate limit
- * `dispatchRunner` answers `deferred` is counted like a permanent refusal, and the record
- * quotes what GitHub printed so the escalation can quote the last of it.
  *
  * ## When the record cannot be written
  *
@@ -115,7 +122,7 @@
  * are the count — the same reading `progress.ts` gives its counters, where a number
  * nobody can recompute is the number that goes stale. Every re-dispatch posts a fresh
  * marker, which is a new ask rather than progress, so the reset points are the person's
- * comments, the claims and the endings, and nothing the patrol wrote itself.
+ * comments and the endings, and nothing the patrol wrote itself.
  *
  * ## The gap, stated rather than hidden
  *
@@ -140,16 +147,18 @@ import { parseArgs } from "node:util";
 import { ghPaginated, ghRead } from "../../adapters/github/gh.ts";
 import { openUnderOf } from "../../adapters/github/issue-links.ts";
 import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
-import { listLiveRuns, type LiveRunListing } from "../../adapters/github/run-status.ts";
+import { listLiveRuns, runOutcomeFor, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { patrolLaunchGate } from "./launch-gate.ts";
 import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import {
+  ENDED_TAG,
   PATROL_ESCALATED,
   PATROL_REDISPATCHED,
   HOLD_TAG,
   PATROL_TAG,
+  STOP_TAG,
   VALIDATION_REFUSED_TAG,
   withLLMContext,
 } from "../../adapters/github/tags.ts";
@@ -158,9 +167,10 @@ import { listComments, readers } from "../../adapters/github/thread.ts";
 import { dispatchRunner, type DispatchOutcome } from "../../adapters/actions/dispatch.ts";
 import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
 import { deferReason } from "../../adapters/github/quota-gate.ts";
-import { getPatrolMode } from "../../adapters/runner/config.ts";
+import { getLabel, getPatrolMode } from "../../adapters/runner/config.ts";
 import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+import { PATROL_ATTEMPT_LIMIT, restartDecision, type RestartFacts } from "../../domain/work/patrol-restart.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { ASK_RUN_GRACE_MINUTES, validationHoldStale } from "../../domain/work/stale-lock.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
@@ -172,7 +182,7 @@ import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
-import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
+import { projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
 
 /** CLI contract for this script, used by `atomaton-patrol.wac.ts` to build a typed argv. */
 export interface PatrolTurnsArgs {
@@ -181,15 +191,7 @@ export interface PatrolTurnsArgs {
 
 export const ref = defineScript<PatrolTurnsArgs>(import.meta.url);
 
-/**
- * How many times one stranded chain is re-dispatched before a person is told.
- *
- * Three, which is the same "a few, then stop" `environment.max_reloads` ships: enough
- * for a GitHub blip or a token that had not propagated, few enough that a node whose
- * dispatch is broken in some other way reaches a person inside a couple of hours instead
- * of being retried every half hour forever.
- */
-export const PATROL_ATTEMPT_LIMIT = 3;
+export { PATROL_ATTEMPT_LIMIT };
 
 /** One open node, as the issues listing returns it. A pull request is an issue with this key. */
 interface OpenNode {
@@ -197,6 +199,11 @@ interface OpenNode {
   pull_request?: unknown;
   body?: string | null;
   created_at?: string;
+  state?: string;
+  /** Carried by the listing, so what the node wears costs no call of its own. */
+  labels?: { name?: string }[];
+  /** A turn's marks are comments, so a node with none has no turn on it. */
+  comments?: number;
 }
 
 /** What the thread's patrol records say about this chain, oldest first. */
@@ -221,11 +228,14 @@ const REFUSAL_FENCE = /```text\n([\s\S]*?)\n```/;
 /**
  * The patrol's own record of its attempts, reset by anything that made progress.
  *
- * A reset point is a person's comment (they have spoken, so the budget is theirs again),
- * a claim (a run took a turn up), or an ending (a run finished). None of them is the
- * patrol's, and a fresh dispatch marker is NOT one by design: it is the same stranded
- * chain one attempt further on, and counting it as progress is what would let the patrol
- * try forever.
+ * A reset point is a person's comment (they have spoken, so the budget is theirs again) or
+ * an ending (a run finished). Neither is the patrol's, and a fresh dispatch marker is NOT
+ * one by design: it is the same stranded chain one attempt further on, and counting it as
+ * progress is what would let the patrol try forever.
+ *
+ * A claim is not progress either. A run that took the turn and vanished without writing an
+ * ending is exactly the attempt this count exists for; resetting on its claim would let a
+ * run that dies every time be restarted for ever.
  */
 export function patrolRecords(comments: readonly IdentifiedComment[]): PatrolRecords {
   let attempts = 0;
@@ -244,8 +254,7 @@ export function patrolRecords(comments: readonly IdentifiedComment[]): PatrolRec
       escalated = true;
       continue;
     }
-    const progressed =
-      entry.isHuman || readers.claim(entry.body) !== undefined || readers.ending(entry.body) !== "";
+    const progressed = entry.isHuman || readers.ending(entry.body) !== "";
     if (progressed) {
       attempts = 0;
       escalated = false;
@@ -330,6 +339,52 @@ function entryFailureLines(runUrl: string | undefined): string[] {
   ];
 }
 
+/** Why a person is told without three restarts having been spent: the rule that took the pass there. */
+type ImmediateReason = "stalled" | "refused" | "startup-failure";
+
+/** The sentence that opens a notice: what the patrol did, or what it was spared from doing. */
+function triedSentence(
+  args: {
+    agent: string;
+    attempts: number;
+    recordFailed?: boolean;
+    strandedHold?: boolean;
+    reason?: ImmediateReason;
+    runnerFailure?: string;
+  },
+  what: string,
+): string {
+  if (args.strandedHold === true) {
+    return "Atomaton: this issue was held waiting for checks, which an issue never has, and nothing is running for it.";
+  }
+  switch (args.reason) {
+    case "stalled":
+      return (
+        `Atomaton: \`${args.agent}\` was asked for on this ${what} more than 6 hours ago, and GitHub kept ` +
+        "refusing to start it for reasons that pass (a rate limit or a server error)."
+      );
+    case "refused":
+      return `Atomaton: GitHub refused to start \`${args.agent}\` on this ${what}, and the same answer would come back.`;
+    case "startup-failure":
+      return (
+        `Atomaton: the run for \`${args.agent}\` on this ${what} failed to start (\`startup_failure\`)` +
+        `${args.runnerFailure === undefined || args.runnerFailure === "" ? "" : `: ${args.runnerFailure}`}.`
+      );
+    case undefined:
+      break;
+  }
+  if (args.recordFailed === true) {
+    return (
+      `Atomaton: the patrol tried to start \`${args.agent}\` on this ${what} and could not record the ` +
+      "attempt, so it stopped there rather than start a run it could not keep count of."
+    );
+  }
+  return (
+    `Atomaton: the patrol re-dispatched \`${args.agent}\` on this ${what} ${args.attempts} ` +
+    `time${args.attempts === 1 ? "" : "s"} and nothing came of it.`
+  );
+}
+
 /**
  * The comment that tells a person the patrol has stopped trying.
  *
@@ -358,20 +413,23 @@ export function escalationBody(args: {
   entryFailure?: string;
   /** A validation hold on an issue, which no check can ever resolve: no re-dispatch was tried. */
   strandedHold?: boolean;
+  /**
+   * Why a person is told without the attempts running out: the request hung past the stall
+   * limit while restarts were refused for reasons that pass, GitHub refused for good, or the
+   * runner workflow cannot start. `attempts` is then not what the sentence says.
+   */
+  reason?: ImmediateReason;
+  /** The runner run that ended in `startup_failure`. */
+  runnerFailure?: string;
   /** The ancestor this issue is held on, when the attempts were resolution requests to it. */
   heldOn?: number;
 }): string {
   const what = args.type === "pr" ? "pull request" : "issue";
-  const tried = args.heldOn !== undefined
-    ? `Atomaton: this issue is held on #${args.heldOn}, whose branch would not take the base. The patrol asked ` +
-      `\`${args.agent}\` to resolve it ${args.attempts} time${args.attempts === 1 ? "" : "s"} and no run is working on it.`
-    : args.strandedHold === true
-    ? "Atomaton: this issue was held waiting for checks, which an issue never has, and nothing is running for it."
-    : args.recordFailed === true
-      ? `Atomaton: the patrol tried to start \`${args.agent}\` on this ${what} and could not record the ` +
-        "attempt, so it stopped there rather than start a run it could not keep count of."
-      : `Atomaton: the patrol re-dispatched \`${args.agent}\` on this ${what} ${args.attempts} ` +
-        `time${args.attempts === 1 ? "" : "s"} and nothing started.`;
+  const tried =
+    args.heldOn !== undefined
+      ? `Atomaton: this issue is held on #${args.heldOn}, whose branch would not take the base. The patrol asked ` +
+        `\`${args.agent}\` to resolve it ${args.attempts} time${args.attempts === 1 ? "" : "s"} and no run is working on it.`
+      : triedSentence(args, what);
   return withLLMContext(
     "exclude",
     [
@@ -430,6 +488,13 @@ function escalate(args: {
   lastRefusal?: string;
   entryFailure?: string;
   strandedHold?: boolean;
+  reason?: ImmediateReason;
+  runnerFailure?: string;
+  /**
+   * The run that took the ask and is over. Without it any claim on the ask reads as "a newer
+   * claim holds the turn" and stands the notice down; with it only a claim by ANOTHER run does.
+   */
+  claimedRun?: number;
   heldOn?: number;
 }): boolean {
   const { repo, number, type, agent, attempts, ask } = args;
@@ -444,7 +509,11 @@ function escalate(args: {
   // The ask is named too, so a claim on it — or a sweep record superseding it — stands
   // the notice down.
   const newest = standing.readable && standing.newestTurnEvent !== undefined ? standing.newestTurnEvent.id : ask;
-  const verdict = handbackStands({ standing, checksScope: "none", anchor: { newest, ask } });
+  const verdict = handbackStands({
+    standing,
+    checksScope: "none",
+    anchor: { newest, ask, ...(args.claimedRun === undefined ? {} : { run: args.claimedRun }) },
+  });
   if (!verdict.stands) {
     log(`#${number}: the escalation stands down — ${verdict.why}`);
     return false;
@@ -461,6 +530,8 @@ function escalate(args: {
       lastRefusal: args.lastRefusal,
       entryFailure: args.entryFailure,
       strandedHold: args.strandedHold,
+      reason: args.reason,
+      runnerFailure: args.runnerFailure,
       heldOn: args.heldOn,
     }),
   );
@@ -659,6 +730,45 @@ function patrolStrandedIssueHold(repo: string, node: OpenNode, standing: Readabl
 }
 
 /**
+ * What a restart of the request `ask` is judged on, read off the thread and the run listing.
+ *
+ * What a person decided after the request is theirs, and the patrol does not undo it; and
+ * what restarting can no longer fix is theirs to be told. See `restartDecision`. The one
+ * function the patrol acts on and the label projection reports, so both read the same facts.
+ */
+function restartFacts(
+  repo: string,
+  node: OpenNode,
+  standing: ReadableStanding,
+  ask: number,
+  records: PatrolRecords,
+  runs: () => LiveRunListing,
+): RestartFacts {
+  const number = node.number;
+  const askIndex = standing.comments.findIndex((comment) => comment.id === ask);
+  const since = standing.comments.slice(askIndex + 1);
+  // The shaped thread drops a person's comment that is no command, so "a person spoke" is read
+  // off the raw listing.
+  const raw = listComments(repo, number);
+  const rawAskIndex = raw.findIndex((comment) => comment.id === ask);
+  const askedAt = Date.parse(raw[rawAskIndex]?.created_at ?? "");
+  return {
+    nodeClosed: node.state === "closed",
+    stopRequested: since.some((comment) => STOP_TAG.hasProse(comment.body)),
+    endedStopped: since.some((comment) => comment.quoted !== true && ENDED_TAG.readProse(comment.body)?.verb === "stopped"),
+    // A request is not a decision: a person's `/agent` line asks for the work the patrol is
+    // restarting, so it cannot be the reason to leave it (it starts its own run, see
+    // `atomaton-manual-comment`).
+    humanSpokeSince: raw
+      .slice(rawAskIndex + 1)
+      .some((comment) => comment.user?.type !== "Bot" && !readers.requestedAgent(comment.body ?? "")),
+    runOutcome: Number.isFinite(askedAt) ? runOutcomeFor(runs(), number, askedAt) : undefined,
+    attempts: records.attempts,
+    askAgeMs: Number.isFinite(askedAt) ? Date.now() - askedAt : 0,
+  };
+}
+
+/**
  * The record the patrol leaves on a held issue after it asks its ancestor to resolve the
  * base conflict. The same tag and the same count as every other attempt (`patrolRecords`).
  */
@@ -755,6 +865,65 @@ function patrolBaseSyncHold(repo: string, node: OpenNode, standing: ReadableStan
   });
 }
 
+/**
+ * The request nothing can take up, and the agent it names, when this pass is the one to
+ * restart it; otherwise the verdict that says why not. Shared with `reconcileLabels`, so
+ * the label says a retry is waiting exactly when this pass would make one.
+ */
+function strandedAsk(
+  repo: string,
+  node: OpenNode,
+  standing: ReadableStanding,
+  runs: () => LiveRunListing,
+): { readonly ask: number; readonly agent: string } | "skipped" | "waiting-on-children" {
+  const number = node.number;
+  // The dispatch hold's own judgement, from its own read: `release` means nothing can
+  // still take this ask up. It owns the rest of the rules on its own — an unclaimed,
+  // answered or settled ask is `fresh`, a live run is `fresh`, a claimed ask is `fresh` unless its run
+  // ended `failure` and left no ending (that run vanished, and only a restart answers it), a
+  // machinery hold leaves no standing ask at all, and a run listing that failed is
+  // `undetermined` rather than stale.
+  const judgement = standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs()));
+  if (judgement.standing === undefined || judgement.verdict !== "release") return "skipped";
+  const ask = judgement.standing.ask;
+
+  // The ask the judgement named, as the read above saw it. Missing means the thread moved
+  // between two reads, and a node whose state cannot be pinned down is not one to start.
+  const entry = standing.comments.find((comment) => comment.id === ask);
+  if (entry === undefined) return "skipped";
+  const agent = readers.requestedAgent(entry.body);
+  if (!agent) return "skipped";
+  // A request starts a run only from the machinery or from somebody with write access
+  // here. The entry points gate the same question in a job's `if:`
+  // (`atomaton-manual-comment.wac.ts`); this pass is a third way into the same dispatch,
+  // and a comment on a thread is the one way an outside contributor could reach it —
+  // they may open and comment freely, and nothing of theirs may spend this repository's
+  // budget or hand an agent instructions. See `domain/work/author-membership.ts`.
+  if (entry.isHuman && !authorCanWrite(repo, entry.authorLogin)) return "skipped";
+
+  // A node whose own turn is parked on the work under it is WAITING, not stranded
+  // (#1176). Its request is already somebody's: the park it holds until the last child
+  // closes, and the child's turn is what the collection belongs to. Restarting the
+  // parent puts a second turn on it, whose runs can only hand off on the parent, while
+  // the child's own request is collected on the child — the same work twice, and only
+  // the child-side copy can finish it.
+  //
+  // A person's own command is not judged here: it is theirs to spend, and what they
+  // asked for is what they get.
+  if (!entry.isHuman) {
+    const openUnder = openUnderOf(repo, number);
+    if (openUnder === undefined) {
+      log(`#${number}: the work under this node could not be read, so its turn is not one to restart`);
+      return "skipped";
+    }
+    if (openUnder > 0) {
+      log(`#${number}: ${openUnder} open item(s) under this node, so its turn waits on them — not restarted here`);
+      return "waiting-on-children";
+    }
+  }
+  return { ask, agent };
+}
+
 function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): Verdict {
   const number = node.number;
   const type: "issue" | "pr" = node.pull_request === undefined ? "issue" : "pr";
@@ -799,53 +968,19 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
   }
   if (standing.holder === "person" && !settledPast) return "skipped";
 
-  // The dispatch hold's own judgement, from its own read: `release` means nothing can
-  // still take this ask up. It owns the rest of the rules on its own — an unclaimed,
-  // answered or settled ask is `fresh`, a live run is `fresh`, a claimed ask is `fresh`, a
-  // machinery hold leaves no standing ask at all, and a run listing that failed is
-  // `undetermined` rather than stale.
-  const judgement = standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs()));
-  if (judgement.standing === undefined || judgement.verdict !== "release") return "skipped";
-  const ask = judgement.standing.ask;
-
-  // The ask the judgement named, as the read above saw it. Missing means the thread moved
-  // between two reads, and a node whose state cannot be pinned down is not one to start.
-  const entry = standing.comments.find((comment) => comment.id === ask);
-  if (entry === undefined) return "skipped";
-  const agent = readers.requestedAgent(entry.body);
-  if (!agent) return "skipped";
-  // A request starts a run only from the machinery or from somebody with write access
-  // here. The entry points gate the same question in a job's `if:`
-  // (`atomaton-manual-comment.wac.ts`); this pass is a third way into the same dispatch,
-  // and a comment on a thread is the one way an outside contributor could reach it —
-  // they may open and comment freely, and nothing of theirs may spend this repository's
-  // budget or hand an agent instructions. See `domain/work/author-membership.ts`.
-  if (entry.isHuman && !authorCanWrite(repo, entry.authorLogin)) return "skipped";
-
-  // A node whose own turn is parked on the work under it is WAITING, not stranded
-  // (#1176). Its request is already somebody's: the park it holds until the last child
-  // closes, and the child's turn is what the collection belongs to. Restarting the
-  // parent puts a second turn on it, whose runs can only hand off on the parent, while
-  // the child's own request is collected on the child — the same work twice, and only
-  // the child-side copy can finish it.
-  //
-  // A person's own command is not judged here: it is theirs to spend, and what they
-  // asked for is what they get.
-  if (!entry.isHuman) {
-    const openUnder = openUnderOf(repo, number);
-    if (openUnder === undefined) {
-      log(`#${number}: the work under this node could not be read, so its turn is not one to restart`);
-      return "skipped";
-    }
-    if (openUnder > 0) {
-      log(`#${number}: ${openUnder} open item(s) under this node, so its turn waits on them — not restarted here`);
-      return "waiting-on-children";
-    }
-  }
+  const stranded = strandedAsk(repo, node, standing, runs);
+  if (typeof stranded === "string") return stranded;
+  const { ask, agent } = stranded;
 
   const records = patrolRecords(standing.comments);
   if (records.escalated) return "skipped";
-  if (records.attempts >= PATROL_ATTEMPT_LIMIT) {
+
+  const decision = restartDecision(restartFacts(repo, node, standing, ask, records, runs));
+  if (decision.action === "leave") {
+    log(`#${number}: the patrol does not restart this request — ${decision.why}`);
+    return "skipped";
+  }
+  if (decision.action === "person") {
     const told = escalate({
       repo,
       number,
@@ -854,16 +989,15 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
       attempts: records.attempts,
       ask,
       lastRefusal: records.lastRefusal,
+      reason: decision.why === "attempts" ? undefined : decision.why,
+      runnerFailure: decision.runUrl,
+      ...(standing.openClaim?.ask === ask && standing.openClaim.run > 0 ? { claimedRun: standing.openClaim.run } : {}),
     });
-    log(
-      `#${number}: ${records.attempts} re-dispatches and nothing started, so ` +
-        `${told ? "a person was told" : "nothing was written"}`,
-    );
+    log(`#${number}: ${decision.why}, so ${told ? "a person was told" : "nothing was written"}`);
     return told ? "escalated" : "skipped";
   }
 
   // What GitHub printed if it refused this attempt, kept for the record and the escalation.
-  // A transient refusal is `deferred` and a permanent one `failed`; both are attempts.
   let refusal: string | undefined;
   const outcome: DispatchOutcome = dispatchRunner({
     onDeferred: (cause) => {
@@ -886,17 +1020,38 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
     // stands for ever and the next validation dispatches the same agent again, for work
     // this run already did.
     fulfils: ask,
+    // The marker is also the record of this attempt and the request line a person would
+    // have written, so one comment per restart is what the next pass counts.
+    restart: { ask, attempt: records.attempts + 1, limit: PATROL_ATTEMPT_LIMIT },
   });
 
-  // `dispatched` is the attempt the record is for. `unconfirmed` and `failed` are
-  // attempts too — the patrol tried and nothing started, which is exactly the fact a
-  // person has to be told about once there have been three. The other three are the
-  // thread having moved under the decision (`superseded`, `refused-outstanding`) or the
-  // node having closed, and none of them is this chain failing again.
+  // `dispatched`, `unconfirmed` and `unidentified` are restarts: the patrol tried and no ending
+  // came of it, which is what the limit counts. The thread having moved under the decision
+  // (`superseded`, `refused-outstanding`) or the node having closed is not this chain failing.
   if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed") {
     log(`#${number}: ${agent} was not started — ${outcome}`);
     return "refused";
   }
+  // A refusal that can pass (a rate limit, a 5xx) is not a restart and leaves no record: the
+  // request stays as it is, and `PATROL_STALL_MS` is what ends the wait.
+  if (outcome === "deferred") {
+    log(`#${number}: GitHub refused for a reason that can pass, so this is not counted — ${refusal ?? "no text"}`);
+    return "skipped";
+  }
+  // A refusal GitHub will repeat is a person's to hear about now, not after two more tries.
+  if (outcome === "failed") {
+    const told = escalate({ repo, number, type, agent, attempts: records.attempts, ask, lastRefusal: refusal, reason: "refused" });
+    log(`#${number}: GitHub refused the dispatch for good, so ${told ? "a person was told" : "nothing was written"}`);
+    return told ? "escalated" : "skipped";
+  }
+  // A started run left its marker on the thread, and the marker IS the record: a second comment
+  // would be counted twice and would be the third comment for one restart.
+  if (outcome === "dispatched") {
+    log(`#${number}: ${agent} re-dispatched`);
+    return "redispatched";
+  }
+  // `unconfirmed` and `unidentified` took their marker back, so nothing on the thread counts the
+  // attempt unless a record of its own does (#1185).
   return recordAttempt({
     repo,
     number,
@@ -904,10 +1059,10 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
     agent,
     ask,
     attempt: records.attempts + 1,
-    started: outcome === "dispatched",
+    started: false,
     body: redispatchRecordBody(agent, records.attempts + 1, refusal),
     lastRefusal: refusal,
-    done: `${agent} ${outcome === "dispatched" ? "re-dispatched" : `attempted and ${outcome}`}`,
+    done: `${agent} attempted and ${outcome}`,
   });
 }
 
@@ -984,18 +1139,99 @@ function recordAttempt(args: {
 }
 
 /**
+ * What the patrol would judge about the request stranded on `node`, for a caller that is
+ * deciding the labels or whether to tell a person: the run that held it is over, so the run
+ * listing answers. `undefined` where the patrol would not act at all — a person holds the
+ * turn, the node is closed, the patrol is off, a person has already been told, or no request
+ * is stranded. Exported so the exits of a run read the same facts the patrol acts on.
+ */
+export function strandedRetryFacts(
+  repo: string,
+  node: OpenNode,
+  standing: ReadableStanding,
+  runs: () => LiveRunListing,
+): RestartFacts | undefined {
+  if (standing.nodeClosed || standing.holder === "person" || getPatrolMode() === PATROL_OFF) return undefined;
+  const stranded = strandedAsk(repo, node, standing, runs);
+  const records = patrolRecords(standing.comments);
+  if (typeof stranded === "string" || records.escalated) return undefined;
+  return restartFacts(repo, node, standing, stranded.ask, records, runs);
+}
+
+/**
+ * The same facts for a run that is still inside its own failing job and named the request
+ * it was started for. The run listing cannot call its own request stranded (it is live
+ * itself), so the ask is the caller's word; the checks `strandedAsk` makes on the request's
+ * author and agent are made here too, because a restart nobody will make must not be left
+ * unsaid. `cancelled` is the caller's word that GitHub cancelled its job — a stop the patrol
+ * leaves alone, which the listing cannot show while the job is still running. `undefined`
+ * when the patrol would not act on the request at all.
+ */
+export function restartFactsForAsk(
+  repo: string,
+  number: number,
+  standing: ReadableStanding,
+  ask: number,
+  cancelled = false,
+): RestartFacts | undefined {
+  if (ask <= 0 || standing.nodeClosed || getPatrolMode() === PATROL_OFF) return undefined;
+  const entry = standing.comments.find((comment) => comment.id === ask);
+  if (entry === undefined || !readers.requestedAgent(entry.body)) return undefined;
+  if (entry.isHuman && !authorCanWrite(repo, entry.authorLogin)) return undefined;
+  const records = patrolRecords(standing.comments);
+  if (records.escalated) return undefined;
+  let listing: LiveRunListing | undefined;
+  const facts = restartFacts(repo, { number, state: "open" }, standing, ask, records, () => (listing ??= listLiveRuns(repo)));
+  return cancelled ? { ...facts, runOutcome: { kind: "cancelled", url: "" } } : facts;
+}
+
+/**
  * The catch-all for a label a run's ending left wrong (#1769): whoever holds the node and
  * whatever the pass did, the labels are made to say what the thread says. A watch that
  * never ran, or failed, is healed here at the next sweep. It starts and tells nobody.
  */
 function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListing): void {
+  const worn = turnLabelsWorn(node);
+  // No turn label and no comment: nothing ever started here, and there is nothing to strip.
+  if (worn.length === 0 && node.comments === 0) return;
   try {
     const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, siblings: true, runListing: runs() });
-    const move = projectTurnLabels(standing, "reconciling");
-    if (move.write) applyTurnLabels(move.phase, repo, String(node.number));
+    // Judged only where the pass could restart: a request nobody can take up. A restart this
+    // pass has just made leaves a fresh marker, which `strandedAsk` does not call stranded,
+    // so the node reads as running.
+    const retry = standing.readable ? strandedRetryFacts(repo, node, standing, runs) : undefined;
+    const move = projectTurnLabels(standing, "reconciling", retry);
+    if (!move.write) return;
+    // Only a difference is written. A write refused (a rate limit among them) is left for
+    // the next pass, which computes the same projection again: nothing is recorded.
+    if (!sameLabels(worn, turnLabelsFor(move.phase))) applyTurnLabels(move.phase, repo, String(node.number));
   } catch (error) {
-    console.error(`[patrol-turns] #${node.number}: labels not reconciled: ${(error as Error).message}`);
+    console.error(`[patrol-turns] #${node.number}: labels not reconciled, left for the next pass: ${(error as Error).message}`);
   }
+}
+
+/** The turn labels the listing says the node wears. */
+export function turnLabelsWorn(node: OpenNode): string[] {
+  const turn = new Set(turnLabelsFor("running").concat(turnLabelsFor("with-person"), turnLabelsFor("waiting-for-retry")));
+  return (node.labels ?? []).map((l) => l.name ?? "").filter((name) => turn.has(name));
+}
+
+/** The turn labels a phase puts on a node: one, or none. */
+export function turnLabelsFor(phase: TurnLabelPhase): string[] {
+  switch (phase) {
+    case "running":
+      return [getLabel("in_progress")];
+    case "with-person":
+      return [getLabel("waiting_for_person")];
+    case "waiting-for-retry":
+      return [getLabel("waiting_for_retry")];
+    default:
+      return [];
+  }
+}
+
+function sameLabels(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((name) => b.includes(name));
 }
 
 function main(): void {
