@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T11:36:40.267Z",
-  "runNumber": "3247",
+  "generatedAt": "2026-12-21T11:36:56.093Z",
+  "runNumber": "3248",
   "issues": [
     {
       "number": 1956,
@@ -48,7 +48,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T11:36:47Z"
+          "updatedAt": "2026-12-21T11:36:54Z"
         }
       ]
     },
@@ -784,7 +784,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T10:56:45Z"
+              "updatedAt": "2026-12-21T11:36:54Z"
             }
           ]
         }
@@ -1271,10 +1271,39 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1978",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1982,
+          "title": "Find why the base-merge pushes on PR #1942 started no validation",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1982",
+          "state": "open",
+          "parent": 1978,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T11:36:52Z",
+          "prs": []
+        },
+        {
+          "number": 1981,
+          "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1981",
+          "state": "open",
+          "parent": 1978,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T11:36:47Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 2
       },
       "updatedAt": "2026-12-21T11:34:38Z",
       "prs": []
@@ -10761,59 +10790,11 @@
               "updatedAt": "2026-12-06T21:29:39Z"
             }
           ]
-        },
-        {
-          "number": 1018,
-          "title": "removeLabelStep(ランナーのラベル移動)を共有判定に配線する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1018",
-          "state": "done",
-          "parent": 998,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-06T19:31:39Z",
-          "prs": [
-            {
-              "number": 1019,
-              "title": "removeLabelStep(ランナーのラベル移動)を共有判定 handbackStands に配線する (#1018)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1019",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-06T19:30:43Z"
-            }
-          ]
-        },
-        {
-          "number": 1016,
-          "title": "limit notice の経路(notified != true の発火)を共有判定に配線する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1016",
-          "state": "done",
-          "parent": 998,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-06T18:14:10Z",
-          "prs": [
-            {
-              "number": 1017,
-              "title": "limit notice の経路(notified != true の発火)を共有判定に配線する (#1016)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1017",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-06T18:12:29Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 3,
-        "total": 3
+        "done": 1,
+        "total": 1
       },
       "updatedAt": "2026-12-06T21:59:33Z",
       "prs": [
