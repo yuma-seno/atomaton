@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T10:16:49.816Z",
-  "runNumber": "1601",
+  "generatedAt": "2026-12-21T10:17:15.621Z",
+  "runNumber": "1604",
   "issues": [
     {
       "number": 1959,
@@ -24,7 +24,7 @@
           "state": "CLOSED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T10:15:20Z"
+          "updatedAt": "2026-12-21T10:17:09Z"
         }
       ]
     },
@@ -1112,6 +1112,20 @@
       ]
     },
     {
+      "number": 1974,
+      "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1974",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T10:17:14Z",
+      "prs": []
+    },
+    {
       "number": 1954,
       "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1954",
@@ -1134,20 +1148,6 @@
           "updatedAt": "2026-12-21T10:14:50Z"
         }
       ]
-    },
-    {
-      "number": 1974,
-      "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1974",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T10:15:29Z",
-      "prs": []
     },
     {
       "number": 1957,
