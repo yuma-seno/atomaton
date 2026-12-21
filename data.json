@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T05:06:26.391Z",
-  "runNumber": "3143",
+  "generatedAt": "2026-12-21T05:09:51.741Z",
+  "runNumber": "426",
   "issues": [
     {
       "number": 1759,
@@ -561,8 +561,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1903",
               "state": "OPEN",
               "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-12-21T05:06:24Z"
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T05:09:07Z"
             }
           ]
         },
@@ -819,6 +819,20 @@
           "updatedAt": "2026-12-21T05:03:45Z"
         }
       ]
+    },
+    {
+      "number": 1926,
+      "title": "CI の run を Re-run した結論を、PR の鏡の check に写す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1926",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T05:09:50Z",
+      "prs": []
     },
     {
       "number": 1915,
@@ -10873,35 +10887,10 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/933",
       "state": "done",
       "parent": null,
-      "children": [
-        {
-          "number": 942,
-          "title": "awaiting-checks を実装する — チェック待ちで終わった reviewer のターンを機械が保持し、validation の再判定で回収する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/942",
-          "state": "done",
-          "parent": 933,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-03T17:16:16Z",
-          "prs": [
-            {
-              "number": 943,
-              "title": "A merge held by checks ends the turn waiting for them, and the machinery arms the wait",
-              "url": "https://github.com/yuma-seno/atomaton/pull/943",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-03T17:13:38Z"
-            }
-          ]
-        }
-      ],
+      "children": [],
       "progress": {
-        "done": 1,
-        "total": 1
+        "done": 0,
+        "total": 0
       },
       "updatedAt": "2026-12-03T18:52:46Z",
       "prs": [
