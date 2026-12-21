@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T16:47:59.530Z",
-  "runNumber": "3332",
+  "generatedAt": "2026-12-21T16:48:03.622Z",
+  "runNumber": "3325",
   "issues": [
     {
       "number": 1957,
@@ -1129,7 +1129,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T16:45:52Z",
+          "updatedAt": "2026-12-21T16:48:01Z",
           "prs": [
             {
               "number": 2001,
@@ -1270,14 +1270,14 @@
           "number": 1967,
           "title": "run の名前の作り方と読み方を 1 つの出入口にし、PR 上の Manual Comment の run を patrol から見えるようにする",
           "url": "https://github.com/yuma-seno/atomaton/issues/1967",
-          "state": "running",
+          "state": "done",
           "parent": 1839,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T16:46:07Z",
+          "updatedAt": "2026-12-21T16:48:03Z",
           "prs": [
             {
               "number": 1993,
@@ -1340,7 +1340,7 @@
         }
       ],
       "progress": {
-        "done": 2,
+        "done": 3,
         "total": 3
       },
       "updatedAt": "2026-12-21T13:25:49Z",
