@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T16:30:32.596Z",
-  "runNumber": "3324",
+  "generatedAt": "2026-12-21T16:33:36.072Z",
+  "runNumber": "3325",
   "issues": [
     {
       "number": 1957,
@@ -64,7 +64,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T16:11:33Z"
+              "updatedAt": "2026-12-21T16:33:36Z"
             }
           ]
         },
@@ -426,7 +426,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T16:21:27Z"
+              "updatedAt": "2026-12-21T16:33:00Z"
             }
           ]
         },
@@ -754,7 +754,7 @@
                       "state": "OPEN",
                       "draft": false,
                       "checks": "PENDING",
-                      "updatedAt": "2026-12-21T16:18:23Z"
+                      "updatedAt": "2026-12-21T16:33:08Z"
                     }
                   ]
                 },
@@ -1206,6 +1206,76 @@
       "parent": null,
       "children": [
         {
+          "number": 1994,
+          "title": "L1: Auto-merge eligibility in machineryMayMerge (marker kind table, provenance status)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1994",
+          "state": "running",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T16:33:34Z",
+          "prs": []
+        },
+        {
+          "number": 1995,
+          "title": "L2: `release.bump` config key (schema, docs, shipped default, atomaton's bump script)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1995",
+          "state": "running",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T16:32:34Z",
+          "prs": []
+        },
+        {
+          "number": 1999,
+          "title": "L6: Atomaton only: delete release.yml, its contract test and unused release scripts",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1999",
+          "state": "open",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T16:30:47Z",
+          "prs": []
+        },
+        {
+          "number": 1998,
+          "title": "L5: update PR goes through the auto-merge job; delete the check-watching loop in update-atomaton.ts",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1998",
+          "state": "open",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T16:30:42Z",
+          "prs": []
+        },
+        {
+          "number": 1997,
+          "title": "L4: auto-merge job in validate-pr, dispatchCd on workflow token, statuses:write contract test",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1997",
+          "state": "open",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T16:30:37Z",
+          "prs": []
+        },
+        {
           "number": 1996,
           "title": "L3: Shipped release workflow atomaton-release.wac.ts that opens a marked PR",
           "url": "https://github.com/yuma-seno/atomaton/issues/1996",
@@ -1218,41 +1288,13 @@
           },
           "updatedAt": "2026-12-21T16:30:32Z",
           "prs": []
-        },
-        {
-          "number": 1995,
-          "title": "L2: `release.bump` config key (schema, docs, shipped default, atomaton's bump script)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1995",
-          "state": "open",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T16:30:28Z",
-          "prs": []
-        },
-        {
-          "number": 1994,
-          "title": "L1: Auto-merge eligibility in machineryMayMerge (marker kind table, provenance status)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1994",
-          "state": "open",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T16:30:23Z",
-          "prs": []
         }
       ],
       "progress": {
         "done": 0,
-        "total": 3
+        "total": 6
       },
-      "updatedAt": "2026-12-21T16:23:43Z",
+      "updatedAt": "2026-12-21T16:31:14Z",
       "prs": []
     },
     {
@@ -10754,68 +10796,6 @@
       },
       "updatedAt": "2026-12-07T16:16:03Z",
       "prs": []
-    },
-    {
-      "number": 1044,
-      "title": "close 到達・ツリークローズ通知が、close の実行前に「閉じた」と投稿する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1044",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-07T16:15:51Z",
-      "prs": []
-    },
-    {
-      "number": 1033,
-      "title": "ツールの結果に、実際に適用した値を書く（grep の大小区別・bash の実行場所・一覧の総数）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1033",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-07T11:59:41Z",
-      "prs": [
-        {
-          "number": 1035,
-          "title": "ツールの結果に、実際に適用した値を名乗らせる（grep の大小区別・bash の実行場所・一覧の総数）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1035",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-07T11:57:23Z"
-        }
-      ]
-    },
-    {
-      "number": 1028,
-      "title": "grep が path 引数を無視し、常に作業ディレクトリ全体を検索する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1028",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-07T11:16:04Z",
-      "prs": [
-        {
-          "number": 1032,
-          "title": "Issue #1028 の集約:grep の path を必須にする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1032",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-07T11:15:07Z"
-        }
-      ]
     }
   ]
 }
