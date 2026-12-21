@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:12:08.105Z",
-  "runNumber": "1593",
+  "generatedAt": "2026-12-21T09:13:22.778Z",
+  "runNumber": "1590",
   "issues": [
     {
       "number": 1954,
@@ -38,7 +38,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T09:12:06Z"
+          "updatedAt": "2026-12-21T09:13:16Z"
         }
       ]
     },
@@ -433,7 +433,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "FAILURE",
-                  "updatedAt": "2026-12-21T09:11:25Z"
+                  "updatedAt": "2026-12-21T09:12:30Z"
                 }
               ]
             },
@@ -1018,6 +1018,20 @@
       ]
     },
     {
+      "number": 1839,
+      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T09:13:21Z",
+      "prs": []
+    },
+    {
       "number": 1958,
       "title": "Actions の標準トークンの API 上限（1 時間 1000 回）を使い切り、run が次々と落ちる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1958",
@@ -1058,20 +1072,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-21T09:11:38Z",
-      "prs": []
-    },
-    {
-      "number": 1839,
-      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T09:11:27Z",
       "prs": []
     },
     {
