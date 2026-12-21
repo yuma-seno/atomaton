@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T16:54:06.111Z",
-  "runNumber": "3336",
+  "generatedAt": "2026-12-21T17:00:50.807Z",
+  "runNumber": "3333",
   "issues": [
     {
       "number": 1957,
@@ -64,7 +64,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T16:44:00Z"
+              "updatedAt": "2026-12-21T17:00:49Z"
             }
           ]
         },
@@ -1122,103 +1122,6 @@
       "prs": []
     },
     {
-      "number": 1839,
-      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1967,
-          "title": "run の名前の作り方と読み方を 1 つの出入口にし、PR 上の Manual Comment の run を patrol から見えるようにする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1967",
-          "state": "done",
-          "parent": 1839,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T16:49:53Z",
-          "prs": [
-            {
-              "number": 1993,
-              "title": "Make run titles one entrance and title PR manual-comment runs by their node",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1993",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T16:45:43Z"
-            }
-          ]
-        },
-        {
-          "number": 1966,
-          "title": "settled の依頼にも「run が消えた」判定を当て、取る前に落ちた依頼を patrol が出し直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1966",
-          "state": "done",
-          "parent": 1839,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T13:27:51Z",
-          "prs": [
-            {
-              "number": 1972,
-              "title": "settled の依頼にも「run が消えた」判定を当て、取る前に落ちた依頼を patrol が出し直す",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1972",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T13:21:01Z"
-            }
-          ]
-        },
-        {
-          "number": 1968,
-          "title": "validate の起動失敗とラベル付け替えの失敗が、巡回で自動で直ることを試験で示す（2b・3）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1968",
-          "state": "done",
-          "parent": 1839,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T13:21:47Z",
-          "prs": [
-            {
-              "number": 1970,
-              "title": "試験: validate 起動失敗とラベル付け替え失敗が次の巡回で直る（2b・3）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1970",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T13:14:28Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 3,
-        "total": 3
-      },
-      "updatedAt": "2026-12-21T16:53:11Z",
-      "prs": [
-        {
-          "number": 2003,
-          "title": "取る前に落ちた依頼を patrol が自動で出し直す／run の名前を 1 つの出入口にする (#1839)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2003",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T16:53:09Z"
-        }
-      ]
-    },
-    {
       "number": 1991,
       "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
       "url": "https://github.com/yuma-seno/atomaton/issues/1991",
@@ -1365,6 +1268,103 @@
       },
       "updatedAt": "2026-12-21T13:27:28Z",
       "prs": []
+    },
+    {
+      "number": 1839,
+      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
+      "state": "open",
+      "parent": null,
+      "children": [
+        {
+          "number": 1967,
+          "title": "run の名前の作り方と読み方を 1 つの出入口にし、PR 上の Manual Comment の run を patrol から見えるようにする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1967",
+          "state": "done",
+          "parent": 1839,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T16:49:53Z",
+          "prs": [
+            {
+              "number": 1993,
+              "title": "Make run titles one entrance and title PR manual-comment runs by their node",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1993",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T16:45:43Z"
+            }
+          ]
+        },
+        {
+          "number": 1966,
+          "title": "settled の依頼にも「run が消えた」判定を当て、取る前に落ちた依頼を patrol が出し直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1966",
+          "state": "done",
+          "parent": 1839,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T13:27:51Z",
+          "prs": [
+            {
+              "number": 1972,
+              "title": "settled の依頼にも「run が消えた」判定を当て、取る前に落ちた依頼を patrol が出し直す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1972",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T13:21:01Z"
+            }
+          ]
+        },
+        {
+          "number": 1968,
+          "title": "validate の起動失敗とラベル付け替えの失敗が、巡回で自動で直ることを試験で示す（2b・3）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1968",
+          "state": "done",
+          "parent": 1839,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T13:21:47Z",
+          "prs": [
+            {
+              "number": 1970,
+              "title": "試験: validate 起動失敗とラベル付け替え失敗が次の巡回で直る（2b・3）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1970",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T13:14:28Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 3,
+        "total": 3
+      },
+      "updatedAt": "2026-12-21T16:54:08Z",
+      "prs": [
+        {
+          "number": 2003,
+          "title": "取る前に落ちた依頼を patrol が自動で出し直す／run の名前を 1 つの出入口にする (#1839)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2003",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T16:53:09Z"
+        }
+      ]
     },
     {
       "number": 1915,
