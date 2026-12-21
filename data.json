@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T11:36:00.888Z",
-  "runNumber": "3244",
+  "generatedAt": "2026-12-21T11:36:14.639Z",
+  "runNumber": "3242",
   "issues": [
     {
       "number": 1956,
@@ -141,7 +141,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T11:36:04Z"
+              "updatedAt": "2026-12-21T11:36:13Z"
             }
           ]
         }
@@ -580,7 +580,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T11:19:41Z"
+          "updatedAt": "2026-12-21T11:36:18Z"
         },
         {
           "number": 1933,
@@ -1237,20 +1237,6 @@
       ]
     },
     {
-      "number": 1978,
-      "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1978",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T11:34:38Z",
-      "prs": []
-    },
-    {
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
       "url": "https://github.com/yuma-seno/atomaton/issues/1974",
@@ -1276,7 +1262,21 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-21T11:34:28Z",
+      "updatedAt": "2026-12-21T11:36:13Z",
+      "prs": []
+    },
+    {
+      "number": 1978,
+      "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1978",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T11:34:38Z",
       "prs": []
     },
     {
