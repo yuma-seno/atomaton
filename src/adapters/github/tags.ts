@@ -10,6 +10,7 @@
 import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
 import type { WrappedUpHandover } from "../../domain/work/handover.ts";
 import type { DispatchedRequest } from "../../domain/work/thread.ts";
+import type { LaunchGateDoneFields, LaunchGateRecordFields } from "../../domain/work/launch-gate.ts";
 import { LOGIN_PATTERN } from "../../domain/work/mention.ts";
 import { fenceSegments } from "../../shared/fence.ts";
 
@@ -694,6 +695,44 @@ export const HOLD_TAG = makeCompoundTag<MachineryHold>(
       .filter((part) => part !== "")
       .join(" "),
   () => "atomaton:hold=validation",
+);
+
+/**
+ * A launch the parent asked for and CI has not yet cleared: `launch_sub_agent` writes it on
+ * the parent issue instead of dispatching, and the last job of any `atomaton-check` run of
+ * that commit settles it (`entrypoints/machinery/launch-gate.ts`).
+ *
+ * Its own tag key rather than `hold=…`: `HOLD_TAG` is read by the turn guard as the machinery
+ * holding the node's turn, and this record must not look like that to it.
+ *
+ * `by` is the agent that asked, which a red result starts again; `reds` how many reds this
+ * request has had. `tasks` is `issue:agent` pairs. Only a record the machinery wrote counts
+ * (see `domain/work/launch-gate.ts`), because anyone may comment on a public repository.
+ */
+export const LAUNCH_GATE_TAG = makeCompoundTag<LaunchGateRecordFields>(
+  "launch-gate",
+  String.raw`([A-Za-z0-9]+) sha=([0-9a-f]{7,64}) by=([a-z0-9_-]+) reds=(\d+) tasks=(\d+:[a-z0-9_-]+(?:,\d+:[a-z0-9_-]+)*)`,
+  (m) => ({
+    id: m[1]!,
+    sha: m[2]!,
+    by: m[3]!,
+    reds: Number(m[4]),
+    tasks: m[5]!.split(",").map((pair) => {
+      const [issue, agent] = pair.split(":");
+      return { issue: Number(issue), agent: agent! };
+    }),
+  }),
+  (r) => `${r.id} sha=${r.sha} by=${r.by} reds=${r.reds} tasks=${r.tasks.map((t) => `${t.issue}:${t.agent}`).join(",")}`,
+  () => "atomaton:launch-gate=",
+);
+
+/** How a launch-gate record ended; the one writer is the settling machinery. */
+export const LAUNCH_GATE_DONE_TAG = makeCompoundTag<LaunchGateDoneFields>(
+  "launch-gate-done",
+  String.raw`([A-Za-z0-9]+) outcome=(launched|red|escalated|refused|no-conclusion) reds=(\d+)`,
+  (m) => ({ id: m[1]!, outcome: m[2] as LaunchGateDoneFields["outcome"], reds: Number(m[3]) }),
+  (d) => `${d.id} outcome=${d.outcome} reds=${d.reds}`,
+  () => "atomaton:launch-gate-done=",
 );
 
 /**

@@ -215,6 +215,15 @@ export interface MergeStanding {
    * workflow runs one per pull request with `cancel-in-progress`.
    */
   readonly validationInFlight: boolean;
+  /**
+   * How many commits the base branch holds that the head does not, measured by comparing
+   * the two — or absent when that could not be read.
+   *
+   * `verdict: "behind"` is GitHub's own answer and only exists where a ruleset requires a
+   * current branch; this is the same fact read directly, so a repository without rulesets
+   * and a pull request into a parent's work branch (which no ruleset covers) are asked too.
+   */
+  readonly behindBy?: number;
   /** The contexts the base branch's ruleset requires. */
   readonly requiredChecks: readonly string[];
   /** Whether GitHub will refuse a merge on this repository's behalf at all. */
