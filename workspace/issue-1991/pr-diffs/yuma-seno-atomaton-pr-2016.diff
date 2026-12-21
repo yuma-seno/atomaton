@@ -1,0 +1,660 @@
+diff --git a/src/adapters/github/merge-execution.test.ts b/src/adapters/github/merge-execution.test.ts
+index aea911f83..c5a3ed5b1 100644
+--- a/src/adapters/github/merge-execution.test.ts
++++ b/src/adapters/github/merge-execution.test.ts
+@@ -175,9 +175,9 @@ function run(
+ }
+ 
+ /** One test's own temp directories: a config to read, and a log the fake appends to. */
+-function fixture(): { configDir: string; log: string; calls: () => string[][]; cleanUp: () => void } {
++function fixture(config: Record<string, unknown> = {}): { configDir: string; log: string; calls: () => string[][]; cleanUp: () => void } {
+   const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-execution-"));
+-  const configDir = makeConfigDir({});
++  const configDir = makeConfigDir(config);
+   const log = join(dir, "gh.log");
+   return {
+     configDir,
+@@ -328,6 +328,61 @@ describe("executeMerge", () => {
+     }
+   });
+ 
++  /**
++   * The deploy bridge follows the token, not the actor: a merge made with the workflow's
++   * own token starts no `push` run, and a merge made with the update's personal token
++   * does. A project naming its own deploy workflow is dispatched whatever it declares, so
++   * the only thing these two differ in is whether the merge asked for the bridge.
++   */
++  const DEPLOYS = { deploy: { your_workflow: "deploy.yml" } };
++  const dispatchedDeploy = (calls: string[][]): boolean =>
++    calls.some((argv) => argv[0] === "workflow" && argv[1] === "run");
++
++  test("a merge made with the workflow token dispatches the deploy, machinery's included", () => {
++    const { configDir, log, calls, cleanUp } = fixture(DEPLOYS);
++    try {
++      const answer = run(
++        [
++          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(RELEASE_PR) },
++          RELEASE_FILES,
++          ...withoutFiles,
++          STATUS_OK,
++          { match: ["pr", "merge"], stdout: "" },
++          { match: ["git/refs/heads/"], stdout: "" },
++          { match: ["workflow"], stdout: "" },
++        ],
++        { actor: "machinery", autoMerge: RELEASE_ALLOWED },
++        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
++      );
++      expect(answer.stage, answer.detail).toBe("merged");
++      expect(dispatchedDeploy(calls()), "a workflow-token merge starts no push run, so nothing else deploys").toBe(true);
++    } finally {
++      cleanUp();
++    }
++  });
++
++  test("a merge made with the update's token does not dispatch the deploy: its merge is a push", () => {
++    const { configDir, log, calls, cleanUp } = fixture(DEPLOYS);
++    try {
++      const answer = run(
++        [
++          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(CHILD_VIEW) },
++          ...CHILD_READS.filter((rule) => !rule.match.includes("commits/abc123/check-runs")),
++          { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [PASSED] }) },
++          { match: ["pr", "merge"], stdout: "" },
++          { match: ["workflow"], stdout: "" },
++        ],
++        { actor: "machinery", token: "update-token", autoMerge: UPDATE_ALLOWED },
++        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
++      );
++      expect(answer.stage, answer.detail).toBe("merged");
++      expect(merged(calls())).toBe(true);
++      expect(dispatchedDeploy(calls())).toBe(false);
++    } finally {
++      cleanUp();
++    }
++  });
++
+   test("the machinery refuses a pull request with no marker, and merges nothing", () => {
+     const { configDir, log, calls, cleanUp } = fixture();
+     try {
+diff --git a/src/adapters/github/merge-execution.ts b/src/adapters/github/merge-execution.ts
+index 3fb6a7295..4bd806772 100644
+--- a/src/adapters/github/merge-execution.ts
++++ b/src/adapters/github/merge-execution.ts
+@@ -190,15 +190,13 @@ export function executeMerge(request: MergeRequest): MergeExecution {
+   let branchRemains: string | undefined;
+   if (actor === "agent") {
+     if (!deleteMergedBranch(repo, refs.headRefName)) branchRemains = refs.headRefName;
+-    // Nothing else will: this merge produced no `push` event, because GitHub starts no
+-    // workflow run for events the run's own token triggered.
+-    //
+-    // The machinery's bridge stays with the machinery, because only the caller knows
+-    // which token it merged with: `release.yml` merges with `GITHUB_TOKEN` and
+-    // dispatches the deploy itself a line later, while the update merges with a
+-    // personal access token whose merge IS a push and needs no bridge at all.
+-    dispatchCd(refs.baseRefName);
+   }
++  // Nothing else will: a merge made with the workflow's own token produces no `push`
++  // event, because GitHub starts no workflow run for events that token triggered. That
++  // is the agent's merge and the release's alike (`deploy.on_merge` relies on it), so it
++  // follows the token and not the actor. A merge made with the update's personal access
++  // token IS a push and needs no bridge — dispatching there would deploy twice.
++  if (token === undefined) dispatchCd(refs.baseRefName);
+ 
+   return { standing, declared, refs, readiness, stage: "merged", detail: "", ...(branchRemains ? { branchRemains } : {}) };
+ }
+diff --git a/src/entrypoints/machinery/auto-merge.test.ts b/src/entrypoints/machinery/auto-merge.test.ts
+new file mode 100644
+index 000000000..f370600f4
+--- /dev/null
++++ b/src/entrypoints/machinery/auto-merge.test.ts
+@@ -0,0 +1,131 @@
++import { describe, expect, test } from "bun:test";
++import { mkdtempSync, readFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
++import { hermeticEnv, makeConfigDir, removeTemp } from "./testing/harness.ts";
++
++/**
++ * `auto-merge.ts` as the job runs it: the pull request the machinery would merge is
++ * merged, and every other one — a person's, or one touching other files — ends labelled
++ * `waiting-for-person` with the refusing condition in a comment, and is never merged.
++ * Whether a pull request is eligible is `domain/delivery/auto-merge.test.ts`'s; these
++ * pin what the job does with each answer.
++ */
++const SCRIPT = join(import.meta.dir, "auto-merge.ts");
++
++const MARKED = "<!-- atomaton:auto-merge=release -->\n";
++const VIEW = {
++  isDraft: false,
++  author: { is_bot: true, login: "app/github-actions" },
++  state: "OPEN",
++  headRefOid: "abc123",
++  headRefName: "atomaton/release-1.2.3",
++  baseRefName: "main",
++  title: "Release 1.2.3",
++  labels: [],
++  body: MARKED,
++};
++
++/** Every read the merge makes, answered for a green, mergeable pull request. */
++const reads = (files: string[]): unknown[] => [
++  { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
++  { match: ["compare/"], stdout: "0" },
++  {
++    match: ["commits/abc123/check-runs"],
++    stdout: JSON.stringify({
++      check_runs: [
++        { name: "atomaton-check", status: "completed", conclusion: "success", external_id: "", completed_at: "2026-01-01T00:00:00Z" },
++      ],
++    }),
++  },
++  { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
++  { match: ["rules/branches/main"], stdout: "[]" },
++  { match: ["pulls/7/files"], stdout: files.map((file) => JSON.stringify(["modified", file, ""])).join("\n") },
++  { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
++  {
++    match: ["commits/abc123/status"],
++    stdout: JSON.stringify({
++      sha: "abc123",
++      statuses: [{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }],
++    }),
++  },
++  { match: ["api", "issues/7/comments"], stdout: "[]" },
++  { match: ["git/refs/heads/"], stdout: "" },
++  { match: ["workflow"], stdout: "" },
++];
++
++function runScript(view: unknown, files: string[]): string[] {
++  const dir = mkdtempSync(join(tmpdir(), "atomaton-auto-merge-"));
++  const configDir = makeConfigDir({ release: { bump: { command: "true", paths: ["package.json"] } } });
++  const log = join(dir, "gh.log");
++  try {
++    const proc = Bun.spawnSync({
++      cmd: [process.execPath, SCRIPT, "--repo", "o/r", "--number", "7"],
++      stdout: "pipe",
++      stderr: "pipe",
++      env: {
++        ...hermeticEnv(),
++        ATOMATON_MACHINERY_ROOT: configDir,
++        ATOMATON_FAKE_GH: FAKE_GH_IMPL,
++        FAKE_GH_LOG: log,
++        FAKE_GH_RESPONSES: JSON.stringify([
++          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(view) },
++          { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: (view as { body: string }).body }) },
++          ...reads(files),
++          { match: ["pr", "merge"], stdout: "" },
++          // The turn-label move reads the node before it writes and again to confirm: the
++          // label is not worn at first, and is once the write has been made.
++          {
++            match: ["api", "repos/o/r/issues/7"],
++            attempt: 1,
++            stdout: JSON.stringify({ state: "open", pull_request: {}, labels: [] }),
++          },
++          {
++            match: ["api", "repos/o/r/issues/7"],
++            stdout: JSON.stringify({ state: "open", pull_request: {}, labels: [{ name: "atomaton/waiting-for-person" }] }),
++          },
++          // The label and the comment: whatever else the script writes is answered too.
++          { match: ["POST"], stdout: "{}" },
++          { match: ["DELETE"], stdout: "{}" },
++          { match: ["issue", "comment"], stdout: "" },
++        ]),
++      },
++    });
++    expect(proc.exitCode, proc.stderr.toString()).toBe(0);
++    return readFileSync(log, "utf8")
++      .trim()
++      .split("\n")
++      .filter(Boolean)
++      .map((line) => (JSON.parse(line) as string[]).join(" "));
++  } finally {
++    removeTemp(dir);
++    removeTemp(configDir);
++  }
++}
++
++const merged = (calls: string[]): boolean => calls.some((call) => call.includes("pr merge 7"));
++const labelled = (calls: string[]): boolean => calls.some((call) => call.includes("labels") && call.includes("waiting-for-person"));
++const commented = (calls: string[]): string | undefined => calls.find((call) => call.includes("issue comment 7"));
++
++describe("auto-merge", () => {
++  test("a marked release pull request the machinery opened, touching only the bump's files, is merged", () => {
++    const calls = runScript(VIEW, ["package.json"]);
++    expect(merged(calls)).toBe(true);
++    expect(labelled(calls), "a merged pull request is not handed to anybody").toBe(false);
++  });
++
++  test("a marked pull request a person opened is labelled waiting-for-person with the condition, and not merged", () => {
++    const calls = runScript({ ...VIEW, author: { is_bot: false, login: "someone" } }, ["package.json"]);
++    expect(merged(calls)).toBe(false);
++    expect(labelled(calls)).toBe(true);
++    expect(commented(calls)).toContain("not opened by a bot");
++  });
++
++  test("a marked pull request touching other files is labelled waiting-for-person with the files, and not merged", () => {
++    const calls = runScript(VIEW, ["package.json", "src/evil.ts"]);
++    expect(merged(calls)).toBe(false);
++    expect(labelled(calls)).toBe(true);
++    expect(commented(calls)).toContain("src/evil.ts");
++  });
++});
+diff --git a/src/entrypoints/machinery/auto-merge.ts b/src/entrypoints/machinery/auto-merge.ts
+new file mode 100644
+index 000000000..f0f8bffcb
+--- /dev/null
++++ b/src/entrypoints/machinery/auto-merge.ts
+@@ -0,0 +1,105 @@
++#!/usr/bin/env bun
++/**
++ * auto-merge.ts — merge a pull request the machinery marked for its own merge, or hand
++ * it to a person and say why.
++ *
++ * Run by the `auto-merge` job of `atomaton-validate-pr`, after a green verdict, from the
++ * default branch's machinery. Nothing here decides who may be merged: that is
++ * `executeMerge`'s (`machineryMayMerge` → `autoMergeEligibility`). This script chooses
++ * the credential the marker's kind names, asks, and reports the answer on the pull
++ * request.
++ *
++ * The marker is a claim, so reading the kind from the body to pick a token gives it no
++ * power: a kind the table does not know picks the workflow token and is refused by the
++ * eligibility, and a known kind whose token does not match the merge is refused too.
++ *
++ * A refusal is not a failed job. The pull request carries it — `waiting-for-person` and a
++ * comment with the condition — and the job ends green, so what a person reads is the pull
++ * request rather than a red run. Only a pull request that could not be judged at all
++ * (`throwOnFailure`) fails the job, after saying so on the pull request the same way.
++ *
++ * Usage:
++ *   auto-merge.ts --repo OWNER/REPO --number N
++ */
++import { parseArgs } from "node:util";
++import { commentOn } from "../../adapters/github/comments.ts";
++import { executeMerge } from "../../adapters/github/merge-execution.ts";
++import { readPullRequest } from "../../adapters/github/pull-request.ts";
++import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
++import { loadConfig } from "../../adapters/runner/config.ts";
++import { AUTO_MERGE_KINDS, autoMergeMarkerKind } from "../../domain/delivery/auto-merge.ts";
++import { applyTurnLabels } from "./lib/turn-labels.ts";
++import { defineScript } from "./lib/script-ref.ts";
++
++export interface AutoMergeArgs {
++  /** `owner/name` of the repository — this one. */
++  repo: string;
++  /** The pull request to merge. A string: a workflow step passes it as text. */
++  number: string;
++}
++
++export const ref = defineScript<AutoMergeArgs>(import.meta.url);
++
++/**
++ * Leave the pull request with a person, and the reason where they read it.
++ *
++ * `handoffCheck: false`: the verdict that got here was green, so the hand-off check would
++ * only re-read what it just wrote, and a refusal must not start a run of its own.
++ */
++function handBack(repo: string, number: number, detail: string): void {
++  console.error(`[auto-merge] #${number} is left to a person: ${detail}`);
++  applyTurnLabels("with-person", repo, String(number), { handoffCheck: false });
++  commentOn(repo, number, `Not merged automatically: ${detail}\n\nThis pull request is left for a person to merge.`);
++}
++
++function main(): void {
++  const { values } = parseArgs({
++    args: Bun.argv.slice(2),
++    options: { repo: { type: "string" }, number: { type: "string" } },
++  });
++  const repo = (values.repo ?? process.env.GITHUB_REPOSITORY ?? "").trim();
++  const number = Number((values.number ?? "").trim());
++  if (!repo || !Number.isInteger(number) || number <= 0) {
++    console.error("usage: auto-merge.ts --repo OWNER/REPO --number N  (or set GITHUB_REPOSITORY)");
++    process.exit(2);
++  }
++
++  const read = readPullRequest<{ body?: string }>(repo, number, "body");
++  if (!read.known) {
++    handBack(repo, number, `the pull request could not be read (${read.why})`);
++    process.exit(1);
++  }
++  const kindName = autoMergeMarkerKind(read.value.body ?? "");
++  const kind = kindName !== undefined && Object.hasOwn(AUTO_MERGE_KINDS, kindName) ? AUTO_MERGE_KINDS[kindName] : undefined;
++
++  // The workflow's own token (undefined) or the update's. A kind that wants the update's
++  // and has none set cannot be merged as it, and must not fall back to the other.
++  let token: UpdateToken | undefined;
++  if (kind?.token === "update") {
++    token = updateTokenFromEnv() ?? undefined;
++    if (token === undefined) {
++      handBack(repo, number, "an update merges with `ATOMATON_UPDATE_TOKEN`, and this repository has not set it");
++      return;
++    }
++  }
++
++  const execution = executeMerge({
++    repo,
++    number,
++    actor: "machinery",
++    ...(token === undefined ? {} : { token }),
++    autoMerge: { releasePaths: loadConfig().release?.bump?.paths ?? [] },
++    throwOnFailure: (message) => {
++      handBack(repo, number, `it could not be judged: ${message}`);
++      process.exit(1);
++    },
++  });
++
++  if (execution.stage === "merged") {
++    console.error(`[auto-merge] merged #${number} into ${execution.refs.baseRefName}`);
++    return;
++  }
++  handBack(repo, number, execution.detail);
++}
++
++if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/merge-pr.ts b/src/entrypoints/machinery/merge-pr.ts
+index 9de648eaa..e7a3d661a 100644
+--- a/src/entrypoints/machinery/merge-pr.ts
++++ b/src/entrypoints/machinery/merge-pr.ts
+@@ -53,7 +53,7 @@ function main(): void {
+   }
+ 
+   // The merge is made with the ambient token — the workflow's own — so it fires no
+-  // `push`, and the step's `dispatch-cd.ts` call is the bridge for the deploy.
++  // `push`, and `executeMerge` dispatches the deploy itself.
+   const execution = executeMerge({
+     repo,
+     number,
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index d71bc6d21..84caa9c6a 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -627,8 +627,44 @@ describe("notifyCiWaiting, through the whole script", () => {
+     expect(v.out.next_agent).toBe("reviewer");
+     expect(v.out.next_claim_kind).toBe("body");
+     expect(v.out.hand_to_person).toBe("false");
++    expect(v.out.auto_merge, "an unmarked pull request is not the auto-merge job's").toBe("false");
+   });
+ 
++  /**
++   * A pull request marked for auto-merge, green: the `auto-merge` job owns the outcome. The
++   * body even names a reviewer here, and still nobody is dispatched and no label is
++   * written — a reviewer started beside the merge would race it.
++   */
++  const MARKED = "<!-- atomaton:auto-merge=release -->\n/reviewer\n";
++  const markedRules = [
++    { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: MARKED }) },
++    { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: MARKED },
++  ];
++  const openedThread = [
++    {
++      id: 600,
++      body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=0 run=2 -->\nOpened the pull request.",
++      user: { type: "Bot" },
++    },
++  ];
++
++  test("a green marked pull request starts nobody, writes no label, and is the auto-merge job's", () => {
++    const v = runValidation({
++      existing: ciActionRun("completed", "success"),
++      agents: ["reviewer"],
++      thread: openedThread,
++      extraRules: markedRules,
++    });
++    expect(v.out.next_agent).toBe("");
++    expect(v.out.hand_to_person).toBe("false");
++    expect(v.out.auto_merge).toBe("true");
++  });
++
++  test("a red marked pull request is not the auto-merge job's", () => {
++    const v = runValidation({ ...redVerdict, extraRules: markedRules });
++    expect(v.out.auto_merge).toBe("false");
++  }, 30_000);
++
+   // Red deliberately does NOT report it. The label write runs the hand-off check
+   // (#632), which dispatches a validation for a required check that is failing on the
+   // head — on red, every time — and that validation's verdict would land here again.
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index 456ddca46..be30dd82d 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -176,6 +176,7 @@ import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
+ import { checksWaitMinutes, getWorkflowName } from "../../adapters/runner/config.ts";
+ import { DEFAULT_CI_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+ import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
++import { autoMergeMarkerKind } from "../../domain/delivery/auto-merge.ts";
+ import { isTrue } from "./lib/flags.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { threadStandingOn } from "./lib/thread-standing.ts";
+@@ -1521,6 +1522,16 @@ function main(): void {
+         ? decideValidationOutcome({ ...decisionInput, repairCalled: true })
+         : { ...outcome, next: { agent: outcome.repair, claim: { kind: "comment", id } } };
+   }
++  // A green verdict on a pull request marked for auto-merge belongs to the `auto-merge`
++  // job, which merges it or hands it to a person with the reason. So this run starts
++  // nobody and moves no label: a reviewer dispatched here would race the merge, and a
++  // label written here would be the opposite of what the job then writes. Red is not
++  // the job's — the failure brief and its dispatch are unchanged.
++  const autoMerge = autoMergeMarkerKind(prBody) !== undefined && contextsPassed(outcome.verdict);
++  if (autoMerge) {
++    const { next: _dropped, ...unhanded } = outcome;
++    outcome = unhanded;
++  }
+ 
+   // One check run per required context, all carrying the same conclusion. The list
+   // is this script's — it read the ruleset — and the conclusion is the domain's, in
+@@ -1733,7 +1744,9 @@ function main(): void {
+     // step output rather than something the label step re-derives, because the hold is
+     // read here and re-reading it after the dispatch step could see a thread this
+     // validation just changed.
+-    hand_to_person: handsToPerson(outcome, hold),
++    hand_to_person: !autoMerge && handsToPerson(outcome, hold),
++    // Whether the `auto-merge` job takes this pull request: marked, and green.
++    auto_merge: autoMerge,
+     // The record this verdict wrote over the park it ended (#1347), so the label move
+     // that follows can anchor on its own ending's word rather than on the park: an
+     // ending newer than the anchor is the thread having moved, and that ending is this
+diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
+index 5e07fcbe6..90c092a98 100644
+--- a/src/workflows/atomaton-validate-pr.wac.ts
++++ b/src/workflows/atomaton-validate-pr.wac.ts
+@@ -16,6 +16,7 @@ import { ref as validateDeliverableRef } from "../entrypoints/machinery/validate
+ import { ref as verifyUpdateOverwriteRef } from "../entrypoints/machinery/verify-update-overwrite.ts";
+ import { ref as releaseVerifyEntryRef } from "../entrypoints/machinery/release-verify-entry.ts";
+ import { ref as verifyFollowedDefinitionsRef } from "../entrypoints/machinery/verify-followed-definitions.ts";
++import { ref as autoMergeRef } from "../entrypoints/machinery/auto-merge.ts";
+ import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch-agent.ts";
+ import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
+ import { WAIT_CEILING_MINUTES, WAIT_MARGIN_MINUTES } from "../domain/delivery/wave-plan.ts";
+@@ -530,6 +531,9 @@ const validateStep = new TypedOutputsStep(
+     "conclusion",
+     "verdict_passed",
+     "hand_to_person",
++    // Marked for auto-merge and green: the `auto-merge` job's condition, and the reason
++    // the dispatch and the label steps below see no next agent and no hand-off.
++    "auto_merge",
+     "summary",
+     "ci_run",
+     "cannot_check",
+@@ -541,6 +545,62 @@ const validateStep = new TypedOutputsStep(
+   ] as const,
+ );
+ 
++/**
++ * Merge a pull request the machinery marked for its own merge, once its verdict is green.
++ *
++ * Built the way `launchGateJob` is (`atomaton-check.wac.ts`): a job after the verdict that
++ * holds the permissions and the secret, so the `validate` job — which checks out the pull
++ * request's tree and runs its checks — holds neither. It checks out the default branch's
++ * machinery only; nothing of the branch under test runs here.
++ *
++ * `ATOMATON_UPDATE_TOKEN` is here because an update merges as that identity (its merge is
++ * a `push`, which starts the deploy); a release merges with the workflow's own token and
++ * `executeMerge` bridges the deploy. Which one a merge uses, and whether it may be made
++ * at all, is `executeMerge`'s — see `entrypoints/machinery/auto-merge.ts`.
++ *
++ * `statuses: read` is what the provenance status on the head is read with; this job holds
++ * no `statuses: write`, which is exactly what makes that status proof of who wrote it.
++ *
++ * Serialised per pull request and never cancelled: a merge that is cut off half way is
++ * the one outcome nobody decided.
++ */
++function autoMergeJob(validateJob: DefinedJob<Record<"auto_merge", string>>): DefinedJob {
++  return new DefinedJob(
++    "auto-merge",
++    {
++      needs: [validateJob],
++      // The implicit `success()` stays: a verdict whose job failed is not merged.
++      if: JobCondition.is(validateJob.rawOutputs.auto_merge, "true"),
++      "runs-on": runsOn("default"),
++      "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
++      permissions: {
++        contents: "write",
++        "pull-requests": "write",
++        issues: "write",
++        actions: "write",
++        checks: "read",
++        statuses: "read",
++      },
++      concurrency: { group: "atomaton-auto-merge-${{ inputs.number }}", "cancel-in-progress": false },
++    },
++    [
++      defaultBranchCheckout("Checkout the default branch, which holds the machinery"),
++      ...setupBunSteps(),
++      new TypedOutputsStep({
++        name: "Merge the pull request, or leave it to a person with the reason",
++        shell: "bash",
++        env: {
++          GH_TOKEN: "${{ github.token }}",
++          ATOMATON_UPDATE_TOKEN: "${{ secrets.ATOMATON_UPDATE_TOKEN }}",
++          REPO: "${{ github.repository }}",
++          NUMBER: "${{ inputs.number }}",
++        },
++        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, autoMergeRef, { repo: "\${REPO}", number: "\${NUMBER}" })}\n`,
++      }),
++    ],
++  );
++}
++
+ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
+   name: "Atomaton Validate PR",
+   // The run's own name, carrying the pull request it is validating (#1318).
+@@ -609,6 +669,7 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
+         "cancel-in-progress": true,
+       },
+       permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write" },
++      outputs: { auto_merge: validateStep.outputs.auto_merge },
+       // The verdict is the last word, so it waits for both stages — and runs whatever they
+       // concluded, because the one thing this job must never do is leave the pull request with
+       // a required context that never moves. A stage that failed is folded into the report
+@@ -811,5 +872,7 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
+         })}\n`,
+       }),
+     ],
+-  ).jobs(),
++  )
++    .then((validateJob) => autoMergeJob(validateJob))
++    .jobs(),
+ ]);
+diff --git a/tests/contract/auto-merge-job.test.ts b/tests/contract/auto-merge-job.test.ts
+new file mode 100644
+index 000000000..7ade8e59d
+--- /dev/null
++++ b/tests/contract/auto-merge-job.test.ts
+@@ -0,0 +1,98 @@
++/**
++ * auto-merge-job.test.ts — the `auto-merge` job of `atomaton-validate-pr`, and who may
++ * write the status it trusts.
++ *
++ * The job merges with the workflow's token and the update's secret, so what keeps it
++ * safe is its shape: it runs only after the verdict, only for a marked pull request,
++ * only machinery from the default branch, and it is the one job here with the secret.
++ * The provenance status it reads (`atomaton/auto-merge`) is proof only while nothing an
++ * agent runs can write one, so `statuses: write` is pinned to the two workflows that do.
++ */
++import { describe, expect, test } from "bun:test";
++import { readdirSync, readFileSync } from "node:fs";
++import { ATOMATON_WORKFLOW_PERMISSIONS } from "../../src/workflows/actions/permissions.ts";
++
++const DIR = "dist/.github/workflows";
++
++interface Step {
++  name?: string;
++  uses?: string;
++  run?: string;
++  with?: Record<string, string>;
++  env?: Record<string, string>;
++  if?: string;
++}
++interface Job {
++  needs?: string | string[];
++  if?: string;
++  permissions?: Record<string, string>;
++  steps?: Step[];
++  outputs?: Record<string, string>;
++}
++interface Workflow {
++  permissions?: Record<string, string>;
++  jobs: Record<string, Job>;
++}
++
++const load = (file: string): Workflow => Bun.YAML.parse(readFileSync(`${DIR}/${file}`, "utf8")) as Workflow;
++const validate = load("atomaton-validate-pr.yml");
++const job = validate.jobs["auto-merge"] as Job;
++
++describe("the auto-merge job", () => {
++  test("it runs after the verdict, and only for a pull request the verdict marked and passed", () => {
++    expect(job.needs).toEqual(["validate"]);
++    // No status function: a `validate` that failed is not merged.
++    expect(job.if).toBe("needs.validate.outputs.auto_merge == 'true'");
++    expect(validate.jobs.validate?.outputs?.auto_merge).toBe("${{ steps.validate.outputs.auto_merge }}");
++  });
++
++  test("it runs the default branch's machinery and never the pull request's tree", () => {
++    const steps = job.steps ?? [];
++    const checkouts = steps.filter((step) => step.uses?.startsWith("actions/checkout"));
++    expect(checkouts).toHaveLength(1);
++    expect(checkouts[0]?.with?.ref).toBe("${{ github.event.repository.default_branch }}");
++    expect(JSON.stringify(steps)).not.toContain("inputs.branch");
++  });
++
++  test("it alone holds ATOMATON_UPDATE_TOKEN, and holds no write to checks or statuses", () => {
++    const holders = Object.entries(validate.jobs)
++      .filter(([, candidate]) => JSON.stringify(candidate).includes("secrets.ATOMATON_UPDATE_TOKEN"))
++      .map(([name]) => name);
++    expect(holders).toEqual(["auto-merge"]);
++    expect(job.permissions).toEqual({
++      contents: "write",
++      "pull-requests": "write",
++      issues: "write",
++      actions: "write",
++      checks: "read",
++      statuses: "read",
++    });
++  });
++
++  test("the verdict job neither merges nor holds the secret, and the reviewer dispatch is still gated on a next agent", () => {
++    const steps = validate.jobs.validate?.steps ?? [];
++    const dispatch = steps.find((step) => step.name === "Dispatch the agent the result calls for");
++    expect(dispatch?.if).toBe("steps.validate.outputs.next_agent != ''");
++    expect(JSON.stringify(steps)).not.toContain("auto-merge.ts");
++  });
++});
++
++describe("statuses: write", () => {
++  const GRANTED_TO = new Set(["atomaton-release.yml", "atomaton-update.yml"]);
++
++  test("only the release and update workflows grant it", () => {
++    const granting = readdirSync(DIR)
++      .filter((file) => file.endsWith(".yml"))
++      .filter((file) => {
++        const workflow = load(file);
++        return [workflow.permissions, ...Object.values(workflow.jobs).map((candidate) => candidate.permissions)].some(
++          (permissions) => permissions?.statuses === "write",
++        );
++      });
++    expect(granting.filter((file) => !GRANTED_TO.has(file))).toEqual([]);
++  });
++
++  test("an agent's jobs do not get it", () => {
++    expect((ATOMATON_WORKFLOW_PERMISSIONS as Record<string, string>).statuses).toBeUndefined();
++  });
++});
