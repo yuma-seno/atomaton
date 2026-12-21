@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:30:31.738Z",
-  "runNumber": "3207",
+  "generatedAt": "2026-12-21T09:30:41.243Z",
+  "runNumber": "1596",
   "issues": [
     {
       "number": 1954,
@@ -1043,20 +1043,6 @@
       ]
     },
     {
-      "number": 1959,
-      "title": "人に返事を求めて終わった run が「子の完了待ち」の印を残し、人の返事が消される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1959",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T09:30:19Z",
-      "prs": []
-    },
-    {
       "number": 1839,
       "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1839",
@@ -1110,7 +1096,21 @@
         "done": 0,
         "total": 3
       },
-      "updatedAt": "2026-12-21T09:28:42Z",
+      "updatedAt": "2026-12-21T09:30:40Z",
+      "prs": []
+    },
+    {
+      "number": 1959,
+      "title": "人に返事を求めて終わった run が「子の完了待ち」の印を残し、人の返事が消される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1959",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T09:30:19Z",
       "prs": []
     },
     {
@@ -1133,10 +1133,25 @@
               "url": "https://github.com/yuma-seno/atomaton/issues/1962",
               "state": "running",
               "parent": 1960,
-              "children": [],
+              "children": [
+                {
+                  "number": 1969,
+                  "title": "gh 呼び出し記録 1/2: GhCallRecord・書き出し・集計 script・listGhCallRecords（workflow 変更なし）",
+                  "url": "https://github.com/yuma-seno/atomaton/issues/1969",
+                  "state": "open",
+                  "parent": 1962,
+                  "children": [],
+                  "progress": {
+                    "done": 0,
+                    "total": 0
+                  },
+                  "updatedAt": "2026-12-21T09:30:38Z",
+                  "prs": []
+                }
+              ],
               "progress": {
                 "done": 0,
-                "total": 0
+                "total": 1
               },
               "updatedAt": "2026-12-21T09:28:07Z",
               "prs": []
@@ -10778,30 +10793,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-06T13:53:06Z"
-        }
-      ]
-    },
-    {
-      "number": 1004,
-      "title": "fetch の打ち切りは全文をファイルに保存し、パスで続きを読めるようにする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1004",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-06T13:52:23Z",
-      "prs": [
-        {
-          "number": 1005,
-          "title": "fetch: save a response over the budget, and name the file so its tail is one read away",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1005",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-06T13:28:42Z"
         }
       ]
     }
