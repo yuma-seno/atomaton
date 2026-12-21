@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T01:24:04.301Z",
-  "runNumber": "3089",
+  "generatedAt": "2026-12-21T01:24:24.159Z",
+  "runNumber": "3096",
   "issues": [
     {
       "number": 1759,
@@ -739,7 +739,7 @@
         "done": 9,
         "total": 9
       },
-      "updatedAt": "2026-12-21T01:22:01Z",
+      "updatedAt": "2026-12-21T01:24:10Z",
       "prs": [
         {
           "number": 1904,
@@ -748,7 +748,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T01:24:08Z"
+          "updatedAt": "2026-12-21T01:24:24Z"
         }
       ]
     },
@@ -794,14 +794,14 @@
               "number": 1902,
               "title": "park_record の残りの整理・テスト名・script またぎ試験（#1898 の 6/6）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1902",
-              "state": "open",
+              "state": "running",
               "parent": 1898,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T01:22:11Z",
+              "updatedAt": "2026-12-21T01:24:23Z",
               "prs": []
             },
             {
