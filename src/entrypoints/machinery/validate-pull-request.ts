@@ -645,22 +645,23 @@ function listCheckRuns(repo: string, headSha: string, name: string): ListedCheck
 
 /**
  * Send one check-run write — a `POST` that creates it or a `PATCH` that moves the one
- * already there — retrying a failed write once.
+ * already there — retrying a failed write after each of `writeBackoffSeconds`. Returns
+ * whether it landed.
  *
  * Transport only: what goes in the body is the caller's, and a creation's body is built
  * by `mirrorCheckRunBody` so the marker identifying it cannot be left out.
  *
+ * The delays are seconds because the failure that matters is a rate limit (#1987: the
+ * 403 "API rate limit exceeded for installation" a validation met at 08:56, after which
+ * PR #1942's head never carried the check): a retry a moment later meets the same limit,
+ * so the first retry waits.
+ *
  * A failed write used to be a `WARN` and nothing else — the run went on to exit green,
  * the required context was absent from the commit, and a pull request could be handed
  * to a person who then could not merge it (#632). The `::error::` puts the failure
- * where the run's own summary is read and names the context, so "which check is
- * missing" does not have to be worked out from the commit afterwards.
- *
- * The exit code deliberately does not follow it. The steps after this one read this
- * script's outputs through `if:` conditions, so a red step stops the chain — the
- * verdict is never dispatched, the run's result is never posted — over a failure whose
- * only consequence is that the commit is not yet mergeable. `lib/handoff-validation.ts`
- * is the other half: it looks for exactly this gap when a turn reaches a person.
+ * where the run's own summary is read and names the context. A write that never lands
+ * is also remembered by the caller, which ends the run red once everything else this
+ * script does is written (see `main`).
  */
 function sendCheckRun(
   repo: string,
@@ -670,13 +671,15 @@ function sendCheckRun(
   verb: "POST" | "PATCH",
   path: string,
   fields: CheckRunFields,
-): void {
+): boolean {
   const send = () =>
     gh("api", "--method", verb, path, ...Object.entries(fields).flatMap(([key, value]) => ["-f", `${key}=${value}`]));
 
   let written = send();
-  if (written.code) {
-    log(`WARN could not write check "${name}" as ${conclusion}: ${written.stderr || written.stdout}; retrying once`);
+  for (const seconds of writeBackoffSeconds()) {
+    if (!written.code) break;
+    log(`WARN could not write check "${name}" as ${conclusion}: ${written.stderr || written.stdout}; retrying in ${seconds}s`);
+    if (seconds > 0) Bun.sleepSync(seconds * 1000);
     written = send();
   }
   if (written.code) {
@@ -684,9 +687,20 @@ function sendCheckRun(
       `::error::could not write the required check "${name}" on ${headSha.slice(0, 7)}: ` +
         `${written.stderr || written.stdout}`,
     );
-    return;
+    return false;
   }
   log(verb === "PATCH" ? `updated check "${name}" as ${conclusion}` : `wrote check "${name}" as ${conclusion}`);
+  return true;
+}
+
+/**
+ * Seconds to wait before each retry of a check-run write. `ATOMATON_CHECK_WRITE_BACKOFF_SECONDS`
+ * (comma-separated) replaces the default so a test does not wait it out.
+ */
+function writeBackoffSeconds(): number[] {
+  const configured = process.env.ATOMATON_CHECK_WRITE_BACKOFF_SECONDS;
+  if (configured === undefined) return [5, 15, 45];
+  return configured.split(",").map((part) => Number(part.trim()) || 0);
 }
 
 /**
@@ -738,7 +752,7 @@ export function mirrorNames(requiredContexts: readonly string[]): string[] {
  * stuck by the old behaviour is repaired by the next validation rather than needing a
  * new push, which is what makes this fix reach the commits it is about.
  */
-function writeCheckRun(repo: string, headSha: string, name: string, conclusion: string, ciConclusion: string): void {
+function writeCheckRun(repo: string, headSha: string, name: string, conclusion: string, ciConclusion: string): boolean {
   const listed = listCheckRuns(repo, headSha, name);
   // Which of these runs is this repository's to write. The identification is not this
   // script's rule to hold: `standing-verdict.ts` is where a mirror is told apart from a
@@ -753,20 +767,21 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion: 
     (run) => run.status !== "completed" || run.conclusion !== conclusion || run.output?.title !== recorded["output[title]"],
   );
   if (stale.length > 0) {
-    for (const run of stale) {
+    // Every one is attempted, so a single failure does not leave the others stale.
+    const landed = stale.map((run) =>
       sendCheckRun(repo, headSha, name, conclusion, "PATCH", `repos/${repo}/check-runs/${run.id}`, {
         conclusion,
         ...recorded,
-      });
-    }
-    return;
+      }),
+    );
+    return landed.every(Boolean);
   }
   if (mirrors.length > 0) {
     log(`check "${name}" is already ${conclusion} on ${headSha.slice(0, 7)}`);
-    return;
+    return true;
   }
 
-  sendCheckRun(
+  return sendCheckRun(
     repo,
     headSha,
     name,
@@ -1520,7 +1535,10 @@ function main(): void {
   // a stacked pull request's included, where the required list is empty and nothing
   // would otherwise be written anywhere readable from the head (#910).
   const conclusionForContexts = contextsPassed(outcome.verdict) ? "success" : "failure";
-  for (const name of mirrorNames(requiredContexts)) writeCheckRun(repo, headSha, name, conclusionForContexts, conclusion);
+  // Every name is attempted; whether all of them landed decides the exit code at the end.
+  const mirrorsLanded = mirrorNames(requiredContexts)
+    .map((name) => writeCheckRun(repo, headSha, name, conclusionForContexts, conclusion))
+    .every(Boolean);
 
   // The hold markers this pull request was being validated under (#965), taken back before
   // the brief is posted.
@@ -1729,6 +1747,11 @@ function main(): void {
     // about a run that never finished rather than a check that was never asked for.
     cannot_check: cannotCheck !== "",
   });
+
+  // Red only now, with everything above written: a run that ends green while the head
+  // carries no required check is how #1987 hid a rate limit. The outputs and comments are
+  // already out, so the failure costs the steps gated on a green step, not the record.
+  if (!mirrorsLanded) process.exitCode = 1;
 }
 
 if (import.meta.main) main();
