@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T03:17:11.237Z",
-  "runNumber": "3119",
+  "generatedAt": "2026-12-21T03:17:30.974Z",
+  "runNumber": "3120",
   "issues": [
     {
       "number": 1872,
@@ -43,6 +43,20 @@
           "parent": 1872,
           "children": [
             {
+              "number": 1910,
+              "title": "stale-lock と patrol を requestOf で判断する（#1898 の 3/6）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1910",
+              "state": "running",
+              "parent": 1898,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T03:17:29Z",
+              "prs": []
+            },
+            {
               "number": 1909,
               "title": "dispatch と request-stop を requestOf で判断する（#1898 の 2/6）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1909",
@@ -68,20 +82,6 @@
                 "total": 0
               },
               "updatedAt": "2026-12-21T03:16:07Z",
-              "prs": []
-            },
-            {
-              "number": 1910,
-              "title": "stale-lock と patrol を requestOf で判断する（#1898 の 3/6）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1910",
-              "state": "running",
-              "parent": 1898,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T03:13:50Z",
               "prs": []
             },
             {
