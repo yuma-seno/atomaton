@@ -10,7 +10,7 @@ The set is `tools.servers` in `.github/atomaton-runtime/defaults.yaml`. That fil
 | --- | --- | --- | --- |
 | `files` | Reads, searches and changes files in the work tree. Tools are named `read`, `grep`, `glob`, `edit`, `write`, `list`, with no server prefix. | none | default |
 | `files_readonly` | The same program started `--mode readonly`: `read`, `grep`, `glob`, `list` only, and `edit` and `write` are refused. For agents that must not change anything. | none | default |
-| `shell` | Runs one foreground command. Guarded, and holds no credentials of its own. | none | 3600 |
+| `shell` | Runs one foreground command. Guarded, and holds no credentials of its own. | none | 3660 |
 | `github` | Issues, pull requests, comments and every Git mutation. Includes `edit_sub_issue_body` and `close_sub_issue`, which change or close a child of the run's issue that no agent has been started on, and refuse once its thread holds a dispatch record. | `GH_TOKEN` | default |
 | `github_public` | Another repository's issues and pull requests: `search_public_issues` finds one by keyword, `read_public_thread` reads a thread whole. Read-only by construction. | `GH_TOKEN` | default |
 | `web` | Fetches a URL. Searching the web is a skill, not a tool. | none | default |
