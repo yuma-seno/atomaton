@@ -151,6 +151,7 @@ import { listLiveRuns, runOutcomeFor, validationStranded, type LiveRunListing } 
 import { patrolLaunchGate } from "./launch-gate.ts";
 import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
 import { commentOn, commentOnDetailed } from "../../adapters/github/comments.ts";
+import type { Request } from "../../domain/work/request.ts";
 import { readRequest } from "../../adapters/github/request-thread.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import {
@@ -341,7 +342,7 @@ function entryFailureLines(runUrl: string | undefined): string[] {
 }
 
 /** Why a person is told without three restarts having been spent: the rule that took the pass there. */
-type ImmediateReason = "stalled" | "refused" | "startup-failure";
+type ImmediateReason = "stalled" | "refused" | "startup-failure" | "contradictory";
 
 /** The sentence that opens a notice: what the patrol did, or what it was spared from doing. */
 function triedSentence(
@@ -366,6 +367,8 @@ function triedSentence(
       );
     case "refused":
       return `Atomaton: GitHub refused to start \`${args.agent}\` on this ${what}, and the same answer would come back.`;
+    case "contradictory":
+      return `Atomaton: this ${what} waits on work under it, and nothing is open under it. That state contradicts itself, so the patrol did not give the request back.`;
     case "startup-failure":
       return (
         `Atomaton: the run for \`${args.agent}\` on this ${what} failed to start (\`startup_failure\`)` +
@@ -896,8 +899,26 @@ function strandedAsk(
   node: OpenNode,
   standing: ReadableStanding,
   runs: () => LiveRunListing,
-): { readonly ask: number; readonly agent: string } | "skipped" | "waiting-on-children" {
+): { readonly ask: number; readonly agent: string } | "skipped" | "waiting-on-children" | "escalated" {
   const number = node.number;
+  // An expired wait on children with no children is a state that contradicts itself, not a
+  // normal expiry: it is not given back as `returned`, a person is told (#1974).
+  const contradictory = contradictoryWait(repo, node);
+  if (contradictory === "skipped") return "skipped";
+  if (contradictory !== undefined) {
+    const request = contradictory;
+    const told = escalate({
+      repo,
+      number,
+      type: node.pull_request === undefined ? "issue" : "pr",
+      agent: request.sender ?? "agent",
+      attempts: 0,
+      ask: request.ask,
+      reason: "contradictory",
+    });
+    log(`#${number}: the request #${request.ask} waits on children and there are none, ${told ? "so a person was told" : "and nothing was written"}`);
+    return told ? "escalated" : "skipped";
+  }
   // A request `requestOf` still returns as waiting for an agent, past the stale-ask grace,
   // with no run for the node: nothing is coming for it. It is read before the dispatch
   // hold's judgement below, which only knows asks that a marker or a command made.
@@ -960,6 +981,25 @@ function strandedAsk(
     if (!returned) return "skipped";
   }
   return { ask, agent };
+}
+
+/**
+ * The request `requestOf` returns as waiting on the subtree, past the stale-ask grace, while
+ * nothing is open under the node. `"skipped"` when the links could not be read: an unreadable
+ * count is not zero.
+ */
+function contradictoryWait(repo: string, node: OpenNode): Request | "skipped" | undefined {
+  const request = readRequest(repo, node.number);
+  if (request === undefined || request.state !== "waiting" || request.to !== "subtree") return undefined;
+  const entry = listComments(repo, node.number).find((comment) => comment.id === request.ask);
+  // A hold (a validation's, or one on an ancestor's base conflict) is an ending of the same
+  // shape that waits on no children; the passes above own it.
+  const body = entry?.body ?? "";
+  if (HOLD_TAG.hasProse(body) || readBaseSyncHolds(body).length > 0) return undefined;
+  if (!askExpired(entry?.created_at, Date.now())) return undefined;
+  const openUnder = openUnderOf(repo, node.number);
+  if (openUnder === undefined) return "skipped";
+  return openUnder === 0 ? request : undefined;
 }
 
 /**

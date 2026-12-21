@@ -559,6 +559,34 @@ describe("a waiting request that expired", () => {
     expect(r.status).toBe(0);
     expect(returnedBodies(r.ghCalls)).toEqual([]);
   });
+
+  /** A park on children: the request `requestOf` returns as waiting on the subtree. */
+  function park(id: number, hours: number) {
+    return {
+      id,
+      body: `<!-- atomaton:ended=waiting answers=1 run=42 to=subtree -->\n\nAtomaton: waiting on the work under this node.`,
+      user: { type: "Bot" },
+      created_at: hoursAgo(hours),
+    };
+  }
+
+  test("that waits on children when there are none is not returned: a person is told", () => {
+    const r = run(PASS, rules([markerVisible(), park(900, 3)]));
+    expect(r.status).toBe(0);
+    expect(returnedBodies(r.ghCalls)).toEqual([]);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    const told = posted(r.ghCalls).filter((body) => body.includes("atomaton:patrol=escalated"));
+    expect(told.length).toBeGreaterThan(0);
+    expect(told[0]).toContain("contradicts itself");
+    expect(told[0]).toContain("@alice");
+  });
+
+  test("that waits on children that are open is left alone", () => {
+    const r = run(PASS, rulesForNodes([{ number: 5, comments: [park(900, 3)], open: { subIssues: [7] } }]));
+    expect(r.status).toBe(0);
+    expect(returnedBodies(r.ghCalls)).toEqual([]);
+    expect(posted(r.ghCalls).filter((body) => body.includes("atomaton:patrol=escalated"))).toEqual([]);
+  });
 });
 
 describe("patrol-turns.ts", () => {

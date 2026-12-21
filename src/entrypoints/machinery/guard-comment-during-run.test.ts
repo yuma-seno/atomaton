@@ -1405,10 +1405,13 @@ describe("guard-comment-during-run.ts", () => {
       expect(noticeOf(r.ghCalls)).toBe("");
     });
 
-    test("with jobs is waiting for a runner: the comment is still taken down", () => {
+    // The guard holds a comment only for a request `requestOf` returns as waiting inside the
+    // stale-ask grace, or a live claim. This ask is past the grace, so a queued run that has
+    // jobs does not hold it either: the run listing is no longer what the guard asks.
+    test("with jobs does not hold an expired request: the comment is kept", () => {
       const r = attempt(1);
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/101"))).toBe(true);
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
     });
   });
 
