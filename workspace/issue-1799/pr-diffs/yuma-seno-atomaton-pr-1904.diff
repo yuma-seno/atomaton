@@ -1,0 +1,3489 @@
+diff --git a/.github/atomaton/config.yaml b/.github/atomaton/config.yaml
+index 4bf6873a7..8607c1426 100644
+--- a/.github/atomaton/config.yaml
++++ b/.github/atomaton/config.yaml
+@@ -248,6 +248,7 @@ chain:
+   labels:
+     in_progress: atomaton/in-progress
+     waiting_for_person: atomaton/waiting-for-person
++    waiting_for_retry: atomaton/waiting-for-retry
+     sub_issue: atomaton/sub-issue
+     launched: atomaton/launched
+ 
+diff --git a/docs/design/runner-selection.md b/docs/design/runner-selection.md
+index 3c030447e..c7f98e5c1 100644
+--- a/docs/design/runner-selection.md
++++ b/docs/design/runner-selection.md
+@@ -32,7 +32,7 @@ ${{ fromJSON(github.event.repository.private && (vars.ATOMATON_RUNS_ON_AGENT ||
+ - `plan-checks` / `plan-deploy` も `runsOn("default")` で置く。当初は「config を読むジョブなので自分を config で置けない」として `ubuntu-latest` に固定していたが、それは `config.yaml` 案の理由で、変数はジョブより前に読めるので当たらない。固定のままだと self-hosted のリポでも毎回の実行が hosted と self-hosted の 2 つの配置にまたがり、両者が共有する Actions キャッシュが行き来する。実際に、hosted の `plan-checks` が保存した bun のキャッシュ（`oven-sh/setup-bun` のもの。中身のパスが作業ディレクトリからの相対で、鍵に配置が入らない）を self-hosted のジョブが復元して `bun` が見つからずに落ちた（setup-bun#198）。例外はなくし、契約テストで固定する。
+ - reusable workflow `atomaton-runner.yml` に入力は足さない。呼ばれた側でも `vars` は呼び出し元リポの値で、`github.event` は呼び出し元のイベントである（仕様の理解。実測は下記）。
+ - `runner-label.ts` の「エージェントは Linux」の決定は維持。
+-- 値の検証（JSON 文字列を `resolveRunsOn` で読む）と警告は実装済み（validate-pr と patrol）。式の側で JSON が壊れていればワークフローは起動時にエラーになり、気づかないうちに別のランナーへ流れることはない。
++- 値の検証（JSON 文字列を `resolveRunsOn` で読む）と警告は実装済み（validate-pr のみ。patrol は出さない）。式の側で JSON が壊れていればワークフローは起動時にエラーになり、気づかないうちに別のランナーへ流れることはない。
+ 
+ ## 2. self-hosted イメージに必要な道具
+ 
+diff --git a/docs/how-to/run-on-a-self-hosted-runner.md b/docs/how-to/run-on-a-self-hosted-runner.md
+index 0d83b18c9..605395341 100644
+--- a/docs/how-to/run-on-a-self-hosted-runner.md
++++ b/docs/how-to/run-on-a-self-hosted-runner.md
+@@ -142,8 +142,7 @@ two small jobs, and it is the only way the notice can arrive while the pool is e
+ | Pull request check *Warn about runner variables that are invalid or ignored* | a variable is not a JSON array, is an empty list, or has an entry that is not a non-empty string | "repository variable … is invalid", with the reason |
+ | the same | the repository is public and a variable is set | "… is set but ignored", because the repository is public |
+ | the same | the repository is public and a `runs_on` in `checks.jobs` or `deploy.on_merge` names a self-hosted label | "… names a self-hosted runner in a public repository" |
+-| `atomaton-patrol` | the same variable problems, read on the default branch, under *Atomaton runner variables* | the same sentences |
+-| `atomaton-patrol` | a run queued more than 15 minutes | the notice issue described above, or, for a run with no jobs, the separate no-jobs issue |
++| `atomaton-patrol` | a run queued more than 15 minutes | the notice issue described above, which mentions the repository owner once, when it is opened; or, for a run with no jobs, the separate no-jobs issue |
+ 
+ The pull request step never fails the check: a warning that blocked merging would be a
+ second outage on top of the first. The pull request step reads the variables from the
+diff --git a/docs/reference/commands-and-labels.md b/docs/reference/commands-and-labels.md
+index f9f6c5c7c..fd25fe11b 100644
+--- a/docs/reference/commands-and-labels.md
++++ b/docs/reference/commands-and-labels.md
+@@ -71,12 +71,13 @@ A bare `/<agent>` on a line of its own, anywhere in the body outside fenced code
+ | --- | --- | --- | --- | --- |
+ | `atomaton/in-progress` | `chain.labels.in_progress` | At the start of a run, once it has claimed the node's turn (the runner's `taking` step). | When the turn goes back to a person, when the node closes, or when a `!stop` ends a park. The watch over a finished run and the patrol pass also take it off when the thread says no run holds the node. | An agent holds the turn; a comment now is removed. It is also what keeps two runs off one node. A parent whose run ended while a child an agent launched is still working keeps it, and is not given `atomaton/waiting-for-person`: the turn waits on the child, not on a person. |
+ | `atomaton/waiting-for-person` | `chain.labels.waiting_for_person` | When the turn returns to a person: the run released it, a hand-off was refused, a validation finished with nothing to dispatch. | When the next run takes the turn, or the node closes. | Only a person's reply moves this node on. Never put on a parent while a child an agent launched is still working; the children's reports wake the parent, and only its report can leave a question for a person. |
++| `atomaton/waiting-for-retry` | `chain.labels.waiting_for_retry` | When the turn is stopped and the patrol will restart it by itself. | When the next run takes the turn, the patrol hands the node to a person, or the node closes. | Nothing to do; a person who comments restarts it the usual way. |
+ | `atomaton/sub-issue` | `chain.labels.sub_issue` | When the `create_sub_issue` tool files a child under the run's issue. | Not removed by any code found. | The issue is a child delivery task; the parent's aggregation counts open children by this label. |
+ | `atomaton/launched` | `chain.labels.launched` | After the `launch_sub_agent` tool has dispatched an agent on a sub-issue. A failure to add it is only a warning. | Not removed by any code found. | A parent started this child itself. Nothing found reads it for a decision. |
+ 
+ - The first two are complements: `manage-turn-labels.ts` writes exactly one on an open node and neither on a closed one. It decides from the thread (`taking`, `giving-back`, `reconciling`, `closing`), not from what a step reports, and it checks by reading back that the move landed.
+ - The labels are written by the machinery. `create_root_issue` and `create_sub_issue` refuse a `labels` argument that carries either turn label, and `create_root_issue` refuses the sub-issue label.
+-- Label names are configurable with `chain.labels.in_progress`, `chain.labels.waiting_for_person`, `chain.labels.sub_issue` and `chain.labels.launched` ([config.md](config.md)); the defaults apply for any key not set.
+-- Creation: each writer creates its label if it is missing (`gh label create --force`), with a colour and description: in-progress `0366d6`, waiting-for-person `fbca04`, sub-issue `8250df`, launched `1f883d`. No repository setup is needed. Nothing was found that creates a label other than at the moment it is first applied.
++- Label names are configurable with `chain.labels.in_progress`, `chain.labels.waiting_for_person`, `chain.labels.waiting_for_retry`, `chain.labels.sub_issue` and `chain.labels.launched` ([config.md](config.md)); the defaults apply for any key not set.
++- Creation: each writer creates its label if it is missing (`gh label create --force`), with a colour and description: in-progress `0366d6`, waiting-for-person `fbca04`, waiting-for-retry `d4c5f9`, sub-issue `8250df`, launched `1f883d`. No repository setup is needed. Nothing was found that creates a label other than at the moment it is first applied.
+ 
+ See [glossary.md](glossary.md) for the terms used here.
+diff --git a/docs/reference/config.md b/docs/reference/config.md
+index 6a3ef338e..29be33751 100644
+--- a/docs/reference/config.md
++++ b/docs/reference/config.md
+@@ -34,6 +34,7 @@ This is the same check that runs as the required check on an agent's pull reques
+ | `chain.after_runs_without_change` | `2` | whole number; `0` means the default |
+ | `chain.labels.in_progress` | `atomaton/in-progress` | a label name |
+ | `chain.labels.waiting_for_person` | `atomaton/waiting-for-person` | a label name |
++| `chain.labels.waiting_for_retry` | `atomaton/waiting-for-retry` | a label name |
+ | `chain.labels.sub_issue` | `atomaton/sub-issue` | a label name |
+ | `chain.labels.launched` | `atomaton/launched` | a label name |
+ | `patrol.mode` | `on` | `on`, `off` |
+@@ -206,7 +207,7 @@ How many consecutive runs may push no commit, open no pull request and merge non
+ 
+ ### `chain.labels`
+ 
+-The four state labels the machinery writes ([commands-and-labels.md](commands-and-labels.md#state-labels)): `chain.labels.in_progress`, `chain.labels.waiting_for_person`, `chain.labels.sub_issue` and `chain.labels.launched`, with the defaults in the table above. Change them only on a name collision. This level accepts names of your own, so a misspelling here is not caught by the config check; the check does require every value to be a non-empty label name. They are not the labels in `merge.gates`, which a person applies.
++The five state labels the machinery writes ([commands-and-labels.md](commands-and-labels.md#state-labels)): `chain.labels.in_progress`, `chain.labels.waiting_for_person`, `chain.labels.waiting_for_retry`, `chain.labels.sub_issue` and `chain.labels.launched`, with the defaults in the table above. Change them only on a name collision. This level accepts names of your own, so a misspelling here is not caught by the config check; the check does require every value to be a non-empty label name. They are not the labels in `merge.gates`, which a person applies.
+ 
+ ## `patrol`
+ 
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 7fae5abea..9575a50df 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -47,7 +47,7 @@ import {
+ } from "../../adapters/github/thread.ts";
+ import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
+ import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
+-import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
++import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PATROL_REDISPATCHED, PATROL_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
+ import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
+ import { readThreadStanding } from "../../domain/work/thread-standing.ts";
+@@ -222,6 +222,16 @@ export interface RunnerDispatch {
+    * is the caller's own comment — see `DISPATCHES_TAG`.
+    */
+   fulfils?: number;
++  /**
++   * This dispatch is the patrol restarting `ask`: its marker then also carries the
++   * `/<agent>` line a person would have written and the `atomaton:patrol=redispatched`
++   * record, so one comment says who asked, for what, and counts as one attempt.
++   *
++   * The marker is posted with the workflow's `GITHUB_TOKEN`, never a PAT: the author
++   * being a bot is what keeps `isHuman` false, so the line is not read as a person's
++   * request and does not reset the attempt count.
++   */
++  restart?: { ask: number; attempt: number; limit: number };
+   /**
+    * Recognise a standing request as a PEER of this dispatch's own marker (#1196).
+    *
+@@ -587,7 +597,7 @@ function defers(d: RunnerDispatch, cause: string): boolean {
+  * Leave the dispatch for the patrol: write nothing, end no turn, tell nobody.
+  *
+  * A thread that reads "an agent was asked for" with no run coming is what the patrol
+- * exists to collect, and it counts attempts and tells a person when they run out. The
++ * exists to collect, and it counts the restarts that came to nothing, and tells a person when they run out. The
+  * ops log is the only record here, so a transient refusal that clears on its own leaves
+  * no notice behind.
+  */
+@@ -665,12 +675,19 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
+   const body = withLLMContext(
+     "exclude",
+     [
++      // A restart reads as a person's request would: the command line comes first, so the
++      // thread says who asked for what in the one shape every reader already knows.
++      ...(d.restart === undefined ? [] : [`/${d.agent}`]),
+       DISPATCH_TAG.write(d.agent),
++      ...(d.restart === undefined ? [] : [PATROL_TAG.write(PATROL_REDISPATCHED)]),
+       ...(startedBy === "" ? [] : [DISPATCHED_BY_TAG.write(startedBy)]),
+       // The request this dispatch went out for (#1299), so the thread can say it was
+       // served. Absent when the caller named none, which spends nothing.
+       ...(d.fulfils === undefined ? [] : [DISPATCHES_TAG.write({ kind: "comment", id: d.fulfils })]),
+-      `Atomaton: \`${d.agent}\` starting on this ${d.type === "pr" ? "pull request" : "issue"}.`,
++      d.restart === undefined
++        ? `Atomaton: \`${d.agent}\` starting on this ${d.type === "pr" ? "pull request" : "issue"}.`
++        : `Atomaton: nothing was going to start \`${d.agent}\` from [the request above](#issuecomment-${d.restart.ask}), ` +
++          `so the patrol started it (attempt ${d.restart.attempt} of ${d.restart.limit}).`,
+     ].join("\n"),
+   );
+   const { code, stdout, stderr } = gh(
+@@ -1044,7 +1061,6 @@ function refuseUnconfirmed(d: RunnerDispatch, why: string): "unconfirmed" {
+       agent: d.agent,
+       number: Number(d.number),
+       context: d.context,
+-      notify: d.notify ?? "",
+     }),
+   ].join("\n");
+   const { code, stdout, stderr } = gh(
+diff --git a/src/adapters/github/node-lock.test.ts b/src/adapters/github/node-lock.test.ts
+index 03a6ff2ec..6fab45aca 100644
+--- a/src/adapters/github/node-lock.test.ts
++++ b/src/adapters/github/node-lock.test.ts
+@@ -138,9 +138,13 @@ function ask(number: number, ownRunId: number | undefined = undefined, exclude?:
+  * Every run gets an id, because the read has to tell the run that is asking from the runs
+  * that are coming. `id` defaults to one no case here asks with.
+  */
+-function listing(...runs: { title: string; status: string; id?: number }[]): string {
++function listing(...runs: { title: string; status: string; id?: number; conclusion?: string; createdAt?: string }[]): string {
+   return JSON.stringify(
+-    runs.map((run) => ({ databaseId: run.id ?? 999, displayTitle: run.title, status: run.status })),
++    runs.map((run) => ({ databaseId: run.id ?? 999, displayTitle: run.title,
++      status: run.status,
++      conclusion: run.conclusion,
++      createdAt: run.createdAt,
++    })),
+   );
+ }
+ 
+@@ -209,7 +213,16 @@ describe("liveRunForNode", () => {
+       runs({ runner: listing({ title: "engineer on #42", status: "completed" }) }),
+       () => presence(42, undefined),
+     );
+-    expect(read.result).toEqual({ read: true, live: false });
++    expect(read.result).toMatchObject({ read: true, live: false });
++  });
++
++  test("how the newest finished run ended is carried with the answer", () => {
++    const at = "2026-01-01T00:00:00Z";
++    const read = withFakeGh(
++      runs({ runner: listing({ title: "engineer on #42", status: "completed", conclusion: "failure", createdAt: at }) }),
++      () => presence(42, undefined),
++    );
++    expect(read.result).toEqual({ read: true, live: false, lastEnded: { failure: true, at } });
+   });
+ 
+   test("another node's run, and a title that names no node, are not this node's", () => {
+diff --git a/src/adapters/github/run-status.ts b/src/adapters/github/run-status.ts
+index b26ee43d0..99c5301ed 100644
+--- a/src/adapters/github/run-status.ts
++++ b/src/adapters/github/run-status.ts
+@@ -31,8 +31,9 @@
+ import { ghRead } from "./gh.ts";
+ import { QUEUED_ALERT_MINUTES } from "../../domain/delivery/runner-health.ts";
+ import { parseRunTitle } from "../../domain/work/run-report.ts";
+-import type { ClaimLiveness, RunPresenceRead, RunStatusRead } from "../../domain/work/stale-lock.ts";
++import type { ClaimLiveness, EndedRunFact, RunPresenceRead, RunStatusRead } from "../../domain/work/stale-lock.ts";
+ import type { OpenClaim, RunLiveness } from "../../domain/work/thread-standing.ts";
++import { runOutcomeSince, type EndedRun, type RunOutcome } from "../../domain/work/patrol-restart.ts";
+ 
+ /**
+  * The one status GitHub reports for a run that is over.
+@@ -159,7 +160,8 @@ export function runHasJobs(repo: string, runId: number): RunJobsRead {
+  * resolves a file name or a numeric id and not a display name.
+  */
+ const VALIDATION_WORKFLOW = "atomaton-validate-pr.yml";
+-const TURN_WORKFLOWS = ["atomaton-runner.yml", "atomaton-entry.yml", "atomaton-manual-comment.yml", VALIDATION_WORKFLOW] as const;
++const RUNNER_WORKFLOW = "atomaton-runner.yml";
++const TURN_WORKFLOWS = [RUNNER_WORKFLOW, "atomaton-entry.yml", "atomaton-manual-comment.yml", VALIDATION_WORKFLOW] as const;
+ 
+ /**
+  * The run making this read, from `GITHUB_RUN_ID`, so `liveRunForNode` does not count the
+@@ -214,9 +216,25 @@ export function liveRunForNode(
+   ownRunId: number | undefined,
+   listing?: LiveRunListing,
+ ): RunPresenceRead {
+-  const listed = liveRunsFor(TURN_WORKFLOWS, repo, number, ownRunId, listing);
++  const read = listing ?? listLiveRuns(repo);
++  if (!read.read) return { read: false, why: read.why };
++  const listed = liveRunsFor(TURN_WORKFLOWS, repo, number, ownRunId, read);
+   if (!listed.read) return { read: false, why: listed.why };
+-  return { read: true, live: listed.runs.length > 0 };
++  const lastEnded = newestEndedFor(read.ended, number);
++  return { read: true, live: listed.runs.length > 0, ...(lastEnded === undefined ? {} : { lastEnded }) };
++}
++
++/**
++ * The newest finished run of a request's workflows for `number`. A validation is not a run of
++ * the request, the same exclusion `runOutcomeFor` makes.
++ */
++function newestEndedFor(ended: readonly EndedRun[], number: number): EndedRunFact | undefined {
++  let newest: EndedRun | undefined;
++  for (const run of ended) {
++    if (run.number !== number || run.workflow === VALIDATION_WORKFLOW) continue;
++    if (newest === undefined || Date.parse(run.createdAt) > Date.parse(newest.createdAt)) newest = run;
++  }
++  return newest === undefined ? undefined : { failure: newest.conclusion === "failure", at: newest.createdAt };
+ }
+ 
+ /**
+@@ -306,7 +324,9 @@ interface LiveRun {
+  * and hands one of these to each `runLivenessOn`, so the number of listing calls does not
+  * grow with the number of nodes.
+  */
+-export type LiveRunListing = { readonly read: true; readonly runs: readonly LiveRun[] } | { readonly read: false; readonly why: string };
++export type LiveRunListing =
++  | { readonly read: true; readonly runs: readonly LiveRun[]; readonly ended: readonly EndedRun[] }
++  | { readonly read: false; readonly why: string };
+ 
+ /** Whether a run created at `createdAt` has been queued past the patrol's alert threshold; an unreadable time is young. */
+ function queuedPastAlert(createdAt: string): boolean {
+@@ -314,9 +334,15 @@ function queuedPastAlert(createdAt: string): boolean {
+   return !Number.isNaN(created) && (Date.now() - created) / 60_000 > QUEUED_ALERT_MINUTES;
+ }
+ 
+-/** One read per workflow, folded here so the questions above cannot disagree about what a listing means. */
++/**
++ * One read per workflow, folded here so the questions above cannot disagree about what a listing means.
++ *
++ * The runs that are over are kept too (`ended`), from the same read: how the newest run for a
++ * request ended — cancelled by a person, or never started — is what the patrol must not undo.
++ */
+ export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_WORKFLOWS): LiveRunListing {
+   const found: LiveRun[] = [];
++  const ended: EndedRun[] = [];
+   for (const workflow of workflows) {
+     const read = ghRead(
+       "run",
+@@ -328,7 +354,7 @@ export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_W
+       "--limit",
+       "50",
+       "--json",
+-      "databaseId,displayTitle,status,createdAt",
++      "databaseId,displayTitle,status,conclusion,createdAt,url",
+     );
+     if (read.code !== 0) {
+       return { read: false, why: (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split("\n")[0] ?? "" };
+@@ -344,7 +370,16 @@ export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_W
+       if (typeof raw !== "object" || raw === null) continue;
+       const run = raw as Record<string, unknown>;
+       if (typeof run.displayTitle !== "string" || typeof run.status !== "string") continue;
+-      if (runFinished(run.status)) continue;
++      if (runFinished(run.status)) {
++        ended.push({
++          workflow,
++          number: parseRunTitle(run.displayTitle)?.number,
++          createdAt: typeof run.createdAt === "string" ? run.createdAt : "",
++          conclusion: typeof run.conclusion === "string" ? run.conclusion : "",
++          url: typeof run.url === "string" ? run.url : "",
++        });
++        continue;
++      }
+       const id = typeof run.databaseId === "number" ? run.databaseId : undefined;
+       const number = parseRunTitle(run.displayTitle)?.number;
+       const createdAt = typeof run.createdAt === "string" ? run.createdAt : "";
+@@ -357,7 +392,23 @@ export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_W
+       found.push({ id, number, createdAt });
+     }
+   }
+-  return { read: true, runs: found };
++  return { read: true, runs: found, ended };
++}
++
++/**
++ * How the newest run for `number` since `sinceMs` ended, when it did.
++ *
++ * A validation is not a run of the request (a cancelled one is a newer push's doing), so it is
++ * left out; the runner and the two entry workflows are the runs a request starts.
++ */
++export function runOutcomeFor(listing: LiveRunListing, number: number, sinceMs: number): RunOutcome | undefined {
++  if (!listing.read) return undefined;
++  return runOutcomeSince(
++    listing.ended.filter((run) => run.workflow !== VALIDATION_WORKFLOW),
++    number,
++    sinceMs,
++    RUNNER_WORKFLOW,
++  );
+ }
+ 
+ /**
+diff --git a/src/adapters/runner/config.ts b/src/adapters/runner/config.ts
+index 41ccff757..16a2854d9 100644
+--- a/src/adapters/runner/config.ts
++++ b/src/adapters/runner/config.ts
+@@ -245,6 +245,8 @@ export const DEFAULT_LABELS: Record<ChainLabelName, string> = {
+   in_progress: "atomaton/in-progress",
+   /** The complement of `in_progress`: the turn came back and a person holds it (#223). */
+   waiting_for_person: "atomaton/waiting-for-person",
++  /** Stopped, and the patrol will restart it by itself: nobody is asked to act. */
++  waiting_for_retry: "atomaton/waiting-for-retry",
+   sub_issue: "atomaton/sub-issue",
+   launched: "atomaton/launched",
+ };
+diff --git a/src/content/config.yaml b/src/content/config.yaml
+index b64af6d6c..909375680 100644
+--- a/src/content/config.yaml
++++ b/src/content/config.yaml
+@@ -180,6 +180,7 @@ chain:
+   labels:
+     in_progress: atomaton/in-progress
+     waiting_for_person: atomaton/waiting-for-person
++    waiting_for_retry: atomaton/waiting-for-retry
+     sub_issue: atomaton/sub-issue
+     launched: atomaton/launched
+ 
+diff --git a/src/domain/delivery/declared-config.ts b/src/domain/delivery/declared-config.ts
+index 47a18e781..88b596802 100644
+--- a/src/domain/delivery/declared-config.ts
++++ b/src/domain/delivery/declared-config.ts
+@@ -125,7 +125,7 @@ export const DEFAULT_DEFER_BELOW = 200;
+  * enumerate these four. All three read this list instead, which is the only way they
+  * can be spelled the same.
+  */
+-export const CHAIN_LABELS = ["in_progress", "waiting_for_person", "sub_issue", "launched"] as const;
++export const CHAIN_LABELS = ["in_progress", "waiting_for_person", "waiting_for_retry", "sub_issue", "launched"] as const;
+ 
+ /** One of [`CHAIN_LABELS`]. */
+ export type ChainLabelName = (typeof CHAIN_LABELS)[number];
+diff --git a/src/domain/delivery/deliverable-integrity.ts b/src/domain/delivery/deliverable-integrity.ts
+index 67a3e9786..d89474b56 100644
+--- a/src/domain/delivery/deliverable-integrity.ts
++++ b/src/domain/delivery/deliverable-integrity.ts
+@@ -129,7 +129,7 @@ const CONFIG_SCHEMA: ConfigSchema = {
+     chain: {
+       children: {
+         after_runs_without_change: null,
+-        // The four names come from `CHAIN_LABELS`, which is also what
++        // The names come from `CHAIN_LABELS`, which is also what
+         // `AtomatonConfig.chain.labels` names: `labels`'s index signature lets a
+         // project add its own, which is why this level is one the compiler cannot
+         // see inside and why the four have to come from one list.
+diff --git a/src/domain/delivery/runner-health.test.ts b/src/domain/delivery/runner-health.test.ts
+index ea3f38edc..1a85255f0 100644
+--- a/src/domain/delivery/runner-health.test.ts
++++ b/src/domain/delivery/runner-health.test.ts
+@@ -5,7 +5,6 @@ import {
+   knownJoblessRunIds,
+   QUEUED_ALERT_MINUTES,
+   RUNNER_STALL_MARKER,
+-  runnerVariableWarnings,
+   splitStalledRuns,
+   stalledQueuedRuns,
+   stalledRunsBody,
+@@ -35,38 +34,19 @@ describe("stalledQueuedRuns", () => {
+   });
+ });
+ 
+-describe("runnerVariableWarnings", () => {
+-  test("nothing set says nothing, public or private", () => {
+-    expect(runnerVariableWarnings({}, true)).toEqual([]);
+-    expect(runnerVariableWarnings({ ATOMATON_RUNS_ON: " " }, false)).toEqual([]);
+-  });
+-
+-  test("a valid array on a private repository is fine", () => {
+-    expect(runnerVariableWarnings({ ATOMATON_RUNS_ON: '["self-hosted","linux"]' }, true)).toEqual([]);
+-  });
+-
+-  test("a value that is not JSON, an empty array and a bad entry are each reported by name", () => {
+-    const warnings = runnerVariableWarnings(
+-      { ATOMATON_RUNS_ON: "self-hosted", ATOMATON_RUNS_ON_AGENT: "[]", ATOMATON_RUNS_ON_WATCH: '["a", 3]' },
+-      true,
+-    );
+-    expect(warnings.some((w) => w.startsWith("ATOMATON_RUNS_ON is not valid JSON"))).toBe(true);
+-    expect(warnings.some((w) => w.startsWith("ATOMATON_RUNS_ON_AGENT:"))).toBe(true);
+-    expect(warnings.some((w) => w.startsWith("ATOMATON_RUNS_ON_WATCH:"))).toBe(true);
+-  });
++describe("stalledRunsBody", () => {
++  const stalled = [{ id: 1, name: "w1", url: "https://example.test/1", minutesQueued: 30 }];
+ 
+-  test("a variable on a public repository is reported as ignored", () => {
+-    const warnings = runnerVariableWarnings({ ATOMATON_RUNS_ON: '["self-hosted"]' }, false);
+-    expect(warnings).toHaveLength(1);
+-    expect(warnings[0]).toContain("public");
++  test("a new notice mentions the person once", () => {
++    const body = stalledRunsBody(stalled, QUEUED_ALERT_MINUTES, "alice");
++    expect(body).toContain(RUNNER_STALL_MARKER);
++    expect(body.match(/@alice/g)).toHaveLength(1);
+   });
+-});
+ 
+-describe("stalledRunsBody", () => {
+-  test("carries the marker the next pass finds it by, and one line per run", () => {
+-    const body = stalledRunsBody([{ id: 1, name: "ci", url: "https://x/1", minutesQueued: 40 }]);
+-    expect(body.startsWith(RUNNER_STALL_MARKER)).toBe(true);
+-    expect(body).toContain("[ci](https://x/1): 40 min");
++  test("an update carries no mention", () => {
++    const body = stalledRunsBody(stalled);
++    expect(body).toContain(RUNNER_STALL_MARKER);
++    expect(body).not.toContain("@");
+   });
+ });
+ 
+diff --git a/src/domain/delivery/runner-health.ts b/src/domain/delivery/runner-health.ts
+index 1736c988d..d1df80b71 100644
+--- a/src/domain/delivery/runner-health.ts
++++ b/src/domain/delivery/runner-health.ts
+@@ -1,16 +1,14 @@
+ /**
+- * runner-health.ts — what the patrol says about the runners the repository variables name.
++ * runner-health.ts — what the patrol says about runs stuck in the queue.
+  *
+- * Two questions, both answerable without a runner of the kind in question:
++ * Is a workflow run still `queued` long after it should have started? With every job on
++ * a self-hosted pool, zero registered runners leaves jobs queued for ever: GitHub has no
++ * queue timeout, and `timeout-minutes` only counts from the start. Answerable without a
++ * runner of the kind in question.
+  *
+- * - Is a workflow run still `queued` long after it should have started? With every job on
+- *   a self-hosted pool, zero registered runners leaves jobs queued for ever: GitHub has no
+- *   queue timeout, and `timeout-minutes` only counts from the start.
+- * - Do `ATOMATON_RUNS_ON`, `_AGENT` and `_WATCH` hold what `runs-on` can use?
+- *
+- * Pure: the caller reads the API and the environment.
++ * Pure: the caller reads the API. The runner variables themselves are checked on pull
++ * requests by `warn-runs-on.ts`, not here.
+  */
+-import { resolveRunsOn } from "./runner-label.ts";
+ 
+ /**
+  * How long a run may stay queued before the patrol says so.
+@@ -82,52 +80,22 @@ export function splitStalledRuns(
+   };
+ }
+ 
+-/** The three variables, in the order they are reported. */
+-export const RUNS_ON_VARIABLES = ["ATOMATON_RUNS_ON", "ATOMATON_RUNS_ON_AGENT", "ATOMATON_RUNS_ON_WATCH"] as const;
+-
+-/**
+- * Warnings about the runner variables, one sentence each.
+- *
+- * An unset or blank variable is fine and says nothing: that is the hosted default. The
+- * value is a JSON array of labels; it is parsed here and the result handed to
+- * `resolveRunsOn`, so a string form that function learns to read later is caught by the
+- * same call and this parse can be dropped then.
+- *
+- * `isPrivate` is the repository's own answer from the API and not the event payload, which
+- * may not carry it on `schedule`. A public repository ignores the variables (the
+- * `runs-on` expression is gated on `private`), so a value there is a mistake worth saying.
+- */
+-export function runnerVariableWarnings(
+-  env: Readonly<Record<string, string | undefined>>,
+-  isPrivate: boolean,
+-): string[] {
+-  const warnings: string[] = [];
+-  for (const name of RUNS_ON_VARIABLES) {
+-    const raw = env[name]?.trim();
+-    if (!raw) continue;
+-    let parsed: unknown;
+-    try {
+-      parsed = JSON.parse(raw);
+-    } catch {
+-      warnings.push(`${name} is not valid JSON (expected an array such as ["self-hosted","linux"]): ${raw}`);
+-      continue;
+-    }
+-    for (const problem of resolveRunsOn(parsed).problems) warnings.push(`${name}: ${problem}`);
+-    if (typeof parsed === "string") warnings.push(`${name} is a JSON string; write a JSON array of labels`);
+-    if (!isPrivate) {
+-      warnings.push(`${name} is set but this repository is public, so it is ignored and every job runs on ubuntu-latest`);
+-    }
+-  }
+-  return warnings;
+-}
+-
+ /** Marks the issue the patrol keeps for stalled runs, so it is found again and kept to one. */
+ export const RUNNER_STALL_MARKER = "<!-- atomaton:runner-stall -->";
+ 
+ export const RUNNER_STALL_TITLE = "Atomaton: workflow runs are stuck in the queue";
+ 
+-/** The notice's body: the marker, what is wrong, and the runs, longest-waiting first. */
+-export function stalledRunsBody(stalled: readonly StalledRun[], thresholdMinutes: number = QUEUED_ALERT_MINUTES): string {
++/**
++ * The notice's body: the marker, what is wrong, and the runs, longest-waiting first.
++ *
++ * `mention` is a login to call in, passed only when the issue is being opened: only a
++ * person can register a runner, and calling them again on every edit would be noise.
++ */
++export function stalledRunsBody(
++  stalled: readonly StalledRun[],
++  thresholdMinutes: number = QUEUED_ALERT_MINUTES,
++  mention?: string,
++): string {
+   const lines = stalled.map((run) => `- ${run.url ? `[${run.name}](${run.url})` : run.name}: ${run.minutesQueued} min`);
+   return [
+     RUNNER_STALL_MARKER,
+@@ -138,6 +106,9 @@ export function stalledRunsBody(stalled: readonly StalledRun[], thresholdMinutes
+     "",
+     ...lines,
+     "",
++    ...(mention
++      ? [`@${mention} — only a person can bring up a runner; re-dispatching these runs would only add to the queue.`, ""]
++      : []),
+     "The patrol updates this issue while runs stay queued and closes it once none are.",
+   ].join("\n");
+ }
+diff --git a/src/domain/work/closed-target.ts b/src/domain/work/closed-target.ts
+index 1e40aeceb..9e60a121b 100644
+--- a/src/domain/work/closed-target.ts
++++ b/src/domain/work/closed-target.ts
+@@ -610,24 +610,24 @@ function standingLines(standing: DispatchNoticeStanding | undefined, agent: stri
+  * for, and a run started without it would be one the thread cannot account for. Starting
+  * one anyway risks two runs on one node.
+  *
+- * The advice is to retry, because the condition is transient by nature: a rate limit
+- * clears, the thread catches up, and the next attempt's marker goes out. It names the
+- * command so the person does not have to work out how to start the run again.
++ * The condition is transient by nature: a rate limit clears, the thread catches up, and
++ * the next attempt's marker goes out. So nobody is mentioned — the patrol restarts a request
++ * nothing takes up and tells a person when its budget is spent. The notice names the command
++ * for a person who wants it sooner.
+  */
+ export function dispatchUnconfirmedNotice(unconfirmed: {
+   agent: string;
+   number: number;
+   context: string;
+-  notify: string;
+ }): string {
+-  const { agent, number, context, notify } = unconfirmed;
++  const { agent, number, context } = unconfirmed;
+   return [
+-    `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because the dispatch could not be confirmed.`,
++    `Atomaton: \`${agent}\` was not started on #${number}, because the dispatch could not be confirmed.`,
+     "",
+     `What was about to happen: ${context}.`,
+     "",
+     "The comment that records a dispatch could not be posted or was not visible in the thread, so the machinery could not tell whether another run had already been asked for. Starting one anyway would leave a run nothing on this issue accounts for.",
+     "",
+-    "This is usually transient. Retry shortly by commenting `/`" + agent + "` on this issue.",
++    "This is usually transient, and it mentions nobody: the patrol starts a request that nothing takes up, and a person is told only if it does not get going. To start it sooner, comment `/" + agent + "` on this issue.",
+   ].join("\n");
+ }
+diff --git a/src/domain/work/patrol-restart.test.ts b/src/domain/work/patrol-restart.test.ts
+new file mode 100644
+index 000000000..14140622f
+--- /dev/null
++++ b/src/domain/work/patrol-restart.test.ts
+@@ -0,0 +1,85 @@
++import { describe, expect, test } from "bun:test";
++import {
++  PATROL_ATTEMPT_LIMIT,
++  PATROL_STALL_MS,
++  restartDecision,
++  runOutcomeSince,
++  type EndedRun,
++  type RestartFacts,
++} from "./patrol-restart.ts";
++
++const RUNNER = "atomaton-runner.yml";
++const quiet: RestartFacts = {
++  nodeClosed: false,
++  stopRequested: false,
++  endedStopped: false,
++  humanSpokeSince: false,
++  runOutcome: undefined,
++  attempts: 0,
++  askAgeMs: 60_000,
++};
++
++describe("restartDecision", () => {
++  test("a stranded request is restarted", () => {
++    expect(restartDecision(quiet)).toEqual({ action: "restart" });
++  });
++
++  test.each([
++    ["closed", { nodeClosed: true }],
++    ["stop-requested", { stopRequested: true }],
++    ["stopped", { endedStopped: true }],
++    ["human-commented", { humanSpokeSince: true }],
++    ["cancelled", { runOutcome: { kind: "cancelled", url: "" } }],
++  ] as const)("a person's decision (%s) is not undone, even over a spent budget", (why, facts) => {
++    const spent = { attempts: PATROL_ATTEMPT_LIMIT, askAgeMs: PATROL_STALL_MS * 2 };
++    expect(restartDecision({ ...quiet, ...spent, ...facts })).toEqual({ action: "leave", why });
++  });
++
++  test("the third restart without progress goes to a person", () => {
++    expect(restartDecision({ ...quiet, attempts: PATROL_ATTEMPT_LIMIT - 1 }).action).toBe("restart");
++    expect(restartDecision({ ...quiet, attempts: PATROL_ATTEMPT_LIMIT })).toEqual({ action: "person", why: "attempts" });
++  });
++
++  test("six hours without progress goes to a person", () => {
++    expect(restartDecision({ ...quiet, askAgeMs: PATROL_STALL_MS - 1 }).action).toBe("restart");
++    expect(restartDecision({ ...quiet, askAgeMs: PATROL_STALL_MS })).toEqual({ action: "person", why: "stalled" });
++  });
++
++  test("a runner that failed to start goes to a person at once", () => {
++    expect(restartDecision({ ...quiet, runOutcome: { kind: "startup-failure", url: "u" } })).toEqual({
++      action: "person",
++      why: "startup-failure",
++      runUrl: "u",
++    });
++  });
++});
++
++describe("runOutcomeSince", () => {
++  const at = (hours: number) => new Date(Date.UTC(2026, 0, 1, hours)).toISOString();
++  const ended = (conclusion: string, hours: number, workflow = RUNNER, number: number | undefined = 5): EndedRun => ({
++    workflow,
++    number,
++    createdAt: at(hours),
++    conclusion,
++    url: `u${hours}`,
++  });
++  const since = Date.UTC(2026, 0, 1, 2);
++
++  test("the newest run since the request decides", () => {
++    expect(runOutcomeSince([ended("cancelled", 3), ended("success", 4)], 5, since, RUNNER)).toBeUndefined();
++    expect(runOutcomeSince([ended("success", 3), ended("cancelled", 4)], 5, since, RUNNER)).toEqual({
++      kind: "cancelled",
++      url: "u4",
++    });
++  });
++
++  test("runs before the request, and other nodes' runs, do not count", () => {
++    expect(runOutcomeSince([ended("cancelled", 1)], 5, since, RUNNER)).toBeUndefined();
++    expect(runOutcomeSince([ended("cancelled", 3, RUNNER, 6)], 5, since, RUNNER)).toBeUndefined();
++  });
++
++  test("a startup failure counts for the runner only", () => {
++    expect(runOutcomeSince([ended("startup_failure", 3)], 5, since, RUNNER)?.kind).toBe("startup-failure");
++    expect(runOutcomeSince([ended("startup_failure", 3, "atomaton-entry.yml")], 5, since, RUNNER)).toBeUndefined();
++  });
++});
+diff --git a/src/domain/work/patrol-restart.ts b/src/domain/work/patrol-restart.ts
+new file mode 100644
+index 000000000..f408737fb
+--- /dev/null
++++ b/src/domain/work/patrol-restart.ts
+@@ -0,0 +1,123 @@
++/**
++ * patrol-restart.ts — whether the patrol restarts a request nothing is taking up, or does
++ * not, or tells a person instead.
++ *
++ * The judgement is separate from the means. Which comment or dispatch starts the run, and
++ * which label the wait wears, are the caller's; this decides only restart / leave / person,
++ * from facts the caller has read. The facts are the whole input, so the rules are testable
++ * without a thread.
++ *
++ * Whose turn it is (a person's holds the node) is judged before this is reached, because it
++ * is cheaper than any read these facts need; it is the first of the "leave" rules below.
++ *
++ * ## Leave it alone: a person's decision is not undone
++ *
++ *   - the node is closed;
++ *   - a person asked for a stop, or a run ended `stopped`, after the request;
++ *   - the newest run for the request was cancelled (a queued run cancelled counts, because
++ *     GitHub concludes it `cancelled` too);
++ *   - a person commented after the request.
++ *
++ * ## Tell a person at once, without counting
++ *
++ *   - the newest runner run for the request ended `startup_failure`: the workflow cannot
++ *     start, and the next restart would end the same way.
++ *
++ * ## Tell a person when the budget is spent
++ *
++ *   - `PATROL_ATTEMPT_LIMIT` restarts since progress (see `patrolRecords`), or
++ *   - the request has hung for `PATROL_STALL_MS` without progress. This is what bounds the
++ *     refusals that are not counted: a rate limit or a 5xx is GitHub saying "not now", so
++ *     it is not an attempt, and the clock is what stops it being waited on for ever.
++ */
++
++/** How many restarts one stranded request gets before a person is told. */
++export const PATROL_ATTEMPT_LIMIT = 3;
++
++/** How long a request may hang, with its restarts refused for reasons that pass, before a person is told. */
++export const PATROL_STALL_MS = 6 * 3_600_000;
++
++/** One finished run of a turn workflow, as the run listing reports it. */
++export interface EndedRun {
++  /** The workflow's file name. */
++  readonly workflow: string;
++  /** The node the run's title names; `undefined` when the title is not one this machinery wrote. */
++  readonly number: number | undefined;
++  readonly createdAt: string;
++  /** GitHub's conclusion word; "" when the listing carried none. */
++  readonly conclusion: string;
++  readonly url: string;
++}
++
++/** How the newest run for a request ended, when that is a reason not to restart or to tell a person. */
++export interface RunOutcome {
++  readonly kind: "cancelled" | "startup-failure";
++  readonly url: string;
++}
++
++/**
++ * The newest run for `number` created at or after `sinceMs`, read as an outcome.
++ *
++ * The NEWEST one decides: the runner's concurrency group cancels a queued run when a later
++ * one arrives, so an older cancelled run beside a newer one that did not end that way is the
++ * group's doing, not a person's. `startup_failure` counts for the runner only; any other
++ * workflow's is the entry's, which has its own handling.
++ */
++export function runOutcomeSince(
++  runs: readonly EndedRun[],
++  number: number,
++  sinceMs: number,
++  runnerWorkflow: string,
++): RunOutcome | undefined {
++  let newest: { run: EndedRun; at: number } | undefined;
++  for (const run of runs) {
++    if (run.number !== number) continue;
++    const at = Date.parse(run.createdAt);
++    if (!Number.isFinite(at) || at < sinceMs) continue;
++    if (newest === undefined || at > newest.at) newest = { run, at };
++  }
++  if (newest === undefined) return undefined;
++  if (newest.run.conclusion === "cancelled") return { kind: "cancelled", url: newest.run.url };
++  if (newest.run.conclusion === "startup_failure" && newest.run.workflow === runnerWorkflow) {
++    return { kind: "startup-failure", url: newest.run.url };
++  }
++  return undefined;
++}
++
++/** The facts a restart is judged on. */
++export interface RestartFacts {
++  readonly nodeClosed: boolean;
++  /** A stop a person asked for was written after the request. */
++  readonly stopRequested: boolean;
++  /** A run ended `stopped` after the request. */
++  readonly endedStopped: boolean;
++  /** A person commented after the request. */
++  readonly humanSpokeSince: boolean;
++  readonly runOutcome: RunOutcome | undefined;
++  /** Restarts counted since progress. */
++  readonly attempts: number;
++  /** Milliseconds since the request was written; `0` when the thread did not date it. */
++  readonly askAgeMs: number;
++}
++
++export type LeaveReason = "closed" | "stop-requested" | "stopped" | "human-commented" | "cancelled";
++export type PersonReason = "startup-failure" | "attempts" | "stalled";
++
++export type RestartDecision =
++  | { readonly action: "restart" }
++  | { readonly action: "leave"; readonly why: LeaveReason }
++  | { readonly action: "person"; readonly why: PersonReason; readonly runUrl?: string };
++
++export function restartDecision(facts: RestartFacts): RestartDecision {
++  if (facts.nodeClosed) return { action: "leave", why: "closed" };
++  if (facts.stopRequested) return { action: "leave", why: "stop-requested" };
++  if (facts.endedStopped) return { action: "leave", why: "stopped" };
++  if (facts.humanSpokeSince) return { action: "leave", why: "human-commented" };
++  if (facts.runOutcome?.kind === "cancelled") return { action: "leave", why: "cancelled" };
++  if (facts.runOutcome?.kind === "startup-failure") {
++    return { action: "person", why: "startup-failure", runUrl: facts.runOutcome.url };
++  }
++  if (facts.attempts >= PATROL_ATTEMPT_LIMIT) return { action: "person", why: "attempts" };
++  if (facts.askAgeMs >= PATROL_STALL_MS) return { action: "person", why: "stalled" };
++  return { action: "restart" };
++}
+diff --git a/src/domain/work/stale-lock.test.ts b/src/domain/work/stale-lock.test.ts
+index 29fad2731..9e424c586 100644
+--- a/src/domain/work/stale-lock.test.ts
++++ b/src/domain/work/stale-lock.test.ts
+@@ -12,6 +12,7 @@ import {
+   VALIDATION_HOLD_STALE_MINUTES,
+   type ClaimLiveness,
+   type ClaimLock,
++  type EndedRunFact,
+   type RunPresenceRead,
+   type RunStatusRead,
+   type StandingAsk,
+@@ -362,6 +363,11 @@ describe("the machinery's standing ask (#985)", () => {
+   const RUN_QUEUED: RunPresenceRead = { read: true, live: true };
+   const PRESENCE_UNREAD: RunPresenceRead = { read: false, why: "HTTP 403: Resource not accessible" };
+ 
++  const ended = (conclusion: string, minutesAfterAsk = 1): EndedRunFact => ({
++    failure: conclusion === "failure",
++    at: ago(ASK_RUN_GRACE_MINUTES + 1 - minutesAfterAsk),
++  });
++
+   const standing = (over: Partial<StandingAsk> = {}): StandingAsk => ({
+     ask: 60,
+     agent: "engineer",
+@@ -413,10 +419,26 @@ describe("the machinery's standing ask (#985)", () => {
+     // the node back (a refused dispatch writes one), a settlement says the run that was
+     // to take it is over.
+     expect(verdictOf(standing({ claimed: true }))).toBe("hold");
++    expect(verdictOf(standing({ claimed: true, run: { read: true, live: false, lastEnded: ended("success") } }))).toBe(
++      "hold",
++    );
++    expect(verdictOf(standing({ claimed: true, run: { read: true, live: false, lastEnded: ended("cancelled") } }))).toBe(
++      "hold",
++    );
+     expect(verdictOf(standing({ answered: true }))).toBe("hold");
+     expect(verdictOf(standing({ settled: true }))).toBe("hold");
+   });
+ 
++  test("a claimed ask whose run failed and left no ending is stranded", () => {
++    const failed = (run: RunPresenceRead, over: Partial<StandingAsk> = {}) =>
++      verdictOf(standing({ claimed: true, run, ...over }));
++    expect(failed({ read: true, live: false, lastEnded: ended("failure") })).toBe("release");
++    // A run still going, an answered ask and a failure older than the ask are not it.
++    expect(failed({ read: true, live: true, lastEnded: ended("failure") })).toBe("hold");
++    expect(failed({ read: true, live: false, lastEnded: ended("failure") }, { answered: true })).toBe("hold");
++    expect(failed({ read: true, live: false, lastEnded: ended("failure", -5) })).toBe("hold");
++  });
++
+   test("a run listing that could not be read is undetermined, never released", () => {
+     // An unreadable answer is not "no run": `unknown` is not `stale`, the same rule the
+     // claim path holds, and the readers act on neither.
+diff --git a/src/domain/work/stale-lock.ts b/src/domain/work/stale-lock.ts
+index 1a02d99e0..cfdf83599 100644
+--- a/src/domain/work/stale-lock.ts
++++ b/src/domain/work/stale-lock.ts
+@@ -219,6 +219,17 @@ export interface ClaimLock {
+   readonly at: string;
+ }
+ 
++/**
++ * How the newest finished run for a node ended: whether GitHub concluded it `failure` (and not
++ * `cancelled`, `stopped`, `success`), and when it was created. A claim whose run ended this
++ * way and wrote no ending is a run that vanished, which a restart can fix.
++ */
++export interface EndedRunFact {
++  readonly failure: boolean;
++  /** GitHub's `created_at` of that run. */
++  readonly at: string;
++}
++
+ /**
+  * What is known about a run for a node that has not finished — or why it could not be read.
+  *
+@@ -228,7 +239,7 @@ export interface ClaimLock {
+  * progress, so somebody may still arrive.
+  */
+ export type RunPresenceRead =
+-  | { readonly read: true; readonly live: boolean }
++  | { readonly read: true; readonly live: boolean; readonly lastEnded?: EndedRunFact }
+   | { readonly read: false; readonly why: string };
+ 
+ /**
+@@ -324,6 +335,23 @@ export function claimFreshness(claim: ClaimLock, liveness: ClaimLiveness, nowMs:
+   return age >= CLAIM_WITHOUT_RUN_MINUTES ? "stale" : "fresh";
+ }
+ 
++/**
++ * A claimed ask whose run is over: it ended `failure` after the ask, nothing for the node is
++ * running, and (the caller has checked) no ending answers the ask. Nothing is left that could
++ * write the ending, so the ask is as stranded as one nobody took up.
++ *
++ * Only `failure`: a run that succeeded without an ending, or was cancelled or stopped, is not
++ * one a restart is known to fix. A run that cannot be dated after the ask is not this ask's.
++ */
++function claimedRunVanished(ask: StandingAsk): boolean {
++  if (!ask.run.read || ask.run.live) return false;
++  const ended = ask.run.lastEnded;
++  if (ended === undefined || !ended.failure) return false;
++  const endedAt = Date.parse(ended.at);
++  const askedAt = Date.parse(ask.at);
++  return Number.isFinite(endedAt) && Number.isFinite(askedAt) && endedAt >= askedAt;
++}
++
+ /**
+  * Whether a run may still take up an ask nobody has claimed (#985).
+  *
+@@ -344,7 +372,8 @@ export function claimFreshness(claim: ClaimLock, liveness: ClaimLiveness, nowMs:
+  * coming. The same goes for an ask whose time cannot be read: it may be a second old.
+  */
+ export function askFreshness(ask: StandingAsk, nowMs: number): LockFreshness {
+-  if (ask.claimed || ask.answered || ask.settled) return "fresh";
++  if (ask.answered || ask.settled) return "fresh";
++  if (ask.claimed) return claimedRunVanished(ask) ? "stale" : "fresh";
+   if (!ask.run.read) return "unknown";
+   if (ask.run.live) return "fresh";
+   const age = ageMinutes(ask.at, nowMs);
+diff --git a/src/domain/work/turn-labels.test.ts b/src/domain/work/turn-labels.test.ts
+index 2b684edcc..da08fac45 100644
+--- a/src/domain/work/turn-labels.test.ts
++++ b/src/domain/work/turn-labels.test.ts
+@@ -11,6 +11,7 @@
+  */
+ import { describe, expect, test } from "bun:test";
+ import { projectTurnLabels } from "./turn-labels.ts";
++import { PATROL_ATTEMPT_LIMIT, type RestartFacts } from "./patrol-restart.ts";
+ import { readThreadStanding, type ThreadStanding } from "./thread-standing.ts";
+ import type { IdentifiedComment, TurnReaders } from "./thread.ts";
+ 
+@@ -209,6 +210,68 @@ describe("projectTurnLabels", () => {
+     });
+   });
+ 
++  describe("a stopped request the patrol will restart", () => {
++    const quiet: RestartFacts = {
++      nodeClosed: false,
++      stopRequested: false,
++      endedStopped: false,
++      humanSpokeSince: false,
++      runOutcome: undefined,
++      attempts: 0,
++      askAgeMs: 0,
++    };
++    const stranded = [ask, entry(901, "DISPATCH engineer")];
++
++    test("waits for the retry, which is not a hand to a person", () => {
++      expect(projectTurnLabels(standing(stranded), "reconciling", quiet)).toMatchObject({
++        write: true,
++        phase: "waiting-for-retry",
++      });
++    });
++
++    test("goes to a person when the budget is spent or the failure will not mend", () => {
++      for (const facts of [
++        { ...quiet, attempts: PATROL_ATTEMPT_LIMIT },
++        { ...quiet, runOutcome: { kind: "startup-failure" as const, url: "u" } },
++      ]) {
++        expect(projectTurnLabels(standing(stranded), "reconciling", facts)).toMatchObject({
++          write: true,
++          phase: "with-person",
++        });
++      }
++    });
++
++    test("a person's decision leaves the turn with the person, not waiting", () => {
++      const move = projectTurnLabels(standing(stranded), "reconciling", { ...quiet, stopRequested: true });
++      expect(move).toMatchObject({ write: true, phase: "with-person" });
++    });
++
++    test("an untouched or closed node takes neither, whatever the facts say", () => {
++      expect(projectTurnLabels(standing([]), "reconciling", quiet)).toMatchObject({ phase: "untouched" });
++      expect(projectTurnLabels(standing(stranded, { nodeClosed: true }), "reconciling", quiet)).toMatchObject({
++        phase: "closed",
++      });
++    });
++
++    test("a claimed turn whose run finished waits for the retry the patrol will make", () => {
++      const move = projectTurnLabels(standing([ask, claim], { finished: true }), "reconciling", quiet);
++      expect(move).toMatchObject({ write: true, phase: "waiting-for-retry" });
++    });
++
++    test("a claimed turn whose run finished goes to a person once the budget is spent", () => {
++      const spent = { ...quiet, attempts: PATROL_ATTEMPT_LIMIT };
++      expect(projectTurnLabels(standing([ask, claim], { finished: true }), "reconciling", spent)).toMatchObject({
++        write: true,
++        phase: "with-person",
++      });
++    });
++
++    test("a claimed turn whose run is still running is running, whatever the retry says", () => {
++      const move = projectTurnLabels(standing([ask, claim], { finished: false }), "reconciling", quiet);
++      expect(move).toMatchObject({ write: true, phase: "running" });
++    });
++  });
++
+   test("closing: the close strip names the closed phase, and the applier reads the node", () => {
+     expect(projectTurnLabels(standing([ask]), "closing")).toMatchObject({ write: true, phase: "closed" });
+   });
+diff --git a/src/domain/work/turn-labels.ts b/src/domain/work/turn-labels.ts
+index 4be24c26b..1606ae6e7 100644
+--- a/src/domain/work/turn-labels.ts
++++ b/src/domain/work/turn-labels.ts
+@@ -44,14 +44,16 @@
+  * `applyTurnLabels` — the one function every writer already calls, and the one that
+  * verifies the move landed (#1125).
+  */
++import { restartDecision, type RestartFacts } from "./patrol-restart.ts";
+ import { childStillWorking, type ThreadStanding } from "./thread-standing.ts";
+ 
+ /**
+- * Which of the four states the node's labels should show. `untouched` is an open node no
+- * run was ever asked to take: neither label belongs on it, and unlike `closed` it is
+- * applied to an open node.
++ * Which of the five states the node's labels should show. `untouched` is an open node no
++ * run was ever asked to take: no turn label belongs on it, and unlike `closed` it is
++ * applied to an open node. `waiting-for-retry` is a stopped turn the patrol will restart
++ * by itself: it is nobody's to act on, so it is neither `running` nor `with-person`.
+  */
+-export type TurnLabelPhase = "running" | "with-person" | "closed" | "untouched";
++export type TurnLabelPhase = "running" | "with-person" | "waiting-for-retry" | "closed" | "untouched";
+ 
+ /**
+  * What the caller is doing at the moment it asks.
+@@ -97,8 +99,16 @@ export function projectTurnLabels(
+   standing: ThreadStanding | undefined,
+   act: "taking" | "giving-back" | "closing",
+ ): Extract<TurnLabelMove, { readonly write: true }>;
+-export function projectTurnLabels(standing: ThreadStanding | undefined, act: TurnLabelAct): TurnLabelMove;
+-export function projectTurnLabels(standing: ThreadStanding | undefined, act: TurnLabelAct): TurnLabelMove {
++export function projectTurnLabels(
++  standing: ThreadStanding | undefined,
++  act: TurnLabelAct,
++  retry?: RestartFacts,
++): TurnLabelMove;
++export function projectTurnLabels(
++  standing: ThreadStanding | undefined,
++  act: TurnLabelAct,
++  retry?: RestartFacts,
++): TurnLabelMove {
+   switch (act) {
+     case "closing":
+       // The caller's event is the closure. Whether the node is still open at the write is
+@@ -112,7 +122,7 @@ export function projectTurnLabels(standing: ThreadStanding | undefined, act: Tur
+     case "giving-back":
+       return handedToPerson(standing, "the caller is handing the turn to a person");
+     case "reconciling":
+-      return reconciled(standing);
++      return reconciled(standing, retry);
+   }
+ }
+ 
+@@ -124,7 +134,7 @@ export function projectTurnLabels(standing: ThreadStanding | undefined, act: Tur
+  * that answers whose the ball is: a person's is the release, the machinery's and an
+  * agent's are work in flight.
+  */
+-function reconciled(standing: ThreadStanding | undefined): TurnLabelMove {
++function reconciled(standing: ThreadStanding | undefined, retry: RestartFacts | undefined): TurnLabelMove {
+   if (standing === undefined) {
+     return { write: false, why: "no read of the thread stands behind this move" };
+   }
+@@ -147,13 +157,15 @@ function reconciled(standing: ThreadStanding | undefined): TurnLabelMove {
+       // An ask nobody has claimed is a run on its way (#965), so the work is still in
+       // flight: this is also the state a hand-off ending leaves, which is why a chain
+       // that continues keeps the guard without a step naming the ending to it.
+-      return {
+-        write: true,
+-        phase: "running",
+-        why: "a request stands that no run has claimed yet, so a run is on its way (#965)",
+-      };
++      return (
++        stopped(standing, retry) ?? {
++          write: true,
++          phase: "running",
++          why: "a request stands that no run has claimed yet, so a run is on its way (#965)",
++        }
++      );
+     case "agent":
+-      return claimed(standing);
++      return claimed(standing, retry);
+   }
+ }
+ 
+@@ -167,7 +179,7 @@ function reconciled(standing: ThreadStanding | undefined): TurnLabelMove {
+  * answer, and a read that was not asked for, or could not be made, decides nothing —
+  * standing down is how a label is not moved over a state nobody measured.
+  */
+-function claimed(standing: Extract<ThreadStanding, { readonly readable: true }>): TurnLabelMove {
++function claimed(standing: Extract<ThreadStanding, { readonly readable: true }>, retry: RestartFacts | undefined): TurnLabelMove {
+   const liveness = standing.runLiveness;
+   if (liveness === undefined) {
+     return { write: false, why: "the standing carries no word on the run holding the turn, so nothing can be decided" };
+@@ -182,7 +194,38 @@ function claimed(standing: Extract<ThreadStanding, { readonly readable: true }>)
+   if (!claim.finished) {
+     return { write: true, phase: "running", why: "the run that claimed the turn is still running" };
+   }
+-  return handedToPerson(standing, "the run that claimed the turn has finished, so nothing is working and the turn is a person's");
++  // A run that ended `failure` without an ending is one the patrol restarts: the caller passes
++  // `retry` for exactly that state, and `stopped` answers what the next pass will do.
++  return (
++    stopped(standing, retry) ??
++    handedToPerson(standing, "the run that claimed the turn has finished, so nothing is working and the turn is a person's")
++  );
++}
++
++/**
++ * Whether a request nobody has claimed is waiting for the patrol's restart.
++ *
++ * `retry` is the caller's word that the request is stranded (no run can take it up, or the
++ * run that claimed it ended `failure` with no ending) and carries what the patrol judges that
++ * on. A claimed turn whose run is still running is not here. It is
++ * judged by `restartDecision`, the function the patrol acts on, so the label says exactly
++ * what the next pass will do: a restart is `waiting-for-retry`, and everything else is left
++ * to the caller's own reading, because `waiting-for-person` belongs only where a person is
++ * really asked (the budget spent, a failure a restart cannot fix) or has already decided.
++ * `undefined` when the caller made no such judgement.
++ */
++function stopped(standing: ThreadStanding | undefined, retry: RestartFacts | undefined): TurnLabelMove | undefined {
++  if (retry === undefined) return undefined;
++  const decision = restartDecision(retry);
++  if (decision.action === "restart") {
++    return { write: true, phase: "waiting-for-retry", why: "the turn is stopped and the patrol will restart it" };
++  }
++  return handedToPerson(
++    standing,
++    decision.action === "person"
++      ? `the patrol will not restart it (${decision.why}), so a person is asked`
++      : `the patrol leaves it (${decision.why}), so the turn is a person's`,
++  );
+ }
+ 
+ /**
+diff --git a/src/entrypoints/machinery/claim-turn.test.ts b/src/entrypoints/machinery/claim-turn.test.ts
+index 576d966d4..b4db205de 100644
+--- a/src/entrypoints/machinery/claim-turn.test.ts
++++ b/src/entrypoints/machinery/claim-turn.test.ts
+@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { claimCommentBody, claimOnMarkerBody, raceOutcome } from "./claim-turn.ts";
++import { patrolRecords } from "./patrol-turns.ts";
+ import { readers } from "../../adapters/github/thread.ts";
+ import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
+ import { parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+@@ -212,6 +213,20 @@ describe("claimOnMarkerBody", () => {
+  * marker is the one that changed what the thread receives, so its wire traffic is
+  * pinned here rather than only through the pure body helper.
+  */
++describe("claimOnMarkerBody on a patrol restart's marker", () => {
++  const restart =
++    "<!-- atomaton:llm-context=exclude -->\n/engineer\n<!-- atomaton:dispatch=engineer -->\n" +
++    "<!-- atomaton:patrol=redispatched -->\nAtomaton: the patrol started it (attempt 1 of 3).";
++
++  test("keeps the request line and the patrol's record, so one claim leaves one counted attempt", () => {
++    const claimed = claimOnMarkerBody(restart, { ask: 55, run: 7 });
++    expect(claimed).toContain("/engineer");
++    expect(claimed).toContain("atomaton:patrol=redispatched");
++    expect(claimed).toContain("atomaton:took=55 run=7");
++    expect(patrolRecords([{ id: 55, body: claimed, isHuman: false }]).attempts).toBe(1);
++  });
++});
++
+ describe("claim-turn.ts on a dispatch marker", () => {
+   const MARKER = [
+     LLM_CONTEXT_TAG.write("exclude"),
+diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+index d4f8eebc6..ba5c87e33 100644
+--- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
++++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+@@ -1372,6 +1372,77 @@ describe("guard-comment-during-run.ts", () => {
+     }
+   });
+ 
++  /**
++   * A patrol restart's marker opens with the `/agent` line a person would have written and
++   * carries the patrol's record. When no run ever took it up, it is the same dead request
++   * as the hand-off's above: a person's comment on a node waiting for the retry is kept.
++   * The guard decides from the thread alone and never reads a label (see the top of
++   * `guard-comment-during-run.ts`), so the sibling's `waiting-for-retry` label cannot change
++   * this result; these two tests are the whole of that case.
++   */
++  const RESTART_MARKER =
++    "/engineer\n<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:patrol=redispatched -->\n" +
++    "Atomaton: nothing was going to start `engineer` from [the request above](#issuecomment-90), " +
++    "so the patrol started it (attempt 1 of 3).";
++
++  test("keeps a person's comment when the patrol's restart marker has no run coming", () => {
++    const configDir = makeConfigDir({});
++    try {
++      const r = runWithFakeGh(
++        scriptPath("guard-comment-during-run.ts"),
++        ["--number", "9", "--comment-id", "101", "--commenter", "octocat"],
++        {
++          cwd: configDir,
++          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
++          rules: [
++            ...threadAs([
++              [RESTART_MARKER, false, new Date(Date.now() - 70 * 60_000).toISOString()],
++              ["my careful note", true],
++            ]),
++            ...runList({ runner: listing({ id: 500, title: "#9", status: "in_progress" }) }),
++            readBack(101, "my careful note"),
++            { match: ["api", "DELETE"] },
++            { match: ["issue", "comment"] },
++          ],
++        },
++      );
++      expect(r.status).toBe(0);
++      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
++    } finally {
++      rmSync(configDir, { recursive: true, force: true });
++    }
++  });
++
++  // The same marker once a run has claimed it (`took=` appended in place) and is still
++  // running: the turn is the run's, so a person's comment is an interruption and goes.
++  test("deletes a person's comment while a run holds the patrol's restart marker", () => {
++    const configDir = makeConfigDir({});
++    try {
++      const r = runWithFakeGh(
++        scriptPath("guard-comment-during-run.ts"),
++        ["--number", "9", "--comment-id", "101", "--commenter", "octocat"],
++        {
++          cwd: configDir,
++          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
++          rules: [
++            ...threadAs([
++              [`${RESTART_MARKER}\n<!-- atomaton:took=100 run=7 -->`, false, new Date(Date.now() - 5 * 60_000).toISOString()],
++              ["my careful note", true],
++            ]),
++            ...runList({ runner: listing({ id: 7, title: "#9", status: "in_progress" }) }),
++            readBack(101, "my careful note"),
++            { match: ["api", "DELETE"] },
++            { match: ["issue", "comment"] },
++          ],
++        },
++      );
++      expect(r.status).toBe(0);
++      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/101"))).toBe(true);
++    } finally {
++      rmSync(configDir, { recursive: true, force: true });
++    }
++  });
++
+   /**
+    * A run listing nobody could read is not "no run is coming". Removing a live run's
+    * comments is the harm this guard exists to prevent, so the unreadable answer keeps the
+diff --git a/src/entrypoints/machinery/lib/failure-notice.ts b/src/entrypoints/machinery/lib/failure-notice.ts
+index 92f553bbc..ec968e891 100644
+--- a/src/entrypoints/machinery/lib/failure-notice.ts
++++ b/src/entrypoints/machinery/lib/failure-notice.ts
+@@ -91,11 +91,12 @@ export function logExcerpt(text: string): string {
+ }
+ 
+ /** What kind of failure a run ended in. */
+-export type FailureCause = "auth" | "provider" | "context_limit" | "tool" | "cancelled" | "unknown";
++export type FailureCause = "auth" | "provider" | "transient" | "context_limit" | "tool" | "cancelled" | "unknown";
+ 
+ const CAUSE_SENTENCE: Record<FailureCause, string> = {
+   auth: "the provider rejected the credentials (authentication)",
+   provider: "the provider answered with an error",
++  transient: "the provider had a temporary outage",
+   context_limit: "the conversation reached the context limit",
+   tool: "a tool or MCP server failed",
+   cancelled: "the run was cancelled",
+@@ -107,6 +108,10 @@ const CONTEXT_LIMIT = /prompt is too long|context[_ ](?:length|limit|window)|too
+ const AUTH = /\b(?:401|403)\b|unauthori[sz]ed|authentication|invalid[_ ]api[_ ]key|permission_denied|forbidden/i;
+ // atoma records no cancellation of its own; the runner's signal is what the log shows.
+ const CANCELLED = /\bSIGTERM\b|\bSIGINT\b|cancell?ed/i;
++// Only codes and types that mean "try again later". 500 (api_error), other 4xx and a
++// connection drop with no code are left out: when unsure, the failure is not transient,
++// because a transient run writes no ending and waits for the patrol to resume it.
++const TRANSIENT = /\bcode=(?:429|502|503|504|529)\b|\btype=(?:overloaded_error|rate_limit_error)\b/;
+ const TOOL = /\bMCP\b|tool (?:call )?(?:failed|error)/i;
+ 
+ /**
+@@ -120,6 +125,7 @@ export function failureCause(text: string): FailureCause {
+   if (recorded !== undefined) {
+     if (CONTEXT_LIMIT.test(recorded)) return "context_limit";
+     if (AUTH.test(recorded)) return "auth";
++    if (TRANSIENT.test(recorded)) return "transient";
+     return "provider";
+   }
+   if (lines.some((line) => CANCELLED.test(line))) return "cancelled";
+@@ -187,6 +193,9 @@ export function failureLines(args: {
+     // got far enough to report anything at all.
+     ...recoveryLines(args.agent),
+   ];
++  if (args.cause === "transient") {
++    lines.push("", "Because the failure is temporary, the patrol will resume this run.");
++  }
+   if (args.runUrl) lines.push("", `Workflow logs: ${args.runUrl}`);
+   if (args.excerpt) {
+     lines.push("", "From the log, which is often about the infrastructure rather than the work:", "```", args.excerpt, "```");
+diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+index 21a92a0ab..41269927d 100644
+--- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
++++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+@@ -249,6 +249,15 @@ export function makesCompletionMention(
+   });
+ }
+ 
++/**
++ * A run that failed on a temporary provider fault writes neither its ending tag nor the
++ * mention: the unanswered ask is what the patrol picks up and resumes (#1820), and an
++ * ending would close that path.
++ */
++export function leavesForPatrol(endedBecause: string | undefined, cause: FailureCause | undefined): boolean {
++  return endedBecause === "failed" && cause === "transient";
++}
++
+ export function buildCommentBody(args: {
+   agent: string;
+   notify?: string;
+@@ -440,11 +449,15 @@ export function buildCommentBody(args: {
+     // `answers` and `run` are the turn's identity closing (#285): what this comment
+     // answers, and which run answered it. The runner passes the ask it claimed and its
+     // own run id; `0` on either is "claimed nothing", which matches no real id.
+-    ENDED_TAG.write({
+-      verb: endedTag(ending),
+-      answers: Number(args.ask ?? 0) || 0,
+-      run: Number(args["run-id"] ?? 0) || 0,
+-    }),
++    ...(leavesForPatrol(args.endedBecause, args.cause)
++      ? []
++      : [
++          ENDED_TAG.write({
++            verb: endedTag(ending),
++            answers: Number(args.ask ?? 0) || 0,
++            run: Number(args["run-id"] ?? 0) || 0,
++          }),
++        ]),
+     // Who this ending handed the node to (#1122). Written only where the ending named
+     // somebody, and read off THIS comment by `decide-turn-ending.ts` — the label and the
+     // dispatch then come from the word the thread carries rather than from a step output
+@@ -506,7 +519,7 @@ export function buildCommentBody(args: {
+   const escapedNotice = escapedMentionNotice(args.escapedMentions ?? [], args.escapedMentionsReason ?? "unknown");
+   if (escapedNotice !== undefined) lines.push("", escapedNotice, "");
+ 
+-  if (makesCompletionMention(args.standing, args)) {
++  if (!leavesForPatrol(args.endedBecause, args.cause) && makesCompletionMention(args.standing, args)) {
+     lines.push(mentionLine(ending, args), "");
+   }
+ 
+diff --git a/src/entrypoints/machinery/lib/turn-labels.ts b/src/entrypoints/machinery/lib/turn-labels.ts
+index df4e78591..eb2056ca2 100644
+--- a/src/entrypoints/machinery/lib/turn-labels.ts
++++ b/src/entrypoints/machinery/lib/turn-labels.ts
+@@ -1,12 +1,13 @@
+ /**
+- * turn-labels.ts — the two labels that say whose ball a node's turn is, moved together.
++ * turn-labels.ts — the labels that say whose ball a node's turn is, moved together.
+  *
+  * `atomaton/in-progress` says work is in flight under the node: a run executing, or
+  * a turn parked on agents working under it (#208). `atomaton/waiting-for-person`
+- * says the turn came back and the machinery is waiting for a person (#223). The two
+- * are complementary by construction, which is why one function moves both: a caller
+- * that remembered to add one and forgot the other would leave a node wearing both
+- * or neither, and neither state is readable.
++ * says the turn came back and the machinery is waiting for a person (#223).
++ * `atomaton/waiting-for-retry` says the turn stopped and the patrol will restart it by
++ * itself, so nobody is asked. They are exclusive by construction, which is why one
++ * function moves all three: a caller that remembered to add one and forgot the others
++ * would leave a node wearing two or none, and neither state is readable.
+  *
+  * A closed node — an issue closed, a pull request merged or dropped — carries
+  * NEITHER (#352). The turn is over, and a label naming who holds it names nobody:
+@@ -134,6 +135,7 @@ export function applyTurnLabels(
+ ): void {
+   const inProgress = getLabel("in_progress");
+   const waitingForPerson = getLabel("waiting_for_person");
++  const waitingForRetry = getLabel("waiting_for_retry");
+ 
+   // The REST issues endpoints, which answer for a pull request number too — see the
+   // module's "two writes" section for why this is not `gh issue edit`. With no repository
+@@ -207,10 +209,11 @@ export function applyTurnLabels(
+   }
+   // `untouched` strips an open node too, which is why it is not `closed` (that phase bends
+   // to "write nothing" on an open node above). It also skips the hand-off check below:
+-  // a node that never started has no turn to hand over.
+-  const handoff = effective !== "untouched" && options.handoffCheck !== false;
++  // a node that never started has no turn to hand over. `waiting-for-retry` hands nothing
++  // over either: the patrol, not a person, is who acts next.
++  const handoff = effective !== "untouched" && effective !== "waiting-for-retry" && options.handoffCheck !== false;
+ 
+-  // What the node must be wearing when this returns: exactly one of the two, or
++  // What the node must be wearing when this returns: exactly one of the three, or
+   // neither on a closed node (#352). The read-back is judged against this and nothing
+   // else, so an unrelated label the node carries is none of this function's business.
+   const onto =
+@@ -218,13 +221,15 @@ export function applyTurnLabels(
+       ? { label: inProgress, color: "0366d6", description: "Issue is being worked on by an Atomaton agent" }
+       : effective === "with-person"
+         ? { label: waitingForPerson, color: "fbca04", description: "The turn is with a person on this issue or pull request" }
+-        : undefined;
++        : effective === "waiting-for-retry"
++          ? { label: waitingForRetry, color: "d4c5f9", description: "Stopped; the patrol will restart it by itself" }
++          : undefined;
+   const target = onto === undefined ? [] : [onto.label];
+ 
+   if (onto !== undefined) create(onto.label, onto.color, onto.description);
+ 
+-  // The two labels this function moves, in the order they are named everywhere else.
+-  const ofInterest = [inProgress, waitingForPerson];
++  // The labels this function moves, in the order they are named everywhere else.
++  const ofInterest = [inProgress, waitingForPerson, waitingForRetry];
+ 
+   // One idempotent statement of the target state, made as many times as it takes: what
+   // belongs on the node goes on, what does not comes off unless the read already said
+diff --git a/src/entrypoints/machinery/manage-turn-labels.test.ts b/src/entrypoints/machinery/manage-turn-labels.test.ts
+index bf3a79208..a396c77f8 100644
+--- a/src/entrypoints/machinery/manage-turn-labels.test.ts
++++ b/src/entrypoints/machinery/manage-turn-labels.test.ts
+@@ -309,6 +309,56 @@ describe("manage-turn-labels.ts", () => {
+       expect(r.stderr).not.toContain("stands down");
+     });
+ 
++    /**
++     * #1861: the exit of a run that stopped before it claimed names the request it was
++     * started for. The patrol restarts that request unless a person decided otherwise, and
++     * the label is the projection of the same `restartDecision`.
++     */
++    describe("a run that stopped before claiming names its request", () => {
++      const recent = (id: number, body: string) => ({
++        id,
++        body,
++        created_at: new Date(Date.now() - 3_600_000).toISOString(),
++        user: { type: "Bot" },
++      });
++      const marker = recent(900, "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.");
++      const exit = (extra: string[] = [], comments: Record<string, unknown>[] = [marker]) => {
++        const configDir = makeConfigDir({ patrol: { mode: "on" } });
++        try {
++          return runWithFakeGh(
++            scriptPath("manage-turn-labels.ts"),
++            ["--act", "reconciling", "--number", "42", "--ask", "900", ...extra],
++            {
++              cwd: configDir,
++              env: { GITHUB_REPOSITORY: "owner/repo" },
++              rules: [
++                { match: ["run", "list"], stdout: "[]" },
++                thread(comments),
++                inProgressOnly,
++                ...labelRulesOnly,
++              ],
++            },
++          );
++        } finally {
++          rmSync(configDir, { recursive: true, force: true });
++        }
++      };
++
++      test("the patrol restarts it: waiting-for-retry only", () => {
++        const r = exit();
++        expect(r.status).toBe(0);
++        expect(addsOf(r).map((c) => c.trim())).toEqual(["atomaton/waiting-for-retry"]);
++        expect(removesOf(r).map((c) => c.trim())).toEqual(["atomaton/in-progress"]);
++      });
++
++      test("GitHub cancelled the job: waiting-for-person only", () => {
++        const r = exit(["--cancelled", "true"]);
++        expect(r.status).toBe(0);
++        expect(addsOf(r).map((c) => c.trim())).toEqual(["atomaton/waiting-for-person"]);
++        expect(removesOf(r).map((c) => c.trim())).toEqual(["atomaton/in-progress"]);
++      });
++    });
++
+     test("a thread nobody could read moves nothing, and says so", () => {
+       // The harness answers a thread nobody stubbed as empty (`NO_THREAD_RULE`), and an
+       // empty thread is a read that succeeded — so the refusal this test is about is
+diff --git a/src/entrypoints/machinery/manage-turn-labels.ts b/src/entrypoints/machinery/manage-turn-labels.ts
+index 4f1912fc7..f4fed1a72 100644
+--- a/src/entrypoints/machinery/manage-turn-labels.ts
++++ b/src/entrypoints/machinery/manage-turn-labels.ts
+@@ -56,7 +56,7 @@
+  *
+  * Usage:
+  *   manage-turn-labels.ts --act taking|giving-back|reconciling|closing --number N
+- *     [--repo OWNER/REPO] [--ask ID] [--run-id ID] [--ending-comment-id ID]
++ *     [--repo OWNER/REPO] [--ask ID] [--run-id ID] [--ending-comment-id ID] [--cancelled true]
+  */
+ import { parseArgs } from "node:util";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+@@ -64,6 +64,7 @@ import { threadStandingOn } from "./lib/thread-standing.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+ import { projectTurnLabels, type TurnLabelAct } from "../../domain/work/turn-labels.ts";
+ import { defineScript } from "./lib/script-ref.ts";
++import { restartFactsForAsk } from "./patrol-turns.ts";
+ 
+ export interface ManageTurnLabelsArgs {
+   act: TurnLabelAct;
+@@ -86,6 +87,12 @@ export interface ManageTurnLabelsArgs {
+    * nothing may have moved the turn.
+    */
+   "ending-comment-id"?: string;
++  /**
++   * `"true"` when GitHub cancelled the caller's job. With `ask` on a `reconciling` move it
++   * tells the projection the request stopped for a person's reason, which the run listing
++   * cannot show while the caller's own job is still running.
++   */
++  cancelled?: string;
+ }
+ 
+ export const ref = defineScript<ManageTurnLabelsArgs>(import.meta.url);
+@@ -102,6 +109,7 @@ function main(): void {
+       ask: { type: "string" },
+       "run-id": { type: "string" },
+       "ending-comment-id": { type: "string" },
++      cancelled: { type: "string" },
+     },
+   });
+ 
+@@ -143,7 +151,15 @@ function main(): void {
+         })
+       : undefined;
+ 
+-  const move = projectTurnLabels(standing, act);
++  // A `reconciling` caller that names the request it was started for is a run still inside
++  // its failing job: the patrol will restart that request unless a person decided otherwise,
++  // and the listing cannot call it stranded while this job lives, so the facts come from the
++  // ask and go through the same `restartDecision` the patrol acts on.
++  const retry =
++    reconciled && askId > 0 && standing?.readable === true
++      ? restartFactsForAsk(repo, Number(number), standing, askId, values.cancelled === "true")
++      : undefined;
++  const move = projectTurnLabels(standing, act, retry);
+   if (!move.write) {
+     console.error(`the label move on #${number} stands down: ${move.why}`);
+     return;
+diff --git a/src/entrypoints/machinery/patrol-runner-health.ts b/src/entrypoints/machinery/patrol-runner-health.ts
+index 25dd5959c..fb64fa969 100644
+--- a/src/entrypoints/machinery/patrol-runner-health.ts
++++ b/src/entrypoints/machinery/patrol-runner-health.ts
+@@ -1,13 +1,10 @@
+ /**
+  * patrol-runner-health.ts — the patrol's look at the runners, beside its look at the turns.
+  *
+- * Two things, in `domain/delivery/runner-health.ts`:
+- *
+- * - the `ATOMATON_RUNS_ON*` variables, which arrive in the environment, are checked and each
+- *   problem is printed as a `::warning::` annotation on the patrol run;
+  * - workflow runs queued for more than `QUEUED_ALERT_MINUTES` that have jobs are put on ONE
+  *   open issue (found by its marker), which is edited while they stay queued and closed when
+- *   none are. Editing in place is the de-duplication: a pass never opens a second notice.
++ *   none are. Editing in place is the de-duplication: a pass never opens a second notice. The
++ *   repository owner is mentioned when the issue is opened, never on an edit.
+  * - such runs with NO job are not waiting on a runner: GitHub made nothing to run and refuses
+  *   to cancel or delete them. They go on a second issue, written once per run ID.
+  *
+@@ -29,7 +26,6 @@ import {
+   QUEUED_ALERT_MINUTES,
+   RUNNER_STALL_MARKER,
+   RUNNER_STALL_TITLE,
+-  runnerVariableWarnings,
+   splitStalledRuns,
+   stalledQueuedRuns,
+   stalledRunsBody,
+@@ -50,23 +46,6 @@ function log(message: string): void {
+   console.log(`[patrol-runner-health] ${message}`);
+ }
+ 
+-/** Whether the repository is private, from the API rather than the event payload. */
+-function repositoryIsPrivate(repo: string): boolean | undefined {
+-  try {
+-    return ghJson<{ private?: boolean }>("api", `repos/${repo}`)?.private;
+-  } catch {
+-    return undefined;
+-  }
+-}
+-
+-function checkVariables(repo: string): void {
+-  const isPrivate = repositoryIsPrivate(repo);
+-  // Unreadable means unknown, and unknown is not public: say nothing about visibility.
+-  for (const warning of runnerVariableWarnings(process.env, isPrivate !== false)) {
+-    console.log(`::warning title=Atomaton runner variables::${warning}`);
+-  }
+-}
+-
+ function checkQueue(repo: string): void {
+   let runs: WorkflowRunSummary[];
+   try {
+@@ -106,11 +85,11 @@ function syncWaitingNotice(repo: string, stalled: readonly StalledRun[]): void {
+     }
+     return;
+   }
+-  const body = stalledRunsBody(stalled, QUEUED_ALERT_MINUTES);
++  // The mention rides on the creation only; an edit rewrites the body without it.
+   const result =
+     notice === 0
+-      ? gh("issue", "create", "--repo", repo, "--title", RUNNER_STALL_TITLE, "--body", body)
+-      : gh("issue", "edit", String(notice), "--repo", repo, "--body", body);
++      ? gh("issue", "create", "--repo", repo, "--title", RUNNER_STALL_TITLE, "--body", stalledRunsBody(stalled, QUEUED_ALERT_MINUTES, repo.split("/")[0]))
++      : gh("issue", "edit", String(notice), "--repo", repo, "--body", stalledRunsBody(stalled));
+   console.log(`::warning title=Atomaton queued runs::${stalled.length} run(s) queued for over ${QUEUED_ALERT_MINUTES} minutes`);
+   if (result.code !== 0) {
+     console.error(`[patrol-runner-health] could not write the notice: ${(result.stderr || result.stdout).trim().split("\n")[0]}`);
+@@ -162,7 +141,6 @@ function main(): void {
+     console.error("usage: patrol-runner-health.ts --repo OWNER/REPO");
+     process.exit(2);
+   }
+-  checkVariables(repo);
+   checkQueue(repo);
+ }
+ 
+diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
+index a730c2147..9049f0e44 100644
+--- a/src/entrypoints/machinery/patrol-turns.test.ts
++++ b/src/entrypoints/machinery/patrol-turns.test.ts
+@@ -1,7 +1,9 @@
+ import { describe, expect, test } from "bun:test";
++import { readFileSync } from "node:fs";
+ import { eventOf, requestOutstanding, shapedThread, type IdentifiedComment } from "../../domain/work/thread.ts";
+ import { commandLinesIn } from "../../domain/work/comment-command.ts";
+ import { readers } from "../../adapters/github/thread.ts";
++import { PATROL_STALL_MS } from "../../domain/work/patrol-restart.ts";
+ import { withLLMContext } from "../../adapters/github/tags.ts";
+ import {
+   escalationBody,
+@@ -30,6 +32,20 @@ function marker(id: number, agent: string, hours: number) {
+   };
+ }
+ 
++/** The marker a restart posts, in the shape `dispatchRunner` writes it with `restart` set. */
++function restartMarker(agent: string, ask: number, attempt: number): string {
++  return withLLMContext(
++    "exclude",
++    [
++      `/${agent}`,
++      `<!-- atomaton:dispatch=${agent} -->`,
++      "<!-- atomaton:patrol=redispatched -->",
++      `<!-- atomaton:dispatches=${ask} -->`,
++      `Atomaton: nothing was going to start \`${agent}\` from [the request above](#issuecomment-${ask}), so the patrol started it (attempt ${attempt} of 3).`,
++    ].join("\n"),
++  );
++}
++
+ /** The machinery's validation hold, as `create_pr` leaves it on a pull request. */
+ function validationHold(id: number, hours: number) {
+   return {
+@@ -88,7 +104,7 @@ function wrappedUp(id: number, ask: number, hours: number) {
+  * the machinery's own settlement as the thread's newest turn event and the request that
+  * stands one comment below it, which is the state the pass has to read as its own.
+  */
+-function afterAttempts(attempts: number, newestHours = 6): Record<string, unknown>[] {
++function afterAttempts(attempts: number, newestHours = 2): Record<string, unknown>[] {
+   const comments: Record<string, unknown>[] = [marker(900, "reviewer", 9)];
+   let previous = 900;
+   let id = 901;
+@@ -447,14 +463,19 @@ describe("patrolRecords", () => {
+     expect(records.attempts).toBe(0);
+   });
+ 
+-  test("a run that took the turn up, or finished, is progress", () => {
++  test("a run that finished is progress, and one that only took the turn up is not", () => {
++    // A run that claimed the ask and then vanished is the very restart being counted.
+     const claimed = entry(4, "<!-- atomaton:took=900 run=42 -->");
+-    expect(patrolRecords([redispatch(2), redispatch(3), claimed]).attempts).toBe(0);
+-    // And an ending, which is how a run that did something reports it.
++    expect(patrolRecords([redispatch(2), redispatch(3), claimed]).attempts).toBe(2);
+     const ended = entry(5, "<!-- atomaton:ended=done answers=900 run=42 -->");
+     expect(patrolRecords([redispatch(2), redispatch(3), ended]).attempts).toBe(0);
+   });
+ 
++  test("a restart's record mentions nobody", () => {
++    expect(redispatchRecordBody("reviewer", 1)).not.toContain("@");
++    expect(validationRecordBody(1)).not.toContain("@");
++  });
++
+   test("an escalation stands until something moves the thread on", () => {
+     expect(patrolRecords([redispatch(2), redispatch(3), escalate(4)])).toEqual({
+       attempts: 2,
+@@ -474,12 +495,45 @@ describe("patrolRecords", () => {
+   });
+ });
+ 
++describe("a restart's marker is a bot's request", () => {
++  const body = restartMarker("reviewer", 900, 2);
++  const botMarker: IdentifiedComment = { id: 950, body, isHuman: false };
++
++  test("is read as the request for the agent, and counted as one attempt", () => {
++    expect(eventOf(botMarker, readers)).toBe("asked");
++    expect(readers.requestedAgent(body)).toBe("reviewer");
++    expect(patrolRecords([botMarker]).attempts).toBe(1);
++  });
++
++  test("is no person's request: it does not reset the count a person's comment resets", () => {
++    const first: IdentifiedComment = { id: 949, body: restartMarker("reviewer", 900, 1), isHuman: false };
++    expect(patrolRecords([first, botMarker]).attempts).toBe(2);
++    const person: IdentifiedComment = { id: 951, body: "/reviewer", isHuman: true };
++    expect(patrolRecords([first, botMarker, person]).attempts).toBe(0);
++  });
++
++  test("a claim appended to it does not take the attempt away", () => {
++    const claimed: IdentifiedComment = { id: 950, body: `${body}\n<!-- atomaton:took=950 run=7 -->`, isHuman: false };
++    expect(patrolRecords([claimed]).attempts).toBe(1);
++  });
++
++  test("a restart's marker mentions nobody", () => {
++    expect(body).not.toContain("@");
++  });
++
++  test("the patrol posts with the workflow's GITHUB_TOKEN and no personal token", () => {
++    const workflow = readFileSync(new URL("../../workflows/atomaton-patrol.wac.ts", import.meta.url), "utf8");
++    expect(workflow).toContain('GH_TOKEN: "${{ github.token }}"');
++    expect(workflow).not.toMatch(/UPDATE_TOKEN|secrets\./);
++  });
++});
++
+ describe("patrol-turns.ts", () => {
+   /**
+    * The state the whole pass exists for: an agent was asked for, the dispatch never took,
+    * no run is queued or running, and nothing would ever look again.
+    */
+-  test("a stranded ask is re-dispatched, and the attempt is recorded after it", () => {
++  test("a stranded ask is re-dispatched by one comment that is the request line, the mark and the record", () => {
+     const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3)]));
+     expect(r.status).toBe(0);
+ 
+@@ -489,29 +543,37 @@ describe("patrol-turns.ts", () => {
+     expect(dispatch).toContain("number=5");
+     expect(dispatch).toContain("type=issue");
+ 
+-    const bodies = posted(r.ghCalls);
+-    const recordBody = bodies.find((body) => body.includes("atomaton:patrol=redispatched"));
+-    expect(recordBody, "the attempt is on the thread, where the next pass counts it").toBeDefined();
+-    // Posted AFTER the dispatch: a record written before a dispatch that then failed would
+-    // count an attempt nobody made.
+-    const recordAt = r.ghCalls.findIndex((call) => call.join(" ").includes("patrol=redispatched"));
+-    const dispatchAt = r.ghCalls.findIndex((call) => call[0] === "workflow");
+-    expect(recordAt).toBeGreaterThan(dispatchAt);
++    // One comment per restart: the marker is the request line, the dispatch's mark and the
++    // record the next pass counts. A second comment would be counted twice.
++    const [markerBody = ""] = markersPosted(r.ghCalls);
++    expect(markerBody.split("\n").find((line) => !line.startsWith("<!--")), "the line a person would have written").toBe("/reviewer");
++    expect(markerBody).toContain("atomaton:patrol=redispatched");
++    expect(markerBody).toContain("attempt 1 of 3");
++    expect(markerBody).not.toContain("@");
++    expect([...markersPosted(r.ghCalls), ...posted(r.ghCalls)].filter((body) => body.includes("atomaton:patrol=redispatched"))).toHaveLength(1);
+     expect(r.stderr).not.toContain("could not record");
+ 
+     // #1299: the marker records the ask this pass re-dispatched FOR. The run it starts
+     // claims the MARKER and its ending answers the marker, so the ask — which `release`
+     // said nothing would ever take up — is spent by nothing else, and without this line
+     // it stands for ever and the next validation starts the same agent again.
+-    const [markerBody = ""] = markersPosted(r.ghCalls);
+     expect(markerBody).toContain("atomaton:dispatch=reviewer");
+     expect(markerBody, "the request this dispatch serves, on the marker").toContain("atomaton:dispatches=900");
+   });
+ 
++  test("a restart whose run never came is restarted again, counted as the second attempt", () => {
++    const earlier = { id: 900, body: restartMarker("reviewer", 899, 1), user: { type: "Bot" }, created_at: hoursAgo(3) };
++    const r = run(PASS, rules([markerVisible(), earlier]));
++    expect(r.status).toBe(0);
++    expect(dispatched(r.ghCalls)).toContain("agent=reviewer");
++    const [markerBody = ""] = markersPosted(r.ghCalls);
++    expect(markerBody).toContain("attempt 2 of 3");
++  });
++
+   // The #1207 arm, where the request is a person's command `refuseOutstandingRequest`
+   // deliberately left on the thread: the same line is what stops it standing afterwards.
+   test("a person's command the pass re-dispatches is named on the marker too", () => {
+-    const r = run(PASS, rulesForNodes([{ number: 5, comments: [comment(900, "/engineer", 6)] }]));
++    const r = run(PASS, rulesForNodes([{ number: 5, comments: [comment(900, "/engineer", 3)] }]));
+     expect(r.status).toBe(0);
+     expect(dispatched(r.ghCalls), "the command's own agent is started").toBeDefined();
+     const [markerBody = ""] = markersPosted(r.ghCalls);
+@@ -570,7 +632,7 @@ describe("patrol-turns.ts", () => {
+     const r = run(
+       PASS,
+       rulesForNodes([
+-        { number: 5, comments: [comment(900, "/engineer", 6)], open: { pullRequests: [9] } },
++        { number: 5, comments: [comment(900, "/engineer", 3)], open: { pullRequests: [9] } },
+       ]),
+     );
+     expect(r.status).toBe(0);
+@@ -638,7 +700,7 @@ describe("patrol-turns.ts", () => {
+     const dispatch = dispatched(r.ghCalls);
+     expect(dispatch, "the pass sees through its own settlement").toBeDefined();
+     expect(dispatch).toContain("agent=reviewer");
+-    expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=redispatched"))).toBe(true);
++    expect(markersPosted(r.ghCalls).some((body) => body.includes("atomaton:patrol=redispatched"))).toBe(true);
+   });
+ 
+   /**
+@@ -664,7 +726,7 @@ describe("patrol-turns.ts", () => {
+    */
+   const RATE_LIMITED = "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)";
+ 
+-  test("a re-dispatch refused by a rate limit is counted, with GitHub's text on the record", () => {
++  test("a re-dispatch refused by a rate limit is not counted and leaves no record", () => {
+     const r = run(
+       PASS,
+       rules([markerVisible(), marker(900, "reviewer", 3)], [
+@@ -673,11 +735,193 @@ describe("patrol-turns.ts", () => {
+       ]),
+     );
+     expect(r.status).toBe(0);
+-    const recordBody = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
+-    expect(recordBody, "the refused attempt is on the thread").toBeDefined();
+-    expect(recordBody).toContain(RATE_LIMITED);
+-    expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=escalated"))).toBe(false);
+-    expect(r.stdout).toContain("1 re-dispatched");
++    expect(posted(r.ghCalls)).toEqual([]);
++    expect(r.stdout).toContain("not counted");
++  });
++
++  test("a restart refused for now leaves the node waiting for the retry, and no person is asked", () => {
++    const r = run(
++      PASS,
++      rulesWearing([markerVisible(), marker(900, "reviewer", 3)], ["atomaton/in-progress"]).concat([
++        { match: ["workflow", "run", "--field"], code: 1, stdout: RATE_LIMITED },
++      ]),
++    );
++    expect(r.status).toBe(0);
++    expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-retry"]);
++    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
++  });
++
++  test("a person's own request after the stranded one is not a decision to leave it", () => {
++    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3), comment(901, "/engineer", 2)]));
++    expect(r.stdout).not.toContain("human-commented");
++  });
++
++  /** A run of the node that is over, as `gh run list` reports it. */
++  const endedRun = (conclusion: string, hours: number): FakeGhRule => ({
++    match: ["run", "list"],
++    stdout: JSON.stringify([
++      {
++        databaseId: 8,
++        displayTitle: "reviewer on #5",
++        status: "completed",
++        conclusion,
++        createdAt: hoursAgo(hours),
++        url: "https://example.test/runs/8",
++      },
++    ]),
++  });
++  const escalationOf = (r: ReturnType<typeof run>) =>
++    posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
++
++  test("a request hanging for over six hours goes to a person instead of another try", () => {
++    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 7)]));
++    expect(r.status).toBe(0);
++    expect(dispatched(r.ghCalls)).toBeUndefined();
++    expect(escalationOf(r)).toContain("6 hours");
++    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
++  });
++
++  test("a refusal GitHub will repeat goes to a person at once, without a record of an attempt", () => {
++    const r = run(
++      PASS,
++      rules([markerVisible(), marker(900, "reviewer", 3)], [
++        { match: ["workflow", "run", "--field"], code: 1, stdout: "gh: Not Found (HTTP 404)" },
++      ]),
++    );
++    expect(r.status).toBe(0);
++    const notice = escalationOf(r);
++    expect(notice).toContain("HTTP 404");
++    expect(notice).toContain("@alice");
++    expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=redispatched"))).toBe(false);
++    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
++  });
++
++  test("a runner that failed to start goes to a person at once", () => {
++    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3)], [endedRun("startup_failure", 2.9)]));
++    expect(r.status).toBe(0);
++    expect(dispatched(r.ghCalls)).toBeUndefined();
++    const notice = escalationOf(r);
++    expect(notice).toContain("startup_failure");
++    expect(notice).toContain("https://example.test/runs/8");
++  });
++
++  // Unverified before this test: a run cancelled while queued concludes `cancelled`, and the
++  // patrol must read that as a person's decision, not as a request nothing took up.
++  test("a run cancelled for the request is not started again, and nobody is told", () => {
++    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3)], [endedRun("cancelled", 2.9)]));
++    expect(r.status).toBe(0);
++    expect(dispatched(r.ghCalls)).toBeUndefined();
++    expect(posted(r.ghCalls)).toEqual([]);
++    expect(r.stdout).toContain("cancelled");
++  });
++
++  describe("a run that took the request and vanished without an ending", () => {
++    const took = (id: number, ask: number, hours: number) => ({
++      id,
++      body: `<!-- atomaton:took=${ask} run=42 -->`,
++      user: { type: "Bot" },
++      created_at: hoursAgo(hours),
++    });
++    const claimedAsk = () => [markerVisible(), marker(900, "reviewer", 3), took(901, 900, 2.9)];
++
++    test("is restarted for the same agent and the same request, with a record that mentions nobody", () => {
++      const r = run(PASS, rules(claimedAsk(), [endedRun("failure", 2.9)]));
++      expect(r.status).toBe(0);
++      expect(dispatched(r.ghCalls)).toBeDefined();
++      const marked = markersPosted(r.ghCalls).join("\n");
++      expect(marked).toContain("dispatch=reviewer");
++      expect(marked).toContain("atomaton:dispatches=900");
++      expect(marked).not.toContain("@");
++    });
++
++    test("is left alone when the run was cancelled", () => {
++      const r = run(PASS, rules(claimedAsk(), [endedRun("cancelled", 2.9)]));
++      expect(dispatched(r.ghCalls)).toBeUndefined();
++      expect(posted(r.ghCalls)).toEqual([]);
++    });
++
++    test("is left alone when the run succeeded: only a failure is known to be mended by a restart", () => {
++      const r = run(PASS, rules(claimedAsk(), [endedRun("success", 2.9)]));
++      expect(dispatched(r.ghCalls)).toBeUndefined();
++    });
++
++    test("is left alone when its ending was written", () => {
++      const r = run(PASS, rules([...claimedAsk(), ending(902, "done", 900, 2.8)], [endedRun("failure", 2.9)]));
++      expect(dispatched(r.ghCalls)).toBeUndefined();
++    });
++
++    test("is left alone when a person commented after the request", () => {
++      const r = run(PASS, rules([...claimedAsk(), comment(902, "hold on", 2.5)], [endedRun("failure", 2.9)]));
++      expect(dispatched(r.ghCalls)).toBeUndefined();
++      expect(posted(r.ghCalls)).toEqual([]);
++    });
++
++    test("goes to a person after three restarts whose runs vanished the same way", () => {
++      const r = run(PASS, rules([...afterAttempts(3), took(950, 907, 1.5)], [endedRun("failure", 1.4)]));
++      expect(dispatched(r.ghCalls)).toBeUndefined();
++      expect(escalationOf(r)).toBeDefined();
++    });
++  });
++
++  test("a run cancelled before the request is another request's", () => {
++    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3)], [endedRun("cancelled", 4)]));
++    expect(dispatched(r.ghCalls), "the older cancel does not answer this request").toBeDefined();
++  });
++
++  test("a stop a person asked for after the request is not undone", () => {
++    const stop = { ...record(901, "redispatched", 2), body: "<!-- atomaton:stop=requested -->\n\nAtomaton: stop requested." };
++    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3), stop]));
++    expect(r.status).toBe(0);
++    expect(dispatched(r.ghCalls)).toBeUndefined();
++    expect(posted(r.ghCalls)).toEqual([]);
++  });
++
++  test("a person's comment after the request is theirs to follow up", () => {
++    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3), comment(901, "hold on, let me look", 2)]));
++    expect(r.status).toBe(0);
++    expect(dispatched(r.ghCalls)).toBeUndefined();
++    expect(posted(r.ghCalls)).toEqual([]);
++  });
++
++  // A person's command is a request like any other: the patrol does not ask who wrote it. One
++  // that no run took up, a while after it was written, is started again.
++  test("a person's command after a restart marker that no run took up is restarted like any request", () => {
++    const earlier = { id: 900, body: restartMarker("reviewer", 899, 2), user: { type: "Bot" }, created_at: hoursAgo(4) };
++    const r = run(PASS, rules([markerVisible(), earlier, comment(901, "/reviewer", 2)]));
++    expect(r.status).toBe(0);
++    expect(dispatches(r.ghCalls)).toHaveLength(1);
++  });
++
++  // The other order: the person comments on a request the patrol's marker already stands for,
++  // naming nothing. The pass leaves it to them.
++  test("a person's remark after a restart marker starts nothing", () => {
++    const earlier = { id: 900, body: restartMarker("reviewer", 899, 1), user: { type: "Bot" }, created_at: hoursAgo(4) };
++    const r = run(PASS, rules([markerVisible(), earlier, comment(901, "wait, let me check", 2)]));
++    expect(r.status).toBe(0);
++    expect(dispatches(r.ghCalls)).toEqual([]);
++    expect(markersPosted(r.ghCalls)).toEqual([]);
++  });
++
++  // The restart's marker IS the dispatch's only comment: when it cannot be posted nothing
++  // is started, and the attempt is recorded on its own so the count still moves (#1185).
++  test("a marker that cannot be posted starts nothing, and the attempt is recorded separately", () => {
++    const r = run(
++      PASS,
++      rules([markerVisible(), marker(900, "reviewer", 3)], [
++        { match: ["api", "issues/5/comments", "POST"], code: 1, stderr: "gh: Resource not accessible by integration (HTTP 403)" },
++      ]),
++    );
++    expect(r.status).toBe(0);
++    expect(dispatched(r.ghCalls), "no marker, no run").toBeUndefined();
++    expect(r.stderr).toContain("could not post the dispatch marker");
++    expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=redispatched"))).toBe(true);
++  });
++
++  test("a run that took the turn and vanished does not reset the count", () => {
++    const claimed = { id: 950, body: "<!-- atomaton:took=909 run=42 -->", user: { type: "Bot" }, created_at: hoursAgo(1.5) };
++    const r = run(PASS, rules([...afterAttempts(3), claimed]));
++    expect(r.status).toBe(0);
++    expect(dispatched(r.ghCalls)).toBeUndefined();
+   });
+ 
+   test("the limit escalates with the last refusal quoted as it arrived", () => {
+@@ -752,31 +996,6 @@ describe("patrol-turns.ts", () => {
+     expect(patrolRecords([asRecord]).escalated).toBe(true);
+   });
+ 
+-  /**
+-   * A run that DID start is not a person's turn, whatever happened to the record (#998).
+-   *
+-   * The marker the dispatch posted is the thread's next clock and the run that claims it is
+-   * what the node waits on, so handing it to a person with "nothing is running here" would be
+-   * the false hand-over the shared judgment exists to catch. What is lost is the attempt's
+-   * place in the count, and the pass says that in its log.
+-   */
+-  test("a record that cannot be posted after a run started is logged, and nobody is told", () => {
+-    const r = run(
+-      PASS,
+-      rules([markerVisible(), marker(900, "reviewer", 3)], [
+-        {
+-          match: ["issue", "comment", "patrol=redispatched"],
+-          code: 1,
+-          stderr: "gh: Resource not accessible by integration (HTTP 403)",
+-        },
+-      ]),
+-    );
+-    expect(r.status).toBe(0);
+-    expect(dispatched(r.ghCalls), "the run is on its way").toBeDefined();
+-    expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=escalated"))).toBe(false);
+-    expect(r.stdout).toContain("this attempt is missing from the count");
+-  });
+-
+   /**
+    * The boundary, stated rather than hidden: when the thread refuses every comment, no
+    * comment can tell anybody anything. What the pass can still do is say so, in the one
+@@ -1086,7 +1305,7 @@ describe("patrol-turns.ts", () => {
+       );
+       expect(r.status).toBe(0);
+       expect(dispatched(r.ghCalls)).toContain("agent=engineer");
+-      expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=redispatched"))).toBe(true);
++      expect(markersPosted(r.ghCalls).some((body) => body.includes("atomaton:patrol=redispatched"))).toBe(true);
+     });
+ 
+     test("the same pull request with a run still live starts nothing", () => {
+@@ -1295,7 +1514,10 @@ describe("patrol-turns.ts", () => {
+    */
+   test("a node with no turn event gets no label, and loses a turn label it wears", () => {
+     for (const thread of [[], [comment(900, "I will look at this tomorrow.", 3)]]) {
+-      const r = run(PASS, rulesWearing(thread, ["atomaton/waiting-for-person"]));
++      const r = run(PASS, [
++        { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number: 5, labels: [{ name: "atomaton/waiting-for-person" }] }]) },
++        ...rulesWearing(thread, ["atomaton/waiting-for-person"]),
++      ]);
+       expect(r.status).toBe(0);
+       expect(addedLabels(r.ghCalls)).toEqual([]);
+       expect(removedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
+@@ -1341,6 +1563,57 @@ describe("a low API quota defers the pass", () => {
+   });
+ });
+ 
++describe("the label reconcile reaches only nodes with a turn history", () => {
++  const RATE_LIMITED = "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)";
++  /** The listing's own answer for node 5, which is where the labels are read from. */
++  const listed = (node: Record<string, unknown>): FakeGhRule => ({
++    match: ["api", "issues?state=open"],
++    stdout: JSON.stringify([{ number: 5, ...node }]),
++  });
++  const reads = (calls: readonly (readonly string[])[]) => calls.filter((c) => c.some((a) => a.includes("issues/5")));
++
++  test("a node with no turn label and no comment is not read again for its labels", () => {
++    const silent = run(PASS, rules([], [listed({ comments: 0, labels: [{ name: "bug" }] })]));
++    const spoken = run(PASS, rules([], [listed({ comments: 1, labels: [{ name: "bug" }] })]));
++    expect(silent.status).toBe(0);
++    expect(reads(silent.ghCalls).length).toBeLessThan(reads(spoken.ghCalls).length);
++    expect(addedLabels(silent.ghCalls)).toEqual([]);
++    expect(removedLabels(silent.ghCalls)).toEqual([]);
++  });
++
++  test("a node with no turn label whose thread shows no turn is read and not written", () => {
++    const r = run(PASS, rules([], [listed({ comments: 1, labels: [] })]));
++    expect(r.status).toBe(0);
++    expect(addedLabels(r.ghCalls)).toEqual([]);
++    expect(removedLabels(r.ghCalls)).toEqual([]);
++  });
++
++  test("a turn label the thread does not support is taken off", () => {
++    const r = run(PASS, [listed({ comments: 1, labels: [{ name: "atomaton/in-progress" }] }), ...rulesWearing([], ["atomaton/in-progress"])]);
++    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
++  });
++
++  test("labels that already say what the thread says are not written", () => {
++    const r = run(PASS, [
++      listed({ comments: 1, labels: [{ name: "atomaton/in-progress" }] }),
++      ...rulesWearing([marker(900, "reviewer", 0.1)], ["atomaton/in-progress"]),
++    ]);
++    expect(r.status).toBe(0);
++    expect(addedLabels(r.ghCalls)).toEqual([]);
++    expect(removedLabels(r.ghCalls)).toEqual([]);
++  });
++
++  test("a write refused by a rate limit is left to the next pass, not raised", () => {
++    const r = run(PASS, [
++      { match: ["api", "labels", "DELETE"], code: 1, stdout: RATE_LIMITED },
++      listed({ comments: 1, labels: [{ name: "atomaton/in-progress" }] }),
++      ...rulesWearing([], ["atomaton/in-progress"]),
++    ]);
++    expect(r.status).toBe(0);
++    expect(r.stderr).toContain("left for the next pass");
++  });
++});
++
+ describe("an issue held on an ancestor whose branch conflicts (`base-sync-hold`)", () => {
+   /** The gate's record on the held issue: the declaration, inside its `waiting` ending. */
+   function hold(id: number, on: number, hours: number) {
+@@ -1419,3 +1692,86 @@ describe("an issue held on an ancestor whose branch conflicts (`base-sync-hold`)
+     expect(posted(r.ghCalls).filter((body) => body.includes("atomaton:patrol="))).toEqual([]);
+   });
+ });
++
++/**
++ * #1893: the other half of a temporary provider failure. The run's comment carries no ending
++ * tag and no mention, so its ask is still unanswered when the run listing shows the run
++ * over, and the pass resumes it like any stranded request.
++ */
++describe("a run that failed on a temporary provider fault and left its ask unanswered", () => {
++  const bot = (id: number, body: string, hours: number) => ({ id, body, user: { type: "Bot" }, created_at: hoursAgo(hours) });
++  const took = (id: number, ask: number, hours: number) => bot(id, `<!-- atomaton:took=${ask} run=42 -->`, hours);
++  const transient = (id: number, hours: number) =>
++    bot(id, "Atomaton: `reviewer` failed on a temporary provider error. The patrol resumes it.", hours);
++  const failedRun = (conclusion: string, hours: number): FakeGhRule => ({
++    match: ["run", "list"],
++    stdout: JSON.stringify([
++      {
++        databaseId: 8,
++        displayTitle: "reviewer on #5",
++        status: "completed",
++        conclusion,
++        createdAt: hoursAgo(hours),
++        url: "https://example.test/runs/8",
++      },
++    ]),
++  });
++  const escalationOf = (r: ReturnType<typeof run>) =>
++    posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
++
++  const claimedThenFailed = () => [markerVisible(), marker(900, "reviewer", 3), took(901, 900, 2.9), transient(902, 2.8)];
++
++  test("is resumed for the same request, with nobody mentioned", () => {
++    const r = run(PASS, rules(claimedThenFailed(), [failedRun("failure", 2.9)]));
++    expect(r.status).toBe(0);
++    expect(dispatched(r.ghCalls)).toBeDefined();
++    const marked = markersPosted(r.ghCalls).join("\n");
++    expect(marked).toContain("atomaton:dispatches=900");
++    expect(marked).not.toContain("@");
++    expect(escalationOf(r)).toBeUndefined();
++  });
++
++  test("is resumed on the last attempt the budget allows", () => {
++    // `afterAttempts` leaves the newest request at id 7 + 3 * (attempts - 1), here 904.
++    const thread = [markerVisible(), ...afterAttempts(PATROL_ATTEMPT_LIMIT - 1), took(950, 904, 1.5), transient(951, 1.4)];
++    const r = run(PASS, rules(thread, [failedRun("failure", 1.5)]));
++    expect(dispatched(r.ghCalls)).toBeDefined();
++    expect(escalationOf(r)).toBeUndefined();
++  });
++
++  test("goes to a person, mentioned, when the restarts reach the limit", () => {
++    const thread = [...afterAttempts(PATROL_ATTEMPT_LIMIT), took(950, 907, 1.5), transient(951, 1.4)];
++    const r = run(PASS, rules(thread, [failedRun("failure", 1.5)]));
++    expect(dispatched(r.ghCalls)).toBeUndefined();
++    expect(escalationOf(r)).toContain("@alice");
++    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
++  });
++
++  test("goes to a person after the stall limit", () => {
++    const stalled = PATROL_STALL_MS / 3_600_000 + 1;
++    const thread = [markerVisible(), marker(900, "reviewer", stalled), took(901, 900, stalled - 0.1), transient(902, stalled - 0.2)];
++    const r = run(PASS, rules(thread, [failedRun("failure", stalled - 0.1)]));
++    expect(dispatched(r.ghCalls)).toBeUndefined();
++    expect(escalationOf(r)).toContain("6 hours");
++  });
++
++  test("a run that was cancelled is left alone", () => {
++    const r = run(PASS, rules(claimedThenFailed(), [failedRun("cancelled", 2.9)]));
++    expect(dispatched(r.ghCalls)).toBeUndefined();
++    expect(posted(r.ghCalls)).toEqual([]);
++  });
++
++  test("a stop that ended the run is not undone", () => {
++    const stopped = ending(903, "stopped", 900, 2.7);
++    const r = run(PASS, rules([...claimedThenFailed(), stopped], [failedRun("failure", 2.9)]));
++    expect(dispatched(r.ghCalls)).toBeUndefined();
++    expect(posted(r.ghCalls)).toEqual([]);
++  });
++
++  test("a failure that is not temporary carries its ending and mention, and is not resumed", () => {
++    const failed = { ...ending(902, "done", 900, 2.8), body: "<!-- atomaton:ended=done answers=900 run=42 -->\n\nAtomaton: failed. @alice" };
++    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3), took(901, 900, 2.9), failed], [failedRun("failure", 2.9)]));
++    expect(dispatched(r.ghCalls)).toBeUndefined();
++    expect(posted(r.ghCalls)).toEqual([]);
++  });
++});
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index 55988467d..199ce8423 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -33,9 +33,12 @@
+  *      refuses a closed target, posts the marker before starting, verifies the ordering
+  *      and writes the ops-log entry. The patrol is dispatch site number seven; writing
+  *      `gh workflow run` here would be the sixth time that reasoning had to be repeated.
+- *   4. Record the attempt on the thread as `atomaton:patrol=redispatched` (see
+- *      `PATROL_TAG`), so the next pass — a different process with no memory of this one —
+- *      can count how long this has been going on.
++ *   4. The marker that dispatch posts is the record: it opens with the `/agent` line a person
++ *      would have written and carries `atomaton:patrol=redispatched` (see `PATROL_TAG`), so
++ *      the next pass — a different process with no memory of this one — can count how long
++ *      this has been going on. It is posted with `GITHUB_TOKEN`, so its author is a bot and
++ *      the line is no person's request. An attempt whose marker was taken back
++ *      (`unconfirmed`, `unidentified`) is recorded by a comment of its own instead.
+  *
+  * ## What it does not touch, and why each one is a rule
+  *
+@@ -69,14 +72,22 @@
+  *   never became visible is caught by the same rule from the record's side: the patrol's
+  *   record is newer than the grace, and the record list is read before anything starts.
+  *
+- * ## When it gives up
++ * ## When it gives up, and when it leaves
+  *
+- * `PATROL_ATTEMPT_LIMIT` re-dispatches, counted from the `redispatched` records since
+- * the last thing that made progress — a person's comment, a claim, or an ending. Then
+- * the pass writes one notice that mentions the person `notify` resolves and moves the
+- * labels to `with-person`, and the notice itself carries `atomaton:patrol=escalated` so
+- * the next pass sees a person has already been told rather than telling them again every
+- * half hour.
++ * The judgement is `restartDecision` (`domain/work/patrol-restart.ts`), which says why each
++ * rule is there. A restart is counted when the run it started vanished without an ending;
++ * `PATROL_ATTEMPT_LIMIT` of them since a person's comment or an
++ * ending, and the pass writes one notice that mentions the person `notify` resolves and moves
++ * the labels to `with-person`. The notice carries `atomaton:patrol=escalated`, so the next pass
++ * sees a person has already been told rather than telling them again every half hour.
++ *
++ * Three things reach a person without the count: a refusal that will repeat (a 403, 404 or 422,
++ * a disabled workflow), a runner run that ended `startup_failure`, and a request that has hung
++ * for six hours. The last is what bounds a refusal that is NOT counted — a rate limit or a 5xx
++ * (`deferred`) is GitHub saying "not now", leaves no record and is tried again next pass.
++ *
++ * A person's decision after the request (a stop, a `stopped` ending, a cancelled run, a
++ * comment) and a closed node leave the node alone: restarting would undo what somebody chose. The restart's own record mentions nobody; only the notice does.
+  *
+  * The label move passes `handbackStands` first, the judgment every person-ward handover
+  * passes (`dispatch-agent.ts`'s refusal path is the shape): the read the decision was
+@@ -86,10 +97,6 @@
+  * nobody's turn, so it gets no notice and no label move — rather than a thread saying "a
+  * person has this" on a node `applyTurnLabels` has just stripped both labels off.
+  *
+- * A re-dispatch GitHub refused is one of those attempts, whatever the reason: a rate limit
+- * `dispatchRunner` answers `deferred` is counted like a permanent refusal, and the record
+- * quotes what GitHub printed so the escalation can quote the last of it.
+- *
+  * ## When the record cannot be written
+  *
+  * The limit is only reachable if the attempts can be counted, and the count is the comments —
+@@ -115,7 +122,7 @@
+  * are the count — the same reading `progress.ts` gives its counters, where a number
+  * nobody can recompute is the number that goes stale. Every re-dispatch posts a fresh
+  * marker, which is a new ask rather than progress, so the reset points are the person's
+- * comments, the claims and the endings, and nothing the patrol wrote itself.
++ * comments and the endings, and nothing the patrol wrote itself.
+  *
+  * ## The gap, stated rather than hidden
+  *
+@@ -140,15 +147,17 @@ import { parseArgs } from "node:util";
+ import { ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+ import { openUnderOf } from "../../adapters/github/issue-links.ts";
+ import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
+-import { listLiveRuns, type LiveRunListing } from "../../adapters/github/run-status.ts";
++import { listLiveRuns, runOutcomeFor, type LiveRunListing } from "../../adapters/github/run-status.ts";
+ import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
+ import { commentOnDetailed } from "../../adapters/github/comments.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import {
++  ENDED_TAG,
+   PATROL_ESCALATED,
+   PATROL_REDISPATCHED,
+   HOLD_TAG,
+   PATROL_TAG,
++  STOP_TAG,
+   VALIDATION_REFUSED_TAG,
+   withLLMContext,
+ } from "../../adapters/github/tags.ts";
+@@ -157,9 +166,10 @@ import { listComments, readers } from "../../adapters/github/thread.ts";
+ import { dispatchRunner, type DispatchOutcome } from "../../adapters/actions/dispatch.ts";
+ import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
+ import { deferReason } from "../../adapters/github/quota-gate.ts";
+-import { getPatrolMode } from "../../adapters/runner/config.ts";
++import { getLabel, getPatrolMode } from "../../adapters/runner/config.ts";
+ import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
+ import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
++import { PATROL_ATTEMPT_LIMIT, restartDecision, type RestartFacts } from "../../domain/work/patrol-restart.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+ import { ASK_RUN_GRACE_MINUTES, validationHoldStale } from "../../domain/work/stale-lock.ts";
+ import { actorOfUserType } from "../../adapters/github/actor.ts";
+@@ -171,7 +181,7 @@ import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { threadStandingOn } from "./lib/thread-standing.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+-import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
++import { projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
+ 
+ /** CLI contract for this script, used by `atomaton-patrol.wac.ts` to build a typed argv. */
+ export interface PatrolTurnsArgs {
+@@ -180,15 +190,7 @@ export interface PatrolTurnsArgs {
+ 
+ export const ref = defineScript<PatrolTurnsArgs>(import.meta.url);
+ 
+-/**
+- * How many times one stranded chain is re-dispatched before a person is told.
+- *
+- * Three, which is the same "a few, then stop" `environment.max_reloads` ships: enough
+- * for a GitHub blip or a token that had not propagated, few enough that a node whose
+- * dispatch is broken in some other way reaches a person inside a couple of hours instead
+- * of being retried every half hour forever.
+- */
+-export const PATROL_ATTEMPT_LIMIT = 3;
++export { PATROL_ATTEMPT_LIMIT };
+ 
+ /** One open node, as the issues listing returns it. A pull request is an issue with this key. */
+ interface OpenNode {
+@@ -196,6 +198,11 @@ interface OpenNode {
+   pull_request?: unknown;
+   body?: string | null;
+   created_at?: string;
++  state?: string;
++  /** Carried by the listing, so what the node wears costs no call of its own. */
++  labels?: { name?: string }[];
++  /** A turn's marks are comments, so a node with none has no turn on it. */
++  comments?: number;
+ }
+ 
+ /** What the thread's patrol records say about this chain, oldest first. */
+@@ -220,11 +227,14 @@ const REFUSAL_FENCE = /```text\n([\s\S]*?)\n```/;
+ /**
+  * The patrol's own record of its attempts, reset by anything that made progress.
+  *
+- * A reset point is a person's comment (they have spoken, so the budget is theirs again),
+- * a claim (a run took a turn up), or an ending (a run finished). None of them is the
+- * patrol's, and a fresh dispatch marker is NOT one by design: it is the same stranded
+- * chain one attempt further on, and counting it as progress is what would let the patrol
+- * try forever.
++ * A reset point is a person's comment (they have spoken, so the budget is theirs again) or
++ * an ending (a run finished). Neither is the patrol's, and a fresh dispatch marker is NOT
++ * one by design: it is the same stranded chain one attempt further on, and counting it as
++ * progress is what would let the patrol try forever.
++ *
++ * A claim is not progress either. A run that took the turn and vanished without writing an
++ * ending is exactly the attempt this count exists for; resetting on its claim would let a
++ * run that dies every time be restarted for ever.
+  */
+ export function patrolRecords(comments: readonly IdentifiedComment[]): PatrolRecords {
+   let attempts = 0;
+@@ -243,8 +253,7 @@ export function patrolRecords(comments: readonly IdentifiedComment[]): PatrolRec
+       escalated = true;
+       continue;
+     }
+-    const progressed =
+-      entry.isHuman || readers.claim(entry.body) !== undefined || readers.ending(entry.body) !== "";
++    const progressed = entry.isHuman || readers.ending(entry.body) !== "";
+     if (progressed) {
+       attempts = 0;
+       escalated = false;
+@@ -329,6 +338,52 @@ function entryFailureLines(runUrl: string | undefined): string[] {
+   ];
+ }
+ 
++/** Why a person is told without three restarts having been spent: the rule that took the pass there. */
++type ImmediateReason = "stalled" | "refused" | "startup-failure";
++
++/** The sentence that opens a notice: what the patrol did, or what it was spared from doing. */
++function triedSentence(
++  args: {
++    agent: string;
++    attempts: number;
++    recordFailed?: boolean;
++    strandedHold?: boolean;
++    reason?: ImmediateReason;
++    runnerFailure?: string;
++  },
++  what: string,
++): string {
++  if (args.strandedHold === true) {
++    return "Atomaton: this issue was held waiting for checks, which an issue never has, and nothing is running for it.";
++  }
++  switch (args.reason) {
++    case "stalled":
++      return (
++        `Atomaton: \`${args.agent}\` was asked for on this ${what} more than 6 hours ago, and GitHub kept ` +
++        "refusing to start it for reasons that pass (a rate limit or a server error)."
++      );
++    case "refused":
++      return `Atomaton: GitHub refused to start \`${args.agent}\` on this ${what}, and the same answer would come back.`;
++    case "startup-failure":
++      return (
++        `Atomaton: the run for \`${args.agent}\` on this ${what} failed to start (\`startup_failure\`)` +
++        `${args.runnerFailure === undefined || args.runnerFailure === "" ? "" : `: ${args.runnerFailure}`}.`
++      );
++    case undefined:
++      break;
++  }
++  if (args.recordFailed === true) {
++    return (
++      `Atomaton: the patrol tried to start \`${args.agent}\` on this ${what} and could not record the ` +
++      "attempt, so it stopped there rather than start a run it could not keep count of."
++    );
++  }
++  return (
++    `Atomaton: the patrol re-dispatched \`${args.agent}\` on this ${what} ${args.attempts} ` +
++    `time${args.attempts === 1 ? "" : "s"} and nothing came of it.`
++  );
++}
++
+ /**
+  * The comment that tells a person the patrol has stopped trying.
+  *
+@@ -357,20 +412,23 @@ export function escalationBody(args: {
+   entryFailure?: string;
+   /** A validation hold on an issue, which no check can ever resolve: no re-dispatch was tried. */
+   strandedHold?: boolean;
++  /**
++   * Why a person is told without the attempts running out: the request hung past the stall
++   * limit while restarts were refused for reasons that pass, GitHub refused for good, or the
++   * runner workflow cannot start. `attempts` is then not what the sentence says.
++   */
++  reason?: ImmediateReason;
++  /** The runner run that ended in `startup_failure`. */
++  runnerFailure?: string;
+   /** The ancestor this issue is held on, when the attempts were resolution requests to it. */
+   heldOn?: number;
+ }): string {
+   const what = args.type === "pr" ? "pull request" : "issue";
+-  const tried = args.heldOn !== undefined
+-    ? `Atomaton: this issue is held on #${args.heldOn}, whose branch would not take the base. The patrol asked ` +
+-      `\`${args.agent}\` to resolve it ${args.attempts} time${args.attempts === 1 ? "" : "s"} and no run is working on it.`
+-    : args.strandedHold === true
+-    ? "Atomaton: this issue was held waiting for checks, which an issue never has, and nothing is running for it."
+-    : args.recordFailed === true
+-      ? `Atomaton: the patrol tried to start \`${args.agent}\` on this ${what} and could not record the ` +
+-        "attempt, so it stopped there rather than start a run it could not keep count of."
+-      : `Atomaton: the patrol re-dispatched \`${args.agent}\` on this ${what} ${args.attempts} ` +
+-        `time${args.attempts === 1 ? "" : "s"} and nothing started.`;
++  const tried =
++    args.heldOn !== undefined
++      ? `Atomaton: this issue is held on #${args.heldOn}, whose branch would not take the base. The patrol asked ` +
++        `\`${args.agent}\` to resolve it ${args.attempts} time${args.attempts === 1 ? "" : "s"} and no run is working on it.`
++      : triedSentence(args, what);
+   return withLLMContext(
+     "exclude",
+     [
+@@ -429,6 +487,13 @@ function escalate(args: {
+   lastRefusal?: string;
+   entryFailure?: string;
+   strandedHold?: boolean;
++  reason?: ImmediateReason;
++  runnerFailure?: string;
++  /**
++   * The run that took the ask and is over. Without it any claim on the ask reads as "a newer
++   * claim holds the turn" and stands the notice down; with it only a claim by ANOTHER run does.
++   */
++  claimedRun?: number;
+   heldOn?: number;
+ }): boolean {
+   const { repo, number, type, agent, attempts, ask } = args;
+@@ -443,7 +508,11 @@ function escalate(args: {
+   // The ask is named too, so a claim on it — or a sweep record superseding it — stands
+   // the notice down.
+   const newest = standing.readable && standing.newestTurnEvent !== undefined ? standing.newestTurnEvent.id : ask;
+-  const verdict = handbackStands({ standing, checksScope: "none", anchor: { newest, ask } });
++  const verdict = handbackStands({
++    standing,
++    checksScope: "none",
++    anchor: { newest, ask, ...(args.claimedRun === undefined ? {} : { run: args.claimedRun }) },
++  });
+   if (!verdict.stands) {
+     log(`#${number}: the escalation stands down — ${verdict.why}`);
+     return false;
+@@ -460,6 +529,8 @@ function escalate(args: {
+       lastRefusal: args.lastRefusal,
+       entryFailure: args.entryFailure,
+       strandedHold: args.strandedHold,
++      reason: args.reason,
++      runnerFailure: args.runnerFailure,
+       heldOn: args.heldOn,
+     }),
+   );
+@@ -657,6 +728,45 @@ function patrolStrandedIssueHold(repo: string, node: OpenNode, standing: Readabl
+   return told ? "escalated" : "skipped";
+ }
+ 
++/**
++ * What a restart of the request `ask` is judged on, read off the thread and the run listing.
++ *
++ * What a person decided after the request is theirs, and the patrol does not undo it; and
++ * what restarting can no longer fix is theirs to be told. See `restartDecision`. The one
++ * function the patrol acts on and the label projection reports, so both read the same facts.
++ */
++function restartFacts(
++  repo: string,
++  node: OpenNode,
++  standing: ReadableStanding,
++  ask: number,
++  records: PatrolRecords,
++  runs: () => LiveRunListing,
++): RestartFacts {
++  const number = node.number;
++  const askIndex = standing.comments.findIndex((comment) => comment.id === ask);
++  const since = standing.comments.slice(askIndex + 1);
++  // The shaped thread drops a person's comment that is no command, so "a person spoke" is read
++  // off the raw listing.
++  const raw = listComments(repo, number);
++  const rawAskIndex = raw.findIndex((comment) => comment.id === ask);
++  const askedAt = Date.parse(raw[rawAskIndex]?.created_at ?? "");
++  return {
++    nodeClosed: node.state === "closed",
++    stopRequested: since.some((comment) => STOP_TAG.hasProse(comment.body)),
++    endedStopped: since.some((comment) => comment.quoted !== true && ENDED_TAG.readProse(comment.body)?.verb === "stopped"),
++    // A request is not a decision: a person's `/agent` line asks for the work the patrol is
++    // restarting, so it cannot be the reason to leave it (it starts its own run, see
++    // `atomaton-manual-comment`).
++    humanSpokeSince: raw
++      .slice(rawAskIndex + 1)
++      .some((comment) => comment.user?.type !== "Bot" && !readers.requestedAgent(comment.body ?? "")),
++    runOutcome: Number.isFinite(askedAt) ? runOutcomeFor(runs(), number, askedAt) : undefined,
++    attempts: records.attempts,
++    askAgeMs: Number.isFinite(askedAt) ? Date.now() - askedAt : 0,
++  };
++}
++
+ /**
+  * The record the patrol leaves on a held issue after it asks its ancestor to resolve the
+  * base conflict. The same tag and the same count as every other attempt (`patrolRecords`).
+@@ -754,6 +864,65 @@ function patrolBaseSyncHold(repo: string, node: OpenNode, standing: ReadableStan
+   });
+ }
+ 
++/**
++ * The request nothing can take up, and the agent it names, when this pass is the one to
++ * restart it; otherwise the verdict that says why not. Shared with `reconcileLabels`, so
++ * the label says a retry is waiting exactly when this pass would make one.
++ */
++function strandedAsk(
++  repo: string,
++  node: OpenNode,
++  standing: ReadableStanding,
++  runs: () => LiveRunListing,
++): { readonly ask: number; readonly agent: string } | "skipped" | "waiting-on-children" {
++  const number = node.number;
++  // The dispatch hold's own judgement, from its own read: `release` means nothing can
++  // still take this ask up. It owns the rest of the rules on its own — an unclaimed,
++  // answered or settled ask is `fresh`, a live run is `fresh`, a claimed ask is `fresh` unless its run
++  // ended `failure` and left no ending (that run vanished, and only a restart answers it), a
++  // machinery hold leaves no standing ask at all, and a run listing that failed is
++  // `undetermined` rather than stale.
++  const judgement = standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs()));
++  if (judgement.standing === undefined || judgement.verdict !== "release") return "skipped";
++  const ask = judgement.standing.ask;
++
++  // The ask the judgement named, as the read above saw it. Missing means the thread moved
++  // between two reads, and a node whose state cannot be pinned down is not one to start.
++  const entry = standing.comments.find((comment) => comment.id === ask);
++  if (entry === undefined) return "skipped";
++  const agent = readers.requestedAgent(entry.body);
++  if (!agent) return "skipped";
++  // A request starts a run only from the machinery or from somebody with write access
++  // here. The entry points gate the same question in a job's `if:`
++  // (`atomaton-manual-comment.wac.ts`); this pass is a third way into the same dispatch,
++  // and a comment on a thread is the one way an outside contributor could reach it —
++  // they may open and comment freely, and nothing of theirs may spend this repository's
++  // budget or hand an agent instructions. See `domain/work/author-membership.ts`.
++  if (entry.isHuman && !authorCanWrite(repo, entry.authorLogin)) return "skipped";
++
++  // A node whose own turn is parked on the work under it is WAITING, not stranded
++  // (#1176). Its request is already somebody's: the park it holds until the last child
++  // closes, and the child's turn is what the collection belongs to. Restarting the
++  // parent puts a second turn on it, whose runs can only hand off on the parent, while
++  // the child's own request is collected on the child — the same work twice, and only
++  // the child-side copy can finish it.
++  //
++  // A person's own command is not judged here: it is theirs to spend, and what they
++  // asked for is what they get.
++  if (!entry.isHuman) {
++    const openUnder = openUnderOf(repo, number);
++    if (openUnder === undefined) {
++      log(`#${number}: the work under this node could not be read, so its turn is not one to restart`);
++      return "skipped";
++    }
++    if (openUnder > 0) {
++      log(`#${number}: ${openUnder} open item(s) under this node, so its turn waits on them — not restarted here`);
++      return "waiting-on-children";
++    }
++  }
++  return { ask, agent };
++}
++
+ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): Verdict {
+   const number = node.number;
+   const type: "issue" | "pr" = node.pull_request === undefined ? "issue" : "pr";
+@@ -798,53 +967,19 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
+   }
+   if (standing.holder === "person" && !settledPast) return "skipped";
+ 
+-  // The dispatch hold's own judgement, from its own read: `release` means nothing can
+-  // still take this ask up. It owns the rest of the rules on its own — an unclaimed,
+-  // answered or settled ask is `fresh`, a live run is `fresh`, a claimed ask is `fresh`, a
+-  // machinery hold leaves no standing ask at all, and a run listing that failed is
+-  // `undetermined` rather than stale.
+-  const judgement = standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs()));
+-  if (judgement.standing === undefined || judgement.verdict !== "release") return "skipped";
+-  const ask = judgement.standing.ask;
+-
+-  // The ask the judgement named, as the read above saw it. Missing means the thread moved
+-  // between two reads, and a node whose state cannot be pinned down is not one to start.
+-  const entry = standing.comments.find((comment) => comment.id === ask);
+-  if (entry === undefined) return "skipped";
+-  const agent = readers.requestedAgent(entry.body);
+-  if (!agent) return "skipped";
+-  // A request starts a run only from the machinery or from somebody with write access
+-  // here. The entry points gate the same question in a job's `if:`
+-  // (`atomaton-manual-comment.wac.ts`); this pass is a third way into the same dispatch,
+-  // and a comment on a thread is the one way an outside contributor could reach it —
+-  // they may open and comment freely, and nothing of theirs may spend this repository's
+-  // budget or hand an agent instructions. See `domain/work/author-membership.ts`.
+-  if (entry.isHuman && !authorCanWrite(repo, entry.authorLogin)) return "skipped";
+-
+-  // A node whose own turn is parked on the work under it is WAITING, not stranded
+-  // (#1176). Its request is already somebody's: the park it holds until the last child
+-  // closes, and the child's turn is what the collection belongs to. Restarting the
+-  // parent puts a second turn on it, whose runs can only hand off on the parent, while
+-  // the child's own request is collected on the child — the same work twice, and only
+-  // the child-side copy can finish it.
+-  //
+-  // A person's own command is not judged here: it is theirs to spend, and what they
+-  // asked for is what they get.
+-  if (!entry.isHuman) {
+-    const openUnder = openUnderOf(repo, number);
+-    if (openUnder === undefined) {
+-      log(`#${number}: the work under this node could not be read, so its turn is not one to restart`);
+-      return "skipped";
+-    }
+-    if (openUnder > 0) {
+-      log(`#${number}: ${openUnder} open item(s) under this node, so its turn waits on them — not restarted here`);
+-      return "waiting-on-children";
+-    }
+-  }
++  const stranded = strandedAsk(repo, node, standing, runs);
++  if (typeof stranded === "string") return stranded;
++  const { ask, agent } = stranded;
+ 
+   const records = patrolRecords(standing.comments);
+   if (records.escalated) return "skipped";
+-  if (records.attempts >= PATROL_ATTEMPT_LIMIT) {
++
++  const decision = restartDecision(restartFacts(repo, node, standing, ask, records, runs));
++  if (decision.action === "leave") {
++    log(`#${number}: the patrol does not restart this request — ${decision.why}`);
++    return "skipped";
++  }
++  if (decision.action === "person") {
+     const told = escalate({
+       repo,
+       number,
+@@ -853,16 +988,15 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
+       attempts: records.attempts,
+       ask,
+       lastRefusal: records.lastRefusal,
++      reason: decision.why === "attempts" ? undefined : decision.why,
++      runnerFailure: decision.runUrl,
++      ...(standing.openClaim?.ask === ask && standing.openClaim.run > 0 ? { claimedRun: standing.openClaim.run } : {}),
+     });
+-    log(
+-      `#${number}: ${records.attempts} re-dispatches and nothing started, so ` +
+-        `${told ? "a person was told" : "nothing was written"}`,
+-    );
++    log(`#${number}: ${decision.why}, so ${told ? "a person was told" : "nothing was written"}`);
+     return told ? "escalated" : "skipped";
+   }
+ 
+   // What GitHub printed if it refused this attempt, kept for the record and the escalation.
+-  // A transient refusal is `deferred` and a permanent one `failed`; both are attempts.
+   let refusal: string | undefined;
+   const outcome: DispatchOutcome = dispatchRunner({
+     onDeferred: (cause) => {
+@@ -885,17 +1019,38 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
+     // stands for ever and the next validation dispatches the same agent again, for work
+     // this run already did.
+     fulfils: ask,
++    // The marker is also the record of this attempt and the request line a person would
++    // have written, so one comment per restart is what the next pass counts.
++    restart: { ask, attempt: records.attempts + 1, limit: PATROL_ATTEMPT_LIMIT },
+   });
+ 
+-  // `dispatched` is the attempt the record is for. `unconfirmed` and `failed` are
+-  // attempts too — the patrol tried and nothing started, which is exactly the fact a
+-  // person has to be told about once there have been three. The other three are the
+-  // thread having moved under the decision (`superseded`, `refused-outstanding`) or the
+-  // node having closed, and none of them is this chain failing again.
++  // `dispatched`, `unconfirmed` and `unidentified` are restarts: the patrol tried and no ending
++  // came of it, which is what the limit counts. The thread having moved under the decision
++  // (`superseded`, `refused-outstanding`) or the node having closed is not this chain failing.
+   if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed") {
+     log(`#${number}: ${agent} was not started — ${outcome}`);
+     return "refused";
+   }
++  // A refusal that can pass (a rate limit, a 5xx) is not a restart and leaves no record: the
++  // request stays as it is, and `PATROL_STALL_MS` is what ends the wait.
++  if (outcome === "deferred") {
++    log(`#${number}: GitHub refused for a reason that can pass, so this is not counted — ${refusal ?? "no text"}`);
++    return "skipped";
++  }
++  // A refusal GitHub will repeat is a person's to hear about now, not after two more tries.
++  if (outcome === "failed") {
++    const told = escalate({ repo, number, type, agent, attempts: records.attempts, ask, lastRefusal: refusal, reason: "refused" });
++    log(`#${number}: GitHub refused the dispatch for good, so ${told ? "a person was told" : "nothing was written"}`);
++    return told ? "escalated" : "skipped";
++  }
++  // A started run left its marker on the thread, and the marker IS the record: a second comment
++  // would be counted twice and would be the third comment for one restart.
++  if (outcome === "dispatched") {
++    log(`#${number}: ${agent} re-dispatched`);
++    return "redispatched";
++  }
++  // `unconfirmed` and `unidentified` took their marker back, so nothing on the thread counts the
++  // attempt unless a record of its own does (#1185).
+   return recordAttempt({
+     repo,
+     number,
+@@ -903,10 +1058,10 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
+     agent,
+     ask,
+     attempt: records.attempts + 1,
+-    started: outcome === "dispatched",
++    started: false,
+     body: redispatchRecordBody(agent, records.attempts + 1, refusal),
+     lastRefusal: refusal,
+-    done: `${agent} ${outcome === "dispatched" ? "re-dispatched" : `attempted and ${outcome}`}`,
++    done: `${agent} attempted and ${outcome}`,
+   });
+ }
+ 
+@@ -982,21 +1137,102 @@ function recordAttempt(args: {
+   return "redispatched";
+ }
+ 
++/**
++ * What the patrol would judge about the request stranded on `node`, for a caller that is
++ * deciding the labels or whether to tell a person: the run that held it is over, so the run
++ * listing answers. `undefined` where the patrol would not act at all — a person holds the
++ * turn, the node is closed, the patrol is off, a person has already been told, or no request
++ * is stranded. Exported so the exits of a run read the same facts the patrol acts on.
++ */
++export function strandedRetryFacts(
++  repo: string,
++  node: OpenNode,
++  standing: ReadableStanding,
++  runs: () => LiveRunListing,
++): RestartFacts | undefined {
++  if (standing.nodeClosed || standing.holder === "person" || getPatrolMode() === PATROL_OFF) return undefined;
++  const stranded = strandedAsk(repo, node, standing, runs);
++  const records = patrolRecords(standing.comments);
++  if (typeof stranded === "string" || records.escalated) return undefined;
++  return restartFacts(repo, node, standing, stranded.ask, records, runs);
++}
++
++/**
++ * The same facts for a run that is still inside its own failing job and named the request
++ * it was started for. The run listing cannot call its own request stranded (it is live
++ * itself), so the ask is the caller's word; the checks `strandedAsk` makes on the request's
++ * author and agent are made here too, because a restart nobody will make must not be left
++ * unsaid. `cancelled` is the caller's word that GitHub cancelled its job — a stop the patrol
++ * leaves alone, which the listing cannot show while the job is still running. `undefined`
++ * when the patrol would not act on the request at all.
++ */
++export function restartFactsForAsk(
++  repo: string,
++  number: number,
++  standing: ReadableStanding,
++  ask: number,
++  cancelled = false,
++): RestartFacts | undefined {
++  if (ask <= 0 || standing.nodeClosed || getPatrolMode() === PATROL_OFF) return undefined;
++  const entry = standing.comments.find((comment) => comment.id === ask);
++  if (entry === undefined || !readers.requestedAgent(entry.body)) return undefined;
++  if (entry.isHuman && !authorCanWrite(repo, entry.authorLogin)) return undefined;
++  const records = patrolRecords(standing.comments);
++  if (records.escalated) return undefined;
++  let listing: LiveRunListing | undefined;
++  const facts = restartFacts(repo, { number, state: "open" }, standing, ask, records, () => (listing ??= listLiveRuns(repo)));
++  return cancelled ? { ...facts, runOutcome: { kind: "cancelled", url: "" } } : facts;
++}
++
+ /**
+  * The catch-all for a label a run's ending left wrong (#1769): whoever holds the node and
+  * whatever the pass did, the labels are made to say what the thread says. A watch that
+  * never ran, or failed, is healed here at the next sweep. It starts and tells nobody.
+  */
+ function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListing): void {
++  const worn = turnLabelsWorn(node);
++  // No turn label and no comment: nothing ever started here, and there is nothing to strip.
++  if (worn.length === 0 && node.comments === 0) return;
+   try {
+     const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, siblings: true, runListing: runs() });
+-    const move = projectTurnLabels(standing, "reconciling");
+-    if (move.write) applyTurnLabels(move.phase, repo, String(node.number));
++    // Judged only where the pass could restart: a request nobody can take up. A restart this
++    // pass has just made leaves a fresh marker, which `strandedAsk` does not call stranded,
++    // so the node reads as running.
++    const retry = standing.readable ? strandedRetryFacts(repo, node, standing, runs) : undefined;
++    const move = projectTurnLabels(standing, "reconciling", retry);
++    if (!move.write) return;
++    // Only a difference is written. A write refused (a rate limit among them) is left for
++    // the next pass, which computes the same projection again: nothing is recorded.
++    if (!sameLabels(worn, turnLabelsFor(move.phase))) applyTurnLabels(move.phase, repo, String(node.number));
+   } catch (error) {
+-    console.error(`[patrol-turns] #${node.number}: labels not reconciled: ${(error as Error).message}`);
++    console.error(`[patrol-turns] #${node.number}: labels not reconciled, left for the next pass: ${(error as Error).message}`);
+   }
+ }
+ 
++/** The turn labels the listing says the node wears. */
++export function turnLabelsWorn(node: OpenNode): string[] {
++  const turn = new Set(turnLabelsFor("running").concat(turnLabelsFor("with-person"), turnLabelsFor("waiting-for-retry")));
++  return (node.labels ?? []).map((l) => l.name ?? "").filter((name) => turn.has(name));
++}
++
++/** The turn labels a phase puts on a node: one, or none. */
++export function turnLabelsFor(phase: TurnLabelPhase): string[] {
++  switch (phase) {
++    case "running":
++      return [getLabel("in_progress")];
++    case "with-person":
++      return [getLabel("waiting_for_person")];
++    case "waiting-for-retry":
++      return [getLabel("waiting_for_retry")];
++    default:
++      return [];
++  }
++}
++
++function sameLabels(a: string[], b: string[]): boolean {
++  return a.length === b.length && a.every((name) => b.includes(name));
++}
++
+ function main(): void {
+   const { values } = parseArgs({
+     args: Bun.argv.slice(2),
+diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
+index ea13f6983..3dce4b4c0 100644
+--- a/src/entrypoints/machinery/post-result-comment.test.ts
++++ b/src/entrypoints/machinery/post-result-comment.test.ts
+@@ -1708,6 +1708,20 @@ describe("a failed run that said nothing", () => {
+   });
+ 
+   /** No log, no excerpt: the notice is what has to go out. */
++  test("a temporary provider fault writes no ending tag and no mention, and says patrol resumes", () => {
++    const body = buildCommentBody({ ...base, cause: "transient" });
++    expect(body).not.toContain("atomaton:ended=");
++    expect(body).not.toContain("@octocat");
++    expect(body).toContain("the patrol will resume this run");
++  });
++
++  test("any other failure keeps the tag and the mention", () => {
++    const body = buildCommentBody({ ...base, cause: "provider" });
++    expect(body).toContain("<!-- atomaton:ended=done answers=11 run=22 -->");
++    expect(body).toContain("@octocat");
++    expect(body).not.toContain("patrol will resume");
++  });
++
+   test("posts without an excerpt when the log gave up nothing", () => {
+     expect(buildCommentBody(base)).not.toContain("```");
+   });
+@@ -2289,6 +2303,20 @@ describe("the log excerpt a failure notice carries", () => {
+     expect(logExcerpt(log)).toBe("ATOMA_LLM_ERROR: label=x code=401 type=authentication_error bad key");
+   });
+ 
++  describe("a temporary provider fault, from the last recorded error only", () => {
++    const line = (detail: string) => `ATOMA_LLM_ERROR: label=x ${detail} upstream`;
++    for (const detail of ["code=429", "code=502", "code=503", "code=504", "code=529", "type=overloaded_error", "type=rate_limit_error"]) {
++      test(`${detail} is transient`, () => expect(failureCause(line(detail))).toBe("transient"));
++    }
++    for (const detail of ["code=500 type=api_error", "code=401", "code=403", "code=400", "code=404", "connection reset"]) {
++      test(`${detail} is not transient`, () => expect(failureCause(line(detail))).not.toBe("transient"));
++    }
++    test("only the last error line decides", () => {
++      expect(failureCause([line("code=503"), line("code=500 type=api_error")].join("\n"))).toBe("provider");
++      expect(failureCause([line("code=500 type=api_error"), line("code=503")].join("\n"))).toBe("transient");
++    });
++  });
++
+   describe("the kind of failure, from the record", () => {
+     const cases: [string, string, FailureCause][] = [
+       ["auth", "ATOMA_LLM_ERROR: label=x code=401 type=authentication_error invalid x-api-key", "auth"],
+diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
+index f3b138412..e419a14ea 100644
+--- a/src/entrypoints/machinery/post-result-comment.ts
++++ b/src/entrypoints/machinery/post-result-comment.ts
+@@ -89,7 +89,7 @@ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+ import { postCommentVerified } from "./lib/posted-comment.ts";
+ import { cutShort, howItWasCutShort, reachedLimit } from "./lib/post-result/ending.ts";
+-import { buildCommentBody, makesCompletionMention, endingHere } from "./lib/post-result/comment-body.ts";
++import { buildCommentBody, leavesForPatrol, makesCompletionMention, endingHere } from "./lib/post-result/comment-body.ts";
+ import { appendFooter } from "./lib/post-result/footer.ts";
+ import { SALVAGE_LIMIT, lastAgentText, nodeFacts, readSession, tailOf, tokenUsageLine } from "./lib/post-result/run-facts.ts";
+ import { threadStandingOn } from "./lib/thread-standing.ts";
+@@ -615,6 +615,7 @@ async function main(): Promise<void> {
+     }
+   }
+ 
++  const cause = failed ? failureCauseFrom(values["logs-file"]) : undefined;
+   const body = buildCommentBody({
+     ...mentionSignals,
+     ...advice,
+@@ -650,7 +651,7 @@ async function main(): Promise<void> {
+     // log is this file's input, not the body's: the same separation as the output,
+     // the tokens and the session.
+     excerpt: failed ? logExcerptFrom(values["logs-file"]) : undefined,
+-    cause: failed ? failureCauseFrom(values["logs-file"]) : undefined,
++    cause,
+     // Read from the session, and from the last run entry only, for the same reason the
+     // excerpt is read from the log: the fact is there. Not gated on `endedBecause` --
+     // a tool-loop abort is recorded as `failed` with the verdict beside it, so the word
+@@ -682,7 +683,7 @@ async function main(): Promise<void> {
+     // Whether the comment named the person. The runner posts the separate limit
+     // notice only when it did not: that notice says the same thing and mentions the
+     // same login, and one event does not need two of them.
+-    notified: makesCompletionMention(standing, mentionSignals),
++    notified: !leavesForPatrol(endedBecause, cause) && makesCompletionMention(standing, mentionSignals),
+   });
+   console.error(`Posted comment ID: ${commentId}`);
+ 
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+index 583c0c094..3d38ec8e3 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.test.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+@@ -1,4 +1,5 @@
+ import { describe, expect, test } from "bun:test";
++import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS } from "../../domain/work/patrol-restart.ts";
+ import { linkHistoryRule, parentChain, runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes } from "./testing/harness.ts";
+ import { addedLabels, removedLabels } from "./testing/label-writes.ts";
+ 
+@@ -889,3 +890,194 @@ describe("reconcile-run-ending.ts", () => {
+     expect(removedLabels(r.ghCalls)).toEqual([]);
+   });
+ });
++
++/**
++ * #1861: a run that claimed the turn and then ended `failure` is what the patrol restarts,
++ * so the watch writes nothing and the labels say `waiting-for-retry` and nothing else. The
++ * same run past the patrol's budget, or after a person's word, is the person's: the notice
++ * is posted as before and the label is `waiting-for-person` alone.
++ */
++describe("reconcile-run-ending.ts: a claimed run that ended failure", () => {
++  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
++  const DISPATCH = 900;
++  const marker = {
++    id: DISPATCH,
++    body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
++    user: { type: "Bot" },
++    created_at: hoursAgo(3),
++  };
++  const took = {
++    id: 901,
++    body: `<!-- atomaton:took=${DISPATCH} run=${RUN_ID} -->`,
++    user: { type: "Bot" },
++    created_at: hoursAgo(2.9),
++  };
++  const links = JSON.stringify({
++    data: {
++      repository: {
++        issueOrPullRequest: {
++          __typename: "Issue",
++          parent: null,
++          subIssues: { nodes: [] },
++          closedByPullRequestsReferences: { nodes: [] },
++          timelineItems: { nodes: [] },
++        },
++      },
++    },
++  });
++
++  function watch(comments: Record<string, unknown>[]) {
++    const dir = makeConfigDir({
++      patrol: { mode: "on" },
++      chain: { labels: { in_progress: "atomaton/in-progress", waiting_for_person: "atomaton/waiting-for-person", waiting_for_retry: "atomaton/waiting-for-retry" } },
++    });
++    try {
++      return runWithFakeGh(scriptPath("reconcile-run-ending.ts"), argv({ conclusion: "failure" }), {
++        cwd: dir,
++        env: { GITHUB_REPOSITORY: REPO },
++        rules: [
++          {
++            match: ["run", "list"],
++            stdout: JSON.stringify([
++              {
++                databaseId: RUN_ID,
++                displayTitle: `${AGENT} on #${NUMBER}`,
++                status: "completed",
++                conclusion: "failure",
++                createdAt: hoursAgo(2.9),
++                url: RUN_URL,
++              },
++            ]),
++          },
++          { match: ["actions/runs/" + RUN_ID], stdout: JSON.stringify({ status: "completed", conclusion: "failure" }) },
++          { match: ["api", "graphql"], stdout: links },
++          ...(rulesFor({ comments, wearing: ["atomaton/in-progress"] }) ?? []),
++        ],
++      });
++    } finally {
++      removeTemp(dir);
++    }
++  }
++
++  test("the patrol will restart it: no notice, and the node ends waiting-for-retry only", () => {
++    const r = watch([marker, took]);
++    expect(r.status).toBe(0);
++    expect(postedNotice(r)).toBeUndefined();
++    expect(r.stderr).toContain("the patrol restarts it, so no notice");
++    expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-retry"]);
++    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
++  });
++
++  test("a person spoke after the request: the notice is posted and the node ends waiting-for-person only", () => {
++    const spoke = { id: 902, body: "please stop", user: { type: "User", login: "alice" }, created_at: hoursAgo(2.8) };
++    const r = watch([marker, took, spoke]);
++    expect(r.status).toBe(0);
++    expect(postedNotice(r)).toContain(`atomaton:ended=done answers=${DISPATCH} run=${RUN_ID}`);
++    expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
++    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
++  });
++});
++
++/**
++ * #1893: a run that failed on a temporary provider fault leaves a comment with no ending tag
++ * and no mention, so its ask stays unanswered and the patrol resumes it. The watch has to
++ * stay silent for as long as the patrol will, and speak once the patrol will not.
++ */
++describe("reconcile-run-ending.ts: a run that failed on a temporary provider fault", () => {
++  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
++  const DISPATCH = 900;
++  const bot = (id: number, body: string, hours: number) => ({ id, body, user: { type: "Bot" }, created_at: hoursAgo(hours) });
++  const marker = (hours: number) =>
++    bot(DISPATCH, "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.", hours);
++  const took = (hours: number) => bot(901, `<!-- atomaton:took=${DISPATCH} run=${RUN_ID} -->`, hours);
++  const transient = (hours: number) =>
++    bot(902, "Atomaton: `engineer` failed on a temporary provider error. The patrol resumes it.", hours);
++  const redispatched = (id: number, hours: number) =>
++    bot(id, "<!-- atomaton:patrol=redispatched -->\n\nAtomaton: the patrol did something. <!-- atomaton:llm-context=exclude -->", hours);
++  const links = JSON.stringify({
++    data: {
++      repository: {
++        issueOrPullRequest: {
++          __typename: "Issue",
++          parent: null,
++          subIssues: { nodes: [] },
++          closedByPullRequestsReferences: { nodes: [] },
++          timelineItems: { nodes: [] },
++        },
++      },
++    },
++  });
++
++  function watch(comments: Record<string, unknown>[], startedHoursAgo = 2.9) {
++    const dir = makeConfigDir({
++      patrol: { mode: "on" },
++      chain: { labels: { in_progress: "atomaton/in-progress", waiting_for_person: "atomaton/waiting-for-person", waiting_for_retry: "atomaton/waiting-for-retry" } },
++    });
++    try {
++      return runWithFakeGh(scriptPath("reconcile-run-ending.ts"), argv({ conclusion: "failure" }), {
++        cwd: dir,
++        env: { GITHUB_REPOSITORY: REPO },
++        rules: [
++          {
++            match: ["run", "list"],
++            stdout: JSON.stringify([
++              {
++                databaseId: RUN_ID,
++                displayTitle: `${AGENT} on #${NUMBER}`,
++                status: "completed",
++                conclusion: "failure",
++                createdAt: hoursAgo(startedHoursAgo),
++                url: RUN_URL,
++              },
++            ]),
++          },
++          { match: ["actions/runs/" + RUN_ID], stdout: JSON.stringify({ status: "completed", conclusion: "failure" }) },
++          { match: ["api", "graphql"], stdout: links },
++          ...(rulesFor({ comments, wearing: ["atomaton/in-progress"] }) ?? []),
++        ],
++      });
++    } finally {
++      removeTemp(dir);
++    }
++  }
++
++  const silentAndWaiting = (r: ReturnType<typeof watch>) => {
++    expect(r.status).toBe(0);
++    expect(postedNotice(r)).toBeUndefined();
++    expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-retry"]);
++    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
++  };
++
++  // Up to the limit the patrol is still going to resume it, however many times it has.
++  for (let spent = 0; spent < PATROL_ATTEMPT_LIMIT; spent += 1) {
++    test(`after ${spent} earlier restarts the patrol resumes it: no notice, no mention, waiting-for-retry`, () => {
++      const records = Array.from({ length: spent }, (_, i) => redispatched(903 + i, 2.5 - i * 0.1));
++      silentAndWaiting(watch([marker(3), took(2.9), ...records, transient(2.4)]));
++    });
++  }
++
++  test("once the restarts reach the limit it goes to a person: the ending and the mention are written", () => {
++    const records = Array.from({ length: PATROL_ATTEMPT_LIMIT }, (_, i) => redispatched(903 + i, 2.5 - i * 0.1));
++    const r = watch([marker(3), took(2.9), ...records, transient(2.1)]);
++    expect(r.status).toBe(0);
++    expect(postedNotice(r)).toContain(`atomaton:ended=done answers=${DISPATCH} run=${RUN_ID}`);
++    expect(postedNotice(r)).toContain("@");
++    expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
++  });
++
++  test("a request that hung for the stall limit goes to a person even with no restart spent", () => {
++    const stalled = PATROL_STALL_MS / 3_600_000 + 1;
++    const r = watch([marker(stalled), took(stalled - 0.1), transient(stalled - 0.2)], stalled - 0.1);
++    expect(r.status).toBe(0);
++    expect(postedNotice(r)).toContain(`atomaton:ended=done answers=${DISPATCH} run=${RUN_ID}`);
++    expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
++  });
++
++  test("a failure that is not temporary already carries its ending: the watch writes nothing and nothing resumes it", () => {
++    const ended = bot(902, `<!-- atomaton:ended=done answers=${DISPATCH} run=${RUN_ID} -->\n\nAtomaton: failed. @alice`, 2.4);
++    const r = watch([marker(3), took(2.9), ended]);
++    expect(r.status).toBe(0);
++    expect(postedNotice(r)).toBeUndefined();
++    expect(r.stderr).toContain("left its ending");
++  });
++});
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts
+index 609e9547e..014c2b3fd 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.ts
+@@ -172,7 +172,10 @@ import { mentionPrefix } from "../../domain/work/mention.ts";
+ import { parkedParentLine, type ParentWait } from "../../domain/work/parked-parent.ts";
+ import { askStanding } from "../../domain/work/thread.ts";
+ import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
++import { listLiveRuns } from "../../adapters/github/run-status.ts";
++import { restartDecision } from "../../domain/work/patrol-restart.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
++import { strandedRetryFacts } from "./patrol-turns.ts";
+ import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
+ import {
+   askAwaitingRun,
+@@ -465,8 +468,8 @@ function settleHandoverNeverTaken(args: {
+ 
+ /**
+  * What the watch writes for a run that ended without its ending: a notice, a settlement,
+- * or nothing. Returns whether it posted a record that gives the node back to a person.
+- * It moves no label — `main` does, once, whatever this returns.
++ * or nothing. Returns whether it posted a record that gives the node back to
++ * a person. It moves no label — `main` does, once, whatever this returns.
+  */
+ function watchEnding(args: {
+   repo: string;
+@@ -515,6 +518,18 @@ function watchEnding(args: {
+     return false;
+   }
+ 
++  // A run that ended `failure` after it claimed is what the patrol restarts (the dispatch
++  // hold reads its ask as stale), so while that is what the patrol would do nothing is written
++  // here: no notice, no mention, and the labels follow the projection. Anything else — the
++  // budget spent, a person's decision, a run that did not end `failure` — is told as before.
++  if ((values.conclusion ?? "").trim() === "failure") {
++    const facts = strandedRetryFacts(repo, { number, state: "open" }, standing, () => listLiveRuns(repo));
++    if (facts !== undefined && restartDecision(facts).action === "restart") {
++      console.error(`reconcile-run-ending: run ${watchRunId} failed after claiming on #${number}; the patrol restarts it, so no notice`);
++      return false;
++    }
++  }
++
+   // The shared handover judgment (#998), before the notice and before the labels —
+   // the one gate every person-ward handover passes. The inner writer's shape: the
+   // ending this notice is ABOUT to write does not exist yet, so its claim's ask is
+@@ -622,14 +637,18 @@ function main(): void {
+   // early must not leave the dead run's `atomaton/in-progress` behind (#1769). A record
+   // the watch just posted is not yet visible to a read, so it says the ball is a person's;
+   // otherwise the thread is read again and the projection answers, a finished run being
+-  // no holder.
++  // no holder. A run the patrol restarts wrote nothing, so it reads through the projection
++  // with the patrol's own facts: `waiting-for-retry`, or a person's when it will not.
+   if (posted) {
+     // The children are not the notice's to change, so the first read's answer stands.
+     applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, String(number));
+     return;
+   }
+   const after = threadStandingOn({ repo, number, nodeClosed: true, runLiveness: true, siblings: true });
+-  const move = projectTurnLabels(after, "reconciling");
++  const retry = after.readable
++    ? strandedRetryFacts(repo, { number, state: "open" }, after, () => listLiveRuns(repo))
++    : undefined;
++  const move = projectTurnLabels(after, "reconciling", retry);
+   if (move.write) applyTurnLabels(move.phase, repo, String(number));
+   else console.error(`reconcile-run-ending: the labels on #${number} stay: ${move.why}`);
+ }
+diff --git a/src/entrypoints/machinery/report-pre-claim-failure.test.ts b/src/entrypoints/machinery/report-pre-claim-failure.test.ts
+index e97b9ed22..b4849fed2 100644
+--- a/src/entrypoints/machinery/report-pre-claim-failure.test.ts
++++ b/src/entrypoints/machinery/report-pre-claim-failure.test.ts
+@@ -70,6 +70,34 @@ describe("report-pre-claim-failure.ts", () => {
+     }
+   });
+ 
++  /**
++   * #1861: a run that stopped before it claimed has done nothing yet, so the patrol's
++   * restart of its request is safe, and a record would settle the ask the patrol is to
++   * restart. While the patrol will restart it, nothing is written and nobody is mentioned;
++   * a cancelled job is a stop the patrol leaves alone, so that one is still told.
++   */
++  describe("the patrol restarts the request", () => {
++    const withMarker = { rules: [thread([marker], 0, [55]), post()], env };
++
++    test("writes no record and no mention", () => {
++      const r = runWithFakeGh(scriptPath("report-pre-claim-failure.ts"), [...args, "--ask", "55", "--notify", "yuma-seno"], withMarker);
++      expect(r.status).toBe(0);
++      expect(postedBody(r)).toBe("");
++      expect(r.stdout).toContain("the patrol restarts it");
++    });
++
++    test("a cancelled job keeps the record and the mention", () => {
++      const r = runWithFakeGh(
++        scriptPath("report-pre-claim-failure.ts"),
++        [...args, "--ask", "55", "--notify", "yuma-seno", "--cancelled", "true"],
++        withMarker,
++      );
++      expect(r.status).toBe(0);
++      expect(HANDOVER_TAG.readProse(postedBody(r))).toEqual({ state: "wrapped-up", ask: 55, run: 4359 });
++      expect(postedBody(r)).toContain("@yuma-seno");
++    });
++  });
++
+   /**
+    * The parent context: a node whose parent is parked on the work under it. The run
+    * that just died is the one that would have carried this node to the close that park
+diff --git a/src/entrypoints/machinery/report-pre-claim-failure.ts b/src/entrypoints/machinery/report-pre-claim-failure.ts
+index 669684480..ba2b0b3f9 100644
+--- a/src/entrypoints/machinery/report-pre-claim-failure.ts
++++ b/src/entrypoints/machinery/report-pre-claim-failure.ts
+@@ -53,15 +53,20 @@
+  * visible in this writer's own ask and run, which is why the record used to say "no
+  * further run is coming" over the successor that was starting.
+  *
+- * ## Why it does not re-dispatch
++ * ## Why it does not re-dispatch itself, and when it stays silent
+  *
+  * The failure that filed this was transient: a non-standard HTTP 618 from a release
+- * download, four minutes after the same URL answered. A retry would probably have
+- * carried the run straight past it. It is still not retried here, deliberately — a
+- * retry needs a loop guard that outlives the run: a count of consecutive setup
+- * failures per node read off the thread, and a rule for the setup that is broken
+- * rather than the network. Against that, the handback this posts is the one every
+- * failed run already gets, and the mention reaches a person in seconds.
++ * download, four minutes after the same URL answered. A run that stopped before the claim
++ * has done nothing yet, so starting its request again is safe, and the patrol does it:
++ * the ask stands unclaimed with nothing live behind it, and each restart is counted from
++ * the thread's own records (`restartDecision`). So when that decision is `restart`, this
++ * script writes NOTHING — a handover record would settle the ask the patrol is to restart,
++ * and its mention would tell a person about a failure that heals itself. The label step
++ * beside it asks the same decision and says `waiting-for-retry`.
++ *
++ * Everything the patrol would not restart keeps the record and the mention: the budget
++ * spent, a person's stop or comment after the ask, and a job GitHub cancelled (`--cancelled`,
++ * which the run listing cannot show from inside the job).
+  *
+  * ## What it does not say
+  *
+@@ -71,7 +76,7 @@
+  *
+  * Usage:
+  *   report-pre-claim-failure.ts --number N --agent AGENT --run-id ID
+- *     [--ask ID] [--run-url URL] [--notify LOGIN]
++ *     [--ask ID] [--run-url URL] [--notify LOGIN] [--cancelled true]
+  *
+  * `--ask` is the ask this run was dispatched for, and empty for a run started by a new
+  * issue's body — which mints an ask only at claim (#636), a step that never ran. The
+@@ -86,8 +91,10 @@ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
+ import { endingWalkReaders } from "../../adapters/github/thread.ts";
+ import { handoverFailureNotice, wrapUpHandover } from "../../domain/work/handover.ts";
++import { restartDecision } from "../../domain/work/patrol-restart.ts";
+ import { askStanding } from "../../domain/work/thread.ts";
+ import { standingComments } from "../../domain/work/thread-standing.ts";
++import { restartFactsForAsk } from "./patrol-turns.ts";
+ import { threadStandingOn } from "./lib/thread-standing.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+@@ -101,6 +108,8 @@ export interface ReportPreClaimFailureArgs {
+   "run-url"?: string;
+   /** Who to mention; resolved from the thread when the run died before that step. */
+   notify?: string;
++  /** `"true"` when GitHub cancelled the job: a stop the patrol leaves alone. */
++  cancelled?: string;
+ }
+ 
+ export const ref = defineScript<ReportPreClaimFailureArgs>(import.meta.url);
+@@ -115,12 +124,13 @@ function main(): void {
+       ask: { type: "string" },
+       "run-url": { type: "string" },
+       notify: { type: "string" },
++      cancelled: { type: "string" },
+     },
+   });
+ 
+   if (!values.number || !values.agent) {
+     console.error(
+-      "usage: report-pre-claim-failure.ts --number N --agent AGENT --run-id ID [--ask ID] [--run-url URL] [--notify LOGIN]",
++      "usage: report-pre-claim-failure.ts --number N --agent AGENT --run-id ID [--ask ID] [--run-url URL] [--notify LOGIN] [--cancelled true]",
+     );
+     process.exit(2);
+   }
+@@ -188,6 +198,14 @@ function main(): void {
+     return;
+   }
+ 
++  // A failure the patrol restarts is left for it, unmarked and unmentioned (see the header).
++  // A cancelled job is a stop, which the patrol leaves alone, so it is never this case.
++  const facts = restartFactsForAsk(repo, number, standing, ask, values.cancelled === "true");
++  if (facts !== undefined && restartDecision(facts).action === "restart") {
++    console.log(`info: run ${Number(values["run-id"] ?? 0) || 0} stopped before claiming ask ${ask} on #${number}; the patrol restarts it, so no record and no mention`);
++    return;
++  }
++
+   // The run may have died before the step that resolves who to tell, so an empty
+   // value is resolved here, through the same function that step uses — a failure
+   // nobody is told about is the state this script exists to end. Best effort: a
+diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
+index 31437dbb5..509f27c3d 100644
+--- a/src/entrypoints/tools/mcp/lib/github/issues.ts
++++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
+@@ -96,7 +96,7 @@ function checkedIssueBody(body: string, instead: string, why: string): string {
+  * `chain.labels` refuses the names it actually uses.
+  */
+ function refuseTurnLabels(labels: readonly string[], what: string): void {
+-  const turnLabels = [getLabel("in_progress"), getLabel("waiting_for_person")];
++  const turnLabels = [getLabel("in_progress"), getLabel("waiting_for_person"), getLabel("waiting_for_retry")];
+   const offending = labels.find((label) => turnLabels.includes(label));
+   if (offending === undefined) return;
+   mcpFail(
+diff --git a/src/workflows/atomaton-patrol.wac.ts b/src/workflows/atomaton-patrol.wac.ts
+index 9309434d0..20217446e 100644
+--- a/src/workflows/atomaton-patrol.wac.ts
++++ b/src/workflows/atomaton-patrol.wac.ts
+@@ -98,17 +98,12 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
+         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, patrolTurnsRef, { repo: "\${REPO}" })}\n`,
+       }),
+       // Its own step so a failure here cannot cost the pass above, and the other way round.
+-      // The variables arrive as `env` because the script reads the repository's own
+-      // settings, and the warnings it prints are for the run log of whoever opens it.
+       new TypedOutputsStep({
+-        name: "Warn about runner variables and runs stuck in the queue",
++        name: "Report runs stuck in the queue",
+         shell: "bash",
+         env: {
+           GH_TOKEN: "${{ github.token }}",
+           REPO: "${{ github.repository }}",
+-          ATOMATON_RUNS_ON: "${{ vars.ATOMATON_RUNS_ON }}",
+-          ATOMATON_RUNS_ON_AGENT: "${{ vars.ATOMATON_RUNS_ON_AGENT }}",
+-          ATOMATON_RUNS_ON_WATCH: "${{ vars.ATOMATON_RUNS_ON_WATCH }}",
+         },
+         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, patrolRunnerHealthRef, { repo: "\${REPO}" })}\n`,
+       }),
+diff --git a/src/workflows/runner/report.ts b/src/workflows/runner/report.ts
+index 5484e92b8..35a4e9ba9 100644
+--- a/src/workflows/runner/report.ts
++++ b/src/workflows/runner/report.ts
+@@ -554,6 +554,8 @@ export const preClaimFailureCommentStep = new TypedOutputsStep({
+     // again from the thread — the same fallback that step makes, through the same
+     // function. A failure nobody is told about is the state this exists to end.
+     NOTIFY: notifyStep.outputs.notify,
++    // A cancelled job is a stop; the script cannot read that of its own run from the listing.
++    CANCELLED: "${{ cancelled() }}",
+   },
+   run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, reportPreClaimFailureRef, {
+     number: "\${NUMBER}",
+@@ -563,21 +565,24 @@ export const preClaimFailureCommentStep = new TypedOutputsStep({
+     // The log is where the failing step is named, and the notice cannot name it.
+     "run-url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+     notify: "\${NOTIFY}",
++    cancelled: "\${CANCELLED}",
+   })}\n`,
+ });
+ 
+ export const preClaimFailureLabelStep = new TypedOutputsStep({
+-  name: "Move the turn labels: a run that stopped before claiming hands back",
++  name: "Move the turn labels: a run that stopped before claiming",
+   if: diedBeforeClaim,
+   shell: "bash",
+   env: {
+     GH_TOKEN: "${{ github.token }}",
+     NUMBER: "${{ inputs.number }}",
++    ASK: "${{ inputs.ask }}",
++    CANCELLED: "${{ cancelled() }}",
+   },
+-  // The same single call every other release makes: the in-progress guard comes off
+-  // and the waiting-for-person label goes on, and a node that closed meanwhile gets
+-  // neither.
+-  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { act: "giving-back", number: "\${NUMBER}" })
++  // Reconciling, not a hand-back: the projection says `waiting-for-retry` when the patrol
++  // will restart the request the run was started for, and `waiting-for-person` when the
++  // comment step above told a person (the budget spent, a person's stop, a cancel).
++  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { act: "reconciling", number: "\${NUMBER}", ask: "\${ASK}", cancelled: "\${CANCELLED}" })
+ }`,
+ });
+ 
+diff --git a/tests/contract/patrol-runner-health.test.ts b/tests/contract/patrol-runner-health.test.ts
+index da2e9b119..61a7f9b61 100644
+--- a/tests/contract/patrol-runner-health.test.ts
++++ b/tests/contract/patrol-runner-health.test.ts
+@@ -5,26 +5,22 @@ import { join } from "node:path";
+ const source = readFileSync(join(import.meta.dir, "../../src/workflows/atomaton-patrol.wac.ts"), "utf8");
+ 
+ describe("atomaton-patrol runner health step", () => {
+-  test("runs the runner-health script, after the turns pass, with the three variables as env", () => {
++  test("runs the runner-health script, after the turns pass", () => {
+     expect(source).toContain("patrol-runner-health.ts");
+     expect(source.indexOf("patrolTurnsRef, {")).toBeLessThan(source.indexOf("patrolRunnerHealthRef, {"));
+-    for (const name of ["ATOMATON_RUNS_ON", "ATOMATON_RUNS_ON_AGENT", "ATOMATON_RUNS_ON_WATCH"]) {
+-      expect(source).toContain(`${name}: "\${{ vars.${name} }}"`);
+-    }
++    expect(source).not.toContain("ATOMATON_RUNS_ON_AGENT");
+   });
+ 
+-  test("the generated patrol workflow carries the step and the three variables", () => {
++  test("the generated patrol workflow carries the step and no runner variables", () => {
+     let yml: string;
+     try {
+       yml = readFileSync(join(import.meta.dir, "../../dist/.github/workflows/atomaton-patrol.yml"), "utf8");
+     } catch {
+       return; // not synthesised in this checkout; the source test above still holds
+     }
+-    expect(yml).toContain("Warn about runner variables and runs stuck in the queue");
++    expect(yml).toContain("Report runs stuck in the queue");
+     expect(yml).toContain("patrol-runner-health.ts");
+-    for (const name of ["ATOMATON_RUNS_ON", "ATOMATON_RUNS_ON_AGENT", "ATOMATON_RUNS_ON_WATCH"]) {
+-      expect(yml).toContain(`${name}: \${{ vars.${name} }}`);
+-    }
++    expect(yml).not.toContain("ATOMATON_RUNS_ON_AGENT");
+   });
+ 
+   test("the patrol itself stays on the watch runner", () => {
+diff --git a/tests/contract/pre-claim-failure.test.ts b/tests/contract/pre-claim-failure.test.ts
+index e4211281c..614b7caed 100644
+--- a/tests/contract/pre-claim-failure.test.ts
++++ b/tests/contract/pre-claim-failure.test.ts
+@@ -34,7 +34,7 @@ describe("a run that stopped before it claimed the turn", () => {
+   const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []);
+ 
+   const REPORT = "Report a run that stopped before it claimed the turn";
+-  const LABELS = "Move the turn labels: a run that stopped before claiming hands back";
++  const LABELS = "Move the turn labels: a run that stopped before claiming";
+ 
+   test("the comment step exists, and catches exactly the run that never claimed", () => {
+     const step = steps.find((s) => s.name === REPORT);
+@@ -66,13 +66,43 @@ describe("a run that stopped before it claimed the turn", () => {
+     expect(step?.run ?? "", "carries the ask it was dispatched for").toContain("--ask");
+   });
+ 
+-  test("the labels go back to the person under the same gate", () => {
++  test("the labels follow the projection under the same gate, so a restart reads waiting-for-retry", () => {
+     const step = steps.find((s) => s.name === LABELS);
+     expect(step, "the label step must exist").toBeDefined();
+     expect(step?.if ?? "").toContain("failure()");
+     expect(step?.if ?? "").toContain("cancelled()");
+     expect(step?.if ?? "").toContain("steps.claim.outcome != 'success'");
+-    expect(step?.run ?? "").toContain('--act "giving-back"');
++    // Not a hand-back: the patrol restarts what it can, and the projection says which.
++    expect(step?.run ?? "").toContain('--act "reconciling"');
++    expect(step?.run ?? "").not.toContain("giving-back");
++    // The request the run was started for, and whether GitHub cancelled it: the projection
++    // cannot see either from inside the still-running job.
++    for (const flag of ["--ask", "--cancelled"]) {
++      expect(step?.run ?? "", `carries ${flag}`).toContain(flag);
++    }
++    expect(steps.find((s) => s.name === REPORT)?.run ?? "").toContain("--cancelled");
++  });
++
++  /**
++   * The order the patrol's restart depends on (#1861). A run that reports writes its ending
++   * BEFORE the session is saved, and the label move reads the thread AFTER both, so a run
++   * that dies in between leaves a claim with no ending (which the patrol restarts) and
++   * never a label that says a person's turn over an ending nobody wrote. On the pre-claim
++   * pair the comment comes before the label, for the same reason: the comment step may
++   * write nothing (the patrol restarts), and the label then follows the projection.
++   */
++  test("the ending is written before the session is saved, and the labels follow both", () => {
++    const at = (name: string) => {
++      const index = steps.findIndex((s) => s.name === name);
++      expect(index, `step "${name}" must exist`).toBeGreaterThanOrEqual(0);
++      return index;
++    };
++    const comment = at("Post result comment");
++    const save = at("Save session to atomaton-data branch");
++    const labels = at("Move the turn labels: the labels the thread now says");
++    expect(comment).toBeLessThan(save);
++    expect(save).toBeLessThan(labels);
++    expect(at(REPORT)).toBeLessThan(at(LABELS));
+   });
+ 
+   /**
