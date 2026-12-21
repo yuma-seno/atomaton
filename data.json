@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T10:40:17.855Z",
-  "runNumber": "3226",
+  "generatedAt": "2026-12-21T10:41:55.890Z",
+  "runNumber": "3227",
   "issues": [
     {
       "number": 1956,
@@ -343,8 +343,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1903",
               "state": "OPEN",
               "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-12-21T10:38:44Z"
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T10:41:56Z"
             }
           ]
         },
@@ -546,7 +546,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T10:37:46Z"
+          "updatedAt": "2026-12-21T10:41:04Z"
         },
         {
           "number": 1933,
@@ -632,7 +632,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T10:40:06Z"
+                  "updatedAt": "2026-12-21T10:41:53Z"
                 }
               ]
             },
@@ -1213,8 +1213,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T10:36:06Z",
-      "prs": []
+      "updatedAt": "2026-12-21T10:41:15Z",
+      "prs": [
+        {
+          "number": 1977,
+          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T10:41:12Z"
+        }
+      ]
     },
     {
       "number": 1974,
@@ -1227,7 +1237,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T10:31:55Z",
+      "updatedAt": "2026-12-21T10:40:50Z",
       "prs": []
     },
     {
