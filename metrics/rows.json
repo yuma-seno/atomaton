@@ -89877,6 +89877,102 @@
     ]
   },
   {
+    "path": "sessions/issue-2007/atomaton.json",
+    "agent": "atomaton",
+    "messages": 36,
+    "calls": 16,
+    "failed": 1,
+    "refused": 0,
+    "skills": [],
+    "reported": false,
+    "tools": {
+      "search_code": 1,
+      "bash": 10,
+      "read": 2,
+      "commit_and_push": 1,
+      "create_pr": 2
+    },
+    "acts": {
+      "other": 3,
+      "search": 3,
+      "open": 3,
+      "verify": 1
+    },
+    "runs": [
+      {
+        "started": "2026-12-21T19:00:34Z",
+        "ended": "2026-12-21T19:01:50Z",
+        "seconds": 76,
+        "ended_because": "completed",
+        "messages": 36,
+        "compactions": 0,
+        "iterations": 17,
+        "server_calls": {
+          "files": {
+            "read": 2
+          },
+          "github": {
+            "commit_and_push": 1,
+            "create_pr": 2
+          },
+          "search": {
+            "search_code": 1
+          },
+          "shell": {
+            "bash": 10
+          }
+        },
+        "loop_recoveries": 0
+      }
+    ]
+  },
+  {
+    "path": "sessions/issue-2008/atomaton.json",
+    "agent": "atomaton",
+    "messages": 30,
+    "calls": 13,
+    "failed": 3,
+    "refused": 0,
+    "skills": [],
+    "reported": false,
+    "tools": {
+      "grep": 1,
+      "read": 1,
+      "bash": 8,
+      "commit_and_push": 1,
+      "create_pr": 2
+    },
+    "acts": {
+      "other": 6,
+      "edit": 2
+    },
+    "runs": [
+      {
+        "started": "2026-12-21T19:00:19Z",
+        "ended": "2026-12-21T19:01:47Z",
+        "seconds": 88,
+        "ended_because": "completed",
+        "messages": 30,
+        "compactions": 0,
+        "iterations": 14,
+        "server_calls": {
+          "files": {
+            "grep": 1,
+            "read": 1
+          },
+          "github": {
+            "commit_and_push": 1,
+            "create_pr": 2
+          },
+          "shell": {
+            "bash": 8
+          }
+        },
+        "loop_recoveries": 0
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-204/atomaton.json",
     "agent": "atomaton",
     "messages": 327,
