@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T19:22:27.755Z",
-  "runNumber": "3361",
+  "generatedAt": "2026-12-21T19:26:16.552Z",
+  "runNumber": "3362",
   "issues": [
     {
       "number": 1839,
@@ -1270,6 +1270,30 @@
       "prs": []
     },
     {
+      "number": 2008,
+      "title": "閉じたノードに残ったラベル（atomaton/in-progress など）を外す持ち主がいない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2008",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T19:24:40Z",
+      "prs": [
+        {
+          "number": 2009,
+          "title": "patrol: strip turn labels left on closed nodes",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2009",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T19:25:00Z"
+        }
+      ]
+    },
+    {
       "number": 1978,
       "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
       "url": "https://github.com/yuma-seno/atomaton/issues/1978",
@@ -1352,7 +1376,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T19:06:53Z"
+          "updatedAt": "2026-12-21T19:26:13Z"
         }
       ]
     },
@@ -1376,31 +1400,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T19:22:26Z"
-        }
-      ]
-    },
-    {
-      "number": 2008,
-      "title": "閉じたノードに残ったラベル（atomaton/in-progress など）を外す持ち主がいない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2008",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T19:03:32Z",
-      "prs": [
-        {
-          "number": 2009,
-          "title": "patrol: strip turn labels left on closed nodes",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2009",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T19:22:13Z"
+          "updatedAt": "2026-12-21T19:25:12Z"
         }
       ]
     },
