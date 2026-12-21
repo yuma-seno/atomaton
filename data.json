@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T16:40:18.920Z",
-  "runNumber": "3327",
+  "generatedAt": "2026-12-21T16:41:30.282Z",
+  "runNumber": "3331",
   "issues": [
     {
       "number": 1957,
@@ -64,7 +64,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T16:40:16Z"
+              "updatedAt": "2026-12-21T16:41:31Z"
             }
           ]
         },
@@ -148,7 +148,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T16:36:47Z"
+                  "updatedAt": "2026-12-21T16:41:00Z"
                 }
               ]
             },
@@ -243,7 +243,7 @@
             "done": 3,
             "total": 5
           },
-          "updatedAt": "2026-12-21T16:38:38Z",
+          "updatedAt": "2026-12-21T16:41:01Z",
           "prs": []
         },
         {
@@ -426,7 +426,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T16:33:00Z"
+              "updatedAt": "2026-12-21T16:41:28Z"
             }
           ]
         },
@@ -721,16 +721,16 @@
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-21T16:33:46Z",
+                  "updatedAt": "2026-12-21T16:40:46Z",
                   "prs": [
                     {
                       "number": 1992,
                       "title": "gh 呼び出し記録 2/2: 全 job への終了 step の配線・網羅テスト",
                       "url": "https://github.com/yuma-seno/atomaton/pull/1992",
-                      "state": "OPEN",
+                      "state": "MERGED",
                       "draft": false,
                       "checks": "PENDING",
-                      "updatedAt": "2026-12-21T16:38:26Z"
+                      "updatedAt": "2026-12-21T16:41:12Z"
                     }
                   ]
                 },
