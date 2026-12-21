@@ -328,3 +328,16 @@ describe("a pull request opened with create_pr(reviewer=...), through Validate P
     expect(verdict.posted.some((body) => ENDED_TAG.readProse(body) !== undefined)).toBe(false);
   }, 30_000);
 });
+
+describe("red repeated on the same commit, through Validate PR", () => {
+  // A re-run of the same red verdict reads the same thread and must reach the same
+  // decision: the agent who pushed, claiming the same request — never the reviewer.
+  test("a second red on the same commit starts the same engineer for the same request", () => {
+    const thread = engineerPushed(PUSHED);
+    const first = validate(thread, "failure");
+    const second = validate(thread, "failure");
+    expect(first.out.next_agent).toBe("engineer");
+    expect(second.out.next_agent).toBe("engineer");
+    expect(second.out.next_claim_id).toBe(first.out.next_claim_id);
+  }, 60_000);
+});

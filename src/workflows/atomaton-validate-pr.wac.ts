@@ -533,11 +533,6 @@ const validateStep = new TypedOutputsStep(
     "summary",
     "ci_run",
     "cannot_check",
-    // The record this verdict wrote over the park it ended (#1347), empty when there was
-    // no park to write off. The label move below anchors on it: it is newer than the park
-    // by construction, and a hand-back anchored on the park would read its own verdict's
-    // word as the thread having moved.
-    "park_record",
   ] as const,
 );
 
@@ -745,14 +740,8 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
           NUMBER: "${{ inputs.number }}",
           ASK: "${{ inputs.ask }}",
           RUN_ID: "${{ github.run_id }}",
-          // The ending the verdict wrote moments ago, when it wrote one (#1347). A park the
-          // green verdict wrote off leaves a turn event newer than the ask the anchor would
-          // otherwise name, and a hand-back reads a newer turn event as the thread having
-          // moved — so the move anchors on the ending that is this validation's own word.
-          // Empty when the verdict wrote nothing, and the anchor falls back to the ask.
-          PARK_RECORD: validateStep.outputs.park_record,
         },
-        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { act: "giving-back", number: "\${NUMBER}", repo: "\${{ github.repository }}", ask: "\${ASK}", "run-id": "\${RUN_ID}", "ending-comment-id": "\${PARK_RECORD}" })}\n`,
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { act: "giving-back", number: "\${NUMBER}", repo: "\${{ github.repository }}", ask: "\${ASK}", "run-id": "\${RUN_ID}" })}\n`,
       }),
       // The one verdict that leaves nobody to run and a node held for a wait that will
       // not finish (#937): a validation whose CI never concluded. A machinery-asked
