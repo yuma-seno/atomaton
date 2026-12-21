@@ -43,7 +43,22 @@ describe("judgeRun", () => {
     expect(judgeRun({ status: "in_progress", conclusion: "", createdAt: minutesAgo(300) }, never, NOW).kind).toBe("alive");
   });
 
-  test.each(["startup_failure", "cancelled", "success"])("a completed run (%s) is dead", (conclusion) => {
-    expect(judgeRun({ status: "completed", conclusion, createdAt: minutesAgo(1) }, never, NOW).kind).toBe("dead");
+  test.each(["startup_failure", "cancelled"])("a run that ended %s is dead and stranded: nobody gets a verdict", (conclusion) => {
+    expect(judgeRun({ status: "completed", conclusion, createdAt: minutesAgo(1) }, never, NOW)).toMatchObject({ kind: "dead", stranded: true });
+  });
+
+  test.each(["success", "failure", "skipped"])("a run that finished %s is dead but not stranded: it has an answer", (conclusion) => {
+    expect(judgeRun({ status: "completed", conclusion, createdAt: minutesAgo(1) }, never, NOW)).toMatchObject({ kind: "dead", stranded: false });
+  });
+
+  test("a queued run with no jobs is stranded", () => {
+    const verdict = judgeRun({ status: "queued", conclusion: "", createdAt: minutesAgo(20) }, jobs({ read: true, hasJobs: false }), NOW);
+    expect(verdict).toMatchObject({ kind: "dead", stranded: true });
+  });
+
+  test("the age threshold is the caller's to lower: a fresh run with no jobs is dead at 0", () => {
+    const fresh = { status: "queued", conclusion: "", createdAt: minutesAgo(0.1) };
+    expect(judgeRun(fresh, jobs({ read: true, hasJobs: false }), NOW).kind).toBe("alive");
+    expect(judgeRun(fresh, jobs({ read: true, hasJobs: false }), NOW, 0).kind).toBe("dead");
   });
 });
