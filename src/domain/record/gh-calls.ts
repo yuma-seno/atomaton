@@ -5,7 +5,21 @@
  * a repository, so the hour table sums across runs; the run table answers "which run".
  * `now` is passed in, as in `within`, so the same input renders the same output.
  */
-import type { GhCallRecord } from "../delivery/api-usage.ts";
+
+/** What one job (or step) of one run asked GitHub for. Written by the job, read by the metrics report. */
+export interface GhCallRecord {
+  runId: string;
+  attempt: string;
+  workflow: string;
+  job: string;
+  step?: string;
+  /** ISO time. */
+  at: string;
+  /** endpointKey -> count. */
+  counts: Record<string, number>;
+  /** `[rate-limit]` core.used before and after. */
+  coreUsed?: { start?: number; end?: number };
+}
 
 const HOUR_MS = 3_600_000;
 
@@ -49,8 +63,8 @@ export function usageByRun(records: readonly GhCallRecord[]): RunUsage[] {
 }
 
 export interface HourUsage {
-  /** Start of the hour, ISO. */
-  hour: string;
+  /** Start of the hour, epoch milliseconds. */
+  hour: number;
   total: number;
   byWorkflow: Record<string, Record<string, number>>;
   runs: number;
@@ -65,7 +79,7 @@ export function usageByHour(records: readonly GhCallRecord[]): HourUsage[] {
     const start = Math.floor(at / HOUR_MS) * HOUR_MS;
     let h = hours.get(start);
     if (!h) {
-      h = { usage: { hour: new Date(start).toISOString(), total: 0, byWorkflow: {}, runs: 0 }, runs: new Set() };
+      h = { usage: { hour: start, total: 0, byWorkflow: {}, runs: 0 }, runs: new Set() };
       hours.set(start, h);
     }
     h.usage.total += total(r.counts);
@@ -83,6 +97,26 @@ export function lastHour(records: readonly GhCallRecord[], now: Date): GhCallRec
     const at = Date.parse(r.at);
     return !Number.isNaN(at) && at <= now.getTime() && now.getTime() - at <= HOUR_MS;
   });
+}
+
+/**
+ * `YYYY-MM-DD HH:00`, UTC. Written by hand because the layering contract keeps clock construction
+ * out of the domain; this is the civil-from-days conversion for non-negative days.
+ */
+export function hourLabel(ms: number): string {
+  const days = Math.floor(ms / 86_400_000);
+  const hh = Math.floor((ms % 86_400_000) / HOUR_MS);
+  const z = days + 719_468;
+  const era = Math.floor(z / 146_097);
+  const doe = z - era * 146_097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36_524) - Math.floor(doe / 146_096)) / 365);
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const day = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const month = mp < 10 ? mp + 3 : mp - 9;
+  const year = yoe + era * 400 + (month <= 2 ? 1 : 0);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${year}-${p(month)}-${p(day)} ${p(hh)}:00`;
 }
 
 function sortedRows(counts: Record<string, number>): [string, number][] {
@@ -125,7 +159,7 @@ export function renderGhCalls(records: readonly GhCallRecord[], now: Date): stri
   out.push("### By hour", "");
   const hours = usageByHour(records);
   out.push(...table(["hour (UTC)", "runs", "calls", "by workflow"], hours.map((h) => [
-    h.hour,
+    hourLabel(h.hour),
     h.runs,
     h.total,
     Object.entries(h.byWorkflow).map(([wf, c]) => `${wf}: ${total(c)}`).join(", "),

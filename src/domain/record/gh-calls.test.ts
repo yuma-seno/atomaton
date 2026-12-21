@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { GhCallRecord } from "../delivery/api-usage.ts";
-import { lastHour, renderGhCalls, usageByHour, usageByRun } from "./gh-calls.ts";
+import { hourLabel, lastHour, type GhCallRecord, renderGhCalls, usageByHour, usageByRun } from "./gh-calls.ts";
 
 const rec = (o: Partial<GhCallRecord>): GhCallRecord => ({
   runId: "1", attempt: "1", workflow: "wf", job: "j", at: "2026-01-01T10:10:00Z", counts: {}, ...o,
@@ -23,7 +22,8 @@ describe("gh calls", () => {
   });
   test("per hour sums every run by workflow", () => {
     const hours = usageByHour(records);
-    expect(hours.map((h) => h.hour)).toEqual(["2026-01-01T07:00:00.000Z", "2026-01-01T09:00:00.000Z", "2026-01-01T10:00:00.000Z"]);
+    expect(hours.map((h) => hourLabel(h.hour))).toEqual(["2026-01-01 07:00", "2026-01-01 09:00", "2026-01-01 10:00"]);
+    expect(hourLabel(Date.parse("2024-02-29T23:30:00Z"))).toBe("2024-02-29 23:00");
     expect(hours[1]!.byWorkflow).toEqual({ other: { "pr view": 4 } });
     expect(hours[2]!.total).toBe(5);
   });

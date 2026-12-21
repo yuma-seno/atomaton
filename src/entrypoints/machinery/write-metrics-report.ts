@@ -47,8 +47,7 @@ import { leftClosingReport } from "../../domain/record/closing-report.ts";
 import type { Session } from "../../domain/work/session.ts";
 import { sessionEndedAt, within, type RunRecord, type Window } from "../../domain/record/metrics-windows.ts";
 import { renderReport } from "../../domain/record/metrics-report.ts";
-import { renderGhCalls } from "../../domain/record/gh-calls.ts";
-import type { GhCallRecord } from "../../domain/delivery/api-usage.ts";
+import { renderGhCalls, type GhCallRecord } from "../../domain/record/gh-calls.ts";
 import { parseTokenLine } from "../../domain/record/token-line.ts";
 
 export const ref = defineScript(import.meta.url);
@@ -394,7 +393,7 @@ function sessionDates(paths: readonly string[]): Map<string, string> {
 }
 
 /**
- * Where the records are read from. The writing side (`listGhCallRecords` in api-usage.ts)
+ * Where the records are read from. The writing side (`listGhCallRecords`)
  * is a separate change; until it lands there is nothing to read and the section says so.
  */
 function ghCallRecords(): GhCallRecord[] {
