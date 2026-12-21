@@ -229,15 +229,18 @@ function undoRefusedPush(refusal: string, branch: string, undo: CommitUndo): str
  * nothing. `undo` is the commit to take back when GitHub refuses the push for a reason
  * that retrying cannot change; without it, a refusal is reported as it always was.
  */
-function pushBranch(branch: string, undo?: CommitUndo): boolean {
-  const { code, stdout, stderr } = gitRun("push", "-u", "origin", branch);
+function pushBranch(branch: string, undo?: CommitUndo, announceAnyway = false): boolean {
+  const { code, stdout, stderr } = timed("push", () => gitRun("push", "-u", "origin", branch));
   if (code) {
     const refusal = stderr || stdout;
     mcpFail(undo && permanentPushRejection(refusal) ? undoRefusedPush(refusal, branch, undo) : refusal);
   }
   const pushed = !/Everything up-to-date/i.test(`${stdout} ${stderr}`);
-  if (!pushed) return false;
+  // `announceAnyway`: a repeated call whose push finds nothing new still owes the head a
+  // validation when the call that pushed it was cut off before dispatching (#2007).
+  if (!pushed && !announceAnyway) return false;
 
+  const announceStart = Date.now();
   const open = gh("pr", "list", "--repo", REPO, "--head", branch, "--state", "open", "--json", "number,isCrossRepository");
   if (!open.code) {
     try {
@@ -413,7 +416,45 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
         `same way).`,
     );
   }
+  stageSecs.dispatch = secondsSince(announceStart);
   return true;
+}
+
+/**
+ * Whether nothing at all has started on the commit this branch is at: no check run and no
+ * workflow run names it. That is the state a call cut off between its push and its
+ * dispatch leaves, and the one `check_merge_readiness` does not repair while GitHub still
+ * answers `mergeability-unknown` for the new head (#2000: two calls, both
+ * `ci_dispatched: false`). Unreadable counts as unstarted: a duplicate validation is
+ * replaced by the workflow's concurrency group, a missed one strands the head.
+ */
+function headNeverValidated(): boolean {
+  const sha = gitRun("rev-parse", "HEAD");
+  if (sha.code) return false;
+  const head = sha.stdout.trim();
+  const count = (path: string, field: string): number => {
+    const read = gh("api", `repos/${REPO}/${path}`, "--jq", `.${field}`);
+    return read.code === 0 ? Number(read.stdout.trim()) || 0 : -1;
+  };
+  const checks = count(`commits/${head}/check-runs?per_page=1`, "total_count");
+  const runs = count(`actions/runs?head_sha=${head}&per_page=1`, "total_count");
+  return checks <= 0 && runs <= 0;
+}
+
+/** Seconds spent per stage of the current call, so a slow one can be named afterwards. */
+const stageSecs: Record<string, number> = {};
+
+function secondsSince(start: number): number {
+  return Math.round((Date.now() - start) / 100) / 10;
+}
+
+function timed<T>(stage: string, run: () => T): T {
+  const start = Date.now();
+  try {
+    return run();
+  } finally {
+    stageSecs[stage] = (stageSecs[stage] ?? 0) + secondsSince(start);
+  }
 }
 
 export function commitAndPush(a: z.infer<typeof COMMIT_AND_PUSH_SCHEMA>): string {
@@ -680,6 +721,7 @@ function deepenToMergeBase(base: string, branch: string): boolean {
  * silently rolls a release back.
  */
 export function mergeBaseIntoBranch(): string {
+  for (const stage of Object.keys(stageSecs)) delete stageSecs[stage];
   try {
     return mergeBaseIntoBranchOrThrow();
   } catch (error) {
@@ -687,6 +729,12 @@ export function mergeBaseIntoBranch(): string {
     // someone reading the log most needs, and it is the one an early return loses.
     logOp("merge_base_into_branch", { status: "failed", reason: (error as Error).message });
     throw error;
+  } finally {
+    // Seconds per stage (fetch, deepen, merge, push, dispatch), written even when the
+    // caller has already given up: the handler runs on after a client timeout, and this
+    // entry is what says which stage was the slow one.
+    logOp("merge_base_into_branch_timing", { ...stageSecs });
+    log(`merge_base_into_branch stage seconds: ${JSON.stringify(stageSecs)}`);
   }
 }
 
@@ -709,7 +757,7 @@ function mergeBaseIntoBranchOrThrow(): string {
     mcpFail(`'${base}' is both the branch this run is on and its base, so there is nothing to bring in.`);
   }
   const remoteRef = `refs/remotes/origin/${base}`;
-  const fetch = gitRun("fetch", "origin", `refs/heads/${base}:${remoteRef}`);
+  const fetch = timed("fetch", () => gitRun("fetch", "origin", `refs/heads/${base}:${remoteRef}`));
   if (fetch.code) mcpFail(`Cannot fetch base branch '${base}': ${fetch.stderr || fetch.stdout}`);
   const remoteTip = (): string => {
     const resolved = gitRun("rev-parse", remoteRef);
@@ -728,7 +776,7 @@ function mergeBaseIntoBranchOrThrow(): string {
           `with "fatal: refusing to merge unrelated histories". Nothing was merged.`,
       );
     }
-    deepened = deepenToMergeBase(base, branch);
+    deepened = timed("deepen", () => deepenToMergeBase(base, branch));
     if (!deepened) {
       mcpFail(
         `Cannot find the merge base between '${branch}' and '${base}': this checkout is shallow (the workflow ` +
@@ -751,9 +799,10 @@ function mergeBaseIntoBranchOrThrow(): string {
     // Pushed here too, so a call is safe to repeat: when an earlier call was cut off
     // after its merge commit but before the push landed, the base is in HEAD and not on
     // the remote, and the retry must finish that rather than report a state only this
-    // checkout has (#2007). A branch the remote already has answers "up-to-date" and
-    // dispatches nothing, so an ordinary up-to-date call changes nothing.
-    pushBranch(branch);
+    // checkout has (#2007). The same goes for the dispatch: a head nothing validates
+    // gets one here, since `check_merge_readiness` stands down while GitHub computes
+    // mergeability. Otherwise an up-to-date call changes nothing.
+    pushBranch(branch, undefined, headNeverValidated());
     logOp("merge_base_into_branch", { branch, base, status: "up_to_date", base_sha: baseSha, ...deepening });
     return JSON.stringify({ status: "up_to_date", branch, base, base_sha: baseSha });
   }
@@ -768,11 +817,12 @@ function mergeBaseIntoBranchOrThrow(): string {
   // `--no-ff` so the result is always a merge commit: it records that the base was
   // taken in, and it is one shape for every case rather than a fast-forward whose
   // history says nothing about why it moved.
-  const merge = gitRun(
-    "merge", "--no-ff",
-    "-m", `Merge base branch '${base}' (${baseSha.slice(0, 12)}) into '${branch}'`,
-    remoteRef,
-  );
+  const merge = timed("merge", () =>
+    gitRun(
+      "merge", "--no-ff",
+      "-m", `Merge base branch '${base}' (${baseSha.slice(0, 12)}) into '${branch}'`,
+      remoteRef,
+    ));
   // Asked of the index rather than read from the merge's exit code: that code is 1 for
   // a conflict and for several failures that are not one.
   const unmerged = gitRun("diff", "--name-only", "--diff-filter=U");

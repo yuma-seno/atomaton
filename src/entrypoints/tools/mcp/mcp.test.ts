@@ -2930,6 +2930,9 @@ describe("mcp/github.ts", () => {
       expect(existsSync(join(work, ".git", "shallow"))).toBe(true);
       const baseSha = commitOnMain(seed, "README.md", "readme, updated\n");
       const before = git(work, "rev-parse", "HEAD");
+      // Another issue's branch: deepening must not fetch it (#2007).
+      git(seed, "checkout", "-b", "atomaton/issue-9", "main");
+      git(seed, "push", "origin", "atomaton/issue-9");
 
       const response = await sendRequest(
         "github.ts",
@@ -2952,6 +2955,12 @@ describe("mcp/github.ts", () => {
         status: "merged",
         deepened: true,
       });
+      expect(() => git(work, "rev-parse", "--verify", "refs/remotes/origin/atomaton/issue-9")).toThrow();
+      // Each stage's seconds are written, so the next slow call can be located.
+      const timing = opsLog(dir).find((entry) => entry.op === "merge_base_into_branch_timing") as
+        | Record<string, unknown>
+        | undefined;
+      for (const stage of ["fetch", "deepen", "merge", "push"]) expect(typeof timing?.[stage]).toBe("number");
     } finally {
       removeTemp(root);
       removeTemp(dir);
@@ -3048,6 +3057,80 @@ describe("mcp/github.ts", () => {
       removeTemp(dir);
     }
   }, 60_000);
+
+  /**
+   * #2007: the merge landed locally and the call was cut off before its push. Calling
+   * again must finish the job, so the repeat converges on "the remote's head holds the
+   * base" however the first call ended.
+   */
+  test("merge_base_into_branch pushes a merge an earlier, cut-off call left unpushed", async () => {
+    const { root, seed, work } = makeMergeBaseFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-base-env-"));
+    try {
+      const baseSha = commitOnMain(seed, "README.md", "readme, updated\n");
+      git(work, "fetch", "origin");
+      git(work, "merge", "--no-ff", "-m", "merge main", "origin/main");
+      const merged = git(work, "rev-parse", "HEAD");
+      expect(git(work, "rev-parse", "origin/atomaton/issue-1")).not.toBe(merged);
+
+      const response = await sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 29, method: "tools/call", params: { name: "merge_base_into_branch", arguments: {} } },
+        mergeBaseEnv(dir),
+        work,
+      );
+      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(response.result.content[0].text)).toMatchObject({ status: "up_to_date", base_sha: baseSha });
+      expect(git(join(root, "remote.git"), "rev-parse", "atomaton/issue-1")).toBe(merged);
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * #2000: a head pushed by a call that was cut off before dispatching has nothing
+   * validating it, and the repeat call is the one that notices. A head that already has
+   * a check run is left alone.
+   */
+  test("merge_base_into_branch dispatches a validation for a head nothing has started on", async () => {
+    for (const started of [false, true]) {
+      const { root, work } = makeMergeBaseFixture();
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-base-env-"));
+      try {
+        const response = await sendRequest(
+          "github.ts",
+          { jsonrpc: "2.0", id: 30, method: "tools/call", params: { name: "merge_base_into_branch", arguments: {} } },
+          mergeBaseEnv(dir, {
+            FAKE_GH_RESPONSES: JSON.stringify([
+              linkHistoryRule(1, null),
+              { match: ["repo", "view"], stdout: JSON.stringify({ defaultBranchRef: { name: "main" } }) },
+              { match: ["check-runs"], stdout: started ? "1" : "0" },
+              { match: ["actions/runs"], stdout: "0" },
+              { match: ["pr", "list"], stdout: JSON.stringify([{ number: 7, isCrossRepository: false }]) },
+              { match: ["workflow", "run"], stdout: "" },
+              ...confirmedComment(7),
+              { match: ["api", "issues/7"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
+              { match: ["issue", "comment"], stdout: "" },
+              { match: ["pr", "comment"], stdout: "" },
+            ]),
+          }),
+          work,
+        );
+        expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+        expect(JSON.parse(response.result.content[0].text)).toMatchObject({ status: "up_to_date" });
+        const dispatched = readFileSync(join(dir, "gh.log"), "utf8")
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line) as string[])
+          .some((argv) => argv.includes("workflow") && argv.includes("run"));
+        expect(dispatched).toBe(!started);
+      } finally {
+        removeTemp(root);
+        removeTemp(dir);
+      }
+    }
+  }, 120_000);
 
   /**
    * A pull request run has no issue to resolve the tree from: its `NUMBER` is the pull
