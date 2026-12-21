@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T08:39:09.370Z",
-  "runNumber": "3193",
+  "generatedAt": "2026-12-21T08:39:52.222Z",
+  "runNumber": "3194",
   "issues": [
     {
       "number": 1950,
@@ -372,7 +372,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T08:35:47Z"
+          "updatedAt": "2026-12-21T08:39:49Z"
         },
         {
           "number": 1933,
@@ -1032,6 +1032,20 @@
       "prs": []
     },
     {
+      "number": 1956,
+      "title": "shell: タイムアウト後に、子プロセスが pipe を握るとコマンドが戻らない（atoma の shell ツール）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1956",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T08:39:29Z",
+      "prs": []
+    },
+    {
       "number": 1957,
       "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1957",
@@ -1043,20 +1057,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-21T08:38:24Z",
-      "prs": []
-    },
-    {
-      "number": 1956,
-      "title": "shell: タイムアウト後に、子プロセスが pipe を握るとコマンドが戻らない（atoma の shell ツール）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1956",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T08:37:53Z",
       "prs": []
     },
     {
