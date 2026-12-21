@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T16:41:30.282Z",
-  "runNumber": "3331",
+  "generatedAt": "2026-12-21T16:43:04.029Z",
+  "runNumber": "3329",
   "issues": [
     {
       "number": 1957,
@@ -148,7 +148,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T16:41:00Z"
+                  "updatedAt": "2026-12-21T16:42:56Z"
                 }
               ]
             },
@@ -730,7 +730,7 @@
                       "state": "MERGED",
                       "draft": false,
                       "checks": "PENDING",
-                      "updatedAt": "2026-12-21T16:41:12Z"
+                      "updatedAt": "2026-12-21T16:43:00Z"
                     }
                   ]
                 },
@@ -1216,8 +1216,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T16:33:52Z",
-          "prs": []
+          "updatedAt": "2026-12-21T16:42:05Z",
+          "prs": [
+            {
+              "number": 2000,
+              "title": "L2: `release.bump` config key (schema, docs, atomaton's bump script)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2000",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T16:41:56Z"
+            }
+          ]
         },
         {
           "number": 1994,
