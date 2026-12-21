@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T06:52:59.473Z",
-  "runNumber": "3159",
+  "generatedAt": "2026-12-21T06:53:39.254Z",
+  "runNumber": "3162",
   "issues": [
+    {
+      "number": 1930,
+      "title": "v0.45.15 の atomaton-runner.yml が env で cancelled() を使い、GitHub に workflow として読まれない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1930",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T06:53:37Z",
+      "prs": [
+        {
+          "number": 1931,
+          "title": "Fix atomaton-runner.yml: use job.status, not cancelled(), in step env",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1931",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T06:49:25Z"
+        }
+      ]
+    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -710,6 +734,30 @@
       "prs": []
     },
     {
+      "number": 1926,
+      "title": "CI の run を Re-run した結論を、PR の鏡の check に写す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1926",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T06:46:14Z",
+      "prs": [
+        {
+          "number": 1927,
+          "title": "CI の Re-run が通ったら、失敗の鏡を stale と読む",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1927",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T06:46:04Z"
+        }
+      ]
+    },
+    {
       "number": 1895,
       "title": "死んだ run（ジョブ 0 件など）の報告を待ち続け、人の !stop も効かない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1895",
@@ -720,14 +768,14 @@
           "number": 1913,
           "title": "「死んでいる run」の判定を 1 か所に持たせ、待ち・ガード・巡回・保留の記録がそこを見る",
           "url": "https://github.com/yuma-seno/atomaton/issues/1913",
-          "state": "needs",
+          "state": "running",
           "parent": 1895,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T06:50:58Z",
+          "updatedAt": "2026-12-21T06:53:37Z",
           "prs": [
             {
               "number": 1922,
@@ -771,54 +819,6 @@
       },
       "updatedAt": "2026-12-21T06:48:02Z",
       "prs": []
-    },
-    {
-      "number": 1926,
-      "title": "CI の run を Re-run した結論を、PR の鏡の check に写す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1926",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T06:46:14Z",
-      "prs": [
-        {
-          "number": 1927,
-          "title": "CI の Re-run が通ったら、失敗の鏡を stale と読む",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1927",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T06:46:04Z"
-        }
-      ]
-    },
-    {
-      "number": 1930,
-      "title": "v0.45.15 の atomaton-runner.yml が env で cancelled() を使い、GitHub に workflow として読まれない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1930",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T06:51:49Z",
-      "prs": [
-        {
-          "number": 1931,
-          "title": "Fix atomaton-runner.yml: use job.status, not cancelled(), in step env",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1931",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T06:49:25Z"
-        }
-      ]
     },
     {
       "number": 1915,
