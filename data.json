@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:39:57.084Z",
-  "runNumber": "3214",
+  "generatedAt": "2026-12-21T09:41:44.308Z",
+  "runNumber": "3210",
   "issues": [
+    {
+      "number": 1950,
+      "title": "新リリースの知らせが、更新で上書きしない定義（models.yaml など）を上書き対象として並べる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1950",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T09:41:09Z",
+      "prs": [
+        {
+          "number": 1953,
+          "title": "新リリースの知らせ: 上書きされるパスから定義を外し、別見出しで示す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1953",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T09:41:27Z"
+        }
+      ]
+    },
     {
       "number": 1958,
       "title": "Actions の標準トークンの API 上限（1 時間 1000 回）を使い切り、run が次々と落ちる",
@@ -37,8 +61,8 @@
                   "url": "https://github.com/yuma-seno/atomaton/pull/1964",
                   "state": "OPEN",
                   "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-21T09:33:14Z"
+                  "checks": "FAILURE",
+                  "updatedAt": "2026-12-21T09:40:18Z"
                 }
               ]
             },
@@ -100,30 +124,6 @@
       },
       "updatedAt": "2026-12-21T08:42:34Z",
       "prs": []
-    },
-    {
-      "number": 1950,
-      "title": "新リリースの知らせが、更新で上書きしない定義（models.yaml など）を上書き対象として並べる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1950",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T08:30:51Z",
-      "prs": [
-        {
-          "number": 1953,
-          "title": "新リリースの知らせ: 上書きされるパスから定義を外し、別見出しで示す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1953",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T09:38:46Z"
-        }
-      ]
     },
     {
       "number": 1872,
@@ -244,7 +244,7 @@
             "done": 3,
             "total": 5
           },
-          "updatedAt": "2026-12-21T09:38:37Z",
+          "updatedAt": "2026-12-21T09:41:38Z",
           "prs": []
         },
         {
@@ -579,7 +579,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T09:38:42Z"
+                  "updatedAt": "2026-12-21T09:41:20Z"
                 }
               ]
             },
@@ -1136,7 +1136,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T09:39:56Z",
+      "updatedAt": "2026-12-21T09:41:43Z",
       "prs": [
         {
           "number": 1971,
@@ -1145,7 +1145,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T09:39:54Z"
+          "updatedAt": "2026-12-21T09:40:10Z"
         }
       ]
     },
@@ -1170,6 +1170,30 @@
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 1966,
+          "title": "settled の依頼にも「run が消えた」判定を当て、取る前に落ちた依頼を patrol が出し直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1966",
+          "state": "running",
+          "parent": 1839,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T09:40:23Z",
+          "prs": [
+            {
+              "number": 1972,
+              "title": "settled の依頼にも「run が消えた」判定を当て、取る前に落ちた依頼を patrol が出し直す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1972",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T09:40:12Z"
+            }
+          ]
+        },
         {
           "number": 1967,
           "title": "run の名前の作り方と読み方を 1 つの出入口にし、PR 上の Manual Comment の run を patrol から見えるようにする",
@@ -1205,30 +1229,6 @@
               "draft": false,
               "checks": "PENDING",
               "updatedAt": "2026-12-21T09:34:53Z"
-            }
-          ]
-        },
-        {
-          "number": 1966,
-          "title": "settled の依頼にも「run が消えた」判定を当て、取る前に落ちた依頼を patrol が出し直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1966",
-          "state": "running",
-          "parent": 1839,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T09:30:31Z",
-          "prs": [
-            {
-              "number": 1972,
-              "title": "settled の依頼にも「run が消えた」判定を当て、取る前に落ちた依頼を patrol が出し直す",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1972",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T09:39:57Z"
             }
           ]
         }
