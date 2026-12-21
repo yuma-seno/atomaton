@@ -16,6 +16,7 @@ import { ref as validateDeliverableRef } from "../entrypoints/machinery/validate
 import { ref as verifyUpdateOverwriteRef } from "../entrypoints/machinery/verify-update-overwrite.ts";
 import { ref as releaseVerifyEntryRef } from "../entrypoints/machinery/release-verify-entry.ts";
 import { ref as verifyFollowedDefinitionsRef } from "../entrypoints/machinery/verify-followed-definitions.ts";
+import { ref as autoMergeRef } from "../entrypoints/machinery/auto-merge.ts";
 import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch-agent.ts";
 import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
 import { WAIT_CEILING_MINUTES, WAIT_MARGIN_MINUTES } from "../domain/delivery/wave-plan.ts";
@@ -530,6 +531,9 @@ const validateStep = new TypedOutputsStep(
     "conclusion",
     "verdict_passed",
     "hand_to_person",
+    // Marked for auto-merge and green: the `auto-merge` job's condition, and the reason
+    // the dispatch and the label steps below see no next agent and no hand-off.
+    "auto_merge",
     "summary",
     "ci_run",
     "cannot_check",
@@ -540,6 +544,62 @@ const validateStep = new TypedOutputsStep(
     "park_record",
   ] as const,
 );
+
+/**
+ * Merge a pull request the machinery marked for its own merge, once its verdict is green.
+ *
+ * Built the way `launchGateJob` is (`atomaton-check.wac.ts`): a job after the verdict that
+ * holds the permissions and the secret, so the `validate` job — which checks out the pull
+ * request's tree and runs its checks — holds neither. It checks out the default branch's
+ * machinery only; nothing of the branch under test runs here.
+ *
+ * `ATOMATON_UPDATE_TOKEN` is here because an update merges as that identity (its merge is
+ * a `push`, which starts the deploy); a release merges with the workflow's own token and
+ * `executeMerge` bridges the deploy. Which one a merge uses, and whether it may be made
+ * at all, is `executeMerge`'s — see `entrypoints/machinery/auto-merge.ts`.
+ *
+ * `statuses: read` is what the provenance status on the head is read with; this job holds
+ * no `statuses: write`, which is exactly what makes that status proof of who wrote it.
+ *
+ * Serialised per pull request and never cancelled: a merge that is cut off half way is
+ * the one outcome nobody decided.
+ */
+function autoMergeJob(validateJob: DefinedJob<Record<"auto_merge", string>>): DefinedJob {
+  return new DefinedJob(
+    "auto-merge",
+    {
+      needs: [validateJob],
+      // The implicit `success()` stays: a verdict whose job failed is not merged.
+      if: JobCondition.is(validateJob.rawOutputs.auto_merge, "true"),
+      "runs-on": runsOn("default"),
+      "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+      permissions: {
+        contents: "write",
+        "pull-requests": "write",
+        issues: "write",
+        actions: "write",
+        checks: "read",
+        statuses: "read",
+      },
+      concurrency: { group: "atomaton-auto-merge-${{ inputs.number }}", "cancel-in-progress": false },
+    },
+    [
+      defaultBranchCheckout("Checkout the default branch, which holds the machinery"),
+      ...setupBunSteps(),
+      new TypedOutputsStep({
+        name: "Merge the pull request, or leave it to a person with the reason",
+        shell: "bash",
+        env: {
+          GH_TOKEN: "${{ github.token }}",
+          ATOMATON_UPDATE_TOKEN: "${{ secrets.ATOMATON_UPDATE_TOKEN }}",
+          REPO: "${{ github.repository }}",
+          NUMBER: "${{ inputs.number }}",
+        },
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, autoMergeRef, { repo: "\${REPO}", number: "\${NUMBER}" })}\n`,
+      }),
+    ],
+  );
+}
 
 export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
   name: "Atomaton Validate PR",
@@ -609,6 +669,7 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
         "cancel-in-progress": true,
       },
       permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write" },
+      outputs: { auto_merge: validateStep.outputs.auto_merge },
       // The verdict is the last word, so it waits for both stages — and runs whatever they
       // concluded, because the one thing this job must never do is leave the pull request with
       // a required context that never moves. A stage that failed is folded into the report
@@ -811,5 +872,7 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
         })}\n`,
       }),
     ],
-  ).jobs(),
+  )
+    .then((validateJob) => autoMergeJob(validateJob))
+    .jobs(),
 ]);

@@ -175,9 +175,9 @@ function run(
 }
 
 /** One test's own temp directories: a config to read, and a log the fake appends to. */
-function fixture(): { configDir: string; log: string; calls: () => string[][]; cleanUp: () => void } {
+function fixture(config: Record<string, unknown> = {}): { configDir: string; log: string; calls: () => string[][]; cleanUp: () => void } {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-execution-"));
-  const configDir = makeConfigDir({});
+  const configDir = makeConfigDir(config);
   const log = join(dir, "gh.log");
   return {
     configDir,
@@ -323,6 +323,61 @@ describe("executeMerge", () => {
       expect(answer.ok, answer.error).toBe(true);
       expect(answer.stage, answer.detail).toBe("merged");
       expect(merged(calls())).toBe(true);
+    } finally {
+      cleanUp();
+    }
+  });
+
+  /**
+   * The deploy bridge follows the token, not the actor: a merge made with the workflow's
+   * own token starts no `push` run, and a merge made with the update's personal token
+   * does. A project naming its own deploy workflow is dispatched whatever it declares, so
+   * the only thing these two differ in is whether the merge asked for the bridge.
+   */
+  const DEPLOYS = { deploy: { your_workflow: "deploy.yml" } };
+  const dispatchedDeploy = (calls: string[][]): boolean =>
+    calls.some((argv) => argv[0] === "workflow" && argv[1] === "run");
+
+  test("a merge made with the workflow token dispatches the deploy, machinery's included", () => {
+    const { configDir, log, calls, cleanUp } = fixture(DEPLOYS);
+    try {
+      const answer = run(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(RELEASE_PR) },
+          RELEASE_FILES,
+          ...withoutFiles,
+          STATUS_OK,
+          { match: ["pr", "merge"], stdout: "" },
+          { match: ["git/refs/heads/"], stdout: "" },
+          { match: ["workflow"], stdout: "" },
+        ],
+        { actor: "machinery", autoMerge: RELEASE_ALLOWED },
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.stage, answer.detail).toBe("merged");
+      expect(dispatchedDeploy(calls()), "a workflow-token merge starts no push run, so nothing else deploys").toBe(true);
+    } finally {
+      cleanUp();
+    }
+  });
+
+  test("a merge made with the update's token does not dispatch the deploy: its merge is a push", () => {
+    const { configDir, log, calls, cleanUp } = fixture(DEPLOYS);
+    try {
+      const answer = run(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(CHILD_VIEW) },
+          ...CHILD_READS.filter((rule) => !rule.match.includes("commits/abc123/check-runs")),
+          { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [PASSED] }) },
+          { match: ["pr", "merge"], stdout: "" },
+          { match: ["workflow"], stdout: "" },
+        ],
+        { actor: "machinery", token: "update-token", autoMerge: UPDATE_ALLOWED },
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.stage, answer.detail).toBe("merged");
+      expect(merged(calls())).toBe(true);
+      expect(dispatchedDeploy(calls())).toBe(false);
     } finally {
       cleanUp();
     }
