@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T06:10:31.289Z",
-  "runNumber": "3156",
+  "generatedAt": "2026-12-21T06:13:32.791Z",
+  "runNumber": "3155",
   "issues": [
     {
       "number": 1759,
@@ -445,16 +445,16 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T06:06:48Z",
+              "updatedAt": "2026-12-21T06:11:21Z",
               "prs": [
                 {
                   "number": 1916,
                   "title": "dispatch と request-stop を requestOf で判断する（#1898 の 2/6）",
                   "url": "https://github.com/yuma-seno/atomaton/pull/1916",
-                  "state": "OPEN",
+                  "state": "MERGED",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T06:08:35Z"
+                  "updatedAt": "2026-12-21T06:13:29Z"
                 }
               ]
             },
