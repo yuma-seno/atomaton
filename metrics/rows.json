@@ -77683,7 +77683,7 @@
   {
     "path": "sessions/issue-1845/engineer.json",
     "agent": "engineer",
-    "messages": 97,
+    "messages": 99,
     "calls": 29,
     "failed": 0,
     "refused": 0,
@@ -77812,6 +77812,17 @@
             "get_workflow_run": 1
           }
         },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-21T02:10:26Z",
+        "ended": "2026-12-21T02:10:31Z",
+        "seconds": 5,
+        "ended_because": "completed",
+        "messages": 99,
+        "compactions": 0,
+        "iterations": 1,
+        "server_calls": {},
         "loop_recoveries": 0
       }
     ]
