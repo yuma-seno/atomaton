@@ -124,6 +124,7 @@ function claimOf(body: string): { ask: number; run: number } | undefined {
  */
 export const readers: TurnReaders = {
   request: requestFieldsOf,
+  now: Date.now,
   // The ending is the tag that means "how this run ended". `handoff` and `waiting` are
   // the two that leave the ball somewhere other than a person; `stopped`/`limit`/`done`
   // all give the node back, and end the turn the same way. `refused` gives it back too
@@ -628,12 +629,8 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
   // names the resume the person is actually waiting for, so they are answered separately.
   const awaitingChecks = lock.park?.awaitingChecks === true;
   const parked = lock.park !== undefined && !awaitingChecks;
-  // The guard's rule is the holder, and the holder is the union (#965): the agent while a
-  // claim is open, the machinery while a request of its own stands unclaimed, and a person
-  // otherwise. Only `person` keeps the comment — every other holder is a turn its author
-  // would race. Before #965 this was `holder === "agent" || whoseTurn`, where the shaping's
-  // holder answered for the claim and the event rule for the rest; the shaping now answers
-  // both, from the one walk, so there is nothing left for a second rule to disagree with.
+  // The guard's rule is `agentTurn`: a claim is open, or `requestOf` says the newest request
+  // waits for an agent inside the stale-ask grace. The notice's `holder` is only what it names.
   //
   // Read-after-write lag: the comment being judged is newer than the listing, so it has no
   // position of its own. Judge it as the latest arrival — whose turn the whole listed

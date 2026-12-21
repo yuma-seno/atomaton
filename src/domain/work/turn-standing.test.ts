@@ -35,7 +35,7 @@ import { armsChecksWait, shouldReleaseGuard, type TurnEnding } from "./turn.ts";
 import { endingFromStanding, type RunWord } from "./turn-standing.ts";
 
 /** The vocabulary the fold reads, stubbed — the same shape `thread.test.ts` uses. */
-const readersStubs: Omit<TurnReaders, "request"> = {
+const readersStubs: Omit<TurnReaders, "request" | "now"> = {
   ending: (body) => (body.startsWith("WAITING") ? "waiting" : ""),
   requestedAgent: (body) => (body.startsWith("DISPATCH") ? (body.split(/\s/)[1] ?? "") : ""),
   isDispatchMarker: (body) => body.startsWith("DISPATCH"),
@@ -54,7 +54,7 @@ const readersStubs: Omit<TurnReaders, "request"> = {
   },
   dispatches: () => undefined,
 };
-const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs) };
+const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
 
 const entry = (id: number, body: string, human = false): IdentifiedComment => ({ id, body, isHuman: human });
 

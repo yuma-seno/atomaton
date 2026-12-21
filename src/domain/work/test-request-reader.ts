@@ -5,7 +5,7 @@
 import type { RequestEntry } from "./request.ts";
 import type { TurnReaders } from "./thread.ts";
 
-export function requestReaderOf(stubs: Omit<TurnReaders, "request">): TurnReaders["request"] {
+export function requestReaderOf(stubs: Omit<TurnReaders, "request" | "now">): TurnReaders["request"] {
   return (body) => {
     const ending = stubs.ending(body);
     const answers = stubs.answeredAsk(body) ?? 0;

@@ -14,7 +14,7 @@ import type { IdentifiedComment, TurnReaders } from "./thread.ts";
 import { requestReaderOf } from "./test-request-reader.ts";
 
 /** The readers, stubbed — the same vocabulary `handback.test.ts` and `thread.test.ts` read. */
-const readersStubs: Omit<TurnReaders, "request"> = {
+const readersStubs: Omit<TurnReaders, "request" | "now"> = {
   ending: (body) => {
     if (body.startsWith("WAITING")) return "waiting";
     if (body.startsWith("HANDOFF")) return "handed-off";
@@ -48,7 +48,7 @@ const readersStubs: Omit<TurnReaders, "request"> = {
   },
   dispatches: () => undefined,
 };
-const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs) };
+const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
 
 const entry = (id: number, body: string, over: { human?: boolean; quoted?: boolean } = {}): IdentifiedComment => ({
   id,

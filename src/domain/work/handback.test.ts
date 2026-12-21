@@ -19,7 +19,7 @@ import { requestReaderOf } from "./test-request-reader.ts";
  * module owns is the fold over their answers, so the tests hand it the answers
  * directly — the same stub vocabulary `thread.test.ts` reads.
  */
-const readersStubs: Omit<TurnReaders, "request"> = {
+const readersStubs: Omit<TurnReaders, "request" | "now"> = {
   ending: (body) => {
     if (body.startsWith("WAITING")) return "waiting";
     if (body.startsWith("HANDOFF")) return "handed-off";
@@ -56,7 +56,7 @@ const readersStubs: Omit<TurnReaders, "request"> = {
   },
   dispatches: () => undefined,
 };
-const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs) };
+const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
 
 const entry = (id: number, body: string, isHuman = false): IdentifiedComment => ({ id, body, isHuman });
 

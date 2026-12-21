@@ -27,7 +27,7 @@ const RUN = "4242";
  * Only the claim is needed to reach the judgement: the ball is with an agent exactly
  * while a claim is open, so an entry naming one is the whole of "this run holds it".
  */
-const readersStubs: Omit<TurnReaders, "request"> = {
+const readersStubs: Omit<TurnReaders, "request" | "now"> = {
   ending: () => "",
   requestedAgent: () => "",
   isDispatchMarker: () => false,
@@ -43,7 +43,7 @@ const readersStubs: Omit<TurnReaders, "request"> = {
   machineryHold: () => undefined,
   dispatches: () => undefined,
 };
-const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs) };
+const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
 
 /** The claim `claimOf` writes, as the shaping reads it. */
 const claim = (run: string, ask = 900): IdentifiedComment[] => [

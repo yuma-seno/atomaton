@@ -19,7 +19,7 @@ import { requestReaderOf } from "./test-request-reader.ts";
  * `parse-comment-command.ts`; what this module owns is the fold over their answers,
  * so the tests hand it the answers directly.
  */
-const readersStubs: Omit<TurnReaders, "request"> = {
+const readersStubs: Omit<TurnReaders, "request" | "now"> = {
   // `RESULT ...` simulates a result comment: it carries an ending AND the result tag.
   // `ENDED ...` simulates a body with an ending and NO result tag -- the failure
   // notice, or a `launch_sub_agent` comment. Both are endings, which is the point.
@@ -70,7 +70,7 @@ const readersStubs: Omit<TurnReaders, "request"> = {
     return value === "self" ? { kind: "self" } : value === "0" ? { kind: "body" } : { kind: "comment", id: Number(value) };
   },
 };
-const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs) };
+const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
 
 const events = (bodies: string[]) => turnEvents(bodies, readers);
 
@@ -839,7 +839,7 @@ describe("quoted entries", () => {
    * command line sits mid-body where the top stubs cannot see it -- and neither can a
    * test written against them, which would pass for the wrong reason.
    */
-  const lineStubs: Omit<TurnReaders, "request"> = {
+  const lineStubs: Omit<TurnReaders, "request" | "now"> = {
     ending: (body) => {
       if (body.includes("atomaton:ended=handoff")) return "handed-off";
       if (body.includes("atomaton:ended=done")) return "returned";
@@ -876,7 +876,7 @@ describe("quoted entries", () => {
       return value === "self" ? { kind: "self" } : value === "0" ? { kind: "body" } : { kind: "comment", id: Number(value) };
     },
   };
-  const lineReaders: TurnReaders = { ...lineStubs, request: requestReaderOf(lineStubs) };
+  const lineReaders: TurnReaders = { ...lineStubs, request: requestReaderOf(lineStubs), now: Date.now };
 
   // A `/agent` line inside the quoted text must not name the next agent: that would
   // make the deleted comment the request the fold acts on, handing it back the power

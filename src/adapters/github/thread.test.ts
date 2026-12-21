@@ -506,8 +506,8 @@ describe("a quoted marker is not a turn marker (#972)", () => {
   test("a request older than the stale-ask grace no longer holds the turn", () => {
     const ask = { ...entry(800, ENDED_TAG.write({ verb: "handoff", answers: 799, run: 5, to: "agent" })), at: "2026-12-01T00:00:00Z" };
     const thread = [ask, entry(801, "still there?", true)];
-    expect(shapedThread(thread, readers, false, Date.parse("2026-12-01T00:30:00Z")).agentTurn).toBe(true);
-    expect(shapedThread(thread, readers, false, Date.parse("2026-12-01T05:00:00Z")).agentTurn).toBe(false);
+    expect(shapedThread(thread, { ...readers, now: () => Date.parse("2026-12-01T00:30:00Z") }).agentTurn).toBe(true);
+    expect(shapedThread(thread, { ...readers, now: () => Date.parse("2026-12-01T05:00:00Z") }).agentTurn).toBe(false);
   });
 
   test("the run watch cannot read a claim out of an ending either", () => {

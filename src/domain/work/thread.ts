@@ -132,6 +132,8 @@ export interface TurnReaders {
    * A person's comment makes none and never reaches this.
    */
   request: (body: string) => Omit<RequestEntry, "id">;
+  /** The clock, in epoch milliseconds: the stale-ask grace is measured against it. */
+  now: () => number;
   /**
    * How this body ended the turn, or "" when it is not an ending.
    *
@@ -862,10 +864,10 @@ export function shapedThread<T extends ThreadEntry>(
    * without this saw the thread as it was before the lock was judged and lost the command.
    */
   lockReleased = false,
-  nowMs: number = Date.now(),
 ): ShapedThread<T> {
   const kept: T[] = [];
   const events: TurnEvent[] = [];
+  const nowMs = readers.now();
   const requests: RequestEntry[] = [];
   const ats = new Map<number, string>();
   // The ask id of the newest claim not yet answered — the claimed-and-unanswered
