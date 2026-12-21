@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T08:40:33.029Z",
-  "runNumber": "430",
+  "generatedAt": "2026-12-21T08:41:09.965Z",
+  "runNumber": "3195",
   "issues": [
     {
       "number": 1954,
@@ -184,7 +184,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T08:39:07Z"
+              "updatedAt": "2026-12-21T08:41:14Z"
             }
           ]
         },
@@ -481,7 +481,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T08:35:15Z"
+                  "updatedAt": "2026-12-21T08:41:08Z"
                 }
               ]
             },
@@ -1035,14 +1035,14 @@
       "number": 1956,
       "title": "shell: タイムアウト後に、子プロセスが pipe を握るとコマンドが戻らない（atoma の shell ツール）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1956",
-      "state": "open",
+      "state": "running",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T08:40:11Z",
+      "updatedAt": "2026-12-21T08:40:55Z",
       "prs": []
     },
     {
