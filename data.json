@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T03:12:43.646Z",
-  "runNumber": "3117",
+  "generatedAt": "2026-12-21T03:13:15.862Z",
+  "runNumber": "3115",
   "issues": [
     {
       "number": 1872,
@@ -31,7 +31,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T03:12:38Z"
+              "updatedAt": "2026-12-21T03:13:15Z"
             }
           ]
         },
@@ -42,6 +42,20 @@
           "state": "running",
           "parent": 1872,
           "children": [
+            {
+              "number": 1909,
+              "title": "dispatch と request-stop を requestOf で判断する（#1898 の 2/6）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1909",
+              "state": "running",
+              "parent": 1898,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T03:13:14Z",
+              "prs": []
+            },
             {
               "number": 1911,
               "title": "保留の印を requestOf の表示だけにする（#1898 の 4/6）",
@@ -68,20 +82,6 @@
                 "total": 0
               },
               "updatedAt": "2026-12-21T03:12:22Z",
-              "prs": []
-            },
-            {
-              "number": 1909,
-              "title": "dispatch と request-stop を requestOf で判断する（#1898 の 2/6）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1909",
-              "state": "open",
-              "parent": 1898,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T03:11:57Z",
               "prs": []
             },
             {
@@ -462,20 +462,6 @@
           "updatedAt": "2026-12-20T08:19:21Z"
         }
       ]
-    },
-    {
-      "number": 1818,
-      "title": "run 終了の出口：答えなしで終わった run を giving-back に決め打ちせず reconciling にする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1818",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T03:05:05Z",
-      "prs": []
     },
     {
       "number": 1839,
@@ -1103,6 +1089,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 1818,
+      "title": "run 終了の出口：答えなしで終わった run を giving-back に決め打ちせず reconciling にする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1818",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T03:12:52Z",
       "prs": []
     },
     {
