@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:38:44.375Z",
-  "runNumber": "3212",
+  "generatedAt": "2026-12-21T09:39:57.084Z",
+  "runNumber": "3214",
   "issues": [
     {
       "number": 1958,
@@ -1136,8 +1136,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T09:35:14Z",
-      "prs": []
+      "updatedAt": "2026-12-21T09:39:56Z",
+      "prs": [
+        {
+          "number": 1971,
+          "title": "Read a childless `waiting` park as the person's turn (#1959)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1971",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T09:39:54Z"
+        }
+      ]
     },
     {
       "number": 1957,
@@ -1171,7 +1181,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T09:37:34Z",
+          "updatedAt": "2026-12-21T09:39:56Z",
           "prs": []
         },
         {
@@ -1210,7 +1220,17 @@
             "total": 0
           },
           "updatedAt": "2026-12-21T09:30:31Z",
-          "prs": []
+          "prs": [
+            {
+              "number": 1972,
+              "title": "settled の依頼にも「run が消えた」判定を当て、取る前に落ちた依頼を patrol が出し直す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1972",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T09:39:57Z"
+            }
+          ]
         }
       ],
       "progress": {
