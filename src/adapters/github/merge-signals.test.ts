@@ -918,6 +918,158 @@ describe("translating GitHub's words into what the decision reads", () => {
     }
   }, 30_000);
 
+  // A person's Re-run of the CI run keeps its id and the head, and leaves no check run on
+  // the head: the mirror from the first attempt is all the commit carries.
+  test("a CI run re-run to a pass after the mirror was written leaves the mirror stale", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS.filter(
+            (rule) =>
+              !rule.match.includes("commits/abc123/check-runs") &&
+              !rule.match.includes("actions/workflows/atomaton-check.yml/runs"),
+          ),
+          {
+            match: ["commits/abc123/check-runs"],
+            stdout: JSON.stringify({
+              check_runs: [
+                {
+                  name: "atomaton-check",
+                  status: "completed",
+                  conclusion: "failure",
+                  external_id: "atomaton-mirror",
+                  completed_at: "2026-12-01T01:00:00Z",
+                },
+              ],
+            }),
+          },
+          {
+            // Dispatched at the default branch, so it names the head only in its title.
+            match: ["actions/workflows/atomaton-check.yml/runs"],
+            stdout: JSON.stringify({
+              workflow_runs: [
+                {
+                  name: "Atomaton Check",
+                  status: "completed",
+                  conclusion: "success",
+                  display_title: "Atomaton Check on abc123",
+                  updated_at: "2026-12-01T04:15:00Z",
+                },
+              ],
+            }),
+          },
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.checks?.[0]?.standing).toBe("failing");
+      expect(answer.checks?.[0]?.stale).toBe(true);
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
+  test("a CI run that is still failing after a re-run does not make the mirror stale", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS.filter(
+            (rule) =>
+              !rule.match.includes("commits/abc123/check-runs") &&
+              !rule.match.includes("actions/workflows/atomaton-check.yml/runs"),
+          ),
+          {
+            match: ["commits/abc123/check-runs"],
+            stdout: JSON.stringify({
+              check_runs: [
+                {
+                  name: "atomaton-check",
+                  status: "completed",
+                  conclusion: "failure",
+                  external_id: "atomaton-mirror",
+                  completed_at: "2026-12-01T01:00:00Z",
+                },
+              ],
+            }),
+          },
+          {
+            // Dispatched at the default branch, so it names the head only in its title.
+            match: ["actions/workflows/atomaton-check.yml/runs"],
+            stdout: JSON.stringify({
+              workflow_runs: [
+                {
+                  name: "Atomaton Check",
+                  status: "completed",
+                  conclusion: "failure",
+                  display_title: "Atomaton Check on abc123",
+                  updated_at: "2026-12-01T04:15:00Z",
+                },
+              ],
+            }),
+          },
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.checks?.[0]?.standing).toBe("failing");
+      expect(answer.checks?.[0]?.stale).toBe(false);
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
+  test("a CI pass older than the mirror does not make it stale", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS.filter(
+            (rule) =>
+              !rule.match.includes("commits/abc123/check-runs") &&
+              !rule.match.includes("actions/workflows/atomaton-check.yml/runs"),
+          ),
+          {
+            match: ["commits/abc123/check-runs"],
+            stdout: JSON.stringify({
+              check_runs: [
+                {
+                  name: "atomaton-check",
+                  status: "completed",
+                  conclusion: "failure",
+                  external_id: "atomaton-mirror",
+                  completed_at: "2026-12-01T01:00:00Z",
+                },
+              ],
+            }),
+          },
+          {
+            // Dispatched at the default branch, so it names the head only in its title.
+            match: ["actions/workflows/atomaton-check.yml/runs"],
+            stdout: JSON.stringify({
+              workflow_runs: [
+                {
+                  name: "Atomaton Check",
+                  status: "completed",
+                  conclusion: "success",
+                  display_title: "Atomaton Check on abc123",
+                  updated_at: "2026-12-01T00:30:00Z",
+                },
+              ],
+            }),
+          },
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.checks?.[0]?.standing).toBe("failing");
+      expect(answer.checks?.[0]?.stale).toBe(false);
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
   // Several mirrors and one of them failing is not a name that passed: the ruleset asks
   // once, and this cannot see which run it reads.
   test("the worst of several mirrors speaks for the name", () => {
