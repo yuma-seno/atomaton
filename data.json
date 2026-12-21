@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T11:17:37.119Z",
-  "runNumber": "1612",
+  "generatedAt": "2026-12-21T11:19:03.707Z",
+  "runNumber": "3240",
   "issues": [
     {
       "number": 1954,
@@ -24,7 +24,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T10:48:08Z"
+          "updatedAt": "2026-12-21T11:19:01Z"
         }
       ]
     },
@@ -532,7 +532,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T11:17:29Z"
+          "updatedAt": "2026-12-21T11:17:59Z"
         },
         {
           "number": 1933,
@@ -1189,6 +1189,35 @@
       ]
     },
     {
+      "number": 1974,
+      "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1974",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1979,
+          "title": "段 1: 唯一の組み立て関数 standNode と読み込み readNodeSnapshot を作る（読み手は変えない）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1979",
+          "state": "running",
+          "parent": 1974,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T11:18:14Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 1
+      },
+      "updatedAt": "2026-12-21T11:18:50Z",
+      "prs": []
+    },
+    {
       "number": 1978,
       "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
       "url": "https://github.com/yuma-seno/atomaton/issues/1978",
@@ -1217,35 +1246,6 @@
       "prs": []
     },
     {
-      "number": 1974,
-      "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1974",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1979,
-          "title": "段 1: 唯一の組み立て関数 standNode と読み込み readNodeSnapshot を作る（読み手は変えない）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1979",
-          "state": "open",
-          "parent": 1974,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T10:48:52Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 1
-      },
-      "updatedAt": "2026-12-21T11:16:30Z",
-      "prs": []
-    },
-    {
       "number": 1957,
       "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1957",
@@ -1265,7 +1265,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T11:17:43Z"
+          "updatedAt": "2026-12-21T11:18:22Z"
         }
       ]
     },
