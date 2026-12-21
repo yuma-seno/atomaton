@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T18:10:45.375Z",
-  "runNumber": "3347",
+  "generatedAt": "2026-12-21T18:13:51.046Z",
+  "runNumber": "3348",
   "issues": [
     {
       "number": 1991,
@@ -459,7 +459,7 @@
             "done": 4,
             "total": 5
           },
-          "updatedAt": "2026-12-21T18:09:03Z",
+          "updatedAt": "2026-12-21T18:13:49Z",
           "prs": []
         },
         {
@@ -843,8 +843,17 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T18:05:05Z",
+              "updatedAt": "2026-12-21T18:12:17Z",
               "prs": [
+                {
+                  "number": 2006,
+                  "title": "metrics: write-metrics-report が GhCallRecord を実際に読む",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2006",
+                  "state": "OPEN",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-21T18:12:07Z"
+                },
                 {
                   "number": 1964,
                   "title": "GhCallRecord を run ごと・1 時間ごとに集計して metrics に出す",
