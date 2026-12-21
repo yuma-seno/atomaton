@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T13:48:21.497Z",
-  "runNumber": "3281",
+  "generatedAt": "2026-12-21T13:51:11.980Z",
+  "runNumber": "3283",
   "issues": [
     {
       "number": 1872,
@@ -140,14 +140,14 @@
           "number": 1899,
           "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
           "url": "https://github.com/yuma-seno/atomaton/issues/1899",
-          "state": "running",
+          "state": "done",
           "parent": 1872,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T13:46:12Z",
+          "updatedAt": "2026-12-21T13:51:10Z",
           "prs": [
             {
               "number": 1903,
@@ -283,10 +283,10 @@
         }
       ],
       "progress": {
-        "done": 1,
+        "done": 2,
         "total": 3
       },
-      "updatedAt": "2026-12-21T13:28:24Z",
+      "updatedAt": "2026-12-21T13:48:41Z",
       "prs": []
     },
     {
