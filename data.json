@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T01:26:49.959Z",
-  "runNumber": "3094",
+  "generatedAt": "2026-12-21T01:33:09.155Z",
+  "runNumber": "3096",
   "issues": [
     {
       "number": 1759,
@@ -791,6 +791,30 @@
           "parent": 1872,
           "children": [
             {
+              "number": 1902,
+              "title": "park_record の残りの整理・テスト名・script またぎ試験（#1898 の 6/6）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1902",
+              "state": "running",
+              "parent": 1898,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T01:33:08Z",
+              "prs": [
+                {
+                  "number": 1905,
+                  "title": "Remove park_record wiring, rename a hold test, add repeated-red path test (#1902)",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1905",
+                  "state": "OPEN",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-21T01:31:26Z"
+                }
+              ]
+            },
+            {
               "number": 1901,
               "title": "ガードを requestOf だけで判断する（#1898 の 1/6）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1901",
@@ -802,20 +826,6 @@
                 "total": 0
               },
               "updatedAt": "2026-12-21T01:24:41Z",
-              "prs": []
-            },
-            {
-              "number": 1902,
-              "title": "park_record の残りの整理・テスト名・script またぎ試験（#1898 の 6/6）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1902",
-              "state": "running",
-              "parent": 1898,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T01:24:23Z",
               "prs": []
             }
           ],
