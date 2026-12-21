@@ -87368,7 +87368,7 @@
   {
     "path": "sessions/issue-1963/engineer.json",
     "agent": "engineer",
-    "messages": 28,
+    "messages": 30,
     "calls": 9,
     "failed": 1,
     "refused": 0,
@@ -87418,6 +87418,17 @@
             "update_pr": 1
           }
         },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-21T16:24:23Z",
+        "ended": "2026-12-21T16:24:29Z",
+        "seconds": 6,
+        "ended_because": "completed",
+        "messages": 30,
+        "compactions": 0,
+        "iterations": 1,
+        "server_calls": {},
         "loop_recoveries": 0
       }
     ]
