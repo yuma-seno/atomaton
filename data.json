@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T01:24:24.159Z",
-  "runNumber": "3096",
+  "generatedAt": "2026-12-21T01:24:42.073Z",
+  "runNumber": "3095",
   "issues": [
     {
       "number": 1759,
@@ -739,7 +739,7 @@
         "done": 9,
         "total": 9
       },
-      "updatedAt": "2026-12-21T01:24:10Z",
+      "updatedAt": "2026-12-21T01:24:26Z",
       "prs": [
         {
           "number": 1904,
@@ -791,6 +791,20 @@
           "parent": 1872,
           "children": [
             {
+              "number": 1901,
+              "title": "ガードを requestOf だけで判断する（#1898 の 1/6）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1901",
+              "state": "running",
+              "parent": 1898,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T01:24:41Z",
+              "prs": []
+            },
+            {
               "number": 1902,
               "title": "park_record の残りの整理・テスト名・script またぎ試験（#1898 の 6/6）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1902",
@@ -802,20 +816,6 @@
                 "total": 0
               },
               "updatedAt": "2026-12-21T01:24:23Z",
-              "prs": []
-            },
-            {
-              "number": 1901,
-              "title": "ガードを requestOf だけで判断する（#1898 の 1/6）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1901",
-              "state": "open",
-              "parent": 1898,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T01:22:01Z",
               "prs": []
             }
           ],
