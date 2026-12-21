@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T12:57:49.751Z",
+  "generatedAt": "2026-12-21T13:03:37.291Z",
   "runNumber": "3268",
   "issues": [
     {
@@ -103,7 +103,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T12:57:47Z"
+              "updatedAt": "2026-12-21T13:03:34Z"
             }
           ]
         },
@@ -529,6 +529,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1938,
+          "title": "マージ判断: 取り込み PR は atomaton-check だけでなく head の全 run を見て、落ちた run があればマージしない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1938",
+          "state": "needs",
+          "parent": 1935,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T13:03:32Z",
+          "prs": [
+            {
+              "number": 1942,
+              "title": "取り込み PR のマージ判断に head の全 workflow run を加える",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1942",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T13:03:19Z"
+            }
+          ]
+        },
+        {
           "number": 1937,
           "title": "CD: リリースをまず 1 つの repo に取り込んで確かめ、通ってから他の repo へ配る",
           "url": "https://github.com/yuma-seno/atomaton/issues/1937",
@@ -685,34 +709,10 @@
               "number": 1940,
               "title": "CI: lint generated workflows with actionlint after synth",
               "url": "https://github.com/yuma-seno/atomaton/pull/1940",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T12:48:00Z"
-            }
-          ]
-        },
-        {
-          "number": 1938,
-          "title": "マージ判断: 取り込み PR は atomaton-check だけでなく head の全 run を見て、落ちた run があればマージしない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1938",
-          "state": "needs",
-          "parent": 1935,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T08:04:16Z",
-          "prs": [
-            {
-              "number": 1942,
-              "title": "取り込み PR のマージ判断に head の全 workflow run を加える",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1942",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T12:48:01Z"
+              "updatedAt": "2026-12-21T13:03:42Z"
             }
           ]
         }
@@ -1201,6 +1201,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1982,
+          "title": "Find why the base-merge pushes on PR #1942 started no validation",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1982",
+          "state": "running",
+          "parent": 1978,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T13:03:33Z",
+          "prs": []
+        },
+        {
           "number": 1981,
           "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
           "url": "https://github.com/yuma-seno/atomaton/issues/1981",
@@ -1212,20 +1226,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-21T12:36:07Z",
-          "prs": []
-        },
-        {
-          "number": 1982,
-          "title": "Find why the base-merge pushes on PR #1942 started no validation",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1982",
-          "state": "running",
-          "parent": 1978,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T11:44:01Z",
           "prs": []
         }
       ],
