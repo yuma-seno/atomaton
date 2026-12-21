@@ -559,6 +559,19 @@ function stoodDown(blocker: Blocker): MergeReadiness {
   return { ready: false, blockers: [blocker], needsCiDispatch: false, needsValidationDispatch: false };
 }
 
+/**
+ * The one refusal for a branch that does not hold its base's head. Merging the base in
+ * starts CI again, and the merge waits for that run to be green.
+ */
+function behindBlocker(lead: string): Blocker {
+  return {
+    kind: "behind",
+    detail:
+      `${lead}; call merge_base_into_branch to bring it in, wait for CI on the result, then merge ` +
+      "(sync_branch only fast-forwards this branch from its own remote branch)",
+  };
+}
+
 export function decideMergeReadiness(
   standing: ThreadStanding,
   declared: MergeDeclaration,
@@ -653,12 +666,7 @@ export function decideMergeReadiness(
       });
       break;
     case "behind":
-      blockers.push({
-        kind: "behind",
-        detail:
-          "branch is behind the base and the ruleset requires it current; call merge_base_into_branch " +
-          "(sync_branch only fast-forwards this branch from its own remote branch)",
-      });
+      blockers.push(behindBlocker("branch is behind the base and the ruleset requires it current"));
       break;
     case "blocked": {
       // Blocked by branch protection. Name the specific required checks when we
@@ -680,6 +688,22 @@ export function decideMergeReadiness(
         kind: "mergeability-unknown",
         detail: "GitHub could not compute a merge state for this pull request; retry shortly",
       });
+  }
+
+  // The same fact as the `behind` verdict, read from the commits themselves for the bases
+  // that verdict cannot cover: a repository with no rulesets, and a stacked pull request's
+  // work branch. Guarded on the verdict so a ruleset repository reports it once. Only an
+  // agent's merge is asked: the machinery's own pull requests (the update, the release)
+  // have no run that could bring the base in, and would be refused for good.
+  //
+  // A distance that could not be read blocks too: for a stacked pull request this compare is
+  // the only guard, and a guard that lets the merge through when it cannot answer is no guard.
+  if (actor === "agent" && signals.verdict !== "behind") {
+    if (signals.behindBy === undefined) {
+      blockers.push(behindBlocker("the difference from the base could not be checked (向き先との差を確かめられなかった)"));
+    } else if (signals.behindBy > 0) {
+      blockers.push(behindBlocker(`branch is ${signals.behindBy} commit(s) behind its base`));
+    }
   }
 
   // A mirror that holds an older verdict than CI's own run of the same name. Outside the

@@ -69,6 +69,7 @@ const THREAD_ON_THE_PULL_REQUEST = { match: ["api", "issues/7/comments"], stdout
 
 const REST_OF_THE_READS = [
   { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+  { match: ["compare/main...abc123"], stdout: "0" },
   CHECK_RUNS_ON_HEAD,
   RUNS_ON_HEAD,
   CHECK_WORKFLOW_RUNS,
@@ -101,6 +102,7 @@ interface Answer {
   headStarted?: boolean;
   gateProblems?: string[];
   validationInFlight?: boolean;
+  behindBy?: number;
 }
 
 function gather(rules: unknown[], env: Record<string, string>): Answer {
@@ -192,6 +194,25 @@ describe("how gatherMergeSignals reads one pull request", () => {
       // Absent means the list was read. Set means the read failed, which blocks the
       // merge — a false refusal if the failure was a blip.
       expect(answer.governanceUnknown).toBeUndefined();
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
+  test("how far the head is behind its base is read from the commits, and an unreadable compare is not a number", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const run = (compare: unknown) =>
+        gather(
+          [
+            { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+            compare,
+            ...REST_OF_THE_READS.filter((rule) => !rule.match.includes("compare/main...abc123")),
+          ],
+          { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+        );
+      expect(run({ match: ["compare/main...abc123"], stdout: "3" }).behindBy).toBe(3);
+      expect(run({ match: ["compare/main...abc123"], code: 1, stdout: "HTTP 404" }).behindBy).toBeUndefined();
     } finally {
       cleanUp();
     }
