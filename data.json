@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T10:07:21.180Z",
-  "runNumber": "3218",
+  "generatedAt": "2026-12-21T10:09:48.313Z",
+  "runNumber": "3217",
   "issues": [
+    {
+      "number": 1954,
+      "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1954",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T10:08:52Z",
+      "prs": []
+    },
     {
       "number": 1958,
       "title": "Actions の標準トークンの API 上限（1 時間 1000 回）を使い切り、run が次々と落ちる",
@@ -85,20 +99,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T09:15:42Z",
-      "prs": []
-    },
-    {
-      "number": 1954,
-      "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1954",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T08:42:34Z",
       "prs": []
     },
     {
@@ -1102,6 +1102,30 @@
       ]
     },
     {
+      "number": 1950,
+      "title": "新リリースの知らせが、更新で上書きしない定義（models.yaml など）を上書き対象として並べる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1950",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T10:09:47Z",
+      "prs": [
+        {
+          "number": 1953,
+          "title": "新リリースの知らせ: 上書きされるパスから定義を外し、別見出しで示す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1953",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T09:42:25Z"
+        }
+      ]
+    },
+    {
       "number": 1959,
       "title": "人に返事を求めて終わった run が「子の完了待ち」の印を残し、人の返事が消される",
       "url": "https://github.com/yuma-seno/atomaton/issues/1959",
@@ -1121,7 +1145,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T10:06:31Z"
+          "updatedAt": "2026-12-21T10:09:04Z"
         }
       ]
     },
@@ -1190,7 +1214,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T10:07:19Z"
+              "updatedAt": "2026-12-21T10:09:33Z"
             }
           ]
         },
@@ -1229,30 +1253,6 @@
       },
       "updatedAt": "2026-12-21T08:42:02Z",
       "prs": []
-    },
-    {
-      "number": 1950,
-      "title": "新リリースの知らせが、更新で上書きしない定義（models.yaml など）を上書き対象として並べる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1950",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T09:43:52Z",
-      "prs": [
-        {
-          "number": 1953,
-          "title": "新リリースの知らせ: 上書きされるパスから定義を外し、別見出しで示す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1953",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T09:42:25Z"
-        }
-      ]
     },
     {
       "number": 1955,
