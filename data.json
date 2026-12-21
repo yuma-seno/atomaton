@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T07:37:29.121Z",
-  "runNumber": "3169",
+  "generatedAt": "2026-12-21T07:41:59.572Z",
+  "runNumber": "3170",
   "issues": [
+    {
+      "number": 1926,
+      "title": "CI の run を Re-run した結論を、PR の鏡の check に写す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1926",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T07:41:01Z",
+      "prs": [
+        {
+          "number": 1927,
+          "title": "CI の Re-run が通ったら、失敗の鏡を stale と読む",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1927",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T07:41:01Z"
+        }
+      ]
+    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -710,30 +734,6 @@
       "prs": []
     },
     {
-      "number": 1926,
-      "title": "CI の run を Re-run した結論を、PR の鏡の check に写す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1926",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T07:33:21Z",
-      "prs": [
-        {
-          "number": 1927,
-          "title": "CI の Re-run が通ったら、失敗の鏡を stale と読む",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1927",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T07:33:14Z"
-        }
-      ]
-    },
-    {
       "number": 1930,
       "title": "v0.45.15 の atomaton-runner.yml が env で cancelled() を使い、GitHub に workflow として読まれない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1930",
@@ -817,8 +817,17 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-21T07:37:28Z",
+      "updatedAt": "2026-12-21T07:40:19Z",
       "prs": [
+        {
+          "number": 1939,
+          "title": "test: !stop on a queued zero-job validation run (#1895)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1939",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T07:40:16Z"
+        },
         {
           "number": 1933,
           "title": "死んだ run の待ちを解き、人の !stop を仕組みの状態より優先する (#1895)",
@@ -836,12 +845,55 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1935",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1936,
+          "title": "CI: 生成した配布ワークフローを actionlint で検査し、落ちたら PR を通さない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1936",
+          "state": "running",
+          "parent": 1935,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T07:41:58Z",
+          "prs": []
+        },
+        {
+          "number": 1938,
+          "title": "マージ判断: 取り込み PR は atomaton-check だけでなく head の全 run を見て、落ちた run があればマージしない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1938",
+          "state": "open",
+          "parent": 1935,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T07:40:08Z",
+          "prs": []
+        },
+        {
+          "number": 1937,
+          "title": "CD: リリースをまず 1 つの repo に取り込んで確かめ、通ってから他の repo へ配る",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1937",
+          "state": "open",
+          "parent": 1935,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T07:40:01Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 3
       },
-      "updatedAt": "2026-12-21T07:35:51Z",
+      "updatedAt": "2026-12-21T07:40:10Z",
       "prs": []
     },
     {
@@ -10845,97 +10897,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-04T08:38:29Z"
-        }
-      ]
-    },
-    {
-      "number": 736,
-      "title": "流儀の混在をそろえる（命名・綴り・設定型の手書きミラー）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/736",
-      "state": "done",
-      "parent": null,
-      "children": [
-        {
-          "number": 752,
-          "title": "ソース木の snake_case ファイル名を kebab-case に統一する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/752",
-          "state": "done",
-          "parent": 736,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-04T06:30:23Z",
-          "prs": [
-            {
-              "number": 779,
-              "title": "残り5本の snake_case ファイル名を kebab-case に統一する（#752）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/779",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-11-30T20:30:40Z"
-            },
-            {
-              "number": 769,
-              "title": "ソース木のファイル名を kebab-case に統一する（134/139、残り5本は workflow 権限の都合）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/769",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-11-30T17:27:10Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-04T07:46:16Z",
-      "prs": [
-        {
-          "number": 955,
-          "title": "report-pre-claim-failure のエラー文を新名にそろえる（#736 検証の残部）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/955",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-04T07:36:52Z"
-        },
-        {
-          "number": 782,
-          "title": "流儀の混在をそろえる（#736: 生成器命名・ノード型・設定型・snake→kebab の4区分）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/782",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-01T07:50:43Z"
-        }
-      ]
-    },
-    {
-      "number": 947,
-      "title": "merge-readiness の読み取りが失敗したターンが、ボールを落としたまま finished で終わる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/947",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-04T01:17:34Z",
-      "prs": [
-        {
-          "number": 948,
-          "title": "Hold the turn when the merge-readiness read itself failed (#947)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/948",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-04T01:12:34Z"
         }
       ]
     }
