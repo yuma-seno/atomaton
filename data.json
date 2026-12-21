@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T10:48:10.995Z",
-  "runNumber": "1611",
+  "generatedAt": "2026-12-21T10:50:32.445Z",
+  "runNumber": "3232",
   "issues": [
     {
       "number": 1954,
@@ -618,7 +618,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T10:45:37Z"
+                  "updatedAt": "2026-12-21T10:50:30Z"
                 }
               ]
             },
@@ -1199,13 +1199,13 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T10:48:09Z",
+      "updatedAt": "2026-12-21T10:50:06Z",
       "prs": []
     },
     {
-      "number": 1974,
-      "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1974",
+      "number": 1978,
+      "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1978",
       "state": "running",
       "parent": null,
       "children": [],
@@ -1213,7 +1213,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T10:46:11Z",
+      "updatedAt": "2026-12-21T10:48:48Z",
       "prs": []
     },
     {
@@ -1241,17 +1241,32 @@
       ]
     },
     {
-      "number": 1978,
-      "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1978",
+      "number": 1974,
+      "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1974",
       "state": "open",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1979,
+          "title": "段 1: 唯一の組み立て関数 standNode と読み込み readNodeSnapshot を作る（読み手は変えない）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1979",
+          "state": "open",
+          "parent": 1974,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T10:48:52Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 1
       },
-      "updatedAt": "2026-12-21T10:47:54Z",
+      "updatedAt": "2026-12-21T10:50:27Z",
       "prs": []
     },
     {
@@ -10784,35 +10799,11 @@
               "updatedAt": "2026-12-06T18:12:29Z"
             }
           ]
-        },
-        {
-          "number": 1001,
-          "title": "判定を持たない引き渡し経路(post-result-comment・report-cancelled-run・dispatch-agent・request-stop)を共有判定に配線する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1001",
-          "state": "done",
-          "parent": 998,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-06T17:27:05Z",
-          "prs": [
-            {
-              "number": 1007,
-              "title": "Wire the shared handover judgment into the four remaining person-ward paths (#1001)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1007",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-06T17:25:26Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 4,
-        "total": 4
+        "done": 3,
+        "total": 3
       },
       "updatedAt": "2026-12-06T21:59:33Z",
       "prs": [
