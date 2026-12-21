@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { eventOf, requestOutstanding, shapedThread, type IdentifiedComment } from "../../domain/work/thread.ts";
 import { commandLinesIn } from "../../domain/work/comment-command.ts";
 import { readers } from "../../adapters/github/thread.ts";
+import { PATROL_STALL_MS } from "../../domain/work/patrol-restart.ts";
 import { withLLMContext } from "../../adapters/github/tags.ts";
 import {
   escalationBody,
@@ -1689,5 +1690,88 @@ describe("an issue held on an ancestor whose branch conflicts (`base-sync-hold`)
     const r = run(PASS, nodes([hold(900, 5, 5), ...spent, record(950, "escalated", 0.1)]));
     expect(dispatches(r.ghCalls)).toEqual([]);
     expect(posted(r.ghCalls).filter((body) => body.includes("atomaton:patrol="))).toEqual([]);
+  });
+});
+
+/**
+ * #1893: the other half of a temporary provider failure. The run's comment carries no ending
+ * tag and no mention, so its ask is still unanswered when the run listing shows the run
+ * over, and the pass resumes it like any stranded request.
+ */
+describe("a run that failed on a temporary provider fault and left its ask unanswered", () => {
+  const bot = (id: number, body: string, hours: number) => ({ id, body, user: { type: "Bot" }, created_at: hoursAgo(hours) });
+  const took = (id: number, ask: number, hours: number) => bot(id, `<!-- atomaton:took=${ask} run=42 -->`, hours);
+  const transient = (id: number, hours: number) =>
+    bot(id, "Atomaton: `reviewer` failed on a temporary provider error. The patrol resumes it.", hours);
+  const failedRun = (conclusion: string, hours: number): FakeGhRule => ({
+    match: ["run", "list"],
+    stdout: JSON.stringify([
+      {
+        databaseId: 8,
+        displayTitle: "reviewer on #5",
+        status: "completed",
+        conclusion,
+        createdAt: hoursAgo(hours),
+        url: "https://example.test/runs/8",
+      },
+    ]),
+  });
+  const escalationOf = (r: ReturnType<typeof run>) =>
+    posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+
+  const claimedThenFailed = () => [markerVisible(), marker(900, "reviewer", 3), took(901, 900, 2.9), transient(902, 2.8)];
+
+  test("is resumed for the same request, with nobody mentioned", () => {
+    const r = run(PASS, rules(claimedThenFailed(), [failedRun("failure", 2.9)]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeDefined();
+    const marked = markersPosted(r.ghCalls).join("\n");
+    expect(marked).toContain("atomaton:dispatches=900");
+    expect(marked).not.toContain("@");
+    expect(escalationOf(r)).toBeUndefined();
+  });
+
+  test("is resumed on the last attempt the budget allows", () => {
+    // `afterAttempts` leaves the newest request at id 7 + 3 * (attempts - 1), here 904.
+    const thread = [markerVisible(), ...afterAttempts(PATROL_ATTEMPT_LIMIT - 1), took(950, 904, 1.5), transient(951, 1.4)];
+    const r = run(PASS, rules(thread, [failedRun("failure", 1.5)]));
+    expect(dispatched(r.ghCalls)).toBeDefined();
+    expect(escalationOf(r)).toBeUndefined();
+  });
+
+  test("goes to a person, mentioned, when the restarts reach the limit", () => {
+    const thread = [...afterAttempts(PATROL_ATTEMPT_LIMIT), took(950, 907, 1.5), transient(951, 1.4)];
+    const r = run(PASS, rules(thread, [failedRun("failure", 1.5)]));
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(escalationOf(r)).toContain("@alice");
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+  });
+
+  test("goes to a person after the stall limit", () => {
+    const stalled = PATROL_STALL_MS / 3_600_000 + 1;
+    const thread = [markerVisible(), marker(900, "reviewer", stalled), took(901, 900, stalled - 0.1), transient(902, stalled - 0.2)];
+    const r = run(PASS, rules(thread, [failedRun("failure", stalled - 0.1)]));
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(escalationOf(r)).toContain("6 hours");
+  });
+
+  test("a run that was cancelled is left alone", () => {
+    const r = run(PASS, rules(claimedThenFailed(), [failedRun("cancelled", 2.9)]));
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(posted(r.ghCalls)).toEqual([]);
+  });
+
+  test("a stop that ended the run is not undone", () => {
+    const stopped = ending(903, "stopped", 900, 2.7);
+    const r = run(PASS, rules([...claimedThenFailed(), stopped], [failedRun("failure", 2.9)]));
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(posted(r.ghCalls)).toEqual([]);
+  });
+
+  test("a failure that is not temporary carries its ending and mention, and is not resumed", () => {
+    const failed = { ...ending(902, "done", 900, 2.8), body: "<!-- atomaton:ended=done answers=900 run=42 -->\n\nAtomaton: failed. @alice" };
+    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3), took(901, 900, 2.9), failed], [failedRun("failure", 2.9)]));
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(posted(r.ghCalls)).toEqual([]);
   });
 });
