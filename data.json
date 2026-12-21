@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:07:20.427Z",
-  "runNumber": "3196",
+  "generatedAt": "2026-12-21T09:07:58.201Z",
+  "runNumber": "3197",
   "issues": [
     {
       "number": 1839,
@@ -52,7 +52,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T08:34:57Z"
+          "updatedAt": "2026-12-21T09:07:54Z"
         }
       ]
     },
@@ -1043,6 +1043,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-21T08:42:02Z",
+      "prs": []
+    },
+    {
+      "number": 1959,
+      "title": "人に返事を求めて終わった run が「子の完了待ち」の印を残し、人の返事が消される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1959",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T09:07:56Z",
       "prs": []
     },
     {
@@ -10819,35 +10833,11 @@
               "updatedAt": "2026-12-05T03:28:43Z"
             }
           ]
-        },
-        {
-          "number": 987,
-          "title": "!stop が実在しない run を待たずにターンを人に返す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/987",
-          "state": "done",
-          "parent": 984,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-05T03:07:43Z",
-          "prs": [
-            {
-              "number": 989,
-              "title": "!stop が実在しない run を待たずにターンを人に返す",
-              "url": "https://github.com/yuma-seno/atomaton/pull/989",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-05T03:05:07Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 2,
-        "total": 2
+        "done": 1,
+        "total": 1
       },
       "updatedAt": "2026-12-05T04:29:29Z",
       "prs": [
