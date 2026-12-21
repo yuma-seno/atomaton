@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T04:52:07.872Z",
-  "runNumber": "3136",
+  "generatedAt": "2026-12-21T04:57:15.016Z",
+  "runNumber": "1576",
   "issues": [
     {
       "number": 1923,
@@ -807,8 +807,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T04:49:00Z",
-      "prs": []
+      "updatedAt": "2026-12-21T04:57:14Z",
+      "prs": [
+        {
+          "number": 1925,
+          "title": "patrolBaseSyncHold: hand a hold to a person after 6 hours and on startup_failure",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1925",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T04:55:31Z"
+        }
+      ]
     },
     {
       "number": 1915,
