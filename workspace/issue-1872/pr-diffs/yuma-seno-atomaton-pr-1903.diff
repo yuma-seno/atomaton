@@ -19,10 +19,10 @@ index 9033099b9..a85da8de7 100644
    const next = NEXT_TAG.readProse(body);
    const ended = ENDED_TAG.readProse(body);
 diff --git a/src/domain/delivery/merge-readiness.test.ts b/src/domain/delivery/merge-readiness.test.ts
-index da241447d..9e65d0c3a 100644
+index 58541d858..7b4af98a7 100644
 --- a/src/domain/delivery/merge-readiness.test.ts
 +++ b/src/domain/delivery/merge-readiness.test.ts
-@@ -108,6 +108,7 @@ function standingOf(s: Signals, over: Partial<ReadableStanding> = {}): ReadableS
+@@ -106,6 +106,7 @@ function standingOf(s: Signals, over: Partial<ReadableStanding> = {}): ReadableS
      checks: undefined,
      comments: [],
      readers: NO_READERS,
@@ -31,7 +31,7 @@ index da241447d..9e65d0c3a 100644
      // person's is its own test below, because it is a fact of the THREAD and not of the
      // pull request.
 diff --git a/src/domain/work/thread-standing.ts b/src/domain/work/thread-standing.ts
-index d13a70724..4f2936382 100644
+index eae389cc0..6ea3ea2b9 100644
 --- a/src/domain/work/thread-standing.ts
 +++ b/src/domain/work/thread-standing.ts
 @@ -87,6 +87,7 @@ import {
@@ -42,7 +42,7 @@ index d13a70724..4f2936382 100644
  import type { RunPresenceRead, RunStatusRead } from "./stale-lock.ts";
  import type { NodeState } from "./work-tree.ts";
  
-@@ -369,6 +370,8 @@ export interface ThreadStandingReads {
+@@ -360,6 +361,8 @@ export interface ThreadStandingReads {
    readonly mergeSignals?: (facts: ThreadFacts) => MergeSignalsRead;
    /** This node's children, and whether each posted its completion report here (#1144). */
    readonly siblings?: (facts: ThreadFacts) => SiblingsRead;
@@ -51,7 +51,7 @@ index d13a70724..4f2936382 100644
    /**
     * Whether a body is a stop a person asked for (#1232) — `STOP_TAG`'s receipt.
     *
-@@ -428,8 +431,18 @@ export interface OutsideFacts {
+@@ -419,8 +422,18 @@ export interface OutsideFacts {
    readonly sessions: SessionLedger | undefined;
    readonly mergeSignals: MergeSignalsRead | undefined;
    readonly siblings: SiblingsRead | undefined;
@@ -70,7 +70,7 @@ index d13a70724..4f2936382 100644
  /**
   * The thread as it stands, read once at the moment the judgment is asked.
   *
-@@ -480,6 +493,11 @@ export function readThreadStanding(reads: ThreadStandingReads): ThreadStanding {
+@@ -471,6 +484,11 @@ export function readThreadStanding(reads: ThreadStandingReads): ThreadStanding {
    const sessions = readOrUnreadable(reads.sessions, unreadableSessions, facts);
    const mergeSignals = readOrUnreadable(reads.mergeSignals, unreadableMergeSignals, facts);
    const siblings = readOrUnreadable(reads.siblings, unreadableSiblings, facts);
@@ -82,7 +82,7 @@ index d13a70724..4f2936382 100644
    return {
      readable: true,
      ...facts,
-@@ -489,6 +507,7 @@ export function readThreadStanding(reads: ThreadStandingReads): ThreadStanding {
+@@ -480,6 +498,7 @@ export function readThreadStanding(reads: ThreadStandingReads): ThreadStanding {
      sessions,
      mergeSignals,
      siblings,
@@ -91,7 +91,7 @@ index d13a70724..4f2936382 100644
  }
  
 diff --git a/src/domain/work/turn-labels.test.ts b/src/domain/work/turn-labels.test.ts
-index da08fac45..0a0cdc554 100644
+index 2b684edcc..61c07c21f 100644
 --- a/src/domain/work/turn-labels.test.ts
 +++ b/src/domain/work/turn-labels.test.ts
 @@ -10,6 +10,7 @@
@@ -100,9 +100,9 @@ index da08fac45..0a0cdc554 100644
  import { describe, expect, test } from "bun:test";
 +import type { Request } from "./request.ts";
  import { projectTurnLabels } from "./turn-labels.ts";
- import { PATROL_ATTEMPT_LIMIT, type RestartFacts } from "./patrol-restart.ts";
  import { readThreadStanding, type ThreadStanding } from "./thread-standing.ts";
-@@ -62,31 +63,24 @@ const ask = entry(55, "/engineer", { human: true });
+ import type { IdentifiedComment, TurnReaders } from "./thread.ts";
+@@ -61,31 +62,24 @@ const ask = entry(55, "/engineer", { human: true });
  const claim = entry(902, "CLAIM 55 RUN 4359");
  const done = entry(900, "RETURNED ANSWERS 55 RUN 4359");
  
@@ -143,7 +143,7 @@ index da08fac45..0a0cdc554 100644
      ...(over.liveness === "not-asked"
        ? {}
        : {
-@@ -276,42 +270,45 @@ describe("projectTurnLabels", () => {
+@@ -213,42 +207,45 @@ describe("projectTurnLabels", () => {
      expect(projectTurnLabels(standing([ask]), "closing")).toMatchObject({ write: true, phase: "closed" });
    });
  
@@ -210,19 +210,19 @@ index da08fac45..0a0cdc554 100644
    });
  });
 diff --git a/src/domain/work/turn-labels.ts b/src/domain/work/turn-labels.ts
-index 1606ae6e7..45387adaf 100644
+index 4be24c26b..682b44b59 100644
 --- a/src/domain/work/turn-labels.ts
 +++ b/src/domain/work/turn-labels.ts
-@@ -45,7 +45,7 @@
+@@ -44,7 +44,7 @@
+  * `applyTurnLabels` — the one function every writer already calls, and the one that
   * verifies the move landed (#1125).
   */
- import { restartDecision, type RestartFacts } from "./patrol-restart.ts";
 -import { childStillWorking, type ThreadStanding } from "./thread-standing.ts";
 +import type { ThreadStanding } from "./thread-standing.ts";
  
  /**
-  * Which of the five states the node's labels should show. `untouched` is an open node no
-@@ -120,7 +120,9 @@ export function projectTurnLabels(
+  * Which of the four states the node's labels should show. `untouched` is an open node no
+@@ -110,7 +110,9 @@ export function projectTurnLabels(standing: ThreadStanding | undefined, act: Tur
        // read taken now may not show it (see the header's "the act").
        return { write: true, phase: "running", why: "a run took the turn" };
      case "giving-back":
@@ -231,9 +231,9 @@ index 1606ae6e7..45387adaf 100644
 +      // as open on a thread that does not show its hand-back yet.
 +      return { write: true, phase: "with-person", why: "the caller is handing the turn to a person" };
      case "reconciling":
-       return reconciled(standing, retry);
+       return reconciled(standing);
    }
-@@ -151,8 +153,6 @@ function reconciled(standing: ThreadStanding | undefined, retry: RestartFacts |
+@@ -141,8 +143,6 @@ function reconciled(standing: ThreadStanding | undefined): TurnLabelMove {
      return { write: true, phase: "untouched", why: "the thread holds no turn event, so Atomaton never started on this node" };
    }
    switch (standing.holder) {
@@ -242,14 +242,14 @@ index 1606ae6e7..45387adaf 100644
      case "machine":
        // An ask nobody has claimed is a run on its way (#965), so the work is still in
        // flight: this is also the state a hand-off ending leaves, which is why a chain
-@@ -164,14 +164,15 @@ function reconciled(standing: ThreadStanding | undefined, retry: RestartFacts |
-           why: "a request stands that no run has claimed yet, so a run is on its way (#965)",
-         }
-       );
+@@ -152,14 +152,15 @@ function reconciled(standing: ThreadStanding | undefined): TurnLabelMove {
+         phase: "running",
+         why: "a request stands that no run has claimed yet, so a run is on its way (#965)",
+       };
 +    case "person":
 +      return handedToPerson(standing, "the thread's newest word leaves the turn with a person");
      case "agent":
-       return claimed(standing, retry);
+       return claimed(standing);
    }
  }
  
@@ -260,7 +260,12 @@ index 1606ae6e7..45387adaf 100644
   *
   * The claim is the thread's word and the run's life is the infrastructure's, which is the
   * one fact #1122 bounded: a run killed by its budget, a lost runner or a timeout leaves
-@@ -229,18 +230,22 @@ function stopped(standing: ThreadStanding | undefined, retry: RestartFacts | und
+@@ -182,22 +183,26 @@ function claimed(standing: Extract<ThreadStanding, { readonly readable: true }>)
+   if (!claim.finished) {
+     return { write: true, phase: "running", why: "the run that claimed the turn is still running" };
+   }
+-  return handedToPerson(standing, "the run that claimed the turn has finished, so nothing is working and the turn is a person's");
++  return handedToPerson(standing, "the run that claimed the turn has finished");
  }
  
  /**
@@ -320,10 +325,10 @@ index 3a1c9b05f..817b11cdd 100644
    });
  }
 diff --git a/src/entrypoints/machinery/manage-turn-labels.ts b/src/entrypoints/machinery/manage-turn-labels.ts
-index f4fed1a72..3e824ab52 100644
+index 4f1912fc7..d890491f1 100644
 --- a/src/entrypoints/machinery/manage-turn-labels.ts
 +++ b/src/entrypoints/machinery/manage-turn-labels.ts
-@@ -147,7 +147,6 @@ function main(): void {
+@@ -139,7 +139,6 @@ function main(): void {
            // Only the reconciling act decides about a claim, and "the run that claimed it
            // is gone" is the run infrastructure's answer.
            runLiveness: reconciled,
@@ -332,10 +337,10 @@ index f4fed1a72..3e824ab52 100644
        : undefined;
  
 diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
-index 7464d58d9..eb287922c 100644
+index a730c2147..89378593b 100644
 --- a/src/entrypoints/machinery/patrol-turns.test.ts
 +++ b/src/entrypoints/machinery/patrol-turns.test.ts
-@@ -1529,32 +1529,17 @@ describe("patrol-turns.ts", () => {
+@@ -1251,32 +1251,17 @@ describe("patrol-turns.ts", () => {
    });
  
    /**
@@ -373,23 +378,23 @@ index 7464d58d9..eb287922c 100644
              wearing: ["atomaton/waiting-for-person"],
            },
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index 746325c22..2de0fb020 100644
+index 55988467d..00813f289 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
-@@ -1215,7 +1215,7 @@ function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListin
-   // No turn label and no comment: nothing ever started here, and there is nothing to strip.
-   if (worn.length === 0 && node.comments === 0) return;
+@@ -989,7 +989,7 @@ function recordAttempt(args: {
+  */
+ function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListing): void {
    try {
 -    const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, siblings: true, runListing: runs() });
 +    const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, runListing: runs() });
-     // Judged only where the pass could restart: a request nobody can take up. A restart this
-     // pass has just made leaves a fresh marker, which `strandedAsk` does not call stranded,
-     // so the node reads as running.
+     const move = projectTurnLabels(standing, "reconciling");
+     if (move.write) applyTurnLabels(move.phase, repo, String(node.number));
+   } catch (error) {
 diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts
-index 3d38ec8e3..121a11113 100644
+index 583c0c094..84b00712b 100644
 --- a/src/entrypoints/machinery/reconcile-run-ending.test.ts
 +++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts
-@@ -492,70 +492,23 @@ describe("reconcile-run-ending.ts", () => {
+@@ -491,70 +491,23 @@ describe("reconcile-run-ending.ts", () => {
    });
  
    /**
@@ -472,10 +477,10 @@ index 3d38ec8e3..121a11113 100644
        expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
        expect(addedLabels(r.ghCalls)).toContain("atomaton/in-progress");
 diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts
-index 014c2b3fd..6d5331615 100644
+index 609e9547e..c344fc646 100644
 --- a/src/entrypoints/machinery/reconcile-run-ending.ts
 +++ b/src/entrypoints/machinery/reconcile-run-ending.ts
-@@ -622,7 +622,7 @@ function main(): void {
+@@ -607,7 +607,7 @@ function main(): void {
    // whatever a second read finds later (#1067: no decision on the path's own snapshot). A
    // failed read is the one thing this script refuses to guess past — "no ending" drawn
    // from an unreadable thread would post a notice beside a run that may have reported fine.
@@ -484,9 +489,9 @@ index 014c2b3fd..6d5331615 100644
    if (!standing.readable) {
      console.error(
        `::error::reconcile-run-ending: could not read the thread on #${number}; the thread decides whether this run owes an ending, so the watch cannot`,
-@@ -640,11 +640,10 @@ function main(): void {
-   // no holder. A run the patrol restarts wrote nothing, so it reads through the projection
-   // with the patrol's own facts: `waiting-for-retry`, or a person's when it will not.
+@@ -624,11 +624,10 @@ function main(): void {
+   // otherwise the thread is read again and the projection answers, a finished run being
+   // no holder.
    if (posted) {
 -    // The children are not the notice's to change, so the first read's answer stands.
      applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, String(number));
@@ -494,86 +499,9 @@ index 014c2b3fd..6d5331615 100644
    }
 -  const after = threadStandingOn({ repo, number, nodeClosed: true, runLiveness: true, siblings: true });
 +  const after = threadStandingOn({ repo, number, nodeClosed: true, runLiveness: true });
-   const retry = after.readable
-     ? strandedRetryFacts(repo, { number, state: "open" }, after, () => listLiveRuns(repo))
-     : undefined;
-diff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts
-index 108471387..d88981255 100644
---- a/src/entrypoints/machinery/request-stop.test.ts
-+++ b/src/entrypoints/machinery/request-stop.test.ts
-@@ -545,27 +545,17 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
- 
-     // #1895: the validation run exists, is queued, and has no job — it will never report.
-     // The jobs endpoint answers zero; the stop must not depend on it.
--    test("a queued validation run with no jobs does not keep the hold or the launch record", () => {
-+    test("a queued validation run with no jobs does not keep the launch record", () => {
-       const jobless = { match: ["api", "actions/runs/7/jobs"], stdout: JSON.stringify({ total_count: 0, jobs: [] }) };
-       const r = stop([HOLD, GATE], [{ databaseId: 7, displayTitle: "validate #987", status: "queued" }], { overrides: [jobless] });
-       expect(r.status).toBe(0);
--      const deleted = r.ghCalls.filter((call) => call.includes("DELETE") && call.join(" ").includes("/issues/comments/600"));
--      expect(deleted).toHaveLength(1);
-       const bodies = posted(r);
-       const done = bodies.find((body) => LAUNCH_GATE_DONE_TAG.readProse(body) !== undefined);
-       expect(LAUNCH_GATE_DONE_TAG.readProse(done ?? "")).toEqual({ id: "g1", outcome: "stopped", reds: 0 });
--      const receipt = bodies.find((body) => body.includes("the wait for CI") && body.includes("the launch waiting for CI"));
-+      const receipt = bodies.find((body) => body.includes("the launch waiting for CI"));
-       expect(receipt).toBeDefined();
-       expect(bodies.some((body) => body.includes("no run was holding anything"))).toBe(false);
-     });
--
--    test("a stale CI-wait hold marker is taken down", () => {
--      const r = stop([HOLD], []);
--      expect(r.status).toBe(0);
--      const deleted = r.ghCalls.filter((call) => call.includes("DELETE") && call.join(" ").includes("/issues/comments/600"));
--      expect(deleted).toHaveLength(1);
--      expect(posted(r).some((body) => body.includes("the wait for CI"))).toBe(true);
--    });
-   });
- 
-   test("inside the dispatch window the stop settles the ask", () => {
-@@ -862,9 +852,8 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
-     // read, so the "claimed in the window" case below puts a claim on it that the
-     // before never saw; a handback judged on a reused listing never reads it. The fifth
-     // is the holding read the receipt's own sentence is written from (#1051). The sixth
--    // and seventh are the releases every stop makes whatever it finds: the hold-marker
--    // takedown's read and the launch-gate record's.
--    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(7);
-+    // is the release every stop makes whatever it finds: the launch-gate record's read.
-+    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(6);
-     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
-     expect(posted(r), "the receipt, then the record").toHaveLength(2);
-     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
-diff --git a/src/entrypoints/machinery/request-stop.ts b/src/entrypoints/machinery/request-stop.ts
-index dada0cce4..efb351a74 100644
---- a/src/entrypoints/machinery/request-stop.ts
-+++ b/src/entrypoints/machinery/request-stop.ts
-@@ -116,7 +116,7 @@ import type { RunHolding } from "../../domain/work/work-tree.ts";
- import { applyTurnLabels } from "./lib/turn-labels.ts";
- import { runHoldingOn } from "./lib/run-holding.ts";
- import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
--import { preservedCommentBlock, takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
-+import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
- import { defineScript } from "./lib/script-ref.ts";
- import { doneBody, gateEntries } from "../../adapters/github/launch-gate-thread.ts";
- import { gateStanding, stoppedLaunchDone } from "../../domain/work/launch-gate.ts";
-@@ -590,15 +590,10 @@ function main(): void {
-     }
-   }
- 
--  // A person's stop outranks whatever the machinery is waiting on, alive run or not: the
--  // CI-wait hold and a launch waiting for CI are released here whatever the branches below
-+  // A person's stop outranks whatever the machinery is waiting on, alive run or not: a
-+  // launch waiting for CI is released here whatever the branches below
-   // find. Each is best-effort and named in the follow-up receipt only when it happened.
-   const released: string[] = [];
--  try {
--    if (takeDownUnclaimedHoldMarkers({ repo, number }) > 0) released.push("the wait for CI (hold marker)");
--  } catch (e) {
--    console.error(`::warning::could not take down the hold markers on #${number}: ${e}`);
--  }
-   try {
-     const done = stoppedLaunchDone(gateStanding(gateEntries(listComments(repo, number))));
-     if (done !== undefined) {
+   const move = projectTurnLabels(after, "reconciling");
+   if (move.write) applyTurnLabels(move.phase, repo, String(number));
+   else console.error(`reconcile-run-ending: the labels on #${number} stay: ${move.why}`);
 diff --git a/src/entrypoints/machinery/turn-label-exits.test.ts b/src/entrypoints/machinery/turn-label-exits.test.ts
 index 490b82fda..975554477 100644
 --- a/src/entrypoints/machinery/turn-label-exits.test.ts
