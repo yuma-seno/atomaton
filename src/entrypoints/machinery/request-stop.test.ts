@@ -872,8 +872,8 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     // read, so the "claimed in the window" case below puts a claim on it that the
     // before never saw; a handback judged on a reused listing never reads it. The fifth
     // is the holding read the receipt's own sentence is written from (#1051). The sixth
-    // is the launch-gate record's release, which every stop makes whatever it finds, and the
-    // seventh is the request read the withdrawal is decided from.
+    // is the release every stop makes whatever it finds: the launch-gate record's read. The
+    // sixth is the request read the withdrawal is decided from.
     expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(7);
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     expect(posted(r), "the receipt, then the record").toHaveLength(2);

@@ -15,8 +15,13 @@ import { listComments, type Comment } from "./thread.ts";
 
 /** One comment as a `RequestEntry`; a person's comment carries no tag, only its id. */
 export function requestEntryOf(comment: Comment): RequestEntry {
-  if (actorOfUserType(comment.user?.type) === "person") return { id: comment.id };
-  return { id: comment.id, ...requestFieldsOf(comment.body ?? "") };
+  return requestEntryOfBody(comment.id, comment.body ?? "", actorOfUserType(comment.user?.type) === "person");
+}
+
+/** The same decoding for a comment already read as `{ id, body, isHuman }`. */
+export function requestEntryOfBody(id: number, body: string, isHuman: boolean): RequestEntry {
+  if (isHuman) return { id };
+  return { id, ...requestFieldsOf(body) };
 }
 
 /** The newest request on the node's thread. Throws when the thread cannot be read. */

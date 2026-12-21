@@ -41,9 +41,11 @@ import { readPullRequest } from "../../../adapters/github/pull-request.ts";
 import { findSubIssueReport } from "../../../adapters/github/sub-issue-report.ts";
 import { mergedPullRequestOf } from "../../../adapters/github/sibling-check.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
+import { requestEntryOfBody } from "../../../adapters/github/request-thread.ts";
 import { STOP_TAG } from "../../../adapters/github/tags.ts";
 import { readers, threadOrUnreadable, wasLaunchedByAgentOn } from "../../../adapters/github/thread.ts";
 import { sessionDir } from "../../../domain/machinery/data-layout.ts";
+import { requestOf } from "../../../domain/work/request.ts";
 import type { NodeType } from "../../../domain/work/node-type.ts";
 import type { WatchComment } from "../../../domain/work/run-report.ts";
 import {
@@ -118,6 +120,8 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
     ...(source.mergeSignals === true
       ? { mergeSignals: () => mergeStandingOn(source.repo, Number(number)) }
       : {}),
+    request: (facts: ThreadFacts) =>
+      requestOf(facts.comments.map((c) => requestEntryOfBody(c.id, c.body, c.isHuman))),
     ...(source.siblings === true ? { siblings: () => siblingsOn(source.repo, Number(number)) } : {}),
   });
 }

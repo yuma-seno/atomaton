@@ -147,7 +147,6 @@ function main(): void {
           // Only the reconciling act decides about a claim, and "the run that claimed it
           // is gone" is the run infrastructure's answer.
           runLiveness: reconciled,
-          siblings: true,
         })
       : undefined;
 

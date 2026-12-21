@@ -622,7 +622,7 @@ function main(): void {
   // whatever a second read finds later (#1067: no decision on the path's own snapshot). A
   // failed read is the one thing this script refuses to guess past — "no ending" drawn
   // from an unreadable thread would post a notice beside a run that may have reported fine.
-  const standing = threadStandingOn({ repo, number, siblings: true });
+  const standing = threadStandingOn({ repo, number });
   if (!standing.readable) {
     console.error(
       `::error::reconcile-run-ending: could not read the thread on #${number}; the thread decides whether this run owes an ending, so the watch cannot`,
@@ -640,11 +640,10 @@ function main(): void {
   // no holder. A run the patrol restarts wrote nothing, so it reads through the projection
   // with the patrol's own facts: `waiting-for-retry`, or a person's when it will not.
   if (posted) {
-    // The children are not the notice's to change, so the first read's answer stands.
     applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, String(number));
     return;
   }
-  const after = threadStandingOn({ repo, number, nodeClosed: true, runLiveness: true, siblings: true });
+  const after = threadStandingOn({ repo, number, nodeClosed: true, runLiveness: true });
   const retry = after.readable
     ? strandedRetryFacts(repo, { number, state: "open" }, after, () => listLiveRuns(repo))
     : undefined;

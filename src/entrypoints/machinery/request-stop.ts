@@ -620,8 +620,8 @@ function main(): void {
     }
   }
 
-  // A person's stop outranks whatever the machinery is waiting on, alive run or not: the
-  // CI-wait hold and a launch waiting for CI are released here whatever the branches below
+  // A person's stop outranks whatever the machinery is waiting on, alive run or not: a
+  // launch waiting for CI is released here whatever the branches below
   // find. Each is best-effort and named in the follow-up receipt only when it happened.
   const released: string[] = [];
   try {

@@ -1215,7 +1215,7 @@ function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListin
   // No turn label and no comment: nothing ever started here, and there is nothing to strip.
   if (worn.length === 0 && node.comments === 0) return;
   try {
-    const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, siblings: true, runListing: runs() });
+    const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, runListing: runs() });
     // Judged only where the pass could restart: a request nobody can take up. A restart this
     // pass has just made leaves a fresh marker, which `strandedAsk` does not call stranded,
     // so the node reads as running.

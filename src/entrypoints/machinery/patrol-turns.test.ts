@@ -1529,32 +1529,17 @@ describe("patrol-turns.ts", () => {
   });
 
   /**
-   * #1850: a parent whose run ended while a child an agent launched is still working is
-   * waiting on the child, not on a person. The sweep takes the person's label off, and
-   * puts the in-progress guard on instead of re-applying the waiting-for-person one.
+   * A parent whose last ending is a `waiting` for its subtree is waiting on that work, not
+   * on a person: the sweep takes the person's label off and puts the guard on.
    */
-  test("a parent with a child still working is not given waiting-for-person by the sweep", () => {
-    // The child's own thread says an agent started it: the fact that makes it work the
-    // parent waits for (#1283), read by the sweep's sibling read and not by the pass.
-    const launchedChild: FakeGhRule = {
-      match: ["api", "issues/7/comments"],
-      stdout: JSON.stringify([
-        {
-          id: 2001,
-          body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
-          user: { type: "Bot" },
-          created_at: "2026-06-01T00:00:00Z",
-        },
-      ]),
-    };
+  test("a parent waiting on its subtree is not given waiting-for-person by the sweep", () => {
     const r = run(
       PASS,
       [
-        launchedChild,
         ...rulesForNodes([
           {
             number: 5,
-            comments: [marker(900, "engineer", 3), ending(901, "done", 900, 2)],
+            comments: [marker(900, "engineer", 3), ending(901, "waiting", 900, 2)],
             open: { subIssues: [7] },
             wearing: ["atomaton/waiting-for-person"],
           },
