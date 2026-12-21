@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:09:00.845Z",
-  "runNumber": "1590",
+  "generatedAt": "2026-12-21T09:11:27.209Z",
+  "runNumber": "3196",
   "issues": [
     {
       "number": 1954,
@@ -38,7 +38,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T09:07:54Z"
+          "updatedAt": "2026-12-21T09:10:19Z"
         }
       ]
     },
@@ -414,20 +414,6 @@
           "parent": 1935,
           "children": [
             {
-              "number": 1946,
-              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
-              "state": "needs",
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T09:08:32Z",
-              "prs": []
-            },
-            {
               "number": 1943,
               "title": "canary-verdict.ts: canary の事実から promote/hold を決める純粋関数とテスト",
               "url": "https://github.com/yuma-seno/atomaton/issues/1943",
@@ -447,7 +433,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "FAILURE",
-                  "updatedAt": "2026-12-21T09:07:18Z"
+                  "updatedAt": "2026-12-21T09:11:25Z"
                 }
               ]
             },
@@ -498,6 +484,20 @@
                   "updatedAt": "2026-12-21T08:43:46Z"
                 }
               ]
+            },
+            {
+              "number": 1946,
+              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
+              "state": "running",
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T09:09:31Z",
+              "prs": []
             },
             {
               "number": 1947,
@@ -1018,6 +1018,20 @@
       ]
     },
     {
+      "number": 1959,
+      "title": "人に返事を求めて終わった run が「子の完了待ち」の印を残し、人の返事が消される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1959",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T09:10:42Z",
+      "prs": []
+    },
+    {
       "number": 1839,
       "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1839",
@@ -1037,10 +1051,25 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1958",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1960,
+          "title": "全 run の GitHub API 呼び出しを数え、run ごと・1 時間ごとの内訳を metrics に出す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1960",
+          "state": "open",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T09:11:27Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 1
       },
       "updatedAt": "2026-12-21T09:08:35Z",
       "prs": []
@@ -1057,20 +1086,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-21T08:42:02Z",
-      "prs": []
-    },
-    {
-      "number": 1959,
-      "title": "人に返事を求めて終わった run が「子の完了待ち」の印を残し、人の返事が消される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1959",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T09:07:56Z",
       "prs": []
     },
     {
@@ -10809,35 +10824,10 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/984",
       "state": "done",
       "parent": null,
-      "children": [
-        {
-          "number": 986,
-          "title": "人のコメントが死んだ ask の上でも効く（guard が取り下げない・dispatch が先へ進む）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/986",
-          "state": "done",
-          "parent": 984,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-05T03:31:54Z",
-          "prs": [
-            {
-              "number": 990,
-              "title": "Let a person's comment through a request no run took up (#986)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/990",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-05T03:28:43Z"
-            }
-          ]
-        }
-      ],
+      "children": [],
       "progress": {
-        "done": 1,
-        "total": 1
+        "done": 0,
+        "total": 0
       },
       "updatedAt": "2026-12-05T04:29:29Z",
       "prs": [
