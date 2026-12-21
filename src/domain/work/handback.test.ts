@@ -12,13 +12,14 @@ import { describe, expect, test } from "bun:test";
 import { handbackStands, type ChecksScope, type HandbackState, type HandoverAnchor } from "./handback.ts";
 import { readThreadStanding, type CheckStanding } from "./thread-standing.ts";
 import type { IdentifiedComment, TurnReaders } from "./thread.ts";
+import { requestReaderOf } from "./test-request-reader.ts";
 
 /**
  * The readers, stubbed. The real ones live in `adapters/github/thread.ts`; what this
  * module owns is the fold over their answers, so the tests hand it the answers
  * directly — the same stub vocabulary `thread.test.ts` reads.
  */
-const readers: TurnReaders = {
+const readersStubs: Omit<TurnReaders, "request" | "now"> = {
   ending: (body) => {
     if (body.startsWith("WAITING")) return "waiting";
     if (body.startsWith("HANDOFF")) return "handed-off";
@@ -55,6 +56,7 @@ const readers: TurnReaders = {
   },
   dispatches: () => undefined,
 };
+const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
 
 const entry = (id: number, body: string, isHuman = false): IdentifiedComment => ({ id, body, isHuman });
 
