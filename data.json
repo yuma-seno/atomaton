@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T04:44:39.029Z",
-  "runNumber": "1572",
+  "generatedAt": "2026-12-21T04:49:00.713Z",
+  "runNumber": "1576",
   "issues": [
+    {
+      "number": 1923,
+      "title": "子の結論は子の範囲で判定し、親の枝のまとめた木は親が確かめる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1923",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T04:46:01Z",
+      "prs": [
+        {
+          "number": 1924,
+          "title": "子の結論は子の範囲で判定し、親の枝の木は親が確かめる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1924",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T04:43:10Z"
+        }
+      ]
+    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -562,7 +586,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-21T04:34:12Z"
+              "updatedAt": "2026-12-21T04:48:29Z"
             }
           ]
         },
@@ -773,30 +797,6 @@
       "prs": []
     },
     {
-      "number": 1923,
-      "title": "子の結論は子の範囲で判定し、親の枝のまとめた木は親が確かめる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1923",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T04:44:38Z",
-      "prs": [
-        {
-          "number": 1924,
-          "title": "子の結論は子の範囲で判定し、親の枝の木は親が確かめる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1924",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T04:43:10Z"
-        }
-      ]
-    },
-    {
       "number": 1912,
       "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1912",
@@ -807,7 +807,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T04:33:48Z",
+      "updatedAt": "2026-12-21T04:49:00Z",
       "prs": []
     },
     {
