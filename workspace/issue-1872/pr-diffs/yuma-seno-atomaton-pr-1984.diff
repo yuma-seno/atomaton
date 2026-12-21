@@ -1,0 +1,288 @@
+diff --git a/src/domain/work/stale-lock.ts b/src/domain/work/stale-lock.ts
+index cfdf83599..22feb0752 100644
+--- a/src/domain/work/stale-lock.ts
++++ b/src/domain/work/stale-lock.ts
+@@ -381,6 +381,15 @@ export function askFreshness(ask: StandingAsk, nowMs: number): LockFreshness {
+   return age >= ASK_RUN_GRACE_MINUTES ? "stale" : "fresh";
+ }
+ 
++/**
++ * Whether a request written at `at` has outlived the stale-ask grace. A time that cannot be
++ * read is not expired, as `askFreshness` never calls such an ask stale.
++ */
++export function askExpired(at: string | undefined, nowMs: number): boolean {
++  const age = ageMinutes(at ?? "", nowMs);
++  return age !== undefined && age >= ASK_RUN_GRACE_MINUTES;
++}
++
+ /**
+  * Whether a dispatch nobody has taken up yet is still on its way to a node (#1105).
+  *
+@@ -463,7 +472,7 @@ export type LockVerdict = "release" | "hold" | "undetermined";
+  * A node with no claim is two states, not one. It is a person's turn — nothing is working
+  * and nothing is coming — and it is also the MACHINERY's: a request was put down (a
+  * person's command whose dispatch went out, a marker, a hand-off's result comment) and no
+- * run has taken it up yet. `holderOf` names that one `machine`, and the guard removes a
++ * run has taken it up yet. `requestOf` reads that one as `waiting`, and the guard removes a
+  * person's comment under it because a run is coming (#965).
+  *
+  * That is right while a run is coming, and a dispatch that never fires leaves the state
+diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
+index f2f84b27c..5961a1f14 100644
+--- a/src/domain/work/thread.ts
++++ b/src/domain/work/thread.ts
+@@ -37,7 +37,7 @@
+ import { holderOf, type HandoverState, type ThreadHolder } from "./handover.ts";
+ import type { Addressee } from "./addressee.ts";
+ import { requestOf, type RequestEntry } from "./request.ts";
+-import { ASK_RUN_GRACE_MINUTES } from "./stale-lock.ts";
++import { askExpired } from "./stale-lock.ts";
+ 
+ /**
+  * One thing that happened on a node, as far as this question is concerned: where the
+@@ -952,8 +952,7 @@ function agentRequestWaiting(
+ ): number | undefined {
+   const request = requestOf(requests);
+   if (request === undefined || request.state !== "waiting" || request.to !== "agent") return undefined;
+-  const written = Date.parse(ats.get(request.ask) ?? "");
+-  return !Number.isFinite(written) || nowMs - written < ASK_RUN_GRACE_MINUTES * 60_000 ? request.ask : undefined;
++  return askExpired(ats.get(request.ask), nowMs) ? undefined : request.ask;
+ }
+ 
+ /**
+diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+index bfb6608af..7139d08df 100644
+--- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
++++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+@@ -1405,10 +1405,13 @@ describe("guard-comment-during-run.ts", () => {
+       expect(noticeOf(r.ghCalls)).toBe("");
+     });
+ 
+-    test("with jobs is waiting for a runner: the comment is still taken down", () => {
++    // The guard holds a comment only for a request `requestOf` returns as waiting inside the
++    // stale-ask grace, or a live claim. This ask is past the grace, so a queued run that has
++    // jobs does not hold it either: the run listing is no longer what the guard asks.
++    test("with jobs does not hold an expired request: the comment is kept", () => {
+       const r = attempt(1);
+       expect(r.status).toBe(0);
+-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/101"))).toBe(true);
++      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+     });
+   });
+ 
+diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
+index 7464d58d9..9a0bfe26f 100644
+--- a/src/entrypoints/machinery/patrol-turns.test.ts
++++ b/src/entrypoints/machinery/patrol-turns.test.ts
+@@ -528,6 +528,67 @@ describe("a restart's marker is a bot's request", () => {
+   });
+ });
+ 
++describe("a waiting request that expired", () => {
++  /** A hand-off to an agent: the request `requestOf` returns as waiting. */
++  function request(id: number, hours: number) {
++    return {
++      id,
++      body: `<!-- atomaton:ended=handoff answers=1 run=42 to=agent -->\n<!-- atomaton:next=reviewer -->\n\nAtomaton: handed to reviewer.\n\n/reviewer`,
++      user: { type: "Bot" },
++      created_at: hoursAgo(hours),
++    };
++  }
++  const returnedBodies = (calls: readonly (readonly string[])[]) =>
++    [...new Set(posted(calls).filter((body) => body.includes("atomaton:ended=refused answers=900")))];
++
++  test("is moved to returned by the patrol", () => {
++    const r = run(PASS, rules([markerVisible(), request(900, 3)]));
++    expect(r.status).toBe(0);
++    expect(returnedBodies(r.ghCalls)).toHaveLength(1);
++    expect(dispatched(r.ghCalls), "the agent is still started").toContain("agent=reviewer");
++  });
++
++  test("is left waiting inside the grace", () => {
++    const r = run(PASS, rules([request(900, 0.1)]));
++    expect(r.status).toBe(0);
++    expect(returnedBodies(r.ghCalls)).toEqual([]);
++  });
++
++  test("is not touched once a !stop withdrew it", () => {
++    const r = run(PASS, rules([request(900, 3), ending(901, "stopped", 900, 2.9)]));
++    expect(r.status).toBe(0);
++    expect(returnedBodies(r.ghCalls)).toEqual([]);
++  });
++
++  /** A park on children: the request `requestOf` returns as waiting on the subtree. */
++  function park(id: number, hours: number) {
++    return {
++      id,
++      body: `<!-- atomaton:ended=waiting answers=1 run=42 to=subtree -->\n\nAtomaton: waiting on the work under this node.`,
++      user: { type: "Bot" },
++      created_at: hoursAgo(hours),
++    };
++  }
++
++  test("that waits on children when there are none is not returned: a person is told", () => {
++    const r = run(PASS, rules([markerVisible(), park(900, 3)]));
++    expect(r.status).toBe(0);
++    expect(returnedBodies(r.ghCalls)).toEqual([]);
++    expect(dispatched(r.ghCalls)).toBeUndefined();
++    const told = posted(r.ghCalls).filter((body) => body.includes("atomaton:patrol=escalated"));
++    expect(told.length).toBeGreaterThan(0);
++    expect(told[0]).toContain("contradicts itself");
++    expect(told[0]).toContain("@alice");
++  });
++
++  test("that waits on children that are open is left alone", () => {
++    const r = run(PASS, rulesForNodes([{ number: 5, comments: [park(900, 3)], open: { subIssues: [7] } }]));
++    expect(r.status).toBe(0);
++    expect(returnedBodies(r.ghCalls)).toEqual([]);
++    expect(posted(r.ghCalls).filter((body) => body.includes("atomaton:patrol=escalated"))).toEqual([]);
++  });
++});
++
+ describe("patrol-turns.ts", () => {
+   /**
+    * The state the whole pass exists for: an agent was asked for, the dispatch never took,
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index 746325c22..797903d5d 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -150,7 +150,9 @@ import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapter
+ import { listLiveRuns, runOutcomeFor, validationStranded, type LiveRunListing } from "../../adapters/github/run-status.ts";
+ import { patrolLaunchGate } from "./launch-gate.ts";
+ import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
+-import { commentOnDetailed } from "../../adapters/github/comments.ts";
++import { commentOn, commentOnDetailed } from "../../adapters/github/comments.ts";
++import type { Request } from "../../domain/work/request.ts";
++import { readRequest } from "../../adapters/github/request-thread.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import {
+   ENDED_TAG,
+@@ -172,7 +174,7 @@ import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
+ import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+ import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS, restartDecision, type RestartFacts } from "../../domain/work/patrol-restart.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+-import { ASK_RUN_GRACE_MINUTES, validationHoldStale } from "../../domain/work/stale-lock.ts";
++import { ASK_RUN_GRACE_MINUTES, askExpired, validationHoldStale } from "../../domain/work/stale-lock.ts";
+ import { actorOfUserType } from "../../adapters/github/actor.ts";
+ import { readBaseSyncHolds } from "../../adapters/github/base-sync-hold.ts";
+ import { RESOLVER_AGENT } from "./lib/base-sync-gate.ts";
+@@ -340,7 +342,7 @@ function entryFailureLines(runUrl: string | undefined): string[] {
+ }
+ 
+ /** Why a person is told without three restarts having been spent: the rule that took the pass there. */
+-type ImmediateReason = "stalled" | "refused" | "startup-failure";
++type ImmediateReason = "stalled" | "refused" | "startup-failure" | "contradictory";
+ 
+ /** The sentence that opens a notice: what the patrol did, or what it was spared from doing. */
+ function triedSentence(
+@@ -365,6 +367,8 @@ function triedSentence(
+       );
+     case "refused":
+       return `Atomaton: GitHub refused to start \`${args.agent}\` on this ${what}, and the same answer would come back.`;
++    case "contradictory":
++      return `Atomaton: this ${what} waits on work under it, and nothing is open under it. That state contradicts itself, so the patrol did not give the request back.`;
+     case "startup-failure":
+       return (
+         `Atomaton: the run for \`${args.agent}\` on this ${what} failed to start (\`startup_failure\`)` +
+@@ -895,17 +899,41 @@ function strandedAsk(
+   node: OpenNode,
+   standing: ReadableStanding,
+   runs: () => LiveRunListing,
+-): { readonly ask: number; readonly agent: string } | "skipped" | "waiting-on-children" {
++): { readonly ask: number; readonly agent: string } | "skipped" | "waiting-on-children" | "escalated" {
+   const number = node.number;
++  // An expired wait on children with no children is a state that contradicts itself, not a
++  // normal expiry: it is not given back as `returned`, a person is told (#1974).
++  const contradictory = contradictoryWait(repo, node);
++  if (contradictory === "skipped") return "skipped";
++  if (contradictory !== undefined) {
++    const request = contradictory;
++    const told = escalate({
++      repo,
++      number,
++      type: node.pull_request === undefined ? "issue" : "pr",
++      agent: request.sender ?? "agent",
++      attempts: 0,
++      ask: request.ask,
++      reason: "contradictory",
++    });
++    log(`#${number}: the request #${request.ask} waits on children and there are none, ${told ? "so a person was told" : "and nothing was written"}`);
++    return told ? "escalated" : "skipped";
++  }
++  // A request `requestOf` still returns as waiting for an agent, past the stale-ask grace,
++  // with no run for the node: nothing is coming for it. It is read before the dispatch
++  // hold's judgement below, which only knows asks that a marker or a command made.
++  const waiting = expiredWaitingRequest(repo, number, runs);
++  if (waiting === "skipped") return "skipped";
++
+   // The dispatch hold's own judgement, from its own read: `release` means nothing can
+   // still take this ask up. It owns the rest of the rules on its own — an unclaimed,
+   // answered or settled ask is `fresh`, a live run is `fresh`, a claimed ask is `fresh` unless its run
+   // ended `failure` and left no ending (that run vanished, and only a restart answers it), a
+   // machinery hold leaves no standing ask at all, and a run listing that failed is
+   // `undetermined` rather than stale.
+-  const judgement = standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs()));
+-  if (judgement.standing === undefined || judgement.verdict !== "release") return "skipped";
+-  const ask = judgement.standing.ask;
++  const judgement = waiting === undefined ? standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs())) : undefined;
++  if (waiting === undefined && (judgement?.standing === undefined || judgement.verdict !== "release")) return "skipped";
++  const ask = waiting ?? judgement!.standing!.ask;
+ 
+   // The ask the judgement named, as the read above saw it. Missing means the thread moved
+   // between two reads, and a node whose state cannot be pinned down is not one to start.
+@@ -941,9 +969,55 @@ function strandedAsk(
+       return "waiting-on-children";
+     }
+   }
++  // The expired request goes back to its sender before the restart starts the agent, so no
++  // reader sees it waiting once the patrol has acted on it. `refused` is the ending that
++  // gives a request back when nothing started on it (#194).
++  if (waiting !== undefined) {
++    const returned = commentOn(
++      repo,
++      number,
++      `${ENDED_TAG.write({ verb: "refused", answers: waiting, run: 0 })}\n${withLLMContext("exclude", `Atomaton: nothing started on [the request above](#issuecomment-${waiting}) in time, so it goes back to the agent that made it.`)}`,
++    );
++    if (!returned) return "skipped";
++  }
+   return { ask, agent };
+ }
+ 
++/**
++ * The request `requestOf` returns as waiting on the subtree, past the stale-ask grace, while
++ * nothing is open under the node. `"skipped"` when the links could not be read: an unreadable
++ * count is not zero.
++ */
++function contradictoryWait(repo: string, node: OpenNode): Request | "skipped" | undefined {
++  const request = readRequest(repo, node.number);
++  if (request === undefined || request.state !== "waiting" || request.to !== "subtree") return undefined;
++  const entry = listComments(repo, node.number).find((comment) => comment.id === request.ask);
++  // A hold (a validation's, or one on an ancestor's base conflict) is an ending of the same
++  // shape that waits on no children; the passes above own it.
++  const body = entry?.body ?? "";
++  if (HOLD_TAG.hasProse(body) || readBaseSyncHolds(body).length > 0) return undefined;
++  if (!askExpired(entry?.created_at, Date.now())) return undefined;
++  const openUnder = openUnderOf(repo, node.number);
++  if (openUnder === undefined) return "skipped";
++  return openUnder === 0 ? request : undefined;
++}
++
++/**
++ * The ask of the newest request when `requestOf` returns it as waiting for an agent, it is
++ * past the stale-ask grace and no run for the node is live. `undefined` when no request
++ * qualifies; `"skipped"` when the run listing did not answer, because a failed listing is
++ * not an empty one.
++ */
++function expiredWaitingRequest(repo: string, number: number, runs: () => LiveRunListing): number | "skipped" | undefined {
++  const request = readRequest(repo, number);
++  if (request === undefined || request.state !== "waiting" || request.to !== "agent") return undefined;
++  const written = listComments(repo, number).find((comment) => comment.id === request.ask)?.created_at;
++  if (!askExpired(written, Date.now())) return undefined;
++  const live = liveRunForNode(repo, number, undefined, runs());
++  if (!live.read) return "skipped";
++  return live.live ? "skipped" : request.ask;
++}
++
+ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): Verdict {
+   const number = node.number;
+   const type: "issue" | "pr" = node.pull_request === undefined ? "issue" : "pr";
