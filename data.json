@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:30:41.243Z",
-  "runNumber": "1596",
+  "generatedAt": "2026-12-21T09:30:52.270Z",
+  "runNumber": "3209",
   "issues": [
     {
       "number": 1954,
@@ -1050,6 +1050,34 @@
       "parent": null,
       "children": [
         {
+          "number": 1968,
+          "title": "validate の起動失敗とラベル付け替えの失敗が、巡回で自動で直ることを試験で示す（2b・3）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1968",
+          "state": "running",
+          "parent": 1839,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T09:30:51Z",
+          "prs": []
+        },
+        {
+          "number": 1967,
+          "title": "run の名前の作り方と読み方を 1 つの出入口にし、PR 上の Manual Comment の run を patrol から見えるようにする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1967",
+          "state": "running",
+          "parent": 1839,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T09:30:51Z",
+          "prs": []
+        },
+        {
           "number": 1966,
           "title": "settled の依頼にも「run が消えた」判定を当て、取る前に落ちた依頼を patrol が出し直す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1966",
@@ -1061,34 +1089,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-21T09:30:31Z",
-          "prs": []
-        },
-        {
-          "number": 1968,
-          "title": "validate の起動失敗とラベル付け替えの失敗が、巡回で自動で直ることを試験で示す（2b・3）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1968",
-          "state": "open",
-          "parent": 1839,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T09:28:38Z",
-          "prs": []
-        },
-        {
-          "number": 1967,
-          "title": "run の名前の作り方と読み方を 1 つの出入口にし、PR 上の Manual Comment の run を patrol から見えるようにする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1967",
-          "state": "open",
-          "parent": 1839,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T09:28:30Z",
           "prs": []
         }
       ],
