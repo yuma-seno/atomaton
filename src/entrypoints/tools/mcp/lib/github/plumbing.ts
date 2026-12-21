@@ -308,14 +308,6 @@ export const ISSUE_ARGS_SCHEMA = z.object({
  * use for a second edge to an issue that waits for it.
  */
 export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
-  path: z
-    .string()
-    .optional()
-    .describe(
-      "Path of the file the defect is in, when you know it. A path under `.github/atomaton-runtime/` or " +
-        "`.github/workflows/` is machinery an update delivers and overwrites, so the issue is filed in " +
-        "yuma-seno/atomaton, not here, and this run's issue gets a comment linking it. Omit it otherwise.",
-    ),
   waiting_issue: z
     .number()
     .int()
