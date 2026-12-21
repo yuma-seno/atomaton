@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:28:08.878Z",
-  "runNumber": "3206",
+  "generatedAt": "2026-12-21T09:30:31.738Z",
+  "runNumber": "3207",
   "issues": [
     {
       "number": 1954,
@@ -439,7 +439,7 @@
                 "done": 0,
                 "total": 1
               },
-              "updatedAt": "2026-12-21T09:27:37Z",
+              "updatedAt": "2026-12-21T09:28:44Z",
               "prs": [
                 {
                   "number": 1965,
@@ -448,7 +448,7 @@
                   "state": "OPEN",
                   "draft": true,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T09:27:48Z"
+                  "updatedAt": "2026-12-21T09:29:40Z"
                 }
               ]
             },
@@ -1043,12 +1043,40 @@
       ]
     },
     {
+      "number": 1959,
+      "title": "人に返事を求めて終わった run が「子の完了待ち」の印を残し、人の返事が消される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1959",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T09:30:19Z",
+      "prs": []
+    },
+    {
       "number": 1839,
       "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1839",
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 1966,
+          "title": "settled の依頼にも「run が消えた」判定を当て、取る前に落ちた依頼を patrol が出し直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1966",
+          "state": "running",
+          "parent": 1839,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T09:30:31Z",
+          "prs": []
+        },
         {
           "number": 1968,
           "title": "validate の起動失敗とラベル付け替えの失敗が、巡回で自動で直ることを試験で示す（2b・3）",
@@ -1060,7 +1088,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T09:28:06Z",
+          "updatedAt": "2026-12-21T09:28:38Z",
           "prs": []
         },
         {
@@ -1074,21 +1102,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T09:27:59Z",
-          "prs": []
-        },
-        {
-          "number": 1966,
-          "title": "settled の依頼にも「run が消えた」判定を当て、取る前に落ちた依頼を patrol が出し直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1966",
-          "state": "open",
-          "parent": 1839,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T09:27:50Z",
+          "updatedAt": "2026-12-21T09:28:30Z",
           "prs": []
         }
       ],
@@ -1096,21 +1110,7 @@
         "done": 0,
         "total": 3
       },
-      "updatedAt": "2026-12-21T09:25:41Z",
-      "prs": []
-    },
-    {
-      "number": 1959,
-      "title": "人に返事を求めて終わった run が「子の完了待ち」の印を残し、人の返事が消される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1959",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T09:19:40Z",
+      "updatedAt": "2026-12-21T09:28:42Z",
       "prs": []
     },
     {
