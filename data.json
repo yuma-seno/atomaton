@@ -1,23 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T10:11:16.151Z",
-  "runNumber": "3218",
+  "generatedAt": "2026-12-21T10:11:31.513Z",
+  "runNumber": "1601",
   "issues": [
-    {
-      "number": 1954,
-      "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1954",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T10:08:52Z",
-      "prs": []
-    },
     {
       "number": 1958,
       "title": "Actions の標準トークンの API 上限（1 時間 1000 回）を使い切り、run が次々と落ちる",
@@ -1100,6 +1086,20 @@
           "updatedAt": "2026-12-21T06:49:25Z"
         }
       ]
+    },
+    {
+      "number": 1954,
+      "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1954",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T10:11:30Z",
+      "prs": []
     },
     {
       "number": 1950,
