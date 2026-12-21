@@ -65,8 +65,8 @@
  *
  * Everything the patrol would not restart keeps the record: the budget spent, a person's
  * stop or comment after the ask, and a job GitHub cancelled (`--cancelled`, which the run
- * listing cannot show from inside the job). The record mentions a person only when there
- * is no ask (`ask = 0`, a new issue's body), which the patrol cannot find.
+ * listing cannot show from inside the job). Those, and `ask = 0` (a new issue's body,
+ * which the patrol cannot find), keep the mention: nothing will re-dispatch them.
  *
  * ## What it does not say
  *
@@ -224,13 +224,10 @@ function main(): void {
     // The parent, when it is parked on this node: the run that died is the one that
     // would have carried this issue to the close the park waits for, and no other
     // thread says the parent is waiting (`parked-parent.ts`).
-    handoverFailureNotice(
-      agent,
-      values["run-url"] ?? "",
-      ask > 0 ? "" : notify,
-      parkedParentOf(repo, number),
-      ask > 0,
-    ).join("\n"),
+    // Mentions the person even when `ask > 0`: this record is reached only when the patrol
+    // will NOT restart (budget spent, a person's word after the ask, a cancelled job), so
+    // saying it re-dispatches would be false.
+    handoverFailureNotice(agent, values["run-url"] ?? "", notify, parkedParentOf(repo, number)).join("\n"),
   );
   const posted = commentOnDetailed(repo, number, body);
   if (!posted.ok) {
