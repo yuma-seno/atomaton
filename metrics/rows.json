@@ -85438,14 +85438,14 @@
   {
     "path": "sessions/issue-1954/atomaton.json",
     "agent": "atomaton",
-    "messages": 31,
-    "calls": 12,
-    "failed": 2,
+    "messages": 42,
+    "calls": 15,
+    "failed": 5,
     "refused": 0,
     "skills": [
       "japanese"
     ],
-    "reported": false,
+    "reported": true,
     "tools": {
       "search_code": 1,
       "grep": 4,
@@ -85453,7 +85453,9 @@
       "load_skill": 1,
       "edit": 1,
       "commit_and_push": 1,
-      "create_pr": 2
+      "create_pr": 2,
+      "merge_base_into_branch": 2,
+      "check_merge_readiness": 1
     },
     "acts": {},
     "runs": [
@@ -85493,6 +85495,22 @@
           "github": {
             "commit_and_push": 1,
             "create_pr": 2
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-21T10:44:30Z",
+        "ended": "2026-12-21T10:46:01Z",
+        "seconds": 91,
+        "ended_because": "completed",
+        "messages": 42,
+        "compactions": 0,
+        "iterations": 4,
+        "server_calls": {
+          "github": {
+            "check_merge_readiness": 1,
+            "merge_base_into_branch": 2
           }
         },
         "loop_recoveries": 0
@@ -85537,17 +85555,17 @@
   {
     "path": "sessions/issue-1956/atomaton.json",
     "agent": "atomaton",
-    "messages": 7,
-    "calls": 1,
+    "messages": 14,
+    "calls": 3,
     "failed": 0,
     "refused": 0,
     "skills": [],
     "reported": true,
     "tools": {
-      "bash": 1
+      "bash": 3
     },
     "acts": {
-      "other": 1
+      "other": 3
     },
     "runs": [
       {
@@ -85561,6 +85579,21 @@
         "server_calls": {
           "shell": {
             "bash": 1
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-21T10:45:45Z",
+        "ended": "2026-12-21T10:46:05Z",
+        "seconds": 20,
+        "ended_because": "completed",
+        "messages": 14,
+        "compactions": 0,
+        "iterations": 3,
+        "server_calls": {
+          "shell": {
+            "bash": 2
           }
         },
         "loop_recoveries": 0
