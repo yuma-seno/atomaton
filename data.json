@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:42:29.782Z",
-  "runNumber": "3212",
+  "generatedAt": "2026-12-21T09:42:41.922Z",
+  "runNumber": "1598",
   "issues": [
     {
       "number": 1950,
@@ -140,20 +140,6 @@
           "parent": 1872,
           "children": [
             {
-              "number": 1910,
-              "title": "stale-lock と patrol を requestOf で判断する（#1898 の 3/6）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1910",
-              "state": "needs",
-              "parent": 1898,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T09:38:36Z",
-              "prs": []
-            },
-            {
               "number": 1911,
               "title": "保留の印を requestOf の表示だけにする（#1898 の 4/6）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1911",
@@ -165,6 +151,20 @@
                 "total": 0
               },
               "updatedAt": "2026-12-21T07:33:29Z",
+              "prs": []
+            },
+            {
+              "number": 1910,
+              "title": "stale-lock と patrol を requestOf で判断する（#1898 の 3/6）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1910",
+              "state": "open",
+              "parent": 1898,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T09:42:31Z",
               "prs": []
             },
             {
