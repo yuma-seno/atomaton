@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T03:39:24.175Z",
-  "runNumber": "1565",
+  "generatedAt": "2026-12-21T03:41:46.315Z",
+  "runNumber": "1566",
   "issues": [
     {
       "number": 1759,
@@ -751,8 +751,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T03:35:26Z",
-          "prs": []
+          "updatedAt": "2026-12-21T03:41:16Z",
+          "prs": [
+            {
+              "number": 1922,
+              "title": "One judgement of whether a run is dead, shared by the waits (#1913)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1922",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T03:41:06Z"
+            }
+          ]
         }
       ],
       "progress": {
@@ -787,6 +797,30 @@
       ]
     },
     {
+      "number": 1920,
+      "title": "何も作らずに完了とした run は、知らせにそう出す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1920",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T03:41:45Z",
+      "prs": [
+        {
+          "number": 1921,
+          "title": "何も作らずに完了とした run は、知らせにそう出す (#1920)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1921",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T03:39:48Z"
+        }
+      ]
+    },
+    {
       "number": 1912,
       "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1912",
@@ -797,7 +831,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T03:39:23Z",
+      "updatedAt": "2026-12-21T03:40:51Z",
       "prs": []
     },
     {
@@ -823,20 +857,6 @@
           "updatedAt": "2026-12-21T03:34:19Z"
         }
       ]
-    },
-    {
-      "number": 1920,
-      "title": "何も作らずに完了とした run は、知らせにそう出す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1920",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T03:35:54Z",
-      "prs": []
     },
     {
       "number": 1915,
