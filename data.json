@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T08:06:31.234Z",
-  "runNumber": "3176",
+  "generatedAt": "2026-12-21T08:06:43.001Z",
+  "runNumber": "3179",
   "issues": [
     {
       "number": 1895,
@@ -388,7 +388,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T08:04:32Z"
+              "updatedAt": "2026-12-21T08:06:40Z"
             }
           ]
         },
@@ -424,17 +424,17 @@
           "parent": 1935,
           "children": [
             {
-              "number": 1946,
-              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
-              "state": "open",
+              "number": 1944,
+              "title": "atomaton-update.yml に tag 入力を足し update-atomaton.ts まで渡す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1944",
+              "state": "running",
               "parent": 1937,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T08:04:30Z",
+              "updatedAt": "2026-12-21T08:06:42Z",
               "prs": []
             },
             {
@@ -448,13 +448,13 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T08:04:21Z",
+              "updatedAt": "2026-12-21T08:06:40Z",
               "prs": []
             },
             {
-              "number": 1944,
-              "title": "atomaton-update.yml に tag 入力を足し update-atomaton.ts まで渡す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1944",
+              "number": 1946,
+              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
               "state": "open",
               "parent": 1937,
               "children": [],
@@ -462,7 +462,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T08:04:13Z",
+              "updatedAt": "2026-12-21T08:04:30Z",
               "prs": []
             },
             {
