@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T06:18:39.424Z",
-  "runNumber": "3157",
+  "generatedAt": "2026-12-21T06:23:41.662Z",
+  "runNumber": "427",
   "issues": [
     {
       "number": 1759,
@@ -795,6 +795,20 @@
           "updatedAt": "2026-12-21T06:10:29Z"
         }
       ]
+    },
+    {
+      "number": 1930,
+      "title": "v0.45.15 の atomaton-runner.yml が env で cancelled() を使い、GitHub に workflow として読まれない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1930",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T06:23:40Z",
+      "prs": []
     },
     {
       "number": 1915,
@@ -10912,30 +10926,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-03T18:34:17Z"
-        }
-      ]
-    },
-    {
-      "number": 944,
-      "title": "The files-server search-budget test depends on directory walk order, and reddens unrelated pull requests",
-      "url": "https://github.com/yuma-seno/atomaton/issues/944",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-03T17:48:52Z",
-      "prs": [
-        {
-          "number": 945,
-          "title": "Make the grep budget test assert both visit orders (#944)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/945",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-03T17:46:52Z"
         }
       ]
     }
