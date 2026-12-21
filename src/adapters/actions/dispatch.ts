@@ -1061,6 +1061,8 @@ function refuseUnconfirmed(d: RunnerDispatch, why: string): "unconfirmed" {
       agent: d.agent,
       number: Number(d.number),
       context: d.context,
+      // The patrol restarts a request comment; with none, this notice is the only word.
+      ...(d.fulfils === undefined ? { nothingToRestart: { notify: d.notify ?? "" } } : {}),
     }),
   ].join("\n");
   const { code, stdout, stderr } = gh(
