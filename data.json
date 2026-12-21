@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T23:35:55.030Z",
-  "runNumber": "3394",
+  "generatedAt": "2026-12-21T23:54:57.440Z",
+  "runNumber": "3395",
   "issues": [
     {
       "number": 1991,
@@ -1228,8 +1228,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/2018",
               "state": "OPEN",
               "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T23:34:04Z"
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-21T23:54:40Z"
             }
           ]
         },
@@ -1425,6 +1425,30 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 843,
+      "title": "get-config-value.ts を型付き reader に置き換え、必須 agents キーを実行時にも保証する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/843",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T23:36:52Z",
+      "prs": [
+        {
+          "number": 895,
+          "title": "Read config.yaml only through its typed readers, and stop a required agents key from meaning \"start nobody\" silently",
+          "url": "https://github.com/yuma-seno/atomaton/pull/895",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-02T16:37:04Z"
+        }
+      ]
     },
     {
       "number": 2007,
@@ -10900,20 +10924,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-07T16:16:21Z",
-      "prs": []
-    },
-    {
-      "number": 1052,
-      "title": "dispatch 失敗通知が応答喪失時に「始まらなかった」と言い切り、走り始めた run と競合する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1052",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-07T16:16:09Z",
       "prs": []
     }
   ]
