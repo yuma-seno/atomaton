@@ -328,7 +328,7 @@ function validationAlreadyRunning(repo: string, prNumber: number, head: string):
 }
 
 /** When the earliest hold naming `head` was written, or `undefined` if no hold names it. */
-function holdAnnouncing(repo: string, prNumber: number, head: string): string | undefined {
+export function holdAnnouncing(repo: string, prNumber: number, head: string): string | undefined {
   let comments: readonly Comment[];
   try {
     comments = listComments(repo, prNumber);
