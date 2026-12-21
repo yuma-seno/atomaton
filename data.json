@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T16:26:33.670Z",
-  "runNumber": "3322",
+  "generatedAt": "2026-12-21T16:30:32.596Z",
+  "runNumber": "3324",
   "issues": [
     {
       "number": 1957,
@@ -723,7 +723,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T16:26:31Z"
+                  "updatedAt": "2026-12-21T16:30:30Z"
                 }
               ]
             },
@@ -1204,10 +1204,53 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1991",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1996,
+          "title": "L3: Shipped release workflow atomaton-release.wac.ts that opens a marked PR",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1996",
+          "state": "open",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T16:30:32Z",
+          "prs": []
+        },
+        {
+          "number": 1995,
+          "title": "L2: `release.bump` config key (schema, docs, shipped default, atomaton's bump script)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1995",
+          "state": "open",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T16:30:28Z",
+          "prs": []
+        },
+        {
+          "number": 1994,
+          "title": "L1: Auto-merge eligibility in machineryMayMerge (marker kind table, provenance status)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1994",
+          "state": "open",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T16:30:23Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 3
       },
       "updatedAt": "2026-12-21T16:23:43Z",
       "prs": []
@@ -10756,49 +10799,10 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1028",
       "state": "done",
       "parent": null,
-      "children": [
-        {
-          "number": 1029,
-          "title": "grep の path を必須にし、全体検索は path: \".\" で明示する形にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1029",
-          "state": "done",
-          "parent": 1028,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-07T07:54:30Z",
-          "prs": [
-            {
-              "number": 1031,
-              "title": "grep: require path, and make `path: \".\"` the whole-tree spelling",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1031",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-07T07:51:45Z"
-            }
-          ]
-        },
-        {
-          "number": 1030,
-          "title": "任意引数が黙って落ちたときに呼び出し側が誤解して進む引数の全ツール監査 (報告のみ)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1030",
-          "state": "done",
-          "parent": 1028,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-07T07:31:19Z",
-          "prs": []
-        }
-      ],
+      "children": [],
       "progress": {
-        "done": 2,
-        "total": 2
+        "done": 0,
+        "total": 0
       },
       "updatedAt": "2026-12-07T11:16:04Z",
       "prs": [
@@ -10810,30 +10814,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-07T11:15:07Z"
-        }
-      ]
-    },
-    {
-      "number": 1011,
-      "title": "designer の納品経路 attach_file は run のトークンで使えない。配布元の定義を publish_draft に改める",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1011",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-07T05:54:12Z",
-      "prs": [
-        {
-          "number": 1013,
-          "title": "designer の納品経路を attach_file から publish_draft に改める",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1013",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-06T17:40:18Z"
         }
       ]
     }
