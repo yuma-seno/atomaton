@@ -140,14 +140,19 @@ function decideEnding(thread: Thread, apiHead: string): Record<string, string> {
 function dispatchNextAgent(thread: Thread, situation: "rate-limited" | "another-request-outstanding"): RunWithFakeGhResult {
   const configDir = makeConfigDir({});
   try {
-    // Another agent's dispatch marker that nobody has claimed yet, ahead of this dispatch's own:
-    // a request outstanding on the node, which the marker is ordered against and loses to.
-    // It stays on the thread afterwards, as it would on GitHub.
+    // The request this dispatch serves is the thread's newest one, until another agent's
+    // hand-off lands after it: a request `requestOf` returns as waiting that this dispatch
+    // is not serving, so it loses to it. Both stay on the thread afterwards, as on GitHub.
+    const served = thread.comments.at(-1)?.id;
     if (situation === "another-request-outstanding") {
-      // Recent: an ask older than the lock's patience is judged dead and settled, and the
+      thread.add(
+        `<!-- atomaton:agent=atomaton -->\n<!-- atomaton:next=reviewer -->\n<!-- atomaton:ended=waiting answers=0 run=1 to=agent when=checks@${PUSHED} -->`,
+        bot,
+      );
+      // Recent: a wait older than the stale-ask grace is no longer a request, and the
       // dispatch goes ahead — the other outcome, which is not what this case is about.
-      thread.add("<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->", bot);
-      thread.comments.at(-1)!.created_at = new Date().toISOString();
+      // The standing-ask judgement reads the thread's command too, so every comment is recent.
+      for (const comment of thread.comments) comment.created_at = new Date().toISOString();
     }
     const marker = thread.nextId;
     const read = [
@@ -168,7 +173,7 @@ function dispatchNextAgent(thread: Thread, situation: "rate-limited" | "another-
       scriptPath("dispatch-agent.ts"),
       [
         "--agent", "reviewer", "--number", PR, "--type", "pr", "--repo", REPO, "--run-id", RUN_ID,
-        "--ask", String(thread.comments.at(-1)?.id), "--fulfils", String(thread.comments.at(-1)?.id),
+        "--ask", String(served), "--fulfils", String(served),
         "--context", "the engineer handed off",
       ],
       { cwd: configDir, rules },

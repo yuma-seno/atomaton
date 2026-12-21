@@ -7713,9 +7713,9 @@ describe("mcp/atomaton.ts", () => {
             // Listed before the state rule, whose `["api", "issues"]` is a substring
             // of these paths too.
             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
-            // The thread read: a person already asked for an agent. The marker (555)
+            // The thread read: a request for an agent is already waiting. The marker (555)
             // is present, which is the freshness probe -- the read has caught up.
-            { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }, { id: 1, body: "/engineer" }]) },
+            { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }, { id: 1, body: "<!-- atomaton:ended=handoff answers=0 run=1 to=agent -->", user: { type: "Bot" } }]) },
             { match: ["api", "issues/7", "--jq"], stdout: "" },
             { match: ["api", "DELETE"] },
             { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) },

@@ -912,7 +912,7 @@ function refuseOutstandingRequest(
   let check: MarkerCheck | undefined;
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
-      check = checkDispatchMarker(repoPath, d.number, markerId, d.peerMark);
+      check = checkDispatchMarker(repoPath, d.number, markerId, d.peerMark, d.fulfils);
     } catch (e) {
       removeMarker();
       log(`${d.context}: could not read the thread on #${d.number}, so ${d.agent} was not started: ${e}`);
@@ -958,8 +958,6 @@ function refuseOutstandingRequest(
     );
   }
 
-  if (!check.outstanding) return undefined;
-
   // A peer's marker standing at the end of the thread is a TIE, not an ask to defer to
   // (#1196) — and it is decided here, before the standing-ask judgement below, for a
   // reason that judgement cannot: it would read the peer's marker as an ask with no run
@@ -986,6 +984,10 @@ function refuseOutstandingRequest(
     );
     return "refused-peer";
   }
+
+  // Only a request `requestOf` still returns as waiting holds a dispatch. The peer tie
+  // above is decided first: a peer's marker is a race to settle, not a request to wait on.
+  if (!check.outstanding) return undefined;
 
   // The outstanding ask may be one nothing is coming for — see this function's doc.
   //

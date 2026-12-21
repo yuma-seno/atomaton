@@ -318,6 +318,13 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
    */
   agentTurn: boolean;
   /**
+   * The comment id of the newest request when `requestOf` says it waits for an agent inside
+   * the stale-ask grace — the claim-free half of `agentTurn`, and what a dispatch asks before
+   * it starts a run: a request somebody made and nobody has handed over, withdrawn or given
+   * back. The id is there so a dispatch can tell the request it is serving from another one.
+   */
+  waitingAsk: number | undefined;
+  /**
    * Who holds the turn when the walk ends: the agent while a claim is open, the
    * machinery while a request of its own stands unclaimed, and the person after an
    * ending handed the node back (#965).
@@ -918,6 +925,7 @@ export function shapedThread<T extends ThreadEntry>(
   const handover: HandoverState =
     openClaim !== undefined ? "claimed" : events[events.length - 1] === "wrapped-up" ? "wrapped-up" : "unclaimed";
   const holding = holderOf(handover);
+  const waitingAsk = agentRequestWaiting(requests, ats, nowMs);
   return {
     comments: kept,
     events,
@@ -926,21 +934,26 @@ export function shapedThread<T extends ThreadEntry>(
     holder: holding === "machine" && whoseTurn(events) === "person" ? "person" : holding,
     // The guard's answer for a comment arriving now: a claim is open, or the newest request
     // waits for an agent inside the grace.
-    agentTurn: openClaim !== undefined || agentRequestWaiting(requests, ats, nowMs),
+    agentTurn: openClaim !== undefined || waitingAsk !== undefined,
+    waitingAsk,
     ...(openClaim !== undefined ? { openClaim: { ask: openClaim, run: openClaimRun ?? 0 } } : {}),
   };
 }
 
 /**
- * Whether the newest request waits for an agent and is still inside the stale-ask grace
- * (`ASK_RUN_GRACE_MINUTES`). An ask whose time cannot be read counts as in time, as
- * `askFreshness` never calls it stale.
+ * The id of the newest request when it waits for an agent and is still inside the stale-ask
+ * grace (`ASK_RUN_GRACE_MINUTES`), else undefined. An ask whose time cannot be read counts
+ * as in time, as `askFreshness` never calls it stale.
  */
-function agentRequestWaiting(requests: readonly RequestEntry[], ats: ReadonlyMap<number, string>, nowMs: number): boolean {
+function agentRequestWaiting(
+  requests: readonly RequestEntry[],
+  ats: ReadonlyMap<number, string>,
+  nowMs: number,
+): number | undefined {
   const request = requestOf(requests);
-  if (request === undefined || request.state !== "waiting" || request.to !== "agent") return false;
+  if (request === undefined || request.state !== "waiting" || request.to !== "agent") return undefined;
   const written = Date.parse(ats.get(request.ask) ?? "");
-  return !Number.isFinite(written) || nowMs - written < ASK_RUN_GRACE_MINUTES * 60_000;
+  return !Number.isFinite(written) || nowMs - written < ASK_RUN_GRACE_MINUTES * 60_000 ? request.ask : undefined;
 }
 
 /**

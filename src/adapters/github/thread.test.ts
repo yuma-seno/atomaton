@@ -486,6 +486,16 @@ describe("a quoted marker is not a turn marker (#972)", () => {
     const shaped = shapedThread(thread, readers);
     expect(shaped.comments.map((comment) => comment.id)).toEqual([800, 801, 802]);
     expect(shaped.agentTurn).toBe(false);
+    expect(shaped.waitingAsk).toBeUndefined();
+  });
+
+  // A dispatch asks `requestWaiting` and nothing else: it is outstanding only while
+  // `requestOf` returns a wait.
+  test("a dispatch sees an outstanding request only while requestOf returns a wait", () => {
+    const ask = entry(800, [AGENT_TAG.write("atomaton"), ENDED_TAG.write({ verb: "handoff", answers: 799, run: 5, to: "agent" })].join("\n"));
+    expect(shapedThread([ask], readers).waitingAsk).toBe(800);
+    const stopped = entry(801, ENDED_TAG.write({ verb: "stopped", answers: 800, run: 0 }));
+    expect(shapedThread([ask, stopped], readers).waitingAsk).toBeUndefined();
   });
 
   test("a comment while the request waits for an agent is removed", () => {
