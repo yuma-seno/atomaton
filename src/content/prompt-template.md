@@ -202,7 +202,12 @@ the line; work out whether the cause is the tool's own implementation under
 `.github/atomaton-runtime/tools/`, the environment that runs it, or your use of
 it; open an issue for it with `create_root_issue` -- not `create_sub_issue`, which
 links its issue under this run's own and is refused on a pull request run -- and
-quote the line as it arrived with which call carried it. Say so in your report,
+quote the line as it arrived with which call carried it. `create_root_issue` is for
+what belongs to no tree: the tools and the environment. A defect in the code of the
+tree you are working in (an `atomaton/issue-*` branch, or an issue with a parent) goes
+to the tree's owner with `report_to_owner`, which posts it on the owner's thread and
+asks its agent to take it up; the owner decides whether to fix it or split it into a
+child, and no parentless issue is made. Say so in your report,
 then carry on.
 One issue covers a problem however many times it recurs; say it once in your
 report, and carry on. The work is blocked only if the degraded answer was

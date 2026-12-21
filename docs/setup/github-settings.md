@@ -63,8 +63,8 @@ branch and:
   bot identity and GitHub forbids self-approval, so one required review would deadlock
   every agent pull request;
 - allows only the `merge` merge method;
-- requires the `atomaton-check` status check, not strict (the branch need not be up to
-  date);
+- requires the `atomaton-check` status check, strict (the branch must be up to date
+  with the default branch before it merges);
 - has an empty bypass list.
 
 From the web UI: **Settings > Rules > Rulesets > New ruleset > Import a ruleset**, then

@@ -37,7 +37,7 @@ The thing to fix is not only CI — prompts, agent definitions and skills under
 `.github/atomaton/` are environment too. Never stand in for the missing piece with
 a weaker check; fix the environment.
 
-**File an environment issue.** Call `create_root_issue` for the gap, and pass
+**File an environment issue.** `create_root_issue` is for the tools and the environment only; a defect in the code of the tree you work in goes to its owner with `report_to_owner`, not to a parentless issue. Call `create_root_issue` for the gap, and pass
 `waiting_issue` (the number of the issue you are working on) when your issue
 cannot go on without it. Say what is missing, what it is needed for, and where it
 belongs. When the environment issue is closed as completed, the machinery comments
