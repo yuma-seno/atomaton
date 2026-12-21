@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T08:06:43.001Z",
-  "runNumber": "3179",
+  "generatedAt": "2026-12-21T08:06:53.374Z",
+  "runNumber": "3180",
   "issues": [
     {
       "number": 1895,
@@ -424,6 +424,20 @@
           "parent": 1935,
           "children": [
             {
+              "number": 1945,
+              "title": "releaseNotes() から prerelease を除く",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1945",
+              "state": "running",
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T08:06:52Z",
+              "prs": []
+            },
+            {
               "number": 1944,
               "title": "atomaton-update.yml に tag 入力を足し update-atomaton.ts まで渡す",
               "url": "https://github.com/yuma-seno/atomaton/issues/1944",
@@ -435,20 +449,6 @@
                 "total": 0
               },
               "updatedAt": "2026-12-21T08:06:42Z",
-              "prs": []
-            },
-            {
-              "number": 1945,
-              "title": "releaseNotes() から prerelease を除く",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1945",
-              "state": "open",
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T08:06:40Z",
               "prs": []
             },
             {
