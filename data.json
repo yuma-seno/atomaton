@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:11:39.317Z",
-  "runNumber": "1594",
+  "generatedAt": "2026-12-21T09:12:09.378Z",
+  "runNumber": "3197",
   "issues": [
     {
       "number": 1954,
@@ -38,7 +38,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T09:10:19Z"
+          "updatedAt": "2026-12-21T09:12:06Z"
         }
       ]
     },
@@ -496,7 +496,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T09:09:31Z",
+              "updatedAt": "2026-12-21T09:12:07Z",
               "prs": []
             },
             {
@@ -1018,6 +1018,35 @@
       ]
     },
     {
+      "number": 1958,
+      "title": "Actions の標準トークンの API 上限（1 時間 1000 回）を使い切り、run が次々と落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1958",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1960,
+          "title": "全 run の GitHub API 呼び出しを数え、run ごと・1 時間ごとの内訳を metrics に出す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1960",
+          "state": "open",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T09:11:42Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 1
+      },
+      "updatedAt": "2026-12-21T09:11:46Z",
+      "prs": []
+    },
+    {
       "number": 1959,
       "title": "人に返事を求めて終わった run が「子の完了待ち」の印を残し、人の返事が消される",
       "url": "https://github.com/yuma-seno/atomaton/issues/1959",
@@ -1043,35 +1072,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-21T09:11:27Z",
-      "prs": []
-    },
-    {
-      "number": 1958,
-      "title": "Actions の標準トークンの API 上限（1 時間 1000 回）を使い切り、run が次々と落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1958",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1960,
-          "title": "全 run の GitHub API 呼び出しを数え、run ごと・1 時間ごとの内訳を metrics に出す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1960",
-          "state": "open",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T09:11:37Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 1
-      },
-      "updatedAt": "2026-12-21T09:08:35Z",
       "prs": []
     },
     {
