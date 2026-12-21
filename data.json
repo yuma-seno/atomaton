@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T07:03:41.196Z",
-  "runNumber": "3163",
+  "generatedAt": "2026-12-21T07:04:56.909Z",
+  "runNumber": "3165",
   "issues": [
+    {
+      "number": 1926,
+      "title": "CI の run を Re-run した結論を、PR の鏡の check に写す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1926",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T07:04:26Z",
+      "prs": [
+        {
+          "number": 1927,
+          "title": "CI の Re-run が通ったら、失敗の鏡を stale と読む",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1927",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T07:04:19Z"
+        }
+      ]
+    },
     {
       "number": 1930,
       "title": "v0.45.15 の atomaton-runner.yml が env で cancelled() を使い、GitHub に workflow として読まれない",
@@ -15,7 +39,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T06:53:37Z",
+      "updatedAt": "2026-12-21T07:04:07Z",
       "prs": [
         {
           "number": 1931,
@@ -452,6 +476,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1899,
+          "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1899",
+          "state": "needs",
+          "parent": 1872,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T07:04:55Z",
+          "prs": [
+            {
+              "number": 1903,
+              "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1903",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T07:04:48Z"
+            }
+          ]
+        },
+        {
           "number": 1898,
           "title": "読み手を requestOf 1 つにまとめる（ガード・dispatch・request-stop・patrol）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1898",
@@ -469,7 +517,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T06:46:54Z",
+              "updatedAt": "2026-12-21T07:04:35Z",
               "prs": []
             },
             {
@@ -483,7 +531,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T06:47:00Z",
+              "updatedAt": "2026-12-21T07:04:42Z",
               "prs": []
             },
             {
@@ -565,30 +613,6 @@
           },
           "updatedAt": "2026-12-21T06:47:51Z",
           "prs": []
-        },
-        {
-          "number": 1899,
-          "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1899",
-          "state": "needs",
-          "parent": 1872,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T06:47:31Z",
-          "prs": [
-            {
-              "number": 1903,
-              "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1903",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T07:03:38Z"
-            }
-          ]
         },
         {
           "number": 1874,
@@ -734,30 +758,6 @@
       "prs": []
     },
     {
-      "number": 1926,
-      "title": "CI の run を Re-run した結論を、PR の鏡の check に写す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1926",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T06:46:14Z",
-      "prs": [
-        {
-          "number": 1927,
-          "title": "CI の Re-run が通ったら、失敗の鏡を stale と読む",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1927",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T07:03:33Z"
-        }
-      ]
-    },
-    {
       "number": 1895,
       "title": "死んだ run（ジョブ 0 件など）の報告を待ち続け、人の !stop も効かない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1895",
@@ -817,7 +817,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-21T07:03:05Z",
+      "updatedAt": "2026-12-21T07:04:56Z",
       "prs": [
         {
           "number": 1933,
