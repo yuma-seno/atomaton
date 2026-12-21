@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T10:33:36.824Z",
-  "runNumber": "3221",
+  "generatedAt": "2026-12-21T10:35:24.617Z",
+  "runNumber": "3223",
   "issues": [
+    {
+      "number": 1956,
+      "title": "shell: タイムアウト後に、子プロセスが pipe を握るとコマンドが戻らない（atoma の shell ツール）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1956",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T10:34:19Z",
+      "prs": []
+    },
     {
       "number": 1954,
       "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
@@ -24,7 +38,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T10:32:38Z"
+          "updatedAt": "2026-12-21T10:35:23Z"
         }
       ]
     },
@@ -93,7 +107,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T10:20:53Z"
+              "updatedAt": "2026-12-21T10:34:44Z"
             }
           ]
         }
@@ -532,7 +546,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T09:35:34Z"
+          "updatedAt": "2026-12-21T10:35:31Z"
         },
         {
           "number": 1933,
@@ -618,7 +632,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T09:35:30Z"
+                  "updatedAt": "2026-12-21T10:34:34Z"
                 }
               ]
             },
@@ -642,7 +656,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T09:42:28Z"
+                  "updatedAt": "2026-12-21T10:34:45Z"
                 }
               ]
             },
@@ -736,7 +750,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T08:38:57Z"
+              "updatedAt": "2026-12-21T10:35:13Z"
             }
           ]
         }
@@ -1189,6 +1203,20 @@
       ]
     },
     {
+      "number": 1957,
+      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T10:34:00Z",
+      "prs": []
+    },
+    {
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
       "url": "https://github.com/yuma-seno/atomaton/issues/1974",
@@ -1200,34 +1228,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-21T10:31:55Z",
-      "prs": []
-    },
-    {
-      "number": 1957,
-      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T09:33:54Z",
-      "prs": []
-    },
-    {
-      "number": 1956,
-      "title": "shell: タイムアウト後に、子プロセスが pipe を握るとコマンドが戻らない（atoma の shell ツール）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1956",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T08:42:02Z",
       "prs": []
     },
     {
