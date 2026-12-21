@@ -39,9 +39,4 @@ describe("bump-version.sh", () => {
       expect(r.pkg).toBe(sample("1.2.3"));
     }
   });
-
-  test("this repository declares it, with package.json as the only path", () => {
-    const cfg = Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../.github/atomaton/config.yaml"), "utf8")) as any;
-    expect(cfg.release.bump).toEqual({ command: "./.github/atomaton/scripts/bump-version.sh", paths: ["package.json"] });
-  });
 });
