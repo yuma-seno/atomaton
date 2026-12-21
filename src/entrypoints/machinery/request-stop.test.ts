@@ -545,26 +545,16 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
 
     // #1895: the validation run exists, is queued, and has no job — it will never report.
     // The jobs endpoint answers zero; the stop must not depend on it.
-    test("a queued validation run with no jobs does not keep the hold or the launch record", () => {
+    test("a queued validation run with no jobs does not keep the launch record", () => {
       const jobless = { match: ["api", "actions/runs/7/jobs"], stdout: JSON.stringify({ total_count: 0, jobs: [] }) };
       const r = stop([HOLD, GATE], [{ databaseId: 7, displayTitle: "validate #987", status: "queued" }], { overrides: [jobless] });
       expect(r.status).toBe(0);
-      const deleted = r.ghCalls.filter((call) => call.includes("DELETE") && call.join(" ").includes("/issues/comments/600"));
-      expect(deleted).toHaveLength(1);
       const bodies = posted(r);
       const done = bodies.find((body) => LAUNCH_GATE_DONE_TAG.readProse(body) !== undefined);
       expect(LAUNCH_GATE_DONE_TAG.readProse(done ?? "")).toEqual({ id: "g1", outcome: "stopped", reds: 0 });
-      const receipt = bodies.find((body) => body.includes("the wait for CI") && body.includes("the launch waiting for CI"));
+      const receipt = bodies.find((body) => body.includes("the launch waiting for CI"));
       expect(receipt).toBeDefined();
       expect(bodies.some((body) => body.includes("no run was holding anything"))).toBe(false);
-    });
-
-    test("a stale CI-wait hold marker is taken down", () => {
-      const r = stop([HOLD], []);
-      expect(r.status).toBe(0);
-      const deleted = r.ghCalls.filter((call) => call.includes("DELETE") && call.join(" ").includes("/issues/comments/600"));
-      expect(deleted).toHaveLength(1);
-      expect(posted(r).some((body) => body.includes("the wait for CI"))).toBe(true);
     });
   });
 
@@ -862,9 +852,8 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     // read, so the "claimed in the window" case below puts a claim on it that the
     // before never saw; a handback judged on a reused listing never reads it. The fifth
     // is the holding read the receipt's own sentence is written from (#1051). The sixth
-    // and seventh are the releases every stop makes whatever it finds: the hold-marker
-    // takedown's read and the launch-gate record's.
-    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(7);
+    // is the release every stop makes whatever it finds: the launch-gate record's read.
+    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(6);
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     expect(posted(r), "the receipt, then the record").toHaveLength(2);
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");

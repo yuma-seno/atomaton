@@ -116,7 +116,7 @@ import type { RunHolding } from "../../domain/work/work-tree.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { runHoldingOn } from "./lib/run-holding.ts";
 import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
-import { preservedCommentBlock, takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
+import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { doneBody, gateEntries } from "../../adapters/github/launch-gate-thread.ts";
 import { gateStanding, stoppedLaunchDone } from "../../domain/work/launch-gate.ts";
@@ -590,15 +590,10 @@ function main(): void {
     }
   }
 
-  // A person's stop outranks whatever the machinery is waiting on, alive run or not: the
-  // CI-wait hold and a launch waiting for CI are released here whatever the branches below
+  // A person's stop outranks whatever the machinery is waiting on, alive run or not: a
+  // launch waiting for CI is released here whatever the branches below
   // find. Each is best-effort and named in the follow-up receipt only when it happened.
   const released: string[] = [];
-  try {
-    if (takeDownUnclaimedHoldMarkers({ repo, number }) > 0) released.push("the wait for CI (hold marker)");
-  } catch (e) {
-    console.error(`::warning::could not take down the hold markers on #${number}: ${e}`);
-  }
   try {
     const done = stoppedLaunchDone(gateStanding(gateEntries(listComments(repo, number))));
     if (done !== undefined) {
