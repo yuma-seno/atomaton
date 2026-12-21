@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:25:41.652Z",
-  "runNumber": "1596",
+  "generatedAt": "2026-12-21T09:27:08.764Z",
+  "runNumber": "3205",
   "issues": [
     {
       "number": 1954,
@@ -414,6 +414,35 @@
           "parent": 1935,
           "children": [
             {
+              "number": 1946,
+              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
+              "state": "needs",
+              "parent": 1937,
+              "children": [
+                {
+                  "number": 1961,
+                  "title": "deploy.on_tag に apply-self wave を足す（publish → canary → apply-self）",
+                  "url": "https://github.com/yuma-seno/atomaton/issues/1961",
+                  "state": "open",
+                  "parent": 1946,
+                  "children": [],
+                  "progress": {
+                    "done": 0,
+                    "total": 0
+                  },
+                  "updatedAt": "2026-12-21T09:14:39Z",
+                  "prs": []
+                }
+              ],
+              "progress": {
+                "done": 0,
+                "total": 1
+              },
+              "updatedAt": "2026-12-21T09:27:07Z",
+              "prs": []
+            },
+            {
               "number": 1943,
               "title": "canary-verdict.ts: canary の事実から promote/hold を決める純粋関数とテスト",
               "url": "https://github.com/yuma-seno/atomaton/issues/1943",
@@ -484,35 +513,6 @@
                   "updatedAt": "2026-12-21T08:43:46Z"
                 }
               ]
-            },
-            {
-              "number": 1946,
-              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
-              "state": "running",
-              "parent": 1937,
-              "children": [
-                {
-                  "number": 1961,
-                  "title": "deploy.on_tag に apply-self wave を足す（publish → canary → apply-self）",
-                  "url": "https://github.com/yuma-seno/atomaton/issues/1961",
-                  "state": "open",
-                  "parent": 1946,
-                  "children": [],
-                  "progress": {
-                    "done": 0,
-                    "total": 0
-                  },
-                  "updatedAt": "2026-12-21T09:14:39Z",
-                  "prs": []
-                }
-              ],
-              "progress": {
-                "done": 0,
-                "total": 1
-              },
-              "updatedAt": "2026-12-21T09:25:19Z",
-              "prs": []
             },
             {
               "number": 1947,
