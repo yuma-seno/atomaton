@@ -85136,6 +85136,37 @@
     ]
   },
   {
+    "path": "sessions/issue-1950/engineer.json",
+    "agent": "engineer",
+    "messages": 11,
+    "calls": 2,
+    "failed": 1,
+    "refused": 0,
+    "skills": [],
+    "reported": true,
+    "tools": {
+      "merge_base_into_branch": 2
+    },
+    "acts": {},
+    "runs": [
+      {
+        "started": "2026-12-21T09:17:15Z",
+        "ended": "2026-12-21T09:18:38Z",
+        "seconds": 83,
+        "ended_because": "completed",
+        "messages": 11,
+        "compactions": 0,
+        "iterations": 3,
+        "server_calls": {
+          "github": {
+            "merge_base_into_branch": 2
+          }
+        },
+        "loop_recoveries": 0
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-1950/reviewer.json",
     "agent": "reviewer",
     "messages": 10,
