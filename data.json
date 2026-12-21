@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T05:10:51.527Z",
-  "runNumber": "3143",
+  "generatedAt": "2026-12-21T05:14:19.492Z",
+  "runNumber": "3144",
   "issues": [
     {
       "number": 1759,
@@ -792,7 +792,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T05:03:25Z"
+          "updatedAt": "2026-12-21T05:14:17Z"
         }
       ]
     },
@@ -831,8 +831,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T05:10:18Z",
-      "prs": []
+      "updatedAt": "2026-12-21T05:13:35Z",
+      "prs": [
+        {
+          "number": 1927,
+          "title": "CI の Re-run が通ったら、失敗の鏡を stale と読む",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1927",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T05:13:32Z"
+        }
+      ]
     },
     {
       "number": 1915,
