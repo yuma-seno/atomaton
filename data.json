@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T15:38:29.159Z",
-  "runNumber": "3308",
+  "generatedAt": "2026-12-21T15:42:08.836Z",
+  "runNumber": "3310",
   "issues": [
     {
       "number": 1978,
@@ -31,7 +31,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T15:23:20Z"
+              "updatedAt": "2026-12-21T15:38:42Z"
             }
           ]
         },
@@ -291,7 +291,7 @@
             "done": 3,
             "total": 5
           },
-          "updatedAt": "2026-12-21T15:36:09Z",
+          "updatedAt": "2026-12-21T15:41:05Z",
           "prs": []
         },
         {
@@ -539,6 +539,30 @@
           "parent": 1935,
           "children": [
             {
+              "number": 1943,
+              "title": "canary-verdict.ts: canary の事実から promote/hold を決める純粋関数とテスト",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1943",
+              "state": "needs",
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T15:41:28Z",
+              "prs": [
+                {
+                  "number": 1952,
+                  "title": "canary-verdict.ts: canary の事実から promote/hold を決める純粋関数",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1952",
+                  "state": "MERGED",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-21T15:41:24Z"
+                }
+              ]
+            },
+            {
               "number": 1946,
               "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
               "url": "https://github.com/yuma-seno/atomaton/issues/1946",
@@ -574,30 +598,6 @@
                   "draft": true,
                   "checks": "PENDING",
                   "updatedAt": "2026-12-21T10:33:29Z"
-                }
-              ]
-            },
-            {
-              "number": 1943,
-              "title": "canary-verdict.ts: canary の事実から promote/hold を決める純粋関数とテスト",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1943",
-              "state": "needs",
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T08:35:38Z",
-              "prs": [
-                {
-                  "number": 1952,
-                  "title": "canary-verdict.ts: canary の事実から promote/hold を決める純粋関数",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1952",
-                  "state": "OPEN",
-                  "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-21T15:37:38Z"
                 }
               ]
             },
@@ -645,7 +645,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T15:37:33Z"
+                  "updatedAt": "2026-12-21T15:41:50Z"
                 }
               ]
             },
@@ -668,7 +668,7 @@
             "done": 0,
             "total": 5
           },
-          "updatedAt": "2026-12-21T08:06:30Z",
+          "updatedAt": "2026-12-21T15:41:56Z",
           "prs": []
         },
         {
