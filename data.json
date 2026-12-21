@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T05:19:32.884Z",
-  "runNumber": "3146",
+  "generatedAt": "2026-12-21T05:22:36.784Z",
+  "runNumber": "3145",
   "issues": [
+    {
+      "number": 1923,
+      "title": "子の結論は子の範囲で判定し、親の枝のまとめた木は親が確かめる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1923",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T05:22:35Z",
+      "prs": [
+        {
+          "number": 1924,
+          "title": "子の結論は子の範囲で判定し、親の枝の木は親が確かめる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1924",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T05:18:49Z"
+        }
+      ]
+    },
     {
       "number": 1926,
       "title": "CI の run を Re-run した結論を、PR の鏡の check に写す",
@@ -797,54 +821,6 @@
       "prs": []
     },
     {
-      "number": 1912,
-      "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1912",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T05:19:31Z",
-      "prs": [
-        {
-          "number": 1925,
-          "title": "patrolBaseSyncHold: hand a hold to a person after 6 hours and on startup_failure",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1925",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T05:19:14Z"
-        }
-      ]
-    },
-    {
-      "number": 1923,
-      "title": "子の結論は子の範囲で判定し、親の枝のまとめた木は親が確かめる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1923",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T05:18:44Z",
-      "prs": [
-        {
-          "number": 1924,
-          "title": "子の結論は子の範囲で判定し、親の枝の木は親が確かめる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1924",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T05:18:49Z"
-        }
-      ]
-    },
-    {
       "number": 1915,
       "title": "atoma の run の終わり方を、run の結論でなく ending で判定する",
       "url": "https://github.com/yuma-seno/atomaton/issues/1915",
@@ -927,6 +903,30 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 1912,
+      "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1912",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T05:22:12Z",
+      "prs": [
+        {
+          "number": 1925,
+          "title": "patrolBaseSyncHold: hand a hold to a person after 6 hours and on startup_failure",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1925",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T05:19:14Z"
+        }
+      ]
     },
     {
       "number": 1908,
