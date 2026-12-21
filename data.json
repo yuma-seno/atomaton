@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T12:20:30.743Z",
-  "runNumber": "3258",
+  "generatedAt": "2026-12-21T12:25:13.033Z",
+  "runNumber": "3259",
   "issues": [
     {
       "number": 1974,
@@ -54,30 +54,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-21T11:45:53Z"
-        }
-      ]
-    },
-    {
-      "number": 1957,
-      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T11:35:25Z",
-      "prs": [
-        {
-          "number": 1977,
-          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T12:20:28Z"
         }
       ]
     },
@@ -1190,6 +1166,30 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-21T06:49:25Z"
+        }
+      ]
+    },
+    {
+      "number": 1957,
+      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T12:25:12Z",
+      "prs": [
+        {
+          "number": 1977,
+          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T12:25:17Z"
         }
       ]
     },
