@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T22:58:31.037Z",
-  "runNumber": "3390",
+  "generatedAt": "2026-12-21T22:59:00.577Z",
+  "runNumber": "3393",
   "issues": [
     {
       "number": 1991,
@@ -11,30 +11,6 @@
       "state": "running",
       "parent": null,
       "children": [
-        {
-          "number": 1997,
-          "title": "L4: auto-merge job in validate-pr, dispatchCd on workflow token, statuses:write contract test",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1997",
-          "state": "needs",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T22:56:27Z",
-          "prs": [
-            {
-              "number": 2016,
-              "title": "L4: auto-merge job in validate-pr, deploy bridge on workflow-token merges, statuses:write contract",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2016",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T22:56:36Z"
-            }
-          ]
-        },
         {
           "number": 1996,
           "title": "L3: Shipped release workflow atomaton-release.wac.ts that opens a marked PR",
@@ -56,6 +32,30 @@
               "draft": false,
               "checks": "PENDING",
               "updatedAt": "2026-12-21T22:58:28Z"
+            }
+          ]
+        },
+        {
+          "number": 1997,
+          "title": "L4: auto-merge job in validate-pr, dispatchCd on workflow token, statuses:write contract test",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1997",
+          "state": "running",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T22:58:59Z",
+          "prs": [
+            {
+              "number": 2016,
+              "title": "L4: auto-merge job in validate-pr, deploy bridge on workflow-token merges, statuses:write contract",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2016",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T22:56:36Z"
             }
           ]
         },
