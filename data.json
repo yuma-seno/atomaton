@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T21:41:33.598Z",
-  "runNumber": "3382",
+  "generatedAt": "2026-12-21T21:50:15.282Z",
+  "runNumber": "3383",
   "issues": [
     {
       "number": 1978,
@@ -1255,6 +1255,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1997,
+          "title": "L4: auto-merge job in validate-pr, dispatchCd on workflow token, statuses:write contract test",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1997",
+          "state": "running",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T21:50:14Z",
+          "prs": [
+            {
+              "number": 2016,
+              "title": "L4: auto-merge job in validate-pr, deploy bridge on workflow-token merges, statuses:write contract",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2016",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T21:49:21Z"
+            }
+          ]
+        },
+        {
           "number": 1996,
           "title": "L3: Shipped release workflow atomaton-release.wac.ts that opens a marked PR",
           "url": "https://github.com/yuma-seno/atomaton/issues/1996",
@@ -1277,20 +1301,6 @@
               "updatedAt": "2026-12-21T21:39:32Z"
             }
           ]
-        },
-        {
-          "number": 1997,
-          "title": "L4: auto-merge job in validate-pr, dispatchCd on workflow token, statuses:write contract test",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1997",
-          "state": "running",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T21:27:40Z",
-          "prs": []
         },
         {
           "number": 1999,
