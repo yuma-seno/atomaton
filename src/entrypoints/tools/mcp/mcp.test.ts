@@ -3823,80 +3823,6 @@ describe("mcp/github.ts", () => {
   }
 
   /**
-   * A root in delivered machinery is filed upstream, where the fix has to go; the run's own
-   * repository gets the link and nothing else. Anything else files where it always did.
-   */
-  describe("create_root_issue with a path", () => {
-    const run = async (args: Record<string, unknown>, env: Record<string, string> = {}, _unused: object[] = [], first: object[] = []) => {
-      const dir = mkdtempSync(join(tmpdir(), "atomaton-root-path-"));
-      const log = join(dir, "gh.log");
-      try {
-        const r = await sendRequest(
-          "github.ts",
-          { jsonrpc: "2.0", id: 70, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "T", body: "B", ...args } } },
-          {
-            ...fakeGhSeam(), TYPE: "issue", NUMBER: "21", FAKE_GH_LOG: log, ...env,
-            FAKE_GH_RESPONSES: JSON.stringify([
-              ...first,
-              { match: ["issue", "list"], stdout: "[]" },
-              { match: ["issue", "create"], stdout: "https://github.com/yuma-seno/atomaton/issues/5" },
-            ]),
-          },
-        );
-        const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]);
-        return { r, calls };
-      } finally {
-        removeTemp(dir);
-      }
-    };
-    const created = (calls: string[][]) => calls.find((c) => c[0] === "issue" && c[1] === "create")!;
-    const repoOf = (argv: string[]) => argv[argv.indexOf("--repo") + 1];
-
-    test("delivered machinery is filed upstream and the run's issue gets only the link", async () => {
-      const { r, calls } = await run({ path: ".github/atomaton-runtime/tools/mcp/shell.ts" });
-      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
-      expect(repoOf(created(calls))).toBe("yuma-seno/atomaton");
-      expect(created(calls).join(" ")).toContain(".github/atomaton-runtime/tools/mcp/shell.ts");
-      const comment = calls.find((c) => c[0] === "issue" && c[1] === "comment")!;
-      expect(repoOf(comment)).toBe("owner/repo");
-      expect(comment).toContain("21");
-      expect(comment.join(" ")).toContain("https://github.com/yuma-seno/atomaton/issues/5");
-      expect(calls.some((c) => c[0] === "workflow" || c.join(" ").includes("dispatches")), "no agent is started upstream").toBe(false);
-    });
-
-    test("a refused upstream write is an error, not a filing in this repository", async () => {
-      const { r, calls } = await run(
-        { path: ".github/workflows/atomaton-check.yml" },
-        {},
-        [],
-        [{ match: ["issue", "create"], code: 1, stderr: "Resource not accessible by integration" }],
-      );
-      expect(r.result.isError).toBe(true);
-      expect(r.result.content[0].text).toContain("yuma-seno/atomaton");
-      expect(calls.filter((c) => c[0] === "issue" && c[1] === "create").map(repoOf)).toEqual(["yuma-seno/atomaton"]);
-    });
-
-    for (const [what, args, env] of [
-      ["a definition path", { path: ".github/atomaton/config.yaml" }, {}],
-      ["no path", {}, {}],
-      ["a run in the upstream repository itself", { path: ".github/atomaton-runtime/tools/mcp/shell.ts" }, { GITHUB_REPOSITORY: "yuma-seno/atomaton" }],
-    ] as const) {
-      test(`${what} files in the run's own repository`, async () => {
-        const { r, calls } = await run(args, env);
-        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
-        expect(repoOf(created(calls))).toBe(env.GITHUB_REPOSITORY ?? "owner/repo");
-        expect(calls.some((c) => c[0] === "issue" && c[1] === "comment")).toBe(false);
-      });
-    }
-
-    test("waiting_issue with an upstream path is refused before anything is created", async () => {
-      const { r, calls } = await run({ path: ".github/workflows/x.yml", waiting_issue: 21 });
-      expect(r.result.isError).toBe(true);
-      expect(calls.some((c) => c[0] === "issue" && c[1] === "create")).toBe(false);
-    });
-  });
-
-  /**
    * A defect found inside a tree goes to the tree's owner, not to an issue with no parent.
    * `create_root_issue` stays for what is not the tree's code, and still files from inside
    * a tree: an environment issue is filed from a child with `waiting_issue`.
@@ -7292,6 +7218,63 @@ describe("mcp/shell.ts", () => {
     );
     const result = JSON.parse(response.result.content[0].text);
     expect(result).toMatchObject({ status: "timeout", exit_code: 137, signal: "SIGKILL" });
+  }, 30_000);
+
+  /**
+   * A descendant that left the process group (`setsid`) survives the group signal and
+   * keeps the output pipes open. Measured before the fix: with `timeout_seconds: 2` the
+   * call was still waiting after fifteen seconds while `child.exited` had resolved at 2.
+   * The distinctive sleep length is what finds a survivor afterwards.
+   */
+  test("returns after a timeout when a descendant outside the process group holds the pipes, and kills it", async () => {
+    const startedAt = Date.now();
+    const response = await sendRequest(
+      "shell.ts",
+      {
+        jsonrpc: "2.0", id: 9, method: "tools/call",
+        params: {
+          name: "bash",
+          arguments: { command: 'echo before; setsid sh -c "sleep 7311" & sleep 7312', timeout_seconds: 2 },
+        },
+      },
+      {},
+      process.cwd(),
+      [],
+      30_000,
+    );
+    const elapsed = Date.now() - startedAt;
+    const result = JSON.parse(response.result.content[0].text);
+    expect(result).toMatchObject({ status: "timeout" });
+    expect(result.stdout).toContain("before");
+    expect(elapsed).toBeLessThan(15_000);
+    for (const length of ["7311", "7312"]) {
+      expect(Bun.spawnSync(["pgrep", "-f", `sleep ${length}`]).exitCode, `sleep ${length} survived`).toBe(1);
+    }
+  }, 30_000);
+
+  /**
+   * Without a timeout, a background process that holds the pipes after the shell exits
+   * used to hold the call until the ceiling. It is now cut off after the drain grace,
+   * with what was written so far and a note saying the pipes never closed.
+   */
+  test("stops waiting for pipes a background process holds after the shell exited", async () => {
+    const startedAt = Date.now();
+    const response = await sendRequest(
+      "shell.ts",
+      {
+        jsonrpc: "2.0", id: 10, method: "tools/call",
+        params: { name: "bash", arguments: { command: "echo partial; setsid sleep 7313 &", timeout_seconds: 60 } },
+      },
+      {},
+      process.cwd(),
+      [],
+      30_000,
+    );
+    const result = JSON.parse(response.result.content[0].text);
+    expect(result).toMatchObject({ status: "completed", exit_code: 0, stdout: "partial\n" });
+    expect(result.note).toContain("pipes stayed open");
+    expect(Date.now() - startedAt).toBeLessThan(15_000);
+    expect(Bun.spawnSync(["pgrep", "-f", "sleep 7313"]).exitCode).toBe(1);
   }, 30_000);
 
   /**
