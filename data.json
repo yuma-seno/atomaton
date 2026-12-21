@@ -1,33 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:43:13.656Z",
-  "runNumber": "3216",
+  "generatedAt": "2026-12-21T09:43:53.789Z",
+  "runNumber": "3217",
   "issues": [
-    {
-      "number": 1950,
-      "title": "新リリースの知らせが、更新で上書きしない定義（models.yaml など）を上書き対象として並べる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1950",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T09:41:09Z",
-      "prs": [
-        {
-          "number": 1953,
-          "title": "新リリースの知らせ: 上書きされるパスから定義を外し、別見出しで示す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1953",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T09:42:25Z"
-        }
-      ]
-    },
     {
       "number": 1958,
       "title": "Actions の標準トークンの API 上限（1 時間 1000 回）を使い切り、run が次々と落ちる",
@@ -84,7 +60,7 @@
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-21T09:33:30Z",
+                  "updatedAt": "2026-12-21T09:43:36Z",
                   "prs": []
                 }
               ],
@@ -1253,6 +1229,30 @@
       },
       "updatedAt": "2026-12-21T08:42:02Z",
       "prs": []
+    },
+    {
+      "number": 1950,
+      "title": "新リリースの知らせが、更新で上書きしない定義（models.yaml など）を上書き対象として並べる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1950",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T09:43:52Z",
+      "prs": [
+        {
+          "number": 1953,
+          "title": "新リリースの知らせ: 上書きされるパスから定義を外し、別見出しで示す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1953",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T09:42:25Z"
+        }
+      ]
     },
     {
       "number": 1955,
