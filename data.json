@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T12:14:45.126Z",
-  "runNumber": "3254",
+  "generatedAt": "2026-12-21T12:16:47.360Z",
+  "runNumber": "3257",
   "issues": [
     {
       "number": 1974,
@@ -77,7 +77,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T12:14:49Z"
+          "updatedAt": "2026-12-21T12:16:44Z"
         }
       ]
     },
@@ -238,8 +238,18 @@
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-21T12:12:26Z",
-                  "prs": []
+                  "updatedAt": "2026-12-21T12:16:41Z",
+                  "prs": [
+                    {
+                      "number": 1983,
+                      "title": "gh 呼び出し記録 1/2: GhCallRecord・書き出し・集計 script・listGhCallRecords",
+                      "url": "https://github.com/yuma-seno/atomaton/pull/1983",
+                      "state": "OPEN",
+                      "draft": false,
+                      "checks": "PENDING",
+                      "updatedAt": "2026-12-21T12:16:55Z"
+                    }
+                  ]
                 }
               ],
               "progress": {
