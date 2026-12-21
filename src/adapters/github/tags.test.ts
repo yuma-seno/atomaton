@@ -249,6 +249,19 @@ describe("readProse and hasProse", () => {
     expect(ENDED_TAG.readProse(body)).toEqual({ verb: "refused", answers: 900, run: 42 });
   });
 
+  test("the ending carries an optional to= and when=checks@<sha>", () => {
+    const value = { verb: "handoff", answers: 7, run: 8, to: "agent" as const, checksSha: "abc1234" };
+    const body = ENDED_TAG.write(value);
+    expect(body).toBe("<!-- atomaton:ended=handoff answers=7 run=8 to=agent when=checks@abc1234 -->");
+    expect(ENDED_TAG.readProse(body)).toEqual(value);
+    expect(ENDED_TAG.read(ENDED_TAG.write({ verb: "waiting", answers: 7, run: 8, to: "subtree" }))).toEqual({
+      verb: "waiting",
+      answers: 7,
+      run: 8,
+      to: "subtree",
+    });
+  });
+
   /**
    * The record a notice writes to close an ask a newer command took the turn from
    * (#827, #1289).
@@ -372,6 +385,9 @@ describe("HOLD_TAG", () => {
     // A field the writer does not know is left out rather than written as a zero.
     expect(HOLD_TAG.write({ head: "4f2a1c0" })).toBe("<!-- atomaton:hold=validation head=4f2a1c0 -->");
     expect(HOLD_TAG.readProse("<!-- atomaton:hold=validation head=4f2a1c0 -->")).toEqual({ head: "4f2a1c0" });
+    const named = { head: "4f2a1c0", ask: 12, run: 34, next: "reviewer", from: "engineer" };
+    expect(HOLD_TAG.write(named)).toBe("<!-- atomaton:hold=validation head=4f2a1c0 ask=12 run=34 next=reviewer from=engineer -->");
+    expect(HOLD_TAG.readProse(HOLD_TAG.write(named))).toEqual(named);
   });
 
   test("a fenced sample is documentation, not the machinery holding the turn", () => {

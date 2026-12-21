@@ -82,6 +82,7 @@ import { escapeUnknownMentions } from "../../domain/work/mention.ts";
 import { calledHumans } from "../../domain/work/ending-calls.ts";
 import { redact } from "../../shared/redaction.ts";
 import { readCalleesFile } from "./lib/callees.ts";
+import { pushedShaOf } from "./lib/agent-env.ts";
 import { directiveOf } from "./lib/directive.ts";
 import { failureCauseFrom, logExcerptFrom } from "./lib/failure-notice.ts";
 import { isTrue } from "./lib/flags.ts";
@@ -117,6 +118,8 @@ export interface PostResultCommentArgs {
   "messages-before"?: string | number;
   /** "true" when this run pushed a commit, opened a pull request, or merged one. */
   changed?: string;
+  /** The run's ops log: where the commit it pushed was recorded (`pushedShaOf`). */
+  "ops-log"?: string;
   /**
    * The session, read only to salvage something when the run ran out of iterations.
    *
@@ -245,6 +248,7 @@ async function main(): Promise<void> {
       "messages-before": { type: "string" },
       "run-url": { type: "string" },
       changed: { type: "string" },
+      "ops-log": { type: "string" },
       session: { type: "string" },
       output: { type: "string" },
       "logs-file": { type: "string" },
@@ -466,6 +470,7 @@ async function main(): Promise<void> {
   // Nothing that was not a call names anybody: a salvaged fragment, a run cut short, and
   // a message the one-call rule refused all carry their calls as text (see `notACall`).
   const directive = notACall ? undefined : directiveOf(output);
+  const pushedSha = pushedShaOf(values["ops-log"]);
 
   // ## The forum this comment is written in, read once (#1122)
   //
@@ -500,6 +505,7 @@ async function main(): Promise<void> {
     loopLimitReached: false,
     reported: isTrue(values.reported),
     directive,
+    ...(pushedSha === undefined ? {} : { pushedSha }),
     isPullRequest,
   };
   const standingEnding = endingFromStanding(standing, word);
@@ -636,6 +642,7 @@ async function main(): Promise<void> {
     escapedMentions: checked.escaped,
     escapedMentionsReason: notACall ? "not-a-call" : "unknown",
     changed: isTrue(values.changed),
+    ...(pushedSha === undefined ? {} : { pushedSha }),
     // The same boundary the salvage uses, for the same reason: a session accumulates
     // across runs, and a count taken from the top would put an earlier run's trouble
     // under this one's comment.

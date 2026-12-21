@@ -386,6 +386,8 @@ export const postResultCommentStep = new TypedOutputsStep(
       // agent said -- see post-result-comment.ts. Measurement showed what the alternative
       // costs: 17 minutes of work and a one-line notice.
       session: `${RUN_DIR}/session.json`,
+      // The commit this run pushed, which the ending's `when=checks@<sha>` is written from.
+      "ops-log": `${RUN_DIR}/atomaton_ops.log`,
       output: `${RUN_DIR}/atomaton_output.txt`,
       "logs-file": `${RUN_DIR}/atomaton_logs.txt`,
       // Where a session-ending tool recorded the comment this run ended on, when

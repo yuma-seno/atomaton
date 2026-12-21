@@ -780,7 +780,7 @@ describe("threadHold", () => {
   // The node's next agent was named by the run that ended; that call is the chain's
   // to carry, and validation starting a different agent would put two runs on a node.
   test("a hand-off the chain owns is not validation's to start", () => {
-    expect(hold([machine("RESULT handoff BY reviewer\n/engineer")])).toEqual({ kind: "chain" });
+    expect(hold([machine("RESULT handoff BY reviewer\n/engineer")])).toEqual({ kind: "in-flight" });
   });
 
   // The run said its piece and gave the turn away. Reviving the standing request

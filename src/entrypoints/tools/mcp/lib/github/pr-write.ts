@@ -460,9 +460,18 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     // turn — the head so a second dispatch for it is recognised as one already running,
     // the turn so the hold does not stand this run's own ending down.
     const run = endingIdentity();
+    const openerAgent = (process.env.AGENT ?? "").trim();
     const holdBody = withLLMContext(
       "exclude",
-      `${HOLD_TAG.write({ ...(headSha === "" ? {} : { head: headSha }), ask: run.answers, run: run.run })}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
+      `${HOLD_TAG.write({
+        ...(headSha === "" ? {} : { head: headSha }),
+        ask: run.answers,
+        run: run.run,
+        // The hold is also the request for the reviewer (`adapters/github/request-thread.ts`):
+        // Validate PR starts only a request waiting on the head's checks, and nothing else
+        // on this thread says who was named. `from` is who a red verdict gives it back to.
+        ...(reviewer === "" ? {} : { next: reviewer, ...(openerAgent === "" ? {} : { from: openerAgent }) }),
+      })}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
     );
     // Posted AND read back (#1127): the exit code alone says what `gh` thought, and the
     // marker is what the guard reads for the whole check. See `commentOnVerified`.

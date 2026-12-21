@@ -219,17 +219,34 @@ export const STOP_TAG = stringTag("stop", "requested");
  * an ending is not an ending: the machinery reads its own wire format strictly, so a
  * partially-written ending is silence rather than a half-truth.
  */
-export const ENDED_TAG = makeCompoundTag<{ verb: string; answers: number; run: number }>(
+export const ENDED_TAG = makeCompoundTag<{
+  verb: string;
+  answers: number;
+  run: number;
+  /** Who the request this ending makes is addressed to. Absent on endings written before `to=` existed. */
+  to?: "agent" | "person" | "subtree";
+  /** The head sha of a `when=checks@<sha>` condition: the request is for after that commit's checks. */
+  checksSha?: string;
+}>(
   "ended",
-  String.raw`(stopped|limit|done|handoff|waiting|refused) answers=(\d+) run=(\d+)`,
+  String.raw`(stopped|limit|done|handoff|waiting|refused) answers=(\d+) run=(\d+)(?: to=(agent|person|subtree))?(?: when=checks@([0-9a-f]{7,64}))?`,
   (match) => {
     const verb = match[1];
     const answers = match[2];
     const run = match[3];
     if (verb === undefined || answers === undefined || run === undefined) return undefined;
-    return { verb, answers: Number(answers), run: Number(run) };
+    const to = match[4] as "agent" | "person" | "subtree" | undefined;
+    const checksSha = match[5];
+    return {
+      verb,
+      answers: Number(answers),
+      run: Number(run),
+      ...(to === undefined ? {} : { to }),
+      ...(checksSha === undefined ? {} : { checksSha }),
+    };
   },
-  ({ verb, answers, run }) => `${verb} answers=${answers} run=${run}`,
+  ({ verb, answers, run, to, checksSha }) =>
+    `${verb} answers=${answers} run=${run}${to === undefined ? "" : ` to=${to}`}${checksSha === undefined ? "" : ` when=checks@${checksSha}`}`,
   ({ verb }) => `atomaton:ended=${verb}`,
 );
 
@@ -474,6 +491,23 @@ export const DISPATCHES_TAG = makeTag<DispatchedRequest>(
 );
 
 /**
+ * A red validation giving a request back to the agent that made it; `answers` is the ask
+ * (the ending comment that made the request, as in `ENDED_TAG`).
+ *
+ * Written by the validation that found the commit a request was waiting for red. It is
+ * what `requestOf` reads as `redAnswers`, so the request stops waiting and the same
+ * verdict is not acted on twice. Green needs no such tag: the dispatch marker the
+ * hand-over writes already answers the ask.
+ */
+export const RED_VERDICT_TAG = makeCompoundTag<{ answers: number }>(
+  "verdict",
+  String.raw`red answers=(\d+)`,
+  (match) => (match[1] === undefined ? undefined : { answers: Number(match[1]) }),
+  ({ answers }) => `red answers=${answers}`,
+  ({ answers }) => `atomaton:verdict=red answers=${answers}`,
+);
+
+/**
  * The agent a run's ENDING handed this node to (#1122).
  *
  * Written by `post-result-comment.ts`, on the result comment itself, when the ending it
@@ -564,6 +598,14 @@ export interface MachineryHold {
   readonly ask?: number;
   /** The run that wrote the hold, when it was written inside a run. */
   readonly run?: number;
+  /**
+   * The agent `create_pr` named to review once the checks of `head` are in. A hold that
+   * names one IS the request for that review (`request-thread.ts`): the pull request's
+   * own thread has no ending comment, and the `/<agent>` line in the body is not read.
+   */
+  readonly next?: string;
+  /** The agent that opened the pull request: a red verdict gives the request back to it. */
+  readonly from?: string;
 }
 
 /**
@@ -621,7 +663,7 @@ export const HOLD_TAG = makeCompoundTag<MachineryHold>(
   // hex commit would make a marker carrying a short or odd head parse as NO hold at all,
   // and a hold that does not parse is a hold the guard (#965) stops seeing. The tag
   // around it is the identity; the head is data.
-  String.raw`validation(?: head=(\S+))?(?: ask=(\d+) run=(\d+))?`,
+  String.raw`validation(?: head=(\S+))?(?: ask=(\d+) run=(\d+))?(?: next=([\w.-]+)(?: from=([\w.-]+))?)?`,
   // A bare hold parses, and it parses as a hold that names nobody rather than as a body
   // that is not one: every marker written before this identity existed is that shape, and
   // the guard (#965) still reads it as the machinery's turn. Each field is independent, so
@@ -631,10 +673,14 @@ export const HOLD_TAG = makeCompoundTag<MachineryHold>(
     const head = match[1];
     const ask = match[2];
     const run = match[3];
+    const next = match[4];
+    const from = match[5];
     return {
       ...(head !== undefined ? { head } : {}),
       ...(ask !== undefined ? { ask: Number(ask) } : {}),
       ...(run !== undefined ? { run: Number(run) } : {}),
+      ...(next !== undefined ? { next } : {}),
+      ...(from !== undefined ? { from } : {}),
     };
   },
   (hold) =>
@@ -642,6 +688,8 @@ export const HOLD_TAG = makeCompoundTag<MachineryHold>(
       "validation",
       hold.head !== undefined ? `head=${hold.head}` : "",
       hold.ask !== undefined && hold.run !== undefined ? `ask=${hold.ask} run=${hold.run}` : "",
+      hold.next !== undefined ? `next=${hold.next}` : "",
+      hold.next !== undefined && hold.from !== undefined ? `from=${hold.from}` : "",
     ]
       .filter((part) => part !== "")
       .join(" "),

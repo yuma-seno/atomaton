@@ -186,6 +186,12 @@ export interface TurnEnding {
    */
   readonly next?: NextTurn;
   /**
+   * On `handed-off`: the request waits for the checks of this commit (`when=checks@<sha>`)
+   * and is not dispatched by the ending. Present exactly when the run pushed and the work
+   * is not merged; absent means the request has no condition and is dispatched now.
+   */
+  readonly checksSha?: string;
+  /**
    * A run this turn started has not been taken up yet, so "nothing runs next" is
    * not true even though this node has handed back.
    *
@@ -227,6 +233,11 @@ export interface TurnEnding {
 
 /** The raw signals a finished run leaves behind, as the workflow reads them. */
 export interface TurnSignals {
+  /**
+   * The commit this run pushed, as `commit_and_push` recorded it; absent when it pushed
+   * nothing. Never the API's head: that read can still show the commit before the push.
+   */
+  pushedSha?: string;
   /** Did the agent step complete, as opposed to crashing or being skipped? */
   succeeded: boolean;
   /**
@@ -419,13 +430,20 @@ export function endingOf(signals: TurnSignals): TurnEnding {
   // makes the dispatch below it the right thing to send rather than a second run
   // stacked on a held node.
   //
-  // Unless the head's checks have not settled: a hand-off written after a push is held
-  // for them, as `create_pr`'s call is, and the validation armed for the wait starts the
-  // agent named here once CI is green (or sends the work back to this one on red). The
-  // name stays on the ending so the result comment still carries the call.
-  if (next && !signals.merged && (signals.checksUnread === true || signals.checksNotLanded === true))
-    return { ended: "awaiting-checks", next, ...(stillComing ? { continues: true as const } : {}) };
-  if (next) return { ended: "handed-off", next, ...(stillComing ? { continues: true as const } : {}) };
+  // A hand-off written after a push is always conditioned on that commit's checks
+  // (`checksSha`), whatever the head's checks look like at this instant: the moment's read
+  // raced the push (#1872), and a condition written from it was wrong whenever the API
+  // still showed the commit before. A conditioned request is not dispatched here
+  // (`nextToDispatch`); the validation of that sha starts it.
+  //
+  // Not once the work is merged: nothing is left to check.
+  if (next)
+    return {
+      ended: "handed-off",
+      next,
+      ...(signals.pushedSha !== undefined && !signals.merged ? { checksSha: signals.pushedSha } : {}),
+      ...(stillComing ? { continues: true as const } : {}),
+    };
   // A park is read from the thread, not from this run's path (#1118): work is open
   // under this node. It beats every ordinary ending below, because that work is
   // running under the node and the aggregation re-invocation is what collects the
@@ -542,7 +560,7 @@ export function armsChecksWait(ending: TurnEnding): boolean {
 
 /** Who to start now, when this turn handed off to somebody and the chain may continue. */
 export function nextToDispatch(ending: TurnEnding): NextTurn | undefined {
-  return ending.ended === "handed-off" ? ending.next : undefined;
+  return ending.ended === "handed-off" && ending.checksSha === undefined ? ending.next : undefined;
 }
 
 /**

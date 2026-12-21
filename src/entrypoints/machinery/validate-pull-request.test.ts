@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
-import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, LLM_CONTEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
+import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, LLM_CONTEXT_TAG, NEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
 import {
   hermeticEnv,
   makeConfigDir,
@@ -318,6 +318,22 @@ describe("notifyCiWaiting, through the whole script", () => {
    */
   const redVerdict = { existing: ciActionRun("completed", "failure"), poll: ciActionRun("completed", "failure") };
 
+  /**
+   * The request a validation advances: the engineer's ending, addressed to `to`, waiting for the
+   * checks of HEAD. Green hands it to the reviewer it names; red gives it back to the engineer.
+   */
+  const requestWaiting = (to: "agent" | "person" | "subtree" = "agent", sha: string = HEAD) => [
+    {
+      id: 10,
+      body: [
+        AGENT_TAG.write("engineer"),
+        ...(to === "agent" ? [NEXT_TAG.write("reviewer")] : []),
+        ENDED_TAG.write({ verb: "handoff", answers: 1, run: 2, to, checksSha: sha }),
+      ].join("\n"),
+      user: { type: "Bot" },
+    },
+  ];
+
   interface Validation {
     status: number | null;
     /** Every comment posted, as the `--body` each `gh issue comment` carried. */
@@ -566,38 +582,40 @@ describe("notifyCiWaiting, through the whole script", () => {
    * workflow moves the turn labels on it — `atomaton/waiting-for-person` on,
    * `atomaton/in-progress` off — which is the half a board or a filter can read.
    */
-  test("green with nobody named reports the hand-over to a person", () => {
-    const v = runValidation({ existing: ciActionRun("completed", "success") });
+  test("green with a request addressed to a person reports the hand-over to a person", () => {
+    const v = runValidation({ existing: ciActionRun("completed", "success"), thread: requestWaiting("person") });
     expect(v.out.next_agent).toBe("");
     expect(v.out.hand_to_person).toBe("true");
   });
 
-  /**
-   * The FIRST dispatch after a pull request opens, which #1402 leaves exactly as it was.
-   *
-   * `create_pr` writes the `/<agent>` line into the body and ends `waiting` on the checks
-   * its own pull request needs, so the first green verdict routes to that line — claim and
-   * all — because no dispatch has served it yet. What changed is only what happens to it
-   * afterwards: the run it starts records that it served it (`atomaton:dispatches=0`), and
-   * from then on the line is spent.
-   */
-  test("the first green verdict after the pull request opens routes to the body's line", () => {
+  test("green hands the request waiting for this commit's checks to the agent it names, claiming its comment", () => {
     const v = runValidation({
       existing: ciActionRun("completed", "success"),
-      agents: ["reviewer"],
-      thread: [
-        {
-          id: 600,
-          body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=0 run=2 -->\nOpened the pull request.",
-          user: { type: "Bot" },
-        },
-      ],
-      // The body `create_pr` wrote. `readThread` asks for `.body` on the node itself.
-      extraRules: [{ match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: "/reviewer\n\nFixes #7\n" }],
+      agents: ["reviewer", "engineer"],
+      thread: requestWaiting(),
     });
     expect(v.out.next_agent).toBe("reviewer");
-    expect(v.out.next_claim_kind).toBe("body");
+    expect(v.out.next_claim_kind).toBe("comment");
+    expect(v.out.next_claim_id).toBe("10");
     expect(v.out.hand_to_person).toBe("false");
+  });
+
+  test("green for a commit the request was not waiting on starts nobody", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      agents: ["reviewer", "engineer"],
+      thread: requestWaiting("agent", "def4567890abcdef1234567890abcdef12345678"),
+    });
+    expect(v.out.next_agent).toBe("");
+  });
+
+  test("green does not start a request that was already handed over", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      agents: ["reviewer", "engineer"],
+      thread: [...requestWaiting(), { id: 11, body: "<!-- atomaton:dispatches=10 -->", user: { type: "Bot" } }],
+    });
+    expect(v.out.next_agent).toBe("");
   });
 
   // Red deliberately does NOT report it. The label write runs the hand-off check
@@ -1244,355 +1262,6 @@ describe("notifyCiWaiting, through the whole script", () => {
   });
 
   /**
-   * The hold the machinery put on the pull request while this validation ran (#965).
-   *
-   * A validation's own markers — `commit_and_push`'s push comment, `create_pr`'s hold
-   * comment, `check_merge_readiness`'s marker — say the turn is the machinery's: no run has claimed anything ON the pull
-   * request, so without them its thread reads as a person's for the whole check, and a
-   * comment made there is kept for a verdict that is already on its way. They have to come
-   * down on the verdict that dispatches nobody, or the newest event stays `asked` for good
-   * and EVERY later comment is removed with a notice to wait for a run nobody asked for.
-   */
-  describe("the hold the validation ran under", () => {
-    const HOLD = (id: number) => ({
-      id,
-      body:
-        "<!-- atomaton:llm-context=exclude -->\n" +
-        "<!-- atomaton:hold=validation -->\n" +
-        "Atomaton: CI is running on this pull request; the result routes what happens next.",
-      user: { type: "Bot" },
-    });
-    const askingRules: FakeGhRule[] = [{ match: ["api", "--method", "DELETE"], stdout: "" }];
-    const deleted = (calls: string[][], id: number): boolean =>
-      calls.some((call) => call.includes("DELETE") && call.join(" ").includes(`comments/${id}`));
-
-    test("a verdict that dispatches nobody takes it down", () => {
-      // Green, and nothing to dispatch: the pull request's turn is a person's again, so
-      // the marker that said otherwise is taken back.
-      const v = runValidation({
-        existing: ciActionRun("completed", "success"),
-        thread: [HOLD(11)],
-        extraRules: askingRules,
-      });
-      expect(v.out.next_agent).toBe("");
-      expect(deleted(v.ghCalls, 11)).toBe(true);
-    }, WAIT);
-
-    test("a hold a run claimed is the record of a run that started, and stays", () => {
-      // `commit_and_push`'s push comment is both the hold and the ask the re-validated
-      // run claims: deleting it would erase what the re-push did.
-      const v = runValidation({
-        existing: ciActionRun("completed", "success"),
-        thread: [HOLD(11), { id: 12, body: "<!-- atomaton:took=11 run=4 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } }],
-        extraRules: askingRules,
-      });
-      expect(v.out.next_agent).toBe("");
-      expect(deleted(v.ghCalls, 11)).toBe(false);
-    }, WAIT);
-
-    test("a verdict that dispatches an agent leaves the hold to the run it starts", () => {
-      // A request that survived the hold (written before it, or the guard's own race), so
-      // the verdict dispatches. The hold stays where it is: the run it starts is the
-      // machinery still holding this pull request's turn.
-      const v = runValidation({
-        existing: ciActionRun("completed", "success"),
-        thread: [{ id: 9, body: "/reviewer", user: { type: "User" } }, HOLD(11)],
-        agents: ["reviewer"],
-        extraRules: askingRules,
-      });
-      expect(v.out.next_agent).toBe("reviewer");
-      expect(deleted(v.ghCalls, 11)).toBe(false);
-    }, WAIT);
-
-    // #1299: a dispatch marker an ENDED run consumed is not the standing request.
-    // The green verdict read the dead marker as the newest call and dispatched its
-    // agent; the dispatch quoting that marker refused itself (the ask's own record
-    // says the run already happened), so nobody started and the hold came down.
-    // The marker is skipped and the older request that is still standing — the
-    // person's command — is the one the verdict acts on.
-    test("a consumed dispatch marker is not the call the verdict dispatches", () => {
-      const v = runValidation({
-        existing: ciActionRun("completed", "success"),
-        thread: [
-          { id: 9, body: "/reviewer", user: { type: "User" } },
-          { id: 10, body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: started engineer on this ask.", user: { type: "Bot" } },
-          { id: 11, body: "<!-- atomaton:took=10 run=4 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } },
-          { id: 12, body: "<!-- atomaton:ended=done answers=10 run=4 -->\nAtomaton: engineer finished.", user: { type: "Bot" } },
-          HOLD(20),
-        ],
-        agents: ["engineer", "reviewer"],
-        extraRules: askingRules,
-      });
-      expect(v.out.next_agent).toBe("reviewer");
-      expect(deleted(v.ghCalls, 20)).toBe(false);
-    }, WAIT);
-
-    // #1299 as the thread actually was (PR #1298): the reviewer handed off with
-    // `/engineer` in its result comment, and the hand-off's dispatch posted its marker
-    // beside it. That run CLAIMED the dispatch and then died — the claim stands, nothing
-    // answers it, and the hand-off comment it named is answered by nothing either. With
-    // the marker read as spent, the verdict fell past it to the hand-off comment and
-    // dispatched `engineer` for work a run had already done; the dispatch that then
-    // quoted that ask refused it (`run-coming`) and the turn the new head needed was
-    // lost. The marker is what a run is started for — the dead claim is what `claim-turn`
-    // retakes — so the verdict names it, and the hold stays.
-    test("a marker a run claimed and never answered is still the call the verdict dispatches", () => {
-      const v = runValidation({
-        existing: ciActionRun("completed", "success"),
-        thread: [
-          { id: 8, body: "/engineer\n\nOne defect is left, and it is documentation.", user: { type: "Bot" } },
-          {
-            id: 9,
-            body:
-              "<!-- atomaton:dispatch=engineer -->\n" +
-              "<!-- atomaton:took=9 run=2 -->\n" +
-              "Atomaton: `engineer` starting on this pull request.",
-            user: { type: "Bot" },
-          },
-          HOLD(20),
-        ],
-        agents: ["engineer", "reviewer"],
-        extraRules: [
-          // The run the dead claim names has finished, so the claim is not a live run
-          // holding the node: `holdHealed` answers the dead turn a retake is for.
-          { match: ["api", "repos/o/r/actions/runs/2"], stdout: JSON.stringify({ status: "completed", conclusion: "cancelled" }) },
-          ...askingRules,
-        ],
-      });
-      expect(v.out.next_agent).toBe("engineer");
-      expect(v.out.next_claim_kind).toBe("comment");
-      expect(v.out.next_claim_id).toBe("9");
-      expect(deleted(v.ghCalls, 20)).toBe(false);
-    }, WAIT);
-  });
-
-  /**
-   * The park a green verdict ended (#1347).
-   *
-   * A validation holds its node with a `waiting` ending whose claim only a run's own
-   * ending closes, so a verdict that dispatches NOBODY leaves the thread saying the
-   * machinery holds the node — and the guard goes on removing a person's comments, with a
-   * notice to wait for a run nobody asked for, until the park's grace runs out. Measured
-   * on #1343: green, `waiting-for-person` written, a `/reviewer` written during the grace
-   * removed, and the request gone off the thread with it, so when the grace ended there
-   * was nothing left to dispatch either. The node sat still until a person stopped it.
-   *
-   * What the verdict owes is the ending the expiry writes in the same situation (#1265):
-   * the park written off, answering the claim it left open, so the shaping hands the turn
-   * to a person and the guard reads the thread rather than the label.
-   */
-  describe("the park a green verdict ended", () => {
-    /**
-     * The thread a validation holds: the ask the run claimed, the claim itself, and the
-     * `waiting` ending `post-result-comment` writes when a run ends holding the node for
-     * the checks it armed a wait for (#937).
-     */
-    const PARK = { id: 23, answers: 21, run: 77 };
-    const parkedThread = (): unknown[] => [
-      { id: 21, body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting.", user: { type: "Bot" } },
-      { id: 22, body: `<!-- atomaton:took=${PARK.answers} run=${PARK.run} -->`, user: { type: "Bot" } },
-      {
-        id: PARK.id,
-        body: [
-          AGENT_TAG.write("engineer"),
-          CHANGED_TAG.write("yes"),
-          ENDED_TAG.write({ verb: "waiting", answers: PARK.answers, run: PARK.run }),
-          "The required check on this pull request has not concluded, so the turn is held for it.",
-        ].join("\n"),
-        user: { type: "Bot" },
-      },
-    ];
-
-    const RECORD_ID = "4242";
-    /**
-     * The id the post answers. `commentOnWithIdDetailed` asks `gh` for `.id`, and a fake
-     * rule answers with its own stdout — the thread rule below would otherwise answer the
-     * POST with the listing it answers GETs with.
-     */
-    const recordRules: FakeGhRule[] = [{ match: ["api", "--method", "POST"], stdout: RECORD_ID }];
-
-    /** Every body this run posted through `gh api`, in order. */
-    const records = (calls: string[][]): string[] =>
-      calls
-        .filter((call) => call[0] === "api" && call.includes("POST") && call.some((arg) => arg.startsWith("body=")))
-        .map((call) => (call.find((arg) => arg.startsWith("body=")) ?? "").slice("body=".length));
-
-    /** The verdict this fixture is about: green, and nothing on the thread to dispatch. */
-    const greenNobody = (thread: unknown[], ask?: number): Validation =>
-      runValidation({
-        existing: ciActionRun("completed", "success"),
-        thread,
-        // The arm `runner/loop.ts` gives the wait: the result comment's id, and no
-        // `asked-by-person` — a machinery-armed validation, which is what ends up here.
-        ...(ask === undefined ? {} : { ask }),
-        asked: false,
-        extraRules: recordRules,
-      });
-
-    test("a green verdict with nobody to dispatch writes it off, answering its claim", () => {
-      const v = greenNobody(parkedThread(), PARK.id);
-      expect(v.out.next_agent).toBe("");
-      expect(v.out.hand_to_person).toBe("true");
-      const [record] = records(v.ghCalls);
-      expect(record, "the park is written off by an ending of its own").toBeDefined();
-      // `run=0`: no run wrote this ending, and the parked run's id would make it read as
-      // that run's own report (#1265).
-      expect(ENDED_TAG.readProse(record ?? "")).toEqual({ verb: "done", answers: PARK.answers, run: 0 });
-      expect(record).toContain("concluded passing");
-      // The id is published for the label move, which anchors on it rather than on the park.
-      expect(v.out.park_record).toBe(RECORD_ID);
-    });
-
-    /**
-     * The same verdict over the thread a fix cycle leaves, and the one thing that decides
-     * it (#1402): the pull request's body still says `/reviewer`, and no dispatch serves
-     * that line a second time.
-     *
-     * The first review went out off the body, and its marker recorded serving it
-     * (`atomaton:dispatches=0`) — the run's own claim, minted at claim time because a
-     * body-started run has no ask comment to claim (#636). Every comment since has been
-     * served too, and the engineer's closing comment asked for nobody, so the thread names
-     * no agent at all: green dispatches nobody, the park is written off, and the turn is a
-     * person's. Before #1402 the body's line stood here and the reviewer was dispatched
-     * over a run that had already given the turn back.
-     */
-    test("the body's line a fix cycle already served names nobody, and the park is written off", () => {
-      const servedCycle = (): unknown[] => [
-        {
-          id: 700,
-          body:
-            "<!-- atomaton:dispatch=reviewer -->\n" +
-            "<!-- atomaton:dispatches=0 -->\n" +
-            "<!-- atomaton:took=700 run=11 -->\n" +
-            "Atomaton: `reviewer` starting on this pull request.",
-          user: { type: "Bot" },
-        },
-        {
-          id: 710,
-          body:
-            "<!-- atomaton:agent=reviewer -->\n" +
-            "<!-- atomaton:ended=handoff answers=700 run=11 -->\n\n" +
-            "One thing to fix.\n\n/engineer",
-          user: { type: "Bot" },
-        },
-        {
-          id: 21,
-          body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatches=710 -->\nAtomaton: `engineer` starting.",
-          user: { type: "Bot" },
-        },
-        { id: 22, body: `<!-- atomaton:took=${PARK.answers} run=${PARK.run} -->`, user: { type: "Bot" } },
-        {
-          id: PARK.id,
-          body: [
-            AGENT_TAG.write("engineer"),
-            CHANGED_TAG.write("yes"),
-            ENDED_TAG.write({ verb: "waiting", answers: PARK.answers, run: PARK.run }),
-            "Fixed the test that was failing. The required check has not concluded, so the turn is held for it.",
-          ].join("\n"),
-          user: { type: "Bot" },
-        },
-      ];
-      const v = runValidation({
-        existing: ciActionRun("completed", "success"),
-        thread: servedCycle(),
-        // A `/<agent>` line is a request only where a definition exists for it, so the
-        // names on this thread have to be resolvable — otherwise the test proves nothing
-        // about the body's line, only that an undefined agent is skipped.
-        agents: ["reviewer", "engineer"],
-        ask: PARK.id,
-        asked: false,
-        extraRules: [
-          ...recordRules,
-          // The body the pull request was opened with, which `create_pr` wrote and which
-          // `readThread` asks for on the node itself.
-          { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: "/reviewer\n\nPart of #157\n" },
-        ],
-      });
-      expect(v.out.next_agent).toBe("");
-      expect(v.out.hand_to_person).toBe("true");
-      const [record] = records(v.ghCalls);
-      expect(record, "the turn is a person's, and the record says so").toBeDefined();
-      expect(record).toContain("The turn is a person's");
-      expect(v.out.park_record).toBe(RECORD_ID);
-    });
-
-    /**
-     * What the write is FOR: the thread a person's next comment lands on. The guard reads
-     * the shaping rather than the label, so this is the fact that decides whether the
-     * comment is kept — asked through the real reader, on the thread the verdict left.
-     *
-     * Two comments, because the shaping answers two questions: a command is kept or taken
-     * down by whether a claim is still open when it arrives (#1343's `/reviewer`), and
-     * everything else by whose the turn reads as.
-     */
-    test("the thread it leaves keeps a person's next comment", () => {
-      const v = greenNobody(parkedThread(), PARK.id);
-      const [record] = records(v.ghCalls);
-      const person = (id: number, body: string): unknown => ({ id, body, user: { type: "User" } });
-      const after = (extra: unknown[]): unknown[] => [...parkedThread(), { id: 24, body: record ?? "", user: { type: "Bot" } }, ...extra];
-
-      // The command #1343 lost: the claim is closed by the record, so it stays.
-      expect(judgedByGuard(after([person(25, "/reviewer")]), 25).removed).toBe(false);
-      // And what is not a command: the turn reads as a person's, so a remark stays too.
-      expect(judgedByGuard(after([person(26, "Let me think about this one before it merges.")]), 26)).toEqual({
-        removed: false,
-        holder: "person",
-      });
-
-      // The same thread WITHOUT the record, so neither assertion is vacuous: this is the
-      // state #1343 was found in, where both comments went.
-      expect(judgedByGuard([...parkedThread(), person(25, "/reviewer")], 25).removed).toBe(true);
-      expect(judgedByGuard([...parkedThread(), person(26, "Let me think about this one before it merges.")], 26).removed).toBe(
-        true,
-      );
-    });
-
-    /**
-     * The arm that names no ask: a person dispatching the workflow by hand, or
-     * `check_merge_readiness` arming a validation of its own. The park is still the
-     * thread's newest word and nothing has taken the turn since, so the verdict is the last
-     * thing that will ever look at it — and the pair comes off the park's own ending, so
-     * the claim is named and closed even though this validation was given no id.
-     */
-    test("an ask-less validation writes the park off too, from the park's own ending", () => {
-      const v = greenNobody(parkedThread());
-      const [record] = records(v.ghCalls);
-      expect(record).toBeDefined();
-      expect(ENDED_TAG.readProse(record ?? "")).toEqual({ verb: "done", answers: PARK.answers, run: 0 });
-    });
-
-    /**
-     * A run that took the turn after the park is the newer claim the shared judgment
-     * stands a hand-back down for: the park it left is that run's to answer, and a word
-     * written over it would lift a hold something is still working under.
-     */
-    test("a claim taken after the park stands the write down", () => {
-      const v = greenNobody([...parkedThread(), { id: 30, body: "<!-- atomaton:took=23 run=88 -->", user: { type: "Bot" } }], PARK.id);
-      expect(records(v.ghCalls)).toEqual([]);
-      expect(v.out.park_record).toBe("");
-    });
-
-    /**
-     * A park a NEWER wait owns. A push-armed validation carries the push comment as its
-     * ask, and by the time its verdict lands the run it belongs to has parked on a wait of
-     * its own — a different ask, and one whose own verdict is the word that ends it.
-     */
-    test("a park that is not the wait this validation was armed for is left alone", () => {
-      const v = greenNobody(parkedThread(), 9);
-      expect(records(v.ghCalls)).toEqual([]);
-      expect(v.out.park_record).toBe("");
-    });
-
-    /** A thread whose turn is already a person's has no park, and nothing is written. */
-    test("a thread no park holds gets no record at all", () => {
-      const v = greenNobody([]);
-      expect(v.out.hand_to_person).toBe("true");
-      expect(records(v.ghCalls)).toEqual([]);
-      expect(v.out.park_record).toBe("");
-    });
-  });
-
-  /**
    * A red verdict posts its brief -- what CI concluded, and the failing run's URL --
    * and nothing else. It used to be followed by a second comment telling a person
    * that no agent had been dispatched; that comment is gone, and the brief is the
@@ -1627,40 +1296,19 @@ describe("notifyCiWaiting, through the whole script", () => {
    * and its summary carries no line addressed to a person, because that summary is
    * the context a run starts with.
    */
-  test("a red verdict dispatches the call the thread is waiting with", () => {
+  test("a red verdict gives the request back to the agent that made it", () => {
     const v = runValidation({
       ...redVerdict,
-      thread: [{ id: 1, body: "/engineer", user: { type: "User" } }],
-      agents: ["engineer"],
+      thread: requestWaiting(),
+      agents: ["engineer", "reviewer"],
     });
     expect(v.out.next_agent).toBe("engineer");
     expect(v.out.summary).not.toContain("Comment /");
-    expect(v.comments.length).toBe(1);
-    expect(v.comments[0]).toContain("CI concluded failure");
-  }, WAIT);
-
-  /**
-   * #1537: an earlier run ended `waiting` (it left CI to run), which keeps its claim open, and
-   * that run is long finished. The guard keeps a person's `/engineer` written under that dead
-   * lock, and the hold reads as free — but the request was read from the thread shaped as if
-   * the lock were live, which had dropped the command, so a red verdict dispatched nobody and
-   * took the command down as one that would never be run.
-   */
-  test("a red verdict dispatches a command written under a dead lock", () => {
-    const v = runValidation({
-      ...redVerdict,
-      ask: 20,
-      thread: [
-        { id: 10, body: "/engineer", user: { type: "User" } },
-        { id: 11, body: "<!-- atomaton:took=10 run=4 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } },
-        { id: 12, body: "<!-- atomaton:ended=waiting answers=10 run=4 -->\nAtomaton: engineer finished.", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
-        { id: 20, body: "/engineer", user: { type: "User" } },
-      ],
-      agents: ["engineer"],
-      extraRules: [{ match: ["api", "repos/o/r/actions/runs/4"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) }],
-    });
-    expect(v.out.next_agent).toBe("engineer");
-    expect(v.out.next_claim_id).toBe("20");
+    // The verdict that gives the request back is written before the brief, so a second
+    // validation of this commit does not start the sender again.
+    expect(v.comments.length).toBe(2);
+    expect(v.comments[0]).toContain("atomaton:verdict=red answers=10");
+    expect(v.comments[1]).toContain("CI concluded failure");
   }, WAIT);
 
   /**
@@ -1715,8 +1363,8 @@ describe("notifyCiWaiting, through the whole script", () => {
       user: { type: "Bot" },
     });
 
-    test("mentions the person when nobody was dispatched and the turn is theirs", () => {
-      const v = runValidation({ ...redVerdict, ask: 400, thread: [{ id: 400, body: "/engineer", user: { type: "User" } }] });
+    test("mentions the person when the request waiting for the checks was addressed to them", () => {
+      const v = runValidation({ ...redVerdict, thread: requestWaiting("person") });
       expect(v.out.next_agent).toBe("");
       expect(v.comments.length).toBe(1);
       expect(v.comments[0]).toContain(`${OWNER}Atomaton:`);
@@ -1738,9 +1386,8 @@ describe("notifyCiWaiting, through the whole script", () => {
     test("does not mention anyone when an agent is dispatched", () => {
       const v = runValidation({
         ...redVerdict,
-        ask: 20,
-        thread: [{ id: 20, body: "/engineer", user: { type: "User" } }],
-        agents: ["engineer"],
+        thread: requestWaiting(),
+        agents: ["engineer", "reviewer"],
       });
       expect(v.out.next_agent).toBe("engineer");
       expect(v.comments.join("\n")).not.toContain("@o");
@@ -1994,16 +1641,16 @@ describe("notifyCiWaiting, through the whole script", () => {
     // the duplicate it may leave is the cheaper mistake -- the same trade the check-run
     // mirror makes (#632, #807).
     //
-    // `attempt: 3` is this comment's own read. One red verdict reads the thread three
-    // times -- the routing gate's, the hold markers' take-down, and this one -- and the
-    // report is the last.
+    // `attempt: 4` is this comment's own read. One red verdict that starts nobody reads the
+    // thread four times -- the request's, the hold's release, the brief's judgment, and this
+    // one -- and the report is the last.
     test("a thread that cannot be read posts the report as a new comment, and says so", () => {
       const v = runValidation({
         ...redVerdict,
         thread: [report(55, HEAD, "Atomaton: CI concluded failure on an earlier round.")],
-        // The fourth read of the thread, and the one this test is about: the routing
-        // gate's, the hold markers' take-down, the failure brief's own judgment
-        // (#1041) — then the report's, which is the one that decides to post afresh.
+        // The fourth read of the thread, and the one this test is about: the request's, the
+        // hold's release, the failure brief's own judgment (#1041) — then the report's, which
+        // is the one that decides to post afresh.
         extraRules: [{ match: ["repos/o/r/issues/7/comments"], code: 1, stdout: "HTTP 404: Not Found", attempt: 4 }],
       });
       expect(v.comments.length).toBe(1);
