@@ -10,7 +10,7 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 1,512 | 0.5% | 36 | 4,391 | 7 | 7.1 |
+| Last 7 days | 1,510 | 0.5% | 36 | 4,391 | 7 | 7.1 |
 | Last 30 days | 3,710 | 3.5% | 94 | 5,108 | 10 | 10.0 |
 | Last year | 4,493 | 4.2% | 133 | 10,246 | 10 | 11.2 |
 | All time | 4,493 | 4.2% | 133 | 10,246 | 10 | 11.2 |
@@ -28,19 +28,19 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 ## Last 7 days
 
-679 sessions.
+678 sessions.
 
-**Ran to an end without a report:** 145 of 678 sessions whose last run the core recorded as `completed` — 21.4%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
+**Ran to an end without a report:** 144 of 677 sessions whose last run the core recorded as `completed` — 21.3%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| messages per session | 41 | 139 | 294 | 345 | 41,050 |
+| messages per session | 41 | 139 | 294 | 345 | 40,825 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
 | `reviewer` | 232 | 34.2% |
-| `engineer` | 227 | 33.4% |
-| `atomaton` | 153 | 22.5% |
+| `engineer` | 226 | 33.3% |
+| `atomaton` | 153 | 22.6% |
 | `architect` | 61 | 9% |
 | `designer` | 6 | 0.9% |
 
@@ -48,20 +48,20 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
-| `bash` | 6,651 | 255 | 110 | 3.8% |
-| `read` | 3,080 | 94 | 3 | 3.1% |
-| `grep` | 1,813 | 129 | 4 | 7.1% |
-| `edit` | 992 | 23 | 1 | 2.3% |
-| `create_pr` | 402 | 121 | 3 | 30.1% |
+| `bash` | 6,590 | 253 | 110 | 3.8% |
+| `read` | 3,046 | 94 | 3 | 3.1% |
+| `grep` | 1,812 | 129 | 4 | 7.1% |
+| `edit` | 983 | 22 | 1 | 2.2% |
+| `create_pr` | 401 | 121 | 3 | 30.2% |
 | `check_merge_readiness` | 383 | 3 | 0 | 0.8% |
-| `commit_and_push` | 381 | 22 | 2 | 5.8% |
-| `load_skill` | 255 | 1 | 2 | 0.4% |
+| `commit_and_push` | 380 | 22 | 2 | 5.8% |
+| `load_skill` | 253 | 1 | 2 | 0.4% |
 | `request_close_issue` | 229 | 0 | 0 | 0% |
-| `get_pr` | 210 | 3 | 2 | 1.4% |
-| `get_issue` | 203 | 2 | 0 | 1% |
+| `get_pr` | 207 | 3 | 2 | 1.4% |
+| `get_issue` | 201 | 2 | 0 | 1% |
 | `merge_pr` | 191 | 1 | 0 | 0.5% |
-| `get_issue_comments` | 186 | 4 | 2 | 2.2% |
 | `fetch` | 185 | 8 | 0 | 4.3% |
+| `get_issue_comments` | 185 | 4 | 2 | 2.2% |
 | `write` | 184 | 3 | 0 | 1.6% |
 | `get_check_runs` | 180 | 7 | 0 | 3.9% |
 | `create_sub_issue` | 151 | 5 | 2 | 3.3% |
@@ -101,16 +101,16 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | act | calls | share |
 | --- | ---: | ---: |
-| `other` | 4,734 | 71.2% |
-| `edit` | 1,037 | 15.6% |
+| `other` | 4,680 | 71% |
+| `edit` | 1,030 | 15.6% |
 | `search` | 391 | 5.9% |
-| `open` | 329 | 4.9% |
+| `open` | 329 | 5% |
 | `verify` | 160 | 2.4% |
 
 | skill | loads | share |
 | --- | ---: | ---: |
-| `conventions` | 130 | 51% |
-| `japanese` | 105 | 41.2% |
+| `conventions` | 129 | 51% |
+| `japanese` | 104 | 41.1% |
 | `invariant-shape` | 6 | 2.4% |
 | `reference-repos` | 4 | 1.6% |
 | `vector-design` | 3 | 1.2% |
@@ -512,9 +512,9 @@ A tool can answer and report that it answered badly — a search that came back 
 
 | last seen | server | reports | sessions | problem |
 | --- | --- | ---: | ---: | --- |
-| 2026-12-21 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
-| 2026-12-21 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
-| 2026-12-21 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
+| 2026-12-10 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
+| 2026-12-03 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
+| 2026-12-03 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
 
 ## Never used
 
