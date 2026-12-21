@@ -1373,6 +1373,58 @@ describe("guard-comment-during-run.ts", () => {
   });
 
   /**
+   * A run GitHub queued and never gave a job is not coming either, and it cannot be
+   * cancelled, so it would otherwise stand for "a run is coming" for ever. The person's
+   * `/reviewer` is kept; a queued run that does have jobs (waiting for a runner) is still
+   * coming, and the comment is taken down as before.
+   */
+  describe("a run queued for the node past the patrol's threshold", () => {
+    const attempt = (jobs: number) => {
+      const configDir = makeConfigDir({});
+      try {
+        return runWithFakeGh(
+          scriptPath("guard-comment-during-run.ts"),
+          ["--number", "9", "--comment-id", "101", "--commenter", "octocat"],
+          {
+            cwd: configDir,
+            env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
+            rules: [
+              ...threadAs([
+                ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 70 * 60_000).toISOString()],
+                ["/reviewer", true],
+              ]),
+              { match: ["api", "actions/runs/501/jobs"], stdout: JSON.stringify({ total_count: jobs, jobs: [] }) },
+              ...runList({
+                entry: JSON.stringify([
+                  { databaseId: 501, displayTitle: "#9", status: "queued", createdAt: new Date(Date.now() - 30 * 60_000).toISOString() },
+                ]),
+              }),
+              readBack(101, "/reviewer"),
+              { match: ["api", "DELETE"] },
+              { match: ["issue", "comment"] },
+            ],
+          },
+        );
+      } finally {
+        rmSync(configDir, { recursive: true, force: true });
+      }
+    };
+
+    test("with no jobs is dead: a person's /reviewer is not deleted", () => {
+      const r = attempt(0);
+      expect(r.status).toBe(0);
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+      expect(noticeOf(r.ghCalls)).toBe("");
+    });
+
+    test("with jobs is waiting for a runner: the comment is still taken down", () => {
+      const r = attempt(1);
+      expect(r.status).toBe(0);
+      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/101"))).toBe(true);
+    });
+  });
+
+  /**
    * A patrol restart's marker opens with the `/agent` line a person would have written and
    * carries the patrol's record. When no run ever took it up, it is the same dead request
    * as the hand-off's above: a person's comment on a node waiting for the retry is kept.

@@ -147,7 +147,7 @@ import { parseArgs } from "node:util";
 import { ghPaginated, ghRead } from "../../adapters/github/gh.ts";
 import { openUnderOf } from "../../adapters/github/issue-links.ts";
 import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
-import { listLiveRuns, runOutcomeFor, type LiveRunListing } from "../../adapters/github/run-status.ts";
+import { listLiveRuns, runOutcomeFor, validationStranded, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { patrolLaunchGate } from "./launch-gate.ts";
 import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
@@ -593,7 +593,10 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
   const heldAt = newestValidationHoldAt(listComments(repo, number));
   if (heldAt !== undefined && standing.holder !== "machine") return undefined;
   const startedAt = heldAt ?? Date.parse(node.created_at ?? "");
-  if (!Number.isFinite(startedAt) || !validationHoldStale(startedAt, Date.now())) return undefined;
+  // A validation run that is dead with no verdict (queued with no jobs, never started) is
+  // waited for no longer than the clock would: the window is for runs that may still start.
+  if (!Number.isFinite(startedAt)) return undefined;
+  if (!validationHoldStale(startedAt, Date.now()) && !validationStranded(repo, number, startedAt)) return undefined;
 
   const live = liveRunForNode(repo, number, undefined, runs());
   if (!live.read) {
@@ -618,7 +621,7 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
       log(`#${number}: the head commit's time could not be read, so an unvalidated head is not restarted`);
       return "skipped";
     }
-    if (!validationHoldStale(pushedAt, Date.now())) return undefined;
+    if (!validationHoldStale(pushedAt, Date.now()) && !validationStranded(repo, number, pushedAt)) return undefined;
   }
 
   const records = patrolRecords(standing.comments);

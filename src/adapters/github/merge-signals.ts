@@ -40,6 +40,7 @@ import {
   type StackedMerge,
 } from "../../domain/delivery/merge-readiness.ts";
 import { validationHoldStale } from "../../domain/work/stale-lock.ts";
+import { validationStranded } from "./run-status.ts";
 import type { MergeStanding } from "../../domain/work/thread-standing.ts";
 import {
   standingVerdicts,
@@ -452,7 +453,8 @@ function readValidationInFlight(repo: string, number: number): boolean {
     return false;
   }
   const newest = newestValidationHoldAt(comments);
-  return newest !== undefined && !validationHoldStale(newest, Date.now());
+  // A hold whose validation run is stranded waits for nothing, so it is not "in flight".
+  return newest !== undefined && !validationHoldStale(newest, Date.now()) && !validationStranded(repo, number, newest);
 }
 
 /**
