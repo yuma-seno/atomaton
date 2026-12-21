@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T08:12:00.520Z",
-  "runNumber": "3182",
+  "generatedAt": "2026-12-21T08:13:06.739Z",
+  "runNumber": "3184",
   "issues": [
     {
       "number": 1872,
@@ -146,7 +146,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T08:11:34Z"
+              "updatedAt": "2026-12-21T08:12:42Z"
             }
           ]
         },
@@ -348,7 +348,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T08:10:58Z"
+          "updatedAt": "2026-12-21T08:13:01Z"
         },
         {
           "number": 1933,
@@ -388,7 +388,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T08:09:47Z"
+              "updatedAt": "2026-12-21T08:13:11Z"
             }
           ]
         },
@@ -424,6 +424,20 @@
           "parent": 1935,
           "children": [
             {
+              "number": 1946,
+              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
+              "state": "running",
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T08:12:08Z",
+              "prs": []
+            },
+            {
               "number": 1945,
               "title": "releaseNotes() から prerelease を除く",
               "url": "https://github.com/yuma-seno/atomaton/issues/1945",
@@ -446,20 +460,6 @@
                   "updatedAt": "2026-12-21T08:11:02Z"
                 }
               ]
-            },
-            {
-              "number": 1946,
-              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
-              "state": "running",
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T08:07:11Z",
-              "prs": []
             },
             {
               "number": 1943,
@@ -487,7 +487,17 @@
                 "total": 0
               },
               "updatedAt": "2026-12-21T08:06:42Z",
-              "prs": []
+              "prs": [
+                {
+                  "number": 1951,
+                  "title": "atomaton-update.yml に tag 入力を足し update-atomaton.ts の --tag へ渡す",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1951",
+                  "state": "OPEN",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-21T08:13:15Z"
+                }
+              ]
             },
             {
               "number": 1947,
@@ -972,6 +982,20 @@
           "updatedAt": "2026-12-21T06:49:25Z"
         }
       ]
+    },
+    {
+      "number": 1950,
+      "title": "新リリースの知らせが、更新で上書きしない定義（models.yaml など）を上書き対象として並べる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1950",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T08:12:10Z",
+      "prs": []
     },
     {
       "number": 1915,
@@ -10855,30 +10879,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-04T22:43:41Z"
-        }
-      ]
-    },
-    {
-      "number": 961,
-      "title": "awaiting-checks の期限切れ通知が、ノードの現在状態を読まずに「人の番」と言ってしまう",
-      "url": "https://github.com/yuma-seno/atomaton/issues/961",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-04T22:43:57Z",
-      "prs": [
-        {
-          "number": 964,
-          "title": "expire-checks-wait re-reads the node before it hands a wait to a person (#961)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/964",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-04T22:38:57Z"
         }
       ]
     }
