@@ -1161,7 +1161,16 @@ console.log(outcome);
   /** The dispatch's own run: in progress, and titled with the node it sits on. */
   const OWN_RUN = listing({ id: 900, title: "reviewer on #400", status: "in_progress" });
 
-  test("a person's command nobody is coming for is taken down, and the dispatch goes", () => {
+  /** The wrapped-up record a settling dispatch writes; `""` when it wrote none. */
+  const settleRecordOf = (ghCalls: string[][]): string => {
+    const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+    const body = record[record.indexOf("--body") + 1] ?? "";
+    return body.includes("atomaton:handover=wrapped-up") ? body : "";
+  };
+
+  // A dispatch is held only by a request `requestOf` returns as waiting, and a person's
+  // command is not one: it goes ahead and leaves the command for the claim to sweep.
+  test("a person's command is not an outstanding request, so the dispatch goes and leaves it", () => {
     const dead = { id: 300, body: "/engineer", user: { type: "User" }, created_at: ago(70) };
     const { outcome, ghCalls } = runHandoff({
       target: 400,
@@ -1172,11 +1181,8 @@ console.log(outcome);
     });
     expect(outcome).toBe("dispatched");
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
-    expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/300"))).toBe(true);
-    const notice = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
-    const body = notice[notice.indexOf("--body") + 1] ?? "";
-    expect(body).toContain("will never be run");
-    expect(body).toContain("No run exists for this request");
+    expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/300"))).toBe(false);
+    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
   });
 
   /**
@@ -1345,7 +1351,7 @@ console.log(outcome);
     }
   });
 
-  test("a machinery ask nobody is coming for is settled with its wrapped-up record", () => {
+  test("a dispatch marker is not an outstanding request, so nothing is settled and the dispatch goes", () => {
     const dead = {
       id: 300,
       body: "<!-- atomaton:dispatch=reviewer -->\nAtomaton: `reviewer` starting on this issue.",
@@ -1361,8 +1367,7 @@ console.log(outcome);
     });
     expect(outcome).toBe("dispatched");
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
-    const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
-    expect(record[record.indexOf("--body") + 1] ?? "").toContain("<!-- atomaton:handover=wrapped-up ask=300 run=0 -->");
+    expect(settleRecordOf(ghCalls)).toBe("");
   });
 
   /**
@@ -1374,7 +1379,7 @@ console.log(outcome);
    * as if somebody were still coming for it, while the guard kept taking the person's way
    * in (#986).
    */
-  test("a person's prose does not settle the machinery's dead ask", () => {
+  test("a person's prose neither holds nor settles the dispatch", () => {
     const dead = {
       id: 300,
       body: "<!-- atomaton:dispatch=reviewer -->\nAtomaton: `reviewer` starting on this issue.",
@@ -1403,13 +1408,12 @@ console.log(outcome);
       beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, dead.body, "Bot")],
     });
     expect(outcome).toBe("dispatched");
-    const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
-    expect(record[record.indexOf("--body") + 1] ?? "").toContain("<!-- atomaton:handover=wrapped-up ask=300 run=0 -->");
+    expect(settleRecordOf(ghCalls)).toBe("");
   });
 
-  test("a dead ask with a run for the node queued is still refused", () => {
-    // The other side of the judgement: a run IS coming, so the ask is live however old it
-    // is, and the refusal is what keeps a second run off the node.
+  test("a command with a run for the node queued no longer refuses the dispatch", () => {
+    // Only `requestOf` holds a dispatch now. A queued run is the claim path's to keep
+    // apart (`lockOf`), not the outstanding rule's.
     const dead = { id: 300, body: "/engineer", user: { type: "User" }, created_at: ago(70) };
     const { outcome, ghCalls } = runHandoff({
       target: 400,
@@ -1418,9 +1422,8 @@ console.log(outcome);
       env: { GITHUB_RUN_ID: "900" },
       beforeDispatch: listings({ entry: listing({ id: 901, title: "#400", status: "queued" }) }),
     });
-    expect(outcome).toBe("refused-outstanding");
-    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
-    expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/555"))).toBe(true);
+    expect(outcome).toBe("dispatched");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
     expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/300"))).toBe(false);
   });
 
@@ -1438,7 +1441,7 @@ console.log(outcome);
    * is read at the placeholder path by the cleanup, and the judgement's listing is read
    * against a slug `gh` can answer.
    */
-  test("a dispatch with no --repo still releases the dead ask, read against the repository it runs in", () => {
+  test("a dispatch with no --repo goes ahead without reading the node's runs", () => {
     const dead = {
       id: 300,
       body: "<!-- atomaton:dispatch=reviewer -->\nAtomaton: `reviewer` starting on this issue.",
@@ -1469,12 +1472,9 @@ console.log(outcome);
     });
     expect(outcome).toBe("dispatched");
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
-    // The judgement's own read, against a repository `gh` can resolve — not the placeholder.
-    const listCalls = ghCalls.filter((call) => call[0] === "run" && call[1] === "list");
-    expect(listCalls).toHaveLength(4);
-    for (const call of listCalls) expect(call[call.indexOf("--repo") + 1]).toBe("owner/repo");
-    const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
-    expect(record[record.indexOf("--body") + 1] ?? "").toContain("<!-- atomaton:handover=wrapped-up ask=300 run=0 -->");
+    // No request waits, so the standing-ask judgement and its run listing are never reached.
+    expect(ghCalls.some((call) => call[0] === "run" && call[1] === "list")).toBe(false);
+    expect(settleRecordOf(ghCalls)).toBe("");
   });
 
   /**
@@ -1490,7 +1490,7 @@ console.log(outcome);
    * the same trap: an ending elsewhere on the thread, whose run id a future reader might
    * reach for.
    */
-  test("a run that ended elsewhere on the thread is not the run the settled record names", () => {
+  test("an ending elsewhere on the thread leaves no settled record at all", () => {
     const handedOff = {
       id: 280,
       body: "/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=900 -->",
@@ -1515,9 +1515,7 @@ console.log(outcome);
       ],
     });
     expect(outcome).toBe("dispatched");
-    const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
-    expect(record[record.indexOf("--body") + 1] ?? "").toContain("<!-- atomaton:handover=wrapped-up ask=300 run=0 -->");
-    expect(record[record.indexOf("--body") + 1] ?? "").not.toContain("run=900");
+    expect(settleRecordOf(ghCalls)).toBe("");
   });
 });
 

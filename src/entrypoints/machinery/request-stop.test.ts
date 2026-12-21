@@ -566,8 +566,10 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     const r = stop(PARKED, []);
     expect(r.status).toBe(0);
     const bodies = posted(r);
-    expect(bodies).toHaveLength(2);
+    // The receipt, the park's ending, and the withdrawal of the waiting request.
+    expect(bodies).toHaveLength(3);
     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
+    expect(ENDED_TAG.readProse(bodies[2] ?? "")).toMatchObject({ verb: "stopped", run: 0 });
     expect(HANDOVER_TAG.has(bodies[1] ?? "")).toBe(false);
     // #1339: the sentence names the agent the parked run was, read off the thread, so the
     // person is given the command that starts work again rather than told to guess it.
@@ -592,8 +594,10 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     const r = stop(anonymous, []);
     expect(r.status).toBe(0);
     const bodies = posted(r);
-    expect(bodies).toHaveLength(2);
+    // The receipt, the park's ending, and the withdrawal of the waiting request.
+    expect(bodies).toHaveLength(3);
     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
+    expect(ENDED_TAG.readProse(bodies[2] ?? "")).toMatchObject({ verb: "stopped", run: 0 });
     expect(bodies[1]).toContain("came back to you");
     expect(bodies[1]).not.toContain("Comment `/");
   });
@@ -739,8 +743,10 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () => 
     const r = stop(held);
     expect(r.status).toBe(0);
     const bodies = posted(r);
-    expect(bodies).toHaveLength(2);
+    // The receipt, the park's ending, and the withdrawal of the waiting request.
+    expect(bodies).toHaveLength(3);
     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
+    expect(ENDED_TAG.readProse(bodies[2] ?? "")).toMatchObject({ verb: "stopped", run: 0 });
     expect(moved(r)).toContain("atomaton/waiting-for-person");
     expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
   });
@@ -830,8 +836,9 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     // which the notice follows. The tail in this file's `thread()` fixture IS that fourth
     // read, so the "claimed in the window" case below puts a claim on it that the
     // before never saw; a handback judged on a reused listing never reads it. The fifth
-    // is the holding read the receipt's own sentence is written from (#1051).
-    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(5);
+    // is the holding read the receipt's own sentence is written from (#1051), and the sixth
+    // is the request read the withdrawal is decided from.
+    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(6);
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     expect(posted(r), "the receipt, then the record").toHaveLength(2);
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
@@ -946,8 +953,10 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     );
     expect(r.status).toBe(0);
     const bodies = posted(r);
-    expect(bodies).toHaveLength(2);
+    // The receipt, the park's ending, and the withdrawal of the waiting request.
+    expect(bodies).toHaveLength(3);
     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
+    expect(ENDED_TAG.readProse(bodies[2] ?? "")).toMatchObject({ verb: "stopped", run: 0 });
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
   });
 });

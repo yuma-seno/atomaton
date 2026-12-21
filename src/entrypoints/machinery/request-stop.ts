@@ -104,6 +104,7 @@ import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, 
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { openClaimOn } from "../../adapters/github/thread.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
+import type { Request } from "../../domain/work/request.ts";
 import { readRequest } from "../../adapters/github/request-thread.ts";
 import { standingAskOn } from "../../adapters/github/node-lock.ts";
 import { askingRunId, listLiveRuns, liveRunForNode, liveRunIdsFor, type LiveRunListing } from "../../adapters/github/run-status.ts";
@@ -489,11 +490,26 @@ function main(): void {
   // way, and the park it might have ended is the smaller loss. `parkExit` decides
   // whether an ending applies at all.
   let park: { ask: number; run: number } | undefined;
+  let claim: ReturnType<typeof openClaimOn> = undefined;
   try {
-    park = parkExit(openClaimOn(repo, number));
+    claim = openClaimOn(repo, number);
+    park = parkExit(claim);
   } catch (e) {
     console.error(`::warning::could not read the thread on #${number}, so a parked turn could not be ended by this stop: ${e}`);
     park = undefined;
+  }
+
+  // The request the stop withdraws, read with the park and before anything is written. Not
+  // while a run still holds the node: its claim is open, the stop reaches the run through the
+  // receipt, and the run's own ending is what answers the request then — one written under
+  // it would be the run's turn closed by somebody else. Best-effort like the park's read:
+  // the stop and its receipt stand either way.
+  let waiting: Request | undefined;
+  try {
+    const request = claim === undefined || park !== undefined ? readRequest(repo, number) : undefined;
+    waiting = request?.state === "waiting" ? request : undefined;
+  } catch (e) {
+    console.error(`::warning::could not read the request on #${number}, so this stop could not withdraw it: ${e}`);
   }
 
   // The agent the ending names back (#1339): the same read `/resume` makes to fill in a
@@ -678,20 +694,14 @@ function main(): void {
 
   // The request, withdrawn last: the park's ending and the stranded record above are judged
   // against the newest comment of the thread, and this one is newer than both.
-  try {
-    const waiting = readRequest(repo, number);
-    if (waiting?.state === "waiting") {
-      const withdrawn = gh("issue", "comment", String(number), "--body", withdrawalNotice(waiting.ask));
-      if (withdrawn.code !== 0) {
-        console.error(
-          `::error::could not withdraw the request on #${number}, so it still reads as waiting: ${withdrawn.stderr || withdrawn.stdout}`,
-        );
-        failed = true;
-      }
+  if (waiting !== undefined) {
+    const withdrawn = gh("issue", "comment", String(number), "--body", withdrawalNotice(waiting.ask));
+    if (withdrawn.code !== 0) {
+      console.error(
+        `::error::could not withdraw the request on #${number}, so it still reads as waiting: ${withdrawn.stderr || withdrawn.stdout}`,
+      );
+      failed = true;
     }
-  } catch (e) {
-    console.error(`::error::could not read the request on #${number}, so this stop could not withdraw it: ${e}`);
-    failed = true;
   }
 
   console.error(

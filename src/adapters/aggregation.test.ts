@@ -994,7 +994,7 @@ describe("the aggregation scenes of #1196", () => {
    * past that window falls to the standing-ask judgement, which settles it where a person
    * can see it and then dispatches.
    */
-  test("a peer marker no run ever came for is settled, and the parent is still woken", () => {
+  test("a peer marker no run ever came for does not stand the parent down", () => {
     const hoursAgo = new Date(Date.now() - 120 * 60_000).toISOString();
     const { kind, ghCalls } = runGate([
       ...NO_SIBLINGS,
@@ -1012,8 +1012,8 @@ describe("the aggregation scenes of #1196", () => {
     expect(dispatched(ghCalls)).toBe(true);
     expect(
       ghCalls.some((c) => c[0] === "issue" && c[1] === "comment"),
-      "and the dead claim is written off on the thread, not left standing",
-    ).toBe(true);
+      "a marker is not a request `requestOf` returns, so there is nothing to write off",
+    ).toBe(false);
   }, 15_000);
 
   /**

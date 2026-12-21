@@ -920,7 +920,7 @@ export function wasLaunchedByAgentOn(repo: string, number: string | number): boo
  * its author it will not be acted on.
  */
 export function requestOutstandingOn(repo: string, number: string | number, excludeCommentId?: string | number): boolean {
-  return readThread(repo, number, excludeCommentId).shaped.requestWaiting;
+  return readThread(repo, number, excludeCommentId).shaped.waitingAsk !== undefined;
 }
 
 /** What a dispatch learns from one read of the thread after posting its marker. */
@@ -1001,6 +1001,8 @@ export function checkDispatchMarker(
   number: string | number,
   markerId: string | number,
   peersWith?: (body: string, at: string) => boolean,
+  /** The request this dispatch is serving: waiting is not outstanding when it is the one waiting. */
+  servedAsk?: number,
 ): MarkerCheck {
   const comments = listComments(repo, number);
 
@@ -1013,9 +1015,14 @@ export function checkDispatchMarker(
   const peerIds = peersWith === undefined ? [] : standingPeers(entries, peersWith);
   return {
     markerVisible,
-    outstanding: shapedThread(entries, readers).requestWaiting,
+    outstanding: waitingOther(shapedThread(entries, readers).waitingAsk, servedAsk),
     ...(peerIds.length === 0 ? {} : { peer: peerOf(peerIds, marker) }),
   };
+}
+
+/** Whether a request other than the one being served is waiting. */
+function waitingOther(waiting: number | undefined, served: number | undefined): boolean {
+  return waiting !== undefined && waiting !== served;
 }
 
 /** This dispatch's marker against the oldest peer still standing — `MarkerCheck.peer`. */
