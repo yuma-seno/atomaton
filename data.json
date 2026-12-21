@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T21:27:41.642Z",
-  "runNumber": "3383",
+  "generatedAt": "2026-12-21T21:41:33.598Z",
+  "runNumber": "3382",
   "issues": [
     {
       "number": 1978,
@@ -1255,6 +1255,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1996,
+          "title": "L3: Shipped release workflow atomaton-release.wac.ts that opens a marked PR",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1996",
+          "state": "running",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T21:41:32Z",
+          "prs": [
+            {
+              "number": 2015,
+              "title": "L3: shipped release workflow that opens a marked release PR",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2015",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T21:39:32Z"
+            }
+          ]
+        },
+        {
           "number": 1997,
           "title": "L4: auto-merge job in validate-pr, dispatchCd on workflow token, statuses:write contract test",
           "url": "https://github.com/yuma-seno/atomaton/issues/1997",
@@ -1266,20 +1290,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-21T21:27:40Z",
-          "prs": []
-        },
-        {
-          "number": 1996,
-          "title": "L3: Shipped release workflow atomaton-release.wac.ts that opens a marked PR",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1996",
-          "state": "running",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T21:27:22Z",
           "prs": []
         },
         {
