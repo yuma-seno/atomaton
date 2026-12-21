@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T03:12:23.279Z",
-  "runNumber": "3116",
+  "generatedAt": "2026-12-21T03:12:43.646Z",
+  "runNumber": "3117",
   "issues": [
     {
       "number": 1872,
@@ -30,8 +30,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1903",
               "state": "OPEN",
               "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-12-21T03:05:23Z"
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T03:12:38Z"
             }
           ]
         },
@@ -42,6 +42,20 @@
           "state": "running",
           "parent": 1872,
           "children": [
+            {
+              "number": 1911,
+              "title": "保留の印を requestOf の表示だけにする（#1898 の 4/6）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1911",
+              "state": "running",
+              "parent": 1898,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T03:12:42Z",
+              "prs": []
+            },
             {
               "number": 1910,
               "title": "stale-lock と patrol を requestOf で判断する（#1898 の 3/6）",
@@ -54,20 +68,6 @@
                 "total": 0
               },
               "updatedAt": "2026-12-21T03:12:22Z",
-              "prs": []
-            },
-            {
-              "number": 1911,
-              "title": "保留の印を requestOf の表示だけにする（#1898 の 4/6）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1911",
-              "state": "open",
-              "parent": 1898,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T03:12:14Z",
               "prs": []
             },
             {
@@ -994,6 +994,20 @@
       ]
     },
     {
+      "number": 1895,
+      "title": "死んだ run（ジョブ 0 件など）の報告を待ち続け、人の !stop も効かない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1895",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T03:12:35Z",
+      "prs": []
+    },
+    {
       "number": 1866,
       "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
       "url": "https://github.com/yuma-seno/atomaton/issues/1866",
@@ -1033,20 +1047,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-21T02:01:50Z",
-      "prs": []
-    },
-    {
-      "number": 1895,
-      "title": "死んだ run（ジョブ 0 件など）の報告を待ち続け、人の !stop も効かない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1895",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T01:00:01Z",
       "prs": []
     },
     {
