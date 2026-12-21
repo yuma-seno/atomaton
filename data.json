@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T18:06:30.106Z",
-  "runNumber": "3347",
+  "generatedAt": "2026-12-21T18:07:35.558Z",
+  "runNumber": "3344",
   "issues": [
     {
       "number": 1991,
@@ -216,7 +216,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T18:05:28Z"
+          "updatedAt": "2026-12-21T18:07:30Z"
         }
       ]
     },
@@ -362,14 +362,14 @@
               "number": 1910,
               "title": "stale-lock と patrol を requestOf で判断する（#1898 の 3/6）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1910",
-              "state": "running",
+              "state": "done",
               "parent": 1898,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T18:06:26Z",
+              "updatedAt": "2026-12-21T18:07:10Z",
               "prs": [
                 {
                   "number": 1984,
@@ -456,10 +456,10 @@
             }
           ],
           "progress": {
-            "done": 3,
+            "done": 4,
             "total": 5
           },
-          "updatedAt": "2026-12-21T18:06:15Z",
+          "updatedAt": "2026-12-21T18:07:13Z",
           "prs": []
         },
         {
