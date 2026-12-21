@@ -47,6 +47,7 @@ import { leftClosingReport } from "../../domain/record/closing-report.ts";
 import type { Session } from "../../domain/work/session.ts";
 import { sessionEndedAt, within, type RunRecord, type Window } from "../../domain/record/metrics-windows.ts";
 import { renderReport } from "../../domain/record/metrics-report.ts";
+import { listGhCallRecords } from "./lib/gh-call-records.ts";
 import { renderGhCalls, type GhCallRecord } from "../../domain/record/gh-calls.ts";
 import { parseTokenLine } from "../../domain/record/token-line.ts";
 
@@ -393,14 +394,19 @@ function sessionDates(paths: readonly string[]): Map<string, string> {
 }
 
 /**
- * Where the records are read from. The writing side (`listGhCallRecords`)
- * is a separate change; until it lands there is nothing to read and the section says so.
+ * The per-job records the jobs leave as artifacts. Like the tokens, one section of the
+ * report: failing to list them costs that section, not the sessions.
  */
-function ghCallRecords(): GhCallRecord[] {
-  return [];
+async function ghCallRecords(): Promise<GhCallRecord[]> {
+  try {
+    return await listGhCallRecords();
+  } catch (error) {
+    log(`could not read the gh call records: ${(error as Error).message}`);
+    return [];
+  }
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
     options: { repo: { type: "string" }, stdout: { type: "boolean" } },
@@ -452,7 +458,7 @@ function main(): void {
       // window printed the all-time total under its own heading.
       tokens.filter((t) => within(t.at, window, now)),
     );
-  const ghCalls = ghCallRecords();
+  const ghCalls = await ghCallRecords();
   const report =
     renderReport(metricsOf(sessions, tools, skills, tokens), forWindow, now) +
     `\n${renderGhCalls(ghCalls, now).join("\n")}`;
@@ -476,4 +482,4 @@ function main(): void {
   }
 }
 
-if (import.meta.main) main();
+if (import.meta.main) await main();
