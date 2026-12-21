@@ -1,33 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T10:13:50.956Z",
-  "runNumber": "3217",
+  "generatedAt": "2026-12-21T10:14:28.779Z",
   "issues": [
-    {
-      "number": 1950,
-      "title": "新リリースの知らせが、更新で上書きしない定義（models.yaml など）を上書き対象として並べる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1950",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T10:13:49Z",
-      "prs": [
-        {
-          "number": 1953,
-          "title": "新リリースの知らせ: 上書きされるパスから定義を外し、別見出しで示す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1953",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T09:42:25Z"
-        }
-      ]
-    },
     {
       "number": 1958,
       "title": "Actions の標準トークンの API 上限（1 時間 1000 回）を使い切り、run が次々と落ちる",
@@ -1123,7 +1098,17 @@
         "total": 0
       },
       "updatedAt": "2026-12-21T10:11:30Z",
-      "prs": []
+      "prs": [
+        {
+          "number": 1973,
+          "title": "docs: state the known limits of pushing with GITHUB_TOKEN",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1973",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T10:14:35Z"
+        }
+      ]
     },
     {
       "number": 1959,
@@ -1351,6 +1336,30 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 1950,
+      "title": "新リリースの知らせが、更新で上書きしない定義（models.yaml など）を上書き対象として並べる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1950",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T10:14:02Z",
+      "prs": [
+        {
+          "number": 1953,
+          "title": "新リリースの知らせ: 上書きされるパスから定義を外し、別見出しで示す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1953",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T09:42:25Z"
+        }
+      ]
     },
     {
       "number": 1926,
