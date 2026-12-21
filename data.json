@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:24:09.365Z",
-  "runNumber": "3203",
+  "generatedAt": "2026-12-21T09:24:19.028Z",
+  "runNumber": "3202",
   "issues": [
     {
       "number": 1954,
@@ -1075,6 +1075,20 @@
           "parent": 1958,
           "children": [
             {
+              "number": 1962,
+              "title": "gh 呼び出しの数え上げを全 job・全 MCP プロセスで記録に残す（GhCallRecord の書き出し）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1962",
+              "state": "running",
+              "parent": 1960,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T09:24:17Z",
+              "prs": []
+            },
+            {
               "number": 1963,
               "title": "GhCallRecord を run ごと・1 時間ごとに集計して metrics に出す",
               "url": "https://github.com/yuma-seno/atomaton/issues/1963",
@@ -1097,20 +1111,6 @@
                   "updatedAt": "2026-12-21T09:22:31Z"
                 }
               ]
-            },
-            {
-              "number": 1962,
-              "title": "gh 呼び出しの数え上げを全 job・全 MCP プロセスで記録に残す（GhCallRecord の書き出し）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1962",
-              "state": "running",
-              "parent": 1960,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T09:22:25Z",
-              "prs": []
             }
           ],
           "progress": {
