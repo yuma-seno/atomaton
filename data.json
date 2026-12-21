@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:16:25.003Z",
-  "runNumber": "1594",
+  "generatedAt": "2026-12-21T09:16:54.826Z",
+  "runNumber": "1593",
   "issues": [
     {
       "number": 1954,
@@ -511,7 +511,7 @@
                 "done": 0,
                 "total": 1
               },
-              "updatedAt": "2026-12-21T09:15:04Z",
+              "updatedAt": "2026-12-21T09:16:53Z",
               "prs": []
             },
             {
@@ -1033,6 +1033,20 @@
       ]
     },
     {
+      "number": 1839,
+      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T09:16:53Z",
+      "prs": []
+    },
+    {
       "number": 1959,
       "title": "人に返事を求めて終わった run が「子の完了待ち」の印を残し、人の返事が消される",
       "url": "https://github.com/yuma-seno/atomaton/issues/1959",
@@ -1059,10 +1073,39 @@
           "url": "https://github.com/yuma-seno/atomaton/issues/1960",
           "state": "running",
           "parent": 1958,
-          "children": [],
+          "children": [
+            {
+              "number": 1963,
+              "title": "GhCallRecord を run ごと・1 時間ごとに集計して metrics に出す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1963",
+              "state": "open",
+              "parent": 1960,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T09:16:47Z",
+              "prs": []
+            },
+            {
+              "number": 1962,
+              "title": "gh 呼び出しの数え上げを全 job・全 MCP プロセスで記録に残す（GhCallRecord の書き出し）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1962",
+              "state": "open",
+              "parent": 1960,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T09:16:41Z",
+              "prs": []
+            }
+          ],
           "progress": {
             "done": 0,
-            "total": 0
+            "total": 2
           },
           "updatedAt": "2026-12-21T09:13:59Z",
           "prs": []
@@ -1073,20 +1116,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T09:15:42Z",
-      "prs": []
-    },
-    {
-      "number": 1839,
-      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T09:15:08Z",
       "prs": []
     },
     {
@@ -10782,54 +10811,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-06T10:36:25Z"
-        }
-      ]
-    },
-    {
-      "number": 995,
-      "title": "検証の報告コメントを head ごとに1件に保つ",
-      "url": "https://github.com/yuma-seno/atomaton/issues/995",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-06T10:57:13Z",
-      "prs": [
-        {
-          "number": 999,
-          "title": "検証の報告コメントを head ごとに1件にする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/999",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-06T10:43:46Z"
-        }
-      ]
-    },
-    {
-      "number": 967,
-      "title": "誤った hand-back を根拠にした人のコマンド取り下げの連鎖を解消する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/967",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-05T17:05:56Z",
-      "prs": [
-        {
-          "number": 969,
-          "title": "expire-checks-wait acknowledges a command taken down during the wait it ends (#967)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/969",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-05T17:04:15Z"
         }
       ]
     }
