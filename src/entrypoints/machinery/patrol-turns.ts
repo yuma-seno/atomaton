@@ -150,7 +150,8 @@ import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapter
 import { listLiveRuns, runOutcomeFor, validationStranded, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { patrolLaunchGate } from "./launch-gate.ts";
 import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentOn, commentOnDetailed } from "../../adapters/github/comments.ts";
+import { readRequest } from "../../adapters/github/request-thread.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import {
   ENDED_TAG,
@@ -172,7 +173,7 @@ import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS, restartDecision, type RestartFacts } from "../../domain/work/patrol-restart.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
-import { ASK_RUN_GRACE_MINUTES, validationHoldStale } from "../../domain/work/stale-lock.ts";
+import { ASK_RUN_GRACE_MINUTES, askExpired, validationHoldStale } from "../../domain/work/stale-lock.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { readBaseSyncHolds } from "../../adapters/github/base-sync-hold.ts";
 import { RESOLVER_AGENT } from "./lib/base-sync-gate.ts";
@@ -897,15 +898,21 @@ function strandedAsk(
   runs: () => LiveRunListing,
 ): { readonly ask: number; readonly agent: string } | "skipped" | "waiting-on-children" {
   const number = node.number;
+  // A request `requestOf` still returns as waiting for an agent, past the stale-ask grace,
+  // with no run for the node: nothing is coming for it. It is read before the dispatch
+  // hold's judgement below, which only knows asks that a marker or a command made.
+  const waiting = expiredWaitingRequest(repo, number, runs);
+  if (waiting === "skipped") return "skipped";
+
   // The dispatch hold's own judgement, from its own read: `release` means nothing can
   // still take this ask up. It owns the rest of the rules on its own — an unclaimed,
   // answered or settled ask is `fresh`, a live run is `fresh`, a claimed ask is `fresh` unless its run
   // ended `failure` and left no ending (that run vanished, and only a restart answers it), a
   // machinery hold leaves no standing ask at all, and a run listing that failed is
   // `undetermined` rather than stale.
-  const judgement = standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs()));
-  if (judgement.standing === undefined || judgement.verdict !== "release") return "skipped";
-  const ask = judgement.standing.ask;
+  const judgement = waiting === undefined ? standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs())) : undefined;
+  if (waiting === undefined && (judgement?.standing === undefined || judgement.verdict !== "release")) return "skipped";
+  const ask = waiting ?? judgement!.standing!.ask;
 
   // The ask the judgement named, as the read above saw it. Missing means the thread moved
   // between two reads, and a node whose state cannot be pinned down is not one to start.
@@ -941,7 +948,34 @@ function strandedAsk(
       return "waiting-on-children";
     }
   }
+  // The expired request goes back to its sender before the restart starts the agent, so no
+  // reader sees it waiting once the patrol has acted on it. `refused` is the ending that
+  // gives a request back when nothing started on it (#194).
+  if (waiting !== undefined) {
+    const returned = commentOn(
+      repo,
+      number,
+      `${ENDED_TAG.write({ verb: "refused", answers: waiting, run: 0 })}\n${withLLMContext("exclude", `Atomaton: nothing started on [the request above](#issuecomment-${waiting}) in time, so it goes back to the agent that made it.`)}`,
+    );
+    if (!returned) return "skipped";
+  }
   return { ask, agent };
+}
+
+/**
+ * The ask of the newest request when `requestOf` returns it as waiting for an agent, it is
+ * past the stale-ask grace and no run for the node is live. `undefined` when no request
+ * qualifies; `"skipped"` when the run listing did not answer, because a failed listing is
+ * not an empty one.
+ */
+function expiredWaitingRequest(repo: string, number: number, runs: () => LiveRunListing): number | "skipped" | undefined {
+  const request = readRequest(repo, number);
+  if (request === undefined || request.state !== "waiting" || request.to !== "agent") return undefined;
+  const written = listComments(repo, number).find((comment) => comment.id === request.ask)?.created_at;
+  if (!askExpired(written, Date.now())) return undefined;
+  const live = liveRunForNode(repo, number, undefined, runs());
+  if (!live.read) return "skipped";
+  return live.live ? "skipped" : request.ask;
 }
 
 function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): Verdict {

@@ -37,7 +37,7 @@
 import { holderOf, type HandoverState, type ThreadHolder } from "./handover.ts";
 import type { Addressee } from "./addressee.ts";
 import { requestOf, type RequestEntry } from "./request.ts";
-import { ASK_RUN_GRACE_MINUTES } from "./stale-lock.ts";
+import { askExpired } from "./stale-lock.ts";
 
 /**
  * One thing that happened on a node, as far as this question is concerned: where the
@@ -952,8 +952,7 @@ function agentRequestWaiting(
 ): number | undefined {
   const request = requestOf(requests);
   if (request === undefined || request.state !== "waiting" || request.to !== "agent") return undefined;
-  const written = Date.parse(ats.get(request.ask) ?? "");
-  return !Number.isFinite(written) || nowMs - written < ASK_RUN_GRACE_MINUTES * 60_000 ? request.ask : undefined;
+  return askExpired(ats.get(request.ask), nowMs) ? undefined : request.ask;
 }
 
 /**

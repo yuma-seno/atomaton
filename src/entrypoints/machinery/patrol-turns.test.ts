@@ -528,6 +528,39 @@ describe("a restart's marker is a bot's request", () => {
   });
 });
 
+describe("a waiting request that expired", () => {
+  /** A hand-off to an agent: the request `requestOf` returns as waiting. */
+  function request(id: number, hours: number) {
+    return {
+      id,
+      body: `<!-- atomaton:ended=handoff answers=1 run=42 to=agent -->\n<!-- atomaton:next=reviewer -->\n\nAtomaton: handed to reviewer.\n\n/reviewer`,
+      user: { type: "Bot" },
+      created_at: hoursAgo(hours),
+    };
+  }
+  const returnedBodies = (calls: readonly (readonly string[])[]) =>
+    [...new Set(posted(calls).filter((body) => body.includes("atomaton:ended=refused answers=900")))];
+
+  test("is moved to returned by the patrol", () => {
+    const r = run(PASS, rules([markerVisible(), request(900, 3)]));
+    expect(r.status).toBe(0);
+    expect(returnedBodies(r.ghCalls)).toHaveLength(1);
+    expect(dispatched(r.ghCalls), "the agent is still started").toContain("agent=reviewer");
+  });
+
+  test("is left waiting inside the grace", () => {
+    const r = run(PASS, rules([request(900, 0.1)]));
+    expect(r.status).toBe(0);
+    expect(returnedBodies(r.ghCalls)).toEqual([]);
+  });
+
+  test("is not touched once a !stop withdrew it", () => {
+    const r = run(PASS, rules([request(900, 3), ending(901, "stopped", 900, 2.9)]));
+    expect(r.status).toBe(0);
+    expect(returnedBodies(r.ghCalls)).toEqual([]);
+  });
+});
+
 describe("patrol-turns.ts", () => {
   /**
    * The state the whole pass exists for: an agent was asked for, the dispatch never took,
