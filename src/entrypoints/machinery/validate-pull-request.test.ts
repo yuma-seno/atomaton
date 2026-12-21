@@ -252,6 +252,27 @@ describe("findReusableCiRun", () => {
     expect(findReusableCiRun(runs, ci, "abc123")?.id).toBe(1);
   });
 
+  // The mirror is judged against the newest run that judged the commit, so a pass older than
+  // that run's failure must not be adopted: the mirror would stand on a pass the latest run
+  // contradicts and every patrol would validate again.
+  test("does not adopt a pass that an older-started failure's newer run contradicts", () => {
+    const runs = [
+      ciRun({ id: 1, display_title: "Atomaton Check on abc123", conclusion: "success", created_at: "2026-08-15T09:00:00Z" }),
+      ciRun({ id: 2, display_title: "Atomaton Check on abc123", conclusion: "failure", created_at: "2026-08-15T10:00:00Z" }),
+    ];
+    expect(findReusableCiRun(runs, ci, "abc123")).toBeUndefined();
+  });
+
+  // A Re-run moves `run_started_at` and not `created_at`: the run created first but
+  // re-run last is the newest, so its pass is the verdict and the later-created failure is not.
+  test("a pass re-run after a failure that was created later is adopted", () => {
+    const runs = [
+      ciRun({ id: 1, display_title: "Atomaton Check on abc123", conclusion: "success", created_at: "2026-08-15T09:00:00Z", run_started_at: "2026-08-15T12:00:00Z" }),
+      ciRun({ id: 2, display_title: "Atomaton Check on abc123", conclusion: "failure", created_at: "2026-08-15T10:00:00Z" }),
+    ];
+    expect(findReusableCiRun(runs, ci, "abc123")?.id).toBe(1);
+  });
+
   // The other half of #811: with the failure out of the way, a run somebody already
   // started is the one worth waiting for. Dispatching a third would duplicate what is
   // already counting down.

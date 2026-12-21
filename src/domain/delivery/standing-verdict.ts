@@ -215,7 +215,7 @@ export interface CiRunVerdict {
  * disagree with. `cancelled` was superseded and `action_required` never ran
  * (`adapters/actions/ci-run.ts`), so neither says anything about the commit.
  */
-function judged(ci: CiRunVerdict): boolean {
+export function ciRunJudged(ci: CiRunVerdict): boolean {
   const conclusion = (ci.conclusion ?? "").trim().toLowerCase();
   return ci.status === COMPLETED && (conclusionPassed(conclusion) || conclusion === "failure" || conclusion === "timed_out");
 }
@@ -236,7 +236,7 @@ function verdictFor(runs: readonly ReportedCheckRun[], name: string, ci?: CiRunV
   const recorded = mirrors.length > 0 ? recordedCiConclusion(spoken) : undefined;
   const mirroredCiPassed = recorded === undefined ? standing === "passing" : conclusionPassed(recorded);
   const behindCiRun =
-    ci !== undefined && judged(ci) && standing !== "pending" && mirroredCiPassed !== (standingOf(ci) === "passing");
+    ci !== undefined && ciRunJudged(ci) && standing !== "pending" && mirroredCiPassed !== (standingOf(ci) === "passing");
   const behindJobRun =
     standing !== "passing" &&
     ofName.some(
