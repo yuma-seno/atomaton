@@ -465,21 +465,24 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
 /**
  * The issue that owns the tree this run works in, or why this run is not inside one.
  *
- * An issue run's owner is its parent. A pull request run's is the issue it delivers,
- * which the pull request names in its own body: nothing is under a pull request.
+ * The owner is the parent of the run's issue, from an issue run and a pull request run
+ * alike. A pull request has nothing under it, so a pull request run's issue is the one it
+ * delivers, named in its own body; that issue is the child, and the tree is its parent's.
  */
 function treeOwner(node: number): { owner: number } | { problem: string } {
+  let issue = node;
   if (isPrRun()) {
     const read = readPullRequest<{ body?: string }>(REPO, node, "body");
-    const owner = read.known ? PARENT_ISSUE_TAG.readProse(read.value.body ?? "") : undefined;
-    return owner === undefined
-      ? { problem: `pull request #${node} names no issue it delivers, so there is no owner to report to.` }
-      : { owner };
+    const delivered = read.known ? PARENT_ISSUE_TAG.readProse(read.value.body ?? "") : undefined;
+    if (delivered === undefined) {
+      return { problem: `pull request #${node} names no issue it delivers, so there is no owner to report to.` };
+    }
+    issue = delivered;
   }
-  const found = parentIssueOf(REPO, node);
+  const found = parentIssueOf(REPO, issue);
   if (!found.known) return { problem: `${found.why}, so the owner of the tree could not be found.` };
   if (found.parent === 0) {
-    return { problem: `#${node} has no parent: this run's issue owns its tree, so it decides about the defect itself.` };
+    return { problem: `#${issue} has no parent: this run's issue owns its tree, so it decides about the defect itself.` };
   }
   return { owner: found.parent };
 }
