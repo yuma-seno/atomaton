@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T23:03:51.959Z",
-  "runNumber": "3393",
+  "generatedAt": "2026-12-21T23:09:10.011Z",
+  "runNumber": "1670",
   "issues": [
     {
       "number": 1991,
@@ -798,7 +798,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T22:48:18Z"
+              "updatedAt": "2026-12-21T23:04:24Z"
             }
           ]
         }
@@ -1210,6 +1210,20 @@
       "parent": null,
       "children": [
         {
+          "number": 2017,
+          "title": "Remove the dispatch from check_merge_readiness; a head nothing started becomes a person-needed blocker",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2017",
+          "state": "open",
+          "parent": 1978,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T23:07:00Z",
+          "prs": []
+        },
+        {
           "number": 1987,
           "title": "Trace and fix: validation run 50761961415 never registered as atomaton-check on PR #1942's head",
           "url": "https://github.com/yuma-seno/atomaton/issues/1987",
@@ -1274,9 +1288,9 @@
       ],
       "progress": {
         "done": 3,
-        "total": 3
+        "total": 4
       },
-      "updatedAt": "2026-12-21T23:03:33Z",
+      "updatedAt": "2026-12-21T23:09:08Z",
       "prs": [
         {
           "number": 2011,
@@ -9596,7 +9610,7 @@
           "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-10T05:04:34Z"
+          "updatedAt": "2026-12-21T23:07:09Z"
         }
       ]
     },
@@ -10890,20 +10904,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-07T16:16:09Z",
-      "prs": []
-    },
-    {
-      "number": 1056,
-      "title": "claim した run が終了コメントなしに success で終わり、run watch の settlement も付かない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1056",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-07T16:16:08Z",
       "prs": []
     }
   ]
