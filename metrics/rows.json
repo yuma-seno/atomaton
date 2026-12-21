@@ -82458,43 +82458,6 @@
     ]
   },
   {
-    "path": "sessions/issue-1909/reviewer.json",
-    "agent": "reviewer",
-    "messages": 17,
-    "calls": 5,
-    "failed": 1,
-    "refused": 0,
-    "skills": [],
-    "reported": true,
-    "tools": {
-      "get_workflow_run": 1,
-      "get_job_log": 2,
-      "grep": 2
-    },
-    "acts": {},
-    "runs": [
-      {
-        "started": "2026-12-21T04:08:36Z",
-        "ended": "2026-12-21T04:08:59Z",
-        "seconds": 23,
-        "ended_because": "completed",
-        "messages": 17,
-        "compactions": 0,
-        "iterations": 5,
-        "server_calls": {
-          "files_readonly": {
-            "grep": 2
-          },
-          "github": {
-            "get_job_log": 2,
-            "get_workflow_run": 1
-          }
-        },
-        "loop_recoveries": 0
-      }
-    ]
-  },
-  {
     "path": "sessions/issue-1911/atomaton.json",
     "agent": "atomaton",
     "messages": 11,
@@ -82694,31 +82657,6 @@
             "bash": 2
           }
         },
-        "loop_recoveries": 0
-      }
-    ]
-  },
-  {
-    "path": "sessions/issue-1913/reviewer.json",
-    "agent": "reviewer",
-    "messages": 7,
-    "calls": 0,
-    "failed": 0,
-    "refused": 0,
-    "skills": [],
-    "reported": true,
-    "tools": {},
-    "acts": {},
-    "runs": [
-      {
-        "started": "2026-12-21T04:08:44Z",
-        "ended": "2026-12-21T04:08:55Z",
-        "seconds": 11,
-        "ended_because": "completed",
-        "messages": 7,
-        "compactions": 0,
-        "iterations": 1,
-        "server_calls": {},
         "loop_recoveries": 0
       }
     ]
