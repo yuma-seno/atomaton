@@ -84286,6 +84286,43 @@
     ]
   },
   {
+    "path": "sessions/issue-1938/reviewer.json",
+    "agent": "reviewer",
+    "messages": 18,
+    "calls": 6,
+    "failed": 1,
+    "refused": 0,
+    "skills": [],
+    "reported": true,
+    "tools": {
+      "grep": 4,
+      "read": 1,
+      "check_merge_readiness": 1
+    },
+    "acts": {},
+    "runs": [
+      {
+        "started": "2026-12-21T08:16:05Z",
+        "ended": "2026-12-21T08:16:34Z",
+        "seconds": 29,
+        "ended_because": "completed",
+        "messages": 18,
+        "compactions": 0,
+        "iterations": 7,
+        "server_calls": {
+          "files_readonly": {
+            "grep": 4,
+            "read": 1
+          },
+          "github": {
+            "check_merge_readiness": 1
+          }
+        },
+        "loop_recoveries": 0
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-194/archive/atomaton-1.json",
     "agent": "atomaton",
     "messages": 135,
@@ -84531,6 +84568,58 @@
           }
         },
         "started": "2026-10-24T12:19:35Z"
+      }
+    ]
+  },
+  {
+    "path": "sessions/issue-1943/engineer.json",
+    "agent": "engineer",
+    "messages": 26,
+    "calls": 11,
+    "failed": 1,
+    "refused": 0,
+    "skills": [
+      "conventions"
+    ],
+    "reported": false,
+    "tools": {
+      "list": 1,
+      "read": 2,
+      "load_skill": 1,
+      "bash": 1,
+      "write": 2,
+      "glob": 1,
+      "commit_and_push": 1,
+      "create_pr": 2
+    },
+    "acts": {
+      "open": 1
+    },
+    "runs": [
+      {
+        "started": "2026-12-21T08:09:19Z",
+        "ended": "2026-12-21T08:16:49Z",
+        "seconds": 450,
+        "ended_because": "completed",
+        "messages": 26,
+        "compactions": 0,
+        "iterations": 16,
+        "server_calls": {
+          "files": {
+            "glob": 1,
+            "list": 1,
+            "read": 2,
+            "write": 2
+          },
+          "github": {
+            "commit_and_push": 1,
+            "create_pr": 2
+          },
+          "shell": {
+            "bash": 1
+          }
+        },
+        "loop_recoveries": 0
       }
     ]
   },
