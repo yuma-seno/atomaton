@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T08:46:54.028Z",
-  "runNumber": "431",
+  "generatedAt": "2026-12-21T09:07:20.427Z",
+  "runNumber": "3196",
   "issues": [
+    {
+      "number": 1839,
+      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T09:05:56Z",
+      "prs": []
+    },
     {
       "number": 1954,
       "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
@@ -183,8 +197,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1903",
               "state": "OPEN",
               "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T08:43:52Z"
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-21T09:05:15Z"
             }
           ]
         },
@@ -414,6 +428,20 @@
           "parent": 1935,
           "children": [
             {
+              "number": 1946,
+              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
+              "state": "needs",
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T09:06:59Z",
+              "prs": []
+            },
+            {
               "number": 1943,
               "title": "canary-verdict.ts: canary の事実から promote/hold を決める純粋関数とテスト",
               "url": "https://github.com/yuma-seno/atomaton/issues/1943",
@@ -432,8 +460,8 @@
                   "url": "https://github.com/yuma-seno/atomaton/pull/1952",
                   "state": "OPEN",
                   "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-21T08:35:03Z"
+                  "checks": "FAILURE",
+                  "updatedAt": "2026-12-21T09:07:18Z"
                 }
               ]
             },
@@ -456,8 +484,8 @@
                   "url": "https://github.com/yuma-seno/atomaton/pull/1951",
                   "state": "OPEN",
                   "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-21T08:35:07Z"
+                  "checks": "FAILURE",
+                  "updatedAt": "2026-12-21T09:04:06Z"
                 }
               ]
             },
@@ -484,20 +512,6 @@
                   "updatedAt": "2026-12-21T08:43:46Z"
                 }
               ]
-            },
-            {
-              "number": 1946,
-              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
-              "state": "open",
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T08:45:16Z",
-              "prs": []
             },
             {
               "number": 1947,
@@ -541,7 +555,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T08:27:49Z"
+              "updatedAt": "2026-12-21T09:04:59Z"
             }
           ]
         },
@@ -770,20 +784,6 @@
           "updatedAt": "2026-12-20T08:19:21Z"
         }
       ]
-    },
-    {
-      "number": 1839,
-      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T07:35:13Z",
-      "prs": []
     },
     {
       "number": 1845,
@@ -1043,6 +1043,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-21T08:42:02Z",
+      "prs": []
+    },
+    {
+      "number": 1958,
+      "title": "Actions の標準トークンの API 上限（1 時間 1000 回）を使い切り、run が次々と落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1958",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T09:05:57Z",
       "prs": []
     },
     {
@@ -10829,35 +10843,11 @@
               "updatedAt": "2026-12-05T03:05:07Z"
             }
           ]
-        },
-        {
-          "number": 985,
-          "title": "未請求の機械保持 ask が死んだことを判定する共通の装置（stale-lock の拡張）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/985",
-          "state": "done",
-          "parent": 984,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-05T02:37:39Z",
-          "prs": [
-            {
-              "number": 988,
-              "title": "未請求の機械保持 ask が死んだことを判定する共通の装置（stale-lock）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/988",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-05T02:35:33Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 3,
-        "total": 3
+        "done": 2,
+        "total": 2
       },
       "updatedAt": "2026-12-05T04:29:29Z",
       "prs": [
