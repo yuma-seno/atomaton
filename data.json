@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T14:31:41.598Z",
-  "runNumber": "3298",
+  "generatedAt": "2026-12-21T14:34:10.752Z",
+  "runNumber": "3297",
   "issues": [
     {
       "number": 1978,
@@ -22,7 +22,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T14:16:26Z",
+          "updatedAt": "2026-12-21T14:33:01Z",
           "prs": []
         },
         {
@@ -68,8 +68,32 @@
         "done": 2,
         "total": 3
       },
-      "updatedAt": "2026-12-21T14:20:49Z",
+      "updatedAt": "2026-12-21T14:33:02Z",
       "prs": []
+    },
+    {
+      "number": 1954,
+      "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1954",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T14:32:08Z",
+      "prs": [
+        {
+          "number": 1973,
+          "title": "docs: state the known limits of pushing with GITHUB_TOKEN",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1973",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T14:34:07Z"
+        }
+      ]
     },
     {
       "number": 1957,
@@ -91,7 +115,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T14:14:32Z"
+          "updatedAt": "2026-12-21T14:34:16Z"
         },
         {
           "number": 1977,
@@ -563,7 +587,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T13:28:16Z"
+                  "updatedAt": "2026-12-21T14:33:58Z"
                 }
               ]
             },
@@ -689,31 +713,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T14:20:03Z"
-        }
-      ]
-    },
-    {
-      "number": 1954,
-      "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1954",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T10:18:31Z",
-      "prs": [
-        {
-          "number": 1973,
-          "title": "docs: state the known limits of pushing with GITHUB_TOKEN",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1973",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T14:30:02Z"
+          "updatedAt": "2026-12-21T14:32:37Z"
         }
       ]
     },
@@ -732,34 +732,10 @@
           "parent": 1958,
           "children": [
             {
-              "number": 1963,
-              "title": "GhCallRecord を run ごと・1 時間ごとに集計して metrics に出す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1963",
-              "state": "needs",
-              "parent": 1960,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T09:33:23Z",
-              "prs": [
-                {
-                  "number": 1964,
-                  "title": "GhCallRecord を run ごと・1 時間ごとに集計して metrics に出す",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1964",
-                  "state": "OPEN",
-                  "draft": false,
-                  "checks": "FAILURE",
-                  "updatedAt": "2026-12-21T14:31:39Z"
-                }
-              ]
-            },
-            {
               "number": 1962,
               "title": "gh 呼び出しの数え上げを全 job・全 MCP プロセスで記録に残す（GhCallRecord の書き出し）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1962",
-              "state": "running",
+              "state": "needs",
               "parent": 1960,
               "children": [
                 {
@@ -805,8 +781,32 @@
                 "done": 1,
                 "total": 2
               },
-              "updatedAt": "2026-12-21T14:20:00Z",
+              "updatedAt": "2026-12-21T14:33:14Z",
               "prs": []
+            },
+            {
+              "number": 1963,
+              "title": "GhCallRecord を run ごと・1 時間ごとに集計して metrics に出す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1963",
+              "state": "needs",
+              "parent": 1960,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T09:33:23Z",
+              "prs": [
+                {
+                  "number": 1964,
+                  "title": "GhCallRecord を run ごと・1 時間ごとに集計して metrics に出す",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1964",
+                  "state": "OPEN",
+                  "draft": false,
+                  "checks": "FAILURE",
+                  "updatedAt": "2026-12-21T14:31:39Z"
+                }
+              ]
             }
           ],
           "progress": {
