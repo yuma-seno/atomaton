@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:27:08.764Z",
-  "runNumber": "3205",
+  "generatedAt": "2026-12-21T09:28:08.878Z",
+  "runNumber": "3206",
   "issues": [
     {
       "number": 1954,
@@ -439,8 +439,18 @@
                 "done": 0,
                 "total": 1
               },
-              "updatedAt": "2026-12-21T09:27:07Z",
-              "prs": []
+              "updatedAt": "2026-12-21T09:27:37Z",
+              "prs": [
+                {
+                  "number": 1965,
+                  "title": "release: release.yml から apply-to-self を外す（#1946）",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1965",
+                  "state": "OPEN",
+                  "draft": true,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-21T09:27:48Z"
+                }
+              ]
             },
             {
               "number": 1943,
@@ -1038,10 +1048,53 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1839",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1968,
+          "title": "validate の起動失敗とラベル付け替えの失敗が、巡回で自動で直ることを試験で示す（2b・3）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1968",
+          "state": "open",
+          "parent": 1839,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T09:28:06Z",
+          "prs": []
+        },
+        {
+          "number": 1967,
+          "title": "run の名前の作り方と読み方を 1 つの出入口にし、PR 上の Manual Comment の run を patrol から見えるようにする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1967",
+          "state": "open",
+          "parent": 1839,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T09:27:59Z",
+          "prs": []
+        },
+        {
+          "number": 1966,
+          "title": "settled の依頼にも「run が消えた」判定を当て、取る前に落ちた依頼を patrol が出し直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1966",
+          "state": "open",
+          "parent": 1839,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T09:27:50Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 3
       },
       "updatedAt": "2026-12-21T09:25:41Z",
       "prs": []
@@ -1085,7 +1138,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T09:25:33Z",
+              "updatedAt": "2026-12-21T09:28:07Z",
               "prs": []
             },
             {
@@ -10662,35 +10715,11 @@
               "updatedAt": "2026-12-06T17:25:26Z"
             }
           ]
-        },
-        {
-          "number": 1000,
-          "title": "#998 の引き渡し判定を一つの共有判定にまとめ、#961 の期限切れ経路をそれに載せる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1000",
-          "state": "done",
-          "parent": 998,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-06T12:18:25Z",
-          "prs": [
-            {
-              "number": 1003,
-              "title": "#998 の引き渡し判定を共有判定 handbackStands にまとめ、expire-checks-wait をそれに載せ替える",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1003",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-06T12:18:46Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 5,
-        "total": 5
+        "done": 4,
+        "total": 4
       },
       "updatedAt": "2026-12-06T21:59:33Z",
       "prs": [
@@ -10773,54 +10802,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-06T13:28:42Z"
-        }
-      ]
-    },
-    {
-      "number": 994,
-      "title": "stop・クローズの受領通知を、行為者本人には出さない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/994",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-06T11:49:40Z",
-      "prs": [
-        {
-          "number": 1002,
-          "title": "本人が止めた・閉じたときは受領コメントを出さない",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1002",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-06T11:34:19Z"
-        }
-      ]
-    },
-    {
-      "number": 996,
-      "title": "「レビュアー未指定なら人が引き取る」の宣言を1箇所に一本化する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/996",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-06T10:57:18Z",
-      "prs": [
-        {
-          "number": 997,
-          "title": "Say \"person takes over\" in one place: unattendedNotice, not the waiting comment",
-          "url": "https://github.com/yuma-seno/atomaton/pull/997",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-06T10:36:25Z"
         }
       ]
     }
