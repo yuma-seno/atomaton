@@ -2987,6 +2987,89 @@ describe("mcp/github.ts", () => {
   }, 60_000);
 
   /**
+   * A call that timed out may have pushed already, and its retry sees "up to date".
+   * What the head owes is a validation, not a push, so the dispatch happens there too —
+   * once: a head that already has its hold is being validated or has been.
+   */
+  describe("merge_base_into_branch dispatches validation for the head it leaves", () => {
+    const calls = (dir: string): string[][] =>
+      readFileSync(join(dir, "gh.log"), "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+    const dispatches = (dir: string) => calls(dir).filter((argv) => argv[0] === "workflow" && argv[1] === "run");
+    const holdsPosted = (dir: string) =>
+      calls(dir).filter((argv) => argv.some((a) => a.includes("issues/123/comments")) && argv.includes("POST"));
+
+    function run(work: string, dir: string, thread: unknown[]) {
+      return sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 28, method: "tools/call", params: { name: "merge_base_into_branch", arguments: {} } },
+        {
+          ...mergeBaseEnv(dir),
+          FAKE_GH_RESPONSES: JSON.stringify([
+            linkHistoryRule(1, null),
+            { match: ["repo", "view"], stdout: JSON.stringify({ defaultBranchRef: { name: "main" } }) },
+            { match: ["pr", "list"], stdout: JSON.stringify([{ number: 123, isCrossRepository: false }]) },
+            { match: ["api", "pulls/123/files"], stdout: "[]" },
+            { match: ["issues/123/comments", "POST"], stdout: "555" },
+            { match: ["issues/123/comments"], stdout: JSON.stringify(thread) },
+            { match: ["workflow", "run"], stdout: "" },
+          ]),
+        },
+        work,
+      );
+    }
+
+    test("up to date with no validation for the head: the hold is posted and one run dispatched", async () => {
+      const { root, work } = makeMergeBaseFixture();
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-base-env-"));
+      try {
+        const response = await run(work, dir, []);
+        expect(JSON.parse(response.result.content[0].text)).toMatchObject({ status: "up_to_date" });
+        expect(holdsPosted(dir)).toHaveLength(1);
+        expect(dispatches(dir)).toHaveLength(1);
+      } finally {
+        removeTemp(root);
+        removeTemp(dir);
+      }
+    }, 60_000);
+
+    test("up to date with a hold already naming the head: nothing is posted or dispatched", async () => {
+      const { root, work } = makeMergeBaseFixture();
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-base-env-"));
+      try {
+        const head = git(work, "rev-parse", "HEAD");
+        const held = [{
+          id: 900,
+          body: `<!-- atomaton:hold=validation head=${head} ask=12 run=34 -->\nAtomaton: CI is running.`,
+          created_at: "2026-10-24T09:00:00Z",
+          user: { type: "Bot" },
+        }];
+        const response = await run(work, dir, held);
+        expect(JSON.parse(response.result.content[0].text)).toMatchObject({ status: "up_to_date" });
+        expect(holdsPosted(dir)).toHaveLength(0);
+        expect(dispatches(dir)).toHaveLength(0);
+      } finally {
+        removeTemp(root);
+        removeTemp(dir);
+      }
+    }, 60_000);
+
+    test("a merge that moved the remote dispatches exactly once", async () => {
+      const { root, seed, work } = makeMergeBaseFixture();
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-base-env-"));
+      try {
+        commitOnMain(seed, "README.md", "readme, updated\n");
+        const response = await run(work, dir, []);
+        expect(JSON.parse(response.result.content[0].text)).toMatchObject({ status: "merged" });
+        expect(holdsPosted(dir)).toHaveLength(1);
+        expect(dispatches(dir)).toHaveLength(1);
+      } finally {
+        removeTemp(root);
+        removeTemp(dir);
+      }
+    }, 60_000);
+  });
+
+  /**
    * A merge base that really is absent is the tool's to say plainly. git's own
    * `refusing to merge unrelated histories` is true of the branches here, and the run
    * should hear that with nothing half-done behind it.
