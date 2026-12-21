@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T13:56:00.139Z",
+  "generatedAt": "2026-12-21T14:00:27.014Z",
   "runNumber": "3284",
   "issues": [
     {
@@ -1221,16 +1221,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T13:37:16Z",
+          "updatedAt": "2026-12-21T13:58:14Z",
           "prs": [
             {
               "number": 1985,
               "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
               "url": "https://github.com/yuma-seno/atomaton/pull/1985",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T13:55:57Z"
+              "updatedAt": "2026-12-21T14:00:21Z"
             }
           ]
         },
