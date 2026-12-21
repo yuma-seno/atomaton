@@ -320,6 +320,17 @@ export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
     ),
 });
 
+/** `report_to_owner`'s arguments: the report, and nothing else, because the owner is found from the run's own node. */
+export const REPORT_TO_OWNER_SCHEMA = z.object({
+  body: z
+    .string()
+    .describe(
+      "The report, in prose: what is wrong in the tree's code, how to reproduce it, and where. " +
+        "Written for the owner's agent, which decides whether to fix it or split it into a child. " +
+        "Required in substance: an empty body is refused.",
+    ),
+});
+
 export const LIST_ISSUES_SCHEMA = z.object({
   state: z.enum(["open", "closed", "all"]).optional().describe("Issue state filter. Defaults to 'open'."),
   labels: stringArray("Return only issues matching these repository labels.").optional(),

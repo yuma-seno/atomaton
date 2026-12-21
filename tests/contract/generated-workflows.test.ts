@@ -1476,6 +1476,21 @@ describe("generated workflows", () => {
    * Both of these were gaps found by moving this repository's own pipeline onto the
    * shipped workflows, and both fail silently rather than loudly.
    */
+  /**
+   * The launch-gate job settles a launch held for CI. It is part of every `atomaton-check`
+   * run, so two things keep it from turning a pull request's checks red: it runs only for a
+   * parent that has a launch record, and the verdict job does not wait on it.
+   */
+  test("the launch-gate job runs only for a parent with a launch record, and the verdict does not need it", () => {
+    const jobs = load("atomaton-check.yml").jobs ?? {};
+    const gate = jobs["launch-gate"];
+    expect(gate, "the launch-gate job exists").toBeDefined();
+    expect(gate?.if, "it runs only when a parent with a launch record was found").toContain("needs.atomaton-check.outputs.parent != ''");
+    expect(jobs[CHECK_JOB_NAME]?.needs ?? [], "the verdict must not wait on the launch").not.toContain("launch-gate");
+    const finder = (jobs[CHECK_JOB_NAME]?.steps ?? []).find((s) => s.id === "launch_parent");
+    expect(finder?.run, "the parent is output only when a launch is waiting").toContain("launch-gate-waiting");
+  });
+
   test("the shipped workflows cover the paths a project's pipeline needs", () => {
     const check = load("atomaton-check.yml");
     // Without this a person's pull request gets no check at all: an agent's is
@@ -1686,6 +1701,24 @@ describe("generated workflows", () => {
    */
   test("the shipped ruleset is the build's output, written from the required check's name", () => {
     expect(readFileSync("dist/.github/atomaton/rulesets/main.json", "utf8")).toBe(mainRuleset());
+  });
+
+  /**
+   * "Required" means required against the latest base: a green run on a stale branch
+   * says nothing about the merged result. Only the default branch carries the rule;
+   * a working branch (`atomaton/issue-*`) must stay pushable before CI has run.
+   */
+  test("the shipped ruleset requires the check to be up to date, for the default branch only", () => {
+    const shipped = readFileSync("dist/.github/atomaton/rulesets/main.json", "utf8");
+    const ruleset = JSON.parse(shipped) as {
+      conditions?: { ref_name?: { include?: string[] } };
+      rules?: { type?: string; parameters?: { strict_required_status_checks_policy?: boolean } }[];
+    };
+    const rule = (ruleset.rules ?? []).find((r) => r.type === "required_status_checks");
+    expect(rule?.parameters?.strict_required_status_checks_policy).toBe(true);
+    expect(ruleset.conditions?.ref_name?.include).toEqual(["~DEFAULT_BRANCH"]);
+    // The file in the tree is the one people import; it must say what the build writes.
+    expect(JSON.parse(readFileSync(".github/atomaton/rulesets/main.json", "utf8"))).toEqual(ruleset);
   });
 
   /**

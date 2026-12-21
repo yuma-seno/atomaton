@@ -141,6 +141,7 @@ import { ghPaginated, ghRead } from "../../adapters/github/gh.ts";
 import { openUnderOf } from "../../adapters/github/issue-links.ts";
 import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { listLiveRuns, type LiveRunListing } from "../../adapters/github/run-status.ts";
+import { patrolLaunchGate } from "./launch-gate.ts";
 import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
@@ -1034,6 +1035,16 @@ function main(): void {
     refused: 0,
   };
   for (const node of nodes) {
+    // A launch held for CI that nothing settled. Its own pass and its own records: the
+    // turn state machine below never sees it, and it never writes a turn event.
+    if (node.pull_request === undefined) {
+      try {
+        const settled = patrolLaunchGate(repo, node.number, PATROL_ATTEMPT_LIMIT);
+        if (settled !== undefined) log(`#${node.number}: launch held for CI: ${settled}`);
+      } catch (error) {
+        console.error(`[patrol-turns] #${node.number}: launch gate: ${(error as Error).message}`);
+      }
+    }
     try {
       tally[patrolNode(repo, node, runs)] += 1;
     } catch (error) {

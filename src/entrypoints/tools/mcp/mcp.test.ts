@@ -71,10 +71,12 @@ function confirmedComment(number: number, id = 9001): { match: string[]; stdout?
  * state rule from answering the thread read with an object no comment list can be made
  * of.
  */
-function launchableParent(number: number): { match: string[]; notMatch?: string[]; stdout: string }[] {
+function launchableParent(number: number): FakeGhRule[] {
   return [
     { match: ["api", `issues/${number}`], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
     { match: ["api", `issues/${number}/comments`], stdout: "[]" },
+    // The parent has no branch on origin, so the launch is not held for CI and dispatches as it always did.
+    { match: ["api", `git/ref/heads/atomaton/issue-${number}`], code: 1, stderr: "gh: Not Found (HTTP 404)" },
   ];
 }
 
@@ -3737,6 +3739,143 @@ describe("mcp/github.ts", () => {
     });
   }
 
+  /**
+   * A defect found inside a tree goes to the tree's owner, not to an issue with no parent.
+   * `create_root_issue` stays for what is not the tree's code, and still files from inside
+   * a tree: an environment issue is filed from a child with `waiting_issue`.
+   */
+  describe("report_to_owner and create_root_issue inside a work tree", () => {
+    const callsOf = (log: string): string[][] =>
+      readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+    const ownerThread: FakeGhRule[] = [
+      { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
+      { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 900, user: { login: "github-actions[bot]", type: "Bot" }, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
+      { match: ["api", "issues/7"], stdout: JSON.stringify({ state: "open" }) },
+      { match: ["workflow", "run"], stdout: "" },
+    ];
+
+    test("an issue run's report lands on its parent's thread, wakes the parent's agent and creates no issue", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-report-owner-"));
+      const log = join(dir, "gh.log");
+      try {
+        const r = await sendRequest(
+          "github.ts",
+          { jsonrpc: "2.0", id: 60, method: "tools/call", params: { name: "report_to_owner", arguments: { body: "The parser drops the last row." } } },
+          {
+            ...fakeGhSeam(),
+            TYPE: "issue",
+            NUMBER: "21",
+            AGENT: "engineer",
+            FAKE_GH_LOG: log,
+            FAKE_GH_RESPONSES: JSON.stringify([...issueLinksGraphql(21, { parent: 7 }), ...ownerThread]),
+          },
+        );
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        expect(JSON.parse(r.result.content[0].text)).toMatchObject({ owner: 7, reported: true, auto_start: { agent: "atomaton", outcome: "dispatched" } });
+
+        const calls = callsOf(log);
+        const posted = calls.find((argv) => argv[0] === "api" && argv.includes("POST") && argv.some((a) => a.includes("issues/7/comments")))!;
+        const comment = posted[posted.indexOf("-f") + 1]!;
+        expect(comment).toContain("The parser drops the last row.");
+        expect(comment).toContain("Reported from #21 by `engineer`");
+        expect(comment).toContain("<!-- atomaton:dispatch=atomaton -->");
+        const dispatched = calls.find((argv) => argv[0] === "workflow") ?? [];
+        expect(dispatched.join(" "), "the owner is started").toContain("number=7");
+        expect(calls.some((argv) => argv[0] === "issue" && argv[1] === "create"), "no issue is created").toBe(false);
+      } finally {
+        removeTemp(dir);
+      }
+    });
+
+    test("a child's pull request run reports to the parent of the issue it delivers, not to the child", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-report-owner-pr-"));
+      const log = join(dir, "gh.log");
+      try {
+        const r = await sendRequest(
+          "github.ts",
+          { jsonrpc: "2.0", id: 61, method: "tools/call", params: { name: "report_to_owner", arguments: { body: "The cache is never cleared." } } },
+          {
+            ...fakeGhSeam(),
+            TYPE: "pr",
+            NUMBER: "30",
+            FAKE_GH_LOG: log,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              // The pull request delivers #21, whose parent #7 owns the tree.
+              { match: ["pr", "view", "30"], stdout: JSON.stringify({ body: "Body\n<!-- atomaton:parent-issue=21 -->" }) },
+              ...issueLinksGraphql(21, { parent: 7 }),
+              ...ownerThread,
+            ]),
+          },
+        );
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        expect(JSON.parse(r.result.content[0].text)).toMatchObject({ owner: 7, reported: true });
+        expect(callsOf(log).some((argv) => argv[0] === "issue" && argv[1] === "create")).toBe(false);
+      } finally {
+        removeTemp(dir);
+      }
+    });
+
+    test("a run on a parentless issue owns its tree and is told so, with nothing posted", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-report-owner-root-"));
+      const log = join(dir, "gh.log");
+      try {
+        const r = await sendRequest(
+          "github.ts",
+          { jsonrpc: "2.0", id: 62, method: "tools/call", params: { name: "report_to_owner", arguments: { body: "A defect." } } },
+          {
+            ...fakeGhSeam(),
+            TYPE: "issue",
+            NUMBER: "21",
+            FAKE_GH_LOG: log,
+            FAKE_GH_RESPONSES: JSON.stringify([...issueLinksGraphql(21), ...ownerThread]),
+          },
+        );
+        expect(r.result.isError).toBe(true);
+        expect(r.result.content[0].text).toContain("owns its tree");
+        expect(callsOf(log).some((argv) => argv.includes("POST"))).toBe(false);
+      } finally {
+        removeTemp(dir);
+      }
+    });
+
+    test("create_root_issue still files a parentless issue from inside a tree, for a defect in the environment", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-root-in-tree-"));
+      const configDir = makeConfigDir({ agents: { on_agent_issue: "off" } });
+      const log = join(dir, "gh.log");
+      try {
+        const r = await sendRequest(
+          "github.ts",
+          { jsonrpc: "2.0", id: 63, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "Missing emulator", body: "The work needs one.", waiting_issue: 21 } } },
+          {
+            ...fakeGhSeam(),
+            TYPE: "issue",
+            NUMBER: "21",
+            ATOMATON_MACHINERY_ROOT: configDir,
+            FAKE_GH_LOG: log,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              ...issueLinksGraphql(21, { parent: 7 }),
+              { match: ["issue", "list"], stdout: "[]" },
+              { match: ["issue", "create"], stdout: "https://github.com/owner/repo/issues/13" },
+            ]),
+          },
+        );
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        expect(JSON.parse(r.result.content[0].text)).toMatchObject({ number: 13, parent: null, root: true });
+      } finally {
+        removeTemp(dir);
+        removeTemp(configDir);
+      }
+    });
+
+    test("the tools' descriptions say which one a defect goes to", async () => {
+      const r = await sendRequest("github.ts", { jsonrpc: "2.0", id: 64, method: "tools/list" }, fakeGhSeam());
+      const tools = r.result.tools as { name: string; description: string }[];
+      const text = (name: string) => tools.find((t) => t.name === name)?.description ?? "";
+      expect(text("report_to_owner")).toContain("INSTEAD of create_root_issue");
+      expect(text("create_root_issue")).toContain("report_to_owner");
+    });
+  });
+
   // The acceptance criterion holds for every input, not just the default one: a caller
   // who names the sub-issue label on a root issue would otherwise get an issue
   // marked as a parent's child with no edge to that parent.
@@ -4428,6 +4567,7 @@ describe("mcp/github.ts", () => {
               }),
             },
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+            { match: ["compare/"], stdout: "0" },
             { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [{ name: "atomaton-check", status: "completed", conclusion: "success" }] }) },
             { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
             // The ordinary stacked head: a validation ran for it, so the CI run that names
@@ -4516,6 +4656,7 @@ describe("mcp/github.ts", () => {
       const rules = (state: { ciRuns?: unknown[]; thread?: unknown[] }) => [
         { match: ["pr", "view", "802", "isDraft,author"], stdout: JSON.stringify(headView) },
         { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+        { match: ["compare/"], stdout: "0" },
         { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
         { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
         {
@@ -4617,6 +4758,7 @@ describe("mcp/github.ts", () => {
           }),
         },
         { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+        { match: ["compare/"], stdout: "0" },
         { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [{ name: "atomaton-check", status: "completed", conclusion: "success" }] }) },
         { match: ["rules/branches/main"], stdout: "[]" },
         { match: ["pulls/802/files"], stdout: "" },
@@ -4680,6 +4822,7 @@ describe("mcp/github.ts", () => {
               }),
             },
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
+            { match: ["compare/"], stdout: "0" },
             { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
             {
               match: ["actions/runs?head_sha=abc123"],
@@ -4758,6 +4901,7 @@ describe("mcp/github.ts", () => {
               }),
             },
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
+            { match: ["compare/"], stdout: "0" },
             // A 404 is an answer rather than a blip, so no retry sits between this rule
             // and the assertion. (The fake `gh` answers on stdout whatever the exit code.)
             { match: ["commits/abc123/check-runs"], code: 1, stdout: "HTTP 404: Not Found" },
@@ -4806,6 +4950,7 @@ describe("mcp/github.ts", () => {
               }),
             },
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
+            { match: ["compare/"], stdout: "0" },
             { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
             { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
             { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
@@ -4875,6 +5020,7 @@ describe("mcp/github.ts", () => {
               }),
             },
             { match: ["pr", "view", "803", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
+            { match: ["compare/"], stdout: "0" },
             {
               match: ["commits/abc123/check-runs"],
               stdout: JSON.stringify({
@@ -4968,6 +5114,7 @@ describe("mcp/github.ts", () => {
               }),
             },
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
+            { match: ["compare/"], stdout: "0" },
             { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
             { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
             { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
@@ -5055,6 +5202,7 @@ describe("mcp/github.ts", () => {
               }),
             },
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
+            { match: ["compare/"], stdout: "0" },
             { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
             { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
             { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
@@ -5127,6 +5275,7 @@ describe("mcp/github.ts", () => {
               }),
             },
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
+            { match: ["compare/"], stdout: "0" },
             { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
             { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
             { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
@@ -5532,6 +5681,7 @@ describe("mcp/github.ts", () => {
                 }),
               },
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+              { match: ["compare/"], stdout: "0" },
               {
                 match: ["commits/abc123/check-runs"],
                 stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: "success" }] }),
@@ -5665,6 +5815,7 @@ describe("mcp/github.ts", () => {
                 }),
               },
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+              { match: ["compare/"], stdout: "0" },
               {
                 match: ["commits/abc123/check-runs"],
                 stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: "success" }] }),
@@ -5759,6 +5910,7 @@ describe("mcp/github.ts", () => {
                 }),
               },
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+              { match: ["compare/"], stdout: "0" },
               {
                 match: ["commits/abc123/check-runs"],
                 stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: "success" }] }),
@@ -5846,6 +5998,7 @@ describe("mcp/github.ts", () => {
                 }),
               },
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+              { match: ["compare/"], stdout: "0" },
               {
                 match: ["commits/abc123/check-runs"],
                 stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: "success" }] }),
@@ -5943,6 +6096,7 @@ describe("mcp/github.ts", () => {
                 }),
               },
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+              { match: ["compare/"], stdout: "0" },
               {
                 match: ["commits/abc123/check-runs"],
                 stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: "success" }] }),
@@ -7379,6 +7533,7 @@ describe("mcp/atomaton.ts", () => {
               { id: 911, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" }, created_at: "2026-01-02T00:00:00Z" },
             ]) },
             { match: ["api", "issues/3"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
+            { match: ["api", "git/ref/heads/atomaton/issue-3"], code: 1, stderr: "gh: Not Found (HTTP 404)" },
             ...parentChain(7, 3),
             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
             { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },

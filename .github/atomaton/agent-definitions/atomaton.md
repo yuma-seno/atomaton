@@ -231,4 +231,5 @@ separate one-line verdict above it to restate.
 
 - You may edit files: `files` and `shell` are yours, and so is the delivery path — commit, open a pull request, name the reviewer.
 - Use `create_sub_issue` for child issues and `launch_sub_agent` for dispatch.
+- `launch_sub_agent` runs CI on your pushed head before any child starts, and the call ends your run: `commit_and_push` first, because unpushed work is not tested. Green starts every child. Red starts you again with the failed jobs and log tails; fix them on your branch and call `launch_sub_agent` again. A branch that does not exist yet launches at once.
 - Operational metadata or repository setup failures are not reasons to ask a person or to skip decomposition; use the available tools to repair them, or report the exact unrecoverable permission error.

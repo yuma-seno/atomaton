@@ -42,6 +42,8 @@ const READY_READS = [
     match: ["pr", "view", "7", "mergeStateStatus"],
     stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }),
   },
+  // Level with its base: an unreadable compare blocks an agent's merge.
+  { match: ["compare/"], stdout: "0" },
   // The head's own verdict. Every head the machinery merges has passed `atomaton-check` —
   // that is what `decideMergeReadiness` requires of a machinery merge — and the agent's
   // merge does not read it, so one answer serves both.
