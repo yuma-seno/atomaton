@@ -65,13 +65,13 @@ export interface PullRequestRefs {
    */
   headRefOid: string;
   /**
-   * The pull request's author's login, from the same read as `authoredByAgent`.
-   *
-   * The one caller is `merge-execution.ts`, for the machinery's check that it is
-   * merging a pull request it could have opened itself: a bot-authored one, or one
-   * authored by the very identity it merges as. Nothing in the verdict reads it.
+   * What the pull request says of itself and which files it changes, from the same read
+   * as the verdict. The one caller is `merge-execution.ts`, for the machinery's
+   * auto-merge eligibility (`domain/machinery/auto-merge.ts`); nothing in the verdict
+   * reads them. `changedPaths` is undefined when the list could not be read.
    */
-  authorLogin: string;
+  body: string;
+  changedPaths: string[] | undefined;
 }
 
 interface PullRequestView {
@@ -703,7 +703,8 @@ export function gatherMergeSignals(
       headRefName: view.headRefName ?? "",
       baseRefName,
       headRefOid: sha,
-      authorLogin: view.author?.login ?? "",
+      body: view.body ?? "",
+      changedPaths: changed.problem ? undefined : changed.files.map((file) => file.path),
     },
   };
 }
