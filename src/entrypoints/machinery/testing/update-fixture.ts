@@ -246,6 +246,7 @@ export function rules(
     // attempt. The answer is the projection `readPullRequest` returns, not a
     // jq'd count -- the read goes through the one module that reads a pull
     // request, and the filter is `lib/wait-for-required-check.ts`'s.
+    { match: ["pr", "view", "headRefOid"], stdout: JSON.stringify({ headRefOid: "abc123" }) },
     { match: ["pr", "view"], stdout: JSON.stringify({ statusCheckRollup: [{ name: "atomaton-check" }] }) },
     { match: ["pr", "checks"], stdout: "" },
     { match: ["pr", "merge"], stdout: "" },
