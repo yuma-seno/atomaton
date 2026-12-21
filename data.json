@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T04:14:57.837Z",
-  "runNumber": "3139",
+  "generatedAt": "2026-12-21T04:15:52.663Z",
+  "runNumber": "3135",
   "issues": [
+    {
+      "number": 1907,
+      "title": "search MCP の起動が外からのモデル取得を待ち、live-tools ガードが時々 300 秒で落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1907",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T04:15:51Z",
+      "prs": [
+        {
+          "number": 1918,
+          "title": "search MCP: model preload moves behind the handshake; searches wait a bounded time for it",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1918",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T04:11:20Z"
+        }
+      ]
+    },
     {
       "number": 1912,
       "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
@@ -785,30 +809,6 @@
       },
       "updatedAt": "2026-12-21T03:36:49Z",
       "prs": []
-    },
-    {
-      "number": 1907,
-      "title": "search MCP の起動が外からのモデル取得を待ち、live-tools ガードが時々 300 秒で落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1907",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T04:14:06Z",
-      "prs": [
-        {
-          "number": 1918,
-          "title": "search MCP: model preload moves behind the handshake; searches wait a bounded time for it",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1918",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T04:11:20Z"
-        }
-      ]
     },
     {
       "number": 1908,
