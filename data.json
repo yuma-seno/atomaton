@@ -1,9 +1,42 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T16:01:17.676Z",
-  "runNumber": "3317",
+  "generatedAt": "2026-12-21T16:05:35.335Z",
+  "runNumber": "1640",
   "issues": [
+    {
+      "number": 1957,
+      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T16:03:54Z",
+      "prs": [
+        {
+          "number": 1986,
+          "title": "Agents: distributed machinery is fixed upstream, reported through a person",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1986",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "FAILURE",
+          "updatedAt": "2026-12-21T16:04:17Z"
+        },
+        {
+          "number": 1977,
+          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T12:25:17Z"
+        }
+      ]
+    },
     {
       "number": 1978,
       "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
@@ -80,39 +113,6 @@
       },
       "updatedAt": "2026-12-21T15:33:15Z",
       "prs": []
-    },
-    {
-      "number": 1957,
-      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T14:18:08Z",
-      "prs": [
-        {
-          "number": 1986,
-          "title": "Agents: distributed machinery is fixed upstream, reported through a person",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1986",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-21T16:01:15Z"
-        },
-        {
-          "number": 1977,
-          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T12:25:17Z"
-        }
-      ]
     },
     {
       "number": 1872,
@@ -549,7 +549,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T14:42:24Z"
+                  "updatedAt": "2026-12-21T16:02:11Z"
                 }
               ]
             },
@@ -735,7 +735,7 @@
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-21T15:32:15Z",
+                  "updatedAt": "2026-12-21T16:03:41Z",
                   "prs": []
                 },
                 {
@@ -1189,7 +1189,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T16:01:13Z",
+      "updatedAt": "2026-12-21T16:05:34Z",
       "prs": []
     },
     {
@@ -1306,6 +1306,30 @@
       "prs": []
     },
     {
+      "number": 1930,
+      "title": "v0.45.15 の atomaton-runner.yml が env で cancelled() を使い、GitHub に workflow として読まれない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1930",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T16:01:29Z",
+      "prs": [
+        {
+          "number": 1931,
+          "title": "Fix atomaton-runner.yml: use job.status, not cancelled(), in step env",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1931",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T06:49:25Z"
+        }
+      ]
+    },
+    {
       "number": 1782,
       "title": "CI が失敗したままの PR で、同じ依頼を何度も受け取るだけで直さずに回り続ける",
       "url": "https://github.com/yuma-seno/atomaton/issues/1782",
@@ -1326,30 +1350,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-20T05:15:58Z"
-        }
-      ]
-    },
-    {
-      "number": 1930,
-      "title": "v0.45.15 の atomaton-runner.yml が env で cancelled() を使い、GitHub に workflow として読まれない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1930",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T16:00:33Z",
-      "prs": [
-        {
-          "number": 1931,
-          "title": "Fix atomaton-runner.yml: use job.status, not cancelled(), in step env",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1931",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T06:49:25Z"
         }
       ]
     },
