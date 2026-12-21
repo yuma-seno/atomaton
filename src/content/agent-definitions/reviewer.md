@@ -8,6 +8,7 @@ mcp_servers:
   - files_readonly
   - github
   - web
+  - github_public
   - search
   # The READ-ONLY delegate, and not `delegate`. This agent holds `files_readonly`
   # and nothing that writes; a sub-run holding `files` would put a writing server
