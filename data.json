@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T16:44:02.955Z",
-  "runNumber": "3333",
+  "generatedAt": "2026-12-21T16:45:46.330Z",
+  "runNumber": "3331",
   "issues": [
     {
       "number": 1957,
@@ -139,7 +139,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T16:36:21Z",
+              "updatedAt": "2026-12-21T16:44:28Z",
               "prs": [
                 {
                   "number": 1984,
@@ -148,7 +148,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T16:42:56Z"
+                  "updatedAt": "2026-12-21T16:44:28Z"
                 }
               ]
             },
@@ -426,7 +426,7 @@
               "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T16:44:04Z"
+              "updatedAt": "2026-12-21T16:45:43Z"
             }
           ]
         },
@@ -1206,6 +1206,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1994,
+          "title": "L1: Auto-merge eligibility in machineryMayMerge (marker kind table, provenance status)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1994",
+          "state": "running",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T16:45:13Z",
+          "prs": [
+            {
+              "number": 2001,
+              "title": "L1: auto-merge eligibility inside machineryMayMerge",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2001",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T16:45:41Z"
+            }
+          ]
+        },
+        {
           "number": 1995,
           "title": "L2: `release.bump` config key (schema, docs, shipped default, atomaton's bump script)",
           "url": "https://github.com/yuma-seno/atomaton/issues/1995",
@@ -1225,23 +1249,9 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-21T16:43:29Z"
+              "updatedAt": "2026-12-21T16:45:48Z"
             }
           ]
-        },
-        {
-          "number": 1994,
-          "title": "L1: Auto-merge eligibility in machineryMayMerge (marker kind table, provenance status)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1994",
-          "state": "running",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T16:33:34Z",
-          "prs": []
         },
         {
           "number": 1999,
