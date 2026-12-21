@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T05:39:42.857Z",
-  "runNumber": "3150",
+  "generatedAt": "2026-12-21T05:39:56.107Z",
+  "runNumber": "3151",
   "issues": [
     {
       "number": 1759,
@@ -717,30 +717,6 @@
       "parent": null,
       "children": [
         {
-          "number": 1914,
-          "title": "人の `!stop` を仕組みの状態より必ず優先する（待ち・保留・保留中の起動の記録も解く）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1914",
-          "state": "needs",
-          "parent": 1895,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T05:37:38Z",
-          "prs": [
-            {
-              "number": 1917,
-              "title": "!stop releases CI-wait holds and pending launch records",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1917",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T05:38:01Z"
-            }
-          ]
-        },
-        {
           "number": 1913,
           "title": "「死んでいる run」の判定を 1 か所に持たせ、待ち・ガード・巡回・保留の記録がそこを見る",
           "url": "https://github.com/yuma-seno/atomaton/issues/1913",
@@ -761,6 +737,30 @@
               "draft": false,
               "checks": "FAILURE",
               "updatedAt": "2026-12-21T05:39:05Z"
+            }
+          ]
+        },
+        {
+          "number": 1914,
+          "title": "人の `!stop` を仕組みの状態より必ず優先する（待ち・保留・保留中の起動の記録も解く）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1914",
+          "state": "running",
+          "parent": 1895,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T05:39:55Z",
+          "prs": [
+            {
+              "number": 1917,
+              "title": "!stop releases CI-wait holds and pending launch records",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1917",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T05:39:56Z"
             }
           ]
         }
