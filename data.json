@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:46:30.372Z",
-  "runNumber": "3216",
+  "generatedAt": "2026-12-21T09:50:48.755Z",
+  "runNumber": "3214",
   "issues": [
     {
       "number": 1958,
@@ -1171,20 +1171,6 @@
           ]
         },
         {
-          "number": 1967,
-          "title": "run の名前の作り方と読み方を 1 つの出入口にし、PR 上の Manual Comment の run を patrol から見えるようにする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1967",
-          "state": "running",
-          "parent": 1839,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T09:39:56Z",
-          "prs": []
-        },
-        {
           "number": 1968,
           "title": "validate の起動失敗とラベル付け替えの失敗が、巡回で自動で直ることを試験で示す（2b・3）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1968",
@@ -1207,6 +1193,20 @@
               "updatedAt": "2026-12-21T09:34:53Z"
             }
           ]
+        },
+        {
+          "number": 1967,
+          "title": "run の名前の作り方と読み方を 1 つの出入口にし、PR 上の Manual Comment の run を patrol から見えるようにする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1967",
+          "state": "open",
+          "parent": 1839,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T09:50:47Z",
+          "prs": []
         }
       ],
       "progress": {
