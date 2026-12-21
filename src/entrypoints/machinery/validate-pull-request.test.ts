@@ -465,6 +465,10 @@ describe("notifyCiWaiting, through the whole script", () => {
       // commit as an input, or -- where the input is not declared yet -- the branch.
       { match: ["-f", "pr_head="], stdout: "" },
       { match: ["workflow", "run", CI, "--repo"], stdout: "" },
+      // The mirrored check's writes land by default, because an unanswered write now ends
+      // the script red (#1987). Only `the mirrored check` tests override this, in front.
+      { match: ["POST", "check-runs"], stdout: "{}" },
+      { match: ["PATCH", "check-runs"], stdout: "{}" },
     ];
     const dir = mkdtempSync(join(tmpdir(), "atomaton-validate-"));
     // No `checks.your_workflow`: the SHIPPED check workflow, which is the arm #832
