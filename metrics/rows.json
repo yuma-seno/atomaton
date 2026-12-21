@@ -88377,6 +88377,59 @@
     ]
   },
   {
+    "path": "sessions/issue-1987/atomaton.json",
+    "agent": "atomaton",
+    "messages": 65,
+    "calls": 31,
+    "failed": 0,
+    "refused": 0,
+    "skills": [],
+    "reported": false,
+    "tools": {
+      "get_workflow_run": 1,
+      "list_workflow_runs": 2,
+      "get_job_log": 1,
+      "grep": 7,
+      "read": 8,
+      "edit": 9,
+      "bash": 1,
+      "commit_and_push": 1,
+      "create_pr": 1
+    },
+    "acts": {
+      "verify": 1
+    },
+    "runs": [
+      {
+        "started": "2026-12-21T14:37:44Z",
+        "ended": "2026-12-21T14:41:43Z",
+        "seconds": 239,
+        "ended_because": "completed",
+        "messages": 65,
+        "compactions": 0,
+        "iterations": 27,
+        "server_calls": {
+          "files": {
+            "edit": 9,
+            "grep": 7,
+            "read": 8
+          },
+          "github": {
+            "commit_and_push": 1,
+            "create_pr": 1,
+            "get_job_log": 1,
+            "get_workflow_run": 1,
+            "list_workflow_runs": 2
+          },
+          "shell": {
+            "bash": 1
+          }
+        },
+        "loop_recoveries": 0
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-2/atomaton.json",
     "agent": "atomaton",
     "messages": 27,
