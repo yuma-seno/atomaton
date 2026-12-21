@@ -346,6 +346,8 @@ export async function serveMcpServer(options: {
    * servers are on that side; `shell.ts`'s serve call is the one place that uses it.
    */
   hardening?: "required" | "exempt";
+  /** Runs once the client has completed the handshake, for work that must not delay it. */
+  onInitialized?: () => void;
 }): Promise<void> {
   const server = new Server(
     { name: options.name, version: options.version },
@@ -385,6 +387,7 @@ export async function serveMcpServer(options: {
   // No `logger` field: atoma names the server that produced a result when it
   // attaches the report, so putting the name in as well says it twice.
   server.oninitialized = () => {
+    options.onInitialized?.();
     attachReportChannel((level, message) => {
       void server.sendLoggingMessage({ level, data: message }).catch((error) => {
         options.log(`could not report (${(error as Error).message}): ${message}`);

@@ -10395,6 +10395,28 @@ describe("mcp/search.ts", () => {
   });
 
   /**
+   * `initialize` must not wait on the model host. The preload starts after the
+   * handshake, so an endpoint that accepts the connection and never answers (a
+   * silent local socket here) cannot delay it. Where `@huggingface/transformers` is
+   * not installed the import fails fast and this proves the handshake only; the
+   * silent-endpoint hang itself was measured separately, in the PR body.
+   */
+  test("initialize answers within seconds while the model host never responds", async () => {
+    const { createServer } = await import("node:net");
+    const silent = createServer(() => {});
+    await new Promise<void>((r) => silent.listen(0, "127.0.0.1", r));
+    try {
+      const port = (silent.address() as { port: number }).port;
+      const started = Date.now();
+      const r = await sendRequest("search.ts", INIT_REQUEST, { HF_ENDPOINT: `http://127.0.0.1:${port}` });
+      expect(r.result.serverInfo.name).toBe("atomaton-search-mcp");
+      expect(Date.now() - started).toBeLessThan(4000);
+    } finally {
+      silent.close();
+    }
+  });
+
+  /**
    * `limit`'s description and its validation said different things.
    *
    * The prose promised "At most 20: … so a larger number returns 20" — a clamped
