@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T12:36:02.410Z",
+  "generatedAt": "2026-12-21T12:39:57.670Z",
   "runNumber": "3260",
   "issues": [
     {
@@ -29,35 +29,6 @@
       ]
     },
     {
-      "number": 1974,
-      "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1974",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 1979,
-          "title": "段 1: 唯一の組み立て関数 standNode と読み込み readNodeSnapshot を作る（読み手は変えない）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1979",
-          "state": "done",
-          "parent": 1974,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T11:27:18Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-21T11:44:12Z",
-      "prs": []
-    },
-    {
       "number": 1956,
       "title": "shell: タイムアウト後に、子プロセスが pipe を握るとコマンドが戻らない（atoma の shell ツール）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1956",
@@ -77,7 +48,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T11:45:53Z"
+          "updatedAt": "2026-12-21T12:36:14Z"
         }
       ]
     },
@@ -101,7 +72,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T12:14:42Z"
+          "updatedAt": "2026-12-21T12:36:40Z"
         }
       ]
     },
@@ -132,7 +103,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T11:47:48Z"
+              "updatedAt": "2026-12-21T12:37:07Z"
             }
           ]
         },
@@ -231,14 +202,14 @@
                   "number": 1969,
                   "title": "gh 呼び出し記録 1/2: GhCallRecord・書き出し・集計 script・listGhCallRecords（workflow 変更なし）",
                   "url": "https://github.com/yuma-seno/atomaton/issues/1969",
-                  "state": "running",
+                  "state": "needs",
                   "parent": 1962,
                   "children": [],
                   "progress": {
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-21T12:18:40Z",
+                  "updatedAt": "2026-12-21T12:37:24Z",
                   "prs": [
                     {
                       "number": 1983,
@@ -247,7 +218,7 @@
                       "state": "OPEN",
                       "draft": false,
                       "checks": "PENDING",
-                      "updatedAt": "2026-12-21T12:36:00Z"
+                      "updatedAt": "2026-12-21T12:39:55Z"
                     }
                   ]
                 }
@@ -623,7 +594,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T11:35:47Z"
+                  "updatedAt": "2026-12-21T12:38:38Z"
                 }
               ]
             },
@@ -717,7 +688,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T11:37:09Z"
+              "updatedAt": "2026-12-21T12:39:43Z"
             }
           ]
         },
@@ -741,7 +712,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T11:36:54Z"
+              "updatedAt": "2026-12-21T12:39:23Z"
             }
           ]
         }
@@ -1194,12 +1165,55 @@
       ]
     },
     {
+      "number": 1974,
+      "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1974",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1979,
+          "title": "段 1: 唯一の組み立て関数 standNode と読み込み readNodeSnapshot を作る（読み手は変えない）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1979",
+          "state": "done",
+          "parent": 1974,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T11:27:18Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 1
+      },
+      "updatedAt": "2026-12-21T12:36:32Z",
+      "prs": []
+    },
+    {
       "number": 1978,
       "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
       "url": "https://github.com/yuma-seno/atomaton/issues/1978",
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 1981,
+          "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1981",
+          "state": "running",
+          "parent": 1978,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T12:36:07Z",
+          "prs": []
+        },
         {
           "number": 1982,
           "title": "Find why the base-merge pushes on PR #1942 started no validation",
@@ -1212,20 +1226,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-21T11:44:01Z",
-          "prs": []
-        },
-        {
-          "number": 1981,
-          "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1981",
-          "state": "open",
-          "parent": 1978,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T11:50:14Z",
           "prs": []
         }
       ],
