@@ -1,0 +1,396 @@
+bun test v1.4.2 (744846f84)
+
+src/entrypoints/machinery/report-pre-claim-failure.test.ts:
+(pass) report-pre-claim-failure.ts > settles the handover with a record of its own, naming the ask and the run [54.33ms]
+(pass) report-pre-claim-failure.ts > the patrol restarts the request > writes no record and no mention [47.29ms]
+(pass) report-pre-claim-failure.ts > the patrol restarts the request > a cancelled job keeps the record and the mention [60.16ms]
+(pass) report-pre-claim-failure.ts > names the parent that is parked on the node [72.93ms]
+(pass) report-pre-claim-failure.ts > a parent that is not parked is not named — the notice keeps its words [72.75ms]
+(pass) report-pre-claim-failure.ts > the thread is read before anything is posted [70.60ms]
+(pass) report-pre-claim-failure.ts > a run with no ask records that it had none [69.16ms]
+(pass) report-pre-claim-failure.ts > an ask another run already claimed is not settled [38.60ms]
+(pass) report-pre-claim-failure.ts > a successor request after the ask is a run still coming, so nothing is declared dead [38.34ms]
+(pass) report-pre-claim-failure.ts > a closed node is not told that a person's turn has come [39.17ms]
+(pass) report-pre-claim-failure.ts > a run that already settled its handover does not settle it again [38.50ms]
+(pass) report-pre-claim-failure.ts > a thread that cannot be read writes nothing, and says so in the log [38.08ms]
+(pass) report-pre-claim-failure.ts > resolves the person to mention when none was passed at all [65.94ms]
+(pass) report-pre-claim-failure.ts > turns red when the comment does not land — the log is the only record left [52.24ms]
+
+src/entrypoints/machinery/plan-deploy.test.ts:
+(pass) plan-deploy.ts > a push to the default branch plans the entries naming no branches [38.81ms]
+(pass) plan-deploy.ts > a push to a branch an entry names plans that one, with its own secrets [31.86ms]
+(pass) plan-deploy.ts > a pushed tag plans the entries whose patterns claim it [37.92ms]
+(pass) plan-deploy.ts > a push nothing claimed publishes an empty matrix and stays green [17.83ms]
+(pass) plan-deploy.ts > a bad declaration fails rather than reading as a project that deploys nothing [16.19ms]
+(pass) plan-deploy.ts > a target that does not exist is an error, not an empty plan [16.83ms]
+(pass) plan-deploy.ts > the branch has to be one a pull request is required on > a branch nothing protects is refused [24.45ms]
+(pass) plan-deploy.ts > the branch has to be one a pull request is required on > rules that could not be read are refused too, not assumed to be there [24.25ms]
+(pass) plan-deploy.ts > the branch has to be one a pull request is required on > a push that deploys nothing does not ask, and does not refuse [17.11ms]
+(pass) plan-deploy.ts > the branch has to be one a pull request is required on > a tag deployment is judged by the branch its entry names [37.97ms]
+(pass) plan-deploy.ts > the branch has to be one a pull request is required on > the branch it asks about is the one being deployed [31.14ms]
+(pass) plan-deploy.ts > a tag has to be inside the branch its entry names > a tag on the branch deploys, and ships the tag's tree [36.94ms]
+(pass) plan-deploy.ts > a tag has to be inside the branch its entry names > a tag off the branch deploys nothing, says why, and stays green [30.50ms]
+(pass) plan-deploy.ts > a tag has to be inside the branch its entry names > a containment question that could not be answered fails [29.73ms]
+(pass) plan-deploy.ts > a tag has to be inside the branch its entry names > a merge deploys the tags it made reachable, each on its own tree [43.52ms]
+(pass) plan-deploy.ts > a tag has to be inside the branch its entry names > and ignores a reachable tag no pattern claims [37.24ms]
+(pass) plan-deploy.ts > the tags that existed before > a deployment on a project declaring `on_tag` takes one [37.26ms]
+(pass) plan-deploy.ts > the tags that existed before > with no `$GITHUB_OUTPUT`, the same line goes to stdout [40.53ms]
+(pass) plan-deploy.ts > the tags that existed before > a project with no tag deployment takes none [24.00ms]
+(pass) plan-deploy.ts > the tags that existed before > a run started by a tag takes none [37.47ms]
+(pass) plan-deploy.ts > the tags that existed before > a push that deploys nothing takes none [16.79ms]
+(pass) plan-deploy.ts > the tags that existed before > a tag list that could not be read fails the plan [23.38ms]
+
+src/entrypoints/machinery/manage-dispatch-loop.test.ts:
+(pass) manage-dispatch-loop.ts reads shaped bodies > the machinery's own no-change result is counted [26.22ms]
+(pass) manage-dispatch-loop.ts reads shaped bodies > the same text in a person's comment is not [26.18ms]
+(pass) manage-dispatch-loop.ts and a run that keeps handing the node to itself > one self hand-off is allowed, the second makes the third refused [50.34ms]
+(pass) manage-dispatch-loop.ts and a run that keeps handing the node to itself > a hand-off to another agent is not a self hand-off [25.30ms]
+(pass) manage-dispatch-loop.ts and a run that keeps handing the node to itself > a person's comment between them ends the count [26.67ms]
+(pass) manage-dispatch-loop.ts and a run that keeps handing the node to itself > a run that pushed a commit ends the count [25.81ms]
+(pass) manage-dispatch-loop.ts when the comments cannot be read > the warning carries the error and says the chain's count started again [8039.71ms]
+
+src/entrypoints/machinery/wait-for-required-check.test.ts:
+(pass) wait-for-required-check > a pull request that already reports the required check passes on the first read [15.80ms]
+(pass) wait-for-required-check > it keeps waiting while the rollup carries only other checks, and passes when the required one arrives [22.45ms]
+(pass) wait-for-required-check > a check that never registers fails the step with the sentence a person can act on [23.29ms]
+(pass) wait-for-required-check > a read that cannot be made is not the check having registered [17.89ms]
+(pass) wait-for-required-check > a call without a pull request number is a usage error, not a wait [9.36ms]
+(pass) checkWaitOptions > by default it waits an hour, so a congested Actions queue does not fail a release [0.07ms]
+
+src/entrypoints/machinery/patrol-runner-health.test.ts:
+(pass) patrol-runner-health.ts > a queued run with no job gets one jobless-run notice, and a second pass leaves it alone [82.91ms]
+(pass) patrol-runner-health.ts > a new jobless run is appended to the standing notice [92.02ms]
+(pass) patrol-runner-health.ts > a stalled run with jobs is still a runner-wait notice [40.25ms]
+(pass) patrol-runner-health.ts > a mix is sorted into the two notices [51.71ms]
+(pass) patrol-runner-health.ts > an open runner-wait notice for jobless runs only is closed and replaced by the jobless notice [46.20ms]
+(pass) patrol-runner-health.ts > a jobs read that fails leaves the run on the runner-wait side [39.98ms]
+
+src/entrypoints/machinery/manage-turn-labels.test.ts:
+(pass) manage-turn-labels.ts > running: the in-progress label goes on, the person's comes off [54.89ms]
+(pass) manage-turn-labels.ts > taking with an empty ask stands down: a run that took no turn moves nothing [21.30ms]
+(pass) manage-turn-labels.ts > with-person: the person's label goes on, the in-progress comes off [55.58ms]
+(pass) manage-turn-labels.ts > a removal is attempted only for a label the read says is on (#352) [48.01ms]
+(pass) manage-turn-labels.ts > closed: both labels come off and nothing is added or created (#352) [42.07ms]
+(pass) manage-turn-labels.ts > closed on a node the read says is open writes nothing (#352) [30.66ms]
+(pass) manage-turn-labels.ts > closed on a node the read cannot answer strips unconditionally [55.97ms]
+(pass) manage-turn-labels.ts > with-person on a node that closed is bent to closed: no waiting-for-person goes on (#352) [44.45ms]
+(pass) manage-turn-labels.ts > running on a node that closed adds nothing either (#352) [43.10ms]
+(pass) manage-turn-labels.ts > a state that cannot be read keeps the phase it was given: the pre-#352 behavior [61.00ms]
+(pass) manage-turn-labels.ts > a wrong phase is refused [22.70ms]
+(pass) manage-turn-labels.ts > reconciling: the labels the thread says (#1122 group 3) > an ending that answered the ask hands the labels to the person [105.48ms]
+(pass) manage-turn-labels.ts > reconciling: the labels the thread says (#1122 group 3) > a run that stopped before claiming names its request > the patrol restarts it: waiting-for-retry only [135.56ms]
+(pass) manage-turn-labels.ts > reconciling: the labels the thread says (#1122 group 3) > a run that stopped before claiming names its request > GitHub cancelled the job: waiting-for-person only [138.86ms]
+(pass) manage-turn-labels.ts > reconciling: the labels the thread says (#1122 group 3) > a thread nobody could read moves nothing, and says so [36.71ms]
+(pass) manage-turn-labels.ts > the writes are the REST issues endpoints (#1154) > a named repository is carried in the path, and the label name in it is encoded [57.09ms]
+(pass) manage-turn-labels.ts > the writes are the REST issues endpoints (#1154) > with no repository named the path keeps the placeholder gh fills in from the checkout [56.38ms]
+(pass) manage-turn-labels.ts > the writes are the REST issues endpoints (#1154) > a removal that finds the label already off is the state it wanted, not a failure [53.55ms]
+(pass) manage-turn-labels.ts > the move is verified before the step is green (#1125) > an edit GitHub refuses fails the step; it is not a warning beside a green run [42.52ms]
+(pass) manage-turn-labels.ts > the move is verified before the step is green (#1125) > a move GitHub accepted is read back, and the node stopped wearing the running side [57.52ms]
+(pass) manage-turn-labels.ts > the move is verified before the step is green (#1125) > a read-back that still shows both labels fails the step [7117.51ms]
+(pass) manage-turn-labels.ts > the move is verified before the step is green (#1125) > a read-back that shows neither label fails the step too [7092.47ms]
+(pass) manage-turn-labels.ts > the move is verified before the step is green (#1125) > a half-applied move is repaired on the next read, and only a settled read ends the step [1075.89ms]
+(pass) manage-turn-labels.ts > with-person on a pull request whose head has no mirror dispatches a validation [128.88ms]
+(pass) manage-turn-labels.ts > with-person on a pull request whose head already passes dispatches nothing [112.99ms]
+(pass) manage-turn-labels.ts > with-person on an issue never reads a pull request [56.20ms]
+(pass) manage-turn-labels.ts > a head that cannot be read hands the turn over anyway [62.60ms]
+(pass) manage-turn-labels.ts > the judgment before the release move (#998) > the labels move behind the run's own ending when nothing newer stands on the thread [76.10ms]
+(pass) manage-turn-labels.ts > the judgment before the release move (#998) > the dispatch marker that started the run does not stand the release down [94.54ms]
+(pass) manage-turn-labels.ts > the judgment before the release move (#998) > an ask that is no turn event still moves the labels [89.36ms]
+(pass) manage-turn-labels.ts > the judgment before the release move (#998) > a cancelled run's own `stopped` ending anchors the move, and the labels move [86.67ms]
+(pass) manage-turn-labels.ts > the judgment before the release move (#998) > the same cancellation thread anchored on the claim alone stands down [55.73ms]
+(pass) manage-turn-labels.ts > the judgment before the release move (#998) > the claim anchors the move when the ending writer stood down [85.76ms]
+(pass) manage-turn-labels.ts > the judgment before the release move (#998) > a newer run's claim beside the ask stands the move down, and the why reaches the log [47.52ms]
+(pass) manage-turn-labels.ts > the judgment before the release move (#998) > a takeover on the ask's marker stands the move down [48.34ms]
+(pass) manage-turn-labels.ts > the judgment before the release move (#998) > a supersede record naming this run's ask stands the move down [52.95ms]
+(pass) manage-turn-labels.ts > the judgment before the release move (#998) > a newer dispatch on the thread stands the move down [48.87ms]
+(pass) manage-turn-labels.ts > the judgment before the release move (#998) > a newer person's command after the ending stands the move down [50.05ms]
+(pass) manage-turn-labels.ts > the judgment before the release move (#998) > an unreadable thread stands the move down, and the step exits clean [32.51ms]
+(pass) manage-turn-labels.ts > the judgment before the release move (#998) > a caller that names no anchor moves the labels without reading the thread [60.59ms]
+(pass) manage-turn-labels.ts > the judgment before the release move (#998) > the move reads the thread and the state, and never the head's checks [78.65ms]
+(pass) manage-turn-labels.ts > the judgment before the release move (#998) > a closed node keeps the #352 bend: both labels come off, neither goes on [65.90ms]
+
+src/entrypoints/machinery/release-verify-entry.test.ts:
+(pass) the verification entry a release appoints > the release's own field is the answer [0.41ms]
+(pass) the verification entry a release appoints > a field the tree wrote into its own manifest does not name the program [0.21ms]
+(pass) the verification entry a release appoints > a release published before the field existed is a refusal, not an empty path [0.16ms]
+(pass) the verification entry a release appoints > a program outside the roots the first stage compares is refused [0.14ms]
+(pass) the verification entry a release appoints > a program the release does not ship is refused [0.14ms]
+(pass) the verification entry a release appoints > a release that cannot be read is refused with the reader's reason [0.15ms]
+(pass) the verification entry a release appoints > a tree that cannot say which release it is has no program to ask for [0.17ms]
+(pass) the verification entry a release appoints > the release downloaded is the one the tree names [0.18ms]
+(pass) the release extracted for the job that runs it > the runtime root and the manifest are written, and nothing else the release ships [0.45ms]
+(pass) the release extracted for the job that runs it > a listed path that climbs out of the directory is not written [0.11ms]
+
+src/entrypoints/machinery/resume-subtree.test.ts:
+(pass) resume-subtree.ts > a node whose thread could not be read is warned about, not called unstopped [98.88ms]
+(pass) resume-subtree.ts > a node whose last run ended otherwise is not resumed, and nothing is warned about [100.56ms]
+
+src/entrypoints/machinery/reconcile-github-session.test.ts:
+(pass) reconcile-github-session.ts > persists stable GitHub context before history and appends only new events [0.52ms]
+(pass) reconcile-github-session.ts > updates existing GitHub events in place without duplicating them [0.07ms]
+(pass) reconcile-github-session.ts > keeps a coherent timeline across repeated turns, edits, and deletions [0.24ms]
+(pass) reconcile-github-session.ts > preserves tool history and appends every comment observed before slash-command dispatch [0.11ms]
+(pass) reconcile-github-session.ts > an event that disappeared from a COMPLETE read is tombstoned, not dropped [0.05ms]
+(pass) reconcile-github-session.ts > an event missing from a read that did not complete is not tombstoned [0.08ms]
+(pass) reconcile-github-session.ts > stores the processed snapshot even when no result comment is posted [0.05ms]
+(pass) reconcile-github-session.ts > removing a GitHub event preserves assistant-tool adjacency [0.05ms]
+  Skipping current agent comment from shared context: id=101
+(pass) reconcile-github-session.ts > filters out only the current agent's own result comments [0.10ms]
+(pass) reconcile-github-session.ts > reuses the snapshot hash to skip unchanged context [0.06ms]
+(pass) reconcile-github-session.ts > a human comment containing an agent marker is not filtered [0.04ms]
+  Skipping operational notification from LLM context: id=302
+(pass) reconcile-github-session.ts > excludes marked operational notices but keeps human-action notifications [0.15ms]
+(pass) reconcile-github-session.ts > every event type reaches the agent, there being no policy that could drop one [0.08ms]
+(pass) the events file's completeness decides what the session records as deleted > a read that did not complete leaves the comment alone [27.97ms]
+(pass) the events file's completeness decides what the session records as deleted > a complete read that no longer holds the comment records the deletion [13.77ms]
+(pass) a rebuilt conversation is held to a budget > fits the budget, keeps the issue, the PR body and the newest comments, and marks the omission [1.00ms]
+(pass) a rebuilt conversation is held to a budget > takes at most 8 pictures across the conversation, newest first [0.65ms]
+(pass) a rebuilt conversation is held to a budget > a saved conversation is not cut, and what a rebuild left out is not appended later [1.24ms]
+
+src/entrypoints/machinery/checkout-branch.test.ts:
+To /tmp/atomaton-checkout-1YSrmM/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-1YSrmM/remote.git
+   3322b53..bd0b845  main -> main
+Cloning into '/tmp/atomaton-checkout-1YSrmM/work'...
+done.
+HEAD is now at 3322b53 the commit a job-start snapshot would hold
+(pass) the branch a `pr` run pushes to > re-labels the tip this step fetched, not the commit the job started on (#301) [79.52ms]
+To /tmp/atomaton-checkout-D4lewW/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-D4lewW/remote.git
+   3322b53..bd0b845  main -> main
+Cloning into '/tmp/atomaton-checkout-D4lewW/work'...
+done.
+HEAD is now at 3322b53 the commit a job-start snapshot would hold
+(pass) the branch a `pr` run pushes to > with no branch resolved it stays detached and says so [63.09ms]
+To /tmp/atomaton-checkout-ZJwILG/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-ZJwILG/remote.git
+   3322b53..bd0b845  main -> main
+Cloning into '/tmp/atomaton-checkout-ZJwILG/work'...
+done.
+HEAD is now at 3322b53 the commit a job-start snapshot would hold
+(pass) the branch a `pr` run pushes to > a branch this repository does not have leaves the run detached rather than dead [65.77ms]
+To /tmp/atomaton-checkout-mf1rxq/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-mf1rxq/remote.git
+   3322b53..bd0b845  main -> main
+To /tmp/atomaton-checkout-mf1rxq/remote.git
+ * [new branch]      atomaton/issue-9 -> atomaton/issue-9
+Cloning into '/tmp/atomaton-checkout-mf1rxq/work'...
+done.
+HEAD is now at 3322b53 the commit a job-start snapshot would hold
+(pass) the branch an `issue` run starts from > a resumed branch is checked out and published [82.57ms]
+To /tmp/atomaton-checkout-lnZ5BV/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-lnZ5BV/remote.git
+   3322b53..bd0b845  main -> main
+Cloning into '/tmp/atomaton-checkout-lnZ5BV/work'...
+done.
+HEAD is now at 3322b53 the commit a job-start snapshot would hold
+(pass) the branch an `issue` run starts from > the base branch is checked out without being published as BRANCH [71.64ms]
+To /tmp/atomaton-checkout-xr023o/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-xr023o/remote.git
+   3322b53..bd0b845  main -> main
+To /tmp/atomaton-checkout-xr023o/remote.git
+ * [new branch]      atomaton/issue-9 -> atomaton/issue-9
+Cloning into '/tmp/atomaton-checkout-xr023o/work'...
+done.
+HEAD is now at 3322b53 the commit a job-start snapshot would hold
+(pass) the branch an `issue` run starts from > a stacked start is detached on the parent's tip and publishes no BRANCH [84.67ms]
+To /tmp/atomaton-checkout-onJmG5/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-onJmG5/remote.git
+   3322b53..bd0b845  main -> main
+To /tmp/atomaton-checkout-onJmG5/remote.git
+ * [new branch]      atomaton/issue-9 -> atomaton/issue-9
+Cloning into '/tmp/atomaton-checkout-onJmG5/work'...
+done.
+HEAD is now at 3322b53 the commit a job-start snapshot would hold
+(pass) the branch an `issue` run starts from > a resume wins over the base, so a run never re-starts on the base [82.61ms]
+To /tmp/atomaton-checkout-lIYDuW/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-lIYDuW/remote.git
+   38e4223..bab6696  main -> main
+Cloning into '/tmp/atomaton-checkout-lIYDuW/work'...
+done.
+HEAD is now at 38e4223 the commit a job-start snapshot would hold
+(pass) the branch an `issue` run starts from > with neither, the run stays where it is and nothing is published [64.16ms]
+To /tmp/atomaton-checkout-ZZt5JP/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-ZZt5JP/remote.git
+   38e4223..bab6696  main -> main
+Cloning into '/tmp/atomaton-checkout-ZZt5JP/work'...
+done.
+HEAD is now at 38e4223 the commit a job-start snapshot would hold
+(pass) the branch an `issue` run starts from > a resolved branch that origin does not have fails the step [69.20ms]
+
+src/entrypoints/machinery/plan-environment-extras.test.ts:
+(pass) plan-environment-extras.ts > a job that declares no extras selects none and publishes no cache key [17.32ms]
+(pass) plan-environment-extras.ts > the cache key is the hash of the extra's commands [17.04ms]
+(pass) plan-environment-extras.ts > an agent's definition selects its extras, and only those [34.36ms]
+(pass) plan-environment-extras.ts > an undeclared extra fails the step [14.95ms]
+
+src/entrypoints/machinery/patrol-turns.test.ts:
+(pass) escalationBody without a refusal text > says GitHub gave no reason and points at the dispatch workflow [0.02ms]
+(pass) escalationBody without a refusal text > for a validation says no CI run started for the head commit [0.01ms]
+(pass) the patrol's record is not a turn event > the redispatched record is no turn event, and leaves the thread where it was [0.43ms]
+(pass) the patrol's record is not a turn event > the redispatched record carries no command line [0.07ms]
+(pass) the patrol's record is not a turn event > the validation redispatched record is no turn event, and leaves the thread where it was [0.09ms]
+(pass) the patrol's record is not a turn event > the validation redispatched record carries no command line
+(pass) the patrol's record is not a turn event > the escalated record is no turn event, and leaves the thread where it was [0.19ms]
+(pass) the patrol's record is not a turn event > the escalated record carries no command line [0.03ms]
+(pass) the patrol's record is not a turn event > the validation refusal record is no turn event, and leaves the thread where it was [0.15ms]
+(pass) the patrol's record is not a turn event > the validation refusal record carries no command line [0.02ms]
+(pass) the patrol's record is not a turn event > the escalated after an unrecorded attempt record is no turn event, and leaves the thread where it was [0.08ms]
+(pass) the patrol's record is not a turn event > the escalated after an unrecorded attempt record carries no command line
+(pass) patrolRecords > counts the re-dispatches since the last thing that made progress [0.14ms]
+(pass) patrolRecords > a person speaking again gives the node a fresh budget [0.03ms]
+(pass) patrolRecords > a run that finished is progress, and one that only took the turn up is not [0.07ms]
+(pass) patrolRecords > a restart's record mentions nobody [0.02ms]
+(pass) patrolRecords > an escalation stands until something moves the thread on [0.03ms]
+(pass) patrolRecords > a quotation of a record is somebody else's words, not the patrol's [0.02ms]
+(pass) a restart's marker is a bot's request > is read as the request for the agent, and counted as one attempt [0.06ms]
+(pass) a restart's marker is a bot's request > is no person's request: it does not reset the count a person's comment resets [0.05ms]
+(pass) a restart's marker is a bot's request > a claim appended to it does not take the attempt away [0.02ms]
+(pass) a restart's marker is a bot's request > a restart's marker mentions nobody
+(pass) a restart's marker is a bot's request > the patrol posts with the workflow's GITHUB_TOKEN and no personal token [0.08ms]
+(pass) patrol-turns.ts > a stranded ask is re-dispatched by one comment that is the request line, the mark and the record [303.89ms]
+(pass) patrol-turns.ts > a restart whose run never came is restarted again, counted as the second attempt [308.13ms]
+(pass) patrol-turns.ts > a person's command the pass re-dispatches is named on the marker too [298.66ms]
+(pass) patrol-turns.ts > a parent waiting on its open pull request is left alone, and the pull request's request is started [397.16ms]
+(pass) patrol-turns.ts > a parent waiting on an open sub-issue is left alone too [241.55ms]
+(pass) patrol-turns.ts > a person's own command on a parent with work under it still starts a run [271.68ms]
+(pass) patrol-turns.ts > a node whose work under it could not be read is not restarted [170.92ms]
+(pass) patrol-turns.ts > an ask younger than the grace is left as it is [164.08ms]
+(pass) patrol-turns.ts > a node the last pass re-dispatched is left alone until that dispatch's own clock runs out [160.32ms]
+(pass) patrol-turns.ts > a request that stands under the machinery's own settlement is re-dispatched [239.96ms]
+(pass) patrol-turns.ts > three attempts under their own settlements end with a person being told [242.26ms]
+(pass) patrol-turns.ts > a re-dispatch refused by a rate limit is not counted and leaves no record [3331.32ms]
+(pass) patrol-turns.ts > a restart refused for now leaves the node waiting for the retry, and no person is asked [368.23ms]
+(pass) patrol-turns.ts > a person's own request after the stranded one is not a decision to leave it [352.89ms]
+(pass) patrol-turns.ts > a request hanging for over six hours goes to a person instead of another try [287.38ms]
+(pass) patrol-turns.ts > a refusal GitHub will repeat goes to a person at once, without a record of an attempt [418.21ms]
+(pass) patrol-turns.ts > a runner that failed to start goes to a person at once [264.19ms]
+(pass) patrol-turns.ts > a run cancelled for the request is not started again, and nobody is told [214.02ms]
+(pass) patrol-turns.ts > a run that took the request and vanished without an ending > is restarted for the same agent and the same request, with a record that mentions nobody [286.46ms]
+(pass) patrol-turns.ts > a run that took the request and vanished without an ending > is left alone when the run was cancelled [147.12ms]
+(pass) patrol-turns.ts > a run that took the request and vanished without an ending > is left alone when the run succeeded: only a failure is known to be mended by a restart [153.03ms]
+(pass) patrol-turns.ts > a run that took the request and vanished without an ending > is left alone when its ending was written [153.01ms]
+(pass) patrol-turns.ts > a run that took the request and vanished without an ending > is left alone when a person commented after the request [188.13ms]
+(pass) patrol-turns.ts > a run that took the request and vanished without an ending > goes to a person after three restarts whose runs vanished the same way [262.55ms]
+(pass) patrol-turns.ts > a run cancelled before the request is another request's [310.88ms]
+(pass) patrol-turns.ts > a stop a person asked for after the request is not undone [205.94ms]
+(pass) patrol-turns.ts > a person's comment after the request is theirs to follow up [213.24ms]
+(pass) patrol-turns.ts > a person's command after a restart marker that no run took up is restarted like any request [316.19ms]
+(pass) patrol-turns.ts > a person's remark after a restart marker starts nothing [210.06ms]
+(pass) patrol-turns.ts > a marker that cannot be posted starts nothing, and the attempt is recorded separately [265.28ms]
+(pass) patrol-turns.ts > a run that took the turn and vanished does not reset the count [197.87ms]
+(pass) patrol-turns.ts > the limit escalates with the last refusal quoted as it arrived [244.33ms]
+(pass) patrol-turns.ts > a refusal the record quotes is read back, and progress clears it [0.16ms]
+(pass) patrol-turns.ts > a record that cannot be posted reaches a person in the same pass [335.85ms]
+(pass) patrol-turns.ts > when no comment can be written at all, the pass says so [306.01ms]
+(pass) patrol-turns.ts > a run that is queued or running is a run that may still come [170.21ms]
+(pass) patrol-turns.ts > a person's /reviewer run on a pull request is the node's live run, so the request is not re-dispatched [163.70ms]
+(pass) patrol-turns.ts > the run listing is read once per workflow however many nodes are open [584.01ms]
+(pass) patrol-turns.ts > a node whose turn a run gave back to a person is not started [157.62ms]
+(pass) patrol-turns.ts > a request from an outside contributor starts nothing [301.69ms]
+(pass) patrol-turns.ts > a member's request is re-dispatched [268.86ms]
+(pass) patrol-turns.ts > a stale hold on an issue is released to a person [221.10ms]
+(pass) patrol-turns.ts > a recent hold on an issue is left alone [162.54ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > is validated again for its head commit, and the attempt is recorded [265.88ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > a hold whose validation run is queued with no jobs is validated again before its window ends [302.11ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > a hold whose validation run is queued with jobs, waiting for a runner, is left alone [196.10ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > an agent's pull request with no hold and no CI is validated again, and the attempt is recorded [274.82ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > a pull request with no hold and no origin tag is validated again too [266.04ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > a pull request whose PR Entry run was a startup_failure is validated again, and the run is named [270.28ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > the notice to a person names the failed PR Entry run [272.21ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > an agent's pull request whose head was just pushed is left its start-up window [215.37ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > a refused restart puts GitHub's words on the pull request and in the attempt's record [246.58ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > an agent's pull request whose CI already ran still has its unanswered handoff picked up [338.36ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > the same pull request with a run still live starts nothing [166.73ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > whose hold is fresh is left alone [182.11ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > with a validation still running is left alone [175.20ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > whose head already has a check run is left alone [235.28ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > whose CI run was re-run to a different conclusion than its mirror is validated again [305.54ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > whose mirror agrees with CI's run is left alone [240.03ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > is not started a fourth time: a person is told instead [341.63ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > when GitHub's API limit (HTTP 403) refused the validation dispatch > a pull request with no hold is dispatched again by the next pass, counted as the next attempt [291.24ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > when GitHub's API limit (HTTP 403) refused the validation dispatch > the third refusal tells a person, with the refusal quoted, through the same escalation as an agent's [286.24ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > when GitHub's API limit (HTTP 403) refused the validation dispatch > a pass deferred for low quota starts nothing, and the next pass does [312.53ms]
+(pass) patrol-turns.ts > after the third re-dispatch a person is told, and the turn moves to them [303.13ms]
+(pass) patrol-turns.ts > a node that closes after the listing gets no notice and no label move [175.78ms]
+(pass) patrol-turns.ts > a node a person has already been told about is not told again [192.07ms]
+(pass) patrol-turns.ts > a node with no request and a person's last word is left alone [127.24ms]
+(pass) patrol-turns.ts > a node a person holds that still wears in-progress is relabelled, and nothing is started [159.60ms]
+(pass) patrol-turns.ts > a parent with a child still working is not given waiting-for-person by the sweep [198.71ms]
+(pass) patrol-turns.ts > a node with no turn event gets no label, and loses a turn label it wears [287.20ms]
+(pass) patrol-turns.ts > `patrol.mode: off` lists nothing and starts nothing [23.11ms]
+(pass) a closed node that still wears a turn label (#2008) > loses it, found by a closed listing filtered on the label [145.12ms]
+(pass) a low API quota defers the pass > below the default threshold it reads only rate_limit and logs why [29.86ms]
+(pass) a low API quota defers the pass > at the threshold it runs as before [136.19ms]
+(pass) a low API quota defers the pass > the threshold is the project's to set [171.48ms]
+(pass) the label reconcile reaches only nodes with a turn history > a node with no turn label and no comment is not read again for its labels [213.40ms]
+(pass) the label reconcile reaches only nodes with a turn history > a node with no turn label whose thread shows no turn is read and not written [142.78ms]
+(pass) the label reconcile reaches only nodes with a turn history > a turn label the thread does not support is taken off [169.34ms]
+(pass) the label reconcile reaches only nodes with a turn history > labels that already say what the thread says are not written [175.01ms]
+(pass) the label reconcile reaches only nodes with a turn history > a label write refused by a rate limit is made by the next pass [334.61ms]
+(pass) the label reconcile reaches only nodes with a turn history > a pass deferred for low quota writes no label, and the next pass does [217.32ms]
+(pass) the label reconcile reaches only nodes with a turn history > a write refused by a rate limit is left to the next pass, not raised [152.53ms]
+(pass) an issue held on an ancestor whose branch conflicts (`base-sync-hold`) > the ancestor is asked to resolve, though it is parked on the very child that waits [390.68ms]
+(pass) an issue held on an ancestor whose branch conflicts (`base-sync-hold`) > a hold younger than the grace asks nobody [339.31ms]
+(pass) an issue held on an ancestor whose branch conflicts (`base-sync-hold`) > an ancestor with a live run asks nobody [306.27ms]
+(pass) an issue held on an ancestor whose branch conflicts (`base-sync-hold`) > an ancestor asked a moment ago is not asked again [311.29ms]
+(pass) an issue held on an ancestor whose branch conflicts (`base-sync-hold`) > an attempt older than the grace is followed by the next, counted [337.06ms]
+(pass) an issue held on an ancestor whose branch conflicts (`base-sync-hold`) > past the attempt limit a person is told, and nothing more is asked [361.98ms]
+(pass) an issue held on an ancestor whose branch conflicts (`base-sync-hold`) > once a person has been told it is not repeated [297.68ms]
+(pass) an issue held on an ancestor whose branch conflicts (`base-sync-hold`) > a hold that has gone the stall limit with no attempt counted tells a person [366.76ms]
+(pass) an issue held on an ancestor whose branch conflicts (`base-sync-hold`) > a hold a little short of the stall limit still asks [340.53ms]
+(pass) an issue held on an ancestor whose branch conflicts (`base-sync-hold`) > an ancestor whose run ended in startup_failure tells a person on that pass, with no attempt made [361.89ms]
+(pass) an issue held on an ancestor whose branch conflicts (`base-sync-hold`) > an ancestor a person stopped is still asked by the hold, and the hold is not handed to a person for it [322.82ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > is resumed for the same request, with nobody mentioned [289.44ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > is resumed on the last attempt the budget allows [243.13ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > goes to a person, mentioned, when the restarts reach the limit [241.09ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > goes to a person after the stall limit [238.94ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > a run that was cancelled is left alone [145.57ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > a stop that ended the run is not undone [152.68ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > a failure that is not temporary carries its ending and mention, and is not resumed [151.80ms]
+(pass) a person's request whose run died before taking it > a failed run after the ask, nothing running: re-dispatched as attempt 1, nobody mentioned [239.27ms]
+(pass) a person's request whose run died before taking it > a run that was cancelled is left alone [166.00ms]
+(pass) a person's request whose run died before taking it > after three re-dispatches a person is mentioned [240.52ms]
+
+src/entrypoints/machinery/restore-agent-session.test.ts:
+(pass) restore-agent-session.ts > uses context directories and allocates per-agent archive sequence numbers [0.34ms]
+(pass) restore-agent-session.ts > restores only the canonical context-scoped session [0.08ms]
+(pass) restore-agent-session.ts > keeps a store that could not be read apart from a store with no session in it [0.04ms]
+(pass) restore-agent-session.ts > a failed read stops the step and leaves the session it could not read alone [11.89ms]
+(pass) restore-agent-session.ts > a repository with no session branch yet starts fresh rather than failing [10.84ms]
+(pass) restore-agent-session.ts > a stored session is written out and read back [12.57ms]
+(pass) restore-agent-session.ts > recovery refuses to archive over a read it could not make [11.60ms]
+
+src/entrypoints/machinery/dispatch-agent.test.ts:
+(pass) dispatch-agent.ts > an open target is dispatched, with every field the runner takes [62.86ms]
+(pass) dispatch-agent.ts > --fulfils names the request on the marker, and an absent one names nothing [129.88ms]
+(pass) dispatch-agent.ts > reads the thread through the placeholder when no --repo is given [60.57ms]
+(pass) dispatch-agent.ts > a request already outstanding is refused, and the marker is removed [92.14ms]
+(pass) dispatch-agent.ts > a closed target is refused, and the refusal is not a failure [34.72ms]
+(pass) dispatch-agent.ts > a refused hand-off writes the refused ending and releases the node [80.21ms]
+(pass) dispatch-agent.ts > a dispatch GitHub rejects fails the step [64.09ms]
+(pass) dispatch-agent.ts > a rejected dispatch takes its marker back and settles the handover with the cause [128.64ms]
+(pass) dispatch-agent.ts > a rate limit is retried until the dispatch takes, and nothing is posted [1075.77ms]
+(pass) dispatch-agent.ts > a transient refusal that outlasts the bound is left for the patrol, and nothing is posted [3091.49ms]
+(pass) dispatch-agent.ts > what it refuses to dispatch > a name that is not an agent name [28.29ms]
+(pass) dispatch-agent.ts > what it refuses to dispatch > a type that is neither issue nor pr [23.98ms]
+(pass) dispatch-agent.ts > what it refuses to dispatch > a number that is not one [22.93ms]
+(pass) dispatch-agent.ts > what it refuses to dispatch > no context for a person to read [26.70ms]
+(pass) dispatch-agent.ts > what it refuses to dispatch > a --fulfils that is not a comment id [25.09ms]
+(pass) a verdict that started nobody (#1230) > a request the thread has moved past leaves the step green, and the hold comes down [72.82ms]
+(pass) a verdict that started nobody (#1230) > a body that no longer asks for the agent posts the notice, fails the step, and drops the hold [77.56ms]
+(pass) a verdict that started nobody (#1230) > the same dispatch goes out when the body still asks for that agent [62.98ms]
+(pass) a verdict that started nobody (#1230) > a claim that names no request is refused as unusable arguments [21.28ms]
+(pass) dispatch-agent.ts and the handover judgment (#998) > a run that claimed the ask after the record stands the label move down (#1040's corner) [104.76ms]
+(pass) dispatch-agent.ts and the handover judgment (#998) > a newer dispatch on the thread stands the label move down [111.00ms]
+(pass) dispatch-agent.ts and the handover judgment (#998) > a refusal that wrote no record stands the label move down [3118.02ms]
+(pass) dispatch-agent.ts and the handover judgment (#998) > an unconfirmed dispatch whose record is the newest word moves the labels [8190.61ms]

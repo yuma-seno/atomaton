@@ -1,0 +1,1024 @@
+bun test v1.4.2 (744846f84)
+
+src/adapters/bookkeeping.test.ts:
+(pass) withoutBookkeeping > a named tool's result loses the markers [1.20ms]
+(pass) withoutBookkeeping > a diff is shown as it came back, tag-shaped lines included [0.07ms]
+(pass) withoutBookkeeping > a tool nobody named keeps what it returned [0.04ms]
+(pass) withoutBookkeeping > everything else about the result is passed through [0.09ms]
+
+src/adapters/aggregation.test.ts:
+(pass) aggregation.ts dispatch gate > dispatches once when the siblings are done and nobody claimed it [132.89ms]
+(pass) aggregation.ts dispatch gate > an aggregation posts exactly one comment, and it is both the marker and the ask [132.48ms]
+(pass) aggregation.ts dispatch gate > a dispatch the thread cannot confirm is not sent, and the marker comes back [7154.60ms]
+(pass) aggregation.ts dispatch gate > a closed parent is not dispatched onto, and says so as its own answer [114.09ms]
+(pass) aggregation.ts dispatch gate > siblings still open is `waiting`, and nothing is claimed [95.10ms]
+(pass) aggregation.ts dispatch gate > another caller's marker makes this one a no-op [72.25ms]
+(pass) aggregation.ts dispatch gate > a marker a person wrote is not another caller's [121.32ms]
+(pass) aggregation.ts dispatch gate > a marker quoted in a fenced sample does not stop the aggregation [126.46ms]
+(pass) aggregation.ts dispatch gate > a marker written in prose still makes this one a no-op [63.52ms]
+(pass) aggregation.ts dispatch gate > a failed marker write stops the dispatch rather than racing on [79.05ms]
+(pass) aggregation.ts dispatch gate > the parent's agent is read from the request when no result comment exists [125.24ms]
+(pass) aggregation.ts dispatch gate > a parent that names no agent is not dispatched onto with an empty name [105.66ms]
+(pass) aggregation.ts dispatch gate > a failed dispatch takes the aggregation marker back, so a later close retries [109.55ms]
+(pass) aggregation.ts dispatch gate > a closed parent keeps the marker rather than taking it back [116.66ms]
+(pass) aggregation.ts dispatch gate > a closed parent's marker keeps the aggregation claim and loses the dispatch tag [118.61ms]
+(pass) aggregation.ts dispatch gate > an unreadable comment list stops the dispatch too [64.72ms]
+(pass) aggregation.ts dispatch gate > an unreadable sibling list is undetermined, not an escaping exception [47.45ms]
+(pass) aggregation.ts dispatch gate > an undetermined gate leaves a notice on the parent, so a person finds out [85.32ms]
+(pass) aggregation.ts dispatch gate > a failure notice whose own post is refused is detected, not swallowed [85.31ms]
+(pass) aggregation.ts dispatch gate > an unconfirmed dispatch is told once, by the runner, and not again by the gate [7158.68ms]
+(pass) aggregation.ts dispatch gate > a rejected dispatch leaves a notice on the parent, with the cause and the way back [153.85ms]
+(pass) aggregation.ts dispatch gate > a parent whose thread names no agent is told that, not that GitHub refused [111.05ms]
+(pass) aggregation.ts dispatch gate > a failure notice that cannot be posted does not change the answer [112.77ms]
+(pass) aggregation.ts dispatch gate > a marker that stayed put is not offered as a retry [107.59ms]
+(pass) the aggregation scenes of #1196 > two children closing together: the older marker goes ahead, and the parent is woken once [136.05ms]
+(pass) the aggregation scenes of #1196 > two children closing together: the younger marker stands down as the race it is, and says so [133.86ms]
+(pass) the aggregation scenes of #1196 > a parent a person stopped is not re-invoked, and the reason is left on its thread [70.90ms]
+(pass) the aggregation scenes of #1196 > a child reopened after it was aggregated is aggregated again [143.69ms]
+(pass) the aggregation scenes of #1196 > a marker that cannot be dated is undetermined and says so, never already-aggregated [70.93ms]
+(pass) the aggregation scenes of #1196 > a peer marker no run ever came for is settled, and the parent is still woken [196.45ms]
+(pass) the aggregation scenes of #1196 > a completion already aggregated is not announced as stopped [70.65ms]
+(pass) the aggregation scenes of #1196 > a reopen that cannot be read is undetermined too, rather than a silent no-op [76.95ms]
+(pass) describeGateResult > the two outcomes that take the marker back promise a retry [0.90ms]
+(pass) describeGateResult > the two outcomes that keep the marker never promise one [0.09ms]
+(pass) describeGateResult > a child a person started does not wake the parent [37.11ms]
+(pass) describeGateResult > an unreadable launch record is undetermined, never a silent no [39.89ms]
+(pass) describeGateResult > a caller that does not know the parent names it in words [0.06ms]
+
+src/adapters/adapters.test.ts:
+(pass) sibling-check.ts countOpenSiblings > counts the open, launched sub-issues [112.25ms]
+(pass) sibling-check.ts countOpenSiblings > a launch-gate record on the parent > is counted while it waits for CI [52.35ms]
+(pass) sibling-check.ts countOpenSiblings > a launch-gate record on the parent > is not counted once a stop settled it [43.15ms]
+(pass) sibling-check.ts countOpenSiblings > counts a launched sub-issue that wears no label [84.54ms]
+(pass) sibling-check.ts countOpenSiblings > a sub-issue a person linked after it started is not counted [56.71ms]
+(pass) sibling-check.ts countOpenSiblings > siblingsHoldingClose ignores a sub-issue a person linked after it started [43.58ms]
+(pass) sibling-check.ts countOpenSiblings > prints 0 when no siblings are open [52.22ms]
+(pass) sibling-check.ts countOpenSiblings > a sub-issue a person started does not block the count [106.02ms]
+(pass) sibling-check.ts countOpenSiblings > a sub-issue that was never launched does not block the count [84.05ms]
+(pass) sibling-check.ts countOpenSiblings > a child that posted its completion report here does not block the count [104.78ms]
+(pass) sibling-check.ts countOpenSiblings > a child whose own pull request merged does not block, closed or not [107.83ms]
+(pass) sibling-check.ts countOpenSiblings > a person quoting a report's shape does not make a child done [89.09ms]
+(pass) sibling-check.ts countOpenSiblings > a parent's thread that could not be read throws rather than counting zero [53.12ms]
+(pass) sibling-check.ts countOpenSiblings > wasLaunchedByAgentOn tells an agent's launch from a person's [109.63ms]
+(pass) sibling-check.ts countOpenSiblings > links that could not be read throw rather than counting zero [28.34ms]
+(pass) sibling-check.ts countOpenSiblings > a launch held for CI > is not working when its CI sat queued with no jobs [57.41ms]
+(pass) sibling-check.ts countOpenSiblings > a launch held for CI > is not working when its CI was cancelled [51.18ms]
+(pass) sibling-check.ts countOpenSiblings > a launch held for CI > is working while its CI is queued with jobs, waiting for a runner [54.56ms]
+(pass) sibling-check.ts countOpenSiblings > a launch held for CI > is working when its CI has no verdict yet because it is young [48.43ms]
+(pass) sibling-check.ts countOpenSiblings > a launch held for CI > is working when the CI runs could not be read [48.41ms]
+(pass) sibling-check.ts countOpenSiblings > a launch held for CI > is working when its CI finished with a verdict [48.17ms]
+(pass) agent-name.ts > accepts a bare lowercase name and rejects everything a shell would reinterpret [0.24ms]
+(pass) agent-name.ts > is exported as a bare pattern body the bash and tag consumers can embed [0.04ms]
+(pass) tags.ts > PARENT_ISSUE_TAG round-trips with the canonical numeric format [0.12ms]
+(pass) tags.ts > the issue-to-issue parent tag is gone [0.03ms]
+(pass) tags.ts > AGGREGATED_TAG idempotency marker [0.06ms]
+(pass) tags.ts > LLM_CONTEXT_TAG marks human-visible notifications for exclusion [0.04ms]
+(pass) mcp-tool schema helpers > positiveInt accepts a number and its string form, rejecting non-integers [0.89ms]
+(pass) mcp-tool schema helpers > stringArray accepts an array and wraps a bare string [0.78ms]
+(pass) mcp-tool schema helpers > a strict schema is the whole mechanism > the declared name is taken as it is [1.22ms]
+(pass) mcp-tool schema helpers > a strict schema is the whole mechanism > a misspelling is refused [0.40ms]
+(pass) mcp-tool schema helpers > a strict schema is the whole mechanism > a synonym for a declared name is refused, not folded [0.58ms]
+(pass) mcp-tool schema helpers > a strict schema is the whole mechanism > the advertised schema says so, so the constraint reaches the model first [0.15ms]
+(pass) mcp-tool schema helpers > helpers still advertise a precise JSON Schema [0.61ms]
+(pass) branch-placement.ts resolveBranch > BRANCH naming a real branch is the answer [32.46ms]
+(pass) branch-placement.ts resolveBranch > on a real branch, HEAD names it [31.93ms]
+HEAD is now at 0fbaee3 initial
+(pass) branch-placement.ts resolveBranch > a detached HEAD at a branch tip still answers with that branch [51.65ms]
+HEAD is now at 0fbaee3 initial
+(pass) branch-placement.ts resolveBranch > a detached-HEAD description is never returned, and the refusal names the state [66.63ms]
+(pass) branch-placement.ts resolveBranch > a BRANCH value that is not a local branch falls through to git [61.42ms]
+HEAD is now at 0fbaee3 initial
+(pass) branch-placement.ts resolveBranch > no branch at all, and no BRANCH: the refusal rather than an empty string [36.52ms]
+(pass) issue-branches.ts collectIssueBranches > asks about merged state per head branch, never as one repository-wide list [31.20ms]
+(pass) issue-branches.ts collectIssueBranches > a branch that moved on after a merged pull request is not merged [22.27ms]
+(pass) issue-branches.ts collectIssueBranches > a branch whose tip is the merge commit a pull request from it created is merged [21.87ms]
+(pass) issue-branches.ts collectIssueBranches > says it could not read the list, rather than reporting no branches [15.42ms]
+(pass) issue-branches.ts collectIssueBranches > treats a branch whose pull requests cannot be read as unmerged [28.47ms]
+(pass) issue-images.ts extractImageUrls > finds a markdown image [0.21ms]
+(pass) issue-images.ts extractImageUrls > finds an html image [0.02ms]
+(pass) issue-images.ts extractImageUrls > returns nothing for a body with no image
+(pass) issue-images.ts extractImageUrls > keeps each url once [0.01ms]
+(pass) issue-images.ts extractImageUrls > caps how many it takes [0.17ms]
+(pass) issue-images.ts sniffMimeType > reads the format from the bytes, not the name [0.14ms]
+(pass) issue-images.ts sniffMimeType > recognises webp by both of its markers [0.04ms]
+(pass) issue-images.ts sniffMimeType > says nothing for bytes that are not a known image [0.04ms]
+(pass) gh.ts looksTransient > the far end failing is not an answer [0.14ms]
+(pass) gh.ts looksTransient > a refusal IS an answer, and repeating the question does not change it [0.03ms]
+(pass) gh.ts looksTransient > reads a status code and not a longer number that starts with one [0.01ms]
+(pass) what a server says about a tool it does not have > the near miss comes first, because that is what happened [0.08ms]
+(pass) what a server says about a tool it does not have > with no near miss, the list is still there [0.02ms]
+(pass) what a server says about a tool it does not have > the name that was asked for is named, so a log says which call failed [0.01ms]
+(pass) what a server says about a tool it does not have > several near misses are all offered [0.01ms]
+(pass) nothingToCommit > recognises a clean tree [0.05ms]
+(pass) nothingToCommit > recognises unstaged changes that were never added [0.01ms]
+(pass) nothingToCommit > a hook rejecting the commit is not a clean tree [0.03ms]
+(pass) issue-links.ts issueLinks > a pull request's number answers with the issue it closes [16.15ms]
+(pass) issue-links.ts issueLinks > an issue still answers with its children and its pull requests [29.94ms]
+(pass) issue-links.ts issueLinks > a number that is neither says so rather than answering empty [15.09ms]
+(pass) issue-links.ts issueLinks > how a node ended > an issue closed as completed landed [30.01ms]
+(pass) issue-links.ts issueLinks > how a node ended > an issue closed as not planned was dropped [30.91ms]
+(pass) issue-links.ts issueLinks > how a node ended > an issue closed as a duplicate was dropped [31.75ms]
+(pass) issue-links.ts issueLinks > how a node ended > an issue closed with no reason given landed [30.08ms]
+(pass) issue-links.ts issueLinks > how a node ended > an open issue is open, whatever reason is attached [31.65ms]
+(pass) issue-links.ts issueLinks > how a node ended > a merged pull request landed [23.48ms]
+(pass) issue-links.ts issueLinks > how a node ended > a pull request closed without merging was dropped [23.08ms]
+
+src/adapters/github/tags.test.ts:
+(pass) withoutTags > a result comment arrives without its bookkeeping [2.53ms]
+(pass) withoutTags > a tag in the middle of a body goes too [0.07ms]
+(pass) withoutTags > a body a person edited in the browser is left as clean as one we wrote [0.03ms]
+(pass) withoutTags > stripping twice is stripping once [0.02ms]
+(pass) withoutTags > the marker for what must not reach the model does not reach the model [0.02ms]
+(pass) withoutTags > who to mention is machinery, not conversation [0.01ms]
+(pass) withoutTags > an issue explaining the format keeps its explanation
+(pass) withoutTags > a body handed back inside JSON is stripped as cleanly as a raw one [0.03ms]
+(pass) withoutTags > text with no tag in it is returned as it was
+(pass) withoutTags > a tag defined after this test was written is stripped too [0.02ms]
+(pass) withoutTags on a fenced sample > a tag inside a fence is part of the sample [0.08ms]
+(pass) withoutTags on a fenced sample > the bookkeeping around the sample still goes [0.04ms]
+(pass) withoutTags on a fenced sample > a fence never closed protects the rest [0.04ms]
+(pass) withoutTags on a fenced sample > tilde fences count too [0.01ms]
+(pass) withoutTags on a fenced sample > a reader sees no tag from inside a fence [0.12ms]
+(pass) withoutTags on a fenced sample > a quoted fence is a sample too [0.10ms]
+(pass) withoutTags on a fenced sample > a fence indented four spaces is a sample too [0.15ms]
+(pass) readProse and hasProse > a tag the machinery wrote — in prose, where it always writes — still reads [0.07ms]
+(pass) readProse and hasProse > a tag quoted in a fenced sample is not the machinery speaking [0.21ms]
+(pass) readProse and hasProse > a compound tag inside a fence does not end a run [0.12ms]
+(pass) readProse and hasProse > a fence never closed protects the rest, and a tilde fence counts [0.06ms]
+(pass) readProse and hasProse > prose between two fences still reads [0.03ms]
+(pass) readProse and hasProse > the refused ending round-trips with its identity (#194) [0.04ms]
+(pass) readProse and hasProse > the supersede record round-trips, and a copy in the preserved text is not read [0.09ms]
+(pass) HANDOVER_TAG > it round-trips with the ask and the run together [0.04ms]
+(pass) HANDOVER_TAG > a record with no identifiable ask is still a record [0.01ms]
+(pass) HANDOVER_TAG > a partial record does not parse, and no settlement is read out of silence
+(pass) HANDOVER_TAG > a fenced sample is documentation, not the machinery speaking [0.03ms]
+(pass) HANDOVER_TAG > it strips out of the text an agent reads, like every other tag [0.02ms]
+(pass) HANDOVER_TAG > it is not a result comment [0.03ms]
+(pass) HOLD_TAG > it is written as one word, and read off prose [0.08ms]
+(pass) HOLD_TAG > it carries the turn and the head, and a bare one names nobody [0.06ms]
+(pass) HOLD_TAG > a fenced sample is documentation, not the machinery holding the turn [0.02ms]
+(pass) HOLD_TAG > it strips out of the text an agent reads, like every other tag [0.03ms]
+(pass) HOLD_TAG > it is neither a dispatch marker nor a request for an agent [0.04ms]
+(pass) DISPATCHES_TAG > a request comment is its id, and reads back as one [0.06ms]
+(pass) DISPATCHES_TAG > the node's body is 0, and the marker itself is self [0.04ms]
+(pass) DISPATCHES_TAG > a fenced sample is documentation, not a dispatch's record [0.04ms]
+(pass) DISPATCHES_TAG > it strips out of the text an agent reads, like every other tag [0.02ms]
+(pass) isResultComment > a result comment is not a parked turn, a quotation, or a fenced sample [0.12ms]
+(pass) withLLMContext > the tag is the body's first line, and the body is under it untouched [0.05ms]
+(pass) withLLMContext > a multi-line body keeps every line it had [0.02ms]
+(pass) REPORT_HEAD_TAG > the head round-trips through a body GitHub hands back [0.03ms]
+(pass) REPORT_HEAD_TAG > two heads do not read as one another [0.01ms]
+(pass) REPORT_HEAD_TAG > it does not reach the model as part of the conversation [0.01ms]
+(pass) REPORT_HEAD_TAG > a sample in a fence is not a report's head [0.01ms]
+(pass) REPORT_HEAD_TAG > it is not the search form, which GitHub would not match [0.02ms]
+(pass) search > is the tag text without the comment wrapper
+(pass) search > and is therefore not what write produces [0.01ms]
+(pass) search > two tags do not search as one another
+(pass) isQuotation > a notice that preserves a removed comment is a quotation [0.02ms]
+(pass) isQuotation > the marker inside a fenced block is still a quotation [0.04ms]
+(pass) isQuotation > a report that samples the marker still ends its turn [0.04ms]
+(pass) isQuotation > a body with no marker, or with no ending beside it, is told apart by the marker alone [0.02ms]
+(pass) TOOK_TAG head > round-trips a claim with a head and reads the older form without one [0.09ms]
+
+src/adapters/github/issue-index.test.ts:
+(pass) sweepDue > a sweep that has never run is due [0.03ms]
+(pass) sweepDue > a sweep whose record is unreadable is due [0.02ms]
+(pass) sweepDue > a sweep inside the interval is not due [0.01ms]
+(pass) sweepDue > a sweep past the interval is due [0.01ms]
+(pass) sweepDue > exactly at the interval it is due
+(pass) an issue whose comments cannot be read > is left out of a refresh rather than indexed with no comments [35.00ms]
+(pass) an issue whose comments cannot be read > keeps the entry the index already had when the sweep reaches it [37.82ms]
+(pass) a body or comment cut at the limit > the stored body never ends between the halves of a pair [35.88ms]
+(pass) a body or comment cut at the limit > a stored comment never holds a lone surrogate, through a full build [37.32ms]
+(pass) planIndexLoad > a due sweep with a low quota is skipped, the reason kept, and the refresh still runs [0.10ms]
+(pass) planIndexLoad > with no stored index and a low quota the full build is skipped and the reason kept [0.01ms]
+(pass) planIndexLoad > with enough quota a due sweep runs and a missing index is built, as before [0.02ms]
+(pass) planIndexLoad > a sweep that is not due does not read the quota at all [0.03ms]
+
+src/adapters/github/update-token.test.ts:
+(pass) updateTokenFromEnv > the secret becomes a token, trimmed [0.03ms]
+(pass) updateTokenFromEnv > no secret and a blank secret are both null [0.02ms]
+(pass) updateTokenFromEnv > it reads ATOMATON_UPDATE_TOKEN and not some other variable
+(pass) updateTokenFromEnv > nothing but the boundary reads the secret out of the environment [8.15ms]
+(pass) updateTokenFromGhLogin > the login's token becomes an update token, trimmed [0.11ms]
+(pass) updateTokenFromGhLogin > a gh that is not logged in, or says nothing, is no token [0.02ms]
+(pass) the type > a string is not an UpdateToken, and no call site may make one [0.01ms]
+(pass) the type > a token-bearing `gh` call refuses a plain string [0.01ms]
+
+src/adapters/github/workflow-runs.test.ts:
+(pass) finding the run a dispatch started, by name > the run whose name ends at the ref is the one [11.20ms]
+(pass) finding the run a dispatch started, by name > a longer ref that merely contains this one is not this run [10.89ms]
+(pass) finding the run a dispatch started, by name > the wait keeps asking until the run appears [10.60ms]
+(pass) finding the run a dispatch started, by name > a name that never appears spends the bound and answers null [21.92ms]
+
+src/adapters/github/removed-comment.test.ts:
+(pass) closeAsk > a replacement leaves the command where its author wrote it, and tells them why [42.52ms]
+(pass) closeAsk > the claim site's record names the claim that replaced the ask [44.10ms]
+(pass) closeAsk > a caller-established closing removes the command, quoting what its author wrote [48.00ms]
+(pass) closeAsk > a claim that appeared since the caller decided keeps the comment [35.21ms]
+(pass) closeAsk > a comment that is already gone is a quiet no-op [26.82ms]
+(pass) closeAsk > the machinery's own comment is never a candidate [28.07ms]
+(pass) closeAsk > an ordinary remark with no command in it is never a candidate [27.60ms]
+(pass) closeAsk > a command inside a fenced sample is not a command [26.54ms]
+(pass) closeAsk > the newest request is kept when a replacement is all that would close it — a run may still come [36.73ms]
+(pass) closeAsk > a caller that knows nothing will run closes the newest one too [48.91ms]
+(pass) closeAsk > a refused DELETE is told truthfully, and quotes nothing [52.03ms]
+(pass) closeAsk > an ask a notice already recorded as superseded is kept, and no second notice is posted [39.49ms]
+(pass) closeAsk > a thread that cannot be read keeps the comment [34.34ms]
+(pass) closeAsk > a caller with no repository still reads and posts through the checkout's own [48.49ms]
+(pass) takeDownDuringPark > the newest take-down during the park, its author named [0.93ms]
+(pass) takeDownDuringPark > the newest of two take-downs, both unanswered [0.25ms]
+(pass) takeDownDuringPark > a take-down under a resumed run's claim is the resumed run's, not the park's [0.22ms]
+(pass) takeDownDuringPark > a take-down the resume followed stands down with it [0.08ms]
+(pass) takeDownDuringPark > a supersede record is a command the machinery took up, not one to re-post [0.08ms]
+(pass) takeDownDuringPark > a person's word after the notice answers it [0.19ms]
+(pass) takeDownDuringPark > a take-down before the park's ending is not this hand-back's [0.04ms]
+(pass) takeDownDuringPark > a thread whose newest event is not a park has no answer [0.04ms]
+(pass) takeDownDuringPark > an empty thread has no answer [0.03ms]
+(pass) takeDownDuringPark > a stop receipt quotes a command that was acted on, not one that was discarded [0.04ms]
+(pass) takeDownDuringPark > a quotation of a comment still on the page is not a removal [0.11ms]
+(pass) takeDownDuringPark > a notice that names nobody is answered unaddressed [0.07ms]
+(pass) takeDownUnclaimedHoldMarkers > a marker no run has taken up is taken down [35.35ms]
+(pass) takeDownUnclaimedHoldMarkers > a marker a claim names is kept — the run that started is the record [28.59ms]
+(pass) takeDownUnclaimedHoldMarkers > a claim quoted inside a turn's ending does not keep the marker [36.60ms]
+(pass) takeDownUnclaimedHoldMarkers > a person quoting the claim form does not keep it either [38.73ms]
+
+src/adapters/github/merge-signals.test.ts:
+(pass) how gatherMergeSignals reads one pull request > a transient failure reading the pull request is retried, not fatal [2104.94ms]
+(pass) how gatherMergeSignals reads one pull request > a transient failure reading the changed files is retried too [2105.37ms]
+(pass) how gatherMergeSignals reads one pull request > how far the head is behind its base is read from the commits, and an unreadable compare is not a number [189.61ms]
+(pass) how gatherMergeSignals reads one pull request > a failure reading mergeStateStatus degrades to UNKNOWN instead of failing [98.28ms]
+(pass) how gatherMergeSignals reads one pull request > a pull request into the base branch is a delivery merge [95.29ms]
+(pass) how gatherMergeSignals reads one pull request > a pull request into a parent issue's branch is a stacked merge [99.59ms]
+(pass) how gatherMergeSignals reads one pull request > a pull request into a grandparent issue's branch is a stacked merge too [121.87ms]
+(pass) how gatherMergeSignals reads one pull request > a pull request into a parent issue's SECOND branch is a stacked merge too [97.44ms]
+(pass) how gatherMergeSignals reads one pull request > a base branch that could not be read is not a stacked merge [86.31ms]
+(pass) how gatherMergeSignals reads one pull request > a base named like a work branch is not a stacked merge unless the tree says so [94.28ms]
+(pass) how gatherMergeSignals reads one pull request > unfinished workflow runs on the head are carried, finished ones are not [89.25ms]
+(pass) how gatherMergeSignals reads one pull request > a run dispatched for this commit at the default branch counts as running here [90.11ms]
+(pass) how gatherMergeSignals reads one pull request > a head nothing has ever been started for is answered as such [98.18ms]
+(pass) how gatherMergeSignals reads one pull request > a finished CI run that names the head still counts as having started [90.01ms]
+(pass) how gatherMergeSignals reads one pull request > a check run on the head counts as having started [83.68ms]
+(pass) how gatherMergeSignals reads one pull request > a hold on the pull request is a validation in flight, even though nothing is on the head [99.09ms]
+(pass) how gatherMergeSignals reads one pull request > a hold older than the window does not keep the head in flight [94.05ms]
+(pass) how gatherMergeSignals reads one pull request > a person quoting the marker has not dispatched anything [95.47ms]
+(pass) how gatherMergeSignals reads one pull request > a failure listing the workflow runs degrades to no known runs instead of failing [93.34ms]
+(pass) how gatherMergeSignals reads one pull request > a real failure reading the pull request still fails the call, naming the read [28.07ms]
+(pass) how gatherMergeSignals reads one pull request > a governed_paths list that can act produces no config problem [98.67ms]
+(pass) how gatherMergeSignals reads one pull request > a governed_paths list of only exclusions is reported, not silently empty [88.62ms]
+(pass) translating GitHub's words into what the decision reads > each computed merge state is the verdict it means [713.48ms]
+(pass) translating GitHub's words into what the decision reads > a merge state nobody translated is unknown, not clear [177.57ms]
+(pass) translating GitHub's words into what the decision reads > check runs are reduced to what they came to, keeping the words for quotation [86.96ms]
+(pass) translating GitHub's words into what the decision reads > a name carrying several runs is answered by its mirror, not by the newest [86.36ms]
+(pass) translating GitHub's words into what the decision reads > a mirror that agrees with CI is not stale, whichever way the job's run went [82.41ms]
+(pass) translating GitHub's words into what the decision reads > first attempt failed and the Re-run passed > the mirror is behind [82.34ms]
+(pass) translating GitHub's words into what the decision reads > first attempt passed and the Re-run failed > the mirror is behind [81.96ms]
+(pass) translating GitHub's words into what the decision reads > the mirror already says what the latest attempt says > the mirror is not behind [81.82ms]
+(pass) translating GitHub's words into what the decision reads > an older run of the same head failed but a Re-run of a newer one passed after the mirror > the mirror is behind [80.74ms]
+(pass) translating GitHub's words into what the decision reads > the Re-run is still going > the mirror is not behind [81.64ms]
+(pass) translating GitHub's words into what the decision reads > the worst of several mirrors speaks for the name [82.51ms]
+(pass) translating GitHub's words into what the decision reads > a run without the marker is not a mirror, and does not stand in for one [82.17ms]
+
+src/adapters/github/branch-reads.test.ts:
+To /tmp/atomaton-branch-reads-git-pn6Uu3/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-pn6Uu3/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+Cloning into '/tmp/atomaton-branch-reads-git-pn6Uu3/work'...
+done.
+(pass) readOriginBranch > a branch origin has is present, with the tip to compare against [74.88ms]
+To /tmp/atomaton-branch-reads-git-pNIQ1h/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-pNIQ1h/work'...
+done.
+(pass) readOriginBranch > a branch origin does not have is absent, not a failed read [59.03ms]
+(pass) readOriginBranch > an origin that cannot be reached is unknown, never 'not there' [35.99ms]
+To /tmp/atomaton-branch-reads-git-6DakZo/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-6DakZo/work'...
+done.
+(pass) checkedOutBranch > on a branch, it is the branch [59.13ms]
+To /tmp/atomaton-branch-reads-git-Cw3MjC/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-Cw3MjC/work'...
+done.
+HEAD is now at f0c4b3d initial
+(pass) checkedOutBranch > a detached checkout has no branch, not one named HEAD [60.93ms]
+To /tmp/atomaton-branch-reads-git-3MpDdl/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-3MpDdl/work'...
+done.
+(pass) readRemoteDefaultBranch > asks origin for the branch its HEAD points at [60.87ms]
+(pass) readRemoteDefaultBranch > an unreachable origin is unknown, so a caller refuses rather than publishing [36.43ms]
+To /tmp/atomaton-branch-reads-git-tbbwaH/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-tbbwaH/work'...
+done.
+(pass) branch-placement.ts creation path > origin answering 'no such branch' creates the parent branch [113.51ms]
+To /tmp/atomaton-branch-reads-git-KfGMs3/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-KfGMs3/work'...
+done.
+To /tmp/atomaton-branch-reads-git-KfGMs3/remote.git
+   834bc90..68a58f6  main -> main
+(pass) branch-placement.ts creation path > the parent branch is created at origin's base tip, not at this run's HEAD [129.55ms]
+(pass) branch-placement.ts creation path > an unreadable origin does not create the parent branch [57.31ms]
+To /tmp/atomaton-branch-reads-git-8A7tHF/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-8A7tHF/remote.git
+ * [new branch]      atomaton/issue-290 -> atomaton/issue-290
+Cloning into '/tmp/atomaton-branch-reads-git-8A7tHF/work'...
+done.
+(pass) branch-placement.ts creation path > a parent branch delivered into its own parent's branch is followed there [114.25ms]
+To /tmp/atomaton-branch-reads-git-vKoTWe/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-vKoTWe/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+To /tmp/atomaton-branch-reads-git-vKoTWe/remote.git
+ * [new branch]      atomaton/issue-290 -> atomaton/issue-290
+Cloning into '/tmp/atomaton-branch-reads-git-vKoTWe/work'...
+done.
+(pass) branch-placement.ts creation path > a parent branch still on origin after its merge is followed as well [125.76ms]
+To /tmp/atomaton-branch-reads-git-5SOGYD/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-5SOGYD/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+Cloning into '/tmp/atomaton-branch-reads-git-5SOGYD/work'...
+done.
+(pass) branch-placement.ts creation path > a parent branch with no landing is the cut point itself [103.41ms]
+To /tmp/atomaton-branch-reads-git-ykyxlo/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-ykyxlo/work'...
+done.
+(pass) branch-placement.ts creation path > a parent whose work reached the base branch cuts from the base branch [83.07ms]
+To /tmp/atomaton-branch-reads-git-ZipmWC/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-ZipmWC/work'...
+done.
+(pass) branch-placement.ts creation path > a pull-request list that cannot be read does not create the parent branch [81.93ms]
+To /tmp/atomaton-branch-reads-git-6LyXYT/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-6LyXYT/work'...
+done.
+(pass) branch-placement.ts creation path > a branch belonging to another issue is never recreated [91.53ms]
+To /tmp/atomaton-branch-reads-git-IBYmh6/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-IBYmh6/remote.git
+ * [new branch]      atomaton/issue-13 -> atomaton/issue-13
+Cloning into '/tmp/atomaton-branch-reads-git-IBYmh6/work'...
+done.
+To /tmp/atomaton-branch-reads-git-IBYmh6/remote.git
+   cdb0a05..3b954d8  HEAD -> atomaton/issue-13
+(pass) branch-placement.ts creation path > a parent that never committed is created from its own parent's branch [164.08ms]
+To /tmp/atomaton-branch-reads-git-o5Z3bu/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-o5Z3bu/work'...
+done.
+(pass) branch-placement.ts creation path > with no branch above either, the topmost missing branch is created from the base's tip [139.48ms]
+To /tmp/atomaton-branch-reads-git-Gb8jFD/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-Gb8jFD/work'...
+done.
+(pass) branch-placement.ts creation path > a grandparent that cannot be read does not create the parent branch [76.66ms]
+(pass) branch-placement.ts creation path > stackedPrBase refuses rather than guessing when origin cannot be read [62.51ms]
+To /tmp/atomaton-branch-reads-git-UrFuPF/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-UrFuPF/remote.git
+ * [new branch]      atomaton/issue-290 -> atomaton/issue-290
+Cloning into '/tmp/atomaton-branch-reads-git-UrFuPF/work'...
+done.
+(pass) branch-placement.ts creation path > stackedPrBase aims at the branch the parent's work was delivered into [108.24ms]
+To /tmp/atomaton-branch-reads-git-wjgkvn/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-wjgkvn/work'...
+done.
+To /tmp/atomaton-branch-reads-git-wjgkvn/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+To /tmp/atomaton-branch-reads-git-wjgkvn/remote.git
+ * [new branch]      atomaton/issue-12-2 -> atomaton/issue-12-2
+(pass) a parent that owns a second branch > the child is cut from the newest branch, not from where the first one was delivered [133.91ms]
+To /tmp/atomaton-branch-reads-git-6on2ho/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-6on2ho/work'...
+done.
+To /tmp/atomaton-branch-reads-git-6on2ho/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+To /tmp/atomaton-branch-reads-git-6on2ho/remote.git
+ * [new branch]      atomaton/issue-12-2 -> atomaton/issue-12-2
+(pass) a parent that owns a second branch > stackedPrBase aims the child's pull request at the newest branch too [126.40ms]
+To /tmp/atomaton-branch-reads-git-MpG17i/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-MpG17i/remote.git
+ * [new branch]      atomaton/issue-290 -> atomaton/issue-290
+Cloning into '/tmp/atomaton-branch-reads-git-MpG17i/work'...
+done.
+To /tmp/atomaton-branch-reads-git-MpG17i/remote.git
+ * [new branch]      atomaton/issue-12-2 -> atomaton/issue-12-2
+(pass) a parent that owns a second branch > the newest branch's delivery is followed up the tree [137.40ms]
+To /tmp/atomaton-branch-reads-git-ZDxlcr/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-ZDxlcr/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+Cloning into '/tmp/atomaton-branch-reads-git-ZDxlcr/work'...
+done.
+(pass) branch-placement.ts startOf > a parent with a branch is the start [98.19ms]
+To /tmp/atomaton-branch-reads-git-fpO9FA/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-fpO9FA/remote.git
+ * [new branch]      atomaton/issue-13 -> atomaton/issue-13
+Cloning into '/tmp/atomaton-branch-reads-git-fpO9FA/work'...
+done.
+(pass) branch-placement.ts startOf > a parent that never committed starts at its own parent's branch [127.34ms]
+To /tmp/atomaton-branch-reads-git-LHMQHK/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-LHMQHK/work'...
+done.
+(pass) branch-placement.ts startOf > a root starts at the base [60.76ms]
+To /tmp/atomaton-branch-reads-git-IQRmoy/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-IQRmoy/work'...
+done.
+(pass) branch-placement.ts startOf > a parent whose work reached the base starts at the base [83.09ms]
+To /tmp/atomaton-branch-reads-git-i1kAch/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-i1kAch/work'...
+done.
+(pass) branch-placement.ts startOf > an unreadable parent is unknown [60.78ms]
+To /tmp/atomaton-branch-reads-git-8IuX1t/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-branch-reads-git-8IuX1t/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+Cloning into '/tmp/atomaton-branch-reads-git-8IuX1t/work'...
+done.
+Switched to branch 'atomaton/issue-12'
+To /tmp/atomaton-branch-reads-git-8IuX1t/remote.git
+   c918fc9..f8d6876  atomaton/issue-12 -> atomaton/issue-12
+Switched to branch 'main'
+To /tmp/atomaton-branch-reads-git-8IuX1t/remote.git
+   c918fc9..755d566  main -> main
+From /tmp/atomaton-branch-reads-git-8IuX1t/remote
+   c918fc9..755d566  main              -> origin/main
+   c918fc9..f8d6876  atomaton/issue-12 -> origin/atomaton/issue-12
+HEAD is now at f8d6876 the parent's change
+(pass) branchForCommit after a detached start on the parent's tip > cuts atomaton/issue-N on the parent, keeping an edit to a file main and the parent differ on [179.88ms]
+To /tmp/atomaton-branch-reads-git-bZOIzY/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-bZOIzY/work'...
+done.
+(pass) remaining-branches.ts remainingIssueBranches > a branch still on the remote holds the close, and every ordinal is listed [65.45ms]
+To /tmp/atomaton-branch-reads-git-a6ijcI/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-a6ijcI/work'...
+done.
+(pass) remaining-branches.ts remainingIssueBranches > no branch left lets the close through [59.17ms]
+To /tmp/atomaton-branch-reads-git-fJgmCk/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-fJgmCk/work'...
+done.
+(pass) remaining-branches.ts remainingIssueBranches > another issue's branch does not hold the close [60.19ms]
+To /tmp/atomaton-branch-reads-git-YcbnqD/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-branch-reads-git-YcbnqD/work'...
+done.
+(pass) remaining-branches.ts remainingIssueBranches > a list that cannot be read holds the close [58.99ms]
+
+src/adapters/github/pull-request.test.ts:
+(pass) reading a pull request by number > the projection is the argument, and it is the only thing that varies [19.43ms]
+(pass) reading a pull request by number > a transient failure is retried, not handed to the caller [2027.93ms]
+(pass) reading a pull request by number > a refusal is not an answer, and it names the read [20.06ms]
+(pass) reading a pull request by number > an answer that is not JSON is an unknown read, not an exception [19.76ms]
+(pass) reading a pull request by number > the whole object and the diff are the other two projections, each read once [25.71ms]
+(pass) reading a pull request by number > a diff refused for its size is reassembled from the per-file patches [26.29ms]
+(pass) reading a pull request by number > a failure that is not the size ceiling is not chased to the file list [19.47ms]
+(pass) reading a pull request by number > a failed fallback names the read that failed, not the one that sent it there [26.12ms]
+(pass) reading a pull request by number > a file GitHub sent no patch for is named rather than dropped [26.10ms]
+
+src/adapters/github/branch-for-commit.test.ts:
+(pass) branchForCommit on an update branch > answers the checked-out update branch and creates no other [10.81ms]
+
+src/adapters/github/link-cleanup.test.ts:
+(pass) linkDrift > an add after the child started is shown but not replayed: take it out [0.82ms]
+(pass) linkDrift > a removal after the child started is replayed away but shown: put it back [0.09ms]
+(pass) linkDrift > a page that agrees with the replay has no drift [0.05ms]
+(pass) linkDrift > the machinery's own edit is never drift [0.05ms]
+(pass) tidyLinks > takes an invalid add out, says so once, and a second run does nothing [0.34ms]
+(pass) tidyLinks > puts an invalid removal back, and the bot's re-add is not undone by the next replay [0.13ms]
+(pass) tidyLinks > does not comment again for an event already explained, but still repairs [0.11ms]
+(pass) tidyLinks > does nothing when there is no drift [0.07ms]
+
+src/adapters/github/link-history.test.ts:
+(pass) replayedParent > ignores a person's re-parenting made after the child's work started [0.28ms]
+(pass) replayedParent > follows a person's re-parenting made before anything started [0.10ms]
+(pass) replayedParent > follows the machinery's own edit after work started [0.07ms]
+(pass) replayedParent > an event whose parent the reader cannot see is skipped [0.10ms]
+(pass) replayedParent > answers 0 for an issue under nobody [0.03ms]
+(pass) replayedParent > a parent's start counts too: a person's add under a parent that had started is ignored [0.05ms]
+(pass) paging > follows the event history past one page [0.13ms]
+(pass) paging > looks through the comments, oldest first, until the machinery's first dispatch [0.08ms]
+(pass) paging > an agent comment starts work as well as a dispatch, and the earlier one wins [0.03ms]
+(pass) paging > a person's comment quoting the tag, and a tag inside a fence, do not start work [0.03ms]
+(pass) invalid times > an event time of "yesterday" fails the read instead of reading as 'not started' [0.13ms]
+(pass) invalid times > an event time of "" fails the read instead of reading as 'not started' [0.03ms]
+(pass) invalid times > an event time of "2026-13-45T00:00:00Z" fails the read instead of reading as 'not started' [0.04ms]
+(pass) invalid times > an event time of "2026-01-01 00:00:00" fails the read instead of reading as 'not started' [0.03ms]
+(pass) invalid times > a starting comment with a bad time fails the read [0.04ms]
+(pass) invalid times > a bad time on a sub-issue event, which only names a candidate, is not read as a time [0.08ms]
+(pass) replayLinks children > a child a person removed after work started is still a child; one a person added is not [0.10ms]
+(pass) replayLinks children > carries when each child started [0.06ms]
+(pass) replayLinks children > asks for many candidates in batches, not one request each [0.30ms]
+(pass) replayLinks children > maps machinery actors to one name no login can have [0.01ms]
+
+src/adapters/github/mirror-checks.test.ts:
+(pass) the body that creates a mirror > carries the marker, whatever the caller passes [0.04ms]
+(pass) the body that creates a mirror > is a mirror to the read above [0.02ms]
+
+src/adapters/github/branch-names.test.ts:
+(pass) ordinalOfBranch > the plain name is the first [0.02ms]
+(pass) ordinalOfBranch > a numeric suffix is the ordinal [0.02ms]
+(pass) ordinalOfBranch > an issue whose number is a prefix of another owns nothing of it
+(pass) ordinalOfBranch > nor the suffixed branch of an issue whose number is longer
+(pass) ordinalOfBranch > a branch belonging to no issue is owned by none
+(pass) branchNameFor > the first branch carries no suffix [0.01ms]
+(pass) branchNameFor > the rest carry their ordinal
+(pass) branchNameFor > every name it writes is one it reads back the same way [0.03ms]
+(pass) branchNameFor > a parent's branch is its first
+(pass) isIssueBranch > recognises a work branch whichever issue it belongs to
+(pass) isIssueBranch > and nothing else
+(pass) matchingRefsPath > asks for the refs an issue might own
+
+src/adapters/github/agent-on-issue.test.ts:
+(pass) mostRecentAgentOn > answers from one page [23.81ms]
+(pass) mostRecentAgentOn > answers past one page [24.17ms]
+(pass) mostRecentAgentOn > the notice quoting a removed comment does not name the next agent [23.23ms]
+(pass) mostRecentAgentOn > a tag quoted in a fenced sample does not name the next agent [45.01ms]
+(pass) mostRecentAgentOn > an outside contributor's command names nobody; a member's names its agent [85.09ms]
+(pass) mostRecentAgentOn > a person's own agent tag names nobody [46.02ms]
+(pass) mostRecentAgentOn > a report that samples the quotes marker still names its agent [22.58ms]
+(pass) mostRecentAgentOn > a failed read is not a name [22.15ms]
+
+src/adapters/github/thread.test.ts:
+(pass) runInFlight > an unanswered hand-off is a run in flight [23.78ms]
+(pass) runInFlight > the refusal's own ending ends the flight [23.80ms]
+(pass) runInFlight > a wrapped-up handover record leaves no run in flight [70.25ms]
+(pass) runInFlight > on a merged pull request > the leftover hand-off is not a run in flight [23.48ms]
+(pass) runInFlight > on a merged pull request > while the same thread on an open node still is [23.50ms]
+(pass) runInFlight > on a merged pull request > a run that has taken the turn is still in flight — the merge alone does not hide it [23.43ms]
+(pass) runInFlight > on a merged pull request > a thread that handed back stays handed back [23.47ms]
+(pass) runInFlight > a closed issue keeps the wider answer [23.71ms]
+(pass) latestRequestOn > the marker is the standing request, however the model mangled the directive [29.90ms]
+(pass) latestRequestOn > a marker's link spends the hand-off it was posted for [29.70ms]
+(pass) latestRequestOn > a person's bulleted command is not the standing request [28.57ms]
+(pass) latestRequestOn > the body's own line is the standing request [27.51ms]
+(pass) latestRequestOn > the park a served body leaves names nobody, and the turn is a person's [45.75ms]
+(pass) latestRequestOn > a parked turn is the park that lets the collection happen [39.74ms]
+(pass) latestRequestOn > an agent result that returned the turn puts the ball with a person [28.19ms]
+(pass) latestRequestOn > a claim the run is still holding is in flight [40.13ms]
+(pass) latestRequestOn > a dispatch marker quoted in a fenced sample is not the standing request [28.31ms]
+(pass) latestRequestOn > the guard's quotation does not name the next agent [28.97ms]
+(pass) latestRequestOn > a person's own comment carrying the quotes tag is not a quotation [30.45ms]
+(pass) a quoted marker is not a turn marker (#972) > an ending that quotes a took tag still hands the node back to a person [0.25ms]
+(pass) a quoted marker is not a turn marker (#972) > the run watch cannot read a claim out of an ending either [0.07ms]
+(pass) a quoted marker is not a turn marker (#972) > a claim and an ending on one body is impossible, so the ending wins [0.04ms]
+(pass) a quoted marker is not a turn marker (#972) > a person's comment quoting the tag does not take the turn from them [0.60ms]
+(pass) a quoted marker is not a turn marker (#972) > a fenced sample of the marker is still not read, and a person still keeps it [0.11ms]
+(pass) parkedOn > a park nothing has taken again is a park [23.21ms]
+(pass) parkedOn > a park a run claimed again is that run's, not a park (#621 review) [23.18ms]
+(pass) parkedOn > a validation's hold is not a park on children [23.61ms]
+(pass) parkedOn > a node whose newest event is not a waiting ending is not parked [23.09ms]
+(pass) shapeComment > a person's tags are dropped, and a fenced sample is left for `proseOnly` to blank [0.17ms]
+(pass) shapeComment > the machinery's own tags stay [0.04ms]
+(pass) shapeComment > a machinery notice is a quotation; a person's own marker is not [0.04ms]
+(pass) shapeComment > carries the author's login, and none when the read had no user [0.04ms]
+(pass) the park a thread leaves, read by position (#1210) > the resumed run's claim is the ball, wherever the notice landed [30.88ms]
+(pass) the park a thread leaves, read by position (#1210) > the same park without the resumed claim is still a park [32.32ms]
+(pass) the park a thread leaves, read by position (#1210) > a validation's hold is a wait to stop, and not a park on children [34.57ms]
+(pass) commentWouldBeRemoved, with an identity-carrying hold > a hold no run has claimed is the machinery's turn, so the person's comment goes [27.36ms]
+(pass) commentWouldBeRemoved, with an identity-carrying hold > a hold a run claimed is a validation that started, and the turn is the agent's [29.72ms]
+
+src/adapters/github/turn-comment.test.ts:
+(pass) turnCommentBody > writes the audience as llm-context and the ending as atomaton:ended [0.88ms]
+(pass) turnCommentBody > the two tags lead, in the one order every comment here uses [0.06ms]
+(pass) turnCommentBody > a comment that ends a turn hands the node back to a person, as the guard reads it [0.11ms]
+(pass) turnCommentBody > waiting parks the turn with the machinery, so a comment on it does not survive [0.03ms]
+(pass) turnCommentBody > handoff keeps the node with the agent, because the next one is on this node [0.02ms]
+(pass) turnCommentBody > turnHeader is the same two lines, for a caller building a body itself [0.02ms]
+(pass) turnCommentBody > names the agent that ended the turn, where the aggregation reads it [0.34ms]
+(pass) turnCommentBody > writes no agent tag at all when the caller has no name to give [0.06ms]
+(pass) turnCommentBody strips the tags in the caller's own text (#972) > a marker the report quotes does not reach the thread [0.04ms]
+(pass) turnCommentBody strips the tags in the caller's own text (#972) > a sample inside a fence stays, because a fence is somebody explaining the format [0.03ms]
+
+src/adapters/github/actor.test.ts:
+(pass) who a user.type is > `Bot` is the machinery
+(pass) who a user.type is > the word is read without regard to case or surrounding space [0.01ms]
+(pass) who a user.type is > every other value, and no value at all, is a person [0.04ms]
+(pass) who an author.is_bot is > true is the machinery and false is a person [0.01ms]
+(pass) who an author.is_bot is > a missing answer is a person [0.02ms]
+
+src/adapters/github/merged-node.test.ts:
+(pass) mergedNodeWord > reads all three tags out of the statement a pull request was opened with [0.11ms]
+(pass) mergedNodeWord > answers nothing at all when no body carries a tag [0.03ms]
+(pass) mergedNodeWord > a tag on the thread is newer than the one in the statement [0.02ms]
+(pass) mergedNodeWord > each answer is the newest body that carries it, not the newest body overall
+(pass) mergedNodeWord > a person's comment is not the node's word about its handoff [0.05ms]
+(pass) mergedNodeWord > the newest of the machinery's comments is the word [0.02ms]
+(pass) mergedNodeWord > a tag inside a fenced sample is not a tag, and the next body still answers [0.02ms]
+
+src/adapters/github/sub-issue-report.test.ts:
+(pass) subIssueReportBody > folds the child's own words under a Report block that names the child [0.20ms]
+(pass) subIssueReportBody > says an empty list and an unreadable one are different answers [0.06ms]
+(pass) subIssueReportBody > a close with no summary says so rather than leaving the fold empty [0.01ms]
+(pass) subIssueReportBody > a directive line in the child's report is not a request to the parent [0.15ms]
+(pass) subIssueReportBody > a dispatch marker in the child's report is not the machinery asking for an agent [0.13ms]
+(pass) subIssueReportBody > a tag-shaped marker in the child's report is not parent state [0.08ms]
+(pass) reportSubIssueToParent > posts on the issue the child is under, never on the child [85.14ms]
+(pass) reportSubIssueToParent > posts nothing when the issue is under nothing, and nothing when the parent cannot be read [64.25ms]
+(pass) the progress line > says which child finished and how many are left, and is not a command [0.10ms]
+(pass) the progress line > adds itself to a report without touching what the report says [0.22ms]
+(pass) the progress line > replaces its own previous line rather than adding a second one [0.08ms]
+(pass) mergeProgressIntoReport > edits the child's report in place, and posts nothing [35.65ms]
+(pass) mergeProgressIntoReport > leaves the bare progress comment alone, so the gate still posts its own [25.47ms]
+(pass) mergeProgressIntoReport > does not edit a person's comment, and does not edit another child's report [27.78ms]
+(pass) mergeProgressIntoReport > does not take a report quoting another child's heading for that child [27.31ms]
+(pass) mergeProgressIntoReport > says nothing it cannot vouch for when the thread cannot be read [30.84ms]
+
+src/adapters/github/participants.test.ts:
+(pass) who a thread's participants are > all three sources are read, in the order they answered [49.86ms]
+(pass) who a thread's participants are > a run may only call the people, not the bots [49.00ms]
+
+src/adapters/github/work-tree.test.ts:
+(pass) lastEnding > returns the most recent ending [25.85ms]
+(pass) lastEnding > finds nothing when no comment ends a run [52.78ms]
+(pass) lastEnding > a thread that could not be read is not a thread with no ending [25.84ms]
+(pass) lastEnding > an ending quoted in a fenced sample is not the node's ending [52.56ms]
+(pass) lastEnding > the notice quoting a removed comment is not the node's ending [26.62ms]
+(pass) lastEnding > a person's own ending tag is not the node's ending [56.50ms]
+(pass) lastEnding > a report that samples the quotes marker still names its ending [25.70ms]
+(pass) lastEnding > a thread past one page still names its ending [27.43ms]
+(pass) lastEnding > a response with no JSON in it is a thread with no comments [27.96ms]
+(pass) requestStopAcross > the person who acted is sent the tag, not a receipt the run will repeat [94.87ms]
+(pass) requestStopAcross > anybody else is told, exactly as before [95.05ms]
+(pass) requestStopAcross > with nothing running, the receipt is kept even for the person who acted [82.76ms]
+(pass) requestStopAcross > a subtree is decided per node, by that node's own requester [214.03ms]
+(pass) requestStopAcross > a descendant the stop could not reach is not named as reached, and the receipt says so [154.53ms]
+(pass) requestStopAcross > a receipt that says something the run will not is never left off [84.65ms]
+(pass) requestStopAcross > a node whose holding read says idle is suppressed, and the walk's running is not asked again [73.38ms]
+(pass) requestStopAcross > a holding the read could not answer is named on the receipt, and is never left off [84.21ms]
+
+src/adapters/github/issue-comments.test.ts:
+(pass) issue-comments > the count is GitHub's totalCount, not the length of a page [20.07ms]
+(pass) issue-comments > a range past the first page is read from the next one [26.29ms]
+(pass) issue-comments > the default read is the end of the conversation, in one request [19.17ms]
+(pass) issue-comments > a comment number past the conversation is answered as absent, with the count [19.35ms]
+
+src/adapters/github/duplicate-issue.test.ts:
+(pass) findOpenIssueWithTitle > asks for OPEN issues, by title, and answers the number [19.63ms]
+(pass) findOpenIssueWithTitle > answers 0 when the open issues hold no such title [19.73ms]
+(pass) findOpenIssueWithTitle > a search that could not be read is null, not none [19.15ms]
+(pass) findOpenIssueWithTitle > an answer that is not JSON is null too [18.76ms]
+(pass) findOpenIssueWithTitle > a quote in the title does not break the query [19.14ms]
+
+src/adapters/github/run-status.test.ts:
+(pass) readRunStatus > `completed` is a finished run, and the field is trimmed like every read [44.61ms]
+(pass) readRunStatus > every other status reads as a run that is not finished [159.02ms]
+(pass) readRunStatus > an answer that carries no status is not an answer [71.08ms]
+(pass) readRunStatus > a refused read is not an answer, and names what refused it [23.69ms]
+(pass) readRunState > answers the status word, and the conclusion only once there is one [45.71ms]
+(pass) readRunState > an unread run is not an empty one [22.49ms]
+(pass) runHasJobs > a run with a job has jobs, and a run with none has none [44.68ms]
+(pass) runHasJobs > a failed read and a non-JSON answer are not an answer [67.24ms]
+
+src/adapters/github/author-can-write.test.ts:
+(pass) permissionAllowsWrite > 'admin' is write access [0.03ms]
+(pass) permissionAllowsWrite > 'write' is write access
+(pass) permissionAllowsWrite > ' Write
+' is write access
+(pass) permissionAllowsWrite > 'ADMIN' is write access
+(pass) permissionAllowsWrite > "read" is not
+(pass) permissionAllowsWrite > "none" is not
+(pass) permissionAllowsWrite > "triage" is not
+(pass) permissionAllowsWrite > "" is not
+(pass) permissionAllowsWrite > "owner" is not
+(pass) permissionAllowsWrite > undefined is not
+(pass) permissionAllowsWrite > null is not
+(pass) permissionAllowsWrite > 1 is not
+(pass) authorCanWrite > write access passes; read, no such user and a failed call do not [36.58ms]
+(pass) authorCanWrite > a login that is not a login is refused without a call [11.94ms]
+
+src/adapters/github/run-verdict.test.ts:
+(pass) judgeRun > a queued run with no jobs for 15 minutes is dead [0.11ms]
+(pass) judgeRun > a queued run that has jobs (waiting for a runner) is alive [0.02ms]
+(pass) judgeRun > a queued run whose jobs could not be read is unknown, not dead [0.02ms]
+(pass) judgeRun > a young queued run is alive without reading its jobs [0.01ms]
+(pass) judgeRun > a queued run with no readable creation time is unknown
+(pass) judgeRun > a running run is alive
+(pass) judgeRun > a run that ended startup_failure is dead and stranded: nobody gets a verdict [0.02ms]
+(pass) judgeRun > a run that ended cancelled is dead and stranded: nobody gets a verdict
+(pass) judgeRun > a run that finished success is dead but not stranded: it has an answer
+(pass) judgeRun > a run that finished failure is dead but not stranded: it has an answer
+(pass) judgeRun > a run that finished skipped is dead but not stranded: it has an answer
+(pass) judgeRun > a queued run with no jobs is stranded [0.01ms]
+(pass) judgeRun > the age threshold is the caller's to lower: a fresh run with no jobs is dead at 0 [0.02ms]
+
+src/adapters/github/ancestor-sync.test.ts:
+To /tmp/atomaton-ancestor-sync-9LQxd3/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-ancestor-sync-9LQxd3/remote.git
+ * [new branch]      atomaton/issue-21 -> atomaton/issue-21
+To /tmp/atomaton-ancestor-sync-9LQxd3/remote.git
+ * [new branch]      atomaton/issue-22 -> atomaton/issue-22
+Cloning into '/tmp/atomaton-ancestor-sync-9LQxd3/work'...
+done.
+(pass) syncAncestorBranches > merges the base into the grandparent first, then the grandparent into the parent [154.21ms]
+To /tmp/atomaton-ancestor-sync-ATj0jl/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-ancestor-sync-ATj0jl/remote.git
+ * [new branch]      atomaton/issue-21 -> atomaton/issue-21
+To /tmp/atomaton-ancestor-sync-ATj0jl/remote.git
+ * [new branch]      atomaton/issue-22 -> atomaton/issue-22
+Cloning into '/tmp/atomaton-ancestor-sync-ATj0jl/work'...
+done.
+(pass) syncAncestorBranches > a 201 answer is synced, and names the branches it moved [154.05ms]
+To /tmp/atomaton-ancestor-sync-xEo6w7/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-ancestor-sync-xEo6w7/remote.git
+ * [new branch]      atomaton/issue-21 -> atomaton/issue-21
+To /tmp/atomaton-ancestor-sync-xEo6w7/remote.git
+ * [new branch]      atomaton/issue-22 -> atomaton/issue-22
+Cloning into '/tmp/atomaton-ancestor-sync-xEo6w7/work'...
+done.
+(pass) syncAncestorBranches > a conflict holds at the ancestor it happened in and goes no further down [160.69ms]
+To /tmp/atomaton-ancestor-sync-SE2FsE/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-ancestor-sync-SE2FsE/remote.git
+ * [new branch]      atomaton/issue-21 -> atomaton/issue-21
+Cloning into '/tmp/atomaton-ancestor-sync-SE2FsE/work'...
+done.
+(pass) syncAncestorBranches > an ancestor whose branch is not on origin is skipped, and the next takes the branch above it [138.58ms]
+To /tmp/atomaton-ancestor-sync-3XMMfT/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-ancestor-sync-3XMMfT/remote.git
+ * [new branch]      atomaton/issue-21 -> atomaton/issue-21
+To /tmp/atomaton-ancestor-sync-3XMMfT/remote.git
+ * [new branch]      atomaton/issue-22 -> atomaton/issue-22
+Cloning into '/tmp/atomaton-ancestor-sync-3XMMfT/work'...
+done.
+(pass) syncAncestorBranches > a 404 from the merge is unknown, not a throw [141.08ms]
+To /tmp/atomaton-ancestor-sync-BIFOkj/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-ancestor-sync-BIFOkj/remote.git
+ * [new branch]      atomaton/issue-21 -> atomaton/issue-21
+To /tmp/atomaton-ancestor-sync-BIFOkj/remote.git
+ * [new branch]      atomaton/issue-22 -> atomaton/issue-22
+Cloning into '/tmp/atomaton-ancestor-sync-BIFOkj/work'...
+done.
+(pass) syncAncestorBranches > a failed read of the tree is unknown and merges nothing [105.79ms]
+
+src/adapters/github/node-lock.test.ts:
+(pass) liveRunForNode > a run titled for the node that has not finished is a run that may still come [123.66ms]
+(pass) liveRunForNode > a finished run is not one that may still take the turn [59.77ms]
+(pass) liveRunForNode > how the newest finished run ended is carried with the answer [59.90ms]
+(pass) liveRunForNode > another node's run, and a title that names no node, are not this node's [60.82ms]
+(pass) liveRunForNode > every workflow that can be running for the node is asked by file name [59.54ms]
+(pass) liveRunForNode > a validation run on the pull request is a run for the node [120.18ms]
+(pass) liveRunForNode > a queued run that GitHub never gave a job > an old one with zero jobs is not a run that is coming [70.69ms]
+(pass) liveRunForNode > a queued run that GitHub never gave a job > an old one with a job, and a young one (not even read), stay live [129.49ms]
+(pass) liveRunForNode > a queued run that GitHub never gave a job > a jobs read that failed stays live [69.52ms]
+(pass) liveRunForNode > a listing that failed is not 'no run' [29.12ms]
+(pass) liveRunForNode > a listing that is not JSON is not 'no run' either [28.53ms]
+(pass) liveRunForNode, from inside a run of the node's own > the run that is asking is not a run that is coming [60.91ms]
+(pass) liveRunForNode, from inside a run of the node's own > another run for the same node still counts [59.78ms]
+(pass) liveRunForNode, from inside a run of the node's own > an excluded asker does not hide another node's run either [59.67ms]
+(pass) standingAskOn > the hand-off nothing took up, with no run coming, is dead [72.18ms]
+(pass) standingAskOn > the dead ask stays dead when the only run is the one asking [153.58ms]
+(pass) standingAskOn > a run for the node holds the same ask [70.94ms]
+(pass) standingAskOn > a listing that could not be read is undetermined, so nothing is released [40.18ms]
+(pass) standingAskOn > a command dispatched a second ago is not dead [70.14ms]
+(pass) standingAskOn > a claim naming the ask takes it out of this question [69.63ms]
+(pass) standingAskOn > an ending answering the ask takes it out of this question [71.02ms]
+(pass) standingAskOn > a wrapped-up handover record does not hide an ask no run followed [71.91ms]
+(pass) standingAskOn > a newer request is the one judged, not the ask behind it [72.71ms]
+(pass) standingAskOn > a person's comment under the machine's hold is shaped away, so it is no ask [72.53ms]
+(pass) standingAskOn > a comment nobody can act on is not a request [72.26ms]
+(pass) standingAskOn > a command quoted in the guard's notice is not a request [72.80ms]
+(pass) standingAskOn > the dispatch's own marker is not the ask it is refused by (#986) [71.01ms]
+(pass) standingAskOn > a live validation hold is the machinery's turn, not a stranded ask (#986) [72.53ms]
+(pass) lockAbandoned, a park that waited on a pull request (#1831) > a park whose pull request closed and whose issue was reopened is released inside its grace [53.67ms]
+(pass) lockAbandoned, a park that waited on a pull request (#1831) > a park nobody reopened is held while its grace runs [52.35ms]
+(pass) lockAbandoned, a park that waited on a pull request (#1831) > a park is held while its pull request is open, reopened or not [42.05ms]
+(pass) lockAbandoned, a park that waited on a pull request (#1831) > a reopen from before the park does not release it [52.64ms]
+(pass) lockAbandoned, a park that waited on a pull request (#1831) > a timeline that cannot be read keeps the hold [51.82ms]
+
+src/adapters/github/repo-slug.test.ts:
+(pass) repoSlugFromRemoteUrl > reads both shapes a normal origin has, with or without .git [0.75ms]
+(pass) repoSlugFromRemoteUrl > answers undefined for anything that is not one of those two shapes [0.03ms]
+(pass) resolveRepoSlug > takes GITHUB_REPOSITORY first, trimmed, over the checkout's origin [18.28ms]
+(pass) resolveRepoSlug > reads the checkout's origin when the environment names none [57.04ms]
+(pass) resolveRepoSlug > answers undefined when neither the environment nor the remote names one [57.01ms]
+
+src/adapters/github/gh.test.ts:
+(pass) dispatchWorkflow > it dispatches as the workflow's own token [17.93ms]
+(pass) dispatchWorkflow > a refused dispatch is `false`, and the reason is logged [17.92ms]
+(pass) mustSucceed > a failure throws with its stderr rather than its stdout [0.08ms]
+(pass) mustSucceed > a failure with an empty stderr falls back to stdout [0.02ms]
+(pass) mustSucceed > a command that exited 0 throws nothing [0.03ms]
+(pass) a dispatch written outside dispatchWorkflow > `gh workflow run` is refused, and the refusal names the surface [0.13ms]
+(pass) a dispatch written outside dispatchWorkflow > the REST form of the same dispatch is refused [0.02ms]
+(pass) a dispatch written outside dispatchWorkflow > a wrapper with a token is refused too [0.06ms]
+(pass) a dispatch written outside dispatchWorkflow > a flag before the subcommand does not hide it [0.02ms]
+(pass) a dispatch written outside dispatchWorkflow > a read of the same workflow is not a dispatch [1.56ms]
+
+src/adapters/github/branch-rules.test.ts:
+(pass) deploymentRefusal > a branch requiring a pull request may deploy [0.02ms]
+(pass) deploymentRefusal > a branch nothing protects may not [0.02ms]
+(pass) deploymentRefusal > rules that could not be read are refused, not assumed [0.01ms]
+(pass) deploymentRefusal > a repository that cannot have rules at all is refused [0.02ms]
+(pass) deploymentRefusal > each refusal names a way out [0.05ms]
+
+src/adapters/github/merge-execution.test.ts:
+(pass) executeMerge > a pull request the gate refuses is never merged [89.04ms]
+(pass) executeMerge > a thread that cannot be read refuses the merge, and nothing is merged [88.00ms]
+(pass) executeMerge > a ready pull request is merged, the merged branch deleted, and the deploy dispatched [101.92ms]
+(pass) executeMerge > the machinery merges a pull request its own identity opened [93.87ms]
+(pass) executeMerge > the machinery refuses a pull request somebody else opened [89.91ms]
+346 |         { actor: "machinery", token: "update-token" },
+347 |         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+348 |       );
+349 |       expect(answer.ok, answer.error).toBe(true);
+350 |       expect(answer.stage).toBe("not-ready");
+351 |       expect(answer.blockers).toEqual(["checks-missing"]);
+                                    ^
+error: expect(received).toEqual(expected)
+
+  [
+-   "checks-missing",
++   "validation-not-started",
+  ]
+
+- Expected  - 1
++ Received  + 1
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/github/merge-execution.test.ts:351:31)
+(fail) executeMerge > the machinery refuses a head no check has passed, and merges nothing [89.34ms]
+(pass) executeMerge > the machinery merges a definitions pull request once its head has passed, and the head it reads is the one it judges [170.43ms]
+(pass) executeMerge > the machinery refuses when the identity it merges as cannot be read [87.51ms]
+
+src/adapters/actions/workflow-change-notice.test.ts:
+(pass) the notice about a workflow change > a pull request that edits a workflow is told the edits are not live yet [35.78ms]
+(pass) the notice about a workflow change > the notice is marked as not part of the model's context [34.86ms]
+(pass) the notice about a workflow change > a pull request already carrying the notice is not told twice [28.82ms]
+(pass) the notice about a workflow change > an earlier notice whose words have changed still counts as told [29.04ms]
+(pass) the notice about a workflow change > a marker a person wrote does not count as the notice [36.07ms]
+(pass) the notice about a workflow change > a pull request that touches no workflow is told nothing, and its thread is not read [22.18ms]
+(pass) the notice about a workflow change > a path that merely starts with the same characters is not a workflow [22.04ms]
+(pass) the notice about a workflow change > a workflow renamed away from the directory counts [34.72ms]
+(pass) the notice about a workflow change > an unreadable file list posts nothing and does not throw [22.24ms]
+(pass) the notice about a workflow change > an unreadable thread posts nothing and does not throw [32.97ms]
+(pass) the notice about a workflow change > a refused post is logged, and the run carries on [35.31ms]
+(pass) the entrance every pull request passes through > validation is dispatched, and the notice is posted beside it [71.79ms]
+(pass) the entrance every pull request passes through > the dispatch's verdict is the same when the notice cannot be posted [60.07ms]
+(pass) the entrance every pull request passes through > a failed dispatch is still reported as failed [49.91ms]
+
+src/adapters/actions/dispatch-targets.test.ts:
+(pass) dispatch-ci.ts > the shipped workflow is started at the default branch, with the head as its input [33.20ms]
+(pass) dispatch-ci.ts > a default branch that does not declare the input is refused, not dispatched at the branch [25.83ms]
+(pass) dispatch-ci.ts > a declaration that cannot be read is refused with the read's failure, not fallen back from [27.86ms]
+(pass) dispatch-ci.ts > a project's own workflow that declares pr_head gets the default-branch form too [34.03ms]
+(pass) dispatch-ci.ts > a project's own workflow that declares no pr_head is started at the branch [34.07ms]
+(pass) ciDispatchArgs' refusals > no head commit cannot be turned into the head form [0.14ms]
+(pass) ciDispatchArgs' refusals > no branch cannot be turned into the branch form [0.02ms]
+(pass) dispatchPrValidation, one validation per head > a head whose validation is already running starts no second run [38.27ms]
+(pass) dispatchPrValidation, one validation per head > no validation running for the head dispatches [71.82ms]
+(pass) dispatchPrValidation, one validation per head > a run started before this head's hold is an older head's, and is not reused [76.13ms]
+(pass) dispatchPrValidation, one validation per head > a hold naming another head is not this head's validation [66.82ms]
+(pass) dispatchPrValidation, one validation per head > a caller that names no head always dispatches [73.43ms]
+(pass) dispatchPrValidation, one validation per head > a run with no jobs is started again, and stops at the limit [236.93ms]
+(pass) dispatchPrValidation, one validation per head > a run that died at startup is started again [77.68ms]
+(pass) dispatchPrValidation, one validation per head > a run with jobs is not started again [54.21ms]
+(pass) dispatchPrValidation, one validation per head > a jobs read that failed is not 'no jobs' and starts nothing again [55.12ms]
+(pass) dispatchPrValidation, one validation per head > a second hold for the same head does not make the live run look older than it [40.94ms]
+
+src/adapters/actions/dispatch.test.ts:
+(pass) dispatchRunner's ops-log classification > a dispatch onto the node this run sits on is `dispatch` [62.15ms]
+(pass) dispatchRunner's ops-log classification > a dispatch onto another node from a pull request run is `dispatch-elsewhere` [61.93ms]
+(pass) dispatchRunner's ops-log classification > continuesChain records the run's own conclusion as `dispatch` wherever it lands [62.10ms]
+(pass) the answers-request check (#285) > a thread still waiting (`waiting`) is dispatched, and posts no marker [60.17ms]
+(pass) the answers-request check (#285) > a reviewer's own verdict on the quoted ask is refused — the #282 repro [55.77ms]
+(pass) the answers-request check (#285) > a green validation after a fix push dispatches the reviewer — the fix cycle (#211) [62.79ms]
+(pass) the answers-request check (#285) > a red validation after a fix push sends the engineer back — the retry [63.02ms]
+(pass) the answers-request check (#285) > a `returned` verdict the caller says nothing about is treated as standing [112.10ms]
+(pass) the answers-request check (#285) > an unclaimed dispatch marker as the quoted ask is refused — a run is already coming [53.93ms]
+(pass) the answers-request check (#285) > a person's command is dispatched — validation is what starts it [62.27ms]
+(pass) the answers-request check (#285) > a quoted ask claimed but unanswered goes — the race separates the runs at claim time [61.19ms]
+(pass) the answers-request check (#285) > a newer ask a run has claimed is refused without closing the older command [54.45ms]
+(pass) the answers-request check (#285) > a thread the caller just handed off (`handed-off`) is dispatched — the reload keeps working [64.39ms]
+(pass) the answers-request check (#285) > a thread that cannot be read is refused, not dispatched blind [61.09ms]
+(pass) the answers-request check (#285) > a thread with no turn events yet is dispatched — nothing has moved [59.87ms]
+(pass) the answers-request check (#285) > a thread longer than one page is read whole, not refused as unreadable [66.60ms]
+(pass) the answers-request check (#285) > a probe the read has not caught up with is retried, then judged on what it shows [1067.41ms]
+(pass) the answers-request check (#285) > a probe that never becomes visible stands down [7075.09ms]
+(pass) a request the pull request's body carries (#1230) > a body-named reviewer is dispatched, and the run mints its own ask [63.05ms]
+(pass) a request the pull request's body carries (#1230) > a body rewritten while CI ran starts nobody, and says so [61.05ms]
+(pass) a request the pull request's body carries (#1230) > a body that asks for nobody at all is unidentified too [71.07ms]
+(pass) a request the pull request's body carries (#1230) > a body line an earlier dispatch already served is unidentified, and the notice says spent rather than absent [62.14ms]
+(pass) a request the pull request's body carries (#1230) > a newer comment request stands the dispatch down, quietly [58.07ms]
+(pass) a request the pull request's body carries (#1230) > a turn already handed back to a person is not taken [59.09ms]
+(pass) a request the pull request's body carries (#1230) > a hand-off's marker a run claimed and did not answer is not refused as run-coming [71.98ms]
+(pass) a request the pull request's body carries (#1230) > a thread the body claim depends on cannot be read: nobody starts, and a notice says so [65.13ms]
+(pass) the dead ask a refusal proves nothing will run (#822) > a person's command the newer one superseded stays, and its author is told [81.22ms]
+(pass) the dead ask a refusal proves nothing will run (#822) > a marker ask is machinery, so nothing is removed [62.09ms]
+(pass) the dead ask a refusal proves nothing will run (#822) > an ask the thread answered stays: the comment is the record of work that started [63.54ms]
+(pass) the dead ask a refusal proves nothing will run (#822) > a dispatch onto a closed target takes the command down after its refusal notice [92.04ms]
+(pass) the refused hand-off (#194) > a closed target's refusal carries the ending when the chain is named [49.44ms]
+(pass) the refused hand-off (#194) > a merged or closed pull request target is refused without any comment (#1688) [77.24ms]
+(pass) the refused hand-off (#194) > a start the machinery began is refused silently when the parent is closed [67.79ms]
+(pass) the refused hand-off (#194) > a start the machinery began is refused silently when the parent has a standing stop [75.06ms]
+(pass) the refused hand-off (#194) > a person's command newer than the parent's stop runs [143.55ms]
+(pass) the refused hand-off (#194) > a person's command older than the parent's stop is refused, and the person is told once [91.06ms]
+(pass) the refused hand-off (#194) > a start the machinery began, with no chain identity, is refused without any comment [38.54ms]
+(pass) the refused hand-off (#194) > a lost answer does not tell a person the run was not started [3091.22ms]
+(pass) the refused hand-off (#194) > a state read refused by a rate limit leaves the ask and writes nothing [25.81ms]
+(pass) the refused hand-off (#194) > a start refused by the same rate limit keeps the marker and settles nothing [3087.68ms]
+(pass) the refused hand-off (#194) > a rate limit is not deferred by a dispatch that holds no ask for the patrol to collect [25.36ms]
+(pass) the refused hand-off (#194) > a 404 on the state read still ends the turn as refused [31.90ms]
+(pass) the refused hand-off (#194) > a rejected dispatch takes its phantom marker back and settles the handover [78.22ms]
+(pass) the refused hand-off (#194) > a person's prose does not stop the settlement of a refused hand-off [87.76ms]
+(pass) the refused hand-off (#194) > a transiently refused dispatch is retried, and the attempts are in the ops log [1109.89ms]
+(pass) the refused hand-off (#194) > a 404 from the start call is settled, with GitHub's own text quoted [78.23ms]
+(pass) the refused hand-off (#194) > a permanent refusal is not retried [78.21ms]
+(pass) the refused hand-off (#194) > an unconfirmable marker is taken back, and its refusal carries the ending [7107.35ms]
+(pass) the refused hand-off (#194) > a person's command nobody is coming for is taken down, and the dispatch goes [116.08ms]
+(pass) the refused hand-off (#194) > a dead ask this dispatch is the run for is left on the thread, and the dispatch goes [131.71ms]
+(pass) the refused hand-off (#194) > the marker records the agent that started the run, and nothing when none did [119.29ms]
+(pass) the refused hand-off (#194) > the marker records the request the dispatch went out for [125.86ms]
+(pass) the refused hand-off (#194) > the run this dispatch starts is started with the marker as its ask [65.27ms]
+(pass) the refused hand-off (#194) > the run this dispatch starts leaves the command it executes alone [147.91ms]
+(pass) the refused hand-off (#194) > a machinery ask nobody is coming for is settled with its wrapped-up record [107.46ms]
+(pass) the refused hand-off (#194) > a person's prose does not settle the machinery's dead ask [109.51ms]
+(pass) the refused hand-off (#194) > a dead ask with a run for the node queued is still refused [91.79ms]
+(pass) the refused hand-off (#194) > a dispatch with no --repo still releases the dead ask, read against the repository it runs in [110.96ms]
+(pass) the refused hand-off (#194) > a run that ended elsewhere on the thread is not the run the settled record names [111.10ms]
+(pass) a rejection reported to the caller that speaks for itself (#1059) > a refused call hands its cause and attempt count to the caller [53.11ms]
+(pass) a rejection reported to the caller that speaks for itself (#1059) > a dispatch that started reports nothing [52.89ms]
+(pass) a rejection reported to the caller that speaks for itself (#1059) > a refusal that never reached the call does not report a rejection [32.21ms]
+(pass) the dispatch's own evidence > a marker that could not be posted, and no ask of its own, dispatches nothing [50.55ms]
+(pass) the dispatch's own evidence > with no request comment on the thread there is nothing for the patrol to restart, so a person is mentioned [51.45ms]
+(pass) the dispatch's own evidence > with a request comment the patrol restarts it, so the notice mentions nobody [56.03ms]
+(pass) the dispatch's own evidence > a dispatch whose caller named the ask still goes out, with the check skipped [55.53ms]
+
+src/adapters/mcp/mcp-report.test.ts:
+(pass) a server saying it answered worse than it should have > a report goes straight out once there is a channel [0.43ms]
+(pass) a server saying it answered worse than it should have > what is said before the connection is held and sent when it opens [0.05ms]
+(pass) a server saying it answered worse than it should have > the hold has a bottom [0.03ms]
+WARN something is wrong (could not be reported: transport closed)
+(pass) a server saying it answered worse than it should have > a channel that throws falls back instead of failing the call [0.06ms]
+(pass) a server saying it answered worse than it should have > an empty report is not a report [0.01ms]
+(pass) a server saying it answered worse than it should have > the message is trimmed, so a trailing newline does not travel [0.02ms]
+
+src/adapters/mcp/hardening.test.ts:
+(pass) the note hardenCredentialHolder leaves > a process that never ran it is refused, and told what to call [0.05ms]
+(pass) the note hardenCredentialHolder leaves > a process that ran it may answer [0.01ms]
+(pass) the note hardenCredentialHolder leaves > a refusal carries the reason, so the call says why [0.02ms]
+
+src/adapters/runner/models.test.ts:
+(pass) writeDefinitionsForChecking > writes every shipped agent definition, each naming the first row's provider and model [3.84ms]
+(pass) writeDefinitionsForChecking > stops on a definition models.yaml does not cover, rather than leaving it unchecked [7.42ms]
+(pass) readProjectModels > a tree with no models.yaml stops with the one message, and nothing is read from elsewhere [5.54ms]
+(pass) readProjectModels > a tree's own models.yaml is used whole [5.44ms]
+
+src/adapters/runner/deliverable-facts.test.ts:
+(pass) the directory listings > agent names are the .md files, sorted [0.24ms]
+(pass) the directory listings > workflow files are the .yml and .yaml ones [0.21ms]
+(pass) the directory listings > a directory that is not there holds nothing [0.03ms]
+(pass) the directory listings > a file where a directory belongs fails with the path and what cannot be read [0.22ms]
+
+src/adapters/runner/config.test.ts:
+(pass) readConfigFile > reads a config that is there [0.40ms]
+(pass) readConfigFile > a file that is not there is `missing`, not an exception [0.08ms]
+(pass) readConfigFile > a file that will not parse is `broken`, with the reason [0.29ms]
+(pass) the boundary > judges the config once, and the next reader reads the same answer [13.63ms]
+(pass) the boundary > reports an unknown key and a resolver problem without throwing [13.25ms]
+(pass) the boundary > a facts source that is a file fails the read, and nothing is cached [13.16ms]
+(pass) the boundary > a missing config leaves the readers that tolerate absence on their fallback [12.42ms]
+(pass) the boundary > a broken config still throws, even for a reader that tolerates absence [12.51ms]
+(pass) the boundary > a document that parses to nothing declares nothing, and is still reported [13.04ms]
+
+src/adapters/runner/agent-definitions.test.ts:
+(pass) agentResolver > resolves a name the roster holds [0.30ms]
+(pass) agentResolver > does not resolve a name the roster does not hold, and says what it does hold [0.13ms]
+(pass) agentResolver > the empty name is nobody, not an unknown name [0.10ms]
+(pass) agentResolver > an unreadable roster leaves the name unverified, and only a writer acts on it [0.25ms]
+(pass) definedAgents > lists every definition by its bare name, sorted [0.20ms]
+(pass) definedAgents > leaves out what is not a definition [0.18ms]
+(pass) definedAgents > answers an empty list for a directory that is not there [0.02ms]
+(pass) unresolvedAddresseeRefusal > names the roster a refused name is not on [0.19ms]
+(pass) unresolvedAddresseeRefusal > refuses nothing about a name that resolved [0.15ms]
+(pass) unresolvedAddresseeRefusal > refuses nothing about the empty name, which is nobody [0.10ms]
+(pass) unresolvedAddresseeRefusal > accepts unchecked when no roster can be read, and says so [0.24ms]
+
+1 tests failed:
+(fail) executeMerge > the machinery refuses a head no check has passed, and merges nothing [89.34ms]
+
+ 690 pass
+ 1 fail
+ 10529 expect() calls
+Ran 691 tests across 44 files. [69.94s]

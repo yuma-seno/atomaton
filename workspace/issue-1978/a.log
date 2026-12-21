@@ -1,0 +1,89 @@
+bun test v1.4.2 (744846f84)
+
+src/adapters/github/merge-signals.test.ts:
+(pass) how gatherMergeSignals reads one pull request > a transient failure reading the pull request is retried, not fatal [2114.94ms]
+(pass) how gatherMergeSignals reads one pull request > a transient failure reading the changed files is retried too [2121.04ms]
+(pass) how gatherMergeSignals reads one pull request > how far the head is behind its base is read from the commits, and an unreadable compare is not a number [201.69ms]
+(pass) how gatherMergeSignals reads one pull request > a failure reading mergeStateStatus degrades to UNKNOWN instead of failing [105.58ms]
+(pass) how gatherMergeSignals reads one pull request > a pull request into the base branch is a delivery merge [100.73ms]
+(pass) how gatherMergeSignals reads one pull request > a pull request into a parent issue's branch is a stacked merge [113.76ms]
+(pass) how gatherMergeSignals reads one pull request > a pull request into a grandparent issue's branch is a stacked merge too [121.84ms]
+(pass) how gatherMergeSignals reads one pull request > a pull request into a parent issue's SECOND branch is a stacked merge too [101.80ms]
+(pass) how gatherMergeSignals reads one pull request > a base branch that could not be read is not a stacked merge [93.03ms]
+(pass) how gatherMergeSignals reads one pull request > a base named like a work branch is not a stacked merge unless the tree says so [92.95ms]
+(pass) how gatherMergeSignals reads one pull request > unfinished workflow runs on the head are carried, finished ones are not [87.97ms]
+(pass) how gatherMergeSignals reads one pull request > a run dispatched for this commit at the default branch counts as running here [92.68ms]
+(pass) how gatherMergeSignals reads one pull request > a head nothing has ever been started for is answered as such [105.22ms]
+(pass) how gatherMergeSignals reads one pull request > a finished CI run that names the head still counts as having started [89.80ms]
+(pass) how gatherMergeSignals reads one pull request > a check run on the head counts as having started [83.92ms]
+(pass) how gatherMergeSignals reads one pull request > a hold on the pull request is a validation in flight, even though nothing is on the head [97.43ms]
+(pass) how gatherMergeSignals reads one pull request > a hold older than the window does not keep the head in flight [120.09ms]
+(pass) how gatherMergeSignals reads one pull request > a person quoting the marker has not dispatched anything [116.78ms]
+(pass) how gatherMergeSignals reads one pull request > a failure listing the workflow runs degrades to no known runs instead of failing [89.79ms]
+(pass) how gatherMergeSignals reads one pull request > a real failure reading the pull request still fails the call, naming the read [26.86ms]
+(pass) how gatherMergeSignals reads one pull request > a governed_paths list that can act produces no config problem [88.98ms]
+(pass) how gatherMergeSignals reads one pull request > a governed_paths list of only exclusions is reported, not silently empty [89.31ms]
+(pass) translating GitHub's words into what the decision reads > each computed merge state is the verdict it means [711.01ms]
+(pass) translating GitHub's words into what the decision reads > a merge state nobody translated is unknown, not clear [174.54ms]
+(pass) translating GitHub's words into what the decision reads > check runs are reduced to what they came to, keeping the words for quotation [82.26ms]
+(pass) translating GitHub's words into what the decision reads > a name carrying several runs is answered by its mirror, not by the newest [81.29ms]
+(pass) translating GitHub's words into what the decision reads > a mirror that agrees with CI is not stale, whichever way the job's run went [82.19ms]
+(pass) translating GitHub's words into what the decision reads > first attempt failed and the Re-run passed > the mirror is behind [81.44ms]
+(pass) translating GitHub's words into what the decision reads > first attempt passed and the Re-run failed > the mirror is behind [82.67ms]
+(pass) translating GitHub's words into what the decision reads > the mirror already says what the latest attempt says > the mirror is not behind [82.60ms]
+(pass) translating GitHub's words into what the decision reads > an older run of the same head failed but a Re-run of a newer one passed after the mirror > the mirror is behind [82.46ms]
+(pass) translating GitHub's words into what the decision reads > the Re-run is still going > the mirror is not behind [81.16ms]
+(pass) translating GitHub's words into what the decision reads > the worst of several mirrors speaks for the name [82.90ms]
+(pass) translating GitHub's words into what the decision reads > a run without the marker is not a mirror, and does not stand in for one [81.59ms]
+
+src/adapters/actions/dispatch-targets.test.ts:
+(pass) dispatch-ci.ts > the shipped workflow is started at the default branch, with the head as its input [36.48ms]
+(pass) dispatch-ci.ts > a default branch that does not declare the input is refused, not dispatched at the branch [27.91ms]
+(pass) dispatch-ci.ts > a declaration that cannot be read is refused with the read's failure, not fallen back from [27.02ms]
+(pass) dispatch-ci.ts > a project's own workflow that declares pr_head gets the default-branch form too [33.93ms]
+(pass) dispatch-ci.ts > a project's own workflow that declares no pr_head is started at the branch [34.89ms]
+(pass) ciDispatchArgs' refusals > no head commit cannot be turned into the head form [0.11ms]
+(pass) ciDispatchArgs' refusals > no branch cannot be turned into the branch form [0.02ms]
+(pass) dispatchPrValidation, one validation per head > a head whose validation is already running starts no second run [39.80ms]
+(pass) dispatchPrValidation, one validation per head > no validation running for the head dispatches [75.45ms]
+(pass) dispatchPrValidation, one validation per head > a run started before this head's hold is an older head's, and is not reused [87.49ms]
+(pass) dispatchPrValidation, one validation per head > a hold naming another head is not this head's validation [69.94ms]
+(pass) dispatchPrValidation, one validation per head > a caller that names no head always dispatches [64.46ms]
+(pass) dispatchPrValidation, one validation per head > a run with no jobs is started again, and stops at the limit [230.87ms]
+(pass) dispatchPrValidation, one validation per head > a run that died at startup is started again [82.79ms]
+(pass) dispatchPrValidation, one validation per head > a run with jobs is not started again [58.30ms]
+(pass) dispatchPrValidation, one validation per head > a jobs read that failed is not 'no jobs' and starts nothing again [57.42ms]
+(pass) dispatchPrValidation, one validation per head > a second hold for the same head does not make the live run look older than it [42.31ms]
+
+src/entrypoints/machinery/summarize-run.test.ts:
+(pass) summarize-run.ts > the report is the step output, whole and under a delimiter the report cannot close [9.06ms]
+(pass) summarize-run.ts > the one-call refusal is published, so the comment can say the message was not a call [17.48ms]
+(pass) summarize-run.ts > publishes the run's own record, and nothing the thread owns [8.91ms]
+(pass) summarize-run.ts > no merge, and no merge-readiness answer, is read into an output [9.39ms]
+(pass) summarize-run.ts > changed reads the ops log, whatever ended the run [32.47ms]
+
+src/entrypoints/machinery/lib/handoff-validation.test.ts:
+(pass) handoffValidationNeeded > a required context with no run on the head starts a validation (#632) [0.15ms]
+(pass) handoffValidationNeeded > a required context held at action_required starts a validation [0.16ms]
+(pass) handoffValidationNeeded > a required context this repository never mirrored is answered by its own run [0.02ms]
+(pass) handoffValidationNeeded > the same context still running dispatches [0.01ms]
+(pass) handoffValidationNeeded > a stale failing mirror is not overridden by a green re-run of the job [0.03ms]
+(pass) handoffValidationNeeded > a passing run that is not this repository's mirror still satisfies the context [0.09ms]
+(pass) handoffValidationNeeded > one stale failing mirror among passing ones still starts a validation [0.03ms]
+(pass) handoffValidationNeeded > every required context passing starts nothing [0.03ms]
+(pass) handoffValidationNeeded > a check run of another name does not stand in for a required context
+(pass) handoffValidationNeeded > an issue is never looked at: nothing merges it
+(pass) handoffValidationNeeded > a closed pull request is not validated [0.02ms]
+(pass) handoffValidationNeeded > a draft is not validated
+(pass) handoffValidationNeeded > a head commit that is about to change is not validated [0.02ms]
+(pass) handoffValidationNeeded > the verdicts in which the commit is final are the ones validated [0.01ms]
+(pass) handoffValidationNeeded > required contexts that cannot be read start nothing [0.01ms]
+(pass) handoffValidationNeeded > a repository that cannot require checks starts nothing [0.01ms]
+(pass) handoffValidationNeeded > a base branch that requires no status checks starts nothing
+(pass) handoffValidationNeeded > every required context is asked for, not only the first [0.02ms]
+(pass) the validation started at a handoff > dispatches nobody: the verdict lands with the person holding the turn [0.22ms]
+
+ 75 pass
+ 0 fail
+ 169 expect() calls
+Ran 75 tests across 4 files. [9.04s]
