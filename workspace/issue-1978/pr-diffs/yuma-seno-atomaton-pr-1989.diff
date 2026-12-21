@@ -1,0 +1,239 @@
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index adb0af08d..d71bc6d21 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -465,6 +465,10 @@ describe("notifyCiWaiting, through the whole script", () => {
+       // commit as an input, or -- where the input is not declared yet -- the branch.
+       { match: ["-f", "pr_head="], stdout: "" },
+       { match: ["workflow", "run", CI, "--repo"], stdout: "" },
++      // The mirrored check's writes land by default, because an unanswered write now ends
++      // the script red (#1987). Only `the mirrored check` tests override this, in front.
++      { match: ["POST", "check-runs"], stdout: "{}" },
++      { match: ["PATCH", "check-runs"], stdout: "{}" },
+     ];
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-validate-"));
+     // No `checks.your_workflow`: the SHIPPED check workflow, which is the arm #832
+@@ -541,7 +545,11 @@ describe("notifyCiWaiting, through the whole script", () => {
+           ...(options.ask === undefined ? [] : ["--ask", String(options.ask)]),
+           "--timeout-seconds", options.timeoutSeconds ?? "1",
+         ],
+-        { rules, env: { GITHUB_OUTPUT: outputFile, ATOMATON_MACHINERY_ROOT: configDir } },
++        {
++          rules,
++          // Three retries of a failed check write, none of them waited for.
++          env: { GITHUB_OUTPUT: outputFile, ATOMATON_MACHINERY_ROOT: configDir, ATOMATON_CHECK_WRITE_BACKOFF_SECONDS: "0,0,0" },
++        },
+       );
+       if (result.status !== (options.exit ?? 0)) throw new Error(`script failed: ${result.stderr}`);
+       const comments = result.ghCalls
+@@ -2048,12 +2056,9 @@ describe("notifyCiWaiting, through the whole script", () => {
+    * The mirror is the only check a ruleset accepts (see the script's header), and a
+    * write that failed used to be a warning with a green exit: the run looked fine, the
+    * head commit carried no required check, and the pull request went to a person who
+-   * could not merge it (#632). It is retried once now, and a second failure is an error
+-   * annotation naming the check.
+-   *
+-   * The exit code still does not follow the failure. The steps after this one read this
+-   * script's outputs through `if:`, so a red step would take the verdict with it — and
+-   * the verdict is written either way.
++   * could not merge it (#632). It is retried with backoff now, and a write that never
++   * lands is an error annotation naming the check and a red exit (#1987), taken after
++   * the outputs and comments are written.
+    */
+   describe("the mirrored check", () => {
+     /** One required context on the base branch, so the mirror loop writes exactly one. */
+@@ -2101,7 +2106,7 @@ describe("notifyCiWaiting, through the whole script", () => {
+         ],
+       });
+       expect(posts(v).length).toBe(2);
+-      expect(v.stderr).toContain("retrying once");
++      expect(v.stderr).toContain("retrying in");
+       expect(v.stderr).toContain('wrote check "atomaton-check" as success');
+     }, WAIT);
+ 
+@@ -2205,19 +2210,41 @@ describe("notifyCiWaiting, through the whole script", () => {
+       expect(v.stderr).toContain("could not list the check runs");
+     });
+ 
+-    test("a write that keeps failing is an error naming the check, and the run still ends green", () => {
++    // #1987: a 403 rate limit hit the write, the run ended green, and PR #1942's head never
++    // carried the check. The write is retried with backoff (1 try + 3 retries) and, when it
++    // never lands, the run ends red — after the outputs are written.
++    test("a write that keeps failing on a rate limit is retried, then fails the run visibly", () => {
+       const v = runValidation({
+         existing: ciActionRun("completed", "success"),
+         asked: false,
+-        extraRules: [required, { match: ["POST", "check-runs"], code: 1, stdout: "HTTP 500" }],
++        exit: 1,
++        extraRules: [
++          required,
++          { match: ["POST", "check-runs"], code: 1, stdout: "gh: API rate limit exceeded for installation (HTTP 403)" },
++        ],
+       });
+-      expect(v.status).toBe(0);
+-      expect(posts(v).length).toBe(2);
++      expect(v.status).toBe(1);
++      expect(posts(v).length).toBe(4);
+       expect(v.stderr).toContain("::error::");
+       expect(v.stderr).toContain('"atomaton-check"');
+-      // The outputs the steps after this one read are still written.
++      // The outputs are written before the red exit.
+       expect(v.out.conclusion).toBe("success");
+       expect(v.out.verdict_passed).toBe("true");
+     }, WAIT);
++
++    test("a write that lands after rate-limit failures ends green", () => {
++      const v = runValidation({
++        existing: ciActionRun("completed", "success"),
++        asked: false,
++        extraRules: [
++          required,
++          { match: ["POST", "check-runs"], code: 1, stdout: "HTTP 403 rate limit", attempt: 1 },
++          { match: ["POST", "check-runs"], code: 1, stdout: "HTTP 403 rate limit", attempt: 2 },
++          { match: ["POST", "check-runs"], stdout: "{}" },
++        ],
++      });
++      expect(v.status).toBe(0);
++      expect(posts(v).length).toBe(3);
++    }, WAIT);
+   });
+ });
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index 61140d9f7..456ddca46 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -645,22 +645,23 @@ function listCheckRuns(repo: string, headSha: string, name: string): ListedCheck
+ 
+ /**
+  * Send one check-run write — a `POST` that creates it or a `PATCH` that moves the one
+- * already there — retrying a failed write once.
++ * already there — retrying a failed write after each of `writeBackoffSeconds`. Returns
++ * whether it landed.
+  *
+  * Transport only: what goes in the body is the caller's, and a creation's body is built
+  * by `mirrorCheckRunBody` so the marker identifying it cannot be left out.
+  *
++ * The delays are seconds because the failure that matters is a rate limit (#1987: the
++ * 403 "API rate limit exceeded for installation" a validation met at 08:56, after which
++ * PR #1942's head never carried the check): a retry a moment later meets the same limit,
++ * so the first retry waits.
++ *
+  * A failed write used to be a `WARN` and nothing else — the run went on to exit green,
+  * the required context was absent from the commit, and a pull request could be handed
+  * to a person who then could not merge it (#632). The `::error::` puts the failure
+- * where the run's own summary is read and names the context, so "which check is
+- * missing" does not have to be worked out from the commit afterwards.
+- *
+- * The exit code deliberately does not follow it. The steps after this one read this
+- * script's outputs through `if:` conditions, so a red step stops the chain — the
+- * verdict is never dispatched, the run's result is never posted — over a failure whose
+- * only consequence is that the commit is not yet mergeable. `lib/handoff-validation.ts`
+- * is the other half: it looks for exactly this gap when a turn reaches a person.
++ * where the run's own summary is read and names the context. A write that never lands
++ * is also remembered by the caller, which ends the run red once everything else this
++ * script does is written (see `main`).
+  */
+ function sendCheckRun(
+   repo: string,
+@@ -670,13 +671,15 @@ function sendCheckRun(
+   verb: "POST" | "PATCH",
+   path: string,
+   fields: CheckRunFields,
+-): void {
++): boolean {
+   const send = () =>
+     gh("api", "--method", verb, path, ...Object.entries(fields).flatMap(([key, value]) => ["-f", `${key}=${value}`]));
+ 
+   let written = send();
+-  if (written.code) {
+-    log(`WARN could not write check "${name}" as ${conclusion}: ${written.stderr || written.stdout}; retrying once`);
++  for (const seconds of writeBackoffSeconds()) {
++    if (!written.code) break;
++    log(`WARN could not write check "${name}" as ${conclusion}: ${written.stderr || written.stdout}; retrying in ${seconds}s`);
++    if (seconds > 0) Bun.sleepSync(seconds * 1000);
+     written = send();
+   }
+   if (written.code) {
+@@ -684,9 +687,20 @@ function sendCheckRun(
+       `::error::could not write the required check "${name}" on ${headSha.slice(0, 7)}: ` +
+         `${written.stderr || written.stdout}`,
+     );
+-    return;
++    return false;
+   }
+   log(verb === "PATCH" ? `updated check "${name}" as ${conclusion}` : `wrote check "${name}" as ${conclusion}`);
++  return true;
++}
++
++/**
++ * Seconds to wait before each retry of a check-run write. `ATOMATON_CHECK_WRITE_BACKOFF_SECONDS`
++ * (comma-separated) replaces the default so a test does not wait it out.
++ */
++function writeBackoffSeconds(): number[] {
++  const configured = process.env.ATOMATON_CHECK_WRITE_BACKOFF_SECONDS;
++  if (configured === undefined) return [5, 15, 45];
++  return configured.split(",").map((part) => Number(part.trim()) || 0);
+ }
+ 
+ /**
+@@ -738,7 +752,7 @@ export function mirrorNames(requiredContexts: readonly string[]): string[] {
+  * stuck by the old behaviour is repaired by the next validation rather than needing a
+  * new push, which is what makes this fix reach the commits it is about.
+  */
+-function writeCheckRun(repo: string, headSha: string, name: string, conclusion: string, ciConclusion: string): void {
++function writeCheckRun(repo: string, headSha: string, name: string, conclusion: string, ciConclusion: string): boolean {
+   const listed = listCheckRuns(repo, headSha, name);
+   // Which of these runs is this repository's to write. The identification is not this
+   // script's rule to hold: `standing-verdict.ts` is where a mirror is told apart from a
+@@ -753,20 +767,21 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion:
+     (run) => run.status !== "completed" || run.conclusion !== conclusion || run.output?.title !== recorded["output[title]"],
+   );
+   if (stale.length > 0) {
+-    for (const run of stale) {
++    // Every one is attempted, so a single failure does not leave the others stale.
++    const landed = stale.map((run) =>
+       sendCheckRun(repo, headSha, name, conclusion, "PATCH", `repos/${repo}/check-runs/${run.id}`, {
+         conclusion,
+         ...recorded,
+-      });
+-    }
+-    return;
++      }),
++    );
++    return landed.every(Boolean);
+   }
+   if (mirrors.length > 0) {
+     log(`check "${name}" is already ${conclusion} on ${headSha.slice(0, 7)}`);
+-    return;
++    return true;
+   }
+ 
+-  sendCheckRun(
++  return sendCheckRun(
+     repo,
+     headSha,
+     name,
+@@ -1520,7 +1535,10 @@ function main(): void {
+   // a stacked pull request's included, where the required list is empty and nothing
+   // would otherwise be written anywhere readable from the head (#910).
+   const conclusionForContexts = contextsPassed(outcome.verdict) ? "success" : "failure";
+-  for (const name of mirrorNames(requiredContexts)) writeCheckRun(repo, headSha, name, conclusionForContexts, conclusion);
++  // Every name is attempted; whether all of them landed decides the exit code at the end.
++  const mirrorsLanded = mirrorNames(requiredContexts)
++    .map((name) => writeCheckRun(repo, headSha, name, conclusionForContexts, conclusion))
++    .every(Boolean);
+ 
+   // The hold markers this pull request was being validated under (#965), taken back before
+   // the brief is posted.
+@@ -1729,6 +1747,11 @@ function main(): void {
+     // about a run that never finished rather than a check that was never asked for.
+     cannot_check: cannotCheck !== "",
+   });
++
++  // Red only now, with everything above written: a run that ends green while the head
++  // carries no required check is how #1987 hid a rate limit. The outputs and comments are
++  // already out, so the failure costs the steps gated on a green step, not the record.
++  if (!mirrorsLanded) process.exitCode = 1;
+ }
+ 
+ if (import.meta.main) main();
