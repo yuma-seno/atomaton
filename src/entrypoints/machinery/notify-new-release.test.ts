@@ -333,6 +333,23 @@ describe("when a tree is behind", () => {
     expect(body).not.toContain("notes for v0.0.9");
   });
 
+  test("a prerelease is not in the notes, however new it is", () => {
+    const dir = behind();
+    const canary = { ...release("v0.3.0"), prerelease: true };
+    const r = runWithFakeGh(scriptPath("notify-new-release.ts"), ["--repo", "owner/repo"], {
+      cwd: dir,
+      rules: [
+        ...reads("v0.2.0", { notes: [canary, release("v0.2.0"), release("v0.1.5"), release("v0.1.0")] }),
+        search(0),
+        { match: ["issue", "create"] },
+      ],
+    });
+    expect(r.status).toBe(0);
+    const body = writeBody(r.ghCalls.find((call) => call[1] === "create") ?? []);
+    expect(body).toContain("notes for v0.2.0");
+    expect(body).not.toContain("notes for v0.3.0");
+  });
+
   test("an open notice is updated rather than a second one opened", () => {
     const dir = behind();
     const r = runWithFakeGh(scriptPath("notify-new-release.ts"), ["--repo", "owner/repo"], {

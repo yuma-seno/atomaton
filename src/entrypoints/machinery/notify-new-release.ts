@@ -548,7 +548,7 @@ function releaseNotes(): ReleaseNote[] | null {
     "api",
     `repos/${UPSTREAM_REPOSITORY}/releases?per_page=100`,
     "--jq",
-    '[.[] | {tag: .tag_name, body: (.body // ""), url: .html_url}]',
+    '[.[] | {tag: .tag_name, body: (.body // ""), url: .html_url, prerelease: (.prerelease // false)}]',
   );
   if (result.code !== 0) {
     log(`WARN could not read ${UPSTREAM_REPOSITORY}'s releases: ${result.stderr.trim() || `gh exited ${result.code}`}`);
@@ -562,8 +562,11 @@ function releaseNotes(): ReleaseNote[] | null {
     }
     return parsed
       .filter((entry): entry is ReleaseNote => {
-        const note = entry as Partial<ReleaseNote>;
-        return typeof note.tag === "string" && note.tag !== "";
+        const note = entry as Partial<ReleaseNote> & { prerelease?: unknown };
+        // A prerelease is still in canary, not yet offered to trees (`releases/latest`
+        // skips it too). Filtered here rather than in jq so the window and the
+        // `marked` comparison, both read from this list, never see it.
+        return typeof note.tag === "string" && note.tag !== "" && note.prerelease !== true;
       })
       .map((note) => ({ tag: note.tag, body: String(note.body ?? ""), url: String(note.url ?? "") }));
   } catch {
