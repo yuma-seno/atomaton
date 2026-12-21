@@ -3,6 +3,7 @@ import {
   decideLaunchGate,
   gateStanding,
   redsCarriedInto,
+  stoppedLaunchDone,
   type GateEntry,
   type LaunchGateRecordFields,
 } from "./launch-gate.ts";
@@ -96,5 +97,24 @@ describe("redsCarriedInto", () => {
   test("a launch that ended any other way starts again", () => {
     const launched = gateStanding([entry(1, { record: record() }), entry(2, { done: { id: "r1", outcome: "launched", reds: 0 } })]);
     expect(redsCarriedInto(launched, [{ issue: 11, agent: "engineer" }])).toBe(0);
+  });
+});
+
+describe("stoppedLaunchDone", () => {
+  const rec = { id: "a1", sha: "abc1234", by: "atomaton", reds: 1, tasks: [{ issue: 5, agent: "engineer" }] };
+  const entries = (done?: boolean) => [
+    { commentId: 1, isHuman: false, record: rec },
+    ...(done ? [{ commentId: 2, isHuman: false, done: { id: "a1", outcome: "launched" as const, reds: 1 } }] : []),
+  ];
+  test("settles a waiting launch so CI results are ignored", () => {
+    const done = stoppedLaunchDone(gateStanding(entries()));
+    expect(done).toEqual({ id: "a1", outcome: "stopped", reds: 1 });
+    const standing = gateStanding([...entries(), { commentId: 3, isHuman: false, done: done! }]);
+    expect(decideLaunchGate({ standing, runSha: "abc1234", conclusion: "success", branchHead: "abc1234" }).kind).toBe("ignore");
+    expect(decideLaunchGate({ standing, runSha: "abc1234", conclusion: "failure", branchHead: "abc1234" }).kind).toBe("ignore");
+  });
+  test("has nothing to settle when none waits or it already ended", () => {
+    expect(stoppedLaunchDone(undefined)).toBeUndefined();
+    expect(stoppedLaunchDone(gateStanding(entries(true)))).toBeUndefined();
   });
 });
