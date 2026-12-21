@@ -1,33 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T14:07:34.275Z",
-  "runNumber": "3291",
+  "generatedAt": "2026-12-21T14:09:24.430Z",
+  "runNumber": "1634",
   "issues": [
-    {
-      "number": 1957,
-      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T14:06:02Z",
-      "prs": [
-        {
-          "number": 1977,
-          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T12:25:17Z"
-        }
-      ]
-    },
     {
       "number": 1872,
       "title": "push 後の /reviewer が CI の緑のあと起動されない：Validate PR は保留を外し、ガードは依頼待ちと見て人のコメントを消す（依頼の状態が場所ごとに食い違う）",
@@ -697,16 +673,16 @@
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-21T12:37:24Z",
+                  "updatedAt": "2026-12-21T14:08:17Z",
                   "prs": [
                     {
                       "number": 1983,
                       "title": "gh 呼び出し記録 1/2: GhCallRecord・書き出し・集計 script・listGhCallRecords",
                       "url": "https://github.com/yuma-seno/atomaton/pull/1983",
-                      "state": "OPEN",
+                      "state": "MERGED",
                       "draft": false,
                       "checks": "PENDING",
-                      "updatedAt": "2026-12-21T14:06:07Z"
+                      "updatedAt": "2026-12-21T14:08:39Z"
                     }
                   ]
                 }
@@ -1175,6 +1151,30 @@
       ]
     },
     {
+      "number": 1957,
+      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T14:09:23Z",
+      "prs": [
+        {
+          "number": 1977,
+          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T12:25:17Z"
+        }
+      ]
+    },
+    {
       "number": 1978,
       "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
       "url": "https://github.com/yuma-seno/atomaton/issues/1978",
@@ -1224,7 +1224,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-21T14:05:58Z",
+      "updatedAt": "2026-12-21T14:08:04Z",
       "prs": []
     },
     {
