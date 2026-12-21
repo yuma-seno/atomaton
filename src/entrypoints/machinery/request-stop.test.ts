@@ -543,6 +543,22 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
       expect(posted(r).some((body) => LAUNCH_GATE_DONE_TAG.readProse(body) !== undefined)).toBe(false);
     });
 
+    // #1895: the validation run exists, is queued, and has no job — it will never report.
+    // The jobs endpoint answers zero; the stop must not depend on it.
+    test("a queued validation run with no jobs does not keep the hold or the launch record", () => {
+      const jobless = { match: ["api", "actions/runs/7/jobs"], stdout: JSON.stringify({ total_count: 0, jobs: [] }) };
+      const r = stop([HOLD, GATE], [{ databaseId: 7, displayTitle: "validate #987", status: "queued" }], { overrides: [jobless] });
+      expect(r.status).toBe(0);
+      const deleted = r.ghCalls.filter((call) => call.includes("DELETE") && call.join(" ").includes("/issues/comments/600"));
+      expect(deleted).toHaveLength(1);
+      const bodies = posted(r);
+      const done = bodies.find((body) => LAUNCH_GATE_DONE_TAG.readProse(body) !== undefined);
+      expect(LAUNCH_GATE_DONE_TAG.readProse(done ?? "")).toEqual({ id: "g1", outcome: "stopped", reds: 0 });
+      const receipt = bodies.find((body) => body.includes("the wait for CI") && body.includes("the launch waiting for CI"));
+      expect(receipt).toBeDefined();
+      expect(bodies.some((body) => body.includes("no run was holding anything"))).toBe(false);
+    });
+
     test("a stale CI-wait hold marker is taken down", () => {
       const r = stop([HOLD], []);
       expect(r.status).toBe(0);
