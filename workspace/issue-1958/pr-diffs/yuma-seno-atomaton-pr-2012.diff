@@ -133,7 +133,7 @@ index 5c1db8810..30d09cee9 100644
 +  });
 +});
 diff --git a/src/domain/delivery/api-usage.ts b/src/domain/delivery/api-usage.ts
-index 27b55e297..0202642a8 100644
+index 27b55e297..52db56e60 100644
 --- a/src/domain/delivery/api-usage.ts
 +++ b/src/domain/delivery/api-usage.ts
 @@ -45,6 +45,11 @@ export class CallCounter {
@@ -148,7 +148,7 @@ index 27b55e297..0202642a8 100644
    get total(): number {
      let sum = 0;
      for (const n of this.counts.values()) sum += n;
-@@ -88,3 +93,85 @@ export function rateLimitLine(phase: string, core: CoreRateLimit, resetAt: strin
+@@ -88,3 +93,82 @@ export function rateLimitLine(phase: string, core: CoreRateLimit, resetAt: strin
  export function quotaLow(core: CoreRateLimit, threshold: number): boolean {
    return core.remaining < threshold;
  }
@@ -162,7 +162,6 @@ index 27b55e297..0202642a8 100644
 +  attempt: string; // GITHUB_RUN_ATTEMPT
 +  workflow: string; // GITHUB_WORKFLOW
 +  job: string; // GITHUB_JOB
-+  step?: string;
 +  /** ISO time of the record, passed in because `domain/` does not read a clock. */
 +  at: string;
 +  /** `endpointKey` -> number of calls. */
@@ -212,13 +211,11 @@ index 27b55e297..0202642a8 100644
 +    if (line.coreUsed?.start !== undefined) coreUsed.start = line.coreUsed.start;
 +    if (line.coreUsed?.end !== undefined) coreUsed.end = line.coreUsed.end;
 +  }
-+  const step = env.GITHUB_STEP_NAME;
 +  return {
 +    runId: env.GITHUB_RUN_ID ?? "",
 +    attempt: env.GITHUB_RUN_ATTEMPT ?? "",
 +    workflow: env.GITHUB_WORKFLOW ?? "",
 +    job: env.GITHUB_JOB ?? "",
-+    ...(step ? { step } : {}),
 +    at,
 +    counts,
 +    ...(Object.keys(coreUsed).length > 0 ? { coreUsed } : {}),
@@ -236,7 +233,7 @@ index 27b55e297..0202642a8 100644
 +}
 diff --git a/src/domain/record/gh-calls.test.ts b/src/domain/record/gh-calls.test.ts
 new file mode 100644
-index 000000000..689956237
+index 000000000..cbd7c6a23
 --- /dev/null
 +++ b/src/domain/record/gh-calls.test.ts
 @@ -0,0 +1,42 @@
@@ -248,17 +245,17 @@ index 000000000..689956237
 +});
 +const now = new Date("2026-01-01T10:30:00Z");
 +const records = [
-+  rec({ counts: { "pr view": 2 }, step: "s", coreUsed: { start: 10, end: 15 } }),
++  rec({ counts: { "pr view": 2 }, coreUsed: { start: 10, end: 15 } }),
 +  rec({ job: "k", counts: { "api repos/:repo/issues/:n": 3 } }),
 +  rec({ runId: "2", workflow: "other", at: "2026-01-01T09:50:00Z", counts: { "pr view": 4 } }),
 +  rec({ runId: "3", at: "2026-01-01T07:00:00Z", counts: { "pr view": 7 } }),
 +];
 +
 +describe("gh calls", () => {
-+  test("per run: totals, stage breakdown (step when present) and core.used delta", () => {
++  test("per run: totals, stage breakdown and core.used delta", () => {
 +    const [r1] = usageByRun(records);
 +    expect(r1!.total).toBe(5);
-+    expect(r1!.byStage["wf / j / s"]).toEqual({ "pr view": 2 });
++    expect(r1!.byStage["wf / j"]).toEqual({ "pr view": 2 });
 +    expect(r1!.byStage["wf / k"]).toEqual({ "api repos/:repo/issues/:n": 3 });
 +    expect(r1!.coreUsedDelta).toBe(5);
 +  });
@@ -276,7 +273,7 @@ index 000000000..689956237
 +    const text = renderGhCalls(records, now).join("\n");
 +    expect(text).toContain("| wf | `pr view` | 2 |");
 +    expect(text).toContain("| other | `pr view` | 4 |");
-+    expect(text).toContain("| 1 | wf / j / s | `pr view` | 2 |");
++    expect(text).toContain("| 1 | wf / j | `pr view` | 2 |");
 +  });
 +  test("empty input renders an explanation", () => {
 +    expect(renderGhCalls([], now).join("\n")).toContain("No `gh` call records yet");
@@ -284,10 +281,10 @@ index 000000000..689956237
 +});
 diff --git a/src/domain/record/gh-calls.ts b/src/domain/record/gh-calls.ts
 new file mode 100644
-index 000000000..c48ed907b
+index 000000000..8628eeb42
 --- /dev/null
 +++ b/src/domain/record/gh-calls.ts
-@@ -0,0 +1,181 @@
+@@ -0,0 +1,187 @@
 +/**
 + * gh-calls.ts — who spent the GitHub quota, per run and per hour.
 + *
@@ -302,7 +299,6 @@ index 000000000..c48ed907b
 +  attempt: string;
 +  workflow: string;
 +  job: string;
-+  step?: string;
 +  /** ISO time. */
 +  at: string;
 +  /** endpointKey -> count. */
@@ -312,6 +308,13 @@ index 000000000..c48ed907b
 +}
 +
 +const HOUR_MS = 3_600_000;
++
++/**
++ * How many hours back the report looks. The reader of the records downloads nothing
++ * older, so this is the one place the window is set. Each download is a call against
++ * the quota being measured, which is why it is not a day.
++ */
++export const GH_CALLS_HOURS_SHOWN = 6;
 +
 +const total = (counts: Record<string, number>): number =>
 +  Object.values(counts).reduce((a, b) => a + b, 0);
@@ -324,14 +327,14 @@ index 000000000..c48ed907b
 +  runId: string;
 +  attempt: string;
 +  total: number;
-+  /** `workflow / job` or `workflow / job / step` -> endpointKey -> count. */
++  /** `workflow / job` -> endpointKey -> count. */
 +  byStage: Record<string, Record<string, number>>;
 +  /** Sum of end - start over the records that carry both; undefined when none does. */
 +  coreUsedDelta?: number;
 +}
 +
 +export function stageOf(r: GhCallRecord): string {
-+  return [r.workflow, r.job, r.step].filter((s) => s !== undefined && s !== "").join(" / ");
++  return [r.workflow, r.job].filter((s) => s !== "").join(" / ");
 +}
 +
 +/** One row per (run, attempt), in the order the runs were first seen. */
@@ -447,7 +450,7 @@ index 000000000..c48ed907b
 +  }
 +
 +  out.push("### By hour", "");
-+  const hours = usageByHour(records);
++  const hours = usageByHour(records).filter((h) => h.hour >= now.getTime() - GH_CALLS_HOURS_SHOWN * HOUR_MS);
 +  out.push(...table(["hour (UTC)", "runs", "calls", "by workflow"], hours.map((h) => [
 +    hourLabel(h.hour),
 +    h.runs,
@@ -465,16 +468,16 @@ index 000000000..c48ed907b
 +      for (const [key, n] of sortedRows(counts)) rows.push([run.runId, stage, `\`${key}\``, n, ""]);
 +    }
 +  }
-+  out.push(...table(["run", "workflow / job / step", "endpoint", "calls", "core.used Δ"], rows));
++  out.push(...table(["run", "workflow / job", "endpoint", "calls", "core.used Δ"], rows));
 +  out.push("");
 +  return out;
 +}
 diff --git a/src/entrypoints/machinery/lib/gh-call-records.test.ts b/src/entrypoints/machinery/lib/gh-call-records.test.ts
 new file mode 100644
-index 000000000..3eec56224
+index 000000000..70993edda
 --- /dev/null
 +++ b/src/entrypoints/machinery/lib/gh-call-records.test.ts
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,78 @@
 +import { describe, expect, test } from "bun:test";
 +import { crc32 } from "node:zlib";
 +import { listGhCallRecords, type ArtifactSource } from "./gh-call-records.ts";
@@ -510,57 +513,97 @@ index 000000000..3eec56224
 +}
 +
 +describe("listGhCallRecords", () => {
-+  test("downloads only gh-calls-* artifacts and returns their records", async () => {
-+    const record = { runId: "1", attempt: "1", workflow: "W", job: "a", at: "t", counts: { "pr view": 2 } };
++  const now = new Date("2026-01-01T12:00:00Z");
++  const record = { runId: "1", attempt: "1", workflow: "W", job: "a", at: "t", counts: { "pr view": 2 } };
++  test("downloads only recent gh-calls-* artifacts and never the old ones", async () => {
 +    const downloaded: number[] = [];
 +    const source: ArtifactSource = {
-+      async list() {
-+        return [{ id: 1, name: "gh-calls-a" }, { id: 2, name: "logs" }, { id: 3, name: "gh-calls-broken" }];
++      async list(page) {
++        return page === 1
++          ? [
++              { id: 1, name: "gh-calls-a", created_at: "2026-01-01T11:00:00Z" },
++              { id: 2, name: "logs", created_at: "2026-01-01T11:00:00Z" },
++              { id: 3, name: "gh-calls-broken", created_at: "2026-01-01T10:00:00Z" },
++              { id: 4, name: "gh-calls-old", created_at: "2025-12-01T00:00:00Z" },
++              { id: 5, name: "gh-calls-older", created_at: "2025-11-01T00:00:00Z" },
++            ]
++          : [];
 +      },
 +      async download(id) {
 +        downloaded.push(id);
 +        return id === 1 ? zipOf("gh-calls-a.json", JSON.stringify(record)) : null;
 +      },
 +    };
-+    expect(await listGhCallRecords(source)).toEqual([record]);
++    expect(await listGhCallRecords(source, now)).toEqual([record]);
 +    expect(downloaded).toEqual([1, 3]);
++  });
++  test("stops paging at the first page that reaches past the window", async () => {
++    const pages: number[] = [];
++    const source: ArtifactSource = {
++      async list(page) {
++        pages.push(page);
++        return Array.from({ length: 100 }, (_, i) => ({
++          id: page * 1000 + i,
++          name: "logs",
++          created_at: page === 1 ? "2026-01-01T11:00:00Z" : "2025-12-01T00:00:00Z",
++        }));
++      },
++      async download() {
++        throw new Error("no download expected");
++      },
++    };
++    expect(await listGhCallRecords(source, now)).toEqual([]);
++    expect(pages).toEqual([1, 2]);
 +  });
 +});
 diff --git a/src/entrypoints/machinery/lib/gh-call-records.ts b/src/entrypoints/machinery/lib/gh-call-records.ts
 new file mode 100644
-index 000000000..53edb2108
+index 000000000..4ed1fb571
 --- /dev/null
 +++ b/src/entrypoints/machinery/lib/gh-call-records.ts
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,94 @@
 +/**
 + * gh-call-records.ts — read back the per-job `GhCallRecord`s that `record-gh-calls.ts`
 + * leaves as artifacts.
 + *
 + * Artifacts, not `atomaton-data` commits: a push per job is dozens of pushes a run
 + * with conflicts between them, and an artifact upload spends none of the workflow
-+ * token's API quota. Reading costs one list call plus one download per artifact.
++ * token's API quota. Reading costs one list call per page plus one download per artifact, so it stops at
++ * the oldest window the report shows: every call here spends the quota being measured.
 + */
 +import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 +import { tmpdir } from "node:os";
 +import { join } from "node:path";
-+import { ghBytes, ghPaginated } from "../../../adapters/github/gh.ts";
++import { ghBytes, ghJson } from "../../../adapters/github/gh.ts";
 +import type { GhCallRecord } from "../../../domain/delivery/api-usage.ts";
++import { GH_CALLS_HOURS_SHOWN } from "../../../domain/record/gh-calls.ts";
 +import { zipRawEntries } from "./zip-read.ts";
 +
 +export const GH_CALLS_ARTIFACT_PREFIX = "gh-calls-";
 +
++export interface ArtifactInfo {
++  id: number;
++  name: string;
++  created_at: string;
++}
++
++const PER_PAGE = 100;
++
 +export interface ArtifactSource {
-+  list(): Promise<{ id: number; name: string }[]>;
++  /** One page, newest first (GitHub's order); an empty or short page is the last. */
++  list(page: number): Promise<ArtifactInfo[]>;
 +  download(id: number): Promise<Uint8Array | null>;
 +}
 +
 +const ghArtifacts: ArtifactSource = {
-+  async list() {
-+    return ghPaginated<{ id: number; name: string }>(
-+      "api",
-+      "repos/{owner}/{repo}/actions/artifacts?per_page=100",
-+      "--jq",
-+      "[.artifacts[] | select(.expired | not) | {id, name}]",
++  async list(page) {
++    return (
++      ghJson<ArtifactInfo[]>(
++        "api",
++        `repos/{owner}/{repo}/actions/artifacts?per_page=${PER_PAGE}&page=${page}`,
++        "--jq",
++        "[.artifacts[] | select(.expired | not) | {id, name, created_at}]",
++      ) ?? []
 +    );
 +  },
 +  async download(id) {
@@ -569,13 +612,17 @@ index 000000000..53edb2108
 +  },
 +};
 +
-+/** Every `gh-calls-*` artifact's records. An artifact that cannot be read is skipped. */
-+export async function listGhCallRecords(source: ArtifactSource = ghArtifacts): Promise<GhCallRecord[]> {
++/**
++ * The `gh-calls-*` artifacts' records from the window the report shows, ending at `now`.
++ * An artifact that cannot be read is skipped. Older artifacts are never downloaded, and
++ * paging stops at the first one, because the list is newest first.
++ */
++export async function listGhCallRecords(source: ArtifactSource = ghArtifacts, now: Date = new Date()): Promise<GhCallRecord[]> {
++  const since = now.getTime() - GH_CALLS_HOURS_SHOWN * 3_600_000;
 +  const records: GhCallRecord[] = [];
 +  const dir = mkdtempSync(join(tmpdir(), "gh-calls-"));
 +  try {
-+    for (const artifact of await source.list()) {
-+      if (!artifact.name.startsWith(GH_CALLS_ARTIFACT_PREFIX)) continue;
++    for (const artifact of await recentArtifacts(source, since)) {
 +      const bytes = await source.download(artifact.id);
 +      if (bytes === null) continue;
 +      const zip = join(dir, `${artifact.id}.zip`);
@@ -595,6 +642,19 @@ index 000000000..53edb2108
 +    rmSync(dir, { recursive: true, force: true });
 +  }
 +  return records;
++}
++
++/** The in-window `gh-calls-*` artifacts, paging only while the pages are still in the window. */
++async function recentArtifacts(source: ArtifactSource, since: number): Promise<ArtifactInfo[]> {
++  const found: ArtifactInfo[] = [];
++  for (let page = 1; ; page++) {
++    const artifacts = await source.list(page);
++    for (const a of artifacts) {
++      if (Date.parse(a.created_at) < since) return found;
++      if (a.name.startsWith(GH_CALLS_ARTIFACT_PREFIX)) found.push(a);
++    }
++    if (artifacts.length < PER_PAGE) return found;
++  }
 +}
 diff --git a/src/entrypoints/machinery/log-rate-limit.ts b/src/entrypoints/machinery/log-rate-limit.ts
 index 5ec2dd8c5..65d592a52 100644
