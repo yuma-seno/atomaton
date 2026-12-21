@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T02:06:33.816Z",
-  "runNumber": "3103",
+  "generatedAt": "2026-12-21T02:08:46.098Z",
+  "runNumber": "3104",
   "issues": [
     {
       "number": 1759,
@@ -637,7 +637,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T02:04:44Z"
+          "updatedAt": "2026-12-21T02:08:44Z"
         }
       ]
     },
@@ -748,7 +748,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "FAILURE",
-                  "updatedAt": "2026-12-21T02:06:32Z"
+                  "updatedAt": "2026-12-21T02:08:49Z"
                 }
               ]
             },
@@ -952,6 +952,20 @@
       "prs": []
     },
     {
+      "number": 1866,
+      "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1866",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T02:06:41Z",
+      "prs": []
+    },
+    {
       "number": 1908,
       "title": "diff を渡す道具が、切ったときに全体の量と外れたファイルを言わない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1908",
@@ -977,20 +991,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-21T02:01:50Z",
-      "prs": []
-    },
-    {
-      "number": 1866,
-      "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1866",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T01:38:29Z",
       "prs": []
     },
     {
