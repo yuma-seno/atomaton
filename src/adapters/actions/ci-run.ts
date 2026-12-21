@@ -7,7 +7,7 @@
  * can sit inside an MCP server as well as a machinery script.
  */
 import { ghRead } from "../github/gh.ts";
-import { isPassingCheckRun } from "../../domain/delivery/standing-verdict.ts";
+import { ciRunJudged, isPassingCheckRun } from "../../domain/delivery/standing-verdict.ts";
 
 export interface RunRef {
   id: number;
@@ -76,8 +76,13 @@ export interface CiRun {
   display_title: string;
   path: string;
   created_at: string;
+  /** When the run's latest attempt started: a Re-run moves this, `created_at` stays. */
+  run_started_at?: string;
   event: string;
 }
+
+/** When the run's latest attempt started, the order "newest" means everywhere CI is read. */
+const startedAt = (run: CiRun): string => run.run_started_at ?? run.created_at;
 
 /**
  * The events whose run says something about this commit.
@@ -185,8 +190,17 @@ export function findReusableCiRun(runs: CiRun[], workflow: string, headSha: stri
     .filter((run) => aboutHead(run, headSha))
     .filter((run) => run.path.endsWith(`/${workflow}`));
   const newest = (candidates: CiRun[]): CiRun | undefined =>
-    [...candidates].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
-  const run = newest(onThisCommit.filter(reusableVerdict)) ?? newest(onThisCommit.filter(waitable));
+    [...candidates].sort((a, b) => (startedAt(a) < startedAt(b) ? 1 : -1))[0];
+  // The mirror is judged against the newest run that judged this commit (`merge-signals.ts`,
+  // the same ordering and the same title match). A pass older than that run's failure is
+  // therefore not adopted: it would write a mirror standing on a pass the latest run
+  // contradicts, and the patrol would validate again forever. The failure is re-asked
+  // instead, as any failure is, and the run that dispatches becomes the newest.
+  const latestJudged = newest(onThisCommit.filter((run) => run.display_title.includes(headSha) && ciRunJudged(run)));
+  const failedAt = latestJudged !== undefined && !reusableVerdict(latestJudged) ? startedAt(latestJudged) : "";
+  const run =
+    newest(onThisCommit.filter((candidate) => reusableVerdict(candidate) && startedAt(candidate) > failedAt)) ??
+    newest(onThisCommit.filter(waitable));
   return run ? { id: run.id, status: run.status, conclusion: run.conclusion } : undefined;
 }
 

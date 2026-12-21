@@ -10,6 +10,7 @@ import { describe, expect, test } from "bun:test";
 import {
   isMirrorCheckRun,
   mirrorCheckRuns,
+  mirrorCiTitle,
   standingFor,
   standingVerdict,
   standingVerdicts,
@@ -163,5 +164,52 @@ describe("the mirror, told apart from the workflow's own run", () => {
   test("a writer is handed back the mirrors it may move, with its own run type", () => {
     const listed = [{ ...mirror("failure"), id: 11 }, { ...jobRun("success"), id: 99 }];
     expect(mirrorCheckRuns(listed).map((run) => run.id)).toEqual([11]);
+  });
+});
+
+// CI is dispatched at the default branch, so its run leaves no check run on the head and a
+// person's Re-run changes the run alone. The listing reports the run's LATEST attempt, so
+// whichever attempt that is, the mirror either agrees with it or is behind it.
+describe("a mirror against the latest attempt of CI's run", () => {
+  const stale = (mirrorConclusion: string, ci: { status: string; conclusion: string | null }) =>
+    standingVerdict([mirror(mirrorConclusion)], CHECK, ci);
+
+  test.each([
+    ["failure", "success", true], // first attempt failed, Re-run passed
+    ["success", "failure", true], // first attempt passed, Re-run failed
+    ["failure", "failure", false],
+    ["success", "success", false],
+    ["failure", "timed_out", false],
+  ])("a %s mirror beside a CI run that is now %s is stale: %p", (mirrorConclusion, ciConclusion, expected) => {
+    const verdict = stale(mirrorConclusion, { status: "completed", conclusion: ciConclusion });
+    expect(verdict.stale).toBe(expected);
+  });
+
+  // The mirror is the whole validation's verdict: a deliverable problem fails it while CI
+  // passed. It records the CI answer it stands on, and that is what CI's run is compared with.
+  test("a mirror failed for a reason other than CI is not behind a CI run that passed", () => {
+    const notCi = { ...mirror("failure"), output: { title: mirrorCiTitle("success") } };
+    expect(standingVerdict([notCi], CHECK, { status: "completed", conclusion: "success" }).stale).toBe(false);
+  });
+
+  test("a mirror that recorded a CI failure is behind a Re-run that passed, and the reverse", () => {
+    const failed = { ...mirror("failure"), output: { title: mirrorCiTitle("failure") } };
+    const passed = { ...mirror("success"), output: { title: mirrorCiTitle("success") } };
+    expect(standingVerdict([failed], CHECK, { status: "completed", conclusion: "success" }).stale).toBe(true);
+    expect(standingVerdict([passed], CHECK, { status: "completed", conclusion: "failure" }).stale).toBe(true);
+  });
+
+  test("a Re-run still going says nothing yet", () => {
+    expect(stale("failure", { status: "in_progress", conclusion: null }).stale).toBe(false);
+    expect(stale("success", { status: "queued", conclusion: null }).stale).toBe(false);
+  });
+
+  test("a run that was cancelled or never ran judged nothing", () => {
+    expect(stale("success", { status: "completed", conclusion: "cancelled" }).stale).toBe(false);
+    expect(stale("success", { status: "completed", conclusion: "action_required" }).stale).toBe(false);
+  });
+
+  test("a name with no mirror is not behind a run it has no mirror of", () => {
+    expect(standingVerdict([jobRun("failure")], CHECK, { status: "completed", conclusion: "success" }).stale).toBe(false);
   });
 });

@@ -185,7 +185,7 @@ import {
   mirrorCheckRuns,
   type ReportedCheckRun,
 } from "../../domain/delivery/standing-verdict.ts";
-import { mirrorCheckRunBody, type CheckRunFields } from "../../adapters/github/mirror-checks.ts";
+import { mirrorCheckRunBody, mirrorCheckRunOutput, type CheckRunFields } from "../../adapters/github/mirror-checks.ts";
 
 export interface ValidatePullRequestArgs {
   repo: string;
@@ -738,7 +738,7 @@ export function mirrorNames(requiredContexts: readonly string[]): string[] {
  * stuck by the old behaviour is repaired by the next validation rather than needing a
  * new push, which is what makes this fix reach the commits it is about.
  */
-function writeCheckRun(repo: string, headSha: string, name: string, conclusion: string): void {
+function writeCheckRun(repo: string, headSha: string, name: string, conclusion: string, ciConclusion: string): void {
   const listed = listCheckRuns(repo, headSha, name);
   // Which of these runs is this repository's to write. The identification is not this
   // script's rule to hold: `standing-verdict.ts` is where a mirror is told apart from a
@@ -748,11 +748,15 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion: 
   // Every mirror of this name, not the newest: which one a ruleset reads is not
   // something this script can see, and a verdict that only one of them carries would
   // leave the question open again.
-  const stale = mirrors.filter((run) => run.status !== "completed" || run.conclusion !== conclusion);
+  const recorded = mirrorCheckRunOutput(ciConclusion);
+  const stale = mirrors.filter(
+    (run) => run.status !== "completed" || run.conclusion !== conclusion || run.output?.title !== recorded["output[title]"],
+  );
   if (stale.length > 0) {
     for (const run of stale) {
       sendCheckRun(repo, headSha, name, conclusion, "PATCH", `repos/${repo}/check-runs/${run.id}`, {
         conclusion,
+        ...recorded,
       });
     }
     return;
@@ -772,7 +776,7 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion: 
     // Carries what a later validation recognises its own earlier run by, as a field of
     // the body rather than an argument: the marker the read in `standing-verdict.ts`
     // recognises cannot be left out. See `mirror-checks.ts`.
-    mirrorCheckRunBody(name, headSha, "completed", conclusion),
+    mirrorCheckRunBody(name, headSha, "completed", conclusion, ciConclusion),
   );
 }
 
@@ -1516,7 +1520,7 @@ function main(): void {
   // a stacked pull request's included, where the required list is empty and nothing
   // would otherwise be written anywhere readable from the head (#910).
   const conclusionForContexts = contextsPassed(outcome.verdict) ? "success" : "failure";
-  for (const name of mirrorNames(requiredContexts)) writeCheckRun(repo, headSha, name, conclusionForContexts);
+  for (const name of mirrorNames(requiredContexts)) writeCheckRun(repo, headSha, name, conclusionForContexts, conclusion);
 
   // The hold markers this pull request was being validated under (#965), taken back before
   // the brief is posted.
