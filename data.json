@@ -1,57 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T05:02:49.103Z",
-  "runNumber": "3142",
+  "generatedAt": "2026-12-21T05:06:26.391Z",
+  "runNumber": "3143",
   "issues": [
-    {
-      "number": 1912,
-      "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1912",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T04:58:53Z",
-      "prs": [
-        {
-          "number": 1925,
-          "title": "patrolBaseSyncHold: hand a hold to a person after 6 hours and on startup_failure",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1925",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T04:55:31Z"
-        }
-      ]
-    },
-    {
-      "number": 1923,
-      "title": "子の結論は子の範囲で判定し、親の枝のまとめた木は親が確かめる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1923",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T04:46:01Z",
-      "prs": [
-        {
-          "number": 1924,
-          "title": "子の結論は子の範囲で判定し、親の枝の木は親が確かめる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1924",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T05:02:46Z"
-        }
-      ]
-    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -63,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T04:35:42Z",
+      "updatedAt": "2026-12-21T05:06:25Z",
       "prs": [
         {
           "number": 1762,
@@ -87,7 +39,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T04:35:39Z",
+      "updatedAt": "2026-12-21T05:06:21Z",
       "prs": [
         {
           "number": 1784,
@@ -160,7 +112,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-21T04:35:35Z",
+      "updatedAt": "2026-12-21T05:06:17Z",
       "prs": [
         {
           "number": 1795,
@@ -233,7 +185,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-21T04:35:28Z",
+      "updatedAt": "2026-12-21T05:06:09Z",
       "prs": [
         {
           "number": 1802,
@@ -257,7 +209,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T04:35:20Z",
+      "updatedAt": "2026-12-21T05:06:01Z",
       "prs": []
     },
     {
@@ -382,7 +334,7 @@
         "done": 5,
         "total": 5
       },
-      "updatedAt": "2026-12-21T04:35:16Z",
+      "updatedAt": "2026-12-21T05:05:56Z",
       "prs": [
         {
           "number": 1873,
@@ -455,7 +407,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-21T04:35:02Z",
+      "updatedAt": "2026-12-21T05:05:41Z",
       "prs": [
         {
           "number": 1885,
@@ -493,7 +445,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T04:34:00Z",
+              "updatedAt": "2026-12-21T05:04:43Z",
               "prs": [
                 {
                   "number": 1916,
@@ -502,7 +454,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T04:52:05Z"
+                  "updatedAt": "2026-12-21T05:06:24Z"
                 }
               ]
             },
@@ -517,7 +469,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T04:33:51Z",
+              "updatedAt": "2026-12-21T05:04:34Z",
               "prs": []
             },
             {
@@ -531,7 +483,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T04:33:55Z",
+              "updatedAt": "2026-12-21T05:04:38Z",
               "prs": []
             },
             {
@@ -587,7 +539,7 @@
             "done": 2,
             "total": 5
           },
-          "updatedAt": "2026-12-21T04:34:30Z",
+          "updatedAt": "2026-12-21T05:05:07Z",
           "prs": []
         },
         {
@@ -601,7 +553,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T04:34:17Z",
+          "updatedAt": "2026-12-21T05:04:53Z",
           "prs": [
             {
               "number": 1903,
@@ -610,7 +562,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-21T04:48:29Z"
+              "updatedAt": "2026-12-21T05:06:24Z"
             }
           ]
         },
@@ -740,7 +692,7 @@
         "done": 1,
         "total": 3
       },
-      "updatedAt": "2026-12-21T04:34:55Z",
+      "updatedAt": "2026-12-21T05:05:33Z",
       "prs": []
     },
     {
@@ -754,7 +706,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T04:34:42Z",
+      "updatedAt": "2026-12-21T05:05:20Z",
       "prs": []
     },
     {
@@ -775,7 +727,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T04:33:43Z",
+          "updatedAt": "2026-12-21T05:04:25Z",
           "prs": [
             {
               "number": 1922,
@@ -784,7 +736,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-21T04:33:15Z"
+              "updatedAt": "2026-12-21T05:03:58Z"
             }
           ]
         },
@@ -799,7 +751,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T04:33:38Z",
+          "updatedAt": "2026-12-21T05:04:21Z",
           "prs": [
             {
               "number": 1917,
@@ -808,7 +760,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T04:34:51Z"
+              "updatedAt": "2026-12-21T05:04:08Z"
             }
           ]
         }
@@ -817,8 +769,56 @@
         "done": 0,
         "total": 2
       },
-      "updatedAt": "2026-12-21T04:34:38Z",
+      "updatedAt": "2026-12-21T05:05:16Z",
       "prs": []
+    },
+    {
+      "number": 1912,
+      "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1912",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T05:04:30Z",
+      "prs": [
+        {
+          "number": 1925,
+          "title": "patrolBaseSyncHold: hand a hold to a person after 6 hours and on startup_failure",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1925",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T05:03:25Z"
+        }
+      ]
+    },
+    {
+      "number": 1923,
+      "title": "子の結論は子の範囲で判定し、親の枝のまとめた木は親が確かめる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1923",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T05:03:50Z",
+      "prs": [
+        {
+          "number": 1924,
+          "title": "子の結論は子の範囲で判定し、親の枝の木は親が確かめる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1924",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T05:03:45Z"
+        }
+      ]
     },
     {
       "number": 1915,
