@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:44:25.387Z",
-  "runNumber": "3211",
+  "generatedAt": "2026-12-21T09:44:39.725Z",
+  "runNumber": "3215",
   "issues": [
     {
       "number": 1958,
@@ -112,7 +112,7 @@
           "number": 1898,
           "title": "読み手を requestOf 1 つにまとめる（ガード・dispatch・request-stop・patrol）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1898",
-          "state": "running",
+          "state": "open",
           "parent": 1872,
           "children": [
             {
@@ -220,7 +220,7 @@
             "done": 3,
             "total": 5
           },
-          "updatedAt": "2026-12-21T09:43:55Z",
+          "updatedAt": "2026-12-21T09:44:38Z",
           "prs": []
         },
         {
