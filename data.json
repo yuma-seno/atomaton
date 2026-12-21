@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T21:13:35.826Z",
+  "generatedAt": "2026-12-21T21:17:45.139Z",
   "runNumber": "3381",
   "issues": [
     {
@@ -843,7 +843,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T21:01:20Z"
+              "updatedAt": "2026-12-21T21:17:21Z"
             }
           ]
         }
@@ -1248,30 +1248,6 @@
       "prs": []
     },
     {
-      "number": 2007,
-      "title": "merge_base_into_branch が変更を適用したあとにタイムアウトする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2007",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T21:13:34Z",
-      "prs": [
-        {
-          "number": 2010,
-          "title": "Raise github server request timeout so merge_base_into_branch reports its result (#2007)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2010",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T21:13:19Z"
-        }
-      ]
-    },
-    {
       "number": 1991,
       "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
       "url": "https://github.com/yuma-seno/atomaton/issues/1991",
@@ -1502,6 +1478,30 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 2007,
+      "title": "merge_base_into_branch が変更を適用したあとにタイムアウトする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2007",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T21:17:43Z",
+      "prs": [
+        {
+          "number": 2010,
+          "title": "Raise github server request timeout so merge_base_into_branch reports its result (#2007)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2010",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T21:13:19Z"
+        }
+      ]
     },
     {
       "number": 2008,
