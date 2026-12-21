@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:15:26.767Z",
-  "runNumber": "3200",
+  "generatedAt": "2026-12-21T09:16:25.003Z",
+  "runNumber": "1594",
   "issues": [
     {
       "number": 1954,
@@ -1033,20 +1033,6 @@
       ]
     },
     {
-      "number": 1839,
-      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T09:15:08Z",
-      "prs": []
-    },
-    {
       "number": 1959,
       "title": "人に返事を求めて終わった run が「子の完了待ち」の印を残し、人の返事が消される",
       "url": "https://github.com/yuma-seno/atomaton/issues/1959",
@@ -1057,7 +1043,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T09:14:36Z",
+      "updatedAt": "2026-12-21T09:16:23Z",
       "prs": []
     },
     {
@@ -1086,7 +1072,21 @@
         "done": 0,
         "total": 1
       },
-      "updatedAt": "2026-12-21T09:13:44Z",
+      "updatedAt": "2026-12-21T09:15:42Z",
+      "prs": []
+    },
+    {
+      "number": 1839,
+      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T09:15:08Z",
       "prs": []
     },
     {
