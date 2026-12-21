@@ -90089,8 +90089,8 @@
   {
     "path": "sessions/issue-2008/atomaton.json",
     "agent": "atomaton",
-    "messages": 30,
-    "calls": 13,
+    "messages": 37,
+    "calls": 14,
     "failed": 3,
     "refused": 0,
     "skills": [],
@@ -90100,7 +90100,8 @@
       "read": 1,
       "bash": 8,
       "commit_and_push": 1,
-      "create_pr": 2
+      "create_pr": 2,
+      "request_close_issue": 1
     },
     "acts": {
       "other": 6,
@@ -90126,6 +90127,21 @@
           },
           "shell": {
             "bash": 8
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-21T19:29:06Z",
+        "ended": "2026-12-21T19:29:19Z",
+        "seconds": 13,
+        "ended_because": "completed",
+        "messages": 37,
+        "compactions": 0,
+        "iterations": 2,
+        "server_calls": {
+          "atomaton": {
+            "request_close_issue": 1
           }
         },
         "loop_recoveries": 0
