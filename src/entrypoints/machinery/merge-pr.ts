@@ -53,7 +53,7 @@ function main(): void {
   }
 
   // The merge is made with the ambient token — the workflow's own — so it fires no
-  // `push`, and the step's `dispatch-cd.ts` call is the bridge for the deploy.
+  // `push`, and `executeMerge` dispatches the deploy itself.
   const execution = executeMerge({
     repo,
     number,
