@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T04:39:56.241Z",
-  "runNumber": "3140",
+  "generatedAt": "2026-12-21T04:40:27.912Z",
+  "runNumber": "1572",
   "issues": [
     {
       "number": 1759,
@@ -773,6 +773,20 @@
       "prs": []
     },
     {
+      "number": 1923,
+      "title": "子の結論は子の範囲で判定し、親の枝のまとめた木は親が確かめる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1923",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T04:40:27Z",
+      "prs": []
+    },
+    {
       "number": 1908,
       "title": "diff を渡す道具が、切ったときに全体の量と外れたファイルを言わない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1908",
@@ -795,20 +809,6 @@
           "updatedAt": "2026-12-21T04:39:52Z"
         }
       ]
-    },
-    {
-      "number": 1923,
-      "title": "子の結論は子の範囲で判定し、親の枝のまとめた木は親が確かめる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1923",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T04:38:25Z",
-      "prs": []
     },
     {
       "number": 1912,
