@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T14:45:47.493Z",
-  "runNumber": "3305",
+  "generatedAt": "2026-12-21T14:49:01.701Z",
+  "runNumber": "3304",
   "issues": [
     {
       "number": 1782,
@@ -752,14 +752,14 @@
                   "number": 1988,
                   "title": "gh 呼び出し記録 2/2: 全 job への終了 step の配線・網羅テスト・synth",
                   "url": "https://github.com/yuma-seno/atomaton/issues/1988",
-                  "state": "running",
+                  "state": "open",
                   "parent": 1962,
                   "children": [],
                   "progress": {
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-21T14:37:27Z",
+                  "updatedAt": "2026-12-21T14:48:59Z",
                   "prs": []
                 },
                 {
@@ -813,8 +813,8 @@
                   "url": "https://github.com/yuma-seno/atomaton/pull/1964",
                   "state": "OPEN",
                   "draft": false,
-                  "checks": "FAILURE",
-                  "updatedAt": "2026-12-21T14:31:39Z"
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-21T14:48:49Z"
                 }
               ]
             }
