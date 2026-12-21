@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T03:17:30.974Z",
-  "runNumber": "3120",
+  "generatedAt": "2026-12-21T03:20:08.967Z",
+  "runNumber": "1562",
   "issues": [
     {
       "number": 1872,
@@ -43,6 +43,20 @@
           "parent": 1872,
           "children": [
             {
+              "number": 1911,
+              "title": "保留の印を requestOf の表示だけにする（#1898 の 4/6）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1911",
+              "state": "running",
+              "parent": 1898,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T03:18:57Z",
+              "prs": []
+            },
+            {
               "number": 1910,
               "title": "stale-lock と patrol を requestOf で判断する（#1898 の 3/6）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1910",
@@ -68,20 +82,6 @@
                 "total": 0
               },
               "updatedAt": "2026-12-21T03:17:10Z",
-              "prs": []
-            },
-            {
-              "number": 1911,
-              "title": "保留の印を requestOf の表示だけにする（#1898 の 4/6）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1911",
-              "state": "running",
-              "parent": 1898,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T03:16:07Z",
               "prs": []
             },
             {
@@ -980,9 +980,9 @@
       "prs": []
     },
     {
-      "number": 1895,
-      "title": "死んだ run（ジョブ 0 件など）の報告を待ち続け、人の !stop も効かない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1895",
+      "number": 1908,
+      "title": "diff を渡す道具が、切ったときに全体の量と外れたファイルを言わない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1908",
       "state": "running",
       "parent": null,
       "children": [],
@@ -990,35 +990,64 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T03:17:06Z",
+      "updatedAt": "2026-12-21T03:20:08Z",
       "prs": []
     },
     {
       "number": 1912,
       "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1912",
-      "state": "open",
+      "state": "running",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T03:16:20Z",
+      "updatedAt": "2026-12-21T03:20:05Z",
       "prs": []
     },
     {
-      "number": 1908,
-      "title": "diff を渡す道具が、切ったときに全体の量と外れたファイルを言わない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1908",
-      "state": "open",
+      "number": 1895,
+      "title": "死んだ run（ジョブ 0 件など）の報告を待ち続け、人の !stop も効かない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1895",
+      "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 1914,
+          "title": "人の `!stop` を仕組みの状態より必ず優先する（待ち・保留・保留中の起動の記録も解く）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1914",
+          "state": "open",
+          "parent": 1895,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T03:19:12Z",
+          "prs": []
+        },
+        {
+          "number": 1913,
+          "title": "「死んでいる run」の判定を 1 か所に持たせ、待ち・ガード・巡回・保留の記録がそこを見る",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1913",
+          "state": "open",
+          "parent": 1895,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T03:19:06Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 2
       },
-      "updatedAt": "2026-12-21T03:15:59Z",
+      "updatedAt": "2026-12-21T03:19:14Z",
       "prs": []
     },
     {
@@ -1032,7 +1061,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T03:15:57Z",
+      "updatedAt": "2026-12-21T03:17:44Z",
       "prs": []
     },
     {
@@ -10848,44 +10877,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-03T14:02:48Z"
-        }
-      ]
-    },
-    {
-      "number": 939,
-      "title": "main の `manual-update-route` 契約テストが落ちる — 競合マーカーのラベルがパス全体に変わったのに basename を期待したまま",
-      "url": "https://github.com/yuma-seno/atomaton/issues/939",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-03T13:20:56Z",
-      "prs": []
-    },
-    {
-      "number": 918,
-      "title": "grep が、マッチするのに「0件」と答えて打ち切りの注記も返すのを直す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/918",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-03T13:00:21Z",
-      "prs": [
-        {
-          "number": 934,
-          "title": "grep: count the matches found, and cut an over-long first line instead of showing nothing",
-          "url": "https://github.com/yuma-seno/atomaton/pull/934",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-03T12:42:51Z"
         }
       ]
     }
