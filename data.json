@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T19:05:55.619Z",
-  "runNumber": "1648",
+  "generatedAt": "2026-12-21T19:08:49.165Z",
+  "runNumber": "3359",
   "issues": [
     {
       "number": 1839,
@@ -592,30 +592,6 @@
               ]
             },
             {
-              "number": 1944,
-              "title": "atomaton-update.yml に tag 入力を足し update-atomaton.ts まで渡す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1944",
-              "state": "running",
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T19:05:54Z",
-              "prs": [
-                {
-                  "number": 1951,
-                  "title": "atomaton-update.yml に tag 入力を足し update-atomaton.ts の --tag へ渡す",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1951",
-                  "state": "MERGED",
-                  "draft": false,
-                  "checks": "FAILURE",
-                  "updatedAt": "2026-12-21T17:02:47Z"
-                }
-              ]
-            },
-            {
               "number": 1947,
               "title": "promote-release.sh と publish の --prerelease、canary entry、docs",
               "url": "https://github.com/yuma-seno/atomaton/issues/1947",
@@ -628,6 +604,30 @@
               },
               "updatedAt": "2026-12-21T08:03:49Z",
               "prs": []
+            },
+            {
+              "number": 1944,
+              "title": "atomaton-update.yml に tag 入力を足し update-atomaton.ts まで渡す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1944",
+              "state": "done",
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T19:08:45Z",
+              "prs": [
+                {
+                  "number": 1951,
+                  "title": "atomaton-update.yml に tag 入力を足し update-atomaton.ts の --tag へ渡す",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1951",
+                  "state": "MERGED",
+                  "draft": false,
+                  "checks": "FAILURE",
+                  "updatedAt": "2026-12-21T17:02:47Z"
+                }
+              ]
             },
             {
               "number": 1945,
@@ -679,10 +679,10 @@
             }
           ],
           "progress": {
-            "done": 2,
+            "done": 3,
             "total": 5
           },
-          "updatedAt": "2026-12-21T19:03:31Z",
+          "updatedAt": "2026-12-21T19:08:06Z",
           "prs": []
         },
         {
@@ -1343,8 +1343,18 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-21T19:04:27Z",
-      "prs": []
+      "updatedAt": "2026-12-21T19:08:47Z",
+      "prs": [
+        {
+          "number": 2011,
+          "title": "Push exit dispatches after retried pushes; mirrored check write retries and fails loudly (part of #1978)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2011",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T19:06:53Z"
+        }
+      ]
     },
     {
       "number": 2007,
