@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T11:17:31.168Z",
-  "runNumber": "3235",
+  "generatedAt": "2026-12-21T11:17:37.119Z",
+  "runNumber": "1612",
   "issues": [
     {
       "number": 1954,
@@ -1189,6 +1189,20 @@
       ]
     },
     {
+      "number": 1978,
+      "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1978",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T11:17:36Z",
+      "prs": []
+    },
+    {
       "number": 1956,
       "title": "shell: タイムアウト後に、子プロセスが pipe を握るとコマンドが戻らない（atoma の shell ツール）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1956",
@@ -1251,23 +1265,9 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T11:14:29Z"
+          "updatedAt": "2026-12-21T11:17:43Z"
         }
       ]
-    },
-    {
-      "number": 1978,
-      "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1978",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T11:17:30Z",
-      "prs": []
     },
     {
       "number": 1955,
