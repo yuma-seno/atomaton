@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T16:42:59.013Z",
-  "runNumber": "3328",
+  "generatedAt": "2026-12-21T16:43:37.327Z",
+  "runNumber": "3332",
   "issues": [
     {
       "number": 1957,
@@ -243,7 +243,7 @@
             "done": 3,
             "total": 5
           },
-          "updatedAt": "2026-12-21T16:41:01Z",
+          "updatedAt": "2026-12-21T16:43:10Z",
           "prs": []
         },
         {
@@ -423,10 +423,10 @@
               "number": 1993,
               "title": "Make run titles one entrance and title PR manual-comment runs by their node",
               "url": "https://github.com/yuma-seno/atomaton/pull/1993",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T16:41:28Z"
+              "updatedAt": "2026-12-21T16:43:42Z"
             }
           ]
         },
@@ -704,6 +704,30 @@
           "parent": 1958,
           "children": [
             {
+              "number": 1963,
+              "title": "GhCallRecord を run ごと・1 時間ごとに集計して metrics に出す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1963",
+              "state": "needs",
+              "parent": 1960,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T09:33:23Z",
+              "prs": [
+                {
+                  "number": 1964,
+                  "title": "GhCallRecord を run ごと・1 時間ごとに集計して metrics に出す",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1964",
+                  "state": "OPEN",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-21T16:37:05Z"
+                }
+              ]
+            },
+            {
               "number": 1962,
               "title": "gh 呼び出しの数え上げを全 job・全 MCP プロセスで記録に残す（GhCallRecord の書き出し）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1962",
@@ -714,14 +738,14 @@
                   "number": 1988,
                   "title": "gh 呼び出し記録 2/2: 全 job への終了 step の配線・網羅テスト・synth",
                   "url": "https://github.com/yuma-seno/atomaton/issues/1988",
-                  "state": "needs",
+                  "state": "running",
                   "parent": 1962,
                   "children": [],
                   "progress": {
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-21T16:40:46Z",
+                  "updatedAt": "2026-12-21T16:43:36Z",
                   "prs": [
                     {
                       "number": 1992,
@@ -765,30 +789,6 @@
               },
               "updatedAt": "2026-12-21T15:33:54Z",
               "prs": []
-            },
-            {
-              "number": 1963,
-              "title": "GhCallRecord を run ごと・1 時間ごとに集計して metrics に出す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1963",
-              "state": "needs",
-              "parent": 1960,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T09:33:23Z",
-              "prs": [
-                {
-                  "number": 1964,
-                  "title": "GhCallRecord を run ごと・1 時間ごとに集計して metrics に出す",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1964",
-                  "state": "OPEN",
-                  "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-21T16:37:05Z"
-                }
-              ]
             }
           ],
           "progress": {
@@ -1224,8 +1224,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/2000",
               "state": "OPEN",
               "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T16:41:56Z"
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-21T16:43:29Z"
             }
           ]
         },
