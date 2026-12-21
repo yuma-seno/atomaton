@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T18:01:28.273Z",
-  "runNumber": "3344",
+  "generatedAt": "2026-12-21T18:05:04.290Z",
+  "runNumber": "3346",
   "issues": [
     {
       "number": 1991,
@@ -31,7 +31,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-21T17:33:12Z"
+              "updatedAt": "2026-12-21T18:03:55Z"
             }
           ]
         },
@@ -216,7 +216,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T18:01:25Z"
+          "updatedAt": "2026-12-21T18:04:40Z"
         }
       ]
     },
@@ -345,30 +345,6 @@
           "parent": 1872,
           "children": [
             {
-              "number": 1910,
-              "title": "stale-lock と patrol を requestOf で判断する（#1898 の 3/6）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1910",
-              "state": "needs",
-              "parent": 1898,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T16:44:28Z",
-              "prs": [
-                {
-                  "number": 1984,
-                  "title": "patrol が期限切れの待ちの依頼を requestOf で判断し returned に動かす（#1898 の 3/6）",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1984",
-                  "state": "OPEN",
-                  "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-21T17:34:17Z"
-                }
-              ]
-            },
-            {
               "number": 1911,
               "title": "保留の印を requestOf の表示だけにする（#1898 の 4/6）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1911",
@@ -381,6 +357,30 @@
               },
               "updatedAt": "2026-12-21T07:33:29Z",
               "prs": []
+            },
+            {
+              "number": 1910,
+              "title": "stale-lock と patrol を requestOf で判断する（#1898 の 3/6）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1910",
+              "state": "running",
+              "parent": 1898,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T18:05:03Z",
+              "prs": [
+                {
+                  "number": 1984,
+                  "title": "patrol が期限切れの待ちの依頼を requestOf で判断し returned に動かす（#1898 の 3/6）",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1984",
+                  "state": "MERGED",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-21T18:02:26Z"
+                }
+              ]
             },
             {
               "number": 1909,
@@ -459,7 +459,7 @@
             "done": 3,
             "total": 5
           },
-          "updatedAt": "2026-12-21T16:43:10Z",
+          "updatedAt": "2026-12-21T18:02:45Z",
           "prs": []
         },
         {
@@ -843,16 +843,16 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T09:33:23Z",
+              "updatedAt": "2026-12-21T18:04:54Z",
               "prs": [
                 {
                   "number": 1964,
                   "title": "GhCallRecord を run ごと・1 時間ごとに集計して metrics に出す",
                   "url": "https://github.com/yuma-seno/atomaton/pull/1964",
-                  "state": "OPEN",
+                  "state": "MERGED",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T17:02:36Z"
+                  "updatedAt": "2026-12-21T18:02:21Z"
                 }
               ]
             },
@@ -934,7 +934,7 @@
             "done": 1,
             "total": 2
           },
-          "updatedAt": "2026-12-21T17:17:35Z",
+          "updatedAt": "2026-12-21T18:02:45Z",
           "prs": []
         }
       ],
