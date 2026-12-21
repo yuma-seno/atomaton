@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T13:17:24.811Z",
-  "runNumber": "3278",
+  "generatedAt": "2026-12-21T13:21:48.947Z",
+  "runNumber": "3277",
   "issues": [
     {
       "number": 1839,
@@ -22,16 +22,16 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T10:33:22Z",
+          "updatedAt": "2026-12-21T13:21:06Z",
           "prs": [
             {
               "number": 1972,
               "title": "settled の依頼にも「run が消えた」判定を当て、取る前に落ちた依頼を patrol が出し直す",
               "url": "https://github.com/yuma-seno/atomaton/pull/1972",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T13:04:11Z"
+              "updatedAt": "2026-12-21T13:21:01Z"
             }
           ]
         },
@@ -53,14 +53,14 @@
           "number": 1968,
           "title": "validate の起動失敗とラベル付け替えの失敗が、巡回で自動で直ることを試験で示す（2b・3）",
           "url": "https://github.com/yuma-seno/atomaton/issues/1968",
-          "state": "running",
+          "state": "done",
           "parent": 1839,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T13:17:20Z",
+          "updatedAt": "2026-12-21T13:21:47Z",
           "prs": [
             {
               "number": 1970,
@@ -75,10 +75,10 @@
         }
       ],
       "progress": {
-        "done": 0,
+        "done": 1,
         "total": 3
       },
-      "updatedAt": "2026-12-21T13:15:21Z",
+      "updatedAt": "2026-12-21T13:21:34Z",
       "prs": []
     },
     {
@@ -600,8 +600,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/1903",
               "state": "OPEN",
               "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-12-21T13:17:22Z"
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T13:21:57Z"
             }
           ]
         },
