@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T01:12:49.371Z",
-  "runNumber": "3090",
+  "generatedAt": "2026-12-21T01:15:32.721Z",
+  "runNumber": "3088",
   "issues": [
     {
       "number": 1759,
@@ -265,16 +265,16 @@
             "done": 2,
             "total": 2
           },
-          "updatedAt": "2026-12-21T01:08:13Z",
+          "updatedAt": "2026-12-21T01:15:06Z",
           "prs": [
             {
               "number": 1896,
               "title": "一時的な provider 障害で終わった run を patrol が人に知らせず再開する (#1887)",
               "url": "https://github.com/yuma-seno/atomaton/pull/1896",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T01:12:47Z"
+              "updatedAt": "2026-12-21T01:15:26Z"
             }
           ]
         },
@@ -750,6 +750,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1898,
+          "title": "読み手を requestOf 1 つにまとめる（ガード・dispatch・request-stop・patrol）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1898",
+          "state": "running",
+          "parent": 1872,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T01:15:31Z",
+          "prs": []
+        },
+        {
           "number": 1899,
           "title": "ラベル規則：人待ちは待つ相手が人のときだけ",
           "url": "https://github.com/yuma-seno/atomaton/issues/1899",
@@ -761,20 +775,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-21T01:11:19Z",
-          "prs": []
-        },
-        {
-          "number": 1898,
-          "title": "読み手を requestOf 1 つにまとめる（ガード・dispatch・request-stop・patrol）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1898",
-          "state": "running",
-          "parent": 1872,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T01:11:13Z",
           "prs": []
         },
         {
