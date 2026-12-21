@@ -451,7 +451,13 @@ function settleHandoverNeverTaken(args: {
   // would have carried it to the close that park waits for (`parked-parent.ts`).
   const body = handoverRecordBody(
     decision.record,
-    handoverFailureNotice(agent, runUrlOf(watchRunId), notify, parkedParentOf(repo, number)).join("\n"),
+    handoverFailureNotice(
+      agent,
+      runUrlOf(watchRunId),
+      ask.id > 0 ? "" : notify,
+      parkedParentOf(repo, number),
+      ask.id > 0,
+    ).join("\n"),
   );
   const posted = commentOnDetailed(repo, number, body);
   if (!posted.ok) {

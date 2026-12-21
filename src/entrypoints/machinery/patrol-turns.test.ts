@@ -1954,3 +1954,43 @@ describe("a run that failed on a temporary provider fault and left its ask unans
     expect(posted(r.ghCalls)).toEqual([]);
   });
 });
+
+/**
+ * #1966: a run that fails before it takes a request (a GitHub 5xx, a 429) leaves a
+ * `wrapped-up` record, which used to make the request read as settled and never re-dispatched.
+ * A settlement is not a report: the request stands, nothing reported, no run is going.
+ */
+describe("a person's request whose run died before taking it", () => {
+  const failedRun = (conclusion: string, hours: number): FakeGhRule => ({
+    match: ["run", "list"],
+    stdout: JSON.stringify([
+      { databaseId: 8, displayTitle: "engineer on #5", status: "completed", conclusion, createdAt: hoursAgo(hours), url: "https://example.test/runs/8" },
+    ]),
+  });
+  const escalationOf = (r: ReturnType<typeof run>) =>
+    posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+  const settled = () => [comment(900, "/engineer", 3), wrappedUp(901, 900, 2.8)];
+
+  test("a failed run after the ask, nothing running: re-dispatched as attempt 1, nobody mentioned", () => {
+    const r = run(PASS, rules([markerVisible(), ...settled()], [failedRun("failure", 2.9)]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeDefined();
+    const marked = markersPosted(r.ghCalls).join("\n");
+    expect(marked).toContain("atomaton:patrol=redispatched");
+    expect(marked).toContain(`attempt 1 of ${PATROL_ATTEMPT_LIMIT}`);
+    expect(marked).not.toContain("@");
+    expect(escalationOf(r)).toBeUndefined();
+  });
+
+  test("a run that was cancelled is left alone", () => {
+    const r = run(PASS, rules([markerVisible(), ...settled()], [failedRun("cancelled", 2.9)]));
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+  });
+
+  test("after three re-dispatches a person is mentioned", () => {
+    const spent = Array.from({ length: PATROL_ATTEMPT_LIMIT }, (_, i) => record(910 + i, "redispatched", 2.7 - i * 0.1));
+    const r = run(PASS, rules([markerVisible(), ...settled(), ...spent], [failedRun("failure", 2.9)]));
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(escalationOf(r)).toContain("@alice");
+  });
+});
