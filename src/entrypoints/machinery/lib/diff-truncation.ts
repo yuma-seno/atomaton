@@ -29,11 +29,12 @@ export function cutDiff(diff: string, maxChars: number): DiffCut {
   const cutIndex = files.findIndex((file) => file.start >= maxChars);
   const omitted = cutIndex === -1 ? [] : files.slice(cutIndex);
   const lastKept = cutIndex === -1 ? files[files.length - 1] : files[cutIndex - 1];
+  // A cut exactly where the next file begins leaves the previous one whole.
+  const onBoundary = cutIndex !== -1 && files[cutIndex]!.start === maxChars;
   return {
     totalFiles: files.length,
     totalChars: diff.length,
-    // A file whose header sits before the cut and whose successor (if any) sits after it.
-    cutFile: lastKept && (cutIndex !== -1 || diff.length > maxChars) ? lastKept.name : null,
+    cutFile: lastKept && !onBoundary ? lastKept.name : null,
     omittedFiles: omitted.map((file) => file.name),
   };
 }

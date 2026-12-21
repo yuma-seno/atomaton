@@ -21,8 +21,9 @@ describe("cutDiff", () => {
 
   test("a cut exactly between files has no half-cut file", () => {
     const cut = cutDiff(diff, a.length);
-    expect(cut.cutFile).toBe("a.ts");
+    expect(cut.cutFile).toBeNull();
     expect(cut.omittedFiles).toEqual(["b.ts", "c.ts"]);
+    expect(truncationMarker(diff, a.length)).not.toContain("Cut in the middle");
   });
 
   test("a cut inside the last file omits nothing", () => {
