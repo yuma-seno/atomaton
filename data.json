@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T07:46:43.355Z",
-  "runNumber": "3171",
+  "generatedAt": "2026-12-21T07:47:01.388Z",
+  "runNumber": "3173",
   "issues": [
     {
       "number": 1759,
@@ -734,36 +734,36 @@
       ]
     },
     {
-      "number": 1926,
-      "title": "CI の run を Re-run した結論を、PR の鏡の check に写す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1926",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T07:46:41Z",
-      "prs": [
-        {
-          "number": 1927,
-          "title": "CI の Re-run が通ったら、失敗の鏡を stale と読む",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1927",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T07:41:01Z"
-        }
-      ]
-    },
-    {
       "number": 1935,
       "title": "配るワークフローを、配る前に CI・CD で確かめる（v0.45.15 の再発を防ぐ）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1935",
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 1936,
+          "title": "CI: 生成した配布ワークフローを actionlint で検査し、落ちたら PR を通さない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1936",
+          "state": "running",
+          "parent": 1935,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T07:46:47Z",
+          "prs": [
+            {
+              "number": 1940,
+              "title": "CI: lint generated workflows with actionlint after synth",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1940",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T07:45:13Z"
+            }
+          ]
+        },
         {
           "number": 1937,
           "title": "CD: リリースをまず 1 つの repo に取り込んで確かめ、通ってから他の repo へ配る",
@@ -777,30 +777,6 @@
           },
           "updatedAt": "2026-12-21T07:46:42Z",
           "prs": []
-        },
-        {
-          "number": 1936,
-          "title": "CI: 生成した配布ワークフローを actionlint で検査し、落ちたら PR を通さない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1936",
-          "state": "running",
-          "parent": 1935,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T07:45:15Z",
-          "prs": [
-            {
-              "number": 1940,
-              "title": "CI: lint generated workflows with actionlint after synth",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1940",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T07:45:13Z"
-            }
-          ]
         },
         {
           "number": 1938,
@@ -989,6 +965,30 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 1926,
+      "title": "CI の run を Re-run した結論を、PR の鏡の check に写す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1926",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T07:46:59Z",
+      "prs": [
+        {
+          "number": 1927,
+          "title": "CI の Re-run が通ったら、失敗の鏡を stale と読む",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1927",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T07:41:01Z"
+        }
+      ]
     },
     {
       "number": 1923,
