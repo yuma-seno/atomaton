@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:16:54.826Z",
-  "runNumber": "1593",
+  "generatedAt": "2026-12-21T09:17:03.051Z",
+  "runNumber": "3201",
   "issues": [
     {
       "number": 1954,
@@ -432,8 +432,8 @@
                   "url": "https://github.com/yuma-seno/atomaton/pull/1952",
                   "state": "OPEN",
                   "draft": false,
-                  "checks": "FAILURE",
-                  "updatedAt": "2026-12-21T09:14:56Z"
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-21T09:17:10Z"
                 }
               ]
             },
@@ -1043,7 +1043,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T09:16:53Z",
+      "updatedAt": "2026-12-21T09:17:02Z",
       "prs": []
     },
     {
@@ -1075,6 +1075,20 @@
           "parent": 1958,
           "children": [
             {
+              "number": 1962,
+              "title": "gh 呼び出しの数え上げを全 job・全 MCP プロセスで記録に残す（GhCallRecord の書き出し）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1962",
+              "state": "open",
+              "parent": 1960,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T09:17:01Z",
+              "prs": []
+            },
+            {
               "number": 1963,
               "title": "GhCallRecord を run ごと・1 時間ごとに集計して metrics に出す",
               "url": "https://github.com/yuma-seno/atomaton/issues/1963",
@@ -1086,20 +1100,6 @@
                 "total": 0
               },
               "updatedAt": "2026-12-21T09:16:47Z",
-              "prs": []
-            },
-            {
-              "number": 1962,
-              "title": "gh 呼び出しの数え上げを全 job・全 MCP プロセスで記録に残す（GhCallRecord の書き出し）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1962",
-              "state": "open",
-              "parent": 1960,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T09:16:41Z",
               "prs": []
             }
           ],
