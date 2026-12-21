@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T01:17:06.244Z",
-  "runNumber": "3090",
+  "generatedAt": "2026-12-21T01:17:34.112Z",
+  "runNumber": "3091",
   "issues": [
     {
       "number": 1759,
@@ -197,276 +197,6 @@
           "updatedAt": "2026-12-20T08:19:21Z"
         }
       ]
-    },
-    {
-      "number": 1799,
-      "title": "patrol の機能を棚卸しして見直す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1799",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1887,
-          "title": "run の途中で provider や GitHub が落ちたとき、一時的な障害かを run が区別して書き、patrol が自動再開できるようにする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1887",
-          "state": "needs",
-          "parent": 1799,
-          "children": [
-            {
-              "number": 1893,
-              "title": "一時的な provider 障害の run が patrol に再開される挙動の試験を足す（読む側）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1893",
-              "state": "done",
-              "parent": 1887,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T00:50:12Z",
-              "prs": [
-                {
-                  "number": 1894,
-                  "title": "Pin the patrol's resumption of a temporary provider failure (#1893)",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1894",
-                  "state": "MERGED",
-                  "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-21T00:45:47Z"
-                }
-              ]
-            },
-            {
-              "number": 1889,
-              "title": "一時的な provider 障害で終わった run は ending とメンションを書かず、patrol の再開に任せる（書く側）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1889",
-              "state": "done",
-              "parent": 1887,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-20T22:57:48Z",
-              "prs": [
-                {
-                  "number": 1891,
-                  "title": "一時的な provider 障害の run は ending とメンションを書かず patrol に任せる",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1891",
-                  "state": "MERGED",
-                  "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-20T22:52:51Z"
-                }
-              ]
-            }
-          ],
-          "progress": {
-            "done": 2,
-            "total": 2
-          },
-          "updatedAt": "2026-12-21T01:15:06Z",
-          "prs": [
-            {
-              "number": 1896,
-              "title": "一時的な provider 障害で終わった run を patrol が人に知らせず再開する (#1887)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1896",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T01:17:03Z"
-            }
-          ]
-        },
-        {
-          "number": 1861,
-          "title": "環境由来の出口を「印だけ残して patrol に任せる」形にし、メンションを外す（#1818 を含む）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1861",
-          "state": "done",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T21:32:21Z",
-          "prs": [
-            {
-              "number": 1882,
-              "title": "環境由来の出口を「印だけ残して patrol に任せる」形にし、メンションを外す（#1818 を含む）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1882",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T21:28:12Z"
-            }
-          ]
-        },
-        {
-          "number": 1820,
-          "title": "受け取り後に消えた run（claim 済み・終了コメントなし）を patrol の再起動対象にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1820",
-          "state": "done",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T15:14:38Z",
-          "prs": [
-            {
-              "number": 1832,
-              "title": "patrol: restart a claimed request whose run failed without an ending (#1820)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1832",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T15:10:23Z"
-            }
-          ]
-        },
-        {
-          "number": 1821,
-          "title": "patrol のラベル付け直しを、ターン歴のあるノードだけに絞る",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1821",
-          "state": "done",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T13:14:34Z",
-          "prs": [
-            {
-              "number": 1824,
-              "title": "patrol: ターン歴のあるノードだけラベルを付け直し、差があるときだけ書く",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1824",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T13:04:40Z"
-            }
-          ]
-        },
-        {
-          "number": 1812,
-          "title": "patrol の再起動を人と同じスラッシュコマンドのコメントで行う",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1812",
-          "state": "done",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T10:29:23Z",
-          "prs": [
-            {
-              "number": 1813,
-              "title": "patrol: 再起動を、依頼行・dispatch の印・記録を兼ねる 1 件の bot コメントにする",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1813",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T10:32:47Z"
-            }
-          ]
-        },
-        {
-          "number": 1811,
-          "title": "`atomaton/waiting-for-retry` ラベルを足す（再起動待ちの状態）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1811",
-          "state": "done",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T10:19:48Z",
-          "prs": [
-            {
-              "number": 1814,
-              "title": "atomaton/waiting-for-retry ラベルを足す（再起動待ちの状態）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1814",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T10:15:29Z"
-            }
-          ]
-        },
-        {
-          "number": 1803,
-          "title": "patrol の再起動の数え方を変え、人へ上げる条件と cancel を覆さない条件を入れる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1803",
-          "state": "done",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T09:32:22Z",
-          "prs": [
-            {
-              "number": 1810,
-              "title": "patrol: restart counting, escalation conditions, and never undoing a cancel",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1810",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T09:28:25Z"
-            }
-          ]
-        },
-        {
-          "number": 1804,
-          "title": "patrol の runner 変数の警告を消し、queued 滞留の通知 Issue 作成時にメンションを足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1804",
-          "state": "done",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T09:22:04Z",
-          "prs": [
-            {
-              "number": 1809,
-              "title": "patrol: drop runner-variable warnings; mention the owner when the queued-runs issue is opened",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1809",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-20T09:17:58Z"
-            }
-          ]
-        },
-        {
-          "number": 1808,
-          "title": "設計：patrol の再起動を「人と同じスラッシュコマンドのコメント」にし、waiting-for-retry ラベルを足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1808",
-          "state": "done",
-          "parent": 1799,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T09:07:03Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 8,
-        "total": 9
-      },
-      "updatedAt": "2026-12-21T01:09:37Z",
-      "prs": []
     },
     {
       "number": 1818,
@@ -904,6 +634,276 @@
         "total": 3
       },
       "updatedAt": "2026-12-21T01:11:06Z",
+      "prs": []
+    },
+    {
+      "number": 1799,
+      "title": "patrol の機能を棚卸しして見直す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1799",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1887,
+          "title": "run の途中で provider や GitHub が落ちたとき、一時的な障害かを run が区別して書き、patrol が自動再開できるようにする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1887",
+          "state": "running",
+          "parent": 1799,
+          "children": [
+            {
+              "number": 1893,
+              "title": "一時的な provider 障害の run が patrol に再開される挙動の試験を足す（読む側）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1893",
+              "state": "done",
+              "parent": 1887,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T00:50:12Z",
+              "prs": [
+                {
+                  "number": 1894,
+                  "title": "Pin the patrol's resumption of a temporary provider failure (#1893)",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1894",
+                  "state": "MERGED",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-21T00:45:47Z"
+                }
+              ]
+            },
+            {
+              "number": 1889,
+              "title": "一時的な provider 障害で終わった run は ending とメンションを書かず、patrol の再開に任せる（書く側）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1889",
+              "state": "done",
+              "parent": 1887,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-20T22:57:48Z",
+              "prs": [
+                {
+                  "number": 1891,
+                  "title": "一時的な provider 障害の run は ending とメンションを書かず patrol に任せる",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1891",
+                  "state": "MERGED",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-20T22:52:51Z"
+                }
+              ]
+            }
+          ],
+          "progress": {
+            "done": 2,
+            "total": 2
+          },
+          "updatedAt": "2026-12-21T01:17:33Z",
+          "prs": [
+            {
+              "number": 1896,
+              "title": "一時的な provider 障害で終わった run を patrol が人に知らせず再開する (#1887)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1896",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T01:17:03Z"
+            }
+          ]
+        },
+        {
+          "number": 1861,
+          "title": "環境由来の出口を「印だけ残して patrol に任せる」形にし、メンションを外す（#1818 を含む）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1861",
+          "state": "done",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T21:32:21Z",
+          "prs": [
+            {
+              "number": 1882,
+              "title": "環境由来の出口を「印だけ残して patrol に任せる」形にし、メンションを外す（#1818 を含む）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1882",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T21:28:12Z"
+            }
+          ]
+        },
+        {
+          "number": 1820,
+          "title": "受け取り後に消えた run（claim 済み・終了コメントなし）を patrol の再起動対象にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1820",
+          "state": "done",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T15:14:38Z",
+          "prs": [
+            {
+              "number": 1832,
+              "title": "patrol: restart a claimed request whose run failed without an ending (#1820)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1832",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T15:10:23Z"
+            }
+          ]
+        },
+        {
+          "number": 1821,
+          "title": "patrol のラベル付け直しを、ターン歴のあるノードだけに絞る",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1821",
+          "state": "done",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T13:14:34Z",
+          "prs": [
+            {
+              "number": 1824,
+              "title": "patrol: ターン歴のあるノードだけラベルを付け直し、差があるときだけ書く",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1824",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T13:04:40Z"
+            }
+          ]
+        },
+        {
+          "number": 1812,
+          "title": "patrol の再起動を人と同じスラッシュコマンドのコメントで行う",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1812",
+          "state": "done",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T10:29:23Z",
+          "prs": [
+            {
+              "number": 1813,
+              "title": "patrol: 再起動を、依頼行・dispatch の印・記録を兼ねる 1 件の bot コメントにする",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1813",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T10:32:47Z"
+            }
+          ]
+        },
+        {
+          "number": 1811,
+          "title": "`atomaton/waiting-for-retry` ラベルを足す（再起動待ちの状態）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1811",
+          "state": "done",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T10:19:48Z",
+          "prs": [
+            {
+              "number": 1814,
+              "title": "atomaton/waiting-for-retry ラベルを足す（再起動待ちの状態）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1814",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T10:15:29Z"
+            }
+          ]
+        },
+        {
+          "number": 1803,
+          "title": "patrol の再起動の数え方を変え、人へ上げる条件と cancel を覆さない条件を入れる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1803",
+          "state": "done",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T09:32:22Z",
+          "prs": [
+            {
+              "number": 1810,
+              "title": "patrol: restart counting, escalation conditions, and never undoing a cancel",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1810",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T09:28:25Z"
+            }
+          ]
+        },
+        {
+          "number": 1804,
+          "title": "patrol の runner 変数の警告を消し、queued 滞留の通知 Issue 作成時にメンションを足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1804",
+          "state": "done",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T09:22:04Z",
+          "prs": [
+            {
+              "number": 1809,
+              "title": "patrol: drop runner-variable warnings; mention the owner when the queued-runs issue is opened",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1809",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-20T09:17:58Z"
+            }
+          ]
+        },
+        {
+          "number": 1808,
+          "title": "設計：patrol の再起動を「人と同じスラッシュコマンドのコメント」にし、waiting-for-retry ラベルを足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1808",
+          "state": "done",
+          "parent": 1799,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T09:07:03Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 8,
+        "total": 9
+      },
+      "updatedAt": "2026-12-21T01:09:37Z",
       "prs": []
     },
     {
