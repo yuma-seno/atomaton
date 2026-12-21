@@ -1,9 +1,157 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T08:04:10.411Z",
-  "runNumber": "3175",
+  "generatedAt": "2026-12-21T08:04:34.107Z",
+  "runNumber": "3177",
   "issues": [
+    {
+      "number": 1935,
+      "title": "配るワークフローを、配る前に CI・CD で確かめる（v0.45.15 の再発を防ぐ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1935",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 1936,
+          "title": "CI: 生成した配布ワークフローを actionlint で検査し、落ちたら PR を通さない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1936",
+          "state": "needs",
+          "parent": 1935,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T08:04:34Z",
+          "prs": [
+            {
+              "number": 1940,
+              "title": "CI: lint generated workflows with actionlint after synth",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1940",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T08:04:32Z"
+            }
+          ]
+        },
+        {
+          "number": 1938,
+          "title": "マージ判断: 取り込み PR は atomaton-check だけでなく head の全 run を見て、落ちた run があればマージしない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1938",
+          "state": "needs",
+          "parent": 1935,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T08:04:16Z",
+          "prs": [
+            {
+              "number": 1942,
+              "title": "取り込み PR のマージ判断に head の全 workflow run を加える",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1942",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T08:04:01Z"
+            }
+          ]
+        },
+        {
+          "number": 1937,
+          "title": "CD: リリースをまず 1 つの repo に取り込んで確かめ、通ってから他の repo へ配る",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1937",
+          "state": "running",
+          "parent": 1935,
+          "children": [
+            {
+              "number": 1946,
+              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
+              "state": "open",
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T08:04:30Z",
+              "prs": []
+            },
+            {
+              "number": 1945,
+              "title": "releaseNotes() から prerelease を除く",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1945",
+              "state": "open",
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T08:04:21Z",
+              "prs": []
+            },
+            {
+              "number": 1944,
+              "title": "atomaton-update.yml に tag 入力を足し update-atomaton.ts まで渡す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1944",
+              "state": "open",
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T08:04:13Z",
+              "prs": []
+            },
+            {
+              "number": 1943,
+              "title": "canary-verdict.ts: canary の事実から promote/hold を決める純粋関数とテスト",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1943",
+              "state": "open",
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T08:04:04Z",
+              "prs": []
+            },
+            {
+              "number": 1947,
+              "title": "promote-release.sh と publish の --prerelease、canary entry、docs",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1947",
+              "state": "open",
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T08:03:49Z",
+              "prs": []
+            }
+          ],
+          "progress": {
+            "done": 0,
+            "total": 5
+          },
+          "updatedAt": "2026-12-21T08:04:32Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 3
+      },
+      "updatedAt": "2026-12-21T07:43:44Z",
+      "prs": []
+    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -732,154 +880,6 @@
           "updatedAt": "2026-12-21T06:49:25Z"
         }
       ]
-    },
-    {
-      "number": 1935,
-      "title": "配るワークフローを、配る前に CI・CD で確かめる（v0.45.15 の再発を防ぐ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1935",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 1937,
-          "title": "CD: リリースをまず 1 つの repo に取り込んで確かめ、通ってから他の repo へ配る",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1937",
-          "state": "running",
-          "parent": 1935,
-          "children": [
-            {
-              "number": 1944,
-              "title": "atomaton-update.yml に tag 入力を足し update-atomaton.ts まで渡す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1944",
-              "state": "open",
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T08:04:09Z",
-              "prs": []
-            },
-            {
-              "number": 1943,
-              "title": "canary-verdict.ts: canary の事実から promote/hold を決める純粋関数とテスト",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1943",
-              "state": "open",
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T08:04:04Z",
-              "prs": []
-            },
-            {
-              "number": 1947,
-              "title": "promote-release.sh と publish の --prerelease、canary entry、docs",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1947",
-              "state": "open",
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T08:03:49Z",
-              "prs": []
-            },
-            {
-              "number": 1946,
-              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
-              "state": "open",
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T08:03:37Z",
-              "prs": []
-            },
-            {
-              "number": 1945,
-              "title": "releaseNotes() から prerelease を除く",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1945",
-              "state": "open",
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T08:03:32Z",
-              "prs": []
-            }
-          ],
-          "progress": {
-            "done": 0,
-            "total": 5
-          },
-          "updatedAt": "2026-12-21T08:01:19Z",
-          "prs": []
-        },
-        {
-          "number": 1938,
-          "title": "マージ判断: 取り込み PR は atomaton-check だけでなく head の全 run を見て、落ちた run があればマージしない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1938",
-          "state": "running",
-          "parent": 1935,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T07:55:09Z",
-          "prs": [
-            {
-              "number": 1942,
-              "title": "取り込み PR のマージ判断に head の全 workflow run を加える",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1942",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T08:04:01Z"
-            }
-          ]
-        },
-        {
-          "number": 1936,
-          "title": "CI: 生成した配布ワークフローを actionlint で検査し、落ちたら PR を通さない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1936",
-          "state": "running",
-          "parent": 1935,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T07:46:47Z",
-          "prs": [
-            {
-              "number": 1940,
-              "title": "CI: lint generated workflows with actionlint after synth",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1940",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T08:04:07Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 3
-      },
-      "updatedAt": "2026-12-21T07:43:44Z",
-      "prs": []
     },
     {
       "number": 1895,
