@@ -126,10 +126,11 @@ the moment it merges. Two breakages reached the running system exactly that way.
 
 ### Applying a release
 
-The ordinary route is **Release**, which publishes the release and then dispatches
-the update machinery to take it onto this repository's own `.github/` — the same
-overwrite an adopter gets. To apply a release on its own — an older one, or
-after a run with `deploy: false` — dispatch **Atomaton Update**
+The ordinary route is the release's own deployment: once **Release** has published
+the release and it has been promoted from a prerelease, the last `deploy.on_tag`
+wave runs the update machinery to take it onto this repository's own `.github/` —
+the same overwrite an adopter gets. To apply a release on its own — an older one,
+or one the deployment did not apply — dispatch **Atomaton Update**
 (`.github/workflows/atomaton-update.yml`) from the Actions tab. The machinery
 opens the pull request and merges it when this tree differs from its release
 nowhere; where it differs — an edit, a deletion, a file of its own where the

@@ -122,9 +122,9 @@ gh workflow run release.yml --ref main -f bump=minor
 
 Or press **Run workflow** on **Release** in the Actions tab. Both pull requests it
 merges are generated from the version declaration, so neither is a change someone
-wrote and neither needs someone to read it. The application is opt-out
-(`deploy: false` stops after publishing), never opt-in: a release that forgot to
-apply itself would leave this repository behind its own releases.
+wrote and neither needs someone to read it. The button stops once the release is
+published; taking it onto this repository is the last wave of the release's own
+deployment (see below).
 
 `version` and `bump` share one job: naming the number. Type a `version` to name it
 directly (a leading `v` is accepted), or leave it empty and pick `bump` — which
@@ -252,11 +252,11 @@ gh workflow run atomaton-deploy.yml --ref v1.2.3 -f target=publish
 
 A release does not change how this repository's own agents run — the `.github/`
 the release publishes is the template's, and this repository is an adopter of its
-own machinery. **Release** applies it as part of the button (`deploy: true`, the
-default): after the publish it dispatches the update machinery, which opens the
-pull request and merges it when the plan is clean.
+own machinery. **Release** does not apply it: the release's deployment does, as its
+last wave, once the release has been promoted from a prerelease. The update
+machinery opens the pull request and merges it when the plan is clean.
 
-To apply a release on your own — an older one, or after a run with `deploy: false`:
+To apply a release on your own — an older one, or one the deployment did not apply:
 
 ```bash
 gh workflow run atomaton-update.yml --ref main

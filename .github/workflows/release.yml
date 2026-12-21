@@ -1,6 +1,7 @@
 # Release — one button: declare a version in `package.json`, merge the pull
-# request that declares it, wait for the tag to publish, and take the release
-# onto this repository's own `.github/` through the update machinery.
+# request that declares it, and wait for the tag to publish. Taking the release onto
+# this repository's own `.github/` is not done here: it is the last wave of the tag's
+# own deployment.
 #
 # ## Why this file is hand-written, and why nothing mirrors it
 #
@@ -79,29 +80,16 @@
 # failure was a merge the base branch policy refused while every check on screen
 # was green.
 #
-# ## The application is the machinery, not a rebuild
+# ## Applying the release is not done here
 #
-# `deploy: true` (the default) runs the update machinery's own script, from THIS
-# checkout, on this repository: `src/entrypoints/machinery/update-atomaton.ts`,
-# the same script an adopter's `!upgrade` runs. Not a dispatch to the deployed
-# update workflow, deliberately: the workflow that exists on the default branch
-# at this moment is the release BEFORE this one, and its script cannot complete
-# a clean application (it opens the pull request with a token that fires no
-# event and merges by asking for auto-merge). Running the code this PR delivers
-# is what makes a release apply itself on the very first try -- the machinery
-# cannot bootstrap itself through the machinery that predates it. This is also
-# why the one secret appears here: the update pushes, opens its pull request,
-# and merges as `ATOMATON_UPDATE_TOKEN`, the identity that starts the checks and
-# carries the push. When the plan is clean the machinery merges itself; when it
-# is not, the update stops at its pull request for a person.
-#
-# This replaces the self-deploy, which rebuilt `.github/` from the release and so
-# needed a mirror of every hand-written file in `self/`; three-way merging needs
-# no mirror, and the rebuild's silent deletions went with it.
+# This workflow stops once the release is published. Applying it to this
+# repository's own `.github/` belongs to the last wave of the release's deployment
+# (`deploy.on_tag`), after the release has been promoted from a prerelease: a job
+# here would apply a release the canary has not yet cleared.
 #
 # ## What this needs, once, in the repository's Settings
 #
-# `ATOMATON_UPDATE_TOKEN` as a secret -- the same one an adopter sets. Nothing else.
+# Nothing: this workflow reads no secret.
 name: Release
 
 on:
@@ -122,11 +110,6 @@ on:
           - patch
           - minor
           - major
-      deploy:
-        description: 'After publishing, take the release onto this repository''s .github/ through the update machinery.'
-        required: false
-        default: true
-        type: boolean
       adopt:
         description: 'Mark this release for prompt adoption: the `atomaton:adopt` marker is appended to its notes as an HTML comment, so repositories that notice marked releases only pick it up. The notes themselves stay plain prose.'
         required: false
@@ -139,10 +122,7 @@ permissions:
 
 # One release at a time, and the second waits rather than cancelling the first: a
 # release is a version of the whole of main, and two interleaved declarations would
-# race for which version the next one is derived from. An update running at the
-# same time as the application below is not a default the machinery breaks under:
-# both name the same update branch -- keyed to the target tag, so one pull request
-# -- and a push that loses the race rechecks a tree that already holds the plan.
+# race for which version the next one is derived from.
 concurrency:
   group: release
   cancel-in-progress: false
@@ -409,7 +389,7 @@ jobs:
             echo
             echo "Merging this **is** the release: \`deploy.on_merge\` runs \`tag-release.sh\`, which derives \`v${NEW}\` from this declaration, and the tag's own deployment publishes it."
             echo
-            echo "This workflow merges the pull request itself once the required check has run and passed, waits for the publish, and -- with \`deploy: true\`, the default -- dispatches the update machinery to take v${NEW} onto this repository's own \`.github/\`."
+            echo "This workflow merges the pull request itself once the required check has run and passed, and waits for the publish."
           } > /tmp/body.md
 
           EXISTING=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number // empty')
@@ -614,65 +594,3 @@ jobs:
           printf '%s\n\n%s\n' "$BODY" "$MARK" > "$RUNNER_TEMP/adopt-notes.md"
           gh release edit "$TAG" --repo "$REPO" --notes-file "$RUNNER_TEMP/adopt-notes.md"
           echo "Marked $TAG for prompt adoption."
-
-  apply-to-self:
-    name: Apply the release through the update machinery
-    needs: [release, merge-release]
-    # `release` is needed alongside `merge-release` because the tag is its output:
-    # GitHub exposes a job's outputs only to jobs that name it in `needs`, and a
-    # run that forgot this once built a branch name from an empty tag.
-    if: inputs.deploy && needs.merge-release.result == 'success'
-    runs-on: ubuntu-latest
-    # The application inside waits for the repository's own checks before it
-    # merges (the same wait `atomaton-update.yml`'s job carries): the check's
-    # path on this repository is minutes on its own, and a job killed mid-wait
-    # would leave an applied-but-unmerged update pull request standing. It joins
-    # the update's own concurrency group rather than standing outside it: a
-    # `!upgrade` during this window would otherwise run the same plan against the
-    # same branch from a second checkout, and while nothing corrupts -- one merge
-    # wins -- serialising them here is free.
-    timeout-minutes: 60
-    concurrency:
-      group: atomaton-update
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      pull-requests: write
-      issues: write
-      # The update script reads the rollup and watches the checks its merge waits
-      # behind; a private repository refuses that read to a job without it -- and
-      # here the refusal would not fail loudly, it would land in the WARN branch
-      # and leave the update pull request standing.
-      checks: read
-      actions: write
-    steps:
-      # `main`, and not the dispatch's commit: the version-bump commit this run
-      # merged has moved main past it, and the tree the update applies to must
-      # be the tree main holds right now.
-      - name: Checkout main
-        uses: actions/checkout@v4
-        with:
-          ref: main
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Run the update machinery on this tree
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ATOMATON_UPDATE_TOKEN: ${{ secrets.ATOMATON_UPDATE_TOKEN }}
-          REPO: ${{ github.repository }}
-          TAG: ${{ needs.release.outputs.tag }}
-        run: |
-          set -euo pipefail
-
-          # The update script itself, run on this checkout -- not dispatched to
-          # the deployed workflow. The machinery that exists on the default branch
-          # right now is the release BEFORE this one, and a machinery cannot
-          # bootstrap itself through its predecessor: the first application of a
-          # release has to be made by the code that release carries. This is the
-          # same script, the same arguments, and the same token the machinery's
-          # own workflow would run them with; pinned to the tag this run
-          # published, never `latest`, which a concurrent release could move.
-          bun src/entrypoints/machinery/update-atomaton.ts --repo "$REPO" --tag "$TAG"
-          echo "::notice::${TAG} is published and was taken onto this repository's .github/ by the update machinery. Its pull request carries the plan; a conflicted application is waiting there for a person."

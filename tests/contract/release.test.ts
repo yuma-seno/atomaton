@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
 /**
- * release.test.ts — a release is one button, and what it applies to this
- * repository it applies through the machinery.
+ * release.test.ts — a release is one button: it declares the version, merges the
+ * declaration and waits for the publish. Applying the release to this repository is
+ * the release deployment's last wave, not part of this workflow.
  *
  * `release.yml` used to be two files: `release.yml` prepared the pull request and
  * stopped, and `release-pipeline.yml` called it (`workflow_call`), merged, waited
@@ -18,9 +19,8 @@ import { readFileSync } from "node:fs";
  * Three things about the merged workflow are easy to lose in an edit and expensive
  * to lose in production, so they are pinned here rather than left to a reader:
  *
- * - the jobs are chained by `needs`, and `apply-to-self` names BOTH of its
- *   predecessors, because the tag it announces is `release`'s output and GitHub
- *   exposes outputs only to a job that names their job directly;
+ * - the jobs are chained by `needs`, and a job reads outputs only from a job it
+ *   names there, because GitHub exposes outputs to no other;
  * - the merge waits for the required check to EXIST before watching anything.
  *   The wait is `wait-for-required-check.ts`, the same function the update
  *   machinery's own merge calls. The validator writes it as its last act,
@@ -30,8 +30,7 @@ import { readFileSync } from "node:fs";
  *   the merge);
  * - the workflow runs on `GITHUB_TOKEN` alone, and the events that token
  *   suppresses are each dispatched through a bridge (`dispatch-pr-validation.ts`,
- *   `dispatch-cd.ts`, `dispatch-update.ts`). A secret here would be one a person
- *   has to set, and the machinery's own push already travels under its own;
+ *   `dispatch-cd.ts`). A secret here would be one a person has to set;
  * - the release pull request's required check is started through the VALIDATOR,
  *   not the CI workflow. GitHub starts no workflow run for an event its own token
  *   triggered, and the context the ruleset requires is the check run
@@ -39,11 +38,7 @@ import { readFileSync } from "node:fs";
  *   from a `workflow_dispatch` run is reported on the commit but does not count
  *   toward a required status check. Dispatching CI directly ran the jobs, left
  *   the context unregistered, and the merge job spent fifteen minutes waiting for
- *   it before refusing (measured on #573);
- * - the application dispatches through the bridge (`dispatch-update.ts`), the same
- *   script the `!upgrade` comment command runs. The contract that keeps dispatch
- *   calls in one module is not suspended for the button that releases the
- *   machinery itself.
+ *   it before refusing (measured on #573).
  */
 type Step = { name?: string; env?: Record<string, string>; run?: string };
 type Job = {
@@ -75,17 +70,13 @@ describe("Release", () => {
     expect(script(jobs["refuse-bot"])).toContain("[bot]");
   });
 
-  test("the stages are chained, and the application reads only what it needs", () => {
-    expect(Object.keys(jobs)).toEqual(["refuse-bot", "release", "merge-release", "apply-to-self"]);
+  test("the stages are chained, and the application is not one of them", () => {
+    expect(Object.keys(jobs)).toEqual(["refuse-bot", "release", "merge-release"]);
     expect(needs(jobs.release)).toEqual(["refuse-bot"]);
     expect(needs(jobs["merge-release"])).toEqual(["release"]);
-    // BOTH predecessors: the tag is `release`'s output, `merge-release`'s success
-    // is the gate. Naming only one was the bug that once made a tag empty.
-    expect(needs(jobs["apply-to-self"])).toEqual(["release", "merge-release"]);
-    // The application is opt-out (`deploy: false`), never opt-in: a release that
-    // forgot to apply itself would leave this repository behind its own releases.
-    expect(jobs["apply-to-self"]?.if).toContain("inputs.deploy");
-    expect(jobs["apply-to-self"]?.if).toContain("needs.merge-release.result == 'success'");
+    // Applying the release to this repository is the release deployment's last wave,
+    // not a job here: a job here would apply a release the canary has not cleared.
+    expect(text, "no application job and no deploy input").not.toMatch(/apply-to-self|inputs\.deploy/);
   });
 
   test("the merge waits for the required check to exist, then watches, and never bypasses the ruleset", () => {
@@ -154,24 +145,11 @@ describe("Release", () => {
     }
   });
 
-  test("the secret it reads is the machinery's own, and the bridges cover the rest", () => {
-    // One secret, and it is not this workflow's: `ATOMATON_UPDATE_TOKEN` is the
-    // identity the update script needs to push, open its pull request and merge
-    // -- the writes whose events the workflow's own token cannot start. The
-    // release's own writes (the pull request, the merge, the deploy dispatch)
-    // are bridged instead of carried by a token, which is why no other secret
-    // appears here. A second PAT in this file would be a second identity a
-    // person has to mint, with no event it starts that the bridges do not.
-    const named = [...text.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((match) => match[1] ?? "");
-    expect(named.length, "every secret read is named").toBeGreaterThan(0);
-    expect([...new Set(named)], "the one secret is the update machinery's own token").toEqual([
-      "ATOMATON_UPDATE_TOKEN",
-    ]);
-    // And the job that reads it is the one that hands the release to the
-    // machinery -- not the ones that only merge and dispatch.
-    expect(env(jobs["apply-to-self"])["ATOMATON_UPDATE_TOKEN"], "the application reads the token").toBe(
-      "${{ secrets.ATOMATON_UPDATE_TOKEN }}",
-    );
+  test("it reads no secret, and the bridges cover what the workflow token cannot do", () => {
+    // The release's own writes (the pull request, the merge, the deploy dispatch)
+    // are bridged instead of carried by a token. A PAT in this file would be an
+    // identity a person has to mint, with no event it starts that the bridges do not.
+    expect(text, "no secret is read").not.toMatch(/secrets\./);
     for (const name of ["release", "merge-release"]) {
       for (const [key, value] of Object.entries(env(jobs[name]))) {
         if (key.endsWith("TOKEN")) {
@@ -201,7 +179,7 @@ describe("Release", () => {
     // fails after doing the work that came before it: `gh workflow run` under
     // the hood is an `actions: write` call, and a job granted only reads gets
     // all the way to a red step after the release is already published.
-    for (const name of ["release", "merge-release", "apply-to-self"]) {
+    for (const name of ["release", "merge-release"]) {
       expect(jobs[name]?.permissions?.["actions"], `${name} may dispatch`).toBe("write");
     }
     // And no raw dispatch hides in the step bodies. The same rule as
@@ -217,20 +195,5 @@ describe("Release", () => {
         .join("\n");
       expect(body, `${name} dispatches through the bridge`).not.toMatch(/gh\s+workflow\s+run/);
     }
-  });
-
-  test("the application runs the update script from this checkout, and waits like the update job does", () => {
-    const applied = script(jobs["apply-to-self"]);
-    // The machinery that exists on the default branch at this moment is the
-    // release BEFORE this one, whose script cannot complete a clean
-    // application; a machinery cannot bootstrap itself through its predecessor.
-    // So the application runs the code this release carries.
-    expect(applied, "the update script runs from this checkout, not dispatched").toContain(
-      "update-atomaton.ts --repo",
-    );
-    expect(applied, "pinned to the tag this run published, never `latest`").toContain("--tag");
-    // And the job's budget holds the update's wait for the repository's checks,
-    // the only wait a clean application makes.
-    expect(jobs["apply-to-self"]?.steps ?? [], "the application has steps").not.toHaveLength(0);
   });
 });
