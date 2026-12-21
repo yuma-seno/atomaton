@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T12:25:22.831Z",
-  "runNumber": "3258",
+  "generatedAt": "2026-12-21T12:29:06.204Z",
+  "runNumber": "3259",
   "issues": [
+    {
+      "number": 1957,
+      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T12:29:04Z",
+      "prs": [
+        {
+          "number": 1977,
+          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T12:25:17Z"
+        }
+      ]
+    },
     {
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
@@ -1166,30 +1190,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-21T06:49:25Z"
-        }
-      ]
-    },
-    {
-      "number": 1957,
-      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T12:25:12Z",
-      "prs": [
-        {
-          "number": 1977,
-          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T12:25:17Z"
         }
       ]
     },
