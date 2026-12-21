@@ -1,33 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T14:41:21.247Z",
-  "runNumber": "3303",
+  "generatedAt": "2026-12-21T14:42:38.703Z",
+  "runNumber": "3305",
   "issues": [
-    {
-      "number": 1956,
-      "title": "shell: タイムアウト後に、子プロセスが pipe を握るとコマンドが戻らない（atoma の shell ツール）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1956",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T14:40:24Z",
-      "prs": [
-        {
-          "number": 1980,
-          "title": "shell: bound the pipe drain after a timeout and kill descendants outside the process group",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1980",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T14:40:24Z"
-        }
-      ]
-    },
     {
       "number": 1978,
       "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
@@ -46,7 +22,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T14:35:28Z",
+          "updatedAt": "2026-12-21T14:41:46Z",
           "prs": [
             {
               "number": 1989,
@@ -55,7 +31,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T14:41:20Z"
+              "updatedAt": "2026-12-21T14:41:37Z"
             }
           ]
         },
@@ -597,7 +573,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T14:40:10Z"
+                  "updatedAt": "2026-12-21T14:42:24Z"
                 }
               ]
             },
@@ -1247,6 +1223,30 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-21T06:49:25Z"
+        }
+      ]
+    },
+    {
+      "number": 1956,
+      "title": "shell: タイムアウト後に、子プロセスが pipe を握るとコマンドが戻らない（atoma の shell ツール）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1956",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T14:42:37Z",
+      "prs": [
+        {
+          "number": 1980,
+          "title": "shell: bound the pipe drain after a timeout and kill descendants outside the process group",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1980",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T14:40:24Z"
         }
       ]
     },
