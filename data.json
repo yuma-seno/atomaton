@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T16:20:10.818Z",
-  "runNumber": "3320",
+  "generatedAt": "2026-12-21T16:22:15.162Z",
+  "runNumber": "3322",
   "issues": [
     {
       "number": 1957,
@@ -636,7 +636,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T15:33:35Z"
+                  "updatedAt": "2026-12-21T16:22:12Z"
                 }
               ]
             },
@@ -1122,7 +1122,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T16:20:09Z",
+      "updatedAt": "2026-12-21T16:21:23Z",
       "prs": []
     },
     {
@@ -1172,8 +1172,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T16:13:24Z",
-          "prs": []
+          "updatedAt": "2026-12-21T16:21:29Z",
+          "prs": [
+            {
+              "number": 1993,
+              "title": "Make run titles one entrance and title PR manual-comment runs by their node",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1993",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T16:21:27Z"
+            }
+          ]
         },
         {
           "number": 1966,
