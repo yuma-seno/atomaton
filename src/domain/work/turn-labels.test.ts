@@ -211,9 +211,8 @@ describe("projectTurnLabels", () => {
   describe("whom the open request waits on", () => {
     const finishedRun = { finished: true } as const;
 
-    test("a request for the subtree (a child or `create_pr`'s pull request working) is running, on both acts", () => {
+    test("a request for the subtree (a child or `create_pr`'s pull request working) is running when reconciled", () => {
       const request = waitingOn("subtree");
-      expect(projectTurnLabels(standing([ask, claim], { request }), "giving-back")).toMatchObject({ phase: "running" });
       expect(projectTurnLabels(standing([ask, claim], { ...finishedRun, request }), "reconciling")).toMatchObject({
         phase: "running",
       });
@@ -222,24 +221,27 @@ describe("projectTurnLabels", () => {
       });
     });
 
-    test("a request for an agent is running, whether handed over or still waiting", () => {
-      for (const state of ["waiting", "handed-over"] as const) {
-        expect(
-          projectTurnLabels(standing([ask, claim, done], { request: waitingOn("agent", state) }), "reconciling"),
-        ).toMatchObject({ phase: "running" });
-      }
+    test("a request for an agent that has not taken it yet is running", () => {
+      expect(
+        projectTurnLabels(standing([ask, claim, done], { request: waitingOn("agent") }), "reconciling"),
+      ).toMatchObject({ phase: "running" });
     });
 
     test("a request for a person is a person's turn", () => {
       const request = waitingOn("person");
-      expect(projectTurnLabels(standing([ask, claim], { request }), "giving-back")).toMatchObject({ phase: "with-person" });
       expect(projectTurnLabels(standing([ask, claim, done], { request }), "reconciling")).toMatchObject({
         phase: "with-person",
       });
     });
 
-    test("no open request is a person's turn: none, returned and withdrawn", () => {
-      for (const request of [undefined, waitingOn("agent", "returned"), waitingOn("subtree", "withdrawn")]) {
+    test("giving-back is the caller's word, whatever request still reads as open", () => {
+      expect(projectTurnLabels(standing([ask, claim], { request: waitingOn("subtree") }), "giving-back")).toMatchObject({
+        phase: "with-person",
+      });
+    });
+
+    test("no open request is a person's turn: none, handed over, returned and withdrawn", () => {
+      for (const request of [undefined, waitingOn("agent", "handed-over"), waitingOn("agent", "returned"), waitingOn("subtree", "withdrawn")]) {
         expect(projectTurnLabels(standing([ask, claim, done], { request }), "reconciling")).toMatchObject({
           phase: "with-person",
         });

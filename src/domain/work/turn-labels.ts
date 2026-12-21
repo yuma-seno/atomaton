@@ -110,7 +110,9 @@ export function projectTurnLabels(standing: ThreadStanding | undefined, act: Tur
       // read taken now may not show it (see the header's "the act").
       return { write: true, phase: "running", why: "a run took the turn" };
     case "giving-back":
-      return handedToPerson(standing, "the caller is handing the turn to a person");
+      // The caller's own word, like `taking`: the request it is answering may still read
+      // as open on a thread that does not show its hand-back yet.
+      return { write: true, phase: "with-person", why: "the caller is handing the turn to a person" };
     case "reconciling":
       return reconciled(standing);
   }
@@ -197,7 +199,9 @@ function handedToPerson(
 ): Extract<TurnLabelMove, { readonly write: true }> {
   const read = standing?.readable === true ? standing.request : undefined;
   const request = read?.read === true ? read.request : undefined;
-  if (request !== undefined && (request.state === "waiting" || request.state === "handed-over") && request.to !== "person") {
+  // `handed-over` is not waiting: the addressee took it, so whether work is in flight is
+  // the claim's liveness, decided before this is reached.
+  if (request?.state === "waiting" && request.to !== "person") {
     return { write: true, phase: "running", why: `the open request is for ${request.to}, not a person` };
   }
   return { write: true, phase: "with-person", why };

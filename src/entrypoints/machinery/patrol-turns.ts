@@ -989,7 +989,7 @@ function recordAttempt(args: {
  */
 function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListing): void {
   try {
-    const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, siblings: true, runListing: runs() });
+    const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, runListing: runs() });
     const move = projectTurnLabels(standing, "reconciling");
     if (move.write) applyTurnLabels(move.phase, repo, String(node.number));
   } catch (error) {
