@@ -19,7 +19,22 @@ import { readFileSync } from "node:fs";
 const WORKFLOW = "dist/.github/workflows/atomaton-update.yml";
 const document = Bun.YAML.parse(readFileSync(WORKFLOW, "utf8")) as {
   permissions?: Record<string, string>;
+  on?: { workflow_dispatch?: { inputs?: Record<string, { required?: boolean }> } };
+  jobs: Record<string, { steps: { env?: Record<string, string>; run?: string }[] }>;
 };
+
+describe("the update workflow's tag input", () => {
+  const step = document.jobs.update!.steps.find((s) => s.env?.TAG !== undefined)!;
+
+  test("workflow_dispatch offers an optional tag", () => {
+    expect(document.on?.workflow_dispatch?.inputs?.tag?.required).toBe(false);
+  });
+
+  test("the input reaches the update script as --tag, empty meaning latest", () => {
+    expect(step.env!.TAG).toBe("${{ inputs.tag }}");
+    expect(step.run).toContain('--tag "${TAG}"');
+  });
+});
 
 describe("the update workflow", () => {
   test("it holds exactly the permissions its one dispatch needs", () => {

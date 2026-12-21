@@ -53,6 +53,13 @@ export const atomatonUpdate = new Workflow("atomaton-update", {
           required: false,
           type: "string",
         },
+        // A release to take instead of the newest one — a pinned or pre-release
+        // version. Empty means latest, which `update-atomaton.ts` resolves itself.
+        tag: {
+          description: "Release tag to take (for example v1.2.3). Leave empty for the latest release.",
+          required: false,
+          type: "string",
+        },
       },
     },
   },
@@ -99,8 +106,9 @@ export const atomatonUpdate = new Workflow("atomaton-update", {
           ATOMATON_UPDATE_TOKEN: "${{ secrets.ATOMATON_UPDATE_TOKEN }}",
           REPO: "${{ github.repository }}",
           SOURCE: "${{ inputs.source }}",
+          TAG: "${{ inputs.tag }}",
         },
-        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, updateAtomatonRef, { repo: "\${REPO}", source: "\${SOURCE}" })}\n`,
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, updateAtomatonRef, { repo: "\${REPO}", source: "\${SOURCE}", tag: "\${TAG}" })}\n`,
       }),
     ],
   ).jobs(),

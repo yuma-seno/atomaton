@@ -49,6 +49,10 @@ run **Atomaton Update** from the Actions tab, or — with no token — run
 [`update.ts`](#without-the-token-updatets) on your own machine. The first two follow the
 same `on_new_release` policy when the update has to stop.
 
+To take a specific version instead of the latest — a pinned release or a pre-release —
+run **Atomaton Update** from the Actions tab and enter the release tag (for example
+`v1.2.3`) in the **tag** input. Left empty, the update takes the latest release as usual.
+
 ## The `ATOMATON_UPDATE_TOKEN` secret
 
 It is **optional for setup**, and needed only if you want updates applied automatically or
