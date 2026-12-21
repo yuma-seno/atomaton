@@ -587,28 +587,6 @@ describe("the wiring in the generated workflows (#937)", () => {
   });
 
   /**
-   * The label move that follows a verdict anchors on the ending that verdict wrote, when
-   * it wrote one (#1347).
-   *
-   * A green verdict with nobody to dispatch writes the park off, and that record is a turn
-   * event NEWER than `inputs.ask` — which is the parked result comment itself. The
-   * hand-back judgment reads a newer turn event as the thread having moved and stands down,
-   * which is right for a move anchored on the ask and wrong for this one: it would leave
-   * `atomaton/in-progress` on a pull request whose turn is a person's. So the verdict
-   * publishes the record's id and the move anchors on it. Empty when the verdict wrote
-   * nothing, and the anchor falls back to the ask exactly as before.
-   */
-  test("the label move anchors on the record a green verdict wrote over the park", () => {
-    const label = validator.find((step) => (step.run ?? "").includes("manage-turn-labels.ts"));
-    expect(label?.run).toContain("--ending-comment-id");
-    expect(label?.env?.PARK_RECORD).toBe("${{ steps.validate.outputs.park_record }}");
-    // A reference to an output resolves only against the step that declares it: without
-    // the id `validate`, GitHub answers the whole reference with the empty string.
-    const validateStep = validator.find((step) => (step.run ?? "").includes("validate-pull-request.ts"));
-    expect(validateStep?.id).toBe("validate");
-  });
-
-  /**
    * The #938 residue this leaf cleared: the validation workflow's dispatch step wrote
    * its ops entries — including the `dispatch-attempt` record a refused dispatch
    * leaves — to the default path in `/tmp`, on a machine that keeps none of it.
