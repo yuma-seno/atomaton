@@ -52,6 +52,19 @@ describe("a run that stopped before it claimed the turn", () => {
     expect(step?.if ?? "").not.toContain("claimed");
   });
 
+  test("no step passes a status function through env: GitHub rejects the whole file", () => {
+    for (const step of Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []) as {
+      name?: string;
+      env?: Record<string, unknown>;
+    }[]) {
+      for (const [key, value] of Object.entries(step.env ?? {})) {
+        expect(String(value), `${step.name}: env ${key}`).not.toMatch(
+          /\b(cancelled|failure|success|always)\(\)/,
+        );
+      }
+    }
+  });
+
   test("it posts the ending through the script that owns its words", () => {
     const step = steps.find((s) => s.name === REPORT);
     expect(step?.run ?? "").toContain("report-pre-claim-failure.ts");
