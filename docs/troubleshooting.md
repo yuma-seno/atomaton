@@ -32,7 +32,8 @@ that explains it in full.
 
 | Symptom | Likely cause | What to do |
 | --- | --- | --- |
-| A check on an agent's pull request is stuck at `action_required` | GitHub holds `pull_request` runs for pull requests opened with `GITHUB_TOKEN`. Expected; the merge does not depend on it | Leave it, or approve the run. Never delete it: that breaks the commit's check rollup. See [GitHub settings](setup/github-settings.md) |
+| A check on an agent's pull request is stuck at `action_required` | GitHub holds `pull_request` runs, such as your own `on: pull_request` CI, for pull requests opened with `GITHUB_TOKEN`. This is a known limit: agents push with `GITHUB_TOKEN` and no other identity is used. The merge does not depend on it | A person approves the run when it happens. Never delete it: that breaks the commit's check rollup. See [GitHub settings](setup/github-settings.md) |
+| An agent could not change a file under `.github/workflows/` | GitHub refuses `GITHUB_TOKEN` a write there. This is a known limit | Make that change in a pull request of your own. See [migrate existing CI](how-to/migrate-existing-ci.md) |
 | A required check never reports on an agent's pull request | The workflow behind that check has no `workflow_dispatch` trigger, so nothing can start it | Add `workflow_dispatch` to the workflow, or stop requiring that check. See [GitHub settings](setup/github-settings.md) and [keep your own workflows](how-to/keep-your-own-workflows.md) |
 | A required check is red and your CI never ran | The `.github/atomaton/` that the pull request would merge cannot start a run, so validation reported the deliverable as invalid and did not dispatch CI | Read the problems listed in the comment on the pull request and fix them. See [pull requests](concepts/pull-requests.md) |
 | No check runs at all on a pull request | `checks` is empty in `config.yaml` | Describe the pipeline as commands. See [set up CI and deploy](how-to/set-up-ci-and-deploy.md) |
