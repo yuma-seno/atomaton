@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:36:16.394Z",
-  "runNumber": "3208",
+  "generatedAt": "2026-12-21T09:36:39.483Z",
+  "runNumber": "3209",
   "issues": [
     {
       "number": 1958,
@@ -140,6 +140,20 @@
           "parent": 1872,
           "children": [
             {
+              "number": 1910,
+              "title": "stale-lock と patrol を requestOf で判断する（#1898 の 3/6）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1910",
+              "state": "needs",
+              "parent": 1898,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T09:36:24Z",
+              "prs": []
+            },
+            {
               "number": 1911,
               "title": "保留の印を requestOf の表示だけにする（#1898 の 4/6）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1911",
@@ -151,20 +165,6 @@
                 "total": 0
               },
               "updatedAt": "2026-12-21T07:33:29Z",
-              "prs": []
-            },
-            {
-              "number": 1910,
-              "title": "stale-lock と patrol を requestOf で判断する（#1898 の 3/6）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1910",
-              "state": "running",
-              "parent": 1898,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T08:04:55Z",
               "prs": []
             },
             {
@@ -267,7 +267,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-21T09:05:15Z"
+              "updatedAt": "2026-12-21T09:36:38Z"
             }
           ]
         },
@@ -1161,6 +1161,30 @@
       "parent": null,
       "children": [
         {
+          "number": 1968,
+          "title": "validate の起動失敗とラベル付け替えの失敗が、巡回で自動で直ることを試験で示す（2b・3）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1968",
+          "state": "running",
+          "parent": 1839,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T09:36:38Z",
+          "prs": [
+            {
+              "number": 1970,
+              "title": "試験: validate 起動失敗とラベル付け替え失敗が次の巡回で直る（2b・3）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1970",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T09:34:53Z"
+            }
+          ]
+        },
+        {
           "number": 1967,
           "title": "run の名前の作り方と読み方を 1 つの出入口にし、PR 上の Manual Comment の run を patrol から見えるようにする",
           "url": "https://github.com/yuma-seno/atomaton/issues/1967",
@@ -1173,30 +1197,6 @@
           },
           "updatedAt": "2026-12-21T09:36:15Z",
           "prs": []
-        },
-        {
-          "number": 1968,
-          "title": "validate の起動失敗とラベル付け替えの失敗が、巡回で自動で直ることを試験で示す（2b・3）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1968",
-          "state": "running",
-          "parent": 1839,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T09:34:56Z",
-          "prs": [
-            {
-              "number": 1970,
-              "title": "試験: validate 起動失敗とラベル付け替え失敗が次の巡回で直る（2b・3）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1970",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T09:34:53Z"
-            }
-          ]
         },
         {
           "number": 1966,
