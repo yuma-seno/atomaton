@@ -15,7 +15,7 @@ import { requestFieldsOf } from "../../adapters/github/request-fields.ts";
 import { stopRequested } from "./watch-for-stop.ts";
 import { COMMENT_READBACK_RULES, commentWrites, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
-import { ENDED_TAG, HANDOVER_TAG, isQuotation, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
+import { ENDED_TAG, HANDOVER_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { shapedThread } from "../../domain/work/thread.ts";
 import type { StandingAsk } from "../../domain/work/stale-lock.ts";
@@ -537,6 +537,41 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     expect(r.ghCalls.some((c) => c[0] === "run" && c[1] === "cancel")).toBe(false);
   });
 
+  /** A person's stop outranks the machinery's own waits, whether or not a run is alive. */
+  describe("releases what the machinery was waiting on", () => {
+    const RECORD = { id: "g1", sha: "abc1234", by: "atomaton", reds: 0, tasks: [{ issue: 10, agent: "engineer" }] };
+    const GATE = { id: 601, body: `${LAUNCH_GATE_TAG.write(RECORD)}\n\nwaiting`, created_at: minutesAgo(30), user: { type: "Bot" } };
+
+    test("a pending launch record is settled as stopped, and a receipt says so", () => {
+      const r = stop([GATE], []);
+      expect(r.status).toBe(0);
+      const bodies = posted(r);
+      const done = bodies.find((body) => LAUNCH_GATE_DONE_TAG.readProse(body) !== undefined);
+      expect(LAUNCH_GATE_DONE_TAG.readProse(done ?? "")).toEqual({ id: "g1", outcome: "stopped", reds: 0 });
+      expect(bodies.some((body) => body.includes("the launch waiting for CI") && body.includes("- "))).toBe(true);
+    });
+
+    test("a launch record that already ended is left alone", () => {
+      const ended = { id: 602, body: LAUNCH_GATE_DONE_TAG.write({ id: "g1", outcome: "launched", reds: 0 }), created_at: minutesAgo(20), user: { type: "Bot" } };
+      const r = stop([GATE, ended], []);
+      expect(posted(r).some((body) => LAUNCH_GATE_DONE_TAG.readProse(body) !== undefined)).toBe(false);
+    });
+
+    // #1895: the validation run exists, is queued, and has no job — it will never report.
+    // The jobs endpoint answers zero; the stop must not depend on it.
+    test("a queued validation run with no jobs does not keep the launch record", () => {
+      const jobless = { match: ["api", "actions/runs/7/jobs"], stdout: JSON.stringify({ total_count: 0, jobs: [] }) };
+      const r = stop([GATE], [{ databaseId: 7, displayTitle: "validate #987", status: "queued" }], { overrides: [jobless] });
+      expect(r.status).toBe(0);
+      const bodies = posted(r);
+      const done = bodies.find((body) => LAUNCH_GATE_DONE_TAG.readProse(body) !== undefined);
+      expect(LAUNCH_GATE_DONE_TAG.readProse(done ?? "")).toEqual({ id: "g1", outcome: "stopped", reds: 0 });
+      const receipt = bodies.find((body) => body.includes("the launch waiting for CI"));
+      expect(receipt).toBeDefined();
+      expect(bodies.some((body) => body.includes("no run was holding anything"))).toBe(false);
+    });
+  });
+
   test("inside the dispatch window the stop settles the ask", () => {
     const r = stop([ask(5)], []);
     expect(r.status).toBe(0);
@@ -836,9 +871,10 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     // which the notice follows. The tail in this file's `thread()` fixture IS that fourth
     // read, so the "claimed in the window" case below puts a claim on it that the
     // before never saw; a handback judged on a reused listing never reads it. The fifth
-    // is the holding read the receipt's own sentence is written from (#1051), and the sixth
-    // is the request read the withdrawal is decided from.
-    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(6);
+    // is the holding read the receipt's own sentence is written from (#1051). The sixth
+    // is the launch-gate record's release, which every stop makes whatever it finds, and the
+    // seventh is the request read the withdrawal is decided from.
+    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(7);
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     expect(posted(r), "the receipt, then the record").toHaveLength(2);
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");

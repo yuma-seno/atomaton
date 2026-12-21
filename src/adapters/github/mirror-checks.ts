@@ -22,7 +22,7 @@
  * validation, and until then the read answers from the name's own runs: the window and
  * its consequences are `standing-verdict.ts`'s to describe.
  */
-import { MIRROR_EXTERNAL_ID } from "../../domain/delivery/standing-verdict.ts";
+import { MIRROR_EXTERNAL_ID, mirrorCiTitle } from "../../domain/delivery/standing-verdict.ts";
 
 /** One check run write's fields, as `gh api -f` takes them: a `key=value` per entry. */
 export type CheckRunFields = Record<string, string>;
@@ -35,7 +35,7 @@ export type CheckRunFields = Record<string, string>;
  * would be a mirror no later run can find, and there is no argument here that lets a
  * caller leave it out.
  */
-export type MirrorCheckRunBody = {
+export type MirrorCheckRunBody = MirrorCheckRunOutput & {
   name: string;
   head_sha: string;
   status: string;
@@ -43,12 +43,24 @@ export type MirrorCheckRunBody = {
   external_id: typeof MIRROR_EXTERNAL_ID;
 };
 
+/**
+ * The fields that record which CI conclusion a mirror stands on, for a creation and for
+ * every later move of it alike: a mirror moved to a new verdict must move its record too.
+ */
+export type MirrorCheckRunOutput = { "output[title]": string; "output[summary]": string };
+
+export function mirrorCheckRunOutput(ciConclusion: string): MirrorCheckRunOutput {
+  const title = mirrorCiTitle(ciConclusion);
+  return { "output[title]": title, "output[summary]": title };
+}
+
 /** The creation body for one mirror, with the marker a later read identifies it by. */
 export function mirrorCheckRunBody(
   name: string,
   headSha: string,
   status: string,
   conclusion: string,
+  ciConclusion: string,
 ): MirrorCheckRunBody {
   return {
     name,
@@ -56,5 +68,6 @@ export function mirrorCheckRunBody(
     status,
     conclusion,
     external_id: MIRROR_EXTERNAL_ID,
+    ...mirrorCheckRunOutput(ciConclusion),
   };
 }

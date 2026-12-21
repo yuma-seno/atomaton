@@ -22,7 +22,7 @@ export interface LaunchGateRecordFields {
 
 export interface LaunchGateDoneFields {
   readonly id: string;
-  readonly outcome: "launched" | "red" | "escalated" | "refused" | "no-conclusion";
+  readonly outcome: "launched" | "red" | "escalated" | "refused" | "no-conclusion" | "stopped";
   readonly reds: number;
 }
 
@@ -110,4 +110,14 @@ export function decideLaunchGate(input: GateInput): GateAction {
     return { kind: "red", reds, escalate: reds >= LAUNCH_GATE_RED_LIMIT };
   }
   return { kind: "no-conclusion" };
+}
+
+/**
+ * The mark a person's `!stop` writes over a launch still waiting for CI, or `undefined`
+ * when none waits. Settled "done" so `decideLaunchGate` ignores every later CI result
+ * (no child starts, no atomaton restarts) and `heldLaunchTasks` stops counting its tasks.
+ */
+export function stoppedLaunchDone(standing: GateStanding | undefined): LaunchGateDoneFields | undefined {
+  if (standing === undefined || standing.done !== undefined) return undefined;
+  return { id: standing.record.id, outcome: "stopped", reds: standing.record.reds };
 }

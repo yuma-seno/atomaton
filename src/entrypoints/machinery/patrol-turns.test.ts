@@ -1127,7 +1127,11 @@ describe("patrol-turns.ts", () => {
       comments: unknown[],
       options: {
         checkRuns?: unknown[];
+        /** CI's own runs of the check workflow, as the workflow's run listing reports them. */
+        ciRuns?: unknown[];
         liveValidation?: boolean;
+        /** A validation run queued 16 minutes ago (inside the hold's 20-minute window), with this many jobs. */
+        queuedValidation?: { jobs: number };
         /** The listing's view of the pull request: who opened it and when. */
         listed?: { body?: string; created_at?: string };
         /** When the head commit was made. */
@@ -1138,7 +1142,12 @@ describe("patrol-turns.ts", () => {
         entryFailureUrl?: string;
       } = {},
     ): FakeGhRule[] {
+      const queued = options.queuedValidation;
       return rules(comments, [
+        // First: the generic `actions/runs` rule below also matches a run's jobs URL.
+        ...(queued === undefined
+          ? []
+          : [{ match: ["api", "actions/runs/77/jobs"], stdout: JSON.stringify({ total_count: queued.jobs, jobs: [] }) } as FakeGhRule]),
         // What `--jq` leaves of the listing: empty unless the newest run was a startup_failure.
         { match: ["api", "atomaton-pr-entry.yml/runs"], stdout: options.entryFailureUrl ?? "" },
         { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number: 5, pull_request: {}, ...options.listed }]) },
@@ -1157,13 +1166,15 @@ describe("patrol-turns.ts", () => {
         },
         { match: ["api", `commits/${HEAD}/check-runs`], stdout: JSON.stringify({ check_runs: options.checkRuns ?? [] }) },
         { match: ["api", "actions/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
-        { match: ["api", "actions/workflows"], stdout: JSON.stringify({ workflow_runs: [] }) },
+        { match: ["api", "actions/workflows"], stdout: JSON.stringify({ workflow_runs: options.ciRuns ?? [] }) },
         {
           match: ["run", "list", "atomaton-validate-pr.yml"],
           stdout: JSON.stringify(
             options.liveValidation === true
               ? [{ databaseId: 77, displayTitle: "#5", status: "in_progress", createdAt: hoursAgo(0.1) }]
-              : [],
+              : queued === undefined
+                ? []
+                : [{ databaseId: 77, displayTitle: "#5", status: "queued", conclusion: "", createdAt: hoursAgo(16 / 60) }],
           ),
         },
         // Last: the check-runs read's URL contains `commits/<head>` too, and the first rule
@@ -1183,6 +1194,20 @@ describe("patrol-turns.ts", () => {
       expect(dispatch).toContain("branch=atomaton/issue-1");
       const record = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
       expect(record, "the next pass counts attempts from this").toContain(`attempt 1 of ${PATROL_ATTEMPT_LIMIT}`);
+    });
+
+    // A hold is given 20 minutes; a run GitHub queued with no job is dead at 15 and the wait
+    // is released then, rather than the window being sat out.
+    test("a hold whose validation run is queued with no jobs is validated again before its window ends", () => {
+      const r = run(PASS, pullRequestRules([validationHold(902, 17 / 60)], { queuedValidation: { jobs: 0 } }));
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls), "the validation is started again").toContain("number=5");
+    });
+
+    test("a hold whose validation run is queued with jobs, waiting for a runner, is left alone", () => {
+      const r = run(PASS, pullRequestRules([validationHold(902, 17 / 60)], { queuedValidation: { jobs: 1 } }));
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toBeUndefined();
     });
 
     const AGENT_BODY = "Delivers #1.\n<!-- atomaton:origin-agent=engineer -->";
@@ -1336,6 +1361,40 @@ describe("patrol-turns.ts", () => {
 
     test("whose head already has a check run is left alone", () => {
       const r = run(PASS, pullRequestRules([validationHold(902, 2)], { checkRuns: [{ name: "check", status: "completed", conclusion: "success", completed_at: hoursAgo(1) }] }));
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+    });
+
+    // A person's Re-run changes CI's run and leaves nothing on the head, so the mirror
+    // written for the first attempt is all the head carries.
+    const MIRROR_FAILED = [
+      { name: "atomaton-check", status: "completed", conclusion: "failure", external_id: "atomaton-mirror", output: { title: "CI: failure" } },
+    ];
+    const CI_RUN_NOW = (conclusion: string) => [
+      {
+        name: "Atomaton Check",
+        status: "completed",
+        conclusion,
+        display_title: `Atomaton Check on ${HEAD}`,
+        created_at: hoursAgo(5),
+        run_started_at: hoursAgo(1),
+      },
+    ];
+
+    test("whose CI run was re-run to a different conclusion than its mirror is validated again", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([validationHold(902, 2)], { checkRuns: MIRROR_FAILED, ciRuns: CI_RUN_NOW("success") }),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toContain("number=5");
+    });
+
+    test("whose mirror agrees with CI's run is left alone", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([validationHold(902, 2)], { checkRuns: MIRROR_FAILED, ciRuns: CI_RUN_NOW("failure") }),
+      );
       expect(r.status).toBe(0);
       expect(dispatched(r.ghCalls)).toBeUndefined();
     });

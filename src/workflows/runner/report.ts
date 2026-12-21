@@ -557,7 +557,7 @@ export const preClaimFailureCommentStep = new TypedOutputsStep({
     // function. A failure nobody is told about is the state this exists to end.
     NOTIFY: notifyStep.outputs.notify,
     // A cancelled job is a stop; the script cannot read that of its own run from the listing.
-    CANCELLED: "${{ cancelled() }}",
+    CANCELLED: "${{ job.status == 'cancelled' }}",
   },
   run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, reportPreClaimFailureRef, {
     number: "\${NUMBER}",
@@ -579,7 +579,7 @@ export const preClaimFailureLabelStep = new TypedOutputsStep({
     GH_TOKEN: "${{ github.token }}",
     NUMBER: "${{ inputs.number }}",
     ASK: "${{ inputs.ask }}",
-    CANCELLED: "${{ cancelled() }}",
+    CANCELLED: "${{ job.status == 'cancelled' }}",
   },
   // Reconciling, not a hand-back: the projection says `waiting-for-retry` when the patrol
   // will restart the request the run was started for, and `waiting-for-person` when the

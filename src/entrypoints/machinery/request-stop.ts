@@ -102,7 +102,7 @@ import { parseArgs } from "node:util";
 import { gh } from "../../adapters/github/gh.ts";
 import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
-import { openClaimOn } from "../../adapters/github/thread.ts";
+import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import type { Request } from "../../domain/work/request.ts";
 import { readRequest } from "../../adapters/github/request-thread.ts";
@@ -120,6 +120,8 @@ import { runHoldingOn } from "./lib/run-holding.ts";
 import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { doneBody, gateEntries } from "../../adapters/github/launch-gate-thread.ts";
+import { gateStanding, stoppedLaunchDone } from "../../domain/work/launch-gate.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 
 export interface RequestStopArgs {
@@ -407,6 +409,18 @@ export function stopRequestedNotice(
 }
 
 /**
+ * The follow-up receipt naming what the stop released, so a person is never left with
+ * only the "nothing was running" line when the stop in fact undid a wait or a hold.
+ */
+export function stopReleasedNotice(released: readonly string[]): string {
+  return [
+    LLM_CONTEXT_TAG.write("exclude"),
+    "The stop also released what the machinery was holding on this node, whether or not a run was alive:",
+    ...released.map((item) => `- ${item}`),
+  ].join("\n");
+}
+
+/**
  * What this node's stop does next, in the three states the read at the write can answer
  * (#1051).
  *
@@ -606,6 +620,24 @@ function main(): void {
     }
   }
 
+  // A person's stop outranks whatever the machinery is waiting on, alive run or not: the
+  // CI-wait hold and a launch waiting for CI are released here whatever the branches below
+  // find. Each is best-effort and named in the follow-up receipt only when it happened.
+  const released: string[] = [];
+  try {
+    const done = stoppedLaunchDone(gateStanding(gateEntries(listComments(repo, number))));
+    if (done !== undefined) {
+      const text = "A person stopped this node, so the launch waiting for CI was dropped: no child starts and no agent restarts on its result.";
+      if (commentOn(repo, number, doneBody(done, text))) released.push("the launch waiting for CI");
+      else {
+        console.error(`::error::could not settle the pending launch record on #${number}`);
+        failed = true;
+      }
+    }
+  } catch (e) {
+    console.error(`::warning::could not read the launch record on #${number}: ${e}`);
+  }
+
   // The park is ended by its own comment, not by a tag on the receipt: a receipt
   // that quotes the stopped comment carries `atomaton:quotes`, and the thread skips
   // a quotation whole — an ending inside one would reach no reader. The labels move
@@ -704,8 +736,11 @@ function main(): void {
     }
   }
 
+  // The park and the stranded ask carry their own ending comment, which is their receipt.
+  if (released.length > 0) commentOn(repo, number, stopReleasedNotice(released));
+
   console.error(
-    `Stop requested across #${root}: ${result.stopped.length ? result.stopped.map((n) => `#${n}`).join(", ") : "no run was holding anything"}` +
+    `Stop requested across #${root}: ${result.stopped.length ? result.stopped.map((n) => `#${n}`).join(", ") : "no run, park, wait, hold or pending launch was found to release"}` +
       (result.suppressed.length > 0
         ? `. Receipt left off on ${result.suppressed.map((n) => `#${n}`).join(", ")}: the run's own report reaches the same person.`
         : ""),
