@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T16:06:28.121Z",
-  "runNumber": "3317",
+  "generatedAt": "2026-12-21T16:09:06.092Z",
+  "runNumber": "3320",
   "issues": [
     {
       "number": 1978,
@@ -702,7 +702,7 @@
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-21T16:06:24Z",
+                  "updatedAt": "2026-12-21T16:08:47Z",
                   "prs": []
                 },
                 {
@@ -1146,6 +1146,20 @@
       "prs": []
     },
     {
+      "number": 1991,
+      "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1991",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T16:09:05Z",
+      "prs": []
+    },
+    {
       "number": 1957,
       "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1957",
@@ -1156,7 +1170,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T16:06:20Z",
+      "updatedAt": "2026-12-21T16:08:48Z",
       "prs": [
         {
           "number": 1986,
@@ -1177,20 +1191,6 @@
           "updatedAt": "2026-12-21T12:25:17Z"
         }
       ]
-    },
-    {
-      "number": 1991,
-      "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1991",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T16:05:34Z",
-      "prs": []
     },
     {
       "number": 1974,
