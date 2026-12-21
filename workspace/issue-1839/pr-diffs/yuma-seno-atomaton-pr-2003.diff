@@ -1,0 +1,864 @@
+diff --git a/src/adapters/github/node-lock.test.ts b/src/adapters/github/node-lock.test.ts
+index 6fab45aca..dfc68f7c8 100644
+--- a/src/adapters/github/node-lock.test.ts
++++ b/src/adapters/github/node-lock.test.ts
+@@ -411,7 +411,9 @@ describe("standingAskOn", () => {
+     expect(read.result.freshness).toBe("fresh");
+   });
+ 
+-  test("a wrapped-up handover record takes it out of this question", () => {
++  // A settlement is not a run's report: with no run after the ask, nobody is coming, so
++  // the patrol may re-dispatch it (`runVanishedAfter` / `ASK_UNSEEN_GRACE_SECONDS`).
++  test("a wrapped-up handover record does not hide an ask no run followed", () => {
+     const record = {
+       id: 61,
+       body: "<!-- atomaton:handover=wrapped-up ask=60 run=0 -->",
+@@ -420,7 +422,7 @@ describe("standingAskOn", () => {
+     };
+     const read = withFakeGh([thread([HANDOFF, record]), ...runs()], () => ask(42));
+     expect(read.result.standing).toMatchObject({ ask: 60, settled: true });
+-    expect(read.result.freshness).toBe("fresh");
++    expect(read.result.freshness).toBe("stale");
+   });
+ 
+   test("a newer request is the one judged, not the ask behind it", () => {
+diff --git a/src/adapters/github/run-status.ts b/src/adapters/github/run-status.ts
+index a067d8d55..45548ddb3 100644
+--- a/src/adapters/github/run-status.ts
++++ b/src/adapters/github/run-status.ts
+@@ -30,7 +30,7 @@
+  */
+ import { ghRead } from "./gh.ts";
+ import { QUEUED_ALERT_MINUTES } from "../../domain/delivery/runner-health.ts";
+-import { parseRunTitle } from "../../domain/work/run-report.ts";
++import { parseRunTitle } from "../../domain/work/run-title.ts";
+ import type { ClaimLiveness, EndedRunFact, RunPresenceRead, RunStatusRead } from "../../domain/work/stale-lock.ts";
+ import type { OpenClaim, RunLiveness } from "../../domain/work/thread-standing.ts";
+ import { runOutcomeSince, type EndedRun, type RunOutcome } from "../../domain/work/patrol-restart.ts";
+diff --git a/src/domain/work/handover.test.ts b/src/domain/work/handover.test.ts
+index 4b27f65fa..3b163e6ea 100644
+--- a/src/domain/work/handover.test.ts
++++ b/src/domain/work/handover.test.ts
+@@ -266,6 +266,14 @@ describe("handoverFailureNotice", () => {
+     expect(lines.join("\n")).toContain("/engineer recover");
+   });
+ 
++  test("when the patrol re-dispatches (ask > 0) it explains that and mentions nobody", () => {
++    const text = handoverFailureNotice("engineer", "https://example.test/runs/1", "", undefined, true).join("\n");
++    expect(text).not.toContain("@");
++    expect(text).toContain("The patrol re-dispatches");
++    expect(text).not.toContain("no further run is coming");
++    expect(text).toContain("https://example.test/runs/1");
++  });
++
+   test("with nobody to mention it addresses nobody, rather than an empty `@`", () => {
+     expect(handoverFailureNotice("engineer", "").join("\n")).not.toContain("@ ");
+   });
+diff --git a/src/domain/work/handover.ts b/src/domain/work/handover.ts
+index d4ef6f12e..647382f81 100644
+--- a/src/domain/work/handover.ts
++++ b/src/domain/work/handover.ts
+@@ -77,6 +77,7 @@
+ import { recoveryLines } from "./comment-command.ts";
+ import { mentionPrefix } from "./mention.ts";
+ import { parkedParentLine, type ParentWait } from "./parked-parent.ts";
++import { PATROL_ATTEMPT_LIMIT } from "./patrol-restart.ts";
+ import type { RunStatusRead } from "./stale-lock.ts";
+ 
+ /** The three states a handover can stand in. There is no fourth, and none of them is "nobody". */
+@@ -296,14 +297,34 @@ export function wrapUpHandover(args: {
+  * work or close it and let the parent go (`parked-parent.ts`). It is a sentence of the
+  * notice and not a part of the record: the tags around it say whose the turn is, and
+  * nothing here moves it.
++ *
++ * `patrolReissues` is true when the request is a comment the patrol can see (`ask > 0`):
++ * the notice then explains the automatic re-dispatch and mentions nobody. A run started
++ * by a new issue's body has no ask for the patrol to find, so it keeps the mention.
+  */
+ export function handoverFailureNotice(
+   agent: string,
+   runUrl: string,
+   notify = "",
+   parentWait?: ParentWait,
++  patrolReissues = false,
+ ): string[] {
+   const parent = parkedParentLine(parentWait);
++  // The patrol counts the attempts and re-dispatches a request that stands with no run
++  // behind it, so a person is told only when it gives up. No mention here, and no
++  // "no further run is coming": one is.
++  if (patrolReissues) {
++    return [
++      "this run stopped before it took the turn. The patrol re-dispatches the request on its own,",
++      `up to ${PATROL_ATTEMPT_LIMIT} times, and tells a person only if that does not work.`,
++      "",
++      "No agent ran for it, so it decided nothing. Its log names what stopped it:",
++      runUrl,
++      ...(parent === undefined ? [] : ["", parent]),
++      "",
++      `To go faster, write the command again: \`/${agent}\` with what to do on the following lines.`,
++    ];
++  }
+   return [
+     `${mentionPrefix(notify)}this run stopped before it took the turn — no further run is coming for it.`,
+     "",
+diff --git a/src/domain/work/run-report.test.ts b/src/domain/work/run-report.test.ts
+index 1307fd9c7..7a0251bd3 100644
+--- a/src/domain/work/run-report.test.ts
++++ b/src/domain/work/run-report.test.ts
+@@ -4,7 +4,6 @@ import {
+   askUnanswered,
+   endingLeftBy,
+   lastEndingComment,
+-  parseRunTitle,
+   runDied,
+   turnClaimedBy,
+   type DatedComment,
+@@ -38,39 +37,6 @@ function commentsWith(...bodies: string[]): DatedComment[] {
+   return bodies.map((body, index) => comment(body, `2026-10-2${index}T09:00:00Z`));
+ }
+ 
+-describe("parseRunTitle", () => {
+-  test("reads the runner's run-name shape", () => {
+-    expect(parseRunTitle("engineer on #252")).toEqual({ agent: "engineer", number: 252 });
+-  });
+-
+-  test("tolerates surrounding whitespace", () => {
+-    expect(parseRunTitle("  reviewer on #17 \n")).toEqual({ agent: "reviewer", number: 17 });
+-  });
+-
+-  test("reads nothing in the runner's own name, which every run carried before run-name", () => {
+-    expect(parseRunTitle("Atomaton Runner")).toBeUndefined();
+-  });
+-
+-  test("reads nothing in a title that is not this machinery's", () => {
+-    expect(parseRunTitle("deploy: apply v0.21.22 to .github/")).toBeUndefined();
+-    expect(parseRunTitle("engineer on #abc")).toBeUndefined();
+-    expect(parseRunTitle("on #252")).toBeUndefined();
+-    expect(parseRunTitle("engineer on #252 extra")).toBeUndefined();
+-    expect(parseRunTitle("")).toBeUndefined();
+-    expect(parseRunTitle(undefined)).toBeUndefined();
+-  });
+-
+-  test("reads the entry workflows' agent-less shape, which their run-name writes", () => {
+-    expect(parseRunTitle("#252")).toEqual({ agent: undefined, number: 252 });
+-  });
+-
+-  test("reads nothing in a node number that cannot exist", () => {
+-    expect(parseRunTitle("engineer on #0")).toBeUndefined();
+-    expect(parseRunTitle("engineer on #-3")).toBeUndefined();
+-    expect(parseRunTitle("#0")).toBeUndefined();
+-  });
+-});
+-
+ /**
+  * The identity gates (#285): the claim and the ending are compared BY RUN ID — the
+  * watch's two questions are now reads of the thread, and the tests fix the
+diff --git a/src/domain/work/run-report.ts b/src/domain/work/run-report.ts
+index 1054e824b..6b058d9cd 100644
+--- a/src/domain/work/run-report.ts
++++ b/src/domain/work/run-report.ts
+@@ -86,29 +86,6 @@ export interface EndingWalkReaders extends Pick<TurnReaders, "ending"> {
+   handover: (body: string) => WrappedUpHandover | undefined;
+ }
+ 
+-/** The node a watched run's title names, and the agent when the title carries one. */
+-export interface RunTitle {
+-  /**
+-   * The agent the run was asked for, from the runner's title. `undefined` for an
+-   * entry run, whose title carries the node alone; the notice reads that run's
+-   * agent off the thread when it needs one.
+-   */
+-  readonly agent: string | undefined;
+-  readonly number: number;
+-}
+-
+-/**
+- * The node a run's display title carries, or `undefined` when the title is not one
+- * this machinery wrote.
+- */
+-export function parseRunTitle(displayTitle: string | undefined): RunTitle | undefined {
+-  const match = /^(?:(\S+) on )?#(\d+)$/.exec((displayTitle ?? "").trim());
+-  if (!match) return undefined;
+-  const number = Number(match[2]);
+-  if (!Number.isInteger(number) || number <= 0) return undefined;
+-  return { agent: match[1], number };
+-}
+-
+ /** A comment as this module reads it: what it says and when it was written. */
+ export interface DatedComment {
+   readonly body: string;
+diff --git a/src/domain/work/run-title.test.ts b/src/domain/work/run-title.test.ts
+new file mode 100644
+index 000000000..c7b4533db
+--- /dev/null
++++ b/src/domain/work/run-title.test.ts
+@@ -0,0 +1,48 @@
++import { describe, expect, test } from "bun:test";
++import { formatRunTitle, parseRunTitle } from "./run-title.ts";
++
++describe("run title", () => {
++  test("a title made is a title read back", () => {
++    for (const title of [
++      { agent: "engineer", number: 252, kind: "turn" as const },
++      { agent: undefined, number: 7, kind: "turn" as const },
++      { agent: undefined, number: 9, kind: "manual-comment" as const },
++    ]) {
++      expect(parseRunTitle(formatRunTitle(title))).toEqual(title);
++    }
++  });
++
++  test("the forms the workflows wrote before kinds are read as turns, unchanged", () => {
++    expect(parseRunTitle("engineer on #252")).toEqual({ agent: "engineer", number: 252, kind: "turn" });
++    expect(parseRunTitle("#252")).toEqual({ agent: undefined, number: 252, kind: "turn" });
++    expect(parseRunTitle("  reviewer on #17 \n")).toEqual({ agent: "reviewer", number: 17, kind: "turn" });
++  });
++
++  test("a manual-comment run on a pull request names its node", () => {
++    expect(formatRunTitle({ number: 12, kind: "manual-comment" })).toBe("#12 [manual-comment]");
++    expect(parseRunTitle("#12 [manual-comment]")?.kind).toBe("manual-comment");
++  });
++
++  test("the old pull-request name and other titles read nothing, which is harmless", () => {
++    for (const title of [
++      "Atomaton Manual Comment",
++      "Atomaton Runner",
++      "deploy: apply v0.21.22 to .github/",
++      "engineer on #abc",
++      "on #252",
++      "engineer on #252 extra",
++      "#5 [unknown]",
++      "engineer on #5 [manual-comment]",
++      "",
++      undefined,
++    ]) {
++      expect(parseRunTitle(title)).toBeUndefined();
++    }
++  });
++
++  test("a node number that cannot exist reads nothing", () => {
++    for (const title of ["engineer on #0", "engineer on #-3", "#0", "#0 [manual-comment]"]) {
++      expect(parseRunTitle(title)).toBeUndefined();
++    }
++  });
++});
+diff --git a/src/domain/work/run-title.ts b/src/domain/work/run-title.ts
+new file mode 100644
+index 000000000..fe16c5662
+--- /dev/null
++++ b/src/domain/work/run-title.ts
+@@ -0,0 +1,56 @@
++/**
++ * The one place a run's display title is made and read.
++ *
++ * A run's title is how the machinery learns, from outside, which node a run is about and
++ * what kind of work it is: a `workflow_run` event and `gh run list` carry no inputs. The
++ * `run-name` of each workflow is a GitHub expression and cannot call `formatRunTitle`, so
++ * `tests/contract/run-title-sites.test.ts` holds each generated `run-name` to this shape
++ * and holds every reader of a title to `parseRunTitle`.
++ *
++ * Shapes (the kind is a suffix, so a title without one is a `turn`):
++ *   `#N`, `agent on #N`           — a run that takes a turn and reports
++ *   `#N [manual-comment]`         — the run of a person's comment; it hands the turn to
++ *                                   another run and takes none itself
++ */
++
++/**
++ * What a run is for. `turn`: it takes the node's turn and owes the thread an ending.
++ * `manual-comment`: it only routes a person's comment — to the runner on an issue, to
++ * validation on a pull request — so a death before a claim is not a handover nobody took.
++ */
++export type RunKind = "turn" | "manual-comment";
++
++export interface RunTitle {
++  /**
++   * The agent the run was asked for, from the runner's title. `undefined` when the title
++   * carries the node alone; the notice reads that run's agent off the thread.
++   */
++  readonly agent: string | undefined;
++  readonly number: number;
++  readonly kind: RunKind;
++}
++
++/** The title a run of `kind` on node `number` carries. */
++export function formatRunTitle(title: { agent?: string; number: number; kind: RunKind }): string {
++  const node = `#${title.number}`;
++  if (title.kind === "manual-comment") return `${node} [manual-comment]`;
++  return title.agent === undefined ? node : `${title.agent} on ${node}`;
++}
++
++/**
++ * The node and kind a run's display title carries, or `undefined` when the title is not one
++ * this machinery wrote (including `Atomaton Manual Comment`, the name a pull request's
++ * comment run carried before it was titled by its node).
++ */
++export function parseRunTitle(displayTitle: string | undefined): RunTitle | undefined {
++  const match = /^(?:(\S+) on )?#(\d+)(?: \[([a-z-]+)\])?$/.exec((displayTitle ?? "").trim());
++  if (!match) return undefined;
++  const number = Number(match[2]);
++  if (!Number.isInteger(number) || number <= 0) return undefined;
++  const suffix = match[3];
++  if (suffix === undefined) return { agent: match[1], number, kind: "turn" };
++  if (suffix === "manual-comment" && match[1] === undefined) {
++    return { agent: undefined, number, kind: "manual-comment" };
++  }
++  return undefined;
++}
+diff --git a/src/domain/work/stale-lock.test.ts b/src/domain/work/stale-lock.test.ts
+index 9e424c586..1c4cb932f 100644
+--- a/src/domain/work/stale-lock.test.ts
++++ b/src/domain/work/stale-lock.test.ts
+@@ -2,6 +2,7 @@ import { DEFAULT_CHECK_WAIT_MINUTES, WAIT_MARGIN_MINUTES } from "../delivery/wav
+ import { describe, expect, test } from "bun:test";
+ import {
+   ASK_RUN_GRACE_MINUTES,
++  ASK_UNSEEN_GRACE_SECONDS,
+   AWAITING_CHECKS_GRACE_MINUTES,
+   CLAIM_WITHOUT_RUN_MINUTES,
+   PARK_COLLECTION_MINUTES,
+@@ -426,7 +427,28 @@ describe("the machinery's standing ask (#985)", () => {
+       "hold",
+     );
+     expect(verdictOf(standing({ answered: true }))).toBe("hold");
+-    expect(verdictOf(standing({ settled: true }))).toBe("hold");
++    expect(verdictOf(standing({ settled: true, at: ago(0) }))).toBe("hold");
++  });
++
++  describe("a settled ask is judged by the run facts, not by the settlement", () => {
++    const settled = (run: RunPresenceRead, over: Partial<StandingAsk> = {}) =>
++      verdictOf(standing({ settled: true, run, ...over }));
++    const secondsAgo = (seconds: number): string => new Date(NOW - seconds * 1000).toISOString();
++
++    test("a failed run after the ask with nothing running is stale", () => {
++      expect(settled({ read: true, live: false, lastEnded: ended("failure") })).toBe("release");
++    });
++
++    test("a run before the ask, a cancelled run, or a live run is fresh", () => {
++      expect(settled({ read: true, live: false, lastEnded: ended("failure", -5) })).toBe("hold");
++      expect(settled({ read: true, live: false, lastEnded: ended("cancelled") })).toBe("hold");
++      expect(settled({ read: true, live: true, lastEnded: ended("failure") })).toBe("hold");
++    });
++
++    test("with no run after the ask, 30 seconds is the line", () => {
++      expect(settled(NO_RUN, { at: secondsAgo(ASK_UNSEEN_GRACE_SECONDS - 1) })).toBe("hold");
++      expect(settled(NO_RUN, { at: secondsAgo(ASK_UNSEEN_GRACE_SECONDS) })).toBe("release");
++    });
+   });
+ 
+   test("a claimed ask whose run failed and left no ending is stranded", () => {
+diff --git a/src/domain/work/stale-lock.ts b/src/domain/work/stale-lock.ts
+index cfdf83599..45c9f75a6 100644
+--- a/src/domain/work/stale-lock.ts
++++ b/src/domain/work/stale-lock.ts
+@@ -187,6 +187,19 @@ export const AWAITING_CHECKS_GRACE_MINUTES = 60;
+  */
+ export const ASK_RUN_GRACE_MINUTES = AWAITING_CHECKS_GRACE_MINUTES;
+ 
++/**
++ * How old a settled, unclaimed ask must be before "no run came after it" is believed.
++ *
++ * Not the 60-minute grace: a settlement says the run that was to take the ask is already
++ * over, so only the Actions index lag and the patrol's own timing are left to cover. The
++ * seconds keep the patrol from taking up an ask written just before it ran.
++ *
++ * "No run" means no run the patrol's run listing can see. A Manual Comment run on a pull
++ * request carries no pull request number in its name, so it is invisible here; that is
++ * the run-naming's to fix, and this judgement assumes the visible runs are all there are.
++ */
++export const ASK_UNSEEN_GRACE_SECONDS = 30;
++
+ /**
+  * How long a validation hold on a pull request still counts as a validation in flight.
+  *
+@@ -292,7 +305,12 @@ export interface StandingAsk {
+    * waiting here.
+    */
+   readonly answered: boolean;
+-  /** A `wrapped-up` handover record names it — the run that was to take it is over and took nothing. */
++  /**
++   * A `wrapped-up` handover record names it. This is NOT a run's report: it only says a
++   * writer saw the run that was to take it stop, which says nothing about whether the
++   * request was served. `askFreshness` judges a settled ask by the run facts
++   * (`runVanishedAfter`), like a claimed one.
++   */
+   readonly settled: boolean;
+   /**
+    * What GitHub says about a run for this node — the `node` half of the canonical
+@@ -343,7 +361,7 @@ export function claimFreshness(claim: ClaimLock, liveness: ClaimLiveness, nowMs:
+  * Only `failure`: a run that succeeded without an ending, or was cancelled or stopped, is not
+  * one a restart is known to fix. A run that cannot be dated after the ask is not this ask's.
+  */
+-function claimedRunVanished(ask: StandingAsk): boolean {
++function runVanishedAfter(ask: StandingAsk): boolean {
+   if (!ask.run.read || ask.run.live) return false;
+   const ended = ask.run.lastEnded;
+   if (ended === undefined || !ended.failure) return false;
+@@ -372,8 +390,16 @@ function claimedRunVanished(ask: StandingAsk): boolean {
+  * coming. The same goes for an ask whose time cannot be read: it may be a second old.
+  */
+ export function askFreshness(ask: StandingAsk, nowMs: number): LockFreshness {
+-  if (ask.answered || ask.settled) return "fresh";
+-  if (ask.claimed) return claimedRunVanished(ask) ? "stale" : "fresh";
++  if (ask.answered) return "fresh";
++  if (ask.claimed || ask.settled) {
++    if (runVanishedAfter(ask)) return "stale";
++    // Settled and never claimed, with no run at all after it: nobody is coming.
++    if (!ask.claimed && ask.run.read && !ask.run.live && ask.run.lastEnded === undefined) {
++      const ageSeconds = (ageMinutes(ask.at, nowMs) ?? Number.NEGATIVE_INFINITY) * 60;
++      return ageSeconds >= ASK_UNSEEN_GRACE_SECONDS ? "stale" : "fresh";
++    }
++    return "fresh";
++  }
+   if (!ask.run.read) return "unknown";
+   if (ask.run.live) return "fresh";
+   const age = ageMinutes(ask.at, nowMs);
+diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
+index 7464d58d9..826ff2d82 100644
+--- a/src/entrypoints/machinery/patrol-turns.test.ts
++++ b/src/entrypoints/machinery/patrol-turns.test.ts
+@@ -1035,6 +1035,16 @@ describe("patrol-turns.ts", () => {
+     expect(dispatched(r.ghCalls)).toBeUndefined();
+   });
+ 
++  test("a person's /reviewer run on a pull request is the node's live run, so the request is not re-dispatched", () => {
++    const live: FakeGhRule = {
++      match: ["run", "list"],
++      stdout: JSON.stringify([{ databaseId: 7, displayTitle: "#5 [manual-comment]", status: "in_progress" }]),
++    };
++    const r = run(PASS, rules([marker(900, "reviewer", 3)], [live]));
++    expect(r.status).toBe(0);
++    expect(dispatched(r.ghCalls)).toBeUndefined();
++  });
++
+   test("the run listing is read once per workflow however many nodes are open", () => {
+     const stale = [marker(900, "reviewer", 3)];
+     // Every node has a live run, so each is judged and none is re-dispatched: a dispatch
+@@ -1414,6 +1424,55 @@ describe("patrol-turns.ts", () => {
+       const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+       expect(notice, "the escalation names the person and carries the record that stops the next pass").toContain("@alice");
+     });
++
++    describe("when GitHub's API limit (HTTP 403) refused the validation dispatch", () => {
++      const LIMITED = "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)";
++      const listed = { body: AGENT_BODY, created_at: hoursAgo(1) };
++      /** An attempt a previous pass recorded, quoting the refusal as `validationRecordBody` does. */
++      const refusedAttempt = (id: number, attempt: number, hours: number) => ({
++        ...record(id, "redispatched", hours),
++        body: validationRecordBody(attempt, LIMITED),
++      });
++      const quota = (remaining: number): FakeGhRule => ({
++        match: ["api", "rate_limit"],
++        stdout: JSON.stringify({ resources: { core: { limit: 5000, used: 5000 - remaining, remaining, reset: 1_800_000_000 } } }),
++      });
++
++      test("a pull request with no hold is dispatched again by the next pass, counted as the next attempt", () => {
++        const r = run(
++          PASS,
++          pullRequestRules([refusedAttempt(910, 1, 1)], { listed, headCommittedAt: hoursAgo(1) }),
++        );
++        expect(r.status).toBe(0);
++        expect(dispatched(r.ghCalls)).toContain("number=5");
++        const recorded = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
++        expect(recorded).toContain(`attempt 2 of ${PATROL_ATTEMPT_LIMIT}`);
++      });
++
++      test("the third refusal tells a person, with the refusal quoted, through the same escalation as an agent's", () => {
++        const r = run(
++          PASS,
++          pullRequestRules([refusedAttempt(910, 1, 3), refusedAttempt(911, 2, 2), refusedAttempt(912, 3, 1)], {
++            listed: { ...listed, created_at: hoursAgo(4) },
++            headCommittedAt: hoursAgo(4),
++          }),
++        );
++        expect(r.status).toBe(0);
++        expect(dispatched(r.ghCalls)).toBeUndefined();
++        const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
++        expect(notice).toContain("@alice");
++        expect(notice).toContain("API rate limit exceeded");
++      });
++
++      test("a pass deferred for low quota starts nothing, and the next pass does", () => {
++        const comments = [refusedAttempt(910, 1, 1)];
++        const options = { listed, headCommittedAt: hoursAgo(1) };
++        const deferred = run(PASS, [quota(150), ...pullRequestRules(comments, options)]);
++        expect(deferred.ghCalls).toEqual([["api", "rate_limit"]]);
++        const next = run(PASS, [quota(4000), ...pullRequestRules(comments, options)]);
++        expect(dispatched(next.ghCalls)).toContain("number=5");
++      });
++    });
+   });
+ 
+   /**
+@@ -1662,6 +1721,31 @@ describe("the label reconcile reaches only nodes with a turn history", () => {
+     expect(removedLabels(r.ghCalls)).toEqual([]);
+   });
+ 
++  test("a label write refused by a rate limit is made by the next pass", () => {
++    const labels = [{ name: "atomaton/in-progress" }];
++    const refused = run(PASS, [
++      { match: ["api", "labels", "DELETE"], code: 1, stdout: RATE_LIMITED },
++      listed({ comments: 1, labels }),
++      ...rulesWearing([], ["atomaton/in-progress"]),
++    ]);
++    expect(refused.status).toBe(0);
++    const next = run(PASS, [listed({ comments: 1, labels }), ...rulesWearing([], ["atomaton/in-progress"])]);
++    expect(removedLabels(next.ghCalls)).toEqual(["atomaton/in-progress"]);
++  });
++
++  test("a pass deferred for low quota writes no label, and the next pass does", () => {
++    const labels = [{ name: "atomaton/in-progress" }];
++    const quota = (remaining: number): FakeGhRule => ({
++      match: ["api", "rate_limit"],
++      stdout: JSON.stringify({ resources: { core: { limit: 5000, used: 5000 - remaining, remaining, reset: 1_800_000_000 } } }),
++    });
++    const body = [listed({ comments: 1, labels }), ...rulesWearing([], ["atomaton/in-progress"])];
++    const deferred = run(PASS, [quota(150), ...body]);
++    expect(removedLabels(deferred.ghCalls)).toEqual([]);
++    const next = run(PASS, [quota(4000), ...body]);
++    expect(removedLabels(next.ghCalls)).toEqual(["atomaton/in-progress"]);
++  });
++
+   test("a write refused by a rate limit is left to the next pass, not raised", () => {
+     const r = run(PASS, [
+       { match: ["api", "labels", "DELETE"], code: 1, stdout: RATE_LIMITED },
+@@ -1880,3 +1964,43 @@ describe("a run that failed on a temporary provider fault and left its ask unans
+     expect(posted(r.ghCalls)).toEqual([]);
+   });
+ });
++
++/**
++ * #1966: a run that fails before it takes a request (a GitHub 5xx, a 429) leaves a
++ * `wrapped-up` record, which used to make the request read as settled and never re-dispatched.
++ * A settlement is not a report: the request stands, nothing reported, no run is going.
++ */
++describe("a person's request whose run died before taking it", () => {
++  const failedRun = (conclusion: string, hours: number): FakeGhRule => ({
++    match: ["run", "list"],
++    stdout: JSON.stringify([
++      { databaseId: 8, displayTitle: "engineer on #5", status: "completed", conclusion, createdAt: hoursAgo(hours), url: "https://example.test/runs/8" },
++    ]),
++  });
++  const escalationOf = (r: ReturnType<typeof run>) =>
++    posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
++  const settled = () => [comment(900, "/engineer", 3), wrappedUp(901, 900, 2.8)];
++
++  test("a failed run after the ask, nothing running: re-dispatched as attempt 1, nobody mentioned", () => {
++    const r = run(PASS, rules([markerVisible(), ...settled()], [failedRun("failure", 2.9)]));
++    expect(r.status).toBe(0);
++    expect(dispatched(r.ghCalls)).toBeDefined();
++    const marked = markersPosted(r.ghCalls).join("\n");
++    expect(marked).toContain("atomaton:patrol=redispatched");
++    expect(marked).toContain(`attempt 1 of ${PATROL_ATTEMPT_LIMIT}`);
++    expect(marked).not.toContain("@");
++    expect(escalationOf(r)).toBeUndefined();
++  });
++
++  test("a run that was cancelled is left alone", () => {
++    const r = run(PASS, rules([markerVisible(), ...settled()], [failedRun("cancelled", 2.9)]));
++    expect(dispatched(r.ghCalls)).toBeUndefined();
++  });
++
++  test("after three re-dispatches a person is mentioned", () => {
++    const spent = Array.from({ length: PATROL_ATTEMPT_LIMIT }, (_, i) => record(910 + i, "redispatched", 2.7 - i * 0.1));
++    const r = run(PASS, rules([markerVisible(), ...settled(), ...spent], [failedRun("failure", 2.9)]));
++    expect(dispatched(r.ghCalls)).toBeUndefined();
++    expect(escalationOf(r)).toContain("@alice");
++  });
++});
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+index 3d38ec8e3..1f4b2bbb5 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.test.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+@@ -666,6 +666,18 @@ describe("reconcile-run-ending.ts", () => {
+     }
+   });
+ 
++  test("a manual-comment run that claimed nothing owes no settlement, whatever became of it", () => {
++    for (const conclusion of ["cancelled", "failure", "skipped"]) {
++      const r = run(
++        argv({ "display-title": `#${NUMBER} [manual-comment]`, conclusion }),
++        rulesFor({ comments: [command("/reviewer\nlook at this", ASK)] }),
++      );
++      expect(r.status, conclusion).toBe(0);
++      expect(postedNotice(r), conclusion).toBeUndefined();
++      expect(r.stderr, conclusion).toContain("only routes a comment");
++    }
++  });
++
+   /**
+    * The same record, on a node whose parent is parked on it — the shape #621 is about:
+    * the dead run is the one that would have carried this node to the close the parent's
+@@ -770,12 +782,10 @@ describe("reconcile-run-ending.ts", () => {
+     expect(r.ghCalls.filter((argv) => argv.includes("comment"))).toEqual([]);
+   });
+ 
+-  test("a manual-comment run on a pull request keeps the workflow's name and stays silent", () => {
+-    // A PR command dispatches validation instead of calling the runner — the run
+-    // completes without ever taking the turn. Its run-name is the workflow's own
+-    // name (the PR case of the expression), which no title shape reads as a node,
+-    // so the watch does nothing — not even the read. The PR chain is watched
+-    // through the runner run validation eventually starts.
++  test("a manual-comment run still carrying the workflow's old name stays silent", () => {
++    // A run started before pull-request comment runs were titled `#N [manual-comment]`
++    // keeps the workflow's own name, which no title shape reads as a node, so the watch
++    // does nothing — not even the read.
+     const r = run(argv({ "display-title": "Atomaton Manual Comment" }), rulesFor({ comments: [command("/reviewer ship it")] }));
+     expect(r.status).toBe(0);
+     expect(r.ghCalls).toEqual([]);
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts
+index 014c2b3fd..0f5c8eaa3 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.ts
+@@ -181,10 +181,10 @@ import {
+   askAwaitingRun,
+   askUnanswered,
+   endingLeftBy,
+-  parseRunTitle,
+   runDied,
+   turnClaimedBy,
+ } from "../../domain/work/run-report.ts";
++import { parseRunTitle, type RunKind } from "../../domain/work/run-title.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { runUrlOf } from "./lib/run-url.ts";
+ import { threadStandingOn } from "./lib/thread-standing.ts";
+@@ -451,7 +451,13 @@ function settleHandoverNeverTaken(args: {
+   // would have carried it to the close that park waits for (`parked-parent.ts`).
+   const body = handoverRecordBody(
+     decision.record,
+-    handoverFailureNotice(agent, runUrlOf(watchRunId), notify, parkedParentOf(repo, number)).join("\n"),
++    handoverFailureNotice(
++      agent,
++      runUrlOf(watchRunId),
++      ask.id > 0 ? "" : notify,
++      parkedParentOf(repo, number),
++      ask.id > 0,
++    ).join("\n"),
+   );
+   const posted = commentOnDetailed(repo, number, body);
+   if (!posted.ok) {
+@@ -476,16 +482,25 @@ function watchEnding(args: {
+   number: number;
+   watchRunId: number;
+   titledAgent: string | undefined;
++  kind: RunKind;
+   values: { conclusion?: string; "started-at"?: string };
+   standing: ReadableStanding;
+ }): boolean {
+-  const { repo, number, watchRunId, titledAgent, values, standing } = args;
++  const { repo, number, watchRunId, titledAgent, kind, values, standing } = args;
+ 
+   // The gate, one rule for every watched run (#285): the thread says who took the
+   // turn and who reported, both by run id. Claimed and unreported is the whole
+   // notice; anything else is silence.
+   const claimedAsk = turnClaimedBy(standing.comments, watchRunId, endingWalkReaders);
+   if (claimedAsk === undefined) {
++    // A manual-comment run routes a person's comment and takes no turn itself: on an
++    // issue the runner it dispatches claims, on a pull request validation runs first and
++    // the runner after it. Its claimlessness is its design, so a request standing
++    // unclaimed is not a handover nobody took.
++    if (kind === "manual-comment") {
++      console.error(`reconcile-run-ending: run ${watchRunId} on #${number} only routes a comment and claims no turn; nothing to do`);
++      return false;
++    }
+     // No claim: this run took no turn. That used to be silence whatever happened to
+     // it — a run the thread cannot name owes the thread nothing — but a handover the
+     // machinery placed and nobody took is exactly what a cancel, a timeout or a lost
+@@ -606,7 +621,7 @@ function main(): void {
+     return;
+   }
+ 
+-  const { agent: titledAgent, number } = title;
++  const { agent: titledAgent, number, kind } = title;
+   const watchRunId = Number(values["run-id"]);
+   if (!Number.isInteger(watchRunId) || watchRunId <= 0) {
+     console.error(
+@@ -631,7 +646,7 @@ function main(): void {
+     return;
+   }
+ 
+-  const posted = watchEnding({ repo, number, watchRunId, titledAgent, values, standing });
++  const posted = watchEnding({ repo, number, watchRunId, titledAgent, kind, values, standing });
+ 
+   // The one exit that moves the labels, whatever the watch did above — a path that stops
+   // early must not leave the dead run's `atomaton/in-progress` behind (#1769). A record
+diff --git a/src/entrypoints/machinery/report-pre-claim-failure.ts b/src/entrypoints/machinery/report-pre-claim-failure.ts
+index ba2b0b3f9..736a65259 100644
+--- a/src/entrypoints/machinery/report-pre-claim-failure.ts
++++ b/src/entrypoints/machinery/report-pre-claim-failure.ts
+@@ -53,20 +53,20 @@
+  * visible in this writer's own ask and run, which is why the record used to say "no
+  * further run is coming" over the successor that was starting.
+  *
+- * ## Why it does not re-dispatch itself, and when it stays silent
++ * ## Why it does not re-dispatch itself: the patrol counts and does it
+  *
+- * The failure that filed this was transient: a non-standard HTTP 618 from a release
+- * download, four minutes after the same URL answered. A run that stopped before the claim
+- * has done nothing yet, so starting its request again is safe, and the patrol does it:
+- * the ask stands unclaimed with nothing live behind it, and each restart is counted from
+- * the thread's own records (`restartDecision`). So when that decision is `restart`, this
+- * script writes NOTHING — a handover record would settle the ask the patrol is to restart,
+- * and its mention would tell a person about a failure that heals itself. The label step
+- * beside it asks the same decision and says `waiting-for-retry`.
++ * A run that stopped before the claim has done nothing yet, so starting its request again
++ * is safe whatever stopped it, transient or not. The patrol does it, counting each restart
++ * from the thread's own records (`restartDecision`) and re-dispatching up to
++ * `PATROL_ATTEMPT_LIMIT` times before a person is told. The record this script writes does
++ * not stop that: a `wrapped-up` settlement followed by a failed run with nothing live
++ * reads as stale (`askFreshness`). So when the decision is `restart`, this script writes
++ * NOTHING; the label step beside it asks the same decision and says `waiting-for-retry`.
+  *
+- * Everything the patrol would not restart keeps the record and the mention: the budget
+- * spent, a person's stop or comment after the ask, and a job GitHub cancelled (`--cancelled`,
+- * which the run listing cannot show from inside the job).
++ * Everything the patrol would not restart keeps the record: the budget spent, a person's
++ * stop or comment after the ask, and a job GitHub cancelled (`--cancelled`, which the run
++ * listing cannot show from inside the job). Those, and `ask = 0` (a new issue's body,
++ * which the patrol cannot find), keep the mention: nothing will re-dispatch them.
+  *
+  * ## What it does not say
+  *
+@@ -224,6 +224,9 @@ function main(): void {
+     // The parent, when it is parked on this node: the run that died is the one that
+     // would have carried this issue to the close the park waits for, and no other
+     // thread says the parent is waiting (`parked-parent.ts`).
++    // Mentions the person even when `ask > 0`: this record is reached only when the patrol
++    // will NOT restart (budget spent, a person's word after the ask, a cancelled job), so
++    // saying it re-dispatches would be false.
+     handoverFailureNotice(agent, values["run-url"] ?? "", notify, parkedParentOf(repo, number)).join("\n"),
+   );
+   const posted = commentOnDetailed(repo, number, body);
+diff --git a/src/workflows/atomaton-manual-comment.wac.ts b/src/workflows/atomaton-manual-comment.wac.ts
+index 380a6b821..f8c50c7b7 100644
+--- a/src/workflows/atomaton-manual-comment.wac.ts
++++ b/src/workflows/atomaton-manual-comment.wac.ts
+@@ -410,23 +410,14 @@ const prValidationStep = new TypedOutputsStep({
+ 
+ export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
+   name: "Atomaton Manual Comment",
+-  // The run's own name, carrying the node. The run watch (atomaton-run-watch)
+-  // triggers on this workflow's completion, and a `workflow_run` event carries no
+-  // inputs — the display title is how it learns the node. Most of this workflow's
+-  // runs dispatch nothing (an ordinary remark, a comment the guard removed), and
+-  // the watch's second gate is what keeps it silent on those; the title only has
+-  // to name the node.
+-  //
+-  // NOT on a pull request, though: `issue_comment` fires for pull requests too,
+-  // and a PR command dispatches validation instead of calling the runner, so that
+-  // run completes without taking the turn at all. A `#N` title there would read as
+-  // a node mid-run — the watch would post its "run ended without reporting" notice
+-  // while validation and the runner were still to come, and hand the guard to the
+-  // person while a run was about to take it. So PR runs keep the workflow's own
+-  // name, which no title shape reads as a node; the PR chain is watched through
+-  // the runner run that validation eventually starts, whose title carries the
+-  // agent. (`issue.pull_request` is present only when the comment is on one.)
+-  "run-name": "${{ github.event.issue.pull_request == null && format('#{0}', github.event.issue.number) || 'Atomaton Manual Comment' }}",
++  // The run's own name: the node and its kind (`formatRunTitle`, which a test holds this
++  // to). The run watch (atomaton-run-watch) triggers on this workflow's completion and a
++  // `workflow_run` event carries no inputs, so the title is how it learns the node.
++  // `issue_comment` fires for pull requests too, where a PR command dispatches validation
++  // and this run takes no turn. The `[manual-comment]` kind is what tells the watch such
++  // a run owes no ending, so a pull request's run is named by its node as well and patrol
++  // sees it as the node's live run.
++  "run-name": "#${{ github.event.issue.number }} [manual-comment]",
+   on: {
+     issue_comment: { types: ["created"] },
+   },
+diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
+index 12af2d854..97b75a355 100644
+--- a/tests/contract/generated-workflows.test.ts
++++ b/tests/contract/generated-workflows.test.ts
+@@ -249,11 +249,6 @@ describe("generated workflows", () => {
+     expect(load("atomaton-entry.yml")["run-name"], "an entry run is named after its node").toBe(
+       "#${{ github.event.issue.number }}",
+     );
+-    const manual = load("atomaton-manual-comment.yml")["run-name"] ?? "";
+-    expect(manual, "a comment on a pull request is not a node").toContain(
+-      "github.event.issue.pull_request == null",
+-    );
+-    expect(manual, "and anything else is").toContain("format('#{0}', github.event.issue.number)");
+   });
+ 
+   /** A recover command has to reach the runner as a session mode, and one that cannot be read has to say so. */
+diff --git a/tests/contract/run-title-sites.test.ts b/tests/contract/run-title-sites.test.ts
+new file mode 100644
+index 000000000..5d583da0f
+--- /dev/null
++++ b/tests/contract/run-title-sites.test.ts
+@@ -0,0 +1,77 @@
++/**
++ * run-title-sites.test.ts — a run's display title is made and read in one place.
++ *
++ * `domain/work/run-title.ts` holds `formatRunTitle` and `parseRunTitle`. Two readers each
++ * deciding for themselves what `#N` means is how a title's shape changes under one of them,
++ * so a title is not picked apart anywhere else, and each workflow's `run-name` — a GitHub
++ * expression that cannot call the function — is held to the function's output.
++ */
++import { describe, expect, test } from "bun:test";
++import { readFileSync, readdirSync } from "node:fs";
++import { join } from "node:path";
++import { formatRunTitle, type RunKind } from "../../src/domain/work/run-title.ts";
++
++const THE_ENTRANCE = "src/domain/work/run-title.ts";
++
++/**
++ * Check and Deploy runs are titled by a sha or a ref, not by a node, and are found by
++ * `includes` on that value. That is a different question from which node a run is about.
++ */
++const NOT_A_NODE_TITLE: Record<string, string> = {
++  "src/adapters/github/merge-signals.ts": "finds a Check run by the head sha its title names",
++  "src/adapters/actions/ci-run.ts": "finds a Check run by title",
++  "src/adapters/github/workflow-runs.ts": "finds a Check or Deploy run by title",
++};
++
++const TITLE_WORD = /display[-_ ]?title/i;
++/** A call or literal that takes text apart. */
++const PICKS_APART = /\.(?:match|matchAll|exec|test|split|replace|replaceAll|slice|substring|startsWith|endsWith|includes|indexOf)\(|new RegExp\(|=~/;
++
++function sourceFiles(): string[] {
++  return readdirSync("src", { recursive: true })
++    .map(String)
++    .map((name) => join("src", name).replaceAll("\\", "/"))
++    .filter((path) => path.endsWith(".ts") && !path.endsWith(".test.ts"));
++}
++
++/** Lines of `text` where a display title is handled and picked apart, comments aside. */
++export function titleReads(text: string): string[] {
++  return text
++    .split("\n")
++    .filter((line) => !/^\s*(?:\/\/|\*|\/\*)/.test(line))
++    .filter((line) => TITLE_WORD.test(line) && PICKS_APART.test(line));
++}
++
++describe("the one reader of a run's title", () => {
++  test("no module outside run-title.ts picks a display title apart", () => {
++    const offenders = sourceFiles()
++      .filter((path) => path !== THE_ENTRANCE && !(path in NOT_A_NODE_TITLE))
++      .filter((path) => titleReads(readFileSync(path, "utf8")).length > 0);
++    expect(offenders, `these read a run title themselves instead of calling parseRunTitle: ${offenders.join(", ")}`).toEqual([]);
++  });
++
++  test("the check sees a title read for what it is", () => {
++    expect(titleReads("const m = /^#(\\d+)$/.exec(run.displayTitle);")).toHaveLength(1);
++    expect(titleReads("run.display_title.includes(sha)")).toHaveLength(1);
++    expect(titleReads("parseRunTitle(run.displayTitle)?.number")).toEqual([]);
++    expect(titleReads("// displayTitle.split(' ')")).toEqual([]);
++  });
++});
++
++describe("each run-name is the shape formatRunTitle writes", () => {
++  const expressions: [string, RunKind, string | undefined][] = [
++    ["atomaton-runner.yml", "turn", "engineer"],
++    ["atomaton-entry.yml", "turn", undefined],
++    ["atomaton-validate-pr.yml", "turn", undefined],
++    ["atomaton-manual-comment.yml", "manual-comment", undefined],
++  ];
++  for (const [file, kind, agent] of expressions) {
++    test(file, () => {
++      const name = (Bun.YAML.parse(readFileSync(`dist/.github/workflows/${file}`, "utf8")) as { "run-name": string })["run-name"];
++      const rendered = name.replace(/\$\{\{\s*([^}]*?)\s*\}\}/g, (_, expression: string) =>
++        /agent/.test(expression) ? "engineer" : "42",
++      );
++      expect(rendered).toBe(formatRunTitle({ ...(agent === undefined ? {} : { agent }), number: 42, kind }));
++    });
++  }
++});
