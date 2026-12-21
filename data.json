@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T03:21:22.031Z",
-  "runNumber": "3122",
+  "generatedAt": "2026-12-21T03:23:31.558Z",
+  "runNumber": "1562",
   "issues": [
     {
       "number": 1872,
@@ -53,7 +53,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T03:20:25Z",
+              "updatedAt": "2026-12-21T03:21:24Z",
               "prs": []
             },
             {
@@ -980,6 +980,34 @@
       "prs": []
     },
     {
+      "number": 1908,
+      "title": "diff を渡す道具が、切ったときに全体の量と外れたファイルを言わない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1908",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T03:23:30Z",
+      "prs": []
+    },
+    {
+      "number": 1907,
+      "title": "search MCP の起動が外からのモデル取得を待ち、live-tools ガードが時々 300 秒で落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1907",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T03:22:48Z",
+      "prs": []
+    },
+    {
       "number": 1895,
       "title": "死んだ run（ジョブ 0 件など）の報告を待ち続け、人の !stop も効かない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1895",
@@ -1019,35 +1047,7 @@
         "done": 0,
         "total": 2
       },
-      "updatedAt": "2026-12-21T03:20:59Z",
-      "prs": []
-    },
-    {
-      "number": 1907,
-      "title": "search MCP の起動が外からのモデル取得を待ち、live-tools ガードが時々 300 秒で落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1907",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T03:20:35Z",
-      "prs": []
-    },
-    {
-      "number": 1908,
-      "title": "diff を渡す道具が、切ったときに全体の量と外れたファイルを言わない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1908",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T03:20:08Z",
+      "updatedAt": "2026-12-21T03:22:40Z",
       "prs": []
     },
     {
@@ -1061,7 +1061,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T03:20:05Z",
+      "updatedAt": "2026-12-21T03:22:05Z",
       "prs": []
     },
     {
