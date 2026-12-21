@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T01:43:23.385Z",
-  "runNumber": "3099",
+  "generatedAt": "2026-12-21T01:47:18.975Z",
+  "runNumber": "3098",
   "issues": [
     {
       "number": 1759,
@@ -474,7 +474,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T01:42:59Z"
+          "updatedAt": "2026-12-21T01:47:16Z"
         }
       ]
     },
@@ -763,8 +763,18 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T01:35:49Z",
-              "prs": []
+              "updatedAt": "2026-12-21T01:47:14Z",
+              "prs": [
+                {
+                  "number": 1906,
+                  "title": "ガードを requestOf だけで判断する（#1898 の 1/6）",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1906",
+                  "state": "OPEN",
+                  "draft": false,
+                  "checks": "PENDING",
+                  "updatedAt": "2026-12-21T01:47:28Z"
+                }
+              ]
             }
           ],
           "progress": {
