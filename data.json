@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T11:38:27.213Z",
-  "runNumber": "3249",
+  "generatedAt": "2026-12-21T11:39:19.593Z",
+  "runNumber": "3243",
   "issues": [
     {
       "number": 1895,
@@ -73,7 +73,7 @@
           "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T11:38:23Z"
+          "updatedAt": "2026-12-21T11:38:42Z"
         },
         {
           "number": 1933,
@@ -223,7 +223,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T11:36:13Z"
+              "updatedAt": "2026-12-21T11:39:17Z"
             }
           ]
         }
@@ -291,7 +291,7 @@
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-21T11:36:39Z",
+                  "updatedAt": "2026-12-21T11:38:52Z",
                   "prs": []
                 }
               ],
@@ -1244,6 +1244,20 @@
       "parent": null,
       "children": [
         {
+          "number": 1981,
+          "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1981",
+          "state": "open",
+          "parent": 1978,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T11:39:17Z",
+          "prs": []
+        },
+        {
           "number": 1982,
           "title": "Find why the base-merge pushes on PR #1942 started no validation",
           "url": "https://github.com/yuma-seno/atomaton/issues/1982",
@@ -1256,27 +1270,13 @@
           },
           "updatedAt": "2026-12-21T11:37:22Z",
           "prs": []
-        },
-        {
-          "number": 1981,
-          "title": "Dispatch validation after every push to a PR branch, including retried up-to-date pushes",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1981",
-          "state": "open",
-          "parent": 1978,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T11:37:15Z",
-          "prs": []
         }
       ],
       "progress": {
         "done": 0,
         "total": 2
       },
-      "updatedAt": "2026-12-21T11:37:26Z",
+      "updatedAt": "2026-12-21T11:39:18Z",
       "prs": []
     },
     {
