@@ -40,6 +40,7 @@ import { readPullRequestDiff, readPullRequestObject } from "../../adapters/githu
 import { AGENT_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, withoutTags } from "../../adapters/github/tags.ts";
 import { keptCommentIds, listComments, type Comment } from "../../adapters/github/thread.ts";
 import { isNodeType } from "../../domain/work/node-type.ts";
+import { truncationMarker } from "./lib/diff-truncation.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -318,7 +319,7 @@ function fetchPrEvents(
   if (diff) {
     const truncated = diff.slice(0, maxDiffChars);
     let diffContent = "```diff\n" + truncated + "\n```";
-    if (diff.length > maxDiffChars) diffContent += `\n\n*[Diff truncated at ${maxDiffChars} characters due to size]*`;
+    if (diff.length > maxDiffChars) diffContent += "\n\n" + truncationMarker(diff, maxDiffChars);
     events.push({
       id: `pr-${number}-diff`,
       event_type: "pr_diff",
