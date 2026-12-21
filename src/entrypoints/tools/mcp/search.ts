@@ -314,6 +314,33 @@ function cacheDirectory(): string {
   return `${base}/${MODEL_CACHE_DIR}`;
 }
 
+/**
+ * How long one search waits for the reranker before answering in first-stage order.
+ *
+ * transformers.js sets no timeout on its download: an endpoint that accepts the
+ * connection and never answers leaves `from_pretrained` pending forever (measured
+ * against a silent local socket, still pending after 8s). Without a bound, every
+ * search would hang on it. Longer than a cold download plus session start (63.9s
+ * measured) would be pointless against atoma's request timeout, so this is shorter;
+ * the load itself keeps going, and a later search uses it once it lands.
+ */
+const RERANKER_WAIT_MS = 45_000;
+
+async function rerankerWithinBudget(): Promise<Reranker | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`the reranker was not ready after ${RERANKER_WAIT_MS / 1000}s`)),
+      RERANKER_WAIT_MS,
+    );
+  });
+  try {
+    return await Promise.race([loadReranker(), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function loadRerankerOnce(): Promise<Reranker | undefined> {
   // Asked before the import below, which is the heavy part: a repository that turned
   // reranking off must not pay for it, and a test that runs this server must not
@@ -333,6 +360,13 @@ async function loadRerankerOnce(): Promise<Reranker | undefined> {
   const { AutoTokenizer, AutoModelForSequenceClassification, env: transformersEnv } = await import(
     "@huggingface/transformers"
   );
+  // Concurrent jobs sharing this directory cannot corrupt each other: transformers.js
+  // (checked in 4.3.2, `utils/cache/FileCache.js` `put`) writes each file to a
+  // `.tmp.<pid>.<random>` path and renames it into place, so a reader sees a whole
+  // file or none. Two jobs may both download; neither sees a torn file. A per-job
+  // directory was rejected: it would defeat the `actions/cache` restore this path is
+  // shared with the runner for. The package is unpinned, so an upgrade that dropped
+  // the rename would need this revisited.
   transformersEnv.cacheDir = cacheDirectory();
   log(`model cache: ${transformersEnv.cacheDir}`);
   const started = Date.now();
@@ -412,7 +446,7 @@ async function searchIssues(a: z.infer<typeof SEARCH_SCHEMA>): Promise<string> {
 
   let ordered = candidates;
   try {
-    const reranker = await loadReranker();
+    const reranker = await rerankerWithinBudget();
     const scores = reranker ? await reranker.score(a.query, documents) : undefined;
     if (scores) ordered = candidates
       .map((match, i) => [match, scores[i] ?? 0] as const)
@@ -559,7 +593,7 @@ async function searchCode(a: z.infer<typeof CODE_SCHEMA>): Promise<string> {
   let ordered = candidates;
   try {
     const documents = candidates.map((match) => codeDocumentFor(passages[match.passage]!));
-    const reranker = await loadReranker();
+    const reranker = await rerankerWithinBudget();
     const scores = reranker ? await reranker.score(a.query, documents) : undefined;
     if (scores) ordered = candidates
       .map((match, i) => [match, scores[i] ?? 0] as const)
@@ -622,29 +656,29 @@ const { tools, dispatch: rawDispatch } = buildMcpTools([
 // note about it, so it keeps what it found. See `withoutBookkeeping`.
 const dispatch = withoutBookkeeping(rawDispatch, ["search_issues"]);
 
-async function main(): Promise<void> {
-  // Start the reranker load now, and do not await it. The 63.9 seconds it takes
-  // are the same either way; what changes is whether they are spent inside the
-  // first search_issues call -- where they exceeded atoma's request timeout and
-  // the call failed -- or during the minute the agent spends reading the issue
-  // before it searches for anything.
-  //
-  // Not awaited, so a server whose model cannot be fetched still serves: the
-  // failure surfaces on the first search, which falls back to the first-stage
-  // ranking rather than returning nothing. Awaiting here would instead hold up
-  // the MCP handshake and take the whole run down with it.
-  //
-  // The rejection handler is what keeps a promise nobody has awaited yet from
-  // becoming an unhandled rejection, which is fatal.
-  void loadReranker().catch((error) => {
-    // The earliest moment this could have been noticed. Not yet a worse answer --
-    // the first search retries -- but if that fails too it is, and this is the line
-    // that names the cause.
+/**
+ * Starts the reranker load once the client has finished the handshake.
+ *
+ * The 63.9 seconds a cold load takes are the same either way; what changes is whether
+ * they are spent inside the first search_issues call -- where they exceeded atoma's
+ * request timeout -- or during the minute the agent spends reading the issue first.
+ *
+ * It starts here, not before `serveMcpServer`, so nothing about the model -- the
+ * import, the network, the ONNX session -- can sit in front of `initialize`. A
+ * server whose model cannot be fetched still serves: a search falls back to the
+ * first-stage ranking. The rejection handler keeps a promise nobody has awaited yet
+ * from becoming an unhandled rejection, which is fatal.
+ */
+function preloadReranker(): void {
+  loadReranker().catch((error) => {
     report(
       "warning",
       `could not preload the reranker (${(error as Error).message}); the first search will try again`,
     );
   });
-  await serveMcpServer({ name: "atomaton-search-mcp", version: "1.0.0", tools, dispatch, log });
+}
+
+async function main(): Promise<void> {
+  await serveMcpServer({ name: "atomaton-search-mcp", version: "1.0.0", tools, dispatch, log, onInitialized: preloadReranker });
 }
 if (import.meta.main) void main();

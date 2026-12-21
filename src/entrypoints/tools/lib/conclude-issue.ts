@@ -12,6 +12,7 @@ import {
   forceCloseComment,
   unlaunchedChildrenMessage,
 } from "../../../domain/work/close-readiness.ts";
+import { issueLinks } from "../../../adapters/github/issue-links.ts";
 import { siblingsHoldingClose } from "../../../adapters/github/sibling-check.ts";
 import { remainingIssueBranches } from "../../../adapters/github/remaining-branches.ts";
 import { actorOfIsBot } from "../../../adapters/github/actor.ts";
@@ -166,6 +167,7 @@ export async function concludeIssue(
       notify: resolveNotify(repo, issue),
       body,
       state: readTargetState(issue, repo),
+      madeNothing: madeNothing(repo, issue),
     });
     // The request goes above the conclusion, not after it. It is the
     // only sentence in the comment addressed to the person reading it.
@@ -252,6 +254,19 @@ export async function concludeIssue(
   const aggregation = await dispatchOrchestratorIfSubIssueReady(repo, issue);
   console.error(describeGateResult(aggregation, issue));
   return { outcome: "closed", aggregation, commentId };
+}
+
+/**
+ * Whether the thread visibly holds nothing: no pull request and no sub-issue (#1920).
+ *
+ * A commit is covered without being read: the issue's branch is still on the remote
+ * (the gate above has already held the close) or its pull request merged and shows here.
+ * An unreadable link list is not "nothing" — asserting it would be a claim nobody checked.
+ */
+function madeNothing(repo: string, issue: number): boolean {
+  const links = issueLinks(repo, issue);
+  if (links.unavailable !== undefined) return false;
+  return links.children.length === 0 && links.pullRequests.length === 0;
 }
 
 /**
