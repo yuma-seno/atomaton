@@ -42,11 +42,10 @@ import {
 import { validationHoldStale } from "../../domain/work/stale-lock.ts";
 import type { MergeStanding } from "../../domain/work/thread-standing.ts";
 import {
-  mirrorCheckRuns,
   standingVerdicts,
+  type CiRunVerdict,
   type ReportedCheckRun,
 } from "../../domain/delivery/standing-verdict.ts";
-import { conclusionPassed } from "../../domain/work/pr-validation.ts";
 import { pathPatternListProblem, pathPatternProblem } from "../../domain/delivery/path-patterns.ts";
 import {
   matchMergeGates,
@@ -98,7 +97,14 @@ interface CheckRunsResponse {
 }
 
 interface WorkflowRunsResponse {
-  workflow_runs?: { name?: string; status?: string; conclusion?: string | null; display_title?: string; updated_at?: string }[];
+  workflow_runs?: {
+    name?: string;
+    status?: string;
+    conclusion?: string | null;
+    display_title?: string;
+    created_at?: string;
+    run_started_at?: string;
+  }[];
 }
 
 function log(message: string): void {
@@ -350,22 +356,29 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {
  * question must not refuse a merge, and a failed read here costs one duplicate validation
  * at worst.
  */
-function readCiRunsNamingHead(
-  repo: string,
-  sha: string,
-): { active: ActiveRun[]; namesHead: boolean; lastPassedAt: string } {
+/** What the CI runs that name a head say: those still going, whether any exists, and the newest. */
+interface CiRunsNamingHead {
+  active: ActiveRun[];
+  namesHead: boolean;
+  /** The latest attempt of the run that started last; `undefined` when none names the head. */
+  latest?: CiRunVerdict;
+}
+
+const NO_CI_RUNS: CiRunsNamingHead = { active: [], namesHead: false };
+
+function readCiRunsNamingHead(repo: string, sha: string): CiRunsNamingHead {
   const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
   const { code, stdout, stderr } = ghRead("api", `repos/${repo}/actions/workflows/${workflow}/runs?per_page=100`);
   if (code) {
     log(`WARN could not list the runs of ${workflow} that name ${sha}: ${stderr || stdout}`);
-    return { active: [], namesHead: false, lastPassedAt: "" };
+    return NO_CI_RUNS;
   }
   let answer: WorkflowRunsResponse;
   try {
     answer = stdout ? (JSON.parse(stdout) as WorkflowRunsResponse) : {};
   } catch {
     log(`WARN could not parse the runs of ${workflow}`);
-    return { active: [], namesHead: false, lastPassedAt: "" };
+    return NO_CI_RUNS;
   }
   const naming = (answer?.workflow_runs ?? []).filter((run) => (run.display_title ?? "").includes(sha));
   return {
@@ -376,12 +389,16 @@ function readCiRunsNamingHead(
         evidence: { status: run.status ?? "unknown" },
       })),
     namesHead: naming.length > 0,
-    // A Re-run keeps the run id and the head, and moves `updated_at` to when the new
-    // attempt ended, so this is when CI last said "pass" about the commit.
-    lastPassedAt: naming
-      .filter((run) => run.status === "completed" && conclusionPassed(run.conclusion ?? null))
-      .map((run) => run.updated_at ?? "")
-      .reduce((a, b) => (b > a ? b : a), ""),
+    // `status` and `conclusion` of a listed run are those of its LATEST attempt, and a
+    // Re-run moves `run_started_at` to that attempt's start while `created_at` stays, so
+    // the newest-started run is the one CI last spoke through, whichever attempt it is.
+    latest: naming
+      .map((run) => ({
+        startedAt: run.run_started_at ?? run.created_at ?? "",
+        status: run.status ?? "",
+        conclusion: run.conclusion ?? null,
+      }))
+      .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))[0],
   };
 }
 
@@ -574,27 +591,15 @@ export function gatherMergeSignals(
   const runs = sha
     ? json<CheckRunsResponse>("api", `repos/${repo}/commits/${sha}/check-runs?filter=all&per_page=100`)
     : null;
-  const ciRuns = sha ? readCiRunsNamingHead(repo, sha) : { active: [], namesHead: false, lastPassedAt: "" };
-  // A CI run dispatched at the default branch carries no check run onto this commit, so
-  // a Re-run that passes leaves the failing mirror as the only answer and nothing says it
-  // is behind. Stand it in as the job's own passing run of each mirrored name, and the
-  // rule that already calls a mirror stale (`standing-verdict.ts`) reads it.
-  const reported = runs?.check_runs ?? [];
-  const ciPassed: ReportedCheckRun[] = ciRuns.lastPassedAt
-    ? mirrorCheckRuns(reported).map((mirror) => ({
-        name: mirror.name,
-        status: "completed",
-        conclusion: "success",
-        external_id: "ci-run-rerun",
-        completed_at: ciRuns.lastPassedAt,
-      }))
-    : [];
-  const checks = standingVerdicts([...reported, ...ciPassed]);
   // Read every time, not only when a required context is absent: the question it
   // answers — is anything still running on this commit — is the one that turns an
   // absence into `checks-pending`, and a conditional read would put the condition in
   // two places. `signals.checks` is what the caller reads; this is what decides
   // whether an absence there is a missing run or a run that has not registered.
+  const ciRuns = sha ? readCiRunsNamingHead(repo, sha) : NO_CI_RUNS;
+  // The mirror is judged against what CI's run says NOW (its latest attempt), not against
+  // the attempt the mirror happened to copy: a Re-run changes the run and nothing on the head.
+  const checks = standingVerdicts(runs?.check_runs ?? [], ciRuns.latest);
   const activeRuns = sha ? [...readActiveRuns(repo, sha), ...ciRuns.active] : [];
   // Whether anything at all says a run was started for this commit: a check run of any
   // name, a run still going on it, or a CI run whose title names it. See

@@ -573,7 +573,8 @@ type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children" 
  *     else from the later of the pull request's creation and its head commit — so the entry
  *     workflow's own start gets its window first and is not started twice;
  *   - no run for the node is queued or running, a validation included (`liveRunForNode`);
- *   - nothing was ever started for the head commit (`headStarted`).
+ *   - nothing was ever started for the head commit (`headStarted`), or what was started has
+ *     since concluded differently from the mirror on the head (a Re-run of CI's run).
  *
  * Whose turn it is does not enter, except for a hold: starting CI takes nobody's turn, and a
  * head with no required check cannot be merged whoever holds it.
@@ -603,7 +604,10 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
   const { standing: pullRequest, refs } = gatherMergeSignals(repo, number, (why) => {
     throw new Error(why);
   });
-  if (!pullRequest.isOpen || pullRequest.headStarted) {
+  // A head CI has already answered for is validated again only when its mirror disagrees
+  // with CI's run as it stands now — a person's Re-run changes the run and nothing on the head.
+  const mirrorBehind = pullRequest.checks.some((check) => check.stale);
+  if (!pullRequest.isOpen || (pullRequest.headStarted && !mirrorBehind)) {
     // Not an unvalidated head: the ordinary judgement (a standing handoff) is still owed.
     log(`#${number}: the head already had CI started or the pull request is closed, so no validation is restarted`);
     return undefined;

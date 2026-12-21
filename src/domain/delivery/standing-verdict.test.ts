@@ -165,3 +165,36 @@ describe("the mirror, told apart from the workflow's own run", () => {
     expect(mirrorCheckRuns(listed).map((run) => run.id)).toEqual([11]);
   });
 });
+
+// CI is dispatched at the default branch, so its run leaves no check run on the head and a
+// person's Re-run changes the run alone. The listing reports the run's LATEST attempt, so
+// whichever attempt that is, the mirror either agrees with it or is behind it.
+describe("a mirror against the latest attempt of CI's run", () => {
+  const stale = (mirrorConclusion: string, ci: { status: string; conclusion: string | null }) =>
+    standingVerdict([mirror(mirrorConclusion)], CHECK, ci);
+
+  test.each([
+    ["failure", "success", true], // first attempt failed, Re-run passed
+    ["success", "failure", true], // first attempt passed, Re-run failed
+    ["failure", "failure", false],
+    ["success", "success", false],
+    ["failure", "timed_out", false],
+  ])("a %s mirror beside a CI run that is now %s is stale: %p", (mirrorConclusion, ciConclusion, expected) => {
+    const verdict = stale(mirrorConclusion, { status: "completed", conclusion: ciConclusion });
+    expect(verdict.stale).toBe(expected);
+  });
+
+  test("a Re-run still going says nothing yet", () => {
+    expect(stale("failure", { status: "in_progress", conclusion: null }).stale).toBe(false);
+    expect(stale("success", { status: "queued", conclusion: null }).stale).toBe(false);
+  });
+
+  test("a run that was cancelled or never ran judged nothing", () => {
+    expect(stale("success", { status: "completed", conclusion: "cancelled" }).stale).toBe(false);
+    expect(stale("success", { status: "completed", conclusion: "action_required" }).stale).toBe(false);
+  });
+
+  test("a name with no mirror is not behind a run it has no mirror of", () => {
+    expect(standingVerdict([jobRun("failure")], CHECK, { status: "completed", conclusion: "success" }).stale).toBe(false);
+  });
+});
