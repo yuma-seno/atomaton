@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T04:57:15.016Z",
-  "runNumber": "1576",
+  "generatedAt": "2026-12-21T05:02:49.103Z",
+  "runNumber": "3142",
   "issues": [
+    {
+      "number": 1912,
+      "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1912",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T04:58:53Z",
+      "prs": [
+        {
+          "number": 1925,
+          "title": "patrolBaseSyncHold: hand a hold to a person after 6 hours and on startup_failure",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1925",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T04:55:31Z"
+        }
+      ]
+    },
     {
       "number": 1923,
       "title": "子の結論は子の範囲で判定し、親の枝のまとめた木は親が確かめる",
@@ -24,7 +48,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T04:43:10Z"
+          "updatedAt": "2026-12-21T05:02:46Z"
         }
       ]
     },
@@ -795,30 +819,6 @@
       },
       "updatedAt": "2026-12-21T04:34:38Z",
       "prs": []
-    },
-    {
-      "number": 1912,
-      "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1912",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T04:57:14Z",
-      "prs": [
-        {
-          "number": 1925,
-          "title": "patrolBaseSyncHold: hand a hold to a person after 6 hours and on startup_failure",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1925",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T04:55:31Z"
-        }
-      ]
     },
     {
       "number": 1915,
