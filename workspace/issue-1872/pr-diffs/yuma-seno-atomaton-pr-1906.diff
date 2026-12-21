@@ -1,0 +1,716 @@
+diff --git a/src/adapters/github/node-lock.test.ts b/src/adapters/github/node-lock.test.ts
+index 03a6ff2ec..333d03e31 100644
+--- a/src/adapters/github/node-lock.test.ts
++++ b/src/adapters/github/node-lock.test.ts
+@@ -428,8 +428,11 @@ describe("standingAskOn", () => {
+     // The incident's own trap: the guard removes what a person writes while the ball is the
+     // machinery's, so their command is not on the shaped thread and cannot be the request
+     // that unsticks the node. The shaped listing is what every reader sees, this one too.
+-    const removed = command(61, 65);
+-    const read = withFakeGh([thread([HANDOFF, removed]), ...runs()], () => ask(42));
++    // The hand-off is inside the stale-ask grace: past it the request holds nothing. The
++    // shaping judges that against the real clock, so the hand-off is dated against it too.
++    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
++    const removed = { ...command(61, 0), created_at: minutesAgo(20) };
++    const read = withFakeGh([thread([{ ...HANDOFF, created_at: minutesAgo(30) }, removed]), ...runs()], () => ask(42));
+     expect(read.result.standing).toMatchObject({ ask: 60 });
+   });
+ 
+diff --git a/src/adapters/github/request-fields.ts b/src/adapters/github/request-fields.ts
+new file mode 100644
+index 000000000..ceb865908
+--- /dev/null
++++ b/src/adapters/github/request-fields.ts
+@@ -0,0 +1,47 @@
++/**
++ * request-fields.ts — what one machinery comment says about a request, as `requestOf` reads it.
++ *
++ * Apart from `request-thread.ts` because `thread.ts` hands it to the shaping as a reader, and
++ * `request-thread.ts` imports `thread.ts`.
++ */
++import type { RequestEntry } from "../../domain/work/request.ts";
++import { AGENT_TAG, DISPATCHES_TAG, ENDED_TAG, HOLD_TAG, NEXT_TAG, RED_VERDICT_TAG, TOOK_TAG } from "./tags.ts";
++
++/** What a machinery body says about a request: the fields of a `RequestEntry` but its id. */
++export function requestFieldsOf(body: string): Omit<RequestEntry, "id"> {
++  const agent = AGENT_TAG.readProse(body);
++  const next = NEXT_TAG.readProse(body);
++  const ended = ENDED_TAG.readProse(body);
++  const dispatches = DISPATCHES_TAG.readProse(body);
++  const took = TOOK_TAG.readProse(body);
++  const red = RED_VERDICT_TAG.readProse(body);
++  const hold = HOLD_TAG.readProse(body);
++  // `create_pr`'s hold on the pull request is the request for the reviewer it named: it waits
++  // for the checks of the head it was written for, and its own id is the ask. It answers no
++  // comment of this thread, hence `answers: 0`.
++  const review: RequestEntry["ended"] =
++    hold?.head !== undefined && hold.next !== undefined
++      ? { verb: "waiting", answers: 0, to: "agent", checksSha: hold.head }
++      : undefined;
++  const sender = agent ?? hold?.from;
++  const addressee = next ?? hold?.next;
++  return {
++    ...(sender === undefined ? {} : { agent: sender }),
++    ...(addressee === undefined ? {} : { next: addressee }),
++    ...(ended !== undefined
++      ? {
++          ended: {
++            verb: ended.verb,
++            answers: ended.answers,
++            ...(ended.to === undefined ? {} : { to: ended.to }),
++            ...(ended.checksSha === undefined ? {} : { checksSha: ended.checksSha }),
++          },
++        }
++      : review === undefined
++        ? {}
++        : { ended: review }),
++    ...(dispatches?.kind === "comment" ? { dispatchedFor: dispatches.id } : {}),
++    ...(took === undefined ? {} : { tookAsk: took.ask }),
++    ...(red === undefined ? {} : { redAnswers: red.answers }),
++  };
++}
+diff --git a/src/adapters/github/request-thread.ts b/src/adapters/github/request-thread.ts
+index 9033099b9..bf8d75385 100644
+--- a/src/adapters/github/request-thread.ts
++++ b/src/adapters/github/request-thread.ts
+@@ -9,50 +9,14 @@
+ import { requestOf, type Request, type RequestEntry } from "../../domain/work/request.ts";
+ import { actorOfUserType } from "./actor.ts";
+ import { commentOn } from "./comments.ts";
+-import { AGENT_TAG, DISPATCHES_TAG, ENDED_TAG, HOLD_TAG, NEXT_TAG, RED_VERDICT_TAG, TOOK_TAG } from "./tags.ts";
++import { requestFieldsOf } from "./request-fields.ts";
++import { RED_VERDICT_TAG } from "./tags.ts";
+ import { listComments, type Comment } from "./thread.ts";
+ 
+ /** One comment as a `RequestEntry`; a person's comment carries no tag, only its id. */
+ export function requestEntryOf(comment: Comment): RequestEntry {
+-  const id = comment.id;
+-  if (actorOfUserType(comment.user?.type) === "person") return { id };
+-  const body = comment.body ?? "";
+-  const agent = AGENT_TAG.readProse(body);
+-  const next = NEXT_TAG.readProse(body);
+-  const ended = ENDED_TAG.readProse(body);
+-  const dispatches = DISPATCHES_TAG.readProse(body);
+-  const took = TOOK_TAG.readProse(body);
+-  const red = RED_VERDICT_TAG.readProse(body);
+-  const hold = HOLD_TAG.readProse(body);
+-  // `create_pr`'s hold on the pull request is the request for the reviewer it named: it waits
+-  // for the checks of the head it was written for, and its own id is the ask. It answers no
+-  // comment of this thread, hence `answers: 0`.
+-  const review: RequestEntry["ended"] =
+-    hold?.head !== undefined && hold.next !== undefined
+-      ? { verb: "waiting", answers: 0, to: "agent", checksSha: hold.head }
+-      : undefined;
+-  const sender = agent ?? hold?.from;
+-  const addressee = next ?? hold?.next;
+-  return {
+-    id,
+-    ...(sender === undefined ? {} : { agent: sender }),
+-    ...(addressee === undefined ? {} : { next: addressee }),
+-    ...(ended !== undefined
+-      ? {
+-          ended: {
+-            verb: ended.verb,
+-            answers: ended.answers,
+-            ...(ended.to === undefined ? {} : { to: ended.to }),
+-            ...(ended.checksSha === undefined ? {} : { checksSha: ended.checksSha }),
+-          },
+-        }
+-      : review === undefined
+-        ? {}
+-        : { ended: review }),
+-    ...(dispatches?.kind === "comment" ? { dispatchedFor: dispatches.id } : {}),
+-    ...(took === undefined ? {} : { tookAsk: took.ask }),
+-    ...(red === undefined ? {} : { redAnswers: red.answers }),
+-  };
++  if (actorOfUserType(comment.user?.type) === "person") return { id: comment.id };
++  return { id: comment.id, ...requestFieldsOf(comment.body ?? "") };
+ }
+ 
+ /** The newest request on the node's thread. Throws when the thread cannot be read. */
+diff --git a/src/adapters/github/thread.test.ts b/src/adapters/github/thread.test.ts
+index c61756db2..63414c240 100644
+--- a/src/adapters/github/thread.test.ts
++++ b/src/adapters/github/thread.test.ts
+@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
+ import { join } from "node:path";
+ import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
+ import { endingWalkReaders, keptCommentIds, readers, shapeComment } from "./thread.ts";
+-import { AGENT_TAG, ENDED_TAG, QUOTES_TAG, TOOK_TAG } from "./tags.ts";
++import { AGENT_TAG, ENDED_TAG, HOLD_TAG, QUOTES_TAG, TOOK_TAG } from "./tags.ts";
+ import { shapedThread, type ThreadEntry } from "../../domain/work/thread.ts";
+ import { turnClaimedBy } from "../../domain/work/run-report.ts";
+ 
+@@ -475,6 +475,41 @@ describe("a quoted marker is not a turn marker (#972)", () => {
+     expect(readers.ending(thread[2]!.body)).toBe("returned");
+   });
+ 
++  // The guard asks `requestOf` and nothing else about a request: a `!stop` that withdrew
++  // the ask hands the turn back, so the comment that follows it is a person's to make.
++  test("a comment after a stop that answers the ask is kept", () => {
++    const thread = [
++      entry(800, [AGENT_TAG.write("atomaton"), ENDED_TAG.write({ verb: "handoff", answers: 799, run: 5, to: "agent" })].join("\n")),
++      entry(801, ENDED_TAG.write({ verb: "stopped", answers: 800, run: 6 })),
++      entry(802, "now where were we", true),
++    ];
++    const shaped = shapedThread(thread, readers);
++    expect(shaped.comments.map((comment) => comment.id)).toEqual([800, 801, 802]);
++    expect(shaped.agentTurn).toBe(false);
++  });
++
++  test("a comment while the request waits for an agent is removed", () => {
++    const thread = [
++      entry(800, [AGENT_TAG.write("atomaton"), ENDED_TAG.write({ verb: "handoff", answers: 799, run: 5, to: "agent" })].join("\n")),
++      entry(801, "wait, actually", true),
++    ];
++    expect(shapedThread(thread, readers).comments.map((comment) => comment.id)).toEqual([800]);
++  });
++
++  test("a hold marker with no request behind it is not a wait", () => {
++    const thread = [entry(800, HOLD_TAG.write({})), entry(801, "one more thing", true)];
++    const shaped = shapedThread(thread, readers);
++    expect(shaped.comments.map((comment) => comment.id)).toEqual([800, 801]);
++    expect(shaped.agentTurn).toBe(false);
++  });
++
++  test("a request older than the stale-ask grace no longer holds the turn", () => {
++    const ask = { ...entry(800, ENDED_TAG.write({ verb: "handoff", answers: 799, run: 5, to: "agent" })), at: "2026-12-01T00:00:00Z" };
++    const thread = [ask, entry(801, "still there?", true)];
++    expect(shapedThread(thread, { ...readers, now: () => Date.parse("2026-12-01T00:30:00Z") }).agentTurn).toBe(true);
++    expect(shapedThread(thread, { ...readers, now: () => Date.parse("2026-12-01T05:00:00Z") }).agentTurn).toBe(false);
++  });
++
+   test("the run watch cannot read a claim out of an ending either", () => {
+     const ending = [
+       ENDED_TAG.write({ verb: "done", answers: 701, run: 5 }),
+@@ -784,8 +819,8 @@ describe("commentWouldBeRemoved, with an identity-carrying hold", () => {
+     comment(900, "2026-10-24T09:00:00Z", `${body}\nAtomaton: CI is running on this pull request.`);
+   const person = comment(910, "2026-10-24T09:00:30Z", "/engineer", "User");
+ 
+-  test("a hold no run has claimed is the machinery's turn, so the person's comment goes", () => {
+-    expect(judged([hold(), person])).toEqual({ removed: true, holder: "machine" });
++  test("a hold no run has claimed is no request, so the person's comment stays", () => {
++    expect(judged([hold(), person])).toEqual({ removed: false, holder: "machine" });
+   });
+ 
+   /**
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index 0cb000a9a..c5106d890 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -33,6 +33,7 @@
+  * script's `ref`, and the machinery scripts are bundled one per file — so the shared
+  * reader belongs beside the other modules that read a thread, not in either caller.
+  */
++import { requestFieldsOf } from "./request-fields.ts";
+ import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
+ import {
+   AGENT_TAG,
+@@ -122,6 +123,8 @@ function claimOf(body: string): { ask: number; run: number } | undefined {
+  * lost.
+  */
+ export const readers: TurnReaders = {
++  request: requestFieldsOf,
++  now: Date.now,
+   // The ending is the tag that means "how this run ended". `handoff` and `waiting` are
+   // the two that leave the ball somewhere other than a person; `stopped`/`limit`/`done`
+   // all give the node back, and end the turn the same way. `refused` gives it back too
+@@ -626,18 +629,14 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
+   // names the resume the person is actually waiting for, so they are answered separately.
+   const awaitingChecks = lock.park?.awaitingChecks === true;
+   const parked = lock.park !== undefined && !awaitingChecks;
+-  // The guard's rule is the holder, and the holder is the union (#965): the agent while a
+-  // claim is open, the machinery while a request of its own stands unclaimed, and a person
+-  // otherwise. Only `person` keeps the comment — every other holder is a turn its author
+-  // would race. Before #965 this was `holder === "agent" || whoseTurn`, where the shaping's
+-  // holder answered for the claim and the event rule for the rest; the shaping now answers
+-  // both, from the one walk, so there is nothing left for a second rule to disagree with.
++  // The guard's rule is `agentTurn`: a claim is open, or `requestOf` says the newest request
++  // waits for an agent inside the stale-ask grace. The notice's `holder` is only what it names.
+   //
+   // Read-after-write lag: the comment being judged is newer than the listing, so it has no
+   // position of its own. Judge it as the latest arrival — whose turn the whole listed
+   // thread leaves. The same rule as `keptCommentIds`, over the walk already made.
+   if (listed === undefined)
+-    return { removed: shaped.holder !== "person", parked, awaitingChecks, holder: shaped.holder, lock };
++    return { removed: shaped.agentTurn, parked, awaitingChecks, holder: shaped.holder, lock };
+   return { removed: !shaped.comments.includes(listed), parked, awaitingChecks, holder: shaped.holder, lock };
+ }
+ 
+diff --git a/src/domain/work/handback.test.ts b/src/domain/work/handback.test.ts
+index 2938962b0..b324d9569 100644
+--- a/src/domain/work/handback.test.ts
++++ b/src/domain/work/handback.test.ts
+@@ -12,13 +12,14 @@ import { describe, expect, test } from "bun:test";
+ import { handbackStands, type ChecksScope, type HandbackState, type HandoverAnchor } from "./handback.ts";
+ import { readThreadStanding, type CheckStanding } from "./thread-standing.ts";
+ import type { IdentifiedComment, TurnReaders } from "./thread.ts";
++import { requestReaderOf } from "./test-request-reader.ts";
+ 
+ /**
+  * The readers, stubbed. The real ones live in `adapters/github/thread.ts`; what this
+  * module owns is the fold over their answers, so the tests hand it the answers
+  * directly — the same stub vocabulary `thread.test.ts` reads.
+  */
+-const readers: TurnReaders = {
++const readersStubs: Omit<TurnReaders, "request" | "now"> = {
+   ending: (body) => {
+     if (body.startsWith("WAITING")) return "waiting";
+     if (body.startsWith("HANDOFF")) return "handed-off";
+@@ -55,6 +56,7 @@ const readers: TurnReaders = {
+   },
+   dispatches: () => undefined,
+ };
++const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
+ 
+ const entry = (id: number, body: string, isHuman = false): IdentifiedComment => ({ id, body, isHuman });
+ 
+diff --git a/src/domain/work/reask-decision.test.ts b/src/domain/work/reask-decision.test.ts
+index ff7514a37..47c83242f 100644
+--- a/src/domain/work/reask-decision.test.ts
++++ b/src/domain/work/reask-decision.test.ts
+@@ -16,6 +16,7 @@ import { decideReask } from "./reask-decision.ts";
+ import { readRunRecord, type RunRecordReads } from "./run-record.ts";
+ import { readThreadStanding } from "./thread-standing.ts";
+ import type { IdentifiedComment, TurnReaders } from "./thread.ts";
++import { requestReaderOf } from "./test-request-reader.ts";
+ 
+ /** This run's id: the one the claim it wrote carries. */
+ const RUN = "4242";
+@@ -26,7 +27,7 @@ const RUN = "4242";
+  * Only the claim is needed to reach the judgement: the ball is with an agent exactly
+  * while a claim is open, so an entry naming one is the whole of "this run holds it".
+  */
+-const readers: TurnReaders = {
++const readersStubs: Omit<TurnReaders, "request" | "now"> = {
+   ending: () => "",
+   requestedAgent: () => "",
+   isDispatchMarker: () => false,
+@@ -42,6 +43,7 @@ const readers: TurnReaders = {
+   machineryHold: () => undefined,
+   dispatches: () => undefined,
+ };
++const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
+ 
+ /** The claim `claimOf` writes, as the shaping reads it. */
+ const claim = (run: string, ask = 900): IdentifiedComment[] => [
+diff --git a/src/domain/work/test-request-reader.ts b/src/domain/work/test-request-reader.ts
+new file mode 100644
+index 000000000..d485b8757
+--- /dev/null
++++ b/src/domain/work/test-request-reader.ts
+@@ -0,0 +1,28 @@
++/**
++ * Test support: the `request` reader a stubbed `TurnReaders` needs, derived from the same
++ * stubs, so a fake thread's hand-off, ending and claim read as the request they stand for.
++ */
++import type { RequestEntry } from "./request.ts";
++import type { TurnReaders } from "./thread.ts";
++
++export function requestReaderOf(stubs: Omit<TurnReaders, "request" | "now">): TurnReaders["request"] {
++  return (body) => {
++    const ending = stubs.ending(body);
++    const answers = stubs.answeredAsk(body) ?? 0;
++    const dispatched = stubs.dispatches(body);
++    const claim = stubs.claim(body);
++    const ended: RequestEntry["ended"] =
++      ending === "handed-off"
++        ? { verb: "handoff", answers, to: "agent" }
++        : ending === "waiting"
++          ? { verb: "waiting", answers, to: "subtree" }
++          : ending === "returned"
++            ? { verb: "done", answers }
++            : undefined;
++    return {
++      ...(ended === undefined ? {} : { ended }),
++      ...(dispatched?.kind === "comment" ? { dispatchedFor: dispatched.id } : {}),
++      ...(claim === undefined ? {} : { tookAsk: claim.ask }),
++    };
++  };
++}
+diff --git a/src/domain/work/thread-standing.test.ts b/src/domain/work/thread-standing.test.ts
+index fc30317c0..8fe95132f 100644
+--- a/src/domain/work/thread-standing.test.ts
++++ b/src/domain/work/thread-standing.test.ts
+@@ -11,9 +11,10 @@
+ import { describe, expect, test } from "bun:test";
+ import { ownHold, readThreadStanding, standingComments, type ThreadStandingReads } from "./thread-standing.ts";
+ import type { IdentifiedComment, TurnReaders } from "./thread.ts";
++import { requestReaderOf } from "./test-request-reader.ts";
+ 
+ /** The readers, stubbed — the same vocabulary `handback.test.ts` and `thread.test.ts` read. */
+-const readers: TurnReaders = {
++const readersStubs: Omit<TurnReaders, "request" | "now"> = {
+   ending: (body) => {
+     if (body.startsWith("WAITING")) return "waiting";
+     if (body.startsWith("HANDOFF")) return "handed-off";
+@@ -47,6 +48,7 @@ const readers: TurnReaders = {
+   },
+   dispatches: () => undefined,
+ };
++const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
+ 
+ const entry = (id: number, body: string, over: { human?: boolean; quoted?: boolean } = {}): IdentifiedComment => ({
+   id,
+diff --git a/src/domain/work/thread.test.ts b/src/domain/work/thread.test.ts
+index c18b94bd4..25ec650f9 100644
+--- a/src/domain/work/thread.test.ts
++++ b/src/domain/work/thread.test.ts
+@@ -12,13 +12,14 @@ import {
+   type ThreadEntry,
+   type TurnReaders,
+ } from "./thread.ts";
++import { requestReaderOf } from "./test-request-reader.ts";
+ 
+ /**
+  * The readers, stubbed. The real ones live in `adapters/github/tags.ts` and
+  * `parse-comment-command.ts`; what this module owns is the fold over their answers,
+  * so the tests hand it the answers directly.
+  */
+-const readers: TurnReaders = {
++const readersStubs: Omit<TurnReaders, "request" | "now"> = {
+   // `RESULT ...` simulates a result comment: it carries an ending AND the result tag.
+   // `ENDED ...` simulates a body with an ending and NO result tag -- the failure
+   // notice, or a `launch_sub_agent` comment. Both are endings, which is the point.
+@@ -69,6 +70,7 @@ const readers: TurnReaders = {
+     return value === "self" ? { kind: "self" } : value === "0" ? { kind: "body" } : { kind: "comment", id: Number(value) };
+   },
+ };
++const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
+ 
+ const events = (bodies: string[]) => turnEvents(bodies, readers);
+ 
+@@ -240,19 +242,19 @@ describe("shapedThread", () => {
+   // a run that is coming: the dispatch went out when the command was read, and a comment
+   // landing between the two would be kept now and act as an interruption of the run that
+   // then claims it. The person is told whose turn it is instead.
+-  test("a person's comment after an unclaimed command is removed (#965)", () => {
+-    expect(bodies([human("/engineer"), human("wait, actually")])).toEqual(["/engineer"]);
+-    expect(shapedThread([human("/engineer"), human("wait, actually")], readers).holder).toBe("machine");
++  test("a person's comment while a hand-off waits for an agent is removed", () => {
++    const thread = [machineAt("RESULT handoff"), humanAt("wait, actually")];
++    const shaped = shapedThread(thread, readers);
++    expect(shaped.comments.map((entry) => entry.body)).toEqual(["RESULT handoff"]);
++    expect(shaped.agentTurn).toBe(true);
+   });
+ 
+-  // The machinery's own hold — a validation it started — is the same window, with no
+-  // command of its own on this node to read (#965). It reads as `asked`, the ball is the
+-  // machinery's, and a comment there races the verdict.
+-  test("a person's comment while the machinery holds a validation is removed", () => {
++  // A person's own command is not a request `requestOf` reads, so it does not hold the
++  // turn by itself; the dispatch that answers it is what makes a request.
++  test("the machinery's hold alone is not a request, so a comment after it is kept", () => {
+     const shaped = shapedThread([machine("HOLD"), human("one more thing")], readers);
+-    expect(shaped.comments.map((entry) => entry.body)).toEqual(["HOLD"]);
+-    expect(shaped.events).toEqual(["asked"]);
+-    expect(shaped.holder).toBe("machine");
++    expect(shaped.comments.map((entry) => entry.body)).toEqual(["HOLD", "one more thing"]);
++    expect(shaped.agentTurn).toBe(false);
+   });
+ 
+   // The other side of the same line: with the ball back with a person, a comment under a
+@@ -794,10 +796,8 @@ describe("threadHold", () => {
+   // removes the comment with a notice saying the parent has to resume first, and what is
+   // left beside the park is the removed comment's quotation. So the park stands, and the
+   // request in the removed comment is one the person has to make again.
+-  test("a person's command during a park is removed, and the park stands", () => {
+-    expect(hold([machine("WAITING"), human("/reviewer")])).toEqual({ kind: "parked" });
+-    const shaped = shapedThread([machine("WAITING"), human("/reviewer")], readers);
+-    expect(shaped.comments.map((entry) => entry.body)).toEqual(["WAITING"]);
++  test("a person's command during a park leaves the park standing", () => {
++    expect(hold([machine("CLAIM 5 RUN 7"), machine("WAITING ANSWERS 5"), human("/reviewer")])).toEqual({ kind: "parked" });
+   });
+ 
+   // ...but a remark is not a command. The park stands; the collection happens as
+@@ -839,7 +839,7 @@ describe("quoted entries", () => {
+    * command line sits mid-body where the top stubs cannot see it -- and neither can a
+    * test written against them, which would pass for the wrong reason.
+    */
+-  const lineReaders: TurnReaders = {
++  const lineStubs: Omit<TurnReaders, "request" | "now"> = {
+     ending: (body) => {
+       if (body.includes("atomaton:ended=handoff")) return "handed-off";
+       if (body.includes("atomaton:ended=done")) return "returned";
+@@ -876,6 +876,7 @@ describe("quoted entries", () => {
+       return value === "self" ? { kind: "self" } : value === "0" ? { kind: "body" } : { kind: "comment", id: Number(value) };
+     },
+   };
++  const lineReaders: TurnReaders = { ...lineStubs, request: requestReaderOf(lineStubs), now: Date.now };
+ 
+   // A `/agent` line inside the quoted text must not name the next agent: that would
+   // make the deleted comment the request the fold acts on, handing it back the power
+diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
+index 8acac156b..9242e9e54 100644
+--- a/src/domain/work/thread.ts
++++ b/src/domain/work/thread.ts
+@@ -36,6 +36,8 @@
+  */
+ import { holderOf, type HandoverState, type ThreadHolder } from "./handover.ts";
+ import type { Addressee } from "./addressee.ts";
++import { requestOf, type RequestEntry } from "./request.ts";
++import { ASK_RUN_GRACE_MINUTES } from "./stale-lock.ts";
+ 
+ /**
+  * One thing that happened on a node, as far as this question is concerned: where the
+@@ -125,6 +127,13 @@ export type TurnHolder = "agent" | "person";
+  * not an ending: a person's `/agent` command, or the machinery's dispatch marker.
+  */
+ export interface TurnReaders {
++  /**
++   * What a machinery comment says about a request (`requestOf`'s fields, without the id).
++   * A person's comment makes none and never reaches this.
++   */
++  request: (body: string) => Omit<RequestEntry, "id">;
++  /** The clock, in epoch milliseconds: the stale-ask grace is measured against it. */
++  now: () => number;
+   /**
+    * How this body ended the turn, or "" when it is not an ending.
+    *
+@@ -281,6 +290,10 @@ export interface ThreadEntry {
+    * `domain/work/author-membership.ts` for that direction.
+    */
+   authorLogin?: string;
++  /** The comment's GitHub id; what a request's answers name. Absent in a fold over bodies alone. */
++  id?: number;
++  /** When it was written, as GitHub's `created_at`. Absent when the read had none. */
++  at?: string;
+ }
+ 
+ /**
+@@ -298,6 +311,12 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
+   comments: T[];
+   /** The turn-changing events those comments are, oldest first. */
+   events: TurnEvent[];
++  /**
++   * Whether a person's comment arriving after the whole thread would be removed: a claim is
++   * open, or `requestOf` says the newest request waits for an agent within the stale-ask
++   * grace. Nothing but those two decides the guard.
++   */
++  agentTurn: boolean;
+   /**
+    * Who holds the turn when the walk ends: the agent while a claim is open, the
+    * machinery while a request of its own stands unclaimed, and the person after an
+@@ -848,18 +867,25 @@ export function shapedThread<T extends ThreadEntry>(
+ ): ShapedThread<T> {
+   const kept: T[] = [];
+   const events: TurnEvent[] = [];
++  const nowMs = readers.now();
++  const requests: RequestEntry[] = [];
++  const ats = new Map<number, string>();
+   // The ask id of the newest claim not yet answered — the claimed-and-unanswered
+   // state. Undefined is the ball not being a run's, whatever the events say: the claim
+   // is what makes the ball the agent's (#285), and the event rule decides the rest.
+   let openClaim: number | undefined;
+   let openClaimRun: number | undefined;
+   for (const entry of comments) {
+-    // The comment's own arrival decides it (#206): the claim the walk has open, or the
+-    // events BEFORE it leaving a run working or coming. Its own event is not pushed yet,
+-    // which is what keeps a person's own command — the request that starts the turn.
+-    if (entry.isHuman && !lockReleased && (openClaim !== undefined || whoseTurn(events) === "agent")) continue;
++    // The comment's own arrival decides it: a claim the walk has open, or a request that
++    // still waits for an agent inside the stale-ask grace (`requestOf`, the one reading of
++    // requests). Its own event is not pushed yet, which is what keeps a person's own
++    // command — the request that starts the turn.
++    if (entry.isHuman && !lockReleased && (openClaim !== undefined || agentRequestWaiting(requests, ats, nowMs))) continue;
+     kept.push(entry);
+     if (!entry.quoted) {
++      const id = entry.id ?? kept.length;
++      requests.push({ id, ...(entry.isHuman ? {} : readers.request(entry.body)) });
++      ats.set(id, entry.at ?? "");
+       // Claims and their answers move the state in the same walk that shapes the
+       // thread, so a reader of the shaped comments and the holder can never
+       // disagree about where the ball was. A quotation carries neither: the tags in
+@@ -895,17 +921,28 @@ export function shapedThread<T extends ThreadEntry>(
+   return {
+     comments: kept,
+     events,
+-    // `unclaimed` is two states wearing one word (#965): a request nobody has taken up
+-    // yet — the machinery's turn, and the window this issue is about — and a request an
+-    // ending ANSWERED, which hands the ball back to a person. The event rule is what tells
+-    // them apart, and it is the rule the walk applied to every comment above, so the
+-    // holder and the shaping cannot disagree about where the ball is. With that, this one
+-    // field is the whole answer the guard's removal rule reads.
++    // Still the event rule's answer: the readers that have not moved to `requestOf` read it.
++    // The guard does not — it reads `agentTurn`.
+     holder: holding === "machine" && whoseTurn(events) === "person" ? "person" : holding,
++    // The guard's answer for a comment arriving now: a claim is open, or the newest request
++    // waits for an agent inside the grace.
++    agentTurn: openClaim !== undefined || agentRequestWaiting(requests, ats, nowMs),
+     ...(openClaim !== undefined ? { openClaim: { ask: openClaim, run: openClaimRun ?? 0 } } : {}),
+   };
+ }
+ 
++/**
++ * Whether the newest request waits for an agent and is still inside the stale-ask grace
++ * (`ASK_RUN_GRACE_MINUTES`). An ask whose time cannot be read counts as in time, as
++ * `askFreshness` never calls it stale.
++ */
++function agentRequestWaiting(requests: readonly RequestEntry[], ats: ReadonlyMap<number, string>, nowMs: number): boolean {
++  const request = requestOf(requests);
++  if (request === undefined || request.state !== "waiting" || request.to !== "agent") return false;
++  const written = Date.parse(ats.get(request.ask) ?? "");
++  return !Number.isFinite(written) || nowMs - written < ASK_RUN_GRACE_MINUTES * 60_000;
++}
++
+ /**
+  * The agent the node asks for, and what carries that request.
+  *
+diff --git a/src/domain/work/turn-labels.test.ts b/src/domain/work/turn-labels.test.ts
+index 2b684edcc..417d933a3 100644
+--- a/src/domain/work/turn-labels.test.ts
++++ b/src/domain/work/turn-labels.test.ts
+@@ -13,9 +13,10 @@ import { describe, expect, test } from "bun:test";
+ import { projectTurnLabels } from "./turn-labels.ts";
+ import { readThreadStanding, type ThreadStanding } from "./thread-standing.ts";
+ import type { IdentifiedComment, TurnReaders } from "./thread.ts";
++import { requestReaderOf } from "./test-request-reader.ts";
+ 
+ /** The readers, stubbed to the vocabulary `thread-standing.test.ts` reads. */
+-const readers: TurnReaders = {
++const readersStubs: Omit<TurnReaders, "request" | "now"> = {
+   ending: (body) => {
+     if (body.startsWith("WAITING")) return "waiting";
+     if (body.startsWith("HANDOFF")) return "handed-off";
+@@ -49,6 +50,7 @@ const readers: TurnReaders = {
+   },
+   dispatches: () => undefined,
+ };
++const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
+ 
+ const entry = (id: number, body: string, over: { human?: boolean } = {}): IdentifiedComment => ({
+   id,
+diff --git a/src/domain/work/turn-standing.test.ts b/src/domain/work/turn-standing.test.ts
+index 383b4b58c..34062b022 100644
+--- a/src/domain/work/turn-standing.test.ts
++++ b/src/domain/work/turn-standing.test.ts
+@@ -28,13 +28,14 @@ import {
+ 
+ import { addressed } from "./testing/addressee.ts";
+ import type { IdentifiedComment, TurnReaders } from "./thread.ts";
++import { requestReaderOf } from "./test-request-reader.ts";
+ import type { NodeState } from "./work-tree.ts";
+ import { shouldMentionOnCompletion } from "./completion-mention.ts";
+ import { armsChecksWait, shouldReleaseGuard, type TurnEnding } from "./turn.ts";
+ import { endingFromStanding, type RunWord } from "./turn-standing.ts";
+ 
+ /** The vocabulary the fold reads, stubbed — the same shape `thread.test.ts` uses. */
+-const readers: TurnReaders = {
++const readersStubs: Omit<TurnReaders, "request" | "now"> = {
+   ending: (body) => (body.startsWith("WAITING") ? "waiting" : ""),
+   requestedAgent: (body) => (body.startsWith("DISPATCH") ? (body.split(/\s/)[1] ?? "") : ""),
+   isDispatchMarker: (body) => body.startsWith("DISPATCH"),
+@@ -53,6 +54,7 @@ const readers: TurnReaders = {
+   },
+   dispatches: () => undefined,
+ };
++const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
+ 
+ const entry = (id: number, body: string, human = false): IdentifiedComment => ({ id, body, isHuman: human });
+ 
+diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+index d4f8eebc6..b24001c98 100644
+--- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
++++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+@@ -569,7 +569,7 @@ describe("guard-comment-during-run.ts", () => {
+    * ISSUE. A person's comment landing there races the verdict, and is removed with a
+    * notice naming the wait that is actually happening.
+    */
+-  test("deletes a person's comment while the machinery holds a validation (#965)", () => {
++  test("keeps a person's comment under a hold alone, which is no request", () => {
+     const configDir = makeConfigDir({});
+     try {
+       const r = runWithFakeGh(
+@@ -581,17 +581,12 @@ describe("guard-comment-during-run.ts", () => {
+           rules: [
+             ...thread("", [bot(HOLD)]),
+             readBack(123, "my careful note"),
+-            { match: ["api", "DELETE"] },
+-            { match: ["issue", "comment"] },
+           ],
+         },
+       );
+       expect(r.status).toBe(0);
+-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/123"))).toBe(true);
+-      const notice = noticeOf(r.ghCalls);
+-      expect(notice).toContain("@octocat");
+-      expect(notice).toContain("a run has been requested here");
+-      expect(notice).not.toContain("an agent is running here");
++      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
++      expect(noticeOf(r.ghCalls)).toBe("");
+     } finally {
+       rmSync(configDir, { recursive: true, force: true });
+     }
+@@ -603,7 +598,7 @@ describe("guard-comment-during-run.ts", () => {
+    * before the run starts is an interruption of a turn that is starting — #285 said it
+    * was kept, and that is the answer this issue overturns.
+    */
+-  test("deletes a person's comment after an unclaimed command (#965)", () => {
++  test("keeps a person's comment after a command alone, which is no request", () => {
+     const configDir = makeConfigDir({});
+     try {
+       const r = runWithFakeGh(
+@@ -615,14 +610,12 @@ describe("guard-comment-during-run.ts", () => {
+           rules: [
+             ...thread("", ["/engineer"]),
+             readBack(123, "wait, actually"),
+-            { match: ["api", "DELETE"] },
+-            { match: ["issue", "comment"] },
+           ],
+         },
+       );
+       expect(r.status).toBe(0);
+-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/123"))).toBe(true);
+-      expect(noticeOf(r.ghCalls)).toContain("a run has been requested here");
++      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
++      expect(noticeOf(r.ghCalls)).toBe("");
+     } finally {
+       rmSync(configDir, { recursive: true, force: true });
+     }
+@@ -667,7 +660,7 @@ describe("guard-comment-during-run.ts", () => {
+    * ending, which reads `asked`, and the ball is the machinery's; the comment posted one
+    * minute later on PR #964 was kept by the claim-only rule this replaces.
+    */
+-  test("deletes a person's comment under an awaiting-checks ending with no claim (#965)", () => {
++  test("keeps a person's comment under an awaiting-checks ending, which asks no agent", () => {
+     const configDir = makeConfigDir({});
+     try {
+       const r = runWithFakeGh(
+@@ -679,17 +672,12 @@ describe("guard-comment-during-run.ts", () => {
+           rules: [
+             ...threadAs([[AWAITING_CHECKS.replace("answers=55", "answers=0"), false]]),
+             readBack(123, "one more thing"),
+-            { match: ["api", "DELETE"] },
+-            { match: ["issue", "comment"] },
+           ],
+         },
+       );
+       expect(r.status).toBe(0);
+-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/123"))).toBe(true);
+-      // The awaiting-checks wait, not an agent's claim and not a subtree's park: the
+-      // notice has to name the wait the person is actually in.
+-      expect(noticeOf(r.ghCalls)).toContain("while the required checks run");
+-      expect(noticeOf(r.ghCalls)).toContain("`!stop`");
++      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
++      expect(noticeOf(r.ghCalls)).toBe("");
+     } finally {
+       rmSync(configDir, { recursive: true, force: true });
+     }
+@@ -1354,7 +1342,7 @@ describe("guard-comment-during-run.ts", () => {
+           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
+           rules: [
+             ...threadAs([
+-              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 70 * 60_000).toISOString()],
++              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 30 * 60_000).toISOString()],
+               ["my careful note", true],
+             ]),
+             ...runList({ entry: listing({ id: 501, title: "#9", status: "queued" }) }),
+@@ -1388,7 +1376,7 @@ describe("guard-comment-during-run.ts", () => {
+           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
+           rules: [
+             ...threadAs([
+-              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 70 * 60_000).toISOString()],
++              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 30 * 60_000).toISOString()],
+               ["my careful note", true],
+             ]),
+             {
