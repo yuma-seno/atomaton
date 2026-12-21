@@ -1,8 +1,8 @@
 import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
-import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep, startJob } from "./actions/base.ts";
 import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { setupBunSteps } from "./actions/setup-bun.ts";
 import { ref as releasePrRef } from "../entrypoints/machinery/release-pr.ts";
 
@@ -91,10 +91,7 @@ echo "dispatched by $ACTOR"
             permissions: { contents: "write", "pull-requests": "write", actions: "write", statuses: "write" },
           },
           [
-            new ActionsCheckoutV4({
-              name: "Checkout the default branch, keeping no credential",
-              with: { ref: "${{ github.event.repository.default_branch }}", "persist-credentials": false },
-            }),
+            defaultBranchCheckout("Checkout the default branch, keeping no credential", { persistCredentials: false }),
             ...setupBunSteps(),
             new TypedOutputsStep({
               name: "Refuse when release.bump is unset or a release pull request is open",

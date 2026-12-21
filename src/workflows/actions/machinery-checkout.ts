@@ -76,8 +76,14 @@ export const MACHINERY_ABS = "\${RUNNER_TEMP}/atomaton-machinery";
  * The one checkout a job needs when it has no tree of its own to work in -- every
  * workflow here but `atomaton-check` and `atomaton-runner`.
  */
-export function defaultBranchCheckout(name: string): ActionsCheckoutV4 {
-  return new ActionsCheckoutV4({ name, with: { ref: DEFAULT_BRANCH_REF } });
+export function defaultBranchCheckout(
+  name: string,
+  options: { readonly persistCredentials?: false } = {},
+): ActionsCheckoutV4 {
+  // `persistCredentials: false` is for the one job that runs a repository's own command
+  // next to a token: the checkout must not leave that token in git's config for it to read.
+  const keep = options.persistCredentials === false ? { "persist-credentials": false } : {};
+  return new ActionsCheckoutV4({ name, with: { ref: DEFAULT_BRANCH_REF, ...keep } });
 }
 
 /**

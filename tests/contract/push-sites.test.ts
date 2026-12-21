@@ -21,6 +21,7 @@ const ALLOWED_PUSH_FILES: Record<string, string> = {
   "src/entrypoints/machinery/prune-atomaton-data.ts": "pushes the atomaton data branch.",
   "src/entrypoints/machinery/write-issue-tree-dashboard.ts": "pushes the dashboard branch.",
   "src/entrypoints/machinery/lib/atomaton-data.ts": "pushes the atomaton data branch.",
+  "src/entrypoints/machinery/release-pr.ts": "pushes its own `atomaton/release/<run id>` branch, then starts its validation through `dispatchPrValidation`.",
   "src/entrypoints/machinery/update-atomaton.ts": "force-pushes only its own update branch.",
   "src/entrypoints/tools/hooks/shell-guard.ts": "names `push` in the list of commands it REFUSES an agent.",
 };
