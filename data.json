@@ -1,23 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:08:36.942Z",
-  "runNumber": "1591",
+  "generatedAt": "2026-12-21T09:09:00.845Z",
+  "runNumber": "1590",
   "issues": [
-    {
-      "number": 1839,
-      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T09:05:56Z",
-      "prs": []
-    },
     {
       "number": 1954,
       "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
@@ -1030,6 +1016,20 @@
           "updatedAt": "2026-12-21T06:49:25Z"
         }
       ]
+    },
+    {
+      "number": 1839,
+      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T09:08:59Z",
+      "prs": []
     },
     {
       "number": 1958,
