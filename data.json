@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T13:13:48.234Z",
-  "runNumber": "3275",
+  "generatedAt": "2026-12-21T13:14:32.156Z",
+  "runNumber": "3276",
   "issues": [
     {
       "number": 1935,
@@ -341,10 +341,10 @@
               "number": 1970,
               "title": "試験: validate 起動失敗とラベル付け替え失敗が次の巡回で直る（2b・3）",
               "url": "https://github.com/yuma-seno/atomaton/pull/1970",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-21T13:10:48Z"
+              "updatedAt": "2026-12-21T13:14:28Z"
             }
           ]
         }
@@ -1192,7 +1192,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T13:12:12Z",
+          "updatedAt": "2026-12-21T13:14:31Z",
           "prs": []
         },
         {
