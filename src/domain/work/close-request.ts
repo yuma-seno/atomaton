@@ -65,6 +65,8 @@ export interface CloseRequest {
    * caller that does not read it gets a comment claiming the issue is open.
    */
   state: TargetState;
+  /** True when the thread has no pull request, commit or sub-issue; see `NOTHING_MADE_LINE`. */
+  madeNothing?: boolean;
 }
 
 /**
@@ -147,5 +149,15 @@ export function conclusionComment(request: CloseRequest): CloseConclusion {
   const body = (request.body ?? "").trim();
   const { line, ask } = closingLine(request.state);
   const head = `${mention}${line}`;
-  return { comment: body ? `${head}\n\n${body}` : head, ask };
+  const flagged = request.madeNothing ? `${head}\n\n${NOTHING_MADE_LINE}` : head;
+  return { comment: body ? `${flagged}\n\n${body}` : flagged, ask };
 }
+
+/**
+ * Said when the thread holds no pull request, no sub-issue and no commit, so "complete"
+ * is not read as "something was delivered" (#1920). The agent's reason is the
+ * conclusion posted right under it; the prompt asks for it per acceptance criterion.
+ */
+export const NOTHING_MADE_LINE =
+  "**Concluded without making anything:** this thread has no pull request, commit or sub-issue. " +
+  "The reason the agent gave is the conclusion below.";
