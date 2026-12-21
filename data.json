@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T03:35:52.439Z",
-  "runNumber": "1565",
+  "generatedAt": "2026-12-21T03:35:55.032Z",
+  "runNumber": "1566",
   "issues": [
     {
       "number": 1895,
@@ -763,6 +763,20 @@
       "prs": []
     },
     {
+      "number": 1920,
+      "title": "何も作らずに完了とした run は、知らせにそう出す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1920",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T03:35:54Z",
+      "prs": []
+    },
+    {
       "number": 1912,
       "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1912",
@@ -774,20 +788,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-21T03:35:51Z",
-      "prs": []
-    },
-    {
-      "number": 1920,
-      "title": "何も作らずに完了とした run は、知らせにそう出す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1920",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T03:35:48Z",
       "prs": []
     },
     {
