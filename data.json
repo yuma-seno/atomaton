@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T03:20:06.715Z",
-  "runNumber": "1560",
+  "generatedAt": "2026-12-21T03:20:26.676Z",
+  "runNumber": "3121",
   "issues": [
     {
       "number": 1872,
@@ -53,7 +53,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T03:18:57Z",
+              "updatedAt": "2026-12-21T03:20:25Z",
               "prs": []
             },
             {
@@ -980,6 +980,20 @@
       "prs": []
     },
     {
+      "number": 1908,
+      "title": "diff を渡す道具が、切ったときに全体の量と外れたファイルを言わない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1908",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T03:20:08Z",
+      "prs": []
+    },
+    {
       "number": 1912,
       "title": "親の取り込み待ちの保留も、6 時間の滞留と startup_failure で人に上げる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1912",
@@ -1034,20 +1048,6 @@
         "total": 2
       },
       "updatedAt": "2026-12-21T03:19:14Z",
-      "prs": []
-    },
-    {
-      "number": 1908,
-      "title": "diff を渡す道具が、切ったときに全体の量と外れたファイルを言わない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1908",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T03:20:04Z",
       "prs": []
     },
     {
