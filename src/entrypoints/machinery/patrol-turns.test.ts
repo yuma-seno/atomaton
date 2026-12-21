@@ -1414,6 +1414,55 @@ describe("patrol-turns.ts", () => {
       const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
       expect(notice, "the escalation names the person and carries the record that stops the next pass").toContain("@alice");
     });
+
+    describe("when GitHub's API limit (HTTP 403) refused the validation dispatch", () => {
+      const LIMITED = "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)";
+      const listed = { body: AGENT_BODY, created_at: hoursAgo(1) };
+      /** An attempt a previous pass recorded, quoting the refusal as `validationRecordBody` does. */
+      const refusedAttempt = (id: number, attempt: number, hours: number) => ({
+        ...record(id, "redispatched", hours),
+        body: validationRecordBody(attempt, LIMITED),
+      });
+      const quota = (remaining: number): FakeGhRule => ({
+        match: ["api", "rate_limit"],
+        stdout: JSON.stringify({ resources: { core: { limit: 5000, used: 5000 - remaining, remaining, reset: 1_800_000_000 } } }),
+      });
+
+      test("a pull request with no hold is dispatched again by the next pass, counted as the next attempt", () => {
+        const r = run(
+          PASS,
+          pullRequestRules([refusedAttempt(910, 1, 1)], { listed, headCommittedAt: hoursAgo(1) }),
+        );
+        expect(r.status).toBe(0);
+        expect(dispatched(r.ghCalls)).toContain("number=5");
+        const recorded = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
+        expect(recorded).toContain(`attempt 2 of ${PATROL_ATTEMPT_LIMIT}`);
+      });
+
+      test("the third refusal tells a person, with the refusal quoted, through the same escalation as an agent's", () => {
+        const r = run(
+          PASS,
+          pullRequestRules([refusedAttempt(910, 1, 3), refusedAttempt(911, 2, 2), refusedAttempt(912, 3, 1)], {
+            listed: { ...listed, created_at: hoursAgo(4) },
+            headCommittedAt: hoursAgo(4),
+          }),
+        );
+        expect(r.status).toBe(0);
+        expect(dispatched(r.ghCalls)).toBeUndefined();
+        const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+        expect(notice).toContain("@alice");
+        expect(notice).toContain("API rate limit exceeded");
+      });
+
+      test("a pass deferred for low quota starts nothing, and the next pass does", () => {
+        const comments = [refusedAttempt(910, 1, 1)];
+        const options = { listed, headCommittedAt: hoursAgo(1) };
+        const deferred = run(PASS, [quota(150), ...pullRequestRules(comments, options)]);
+        expect(deferred.ghCalls).toEqual([["api", "rate_limit"]]);
+        const next = run(PASS, [quota(4000), ...pullRequestRules(comments, options)]);
+        expect(dispatched(next.ghCalls)).toContain("number=5");
+      });
+    });
   });
 
   /**
@@ -1660,6 +1709,31 @@ describe("the label reconcile reaches only nodes with a turn history", () => {
     expect(r.status).toBe(0);
     expect(addedLabels(r.ghCalls)).toEqual([]);
     expect(removedLabels(r.ghCalls)).toEqual([]);
+  });
+
+  test("a label write refused by a rate limit is made by the next pass", () => {
+    const labels = [{ name: "atomaton/in-progress" }];
+    const refused = run(PASS, [
+      { match: ["api", "labels", "DELETE"], code: 1, stdout: RATE_LIMITED },
+      listed({ comments: 1, labels }),
+      ...rulesWearing([], ["atomaton/in-progress"]),
+    ]);
+    expect(refused.status).toBe(0);
+    const next = run(PASS, [listed({ comments: 1, labels }), ...rulesWearing([], ["atomaton/in-progress"])]);
+    expect(removedLabels(next.ghCalls)).toEqual(["atomaton/in-progress"]);
+  });
+
+  test("a pass deferred for low quota writes no label, and the next pass does", () => {
+    const labels = [{ name: "atomaton/in-progress" }];
+    const quota = (remaining: number): FakeGhRule => ({
+      match: ["api", "rate_limit"],
+      stdout: JSON.stringify({ resources: { core: { limit: 5000, used: 5000 - remaining, remaining, reset: 1_800_000_000 } } }),
+    });
+    const body = [listed({ comments: 1, labels }), ...rulesWearing([], ["atomaton/in-progress"])];
+    const deferred = run(PASS, [quota(150), ...body]);
+    expect(removedLabels(deferred.ghCalls)).toEqual([]);
+    const next = run(PASS, [quota(4000), ...body]);
+    expect(removedLabels(next.ghCalls)).toEqual(["atomaton/in-progress"]);
   });
 
   test("a write refused by a rate limit is left to the next pass, not raised", () => {
