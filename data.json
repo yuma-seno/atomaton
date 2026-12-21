@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T08:39:52.222Z",
-  "runNumber": "3194",
+  "generatedAt": "2026-12-21T08:40:33.029Z",
+  "runNumber": "430",
   "issues": [
+    {
+      "number": 1954,
+      "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1954",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T08:40:31Z",
+      "prs": []
+    },
     {
       "number": 1950,
       "title": "新リリースの知らせが、更新で上書きしない定義（models.yaml など）を上書き対象として並べる",
@@ -1018,20 +1032,6 @@
       ]
     },
     {
-      "number": 1954,
-      "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1954",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T08:38:45Z",
-      "prs": []
-    },
-    {
       "number": 1956,
       "title": "shell: タイムアウト後に、子プロセスが pipe を握るとコマンドが戻らない（atoma の shell ツール）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1956",
@@ -1042,7 +1042,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-21T08:39:29Z",
+      "updatedAt": "2026-12-21T08:40:11Z",
       "prs": []
     },
     {
