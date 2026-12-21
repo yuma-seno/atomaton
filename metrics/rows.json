@@ -87719,12 +87719,12 @@
   {
     "path": "sessions/issue-1978/atomaton.json",
     "agent": "atomaton",
-    "messages": 37,
+    "messages": 42,
     "calls": 15,
     "failed": 0,
     "refused": 0,
     "skills": [],
-    "reported": false,
+    "reported": true,
     "tools": {
       "search_code": 1,
       "grep": 4,
@@ -87778,6 +87778,17 @@
             "get_issue_comments": 1
           }
         },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-21T14:07:42Z",
+        "ended": "2026-12-21T14:07:53Z",
+        "seconds": 11,
+        "ended_because": "completed",
+        "messages": 42,
+        "compactions": 0,
+        "iterations": 1,
+        "server_calls": {},
         "loop_recoveries": 0
       }
     ]
