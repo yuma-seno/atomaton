@@ -1,33 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T14:34:28.942Z",
-  "runNumber": "3299",
+  "generatedAt": "2026-12-21T14:34:32.928Z",
+  "runNumber": "3300",
   "issues": [
-    {
-      "number": 1954,
-      "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1954",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T14:34:24Z",
-      "prs": [
-        {
-          "number": 1973,
-          "title": "docs: state the known limits of pushing with GITHUB_TOKEN",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1973",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T14:34:07Z"
-        }
-      ]
-    },
     {
       "number": 1978,
       "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
@@ -1261,6 +1237,30 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-21T06:49:25Z"
+        }
+      ]
+    },
+    {
+      "number": 1954,
+      "title": "Atomaton の push のあと、使う側の CI が承認待ちで止まる・検査が起きない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1954",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T14:34:31Z",
+      "prs": [
+        {
+          "number": 1973,
+          "title": "docs: state the known limits of pushing with GITHUB_TOKEN",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1973",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T14:34:07Z"
         }
       ]
     },
