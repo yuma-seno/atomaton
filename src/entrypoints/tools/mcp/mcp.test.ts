@@ -7212,6 +7212,63 @@ describe("mcp/shell.ts", () => {
   }, 30_000);
 
   /**
+   * A descendant that left the process group (`setsid`) survives the group signal and
+   * keeps the output pipes open. Measured before the fix: with `timeout_seconds: 2` the
+   * call was still waiting after fifteen seconds while `child.exited` had resolved at 2.
+   * The distinctive sleep length is what finds a survivor afterwards.
+   */
+  test("returns after a timeout when a descendant outside the process group holds the pipes, and kills it", async () => {
+    const startedAt = Date.now();
+    const response = await sendRequest(
+      "shell.ts",
+      {
+        jsonrpc: "2.0", id: 9, method: "tools/call",
+        params: {
+          name: "bash",
+          arguments: { command: 'echo before; setsid sh -c "sleep 7311" & sleep 7312', timeout_seconds: 2 },
+        },
+      },
+      {},
+      process.cwd(),
+      [],
+      30_000,
+    );
+    const elapsed = Date.now() - startedAt;
+    const result = JSON.parse(response.result.content[0].text);
+    expect(result).toMatchObject({ status: "timeout" });
+    expect(result.stdout).toContain("before");
+    expect(elapsed).toBeLessThan(15_000);
+    for (const length of ["7311", "7312"]) {
+      expect(Bun.spawnSync(["pgrep", "-f", `sleep ${length}`]).exitCode, `sleep ${length} survived`).toBe(1);
+    }
+  }, 30_000);
+
+  /**
+   * Without a timeout, a background process that holds the pipes after the shell exits
+   * used to hold the call until the ceiling. It is now cut off after the drain grace,
+   * with what was written so far and a note saying the pipes never closed.
+   */
+  test("stops waiting for pipes a background process holds after the shell exited", async () => {
+    const startedAt = Date.now();
+    const response = await sendRequest(
+      "shell.ts",
+      {
+        jsonrpc: "2.0", id: 10, method: "tools/call",
+        params: { name: "bash", arguments: { command: "echo partial; setsid sleep 7313 &", timeout_seconds: 60 } },
+      },
+      {},
+      process.cwd(),
+      [],
+      30_000,
+    );
+    const result = JSON.parse(response.result.content[0].text);
+    expect(result).toMatchObject({ status: "completed", exit_code: 0, stdout: "partial\n" });
+    expect(result.note).toContain("pipes stayed open");
+    expect(Date.now() - startedAt).toBeLessThan(15_000);
+    expect(Bun.spawnSync(["pgrep", "-f", "sleep 7313"]).exitCode).toBe(1);
+  }, 30_000);
+
+  /**
    * The other half of the same defect: a command that ignores TERM and then finishes on
    * its own during the grace exits 0, and 0 is the success shape the ceiling exists to
    * prevent. Neither signal of ours ended it, so the deadline answers instead — 124 is
