@@ -410,23 +410,14 @@ const prValidationStep = new TypedOutputsStep({
 
 export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
   name: "Atomaton Manual Comment",
-  // The run's own name, carrying the node. The run watch (atomaton-run-watch)
-  // triggers on this workflow's completion, and a `workflow_run` event carries no
-  // inputs — the display title is how it learns the node. Most of this workflow's
-  // runs dispatch nothing (an ordinary remark, a comment the guard removed), and
-  // the watch's second gate is what keeps it silent on those; the title only has
-  // to name the node.
-  //
-  // NOT on a pull request, though: `issue_comment` fires for pull requests too,
-  // and a PR command dispatches validation instead of calling the runner, so that
-  // run completes without taking the turn at all. A `#N` title there would read as
-  // a node mid-run — the watch would post its "run ended without reporting" notice
-  // while validation and the runner were still to come, and hand the guard to the
-  // person while a run was about to take it. So PR runs keep the workflow's own
-  // name, which no title shape reads as a node; the PR chain is watched through
-  // the runner run that validation eventually starts, whose title carries the
-  // agent. (`issue.pull_request` is present only when the comment is on one.)
-  "run-name": "${{ github.event.issue.pull_request == null && format('#{0}', github.event.issue.number) || 'Atomaton Manual Comment' }}",
+  // The run's own name: the node and its kind (`formatRunTitle`, which a test holds this
+  // to). The run watch (atomaton-run-watch) triggers on this workflow's completion and a
+  // `workflow_run` event carries no inputs, so the title is how it learns the node.
+  // `issue_comment` fires for pull requests too, where a PR command dispatches validation
+  // and this run takes no turn. The `[manual-comment]` kind is what tells the watch such
+  // a run owes no ending, so a pull request's run is named by its node as well and patrol
+  // sees it as the node's live run.
+  "run-name": "#${{ github.event.issue.number }} [manual-comment]",
   on: {
     issue_comment: { types: ["created"] },
   },

@@ -24,7 +24,7 @@
  * paragraph in `.github/atomaton/config.yaml`.
  *
  * That exemption is bounded by the pull request instead: the machinery merges only
- * one it could have opened itself. See `machineryMayMerge`.
+ * one marked for auto-merge and proven by its own job. See `machineryMayMerge`.
  *
  * It is bounded a second time by the head commit: the machinery merges only a head
  * `atomaton-check` has passed (`decideMergeReadiness`'s machinery block). On the default
@@ -38,11 +38,17 @@
  * (`domain/work/handoff.ts`), and it is about the tree rather than about the merge.
  */
 
-import { gh, ghAs, ghRead, ghReadAs } from "./gh.ts";
+import { gh, ghAs, ghRead } from "./gh.ts";
 import type { UpdateToken } from "./update-token.ts";
 import type { PullRequestRefs } from "./merge-signals.ts";
 import { mergeInputOn } from "./merge-standing.ts";
 import { dispatchCd } from "../actions/dispatch-targets.ts";
+import {
+  autoMergeEligibility,
+  type AutoMergeFacts,
+  type AutoMergeParams,
+  type AutoMergeToken,
+} from "../../domain/delivery/auto-merge.ts";
 import {
   decideMergeReadiness,
   formatBlockers,
@@ -70,6 +76,11 @@ export interface MergeRequest {
    * the deploy — is a type error rather than a silent no-event merge.
    */
   token?: UpdateToken;
+  /**
+   * What the auto-merge kinds need from the caller (`domain/delivery/auto-merge.ts`).
+   * Absent allows no file, so a machinery merge without it is refused rather than open.
+   */
+  autoMerge?: AutoMergeParams;
   /**
    * What to do when a read fails hard enough that no verdict is possible. Injected
    * rather than imported so each caller keeps ownership: an MCP server turns it into a
@@ -108,7 +119,7 @@ export interface MergeExecution {
 /**
  * The pull request as GitHub reported it, or `undefined` on a standing that carries none.
  *
- * Only the machinery's identity check reads this directly; the verdict reads it through
+ * Only the machinery's eligibility check reads this directly; the verdict reads it through
  * `decideMergeReadiness`, which refuses on the same absence with a blocker an agent can
  * act on.
  */
@@ -140,7 +151,13 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   }
 
   if (actor === "machinery") {
-    const permission = machineryMayMerge(verdict, refs, () => mergeIdentity(token));
+    const permission = machineryMayMerge(
+      verdict,
+      refs,
+      readProvenance(repo, refs.headRefOid),
+      request.autoMerge ?? { releasePaths: [] },
+      token === undefined ? "workflow" : "update",
+    );
     if (!permission.ok) {
       log(`refusing #${number} for the machinery: ${permission.detail}`);
       return { standing, declared, refs, readiness, stage: "refused", detail: permission.detail };
@@ -189,34 +206,22 @@ export function executeMerge(request: MergeRequest): MergeExecution {
 /**
  * Whether the machinery may merge this pull request at all.
  *
- * The machinery's merges skip the person-merger half of the gate on purpose (see
- * `decideMergeReadiness`), so what bounds them is not a path list but the pull request
- * itself: only one the machinery could have opened. Two ways to be one, because the two
- * callers merge under different kinds of token:
+ * Eligibility is `autoMergeEligibility`'s (marker kind, bot author, the provenance status
+ * on the head, the kind's files); this adds the two things only a merge has: a standing
+ * that could be read, and the credential the kind prescribes. The merge must be made with
+ * the token the kind names, so a release cannot be merged as the update's personal token
+ * nor the other way round.
  *
- *   - **A bot-authored pull request.** The release workflow opens its pull request with
- *     `GITHUB_TOKEN`, so it is the Actions bot's. That identity cannot read itself back
- *     (`GET /user` is a user endpoint), so this is answered from the pull request's own
- *     author, which is the same fact from the other side.
- *   - **A pull request authored by the identity the merge is made as.** The update
- *     machinery opens and merges with `ATOMATON_UPDATE_TOKEN`, a personal access token,
- *     so its pull request is authored by that token's owner — a person, by design. That
- *     token CAN read itself, so the comparison is exact.
- *
- * Anything else is refused. A machinery merge whose identity cannot be read is refused
- * too: the one thing this must never become is a way to merge somebody else's change
- * without the gate, and an unreadable answer is not a yes.
- *
- * `identity` is injected so this is decidable without a token in the loop.
+ * Every unreadable answer is a refusal: this must never become a way to merge somebody
+ * else's change without the gate.
  */
 export function machineryMayMerge(
   signals: MergeStanding | undefined,
   refs: PullRequestRefs,
-  identity: () => string,
+  provenance: AutoMergeFacts["statuses"],
+  params: AutoMergeParams,
+  mergingAs: AutoMergeToken,
 ): { ok: true } | { ok: false; detail: string } {
-  // A standing carrying no pull request cannot say who opened it, and an unread answer is
-  // not a yes. The judgment refuses the same absence above; this is the second reader of
-  // it, and it refuses in its own words rather than assuming the first ran.
   if (signals === undefined) {
     return {
       ok: false,
@@ -225,44 +230,54 @@ export function machineryMayMerge(
         "could not be read — so whether it is one of them is unknown",
     };
   }
-  if (signals.authoredByAgent) return { ok: true };
-  const mine = identity();
-  if (!mine) {
+  const eligibility = autoMergeEligibility(
+    {
+      body: refs.body,
+      authoredByBot: signals.authoredByAgent,
+      changedPaths: refs.changedPaths,
+      headSha: refs.headRefOid,
+      statuses: provenance,
+    },
+    params,
+  );
+  if (!eligibility.ok) return eligibility;
+  if (eligibility.token !== mergingAs) {
     return {
       ok: false,
-      detail:
-        "the machinery merges only the pull requests it opened itself, and the identity this merge is made as " +
-        "could not be read — so whether this pull request is one of them is unknown",
+      detail: `a \`${eligibility.kind}\` pull request merges with the ${eligibility.token} token, and this merge is made with the ${mergingAs} one`,
     };
   }
-  if (refs.authorLogin !== "" && refs.authorLogin === mine) return { ok: true };
-  return {
-    ok: false,
-    detail:
-      `the machinery merges only the pull requests it opened itself: this one was opened by ` +
-      `"${refs.authorLogin || "(an author that could not be read)"}" and the merge is made as "${mine}"`,
-  };
+  return { ok: true };
 }
 
 /**
- * The login the merge will act as, or "" when it could not be read.
+ * The commit statuses on `sha`, or undefined when they could not be read.
  *
- * Read through the retrying pair rather than through `gh`/`ghAs`: this is a read, and
- * a 504 here came back as "the identity could not be read", which refuses a merge the
- * machinery was entitled to make. Which identity is asked is the opposite choice, and
- * the pair keeps both halves of that visible in one line.
+ * Read from the combined-status endpoint, which names the commit it answers for, so a
+ * status that belongs to an older head can never be taken for the current one.
  */
-function mergeIdentity(token?: UpdateToken): string {
-  const read = token === undefined ? ghRead("api", "user") : ghReadAs(token, "api", "user");
+function readProvenance(repo: string, sha: string): AutoMergeFacts["statuses"] {
+  const read = ghRead("api", `repos/${repo}/commits/${sha}/status`);
   if (read.code) {
-    log(`WARN could not read the identity this merge is made as: ${read.stderr || read.stdout}`);
-    return "";
+    log(`WARN could not read the statuses on ${sha}: ${read.stderr || read.stdout}`);
+    return undefined;
   }
   try {
-    return (JSON.parse(read.stdout) as { login?: string }).login ?? "";
+    const body = JSON.parse(read.stdout) as {
+      sha?: string;
+      statuses?: { context?: string; state?: string; creator?: { login?: string } }[];
+    };
+    return {
+      sha: body.sha ?? "",
+      list: (body.statuses ?? []).map((s) => ({
+        context: s.context ?? "",
+        state: s.state ?? "",
+        creator: s.creator?.login ?? "",
+      })),
+    };
   } catch {
-    log("WARN the identity this merge is made as was not JSON");
-    return "";
+    log("WARN the statuses were not JSON");
+    return undefined;
   }
 }
 
