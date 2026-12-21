@@ -17,6 +17,8 @@ import { buildMcpTools, defineMcpTool, serveMcpServer, z } from "../../../adapte
 import { literalsFrom, redact } from "../../../shared/redaction.ts";
 import { capText, TOOL_OUTPUT_BUDGET } from "../../../shared/tool-output.ts";
 import { RUN_CREDENTIALS } from "../../../domain/delivery/declared-secrets.ts";
+import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 /**
@@ -107,6 +109,75 @@ const LOGGED_COMMAND_CHARS = 200;
 const KILL_GRACE_MS = 5_000;
 
 /**
+ * How long the output pipes are given to close once the shell itself has exited.
+ *
+ * A descendant that left the process group (`setsid`) survives the group signal and
+ * keeps the pipes open, so waiting for EOF alone never returns: measured, a
+ * `setsid sh -c "sleep 100" & sleep 100` with `timeout_seconds: 2` was still waiting
+ * after fifteen seconds. When this expires the descendants are killed and the readers
+ * are cancelled, and what was read so far is the output. The caller's
+ * `request_timeout_secs` for this server is derived from it; see `tools-yaml.test.ts`.
+ */
+const DRAIN_GRACE_MS = 3_000;
+
+/**
+ * The variable that names a call's processes. `signalCommand` reaches the group only,
+ * and an escapee's group is not ours to know; its environment is inherited, so every
+ * descendant carries the marker. A command that starts a child with `env -i` sheds it,
+ * and that child is out of reach here: no cgroup, subreaper or sudo is available to
+ * this user, which is why the marker is the mechanism.
+ */
+const CALL_MARKER = "ATOMATON_SHELL_CALL";
+
+/**
+ * Signal every process of this call that carries its marker, wherever its group is.
+ * Reads each process's environment block under `/proc`, which is readable for this
+ * uid. Skips this server.
+ */
+function signalMarked(callId: string, signal: "SIGTERM" | "SIGKILL"): void {
+  const needle = `${CALL_MARKER}=${callId}\0`;
+  let pids: string[];
+  try {
+    pids = readdirSync("/proc").filter((name) => /^\d+$/.test(name));
+  } catch {
+    return; // No /proc (not Linux): the group signal is all there is.
+  }
+  for (const name of pids) {
+    const pid = Number(name);
+    if (pid === process.pid) continue;
+    try {
+      if (!readFileSync(`/proc/${pid}/environ`, "latin1").includes(needle)) continue;
+      process.kill(pid, signal);
+    } catch {
+      // Gone, a zombie, or another user's: not ours to signal.
+    }
+  }
+}
+
+/**
+ * Read a pipe into memory a chunk at a time, so what arrived is still there when the
+ * pipe never closes -- `Response.text()` returns nothing until EOF.
+ */
+function collect(stream: ReadableStream<Uint8Array>): { done: Promise<void>; text: () => string; cancel: () => void } {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  const done = (async () => {
+    try {
+      for (;;) {
+        const { value, done: eof } = await reader.read();
+        if (eof) break;
+        text += decoder.decode(value, { stream: true });
+      }
+    } catch {
+      // Cancelled: what was read is the output.
+    }
+    text += decoder.decode();
+  })();
+  return { done, text: () => text, cancel: () => void reader.cancel().catch(() => {}) };
+}
+
+/**
  * The status the shell reports for a process ended by a signal: 128 + the signal's
  * number, which is also what `child.exited` resolves to here.
  */
@@ -188,9 +259,11 @@ async function executeShell(args: z.infer<typeof SHELL_EXECUTE_SCHEMA>): Promise
   // command that found nothing rather than as the wrong directory. Absolute, because a
   // relative one is the frame the caller already cannot tell apart from the default.
   const cwd = resolve(args.working_directory ?? process.cwd());
+  const callId = randomUUID();
   const child = Bun.spawn(["bash", "-lc", args.command], {
     cwd,
-    env: { ...process.env, ...args.environment_variables },
+    // The marker goes last, so a caller's `environment_variables` cannot replace it.
+    env: { ...process.env, ...args.environment_variables, [CALL_MARKER]: callId },
     stdin: args.input_data === undefined ? "ignore" : "pipe",
     stdout: "pipe",
     stderr: "pipe",
@@ -212,23 +285,46 @@ async function executeShell(args: z.infer<typeof SHELL_EXECUTE_SCHEMA>): Promise
     timedOut = true;
     stoppedBy = "SIGTERM";
     signalCommand(child, "SIGTERM");
+    signalMarked(callId, "SIGTERM");
     // Armed until the whole call settles, not until the shell exits: a child the shell
     // started can still hold the pipes this call is waiting on, and that is the case
     // the grace is for.
     killTimer = setTimeout(() => {
       stoppedBy = "SIGKILL";
       signalCommand(child, "SIGKILL");
+      signalMarked(callId, "SIGKILL");
     }, KILL_GRACE_MS);
   }, args.timeout_seconds * 1000);
 
-  const [exitCode, stdout, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ]).finally(() => {
+  const outPipe = collect(child.stdout);
+  const errPipe = collect(child.stderr);
+  const pipesClosed = Promise.all([outPipe.done, errPipe.done]).then(() => true);
+  let note: string | undefined;
+  let exitCode: number;
+  try {
+    exitCode = await child.exited;
+    let drainTimer: ReturnType<typeof setTimeout> | undefined;
+    const closed = await Promise.race([
+      pipesClosed,
+      new Promise<boolean>((done) => {
+        drainTimer = setTimeout(() => done(false), DRAIN_GRACE_MS);
+      }),
+    ]).finally(() => clearTimeout(drainTimer));
+    if (!closed) {
+      // Something that left the group still holds the pipes. Kill it, and stop waiting.
+      signalMarked(callId, "SIGKILL");
+      if (timedOut) stoppedBy = "SIGKILL";
+      outPipe.cancel();
+      errPipe.cancel();
+      await pipesClosed;
+      note = `the output pipes stayed open ${DRAIN_GRACE_MS / 1000}s after the shell exited, so a process that left its process group was killed and the output may be incomplete`;
+    }
+  } finally {
     clearTimeout(timer);
     if (killTimer) clearTimeout(killTimer);
-  });
+  }
+  const stdout = outPipe.text();
+  const stderr = errPipe.text();
 
   // Redact before truncating, so the size reported is the size of what is
   // actually returned, and before anything is returned at all: this value goes
@@ -272,6 +368,7 @@ async function executeShell(args: z.infer<typeof SHELL_EXECUTE_SCHEMA>): Promise
     stdout: out.text,
     stderr: err.text,
     output_truncated: out.truncated || err.truncated,
+    ...(note === undefined ? {} : { note }),
     // Coarse on purpose: a millisecond value differs on every call, so a repeated
     // identical failure would never produce identical result bytes and the runtime's
     // repeat detection would never fire. The exact figure stays in the stderr log.

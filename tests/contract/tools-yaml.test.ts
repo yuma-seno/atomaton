@@ -213,14 +213,27 @@ describe("tools.yaml is valid YAML with the shape atoma expects", () => {
     const advertised = source.match(/timeout_seconds:[^\n]*?\.max\((\d+)\)/);
     expect(advertised, "shell.ts must still declare a max for timeout_seconds").not.toBeNull();
     const seconds = Number(advertised![1]);
+    // After its own timeout the shell still spends the kill grace and the drain grace
+    // before it answers. The request timeout has to be longer than all three, or the
+    // client gives up first and the answer arrives after nobody is waiting for it.
+    const grace = (name: string): number => {
+      const found = source.match(new RegExp(`const ${name} = ([\\d_]+);`));
+      expect(found, `shell.ts must still declare ${name}`).not.toBeNull();
+      return Number(found![1]!.replaceAll("_", "")) / 1000;
+    };
+    const needed = seconds + grace("KILL_GRACE_MS") + grace("DRAIN_GRACE_MS");
 
-    for (const path of [DEPLOYED]) {
-      const declared = parse(path).shell?.request_timeout_secs;
+    const delegateTools = ["delegate", "delegate_large"].map((name) => `src/content/delegates/${name}/tools.yaml`);
+    // The delegates' files keep their servers under a `servers` key.
+    const shellOf = (path: string): ToolEntry | undefined =>
+      path === DEPLOYED ? parse(path).shell : (Bun.YAML.parse(readFileSync(path, "utf8")) as { servers: Record<string, ToolEntry> }).servers.shell;
+    for (const path of [DEPLOYED, ...delegateTools]) {
+      const declared = shellOf(path)?.request_timeout_secs;
       expect(declared, `${path}: shell must declare request_timeout_secs`).toBeDefined();
       expect(
         declared,
-        `${path}: bash offers timeout_seconds up to ${seconds}, so atoma must allow at least that long`,
-      ).toBeGreaterThanOrEqual(seconds);
+        `${path}: bash offers timeout_seconds up to ${seconds}, plus its kill and drain graces, so atoma must allow longer than ${needed}s`,
+      ).toBeGreaterThan(needed);
     }
   });
 
