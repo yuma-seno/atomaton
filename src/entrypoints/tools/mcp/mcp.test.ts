@@ -2930,6 +2930,9 @@ describe("mcp/github.ts", () => {
       expect(existsSync(join(work, ".git", "shallow"))).toBe(true);
       const baseSha = commitOnMain(seed, "README.md", "readme, updated\n");
       const before = git(work, "rev-parse", "HEAD");
+      // Another issue's branch: deepening must not fetch it (#2007).
+      git(seed, "checkout", "-b", "atomaton/issue-9", "main");
+      git(seed, "push", "origin", "atomaton/issue-9");
 
       const response = await sendRequest(
         "github.ts",
@@ -2952,6 +2955,12 @@ describe("mcp/github.ts", () => {
         status: "merged",
         deepened: true,
       });
+      expect(() => git(work, "rev-parse", "--verify", "refs/remotes/origin/atomaton/issue-9")).toThrow();
+      // Each stage's seconds are written, so the next slow call can be located.
+      const timing = opsLog(dir).find((entry) => entry.op === "merge_base_into_branch_timing") as
+        | Record<string, unknown>
+        | undefined;
+      for (const stage of ["fetch", "deepen", "merge", "push"]) expect(typeof timing?.[stage]).toBe("number");
     } finally {
       removeTemp(root);
       removeTemp(dir);
@@ -3126,6 +3135,36 @@ describe("mcp/github.ts", () => {
       expect(opsLog(dir).find((entry) => entry.op === "merge_base_into_branch")).toMatchObject({
         status: "up_to_date",
       });
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * #2007: the merge landed locally and the call was cut off before its push. Calling
+   * again must finish the job, so the repeat converges on "the remote's head holds the
+   * base" however the first call ended.
+   */
+  test("merge_base_into_branch pushes a merge an earlier, cut-off call left unpushed", async () => {
+    const { root, seed, work } = makeMergeBaseFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-base-env-"));
+    try {
+      const baseSha = commitOnMain(seed, "README.md", "readme, updated\n");
+      git(work, "fetch", "origin");
+      git(work, "merge", "--no-ff", "-m", "merge main", "origin/main");
+      const merged = git(work, "rev-parse", "HEAD");
+      expect(git(work, "rev-parse", "origin/atomaton/issue-1")).not.toBe(merged);
+
+      const response = await sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 29, method: "tools/call", params: { name: "merge_base_into_branch", arguments: {} } },
+        mergeBaseEnv(dir),
+        work,
+      );
+      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(response.result.content[0].text)).toMatchObject({ status: "up_to_date", base_sha: baseSha });
+      expect(git(join(root, "remote.git"), "rev-parse", "atomaton/issue-1")).toBe(merged);
     } finally {
       removeTemp(root);
       removeTemp(dir);
