@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T03:41:46.315Z",
-  "runNumber": "1566",
+  "generatedAt": "2026-12-21T03:42:43.807Z",
+  "runNumber": "3127",
   "issues": [
     {
       "number": 1759,
@@ -744,14 +744,14 @@
           "number": 1913,
           "title": "「死んでいる run」の判定を 1 か所に持たせ、待ち・ガード・巡回・保留の記録がそこを見る",
           "url": "https://github.com/yuma-seno/atomaton/issues/1913",
-          "state": "running",
+          "state": "open",
           "parent": 1895,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-21T03:41:16Z",
+          "updatedAt": "2026-12-21T03:42:33Z",
           "prs": [
             {
               "number": 1922,
