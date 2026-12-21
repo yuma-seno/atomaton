@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T15:42:08.836Z",
-  "runNumber": "3310",
+  "generatedAt": "2026-12-21T15:42:59.655Z",
+  "runNumber": "3309",
   "issues": [
     {
       "number": 1978,
@@ -291,7 +291,7 @@
             "done": 3,
             "total": 5
           },
-          "updatedAt": "2026-12-21T15:41:05Z",
+          "updatedAt": "2026-12-21T15:42:58Z",
           "prs": []
         },
         {
@@ -642,10 +642,10 @@
                   "number": 1949,
                   "title": "releaseNotes() から prerelease を除く",
                   "url": "https://github.com/yuma-seno/atomaton/pull/1949",
-                  "state": "OPEN",
+                  "state": "MERGED",
                   "draft": false,
                   "checks": "PENDING",
-                  "updatedAt": "2026-12-21T15:41:50Z"
+                  "updatedAt": "2026-12-21T15:42:51Z"
                 }
               ]
             },
