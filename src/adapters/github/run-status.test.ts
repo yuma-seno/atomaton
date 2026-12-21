@@ -98,12 +98,14 @@ describe("readRunState", () => {
       read: true,
       status: "queued",
       conclusion: "",
+      createdAt: "",
       why: "",
     });
     expect(state(runAnswer({ status: "completed", conclusion: "success" }))).toEqual({
       read: true,
       status: "completed",
       conclusion: "success",
+      createdAt: "",
       why: "",
     });
   });
@@ -113,6 +115,7 @@ describe("readRunState", () => {
       read: false,
       status: "",
       conclusion: "",
+      createdAt: "",
       why: "HTTP 404: Not Found",
     });
   });

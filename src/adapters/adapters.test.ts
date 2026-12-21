@@ -28,6 +28,7 @@ import { join } from "node:path";
 import { hermeticEnv, linkHistoryRule, makeConfigDir, runWithFakeGh, type FakeGhRule, importable } from "../entrypoints/machinery/testing/harness.ts";
 import { LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG } from "../adapters/github/tags.ts";
 import { extractImageUrls, sniffMimeType } from "../adapters/github/issue-images.ts";
+import { recordBody } from "./github/launch-gate-thread.ts";
 import { looksTransient } from "../adapters/github/gh.ts";
 
 // The modules these shims import all live one folder down, in `github/`. Spelled
@@ -415,6 +416,62 @@ describe("sibling-check.ts countOpenSiblings", () => {
       rmSync(configDir, { recursive: true, force: true });
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  /**
+   * A launch held for CI counts its tasks as working, because nothing else would keep the
+   * parent from concluding over children it has not handed out. When the CI it waits for
+   * is stranded — dead with no verdict — nothing will ever settle it, and counting it
+   * stops the parent from being woken to collect the children it already has.
+   */
+  describe("a launch held for CI", () => {
+    const record = {
+      id: "g1",
+      sha: "abc1234",
+      by: "atomaton",
+      reds: 0,
+      tasks: [{ issue: 20, agent: "engineer" }, { issue: 21, agent: "engineer" }],
+    };
+    const heldThread: FakeGhRule = {
+      match: ["api", "issues/5/comments"],
+      stdout: JSON.stringify([{ id: 1, body: recordBody(record, "Waiting for CI."), user: { type: "Bot" } }]),
+    };
+    const minutesAgo = (m: number): string => new Date(Date.now() - m * 60_000).toISOString();
+    const ciRuns = (...runs: Record<string, unknown>[]): FakeGhRule => ({
+      match: ["api", "head_sha=abc1234"],
+      stdout: JSON.stringify({ workflow_runs: runs }),
+    });
+    const jobsOf = (id: number, total: number): FakeGhRule => ({
+      match: ["api", `actions/runs/${id}/jobs`],
+      stdout: JSON.stringify({ total_count: total, jobs: [] }),
+    });
+    const held = (...rules: FakeGhRule[]): string =>
+      count(`{ repo: "owner/repo", parent: 5 }`, [...links(), heldThread, ...rules]);
+    const queued = (id: number, minutes: number) => ({ id, status: "queued", conclusion: null, created_at: minutesAgo(minutes) });
+
+    test("is not working when its CI sat queued with no jobs", () => {
+      expect(held(ciRuns(queued(77, 30)), jobsOf(77, 0))).toBe("0");
+    });
+
+    test("is not working when its CI was cancelled", () => {
+      expect(held(ciRuns({ id: 77, status: "completed", conclusion: "cancelled", created_at: minutesAgo(30) }))).toBe("0");
+    });
+
+    test("is working while its CI is queued with jobs, waiting for a runner", () => {
+      expect(held(ciRuns(queued(77, 30)), jobsOf(77, 1))).toBe("2");
+    });
+
+    test("is working when its CI has no verdict yet because it is young", () => {
+      expect(held(ciRuns(queued(77, 2)))).toBe("2");
+    });
+
+    test("is working when the CI runs could not be read", () => {
+      expect(held({ match: ["api", "head_sha=abc1234"], code: 1, stdout: "gh: server error" })).toBe("2");
+    });
+
+    test("is working when its CI finished with a verdict", () => {
+      expect(held(ciRuns({ id: 77, status: "completed", conclusion: "success", created_at: minutesAgo(30) }))).toBe("2");
+    });
   });
 });
 

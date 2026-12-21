@@ -78,6 +78,8 @@ export interface RunStateRead {
   status: string;
   /** The conclusion word once the run is over, "" while it is not — and when unread. */
   conclusion: string;
+  /** GitHub's `created_at` for the run, "" when unread or absent. */
+  createdAt: string;
   /** Why the read did not answer; "" when it did. */
   why: string;
 }
@@ -87,22 +89,23 @@ export function readRunState(repo: string, runId: number): RunStateRead {
   const read = ghRead("api", `repos/${repo}/actions/runs/${runId}`);
   if (read.code !== 0) {
     const why = (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split("\n")[0] ?? "";
-    return { read: false, status: "", conclusion: "", why };
+    return { read: false, status: "", conclusion: "", createdAt: "", why };
   }
-  let body: { status?: unknown; conclusion?: unknown };
+  let body: { status?: unknown; conclusion?: unknown; created_at?: unknown };
   try {
     body = JSON.parse(read.stdout || "{}") as typeof body;
   } catch {
-    return { read: false, status: "", conclusion: "", why: "the run read did not answer JSON" };
+    return { read: false, status: "", conclusion: "", createdAt: "", why: "the run read did not answer JSON" };
   }
   const status = typeof body.status === "string" ? body.status.trim() : "";
   // An empty status is not an answer. GitHub's "resource not accessible" is a 403 and lands
   // above; this is the other shape of "nobody told me" — a response with no status in it.
   // Reading it as a live run would hold a dead lock forever, and reading it as finished
   // would release a live one, so it is neither.
-  if (status === "") return { read: false, status: "", conclusion: "", why: "the run read returned no status" };
+  if (status === "") return { read: false, status: "", conclusion: "", createdAt: "", why: "the run read returned no status" };
   const conclusion = typeof body.conclusion === "string" ? body.conclusion.trim() : "";
-  return { read: true, status, conclusion, why: "" };
+  const createdAt = typeof body.created_at === "string" ? body.created_at.trim() : "";
+  return { read: true, status, conclusion, createdAt, why: "" };
 }
 
 /** GitHub's own answer for one run, as whether the run is over. */
@@ -138,6 +141,100 @@ export function runHasJobs(repo: string, runId: number): RunJobsRead {
     return { read: false, why: "the jobs read returned no total_count" };
   }
   return { read: true, hasJobs: count > 0 };
+}
+
+/**
+ * Whether a run is dead — it will never do work — alive, or could not be judged.
+ *
+ * `stranded` is a dead run that ended with no verdict a waiter could act on: cancelled,
+ * `startup_failure`, or queued with no job. A finished `success`/`failure` run is dead too
+ * (it is over) but it HAS a verdict, so whoever waits for it is answered rather than stranded.
+ */
+export type RunVerdict =
+  | { kind: "dead"; why: string; stranded: boolean }
+  | { kind: "alive" }
+  | { kind: "unknown"; why: string };
+
+/** What a run listing says about a run; every field the verdict reads. */
+export interface RunFacts {
+  status: string;
+  conclusion: string;
+  createdAt: string;
+}
+
+const NO_VERDICT_CONCLUSIONS: ReadonlySet<string> = new Set(["cancelled", "startup_failure"]);
+
+/**
+ * The one judgement of whether a run is dead, from visible facts only.
+ *
+ * Dead: over (completed, cancelled, `startup_failure`), or queued for `queuedMinutes` with
+ * no job at all — GitHub accepted it and never created a job, so no runner can take it and
+ * it cannot be cancelled. Alive: anything else, including a queued run that HAS jobs
+ * (waiting for a self-hosted runner). Unknown: a queued run past the threshold whose jobs
+ * could not be read (`jobs` is a function so a young or running run costs no request).
+ * Unknown is never dead: calling a live run dead releases its claim.
+ *
+ * `queuedMinutes` is 15 for everything that judges a run by age; the dispatch that has just
+ * started a run passes 0 and decides for itself how long to keep looking.
+ */
+export function judgeRun(
+  run: RunFacts,
+  jobs: () => RunJobsRead,
+  nowMs: number = Date.now(),
+  queuedMinutes: number = QUEUED_ALERT_MINUTES,
+): RunVerdict {
+  if (runFinished(run.status)) {
+    return { kind: "dead", why: run.conclusion || "completed", stranded: NO_VERDICT_CONCLUSIONS.has(run.conclusion) };
+  }
+  if (run.status !== "queued") return { kind: "alive" };
+  const created = Date.parse(run.createdAt);
+  if (Number.isNaN(created)) return { kind: "unknown", why: "the run carries no readable creation time" };
+  // At 0 age is not consulted: a dispatch's own run is seconds old, and GitHub's clock
+  // against ours could put its creation in our future.
+  if (queuedMinutes > 0 && (nowMs - created) / 60_000 < queuedMinutes) return { kind: "alive" };
+  const read = jobs();
+  if (!read.read) return { kind: "unknown", why: `the jobs could not be read: ${read.why}` };
+  return read.hasJobs ? { kind: "alive" } : { kind: "dead", why: `queued ${queuedMinutes}+ minutes with no jobs`, stranded: true };
+}
+
+/**
+ * Whether the newest validation run for a pull request since `sinceMs` is stranded (see
+ * `RunVerdict`). A hold waiting on it is waiting for nothing. Unreadable is not stranded.
+ */
+export function validationStranded(repo: string, number: number, sinceMs: number, nowMs: number = Date.now()): boolean {
+  const found = startedValidationRun(repo, number, sinceMs);
+  if (!found.read || found.run === null) return false;
+  const { id, status, conclusion, createdAt } = found.run;
+  const verdict = judgeRun({ status, conclusion, createdAt }, () => runHasJobs(repo, id), nowMs);
+  return verdict.kind === "dead" && verdict.stranded;
+}
+
+/**
+ * Whether the CI of commit `sha` is stranded: it has runs, and every one is stranded.
+ * Anything unreadable is not stranded: a launch is released only on what was seen.
+ */
+export function commitCiStranded(repo: string, sha: string, nowMs: number = Date.now()): boolean {
+  const read = ghRead("api", `repos/${repo}/actions/runs?head_sha=${encodeURIComponent(sha)}&per_page=50`);
+  if (read.code !== 0) return false;
+  let runs: unknown;
+  try {
+    runs = (JSON.parse(read.stdout || "{}") as { workflow_runs?: unknown }).workflow_runs;
+  } catch {
+    return false;
+  }
+  if (!Array.isArray(runs) || runs.length === 0) return false;
+  return runs.every((raw) => {
+    const run = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+    if (typeof run.id !== "number" || typeof run.status !== "string") return false;
+    const id = run.id;
+    const facts = {
+      status: run.status,
+      conclusion: typeof run.conclusion === "string" ? run.conclusion : "",
+      createdAt: typeof run.created_at === "string" ? run.created_at : "",
+    };
+    const verdict = judgeRun(facts, () => runHasJobs(repo, id), nowMs);
+    return verdict.kind === "dead" && verdict.stranded;
+  });
 }
 
 /**
@@ -272,7 +369,7 @@ export function liveValidationRun(repo: string, number: number, ownRunId: number
 
 /** The newest validation run for a pull request created at or after `sinceMs`, finished or not. */
 export type StartedValidationRead =
-  | { read: true; run: { id: number; status: string; conclusion: string } | null }
+  | { read: true; run: { id: number; status: string; conclusion: string; createdAt: string } | null }
   | { read: false; why: string };
 
 /**
@@ -309,7 +406,7 @@ export function startedValidationRun(repo: string, number: number, sinceMs: numb
       newest = { id: run.databaseId, status: run.status, conclusion: typeof run.conclusion === "string" ? run.conclusion : "", at };
     }
   }
-  return { read: true, run: newest && { id: newest.id, status: newest.status, conclusion: newest.conclusion } };
+  return { read: true, run: newest && { id: newest.id, status: newest.status, conclusion: newest.conclusion, createdAt: new Date(newest.at).toISOString() } };
 }
 
 /** One run a listing said has not finished: its id, the node its title names, and when GitHub created it. */
@@ -327,12 +424,6 @@ interface LiveRun {
 export type LiveRunListing =
   | { readonly read: true; readonly runs: readonly LiveRun[]; readonly ended: readonly EndedRun[] }
   | { readonly read: false; readonly why: string };
-
-/** Whether a run created at `createdAt` has been queued past the patrol's alert threshold; an unreadable time is young. */
-function queuedPastAlert(createdAt: string): boolean {
-  const created = Date.parse(createdAt);
-  return !Number.isNaN(created) && (Date.now() - created) / 60_000 > QUEUED_ALERT_MINUTES;
-}
 
 /**
  * One read per workflow, folded here so the questions above cannot disagree about what a listing means.
@@ -383,11 +474,11 @@ export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_W
       const id = typeof run.databaseId === "number" ? run.databaseId : undefined;
       const number = parseRunTitle(run.displayTitle)?.number;
       const createdAt = typeof run.createdAt === "string" ? run.createdAt : "";
-      if (id !== undefined && number !== undefined && run.status === "queued" && queuedPastAlert(createdAt)) {
-        // GitHub cannot cancel or delete such a run, and counting it would answer "a run is
-        // coming" for ever. Only a read that SAYS zero jobs drops it: `read:false` stays live.
-        const jobs = runHasJobs(repo, id);
-        if (jobs.read && !jobs.hasJobs) continue;
+      // GitHub cannot cancel or delete a jobless queued run, and counting it would answer "a
+      // run is coming" for ever. Only a dead verdict drops it: unknown stays live.
+      if (id !== undefined && number !== undefined && run.status === "queued") {
+        const verdict = judgeRun({ status: run.status, conclusion: "", createdAt }, () => runHasJobs(repo, id));
+        if (verdict.kind === "dead") continue;
       }
       found.push({ id, number, createdAt });
     }

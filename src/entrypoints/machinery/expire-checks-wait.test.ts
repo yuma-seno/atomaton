@@ -198,7 +198,7 @@ describe("the run's own state in a no-conclusion notice (#1158)", () => {
   const notice = (ciRun?: Parameters<typeof checksWaitExpiredNotice>[0]["ciRun"]) =>
     checksWaitExpiredNotice({ notify: "octocat", why: "no-conclusion", number: 7, repo: "o/r", ciRun, claim: NO_CLAIM });
 
-  const QUEUED = { id: "4242", read: true, status: "queued", conclusion: "", why: "" };
+  const QUEUED = { id: "4242", read: true, status: "queued", conclusion: "", createdAt: "", why: "" };
 
   test("a run still in the queue is called queued, and never in progress", () => {
     const body = notice(QUEUED);
@@ -212,7 +212,7 @@ describe("the run's own state in a no-conclusion notice (#1158)", () => {
   });
 
   test("a run that was still going says so", () => {
-    const body = notice({ id: "4242", read: true, status: "in_progress", conclusion: "", why: "" });
+    const body = notice({ id: "4242", read: true, status: "in_progress", conclusion: "", createdAt: "", why: "" });
     expect(body).toContain("still going");
     expect(body).not.toContain("never started");
   });
@@ -220,7 +220,7 @@ describe("the run's own state in a no-conclusion notice (#1158)", () => {
   // The gap between the verdict that armed the wait and this write: the run can finish in
   // it, and a notice that described the wait's last read would be wrong by then.
   test("a run that has finished is reported with what it concluded", () => {
-    const body = notice({ id: "4242", read: true, status: "completed", conclusion: "success", why: "" });
+    const body = notice({ id: "4242", read: true, status: "completed", conclusion: "success", createdAt: "", why: "" });
     expect(body).toContain("GitHub now reports that run as finished");
     expect(body).toContain("`success`");
     expect(body).toContain("nothing read that answer");
@@ -230,7 +230,7 @@ describe("the run's own state in a no-conclusion notice (#1158)", () => {
   // verdict carries `completed` for it now, and the notice says what the read answered
   // rather than when the run got there — this one may have finished before the wait did.
   test("a run that finished with no conclusion is reported as such", () => {
-    const body = notice({ id: "4242", read: true, status: "completed", conclusion: "", why: "" });
+    const body = notice({ id: "4242", read: true, status: "completed", conclusion: "", createdAt: "", why: "" });
     expect(body).toContain("with no conclusion recorded");
     expect(body).toContain("https://github.com/o/r/actions/runs/4242");
     // Nothing about when it finished: the read cannot say that, and the old wording did.
@@ -240,7 +240,7 @@ describe("the run's own state in a no-conclusion notice (#1158)", () => {
   // A read that did not answer is not an absent run: the two are different facts and the
   // notice says which one it has.
   test("a run that could not be read is reported as unread, not as missing", () => {
-    const body = notice({ id: "4242", read: false, status: "", conclusion: "", why: "HTTP 403: Resource not accessible by integration" });
+    const body = notice({ id: "4242", read: false, status: "", conclusion: "", createdAt: "", why: "HTTP 403: Resource not accessible by integration" });
     expect(body).toContain("could not be read");
     expect(body).toContain("HTTP 403");
     expect(body).toContain("https://github.com/o/r/actions/runs/4242");
