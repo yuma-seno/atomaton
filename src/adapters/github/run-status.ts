@@ -30,7 +30,7 @@
  */
 import { ghRead } from "./gh.ts";
 import { QUEUED_ALERT_MINUTES } from "../../domain/delivery/runner-health.ts";
-import { parseRunTitle } from "../../domain/work/run-report.ts";
+import { parseRunTitle } from "../../domain/work/run-title.ts";
 import type { ClaimLiveness, EndedRunFact, RunPresenceRead, RunStatusRead } from "../../domain/work/stale-lock.ts";
 import type { OpenClaim, RunLiveness } from "../../domain/work/thread-standing.ts";
 import { runOutcomeSince, type EndedRun, type RunOutcome } from "../../domain/work/patrol-restart.ts";
