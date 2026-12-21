@@ -1361,13 +1361,13 @@ describe("guard-comment-during-run.ts", () => {
   });
 
   /**
-   * A run GitHub queued and never gave a job is not coming either, and it cannot be
-   * cancelled, so it would otherwise stand for "a run is coming" for ever. The person's
-   * `/reviewer` is kept; a queued run that does have jobs (waiting for a runner) is still
-   * coming, and the comment is taken down as before.
+   * The guard holds a comment only for a request `requestOf` returns as waiting inside the
+   * stale-ask grace, or a live claim. A queued run does not extend that: past the grace the
+   * person's `/reviewer` is kept whether or not the run has jobs, and inside it the comment
+   * is taken down as before.
    */
   describe("a run queued for the node past the patrol's threshold", () => {
-    const attempt = (jobs: number) => {
+    const attempt = (jobs: number, askedMinutesAgo = 70) => {
       const configDir = makeConfigDir({});
       try {
         return runWithFakeGh(
@@ -1378,7 +1378,7 @@ describe("guard-comment-during-run.ts", () => {
             env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
             rules: [
               ...threadAs([
-                ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 70 * 60_000).toISOString()],
+                ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - askedMinutesAgo * 60_000).toISOString()],
                 ["/reviewer", true],
               ]),
               { match: ["api", "actions/runs/501/jobs"], stdout: JSON.stringify({ total_count: jobs, jobs: [] }) },
@@ -1405,9 +1405,13 @@ describe("guard-comment-during-run.ts", () => {
       expect(noticeOf(r.ghCalls)).toBe("");
     });
 
-    // The guard holds a comment only for a request `requestOf` returns as waiting inside the
-    // stale-ask grace, or a live claim. This ask is past the grace, so a queued run that has
-    // jobs does not hold it either: the run listing is no longer what the guard asks.
+    test("with jobs holds a request inside the grace: the comment is still taken down", () => {
+      const r = attempt(1, 30);
+      expect(r.status).toBe(0);
+      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/101"))).toBe(true);
+    });
+
+    // This ask is past the grace, so the queued run that has jobs does not hold it.
     test("with jobs does not hold an expired request: the comment is kept", () => {
       const r = attempt(1);
       expect(r.status).toBe(0);

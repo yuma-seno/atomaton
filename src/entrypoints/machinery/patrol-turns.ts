@@ -890,35 +890,33 @@ function patrolBaseSyncHold(repo: string, node: OpenNode, standing: ReadableStan
 }
 
 /**
+ * What `strandedAsk` decided to act on. Read-only: `giveBack` names an expired waiting
+ * request the caller returns before restarting it, and `contradictory` a wait on children
+ * with none open, which the caller tells a person about instead of returning it. The
+ * callers that only read facts (`strandedRetryFacts`) ignore both writes.
+ */
+type StrandedAsk =
+  | { readonly ask: number; readonly agent: string; readonly giveBack?: number }
+  | { readonly contradictory: Request };
+
+/**
  * The request nothing can take up, and the agent it names, when this pass is the one to
  * restart it; otherwise the verdict that says why not. Shared with `reconcileLabels`, so
- * the label says a retry is waiting exactly when this pass would make one.
+ * the label says a retry is waiting exactly when this pass would make one. Writes nothing.
  */
 function strandedAsk(
   repo: string,
   node: OpenNode,
   standing: ReadableStanding,
   runs: () => LiveRunListing,
-): { readonly ask: number; readonly agent: string } | "skipped" | "waiting-on-children" | "escalated" {
+): StrandedAsk | "skipped" | "waiting-on-children" {
   const number = node.number;
   // An expired wait on children with no children is a state that contradicts itself, not a
-  // normal expiry: it is not given back as `returned`, a person is told (#1974).
+  // normal expiry: it is not given back as `returned`, and `patrolNode` tells a person (#1974).
   const contradictory = contradictoryWait(repo, node);
   if (contradictory === "skipped") return "skipped";
-  if (contradictory !== undefined) {
-    const request = contradictory;
-    const told = escalate({
-      repo,
-      number,
-      type: node.pull_request === undefined ? "issue" : "pr",
-      agent: request.sender ?? "agent",
-      attempts: 0,
-      ask: request.ask,
-      reason: "contradictory",
-    });
-    log(`#${number}: the request #${request.ask} waits on children and there are none, ${told ? "so a person was told" : "and nothing was written"}`);
-    return told ? "escalated" : "skipped";
-  }
+  if (contradictory !== undefined) return { contradictory };
+
   // A request `requestOf` still returns as waiting for an agent, past the stale-ask grace,
   // with no run for the node: nothing is coming for it. It is read before the dispatch
   // hold's judgement below, which only knows asks that a marker or a command made.
@@ -969,18 +967,7 @@ function strandedAsk(
       return "waiting-on-children";
     }
   }
-  // The expired request goes back to its sender before the restart starts the agent, so no
-  // reader sees it waiting once the patrol has acted on it. `refused` is the ending that
-  // gives a request back when nothing started on it (#194).
-  if (waiting !== undefined) {
-    const returned = commentOn(
-      repo,
-      number,
-      `${ENDED_TAG.write({ verb: "refused", answers: waiting, run: 0 })}\n${withLLMContext("exclude", `Atomaton: nothing started on [the request above](#issuecomment-${waiting}) in time, so it goes back to the agent that made it.`)}`,
-    );
-    if (!returned) return "skipped";
-  }
-  return { ask, agent };
+  return { ask, agent, ...(waiting === undefined ? {} : { giveBack: waiting }) };
 }
 
 /**
@@ -1064,10 +1051,24 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
 
   const stranded = strandedAsk(repo, node, standing, runs);
   if (typeof stranded === "string") return stranded;
-  const { ask, agent } = stranded;
-
   const records = patrolRecords(standing.comments);
   if (records.escalated) return "skipped";
+
+  if ("contradictory" in stranded) {
+    const request = stranded.contradictory;
+    const told = escalate({
+      repo,
+      number,
+      type,
+      agent: request.sender ?? "agent",
+      attempts: 0,
+      ask: request.ask,
+      reason: "contradictory",
+    });
+    log(`#${number}: the request #${request.ask} waits on children and there are none, ${told ? "so a person was told" : "and nothing was written"}`);
+    return told ? "escalated" : "skipped";
+  }
+  const { ask, agent } = stranded;
 
   const decision = restartDecision(restartFacts(repo, node, standing, ask, records, runs));
   if (decision.action === "leave") {
@@ -1089,6 +1090,19 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
     });
     log(`#${number}: ${decision.why}, so ${told ? "a person was told" : "nothing was written"}`);
     return told ? "escalated" : "skipped";
+  }
+
+  // An expired waiting request goes back to its sender before the restart starts the agent,
+  // so no reader sees it waiting once the patrol has acted on it. `refused` is the ending
+  // that gives a request back when nothing started on it (#194). Written only here, after
+  // the gates that may leave the request alone.
+  if (stranded.giveBack !== undefined) {
+    const returned = commentOn(
+      repo,
+      number,
+      `${ENDED_TAG.write({ verb: "refused", answers: stranded.giveBack, run: 0 })}\n${withLLMContext("exclude", `Atomaton: nothing started on [the request above](#issuecomment-${stranded.giveBack}) in time, so it goes back to the agent that made it.`)}`,
+    );
+    if (!returned) return "skipped";
   }
 
   // What GitHub printed if it refused this attempt, kept for the record and the escalation.
@@ -1248,7 +1262,7 @@ export function strandedRetryFacts(
   if (standing.nodeClosed || standing.holder === "person" || getPatrolMode() === PATROL_OFF) return undefined;
   const stranded = strandedAsk(repo, node, standing, runs);
   const records = patrolRecords(standing.comments);
-  if (typeof stranded === "string" || records.escalated) return undefined;
+  if (typeof stranded === "string" || "contradictory" in stranded || records.escalated) return undefined;
   return restartFacts(repo, node, standing, stranded.ask, records, runs);
 }
 
