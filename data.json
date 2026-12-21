@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T17:55:12.410Z",
-  "runNumber": "3343",
+  "generatedAt": "2026-12-21T17:57:40.604Z",
+  "runNumber": "3342",
   "issues": [
     {
       "number": 1991,
@@ -32,30 +32,6 @@
               "draft": false,
               "checks": "FAILURE",
               "updatedAt": "2026-12-21T17:33:12Z"
-            }
-          ]
-        },
-        {
-          "number": 1994,
-          "title": "L1: Auto-merge eligibility in machineryMayMerge (marker kind table, provenance status)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1994",
-          "state": "running",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T17:55:11Z",
-          "prs": [
-            {
-              "number": 2001,
-              "title": "L1: auto-merge eligibility inside machineryMayMerge",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2001",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T17:52:47Z"
             }
           ]
         },
@@ -114,13 +90,37 @@
           },
           "updatedAt": "2026-12-21T16:30:32Z",
           "prs": []
+        },
+        {
+          "number": 1994,
+          "title": "L1: Auto-merge eligibility in machineryMayMerge (marker kind table, provenance status)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1994",
+          "state": "done",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T17:57:07Z",
+          "prs": [
+            {
+              "number": 2001,
+              "title": "L1: auto-merge eligibility inside machineryMayMerge",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2001",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T17:52:47Z"
+            }
+          ]
         }
       ],
       "progress": {
-        "done": 0,
+        "done": 1,
         "total": 6
       },
-      "updatedAt": "2026-12-21T17:53:11Z",
+      "updatedAt": "2026-12-21T17:57:09Z",
       "prs": []
     },
     {
@@ -216,7 +216,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-21T17:53:22Z"
+          "updatedAt": "2026-12-21T17:57:38Z"
         }
       ]
     },
