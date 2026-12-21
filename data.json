@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T10:42:51.929Z",
-  "runNumber": "3229",
+  "generatedAt": "2026-12-21T10:42:54.777Z",
+  "runNumber": "3224",
   "issues": [
     {
       "number": 1956,
@@ -1203,6 +1203,30 @@
       ]
     },
     {
+      "number": 1957,
+      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T10:42:53Z",
+      "prs": [
+        {
+          "number": 1977,
+          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T10:41:12Z"
+        }
+      ]
+    },
+    {
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
       "url": "https://github.com/yuma-seno/atomaton/issues/1974",
@@ -1215,30 +1239,6 @@
       },
       "updatedAt": "2026-12-21T10:42:38Z",
       "prs": []
-    },
-    {
-      "number": 1957,
-      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T10:41:15Z",
-      "prs": [
-        {
-          "number": 1977,
-          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T10:41:12Z"
-        }
-      ]
     },
     {
       "number": 1955,
