@@ -492,70 +492,23 @@ describe("reconcile-run-ending.ts", () => {
   });
 
   /**
-   * #1850: the parent's run ended while a child an agent launched is still working, so the
-   * turn waits on the child and not on a person. The children are read through the same
-   * fake `gh` the thread is, so the answer is the production read's.
+   * A parent whose run ended with a `waiting` (`launch_sub_agent`'s, `create_pr`'s) is
+   * waiting on its subtree, not on a person: the request is `to=subtree`.
    */
-  describe("a parent whose child is still working", () => {
-    const CHILD = 9;
-    const withWorkingChild = (rules: ReturnType<typeof rulesFor>): ReturnType<typeof rulesFor> => [
-      {
-        match: [`issues/${CHILD}/comments`],
-        stdout: JSON.stringify([
-          {
-            id: 2001,
-            body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
-            user: { type: "Bot" },
-            created_at: PLACED_AT,
-          },
-        ]),
-      },
-      // The children of the node: the links read, keyed on the node's own number.
-      {
-        match: ["graphql", `number=${NUMBER}`],
-        stdout: JSON.stringify({
-          data: {
-            repository: {
-              issueOrPullRequest: {
-                __typename: "Issue",
-                parent: null,
-                subIssues: { nodes: [{ number: CHILD, title: "child", state: "OPEN", labels: { nodes: [] } }] },
-                closedByPullRequestsReferences: { nodes: [] },
-                timelineItems: { nodes: [] },
-              },
-            },
-          },
-        }),
-      },
-      // The link histories the replay confirms the link with, one answer for both aliases.
-      ...[NUMBER, CHILD].map((first) => ({
-        match: ["graphql", `n${first}: issueOrPullRequest(number: ${first})`],
-        stdout: JSON.stringify({
-          data: {
-            repository: Object.assign(
-              {},
-              ...[linkHistoryRule(NUMBER, null), linkHistoryRule(CHILD, NUMBER)].map(
-                (rule) => JSON.parse(rule.stdout ?? "{}").data.repository,
-              ),
-            ),
-          },
-        }),
-      })),
-      ...(rules ?? []),
-    ];
-
-    test("the notice a dead run's watch posts does not hand the turn to a person", () => {
-      const comments = [apiComment(ending("done", 41, 9, "engineer")), apiComment(claim())];
-      const r = run(argv(), withWorkingChild(rulesFor({ comments })));
+  describe("a parent waiting on its subtree", () => {
+    test("the notice a dead run's watch posts is the caller's hand-back, so the person's label goes on", () => {
+      const comments = [apiComment(ending("waiting", 41, 9, "engineer")), apiComment(claim())];
+      const r = run(argv(), rulesFor({ comments }));
       expect(r.status).toBe(0);
       expect(postedNotice(r)).toBeDefined();
-      expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
-      expect(removedLabels(r.ghCalls)).not.toContain("atomaton/in-progress");
+      expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
     });
 
     test("a run that ended on its own is reconciled to the guard, not to waiting-for-person", () => {
-      const comments = [apiComment(claim()), apiComment(ending("done", ASK, RUN_ID, AGENT))];
-      const r = run(argv(), withWorkingChild(rulesFor({ comments, wearing: ["atomaton/waiting-for-person"] })));
+      const comments = [apiComment(claim(), 900), apiComment(ending("waiting", ASK, RUN_ID, AGENT), 901)];
+      // A `waiting` leaves the claim open, so the run's life decides: it is finished.
+      const finishedRun = { match: ["api", `actions/runs/${RUN_ID}`], stdout: JSON.stringify({ status: "completed" }) };
+      const r = run(argv(), [finishedRun, ...(rulesFor({ comments, wearing: ["atomaton/waiting-for-person"] }) ?? [])]);
       expect(r.status).toBe(0);
       expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
       expect(addedLabels(r.ghCalls)).toContain("atomaton/in-progress");

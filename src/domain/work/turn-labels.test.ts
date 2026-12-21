@@ -10,6 +10,7 @@
  * a step published about itself.
  */
 import { describe, expect, test } from "bun:test";
+import type { Request } from "./request.ts";
 import { projectTurnLabels } from "./turn-labels.ts";
 import { PATROL_ATTEMPT_LIMIT, type RestartFacts } from "./patrol-restart.ts";
 import { readThreadStanding, type ThreadStanding } from "./thread-standing.ts";
@@ -62,31 +63,24 @@ const ask = entry(55, "/engineer", { human: true });
 const claim = entry(902, "CLAIM 55 RUN 4359");
 const done = entry(900, "RETURNED ANSWERS 55 RUN 4359");
 
-type Child = { launched: boolean; reported: boolean; merged: boolean };
-const working: Child = { launched: true, reported: false, merged: false };
-const reported: Child = { launched: true, reported: true, merged: false };
-const merged: Child = { launched: true, reported: false, merged: true };
-const unlaunched: Child = { launched: false, reported: false, merged: false };
+/** The request the thread holds, as `requestOf` would fold it. */
+const waitingOn = (to: Request["to"], state: Request["state"] = "waiting"): Request => ({
+  to,
+  when: { kind: "none" },
+  state,
+  ask: 900,
+});
 
 /** A standing over a fixed thread, with the run's liveness read or left out. */
 const standing = (
   thread: readonly IdentifiedComment[] | undefined,
-  over: { openClaimRun?: number; finished?: boolean; liveness?: "asked" | "not-asked"; nodeClosed?: boolean; children?: readonly Child[] } = {},
+  over: { openClaimRun?: number; finished?: boolean; liveness?: "asked" | "not-asked"; nodeClosed?: boolean; request?: Request } = {},
 ): ThreadStanding =>
   readThreadStanding({
     readers,
     thread: () => thread,
     ...(over.nodeClosed === true ? { nodeClosed: () => true } : {}),
-    ...(over.children === undefined
-      ? {}
-      : {
-          siblings: () => ({
-            source: "issue-tree" as const,
-            read: true as const,
-            children: over.children!.map((c, i) => ({ number: 100 + i, state: "open" as const, ...c })),
-            pullRequests: [],
-          }),
-        }),
+    request: () => over.request,
     ...(over.liveness === "not-asked"
       ? {}
       : {
@@ -276,42 +270,45 @@ describe("projectTurnLabels", () => {
     expect(projectTurnLabels(standing([ask]), "closing")).toMatchObject({ write: true, phase: "closed" });
   });
 
-  /** #1850: a parent waiting on children is not waiting on a person. */
-  describe("a parent with children", () => {
+  /** A node wears `waiting-for-person` only when the open request is a person's, or none is open. */
+  describe("whom the open request waits on", () => {
     const finishedRun = { finished: true } as const;
 
-    test("giving back with a child still working keeps the turn running", () => {
-      expect(projectTurnLabels(standing([ask, claim], { children: [working, reported] }), "giving-back")).toMatchObject({
-        write: true,
+    test("a request for the subtree (a child or `create_pr`'s pull request working) is running when reconciled", () => {
+      const request = waitingOn("subtree");
+      expect(projectTurnLabels(standing([ask, claim], { ...finishedRun, request }), "reconciling")).toMatchObject({
+        phase: "running",
+      });
+      expect(projectTurnLabels(standing([ask, claim, done], { request }), "reconciling")).toMatchObject({
         phase: "running",
       });
     });
 
-    test("reconciling a finished run with a child still working is running, not with-person", () => {
+    test("a request for an agent that has not taken it yet is running", () => {
       expect(
-        projectTurnLabels(standing([ask, claim], { ...finishedRun, children: [working] }), "reconciling"),
-      ).toMatchObject({ write: true, phase: "running" });
+        projectTurnLabels(standing([ask, claim, done], { request: waitingOn("agent") }), "reconciling"),
+      ).toMatchObject({ phase: "running" });
     });
 
-    test("reconciling a person's turn that wears the label from an earlier run still says running", () => {
-      expect(projectTurnLabels(standing([ask, claim, done], { children: [working] }), "reconciling")).toMatchObject({
-        write: true,
-        phase: "running",
-      });
-    });
-
-    test("once every child reported or merged, the hand-back is a person's", () => {
-      const children = [reported, merged];
-      expect(projectTurnLabels(standing([ask, claim], { children }), "giving-back")).toMatchObject({ phase: "with-person" });
-      expect(projectTurnLabels(standing([ask, claim, done], { children }), "reconciling")).toMatchObject({
+    test("a request for a person is a person's turn", () => {
+      const request = waitingOn("person");
+      expect(projectTurnLabels(standing([ask, claim, done], { request }), "reconciling")).toMatchObject({
         phase: "with-person",
       });
     });
 
-    test("a child no agent launched is not work in progress", () => {
-      expect(projectTurnLabels(standing([ask, claim], { children: [unlaunched] }), "giving-back")).toMatchObject({
+    test("giving-back is the caller's word, whatever request still reads as open", () => {
+      expect(projectTurnLabels(standing([ask, claim], { request: waitingOn("subtree") }), "giving-back")).toMatchObject({
         phase: "with-person",
       });
+    });
+
+    test("no open request is a person's turn: none, handed over, returned and withdrawn", () => {
+      for (const request of [undefined, waitingOn("agent", "handed-over"), waitingOn("agent", "returned"), waitingOn("subtree", "withdrawn")]) {
+        expect(projectTurnLabels(standing([ask, claim, done], { request }), "reconciling")).toMatchObject({
+          phase: "with-person",
+        });
+      }
     });
   });
 });
