@@ -1,0 +1,190 @@
+diff --git a/src/entrypoints/machinery/fetch-events.test.ts b/src/entrypoints/machinery/fetch-events.test.ts
+index 84f058600..cef5ce260 100644
+--- a/src/entrypoints/machinery/fetch-events.test.ts
++++ b/src/entrypoints/machinery/fetch-events.test.ts
+@@ -142,6 +142,52 @@ describe("fetch-events.ts", () => {
+     }
+   });
+ 
++  // A diff that fits is delivered exactly as it was before the marker grew: fenced, no marker.
++  test.each([
++    ["under the limit", 10],
++    ["exactly at the limit", 0],
++  ])("a diff %s carries no truncation marker", (_name, headroom) => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-test-"));
++    try {
++      const outFile = join(dir, "events.json");
++      const outputFile = join(dir, "out");
++      writeFileSync(outputFile, "");
++      const diff = "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n+x";
++      const r = runWithFakeGh(
++        scriptPath("fetch-events.ts"),
++        ["--type", "pr", "--number", "9", "--max-diff-chars", String(diff.length + headroom), "--out", outFile],
++        {
++          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
++          rules: [
++            { match: ["pulls/9", "application/vnd.github.v3.diff"], stdout: diff },
++            { match: ["pulls/9/reviews"], stdout: "[]" },
++            { match: ["pulls/9/comments"], stdout: "[]" },
++            { match: ["issues/9/comments"], stdout: "[]" },
++            {
++              match: ["pulls/9"],
++              stdout: JSON.stringify({
++                number: 9,
++                title: "t",
++                body: "",
++                user: { login: "engineer" },
++                created_at: "2026-01-01T00:00:00Z",
++                updated_at: "2026-01-02T00:00:00Z",
++                labels: [],
++                head: { sha: "abcd1234" },
++              }),
++            },
++          ],
++        },
++      );
++
++      expect(r.status).toBe(0);
++      const events = JSON.parse(readFileSync(outFile, "utf8")) as { event_type: string; content: string }[];
++      expect(events.find((e) => e.event_type === "pr_diff")?.content).toBe("```diff\n" + diff + "\n```");
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++
+   // A sub-issue's run context is built from its own issue's events alone, so the
+   // parent has to be ON the body event for the child to see it at all — the same
+   // reason a PR body event carries `**Linked Issue:** #N`. The parent comes from
+diff --git a/src/entrypoints/machinery/fetch-events.ts b/src/entrypoints/machinery/fetch-events.ts
+index fee5ec5ba..c7b3e212f 100644
+--- a/src/entrypoints/machinery/fetch-events.ts
++++ b/src/entrypoints/machinery/fetch-events.ts
+@@ -40,6 +40,7 @@ import { readPullRequestDiff, readPullRequestObject } from "../../adapters/githu
+ import { AGENT_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, withoutTags } from "../../adapters/github/tags.ts";
+ import { keptCommentIds, listComments, type Comment } from "../../adapters/github/thread.ts";
+ import { isNodeType } from "../../domain/work/node-type.ts";
++import { truncationMarker } from "./lib/diff-truncation.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+ 
+@@ -318,7 +319,7 @@ function fetchPrEvents(
+   if (diff) {
+     const truncated = diff.slice(0, maxDiffChars);
+     let diffContent = "```diff\n" + truncated + "\n```";
+-    if (diff.length > maxDiffChars) diffContent += `\n\n*[Diff truncated at ${maxDiffChars} characters due to size]*`;
++    if (diff.length > maxDiffChars) diffContent += "\n\n" + truncationMarker(diff, maxDiffChars);
+     events.push({
+       id: `pr-${number}-diff`,
+       event_type: "pr_diff",
+diff --git a/src/entrypoints/machinery/lib/diff-truncation.test.ts b/src/entrypoints/machinery/lib/diff-truncation.test.ts
+new file mode 100644
+index 000000000..d6e841b20
+--- /dev/null
++++ b/src/entrypoints/machinery/lib/diff-truncation.test.ts
+@@ -0,0 +1,46 @@
++import { describe, expect, test } from "bun:test";
++import { cutDiff, truncationMarker } from "./diff-truncation.ts";
++
++const file = (name: string, body: string) => `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n${body}\n`;
++const a = file("a.ts", "+".repeat(100));
++const b = file("b.ts", "+".repeat(100));
++const c = file("c.ts", "+".repeat(100));
++const diff = a + b + c;
++
++describe("cutDiff", () => {
++  test("a cut inside a file names that file and the files after it", () => {
++    const cut = cutDiff(diff, a.length + 50);
++    expect(cut).toEqual({ totalFiles: 3, totalChars: diff.length, cutFile: "b.ts", omittedFiles: ["c.ts"] });
++  });
++
++  test("a cut inside the first file omits the rest", () => {
++    const cut = cutDiff(diff, 10);
++    expect(cut.cutFile).toBe("a.ts");
++    expect(cut.omittedFiles).toEqual(["b.ts", "c.ts"]);
++  });
++
++  test("a cut exactly between files has no half-cut file", () => {
++    const cut = cutDiff(diff, a.length);
++    expect(cut.cutFile).toBeNull();
++    expect(cut.omittedFiles).toEqual(["b.ts", "c.ts"]);
++    expect(truncationMarker(diff, a.length)).not.toContain("Cut in the middle");
++  });
++
++  test("a cut inside the last file omits nothing", () => {
++    const cut = cutDiff(diff, diff.length - 5);
++    expect(cut.cutFile).toBe("c.ts");
++    expect(cut.omittedFiles).toEqual([]);
++  });
++});
++
++describe("truncationMarker", () => {
++  test("over 30000 characters it reports totals, the cut file and omitted files", () => {
++    const big = file("big.ts", "x".repeat(40000)) + file("later.ts", "+1") + file("last.ts", "+2");
++    const marker = truncationMarker(big, 30000);
++    expect(marker).toContain("*[Diff truncated at 30000 characters due to size]*");
++    expect(marker).toContain("3 files");
++    expect(marker).toContain(`${big.length} characters`);
++    expect(marker).toContain("Cut in the middle of: big.ts");
++    expect(marker).toContain("later.ts, last.ts");
++  });
++});
+diff --git a/src/entrypoints/machinery/lib/diff-truncation.ts b/src/entrypoints/machinery/lib/diff-truncation.ts
+new file mode 100644
+index 000000000..54e0324f9
+--- /dev/null
++++ b/src/entrypoints/machinery/lib/diff-truncation.ts
+@@ -0,0 +1,54 @@
++/** Splitting a unified diff at a character limit, and saying what the cut left out. */
++
++export interface DiffFileSpan {
++  readonly name: string;
++  /** Offset of the file's `diff --git` line. */
++  readonly start: number;
++}
++
++export interface DiffCut {
++  readonly totalFiles: number;
++  readonly totalChars: number;
++  /** The file the cut fell inside; its beginning was passed on. */
++  readonly cutFile: string | null;
++  /** Files that start at or after the cut; none of them was passed on. */
++  readonly omittedFiles: readonly string[];
++}
++
++/** Each file of the diff, in order, found by its `diff --git` header at the start of a line. */
++export function diffFiles(diff: string): DiffFileSpan[] {
++  const files: DiffFileSpan[] = [];
++  for (const match of diff.matchAll(/^diff --git a\/.* b\/(.*)$/gm)) {
++    files.push({ name: match[1]!, start: match.index });
++  }
++  return files;
++}
++
++export function cutDiff(diff: string, maxChars: number): DiffCut {
++  const files = diffFiles(diff);
++  const cutIndex = files.findIndex((file) => file.start >= maxChars);
++  const omitted = cutIndex === -1 ? [] : files.slice(cutIndex);
++  const lastKept = cutIndex === -1 ? files[files.length - 1] : files[cutIndex - 1];
++  // A cut exactly where the next file begins leaves the previous one whole.
++  const onBoundary = cutIndex !== -1 && files[cutIndex]!.start === maxChars;
++  return {
++    totalFiles: files.length,
++    totalChars: diff.length,
++    cutFile: lastKept && !onBoundary ? lastKept.name : null,
++    omittedFiles: omitted.map((file) => file.name),
++  };
++}
++
++/** The marker appended after a truncated diff. */
++export function truncationMarker(diff: string, maxChars: number): string {
++  const cut = cutDiff(diff, maxChars);
++  const lines = [
++    `*[Diff truncated at ${maxChars} characters due to size]*`,
++    `*Whole diff: ${cut.totalFiles} files, ${cut.totalChars} characters.*`,
++  ];
++  if (cut.cutFile) lines.push(`*Cut in the middle of: ${cut.cutFile}*`);
++  if (cut.omittedFiles.length > 0) {
++    lines.push(`*Not included at all (${cut.omittedFiles.length}): ${cut.omittedFiles.join(", ")}*`);
++  }
++  return lines.join("\n");
++}
