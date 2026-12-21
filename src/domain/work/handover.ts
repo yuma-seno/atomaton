@@ -77,6 +77,7 @@
 import { recoveryLines } from "./comment-command.ts";
 import { mentionPrefix } from "./mention.ts";
 import { parkedParentLine, type ParentWait } from "./parked-parent.ts";
+import { PATROL_ATTEMPT_LIMIT } from "./patrol-restart.ts";
 import type { RunStatusRead } from "./stale-lock.ts";
 
 /** The three states a handover can stand in. There is no fourth, and none of them is "nobody". */
@@ -296,14 +297,34 @@ export function wrapUpHandover(args: {
  * work or close it and let the parent go (`parked-parent.ts`). It is a sentence of the
  * notice and not a part of the record: the tags around it say whose the turn is, and
  * nothing here moves it.
+ *
+ * `patrolReissues` is true when the request is a comment the patrol can see (`ask > 0`):
+ * the notice then explains the automatic re-dispatch and mentions nobody. A run started
+ * by a new issue's body has no ask for the patrol to find, so it keeps the mention.
  */
 export function handoverFailureNotice(
   agent: string,
   runUrl: string,
   notify = "",
   parentWait?: ParentWait,
+  patrolReissues = false,
 ): string[] {
   const parent = parkedParentLine(parentWait);
+  // The patrol counts the attempts and re-dispatches a request that stands with no run
+  // behind it, so a person is told only when it gives up. No mention here, and no
+  // "no further run is coming": one is.
+  if (patrolReissues) {
+    return [
+      "this run stopped before it took the turn. The patrol re-dispatches the request on its own,",
+      `up to ${PATROL_ATTEMPT_LIMIT} times, and tells a person only if that does not work.`,
+      "",
+      "No agent ran for it, so it decided nothing. Its log names what stopped it:",
+      runUrl,
+      ...(parent === undefined ? [] : ["", parent]),
+      "",
+      `To go faster, write the command again: \`/${agent}\` with what to do on the following lines.`,
+    ];
+  }
   return [
     `${mentionPrefix(notify)}this run stopped before it took the turn — no further run is coming for it.`,
     "",

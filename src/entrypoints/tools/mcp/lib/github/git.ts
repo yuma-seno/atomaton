@@ -21,7 +21,7 @@ import { branchForCommit, resolveBranch, stackedPrBase } from "../../../../../ad
 import { baseBranch, checkedOutBranch } from "../../../../../adapters/github/branch-reads.ts";
 import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
 import { isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
-import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
+import { dispatchPrValidation, holdAnnouncing } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { log, REPO, mcpFail, SYNC_BRANCH_SCHEMA, COMMIT_AND_PUSH_SCHEMA } from "./plumbing.ts";
 import { refuseClosingKeywords } from "./bodies.ts";
 import { endingIdentity } from "../../../lib/turn-identity.ts";
@@ -236,8 +236,21 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
     mcpFail(undo && permanentPushRejection(refusal) ? undoRefusedPush(refusal, branch, undo) : refusal);
   }
   const pushed = !/Everything up-to-date/i.test(`${stdout} ${stderr}`);
-  if (!pushed) return false;
+  // An up-to-date push still dispatches: a call that timed out may have pushed already,
+  // and its retry sees "up to date" with nothing validating the head.
+  dispatchAfterPush(branch, { retried: !pushed });
+  return pushed;
+}
 
+/**
+ * Hold comment plus validation dispatch for the pull request open on `branch`, if any.
+ *
+ * `retried` is a call that moved nothing, so the head may already have its validation:
+ * it is skipped when a hold naming this head stands (never a second hold for one head),
+ * and otherwise names `head` so a live run is reused.
+ */
+function dispatchAfterPush(branch: string, options: { retried?: boolean } = {}): void {
+  const retried = options.retried === true;
   const open = gh("pr", "list", "--repo", REPO, "--head", branch, "--state", "open", "--json", "number,isCrossRepository");
   if (!open.code) {
     try {
@@ -272,9 +285,11 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
       let pushAsk: string | undefined;
       let pushBody: string | undefined;
       let pushHold: string | undefined;
+      let head = "";
       if (pr) {
         const sha = gitRun("rev-parse", "HEAD");
-        const head = sha.code === 0 ? sha.stdout.trim() : "";
+        head = sha.code === 0 ? sha.stdout.trim() : "";
+        if (retried && head !== "" && holdAnnouncing(REPO, pr.number, head) !== undefined) return;
         // The hold (#965): while the validation this comment dispatches is running,
         // nothing has claimed anything ON the pull request — the run it starts claims
         // this comment — so without this the pull request's thread reads as a person's
@@ -344,7 +359,8 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
         // No `head`: this dispatch is the first word about the commit it just pushed, so
         // there is nothing an earlier run could be validating for it — the hold above is
         // newer than any run that exists. See `dispatchPrValidation`'s `head`.
-        if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk })) {
+        // A retried call names the head: it may already have a run to reuse.
+        if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk, ...(retried && head !== "" ? { head } : {}) })) {
           // The hold comes off with the dispatch that never happened (#965): the marker
           // says the machinery holds this pull request for a validation, and there is
           // none. Left standing it would be the newest turn event for good, and the
@@ -413,7 +429,6 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
         `same way).`,
     );
   }
-  return true;
 }
 
 export function commitAndPush(a: z.infer<typeof COMMIT_AND_PUSH_SCHEMA>): string {
@@ -743,6 +758,8 @@ function mergeBaseIntoBranchOrThrow(): string {
 
   const ancestor = gitRun("merge-base", "--is-ancestor", remoteRef, "HEAD");
   if (ancestor.code === 0) {
+    // A timed-out earlier call may have pushed the merge; its retry lands here.
+    dispatchAfterPush(branch, { retried: true });
     logOp("merge_base_into_branch", { branch, base, status: "up_to_date", base_sha: baseSha, ...deepening });
     return JSON.stringify({ status: "up_to_date", branch, base, base_sha: baseSha });
   }
