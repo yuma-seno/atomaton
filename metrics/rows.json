@@ -85784,6 +85784,41 @@
     ]
   },
   {
+    "path": "sessions/issue-1956/reviewer.json",
+    "agent": "reviewer",
+    "messages": 18,
+    "calls": 4,
+    "failed": 3,
+    "refused": 0,
+    "skills": [],
+    "reported": true,
+    "tools": {
+      "grep": 2,
+      "check_merge_readiness": 2
+    },
+    "acts": {},
+    "runs": [
+      {
+        "started": "2026-12-21T11:44:37Z",
+        "ended": "2026-12-21T11:44:59Z",
+        "seconds": 22,
+        "ended_because": "completed",
+        "messages": 18,
+        "compactions": 0,
+        "iterations": 4,
+        "server_calls": {
+          "files_readonly": {
+            "grep": 2
+          },
+          "github": {
+            "check_merge_readiness": 2
+          }
+        },
+        "loop_recoveries": 0
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-1957/atomaton.json",
     "agent": "atomaton",
     "messages": 26,
