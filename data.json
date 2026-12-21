@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-21T09:14:00.885Z",
-  "runNumber": "3198",
+  "generatedAt": "2026-12-21T09:14:57.939Z",
+  "runNumber": "3199",
   "issues": [
     {
       "number": 1954,
@@ -433,7 +433,7 @@
                   "state": "OPEN",
                   "draft": false,
                   "checks": "FAILURE",
-                  "updatedAt": "2026-12-21T09:12:30Z"
+                  "updatedAt": "2026-12-21T09:14:56Z"
                 }
               ]
             },
@@ -491,10 +491,25 @@
               "url": "https://github.com/yuma-seno/atomaton/issues/1946",
               "state": "running",
               "parent": 1937,
-              "children": [],
+              "children": [
+                {
+                  "number": 1961,
+                  "title": "deploy.on_tag に apply-self wave を足す（publish → canary → apply-self）",
+                  "url": "https://github.com/yuma-seno/atomaton/issues/1961",
+                  "state": "open",
+                  "parent": 1946,
+                  "children": [],
+                  "progress": {
+                    "done": 0,
+                    "total": 0
+                  },
+                  "updatedAt": "2026-12-21T09:14:39Z",
+                  "prs": []
+                }
+              ],
               "progress": {
                 "done": 0,
-                "total": 0
+                "total": 1
               },
               "updatedAt": "2026-12-21T09:12:07Z",
               "prs": []
@@ -1018,6 +1033,34 @@
       ]
     },
     {
+      "number": 1959,
+      "title": "人に返事を求めて終わった run が「子の完了待ち」の印を残し、人の返事が消される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1959",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T09:14:36Z",
+      "prs": []
+    },
+    {
+      "number": 1839,
+      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-21T09:14:32Z",
+      "prs": []
+    },
+    {
       "number": 1958,
       "title": "Actions の標準トークンの API 上限（1 時間 1000 回）を使い切り、run が次々と落ちる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1958",
@@ -1044,34 +1087,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T09:13:44Z",
-      "prs": []
-    },
-    {
-      "number": 1839,
-      "title": "GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1839",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T09:13:21Z",
-      "prs": []
-    },
-    {
-      "number": 1959,
-      "title": "人に返事を求めて終わった run が「子の完了待ち」の印を残し、人の返事が消される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1959",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T09:11:38Z",
       "prs": []
     },
     {
@@ -10815,30 +10830,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-05T17:04:15Z"
-        }
-      ]
-    },
-    {
-      "number": 984,
-      "title": "handoff の dispatch が発火しないと、ノードが「機械が保持」のまま固まり人の介入も取り下げられる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/984",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-05T04:29:29Z",
-      "prs": [
-        {
-          "number": 991,
-          "title": "handoff の dispatch が発火しなくても、ノードが固まらず人の介入が必ず効く（#984）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/991",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-05T04:15:00Z"
         }
       ]
     }
