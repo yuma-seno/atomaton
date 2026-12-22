@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { crc32 } from "node:zlib";
-import { listGhCallRecords, MAX_DOWNLOADS, MAX_LIST_PAGES, type ArtifactSource } from "./gh-call-records.ts";
+import { ghCallCacheFrom, ghCallRows, listGhCallRecords, MAX_DOWNLOADS, MAX_LIST_PAGES, type ArtifactSource } from "./gh-call-records.ts";
 
 /** A STORED zip of one member. */
 function zipOf(name: string, content: string): Uint8Array {
@@ -34,7 +34,7 @@ function zipOf(name: string, content: string): Uint8Array {
 
 describe("listGhCallRecords", () => {
   const now = new Date("2026-01-01T12:00:00Z");
-  const record = { runId: "1", attempt: "1", workflow: "W", job: "a", at: "t", counts: { "pr view": 2 } };
+  const record = { runId: "1", attempt: "1", workflow: "W", job: "a", at: "2026-01-01T11:00:00Z", counts: { "pr view": 2 } };
   test("downloads only recent gh-calls-* artifacts and never the old ones", async () => {
     const downloaded: number[] = [];
     const source: ArtifactSource = {
@@ -54,7 +54,7 @@ describe("listGhCallRecords", () => {
         return id === 1 ? zipOf("gh-calls-a.json", JSON.stringify(record)) : null;
       },
     };
-    expect(await listGhCallRecords(source, now)).toEqual([record]);
+    expect((await listGhCallRecords(undefined, source, now)).records).toEqual([{ ...record, artifactId: 1 }]);
     expect(downloaded).toEqual([1, 3]);
   });
   test("calls per report stay under a constant however many artifacts the window holds", async () => {
@@ -74,9 +74,9 @@ describe("listGhCallRecords", () => {
         return null;
       },
     };
-    await listGhCallRecords(source, now);
+    await listGhCallRecords(undefined, source, now);
     expect(downloads).toBe(MAX_DOWNLOADS);
-    expect(lists).toBeLessThanOrEqual(MAX_LIST_PAGES);
+    expect(lists).toBe(MAX_LIST_PAGES);
   });
   test("stops paging at the first page that reaches past the window", async () => {
     const pages: number[] = [];
@@ -93,7 +93,72 @@ describe("listGhCallRecords", () => {
         throw new Error("no download expected");
       },
     };
-    expect(await listGhCallRecords(source, now)).toEqual([]);
+    expect((await listGhCallRecords(undefined, source, now)).records).toEqual([]);
     expect(pages).toEqual([1, 2]);
+  });
+
+  /** `count` artifacts, newest (highest id) first, one record each. */
+  function fakeArtifacts(count: number) {
+    const downloaded: number[] = [];
+    const pages: number[] = [];
+    const state = { count };
+    const source: ArtifactSource = {
+      async list(page) {
+        pages.push(page);
+        const ids = Array.from({ length: state.count }, (_, i) => state.count - i).slice((page - 1) * 100, page * 100);
+        return ids.map((id) => ({ id, name: "gh-calls-x", created_at: "2026-01-01T11:00:00Z" }));
+      },
+      async download(id) {
+        downloaded.push(id);
+        return zipOf("gh-calls-x.json", JSON.stringify(record));
+      },
+    };
+    return { source, state, downloaded, pages };
+  }
+  /** The next report's cache, through the `rows.json` text. */
+  const kept = (read: Parameters<typeof ghCallRows>[0]) => ghCallCacheFrom(JSON.stringify(ghCallRows(read)));
+
+  test("every record of a window over the cap arrives across reports, and none is downloaded twice", async () => {
+    const { source, state, downloaded, pages } = fakeArtifacts(150);
+    let read = await listGhCallRecords(undefined, source, now);
+    expect(read.records).toHaveLength(MAX_DOWNLOADS);
+    expect(read.notices).toEqual([`${150 - MAX_DOWNLOADS} artifacts in the window are not read yet; later reports read them.`]);
+    while (read.backlog) read = await listGhCallRecords(kept(read), source, now);
+    expect(read.records).toHaveLength(150);
+    expect(read.notices).toEqual([]);
+
+    state.count = 157;
+    pages.length = 0;
+    read = await listGhCallRecords(kept(read), source, now);
+    expect(read.records).toHaveLength(157);
+    expect(pages).toEqual([1]);
+    expect(downloaded).toHaveLength(157);
+    expect(new Set(downloaded).size).toBe(157);
+  });
+  test("says so when the window holds more artifacts than one report lists", async () => {
+    const { source } = fakeArtifacts(MAX_LIST_PAGES * 100 + 1);
+    const read = await listGhCallRecords(undefined, source, now);
+    expect(read.missingBefore).toBe("2026-01-01T11:00:00Z");
+    expect(read.notices.join()).toContain("may be missing");
+  });
+  test("drops cached records that left the window, and keeps the rest when listing fails", async () => {
+    const source: ArtifactSource = {
+      async list() {
+        throw new Error("rate limited");
+      },
+      async download() {
+        return null;
+      },
+    };
+    const fresh = { ...record, artifactId: 2 };
+    const old = { ...record, at: "2026-01-01T01:00:00Z", artifactId: 1 };
+    const read = await listGhCallRecords({ records: [old, fresh], backlog: false }, source, now);
+    expect(read.records).toEqual([fresh]);
+    expect(read.backlog).toBe(true);
+  });
+  test("an unreadable rows.json or records without an artifact id are an empty cache", () => {
+    for (const rows of ["", "not json", JSON.stringify({ ghCalls: [record] })]) {
+      expect(ghCallCacheFrom(rows)).toMatchObject({ records: [], backlog: true });
+    }
   });
 });
