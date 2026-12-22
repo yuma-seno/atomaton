@@ -190,15 +190,13 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   let branchRemains: string | undefined;
   if (actor === "agent") {
     if (!deleteMergedBranch(repo, refs.headRefName)) branchRemains = refs.headRefName;
-    // Nothing else will: this merge produced no `push` event, because GitHub starts no
-    // workflow run for events the run's own token triggered.
-    //
-    // The machinery's bridge stays with the machinery, because only the caller knows
-    // which token it merged with: `release.yml` merges with `GITHUB_TOKEN` and
-    // dispatches the deploy itself a line later, while the update merges with a
-    // personal access token whose merge IS a push and needs no bridge at all.
-    dispatchCd(refs.baseRefName);
   }
+  // Nothing else will: a merge made with the workflow's own token produces no `push`
+  // event, because GitHub starts no workflow run for events that token triggered. That
+  // is the agent's merge and the release's alike (`deploy.on_merge` relies on it), so it
+  // follows the token and not the actor. A merge made with the update's personal access
+  // token IS a push and needs no bridge — dispatching there would deploy twice.
+  if (token === undefined) dispatchCd(refs.baseRefName);
 
   return { standing, declared, refs, readiness, stage: "merged", detail: "", ...(branchRemains ? { branchRemains } : {}) };
 }

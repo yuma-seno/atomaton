@@ -627,7 +627,43 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.out.next_agent).toBe("reviewer");
     expect(v.out.next_claim_kind).toBe("body");
     expect(v.out.hand_to_person).toBe("false");
+    expect(v.out.auto_merge, "an unmarked pull request is not the auto-merge job's").toBe("false");
   });
+
+  /**
+   * A pull request marked for auto-merge, green: the `auto-merge` job owns the outcome. The
+   * body even names a reviewer here, and still nobody is dispatched and no label is
+   * written — a reviewer started beside the merge would race it.
+   */
+  const MARKED = "<!-- atomaton:auto-merge=release -->\n/reviewer\n";
+  const markedRules = [
+    { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: MARKED }) },
+    { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: MARKED },
+  ];
+  const openedThread = [
+    {
+      id: 600,
+      body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=0 run=2 -->\nOpened the pull request.",
+      user: { type: "Bot" },
+    },
+  ];
+
+  test("a green marked pull request starts nobody, writes no label, and is the auto-merge job's", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      agents: ["reviewer"],
+      thread: openedThread,
+      extraRules: markedRules,
+    });
+    expect(v.out.next_agent).toBe("");
+    expect(v.out.hand_to_person).toBe("false");
+    expect(v.out.auto_merge).toBe("true");
+  });
+
+  test("a red marked pull request is not the auto-merge job's", () => {
+    const v = runValidation({ ...redVerdict, extraRules: markedRules });
+    expect(v.out.auto_merge).toBe("false");
+  }, 30_000);
 
   // Red deliberately does NOT report it. The label write runs the hand-off check
   // (#632), which dispatches a validation for a required check that is failing on the

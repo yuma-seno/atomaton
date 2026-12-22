@@ -176,6 +176,7 @@ import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { checksWaitMinutes, getWorkflowName } from "../../adapters/runner/config.ts";
 import { DEFAULT_CI_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
+import { autoMergeMarkerKind } from "../../domain/delivery/auto-merge.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
@@ -1521,6 +1522,16 @@ function main(): void {
         ? decideValidationOutcome({ ...decisionInput, repairCalled: true })
         : { ...outcome, next: { agent: outcome.repair, claim: { kind: "comment", id } } };
   }
+  // A green verdict on a pull request marked for auto-merge belongs to the `auto-merge`
+  // job, which merges it or hands it to a person with the reason. So this run starts
+  // nobody and moves no label: a reviewer dispatched here would race the merge, and a
+  // label written here would be the opposite of what the job then writes. Red is not
+  // the job's — the failure brief and its dispatch are unchanged.
+  const autoMerge = autoMergeMarkerKind(prBody) !== undefined && contextsPassed(outcome.verdict);
+  if (autoMerge) {
+    const { next: _dropped, ...unhanded } = outcome;
+    outcome = unhanded;
+  }
 
   // One check run per required context, all carrying the same conclusion. The list
   // is this script's — it read the ruleset — and the conclusion is the domain's, in
@@ -1733,7 +1744,9 @@ function main(): void {
     // step output rather than something the label step re-derives, because the hold is
     // read here and re-reading it after the dispatch step could see a thread this
     // validation just changed.
-    hand_to_person: handsToPerson(outcome, hold),
+    hand_to_person: !autoMerge && handsToPerson(outcome, hold),
+    // Whether the `auto-merge` job takes this pull request: marked, and green.
+    auto_merge: autoMerge,
     // The record this verdict wrote over the park it ended (#1347), so the label move
     // that follows can anchor on its own ending's word rather than on the park: an
     // ending newer than the anchor is the thread having moved, and that ending is this
