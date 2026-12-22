@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T15:50:53.107Z",
-  "runNumber": "3492",
+  "generatedAt": "2026-12-22T15:51:51.929Z",
+  "runNumber": "3491",
   "issues": [
     {
       "number": 1792,
@@ -1385,6 +1385,20 @@
       ]
     },
     {
+      "number": 1866,
+      "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1866",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:51:21Z",
+      "prs": []
+    },
+    {
       "number": 2053,
       "title": "親・兄弟・子の Issue と PR の今の状態を、API を使わず 1 回で見渡す道具",
       "url": "https://github.com/yuma-seno/atomaton/issues/2053",
@@ -1514,20 +1528,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T15:38:33Z",
-      "prs": []
-    },
-    {
-      "number": 1866,
-      "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1866",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:36:48Z",
       "prs": []
     },
     {
