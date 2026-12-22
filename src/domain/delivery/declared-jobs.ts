@@ -116,6 +116,11 @@ export interface DeclaredJobsRules<Extra extends object = Record<never, never>> 
    * key gets the behaviour it had.
    */
   readonly defaultTimeoutMinutes: number;
+  /**
+   * Whether one job waits for this list's whole plan, so the plan has to fit inside what
+   * a job can last.
+   */
+  readonly waitedFor?: boolean;
   /** The labels an entry without its own `runs_on` gets; the hosted default when absent. */
   readonly defaultRunner?: readonly string[];
   /** Present only for a list with keys of its own. */
@@ -256,7 +261,7 @@ export function resolveDeclaredJobs<Extra extends object = Record<never, never>>
   if (jobs.length > 0) {
     const gap = waveGapProblem(jobs.map((job) => job.wave));
     if (gap !== "") problems.push(`${rules.where} ${gap}`);
-    const wait = waitProblem(jobs);
+    const wait = rules.waitedFor ? waitProblem(jobs) : "";
     if (wait !== "") problems.push(`${rules.where}: ${wait}`);
   }
 

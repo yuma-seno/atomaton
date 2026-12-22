@@ -128,6 +128,17 @@ describe("resolveDeployJobs", () => {
     const { problems } = resolveDeployJobs({ on_merge: [{ ...SHIP, secrets: ["ATOMATON_DEPLOY_TARGET"] }] });
     expect(problems[0]).toContain("already part of the environment");
   });
+
+  /** Nothing waits for a deployment plan, so only each entry's own ceiling applies. */
+  test("waves that add up to more than one job can last are accepted", () => {
+    const { problems } = resolveDeployJobs({
+      on_merge: [
+        { ...SHIP, timeout_minutes: 360 },
+        { ...SHIP, name: "later", wave: 2, timeout_minutes: 360 },
+      ],
+    });
+    expect(problems).toEqual([]);
+  });
 });
 
 describe("refPatternProblem", () => {

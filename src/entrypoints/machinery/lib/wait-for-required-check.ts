@@ -24,7 +24,7 @@
  *
  * ## Why the bounds come from the environment
  *
- * The same seam `runWaitOptions()` uses, for the same reason: a test exercises the
+ * A test seam, in the same shape as `ATOMATON_FAKE_GH`: a test exercises the
  * ANSWER rather than the clock, and 360 polls ten seconds apart is an hour.
  * Absent, zero and nonsense all fall back, because neither bound has a useful zero —
  * an interval of `0` spends the poll count in seconds and reports a check that was
