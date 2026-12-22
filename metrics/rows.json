@@ -93502,6 +93502,54 @@
       ]
     },
     {
+      "path": "sessions/issue-2042/reviewer.json",
+      "agent": "reviewer",
+      "messages": 85,
+      "calls": 39,
+      "failed": 1,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "get_pr_diff": 1,
+        "get_issue_comments": 1,
+        "grep": 11,
+        "read": 23,
+        "check_merge_readiness": 1,
+        "delegate_readonly_large": 1,
+        "load_skill": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-22T14:12:50Z",
+          "ended": "2026-12-22T14:15:56Z",
+          "seconds": 186,
+          "ended_because": "completed",
+          "messages": 85,
+          "compactions": 0,
+          "iterations": 26,
+          "server_calls": {
+            "delegate_readonly": {
+              "delegate_readonly_large": 1
+            },
+            "files_readonly": {
+              "grep": 11,
+              "read": 23
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_issue_comments": 1,
+              "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2043/atomaton.json",
       "agent": "atomaton",
       "messages": 60,
@@ -93843,6 +93891,51 @@
             },
             "shell": {
               "bash": 14
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2047/reviewer.json",
+      "agent": "reviewer",
+      "messages": 53,
+      "calls": 23,
+      "failed": 2,
+      "refused": 0,
+      "skills": [],
+      "reported": true,
+      "tools": {
+        "get_pr_diff": 1,
+        "list_workflow_runs": 1,
+        "get_workflow_run": 1,
+        "get_issue_comments": 1,
+        "get_job_log": 1,
+        "read": 9,
+        "grep": 9
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-22T14:14:40Z",
+          "ended": "2026-12-22T14:15:21Z",
+          "seconds": 41,
+          "ended_because": "completed",
+          "messages": 53,
+          "compactions": 0,
+          "iterations": 16,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 9,
+              "read": 9
+            },
+            "github": {
+              "get_issue_comments": 1,
+              "get_job_log": 1,
+              "get_pr_diff": 1,
+              "get_workflow_run": 1,
+              "list_workflow_runs": 1
             }
           },
           "loop_recoveries": 0
@@ -160055,6 +160148,20 @@
     }
   ],
   "ghCalls": [
+    {
+      "runId": "51079521988",
+      "attempt": "1",
+      "workflow": "Atomaton Manual Comment",
+      "job": "parse",
+      "at": "2026-12-22T14:16:06.921Z",
+      "counts": {
+        "api repos/:repo/issues/comments/:n": 3,
+        "api repos/:repo/collaborators/yuma-seno/permission": 1,
+        "api repos/:repo/issues/:n/comments": 2,
+        "run list": 4,
+        "api repos/:repo/issues/:n": 1
+      }
+    },
     {
       "runId": "51074433806",
       "attempt": "1",
