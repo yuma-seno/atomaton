@@ -17,6 +17,7 @@
  * - `pr-write.ts` — opening a pull request, updating one's body, and amending the
  *   machinery on the base branch
  * - `git.ts`      — the local git work on this run's branch: commit, push, sync, base merge
+ * - `family.ts`   — the run's issue with its relatives, from the dashboard's data rather than the API
  * - `pr-read.ts`  — a pull request, its reviews, branches, checks and the readiness verdict
  * - `merge.ts`    — the merge, and the branch it leaves behind
  *
@@ -29,6 +30,7 @@
  * in-process; always `console.error()` (`log()` in `lib/github/plumbing.ts`) for logging.
  */
 import { buildMcpTools, defineMcpTool, serveMcpServer, withoutBookkeeping, z } from "../../../adapters/mcp/mcp-tool.ts";
+import { getIssueFamily } from "./lib/github/family.ts";
 import {
   COMMIT_AND_PUSH_SCHEMA,
   CREATE_PR_SCHEMA,
@@ -143,6 +145,20 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
       "already started the validation, and this starts nothing. Returns {number, draft: false}.",
     schema: MARK_READY_FOR_REVIEW_SCHEMA,
     handler: markReadyForReview,
+  }),
+  defineMcpTool({
+    name: "get_issue_family",
+    description:
+      "See the current state of this run's issue and its relatives in one call: the parent, the siblings, this issue and " +
+      "its children, each with whose turn it is and how many of its own children are done, and each pull request with " +
+      "OPEN/MERGED/CLOSED, draft, CI and whose turn. Takes no arguments; on a pull request run it starts from the issue " +
+      "that pull request delivers. Turn words: needs (a person's), running (an agent run holds it), open (neither), done. " +
+      "Makes no GitHub API call: it reads the dashboard's data.json over git, a snapshot written at the start and end of " +
+      "agent runs and when an issue closes, so it is not live and the answer says what time it is from. Something missing " +
+      "from the data is not proof that it does not exist. To read one of them in detail or live, open it with get_issue, " +
+      "get_issue_comments, get_pr, get_pr_diff, get_pr_reviews or list_pr_review_comments. Does not mutate GitHub.",
+    schema: z.object({}),
+    handler: getIssueFamily,
   }),
   defineMcpTool({ name: "get_pr", description: "Retrieve one pull request's metadata, including state and base/head branches. Use this for PR status and identity; use get_pr_diff or review tools for code and review details. Returns a JSON object and does not mutate GitHub.", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: getPr }),
   defineMcpTool({ name: "get_pr_diff", description: "Retrieve one pull request's unified diff, saved to a file rather than returned as text: the result is that path and a summary, never the diff itself. The file holds the whole diff when it fits; past that it holds the first part, with a note where the cut falls and `truncated` plus `dropped` saying how much is missing, so read it as partial rather than as all of it. Read the part you need from that path with the `read` tool and a line range, and `grep -n '^diff --git' <path>` shows where each file's section starts. Calling it again for the same pull request overwrites the file with the diff as it is at that call. Returns {saved_to, files_changed, insertions, deletions, truncated, dropped} and does not change GitHub.", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: getPrDiff }),

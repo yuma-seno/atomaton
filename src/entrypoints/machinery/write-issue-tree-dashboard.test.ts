@@ -55,29 +55,15 @@ describe("checksOf", () => {
     expect(checksOf(pr({ number: 1 }))).toBe("PENDING");
   });
 
-  test("a failed check run or commit status is failing", () => {
-    expect(checksOf(pr({
-      number: 1,
-      commits: { nodes: [{ commit: { status: { state: "SUCCESS" }, checkSuites: { nodes: [{ conclusion: "FAILURE" }] } } }] },
-    }))).toBe("FAILURE");
-    expect(checksOf(pr({
-      number: 2,
-      commits: { nodes: [{ commit: { status: { state: "ERROR" } } }] },
-    }))).toBe("FAILURE");
-  });
-
-  test("success, with skipped suites still success", () => {
-    expect(checksOf(pr({
-      number: 1,
-      commits: { nodes: [{ commit: { status: { state: "SUCCESS" }, checkSuites: { nodes: [{ conclusion: "SUCCESS" }, { conclusion: "SKIPPED" }] } } }] },
-    }))).toBe("SUCCESS");
-  });
-
-  test("a failure anywhere among the suites is failing", () => {
-    expect(checksOf(pr({
-      number: 1,
-      commits: { nodes: [{ commit: { status: { state: "SUCCESS" }, checkSuites: { nodes: [{ conclusion: "TIMED_OUT" }] } } }] },
-    }))).toBe("FAILURE");
+  test("the head commit's rollup is the verdict, and no rollup is none", () => {
+    const rolled = (state: string | null) =>
+      checksOf(pr({ number: 1, commits: { nodes: [{ commit: { statusCheckRollup: state === null ? null : { state } } }] } }));
+    expect(rolled("SUCCESS")).toBe("SUCCESS");
+    expect(rolled("FAILURE")).toBe("FAILURE");
+    expect(rolled("ERROR")).toBe("FAILURE");
+    expect(rolled("PENDING")).toBe("PENDING");
+    expect(rolled("EXPECTED")).toBe("PENDING");
+    expect(rolled(null)).toBe("NONE");
   });
 });
 
@@ -206,7 +192,7 @@ describe("issueDataOf and prDataOf", () => {
       labels: { nodes: [{ name: "atomaton/waiting-for-person" }] },
       author: { login: "engineer", avatarUrl: "https://avatars.example/e" },
       comments: { nodes: [comment("reviewer", "_run by [reviewer](https://example.com/run/2)_")] },
-      commits: { nodes: [{ commit: { status: { state: "SUCCESS" } } }] },
+      commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
     }));
     expect(data).toMatchObject({
       number: 8,

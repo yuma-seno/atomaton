@@ -60,7 +60,7 @@ import type {
   PrData,
 } from "../../domain/record/issue-tree-dashboard.ts";
 import { renderDashboard } from "../../domain/record/issue-tree-dashboard.ts";
-import { renderDashboardData } from "../../domain/record/issue-tree-dashboard-data.ts";
+import { DASHBOARD_BRANCH, DASHBOARD_DATA_PATH, renderDashboardData } from "../../domain/record/issue-tree-dashboard-data.ts";
 import LOGO_SVG from "../../../assets/logo.svg" with { type: "text" };
 
 export interface WriteDashboardArgs {
@@ -78,12 +78,8 @@ export interface WriteDashboardArgs {
 
 export const ref = defineScript<WriteDashboardArgs>(import.meta.url);
 
-/** The orphan branch the dashboard is the only thing on. */
-const BRANCH = "atomaton-dashboard";
 /** The page's name on that branch, at the root so Pages can serve the branch as-is. */
 const PAGE_PATH = "index.html";
-/** The same tree as data, beside the page, written from the same collected issues. */
-const DATA_PATH = "data.json";
 
 /** How many closed issues are worth fetching, newest first. The page filters them. */
 const CLOSED_CEILING = 400;
@@ -141,8 +137,7 @@ export interface PrNode {
   commits: {
     nodes: {
       commit: {
-        status?: { state: string } | null;
-        checkSuites?: { nodes: { conclusion: string | null }[] } | null;
+        statusCheckRollup?: { state: string } | null;
       };
     }[];
   };
@@ -183,7 +178,7 @@ const PRS_QUERY = `
           labels(first: 40) { nodes { name } }
           author { login avatarUrl }
           comments(last: ${COMMENTS}) { nodes { author { login avatarUrl } body } }
-          commits(last: 1) { nodes { commit { status { state } checkSuites(first: 10) { nodes { conclusion } } } } }
+          commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
         }
       }
     }
@@ -219,23 +214,19 @@ function walk(
 }
 
 /**
- * The check verdict a head commit carries: GitHub Actions reports through check
- * suites, older integrations through the commit status; either one failing means
- * failing, and neither means none.
+ * The check verdict a head commit carries: GitHub's own rollup of its check runs and
+ * commit statuses, and `NONE` when it has neither.
+ *
+ * Not the check suites: an installed app that runs nothing leaves a suite `queued` for
+ * good, and reading those kept every green pull request `PENDING`.
  */
 export function checksOf(pr: PrNode): PrData["checks"] {
   const commit = pr.commits.nodes[0]?.commit;
-  const status = commit?.status?.state ?? "PENDING";
-  const conclusions = commit?.checkSuites?.nodes.map((s) => s.conclusion) ?? [];
-  if (status === "FAILURE" || status === "ERROR" ||
-      conclusions.some((c) => c === "FAILURE" || c === "TIMED_OUT" || c === "CANCELLED" || c === "ACTION_REQUIRED")) {
-    return "FAILURE";
-  }
-  if (status === "SUCCESS" && (conclusions.length === 0 || conclusions.every((c) => c === "SUCCESS" || c === "SKIPPED" || c === "NEUTRAL"))) {
-    return "SUCCESS";
-  }
-  if (status === "PENDING" || status === "EXPECTED" || conclusions.length === 0) return "PENDING";
-  return "PENDING";
+  if (!commit) return "PENDING";
+  const state = commit.statusCheckRollup?.state;
+  if (state === undefined) return "NONE";
+  if (state === "SUCCESS") return "SUCCESS";
+  return state === "FAILURE" || state === "ERROR" ? "FAILURE" : "PENDING";
 }
 
 /**
@@ -376,7 +367,7 @@ function pushPage(files: Record<string, string>, message: string): string | unde
     return undefined;
   };
   try {
-    if (gitRun("ls-remote", "--exit-code", "origin", BRANCH).code !== 0) {
+    if (gitRun("ls-remote", "--exit-code", "origin", DASHBOARD_BRANCH).code !== 0) {
       // The empty tree, whose SHA git pins forever: the branch starts as one root
       // commit holding the page, and every later write fast-forwards onto it.
       // Identity first, as `lib/atomaton-data.ts` does: a commit-tree without one
@@ -384,17 +375,17 @@ function pushPage(files: Record<string, string>, message: string): string | unde
       gitRun("config", "user.email", "action@github.com");
       gitRun("config", "user.name", "GitHub Actions");
       // 4b825dc6... is Git's canonical empty-tree SHA (never changes).
-      const treeCommit = gitRun("commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", `init: ${BRANCH} dashboard`);
+      const treeCommit = gitRun("commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", `init: ${DASHBOARD_BRANCH} dashboard`);
       if (treeCommit.code !== 0 || !treeCommit.stdout) {
-        return `could not start ${BRANCH}: commit-tree failed ${treeCommit.stderr || treeCommit.stdout || "(no output)"}`;
+        return `could not start ${DASHBOARD_BRANCH}: commit-tree failed ${treeCommit.stderr || treeCommit.stdout || "(no output)"}`;
       }
-      const created = gitRun("push", "origin", `${treeCommit.stdout}:refs/heads/${BRANCH}`);
-      if (created.code !== 0) return `could not create ${BRANCH}: ${created.stderr || created.stdout}`;
+      const created = gitRun("push", "origin", `${treeCommit.stdout}:refs/heads/${DASHBOARD_BRANCH}`);
+      if (created.code !== 0) return `could not create ${DASHBOARD_BRANCH}: ${created.stderr || created.stdout}`;
     }
-    const fetched = gitRun("fetch", "origin", BRANCH);
-    if (fetched.code !== 0) return `could not fetch ${BRANCH}: ${fetched.stderr || fetched.stdout}`;
-    if (gitRun("worktree", "add", "--detach", worktreeDir, `origin/${BRANCH}`).code !== 0) {
-      return `could not check out ${BRANCH}`;
+    const fetched = gitRun("fetch", "origin", DASHBOARD_BRANCH);
+    if (fetched.code !== 0) return `could not fetch ${DASHBOARD_BRANCH}: ${fetched.stderr || fetched.stdout}`;
+    if (gitRun("worktree", "add", "--detach", worktreeDir, `origin/${DASHBOARD_BRANCH}`).code !== 0) {
+      return `could not check out ${DASHBOARD_BRANCH}`;
     }
     // A detached worktree of a fetched branch has no identity of its own; the
     // commit here is machinery, so the identity is the Actions one (same as
@@ -403,16 +394,16 @@ function pushPage(files: Record<string, string>, message: string): string | unde
     inTree("config", "user.name", "GitHub Actions");
     const committed = writeAndCommit();
     if (committed) return committed;
-    const pushed = inTree("push", "origin", `HEAD:${BRANCH}`);
+    const pushed = inTree("push", "origin", `HEAD:${DASHBOARD_BRANCH}`);
     if (pushed.code !== 0) {
       // Someone else wrote the branch between our fetch and our push. One re-fetch
       // and re-push covers the ordinary case — two runs ending together.
-      inTree("fetch", "origin", BRANCH);
-      inTree("reset", "--hard", `origin/${BRANCH}`);
+      inTree("fetch", "origin", DASHBOARD_BRANCH);
+      inTree("reset", "--hard", `origin/${DASHBOARD_BRANCH}`);
       const again = writeAndCommit();
       if (again) return again;
-      const retried = inTree("push", "origin", `HEAD:${BRANCH}`);
-      if (retried.code !== 0) return `could not push to ${BRANCH}: ${retried.stderr || retried.stdout}`;
+      const retried = inTree("push", "origin", `HEAD:${DASHBOARD_BRANCH}`);
+      if (retried.code !== 0) return `could not push to ${DASHBOARD_BRANCH}: ${retried.stderr || retried.stdout}`;
     }
     return undefined;
   } finally {
@@ -453,13 +444,13 @@ async function main(): Promise<void> {
   const message = runNumber === undefined
     ? `dashboard: between runs (${issues.length} issues)`
     : `dashboard: after run ${runNumber} (${issues.length} issues)`;
-  const why = pushPage({ [PAGE_PATH]: html, [DATA_PATH]: data }, message);
+  const why = pushPage({ [PAGE_PATH]: html, [DASHBOARD_DATA_PATH]: data }, message);
   if (why) {
     // A dashboard is never the thing that breaks a run — see the module comment.
     console.log(`::warning::Issue tree dashboard not written: ${why}`);
     log(`not written: ${why}`);
   } else {
-    log(`wrote ${PAGE_PATH} and ${DATA_PATH} to ${BRANCH} (${issues.length} issues)`);
+    log(`wrote ${PAGE_PATH} and ${DASHBOARD_DATA_PATH} to ${DASHBOARD_BRANCH} (${issues.length} issues)`);
   }
 }
 

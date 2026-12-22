@@ -8,6 +8,7 @@
  */
 import {
   buildForest,
+  classifyPr,
   classifyState,
   issueUrl,
   prUrl,
@@ -18,6 +19,10 @@ import {
 } from "./issue-tree-dashboard.ts";
 
 export const DASHBOARD_DATA_SCHEMA_VERSION = 1;
+/** The orphan branch the dashboard is the only thing on. */
+export const DASHBOARD_BRANCH = "atomaton-dashboard";
+/** The data file at the root of that branch. */
+export const DASHBOARD_DATA_PATH = "data.json";
 
 export interface DashboardDataPr {
   number: number;
@@ -26,6 +31,8 @@ export interface DashboardDataPr {
   state: "OPEN" | "MERGED" | "CLOSED";
   draft: boolean;
   checks: "SUCCESS" | "FAILURE" | "PENDING" | "NONE";
+  /** Whose turn it is, in the issue's four words. Absent from data written before the field. */
+  turn?: TreeState;
   updatedAt: string;
 }
 
@@ -73,6 +80,7 @@ function issueOf(node: TreeNode, repo: string): DashboardDataIssue {
       state: pr.state,
       draft: pr.draft,
       checks: pr.checks,
+      turn: classifyPr(pr),
       updatedAt: pr.updatedAt,
     })),
   };

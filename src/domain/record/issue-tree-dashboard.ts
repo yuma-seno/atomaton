@@ -273,6 +273,7 @@ export function ciChip(pr: PrData): string {
   if (pr.draft) return `<span class="ci ci-draft"><span class="mark">◌</span>draft</span>`;
   if (pr.checks === "FAILURE") return `<span class="ci ci-fail"><span class="mark">✗</span>CI failing</span>`;
   if (pr.checks === "SUCCESS") return `<span class="ci ci-green"><span class="mark">✓</span>CI green</span>`;
+  if (pr.checks === "NONE") return `<span class="ci ci-draft"><span class="mark">–</span>no CI</span>`;
   return `<span class="ci ci-run"><span class="mark">◷</span>CI running</span>`;
 }
 

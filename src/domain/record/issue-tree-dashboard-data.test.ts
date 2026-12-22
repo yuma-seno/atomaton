@@ -45,7 +45,7 @@ describe("renderDashboardData", () => {
       "number", "title", "url", "state", "parent", "children", "progress", "updatedAt", "prs",
     ]);
     expect(Object.keys(root.children[0]!.prs[0] ?? root.children[1]!.prs[0]!)).toEqual([
-      "number", "title", "url", "state", "draft", "checks", "updatedAt",
+      "number", "title", "url", "state", "draft", "checks", "turn", "updatedAt",
     ]);
   });
 

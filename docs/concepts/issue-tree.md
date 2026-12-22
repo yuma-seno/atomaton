@@ -71,6 +71,8 @@ Each issue:
 | `updatedAt` | string | ISO 8601; the source of the age. |
 | `prs` | array | Pull requests delivering the issue. |
 
-Each pull request: `number`, `title`, `url`, `state` (`OPEN` \| `MERGED` \| `CLOSED`), `draft` (boolean), `checks` (`SUCCESS` \| `FAILURE` \| `PENDING` \| `NONE`), `updatedAt`.
+Each pull request: `number`, `title`, `url`, `state` (`OPEN` \| `MERGED` \| `CLOSED`), `draft` (boolean), `checks` (`SUCCESS` \| `FAILURE` \| `PENDING` \| `NONE`), `turn` (`needs` \| `running` \| `open` \| `done`, the same words as an issue's `state`), `updatedAt`.
+
+**Reading it from a run.** The `get_issue_family` tool returns the parent, siblings and children of the run's own issue, with their pull requests, from this file. It fetches the branch with git and makes no API call. It is as old as `generatedAt`; `get_issue` and `get_pr` read an item live.
 
 **Compatibility.** Removing or renaming a field, or changing what one means, raises `schemaVersion`. Adding a field does not, so a reader ignores fields it does not know.
