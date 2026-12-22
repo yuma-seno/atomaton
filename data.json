@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T18:48:18.681Z",
-  "runNumber": "3523",
+  "generatedAt": "2026-12-22T18:49:27.836Z",
+  "runNumber": "3525",
   "issues": [
     {
       "number": 2075,
@@ -1680,6 +1680,30 @@
       ]
     },
     {
+      "number": 2072,
+      "title": "search ツール：キャッシュ復元に失敗すると reranker の読み込みが 45 秒の上限に入り、並べ直しなしで返る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2072",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T18:48:29Z",
+      "prs": [
+        {
+          "number": 2097,
+          "title": "fix(search): reranker の読み込みを呼び出し開始から 240 秒まで待つ",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2097",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T18:48:24Z"
+        }
+      ]
+    },
+    {
       "number": 2085,
       "title": "search: issue-index.json が大きくなりすぎて atomaton-index への push が拒否され、毎回インデックスを作り直している",
       "url": "https://github.com/yuma-seno/atomaton/issues/2085",
@@ -1692,30 +1716,6 @@
       },
       "updatedAt": "2026-12-22T18:48:17Z",
       "prs": []
-    },
-    {
-      "number": 2072,
-      "title": "search ツール：キャッシュ復元に失敗すると reranker の読み込みが 45 秒の上限に入り、並べ直しなしで返る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2072",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T18:48:08Z",
-      "prs": [
-        {
-          "number": 2097,
-          "title": "fix(search): reranker の読み込みを呼び出し開始から 240 秒まで待つ",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2097",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T18:48:24Z"
-        }
-      ]
     },
     {
       "number": 2054,
