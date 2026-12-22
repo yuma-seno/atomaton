@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T01:39:08.875Z",
-  "runNumber": "3413",
+  "generatedAt": "2026-12-22T01:39:12.383Z",
+  "runNumber": "439",
   "issues": [
     {
       "number": 1958,
@@ -1213,6 +1213,20 @@
       "prs": []
     },
     {
+      "number": 2023,
+      "title": "checks-stale has no recovery after readiness stopped dispatching validation",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2023",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T01:39:11Z",
+      "prs": []
+    },
+    {
       "number": 2020,
       "title": "Reviewer is not dispatched after CI turns green following an engineer's next=reviewer handoff",
       "url": "https://github.com/yuma-seno/atomaton/issues/2020",
@@ -1399,20 +1413,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
-      "prs": []
-    },
-    {
-      "number": 2023,
-      "title": "checks-stale has no recovery after readiness stopped dispatching validation",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2023",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T01:39:03Z",
       "prs": []
     },
     {
