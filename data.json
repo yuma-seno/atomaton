@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T16:35:39.295Z",
-  "runNumber": "452",
+  "generatedAt": "2026-12-22T16:39:01.881Z",
+  "runNumber": "3497",
   "issues": [
     {
       "number": 2052,
@@ -195,6 +195,30 @@
       "parent": null,
       "children": [
         {
+          "number": 2037,
+          "title": "run の頭で何度も読むスレッド・ラベル・コメントを、1 か所の読みと 1 本の GraphQL にまとめる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2037",
+          "state": "needs",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T16:36:20Z",
+          "prs": [
+            {
+              "number": 2061,
+              "title": "1 回の判断の中の読みを共有し、Issue オブジェクトの読み口を 1 つにする (#2037)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2061",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T16:34:24Z"
+            }
+          ]
+        },
+        {
           "number": 2042,
           "title": "検証の CI 待ち（10 秒ごとの polling）をやめ、CI の最後の job が検証を起こす",
           "url": "https://github.com/yuma-seno/atomaton/issues/2042",
@@ -238,31 +262,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T15:42:07Z"
-            }
-          ]
-        },
-        {
-          "number": 2037,
-          "title": "run の頭で何度も読むスレッド・ラベル・コメントを、1 か所の読みと 1 本の GraphQL にまとめる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2037",
-          "state": "running",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T15:41:08Z",
-          "prs": [
-            {
-              "number": 2061,
-              "title": "1 回の判断の中の読みを共有し、Issue オブジェクトの読み口を 1 つにする (#2037)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2061",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T16:34:24Z"
+              "updatedAt": "2026-12-22T16:35:59Z"
             }
           ]
         },
@@ -497,7 +497,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T16:35:18Z"
+          "updatedAt": "2026-12-22T16:38:59Z"
         }
       ]
     },
@@ -1481,6 +1481,20 @@
       ]
     },
     {
+      "number": 2030,
+      "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2030",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:36:26Z",
+      "prs": []
+    },
+    {
       "number": 2073,
       "title": "report_to_owner を消し、子が動いている間に親を起こさない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2073",
@@ -1551,20 +1565,6 @@
       ]
     },
     {
-      "number": 2030,
-      "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2030",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:39:51Z",
-      "prs": []
-    },
-    {
       "number": 1886,
       "title": "reviewer の続きの run（未読分を読む /reviewer）が、自分への引き渡しの上限 2 回で止められ、#1880 の約束と食い違う",
       "url": "https://github.com/yuma-seno/atomaton/issues/1886",
@@ -1605,6 +1605,20 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2075,
+      "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2075",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:36:56Z",
       "prs": []
     },
     {
@@ -10942,35 +10956,10 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1058",
       "state": "done",
       "parent": null,
-      "children": [
-        {
-          "number": 1061,
-          "title": "shell.ts: bash の timeout が SIGKILL を持たず TERM 無視コマンドで成功形を返す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1061",
-          "state": "done",
-          "parent": 1058,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-08T08:37:20Z",
-          "prs": [
-            {
-              "number": 1073,
-              "title": "shell: escalate the bash timeout to SIGKILL, and never report it as a success",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1073",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-08T08:34:20Z"
-            }
-          ]
-        }
-      ],
+      "children": [],
       "progress": {
-        "done": 1,
-        "total": 1
+        "done": 0,
+        "total": 0
       },
       "updatedAt": "2026-12-08T09:00:36Z",
       "prs": [
