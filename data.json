@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T16:46:50.208Z",
-  "runNumber": "455",
+  "generatedAt": "2026-12-22T16:51:21.730Z",
+  "runNumber": "3499",
   "issues": [
+    {
+      "number": 2054,
+      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:49:48Z",
+      "prs": []
+    },
     {
       "number": 2052,
       "title": "reviewer が欠陥を見つけても、エンジニアに渡さず人の番で終わることがある",
@@ -99,20 +113,6 @@
           "updatedAt": "2026-12-22T16:32:53Z"
         }
       ]
-    },
-    {
-      "number": 2054,
-      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:56:06Z",
-      "prs": []
     },
     {
       "number": 1792,
@@ -497,7 +497,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T16:46:28Z"
+          "updatedAt": "2026-12-22T16:47:42Z"
         }
       ]
     },
@@ -1481,20 +1481,6 @@
       ]
     },
     {
-      "number": 2077,
-      "title": "list_prs・list_issues の総件数が取れない（GraphQL の変数名 $repo の渡し忘れ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2077",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:46:49Z",
-      "prs": []
-    },
-    {
       "number": 2073,
       "title": "report_to_owner を消し、子が動いている間に親を起こさない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2073",
@@ -1505,7 +1491,35 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T16:46:29Z",
+      "updatedAt": "2026-12-22T16:51:20Z",
+      "prs": []
+    },
+    {
+      "number": 2077,
+      "title": "list_prs・list_issues の総件数が取れない（GraphQL の変数名 $repo の渡し忘れ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2077",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:49:11Z",
+      "prs": []
+    },
+    {
+      "number": 2075,
+      "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2075",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:48:10Z",
       "prs": []
     },
     {
@@ -1520,34 +1534,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T16:46:22Z",
-      "prs": []
-    },
-    {
-      "number": 2030,
-      "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2030",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:45:45Z",
-      "prs": []
-    },
-    {
-      "number": 2075,
-      "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2075",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:42:13Z",
       "prs": []
     },
     {
@@ -1660,7 +1646,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T16:24:34Z",
+      "updatedAt": "2026-12-22T16:49:33Z",
       "prs": []
     },
     {
@@ -1674,7 +1660,35 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T16:07:54Z",
+      "updatedAt": "2026-12-22T16:49:32Z",
+      "prs": []
+    },
+    {
+      "number": 2078,
+      "title": "load_skill がツール一覧にあるのに「No such tool available」になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2078",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:47:52Z",
+      "prs": []
+    },
+    {
+      "number": 2030,
+      "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2030",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:47:15Z",
       "prs": []
     },
     {
@@ -10926,30 +10940,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-08T12:47:05Z"
-        }
-      ]
-    },
-    {
-      "number": 1057,
-      "title": "スレッドの状態だけを真実とする：判断と通知を、行為の瞬間のスレッド読みに寄せる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1057",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-08T11:36:16Z",
-      "prs": [
-        {
-          "number": 1096,
-          "title": "スレッドの状態だけを真実とする:判断と通知を、行為の瞬間のスレッド読みに寄せる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1096",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T23:35:26Z"
         }
       ]
     }
