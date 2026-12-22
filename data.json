@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T15:11:59.436Z",
-  "runNumber": "3484",
+  "generatedAt": "2026-12-22T15:14:36.340Z",
+  "runNumber": "1722",
   "issues": [
     {
       "number": 1958,
@@ -328,7 +328,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T15:10:47Z"
+          "updatedAt": "2026-12-22T15:14:21Z"
         }
       ]
     },
@@ -1481,6 +1481,20 @@
       ]
     },
     {
+      "number": 2059,
+      "title": "途中の文と回答が改行なしでつながり、行頭の引き継ぎが読まれない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2059",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:14:35Z",
+      "prs": []
+    },
+    {
       "number": 2056,
       "title": "run が異常で終わったら、作業ツリーを退避用の枝に残し、次の run で展開する",
       "url": "https://github.com/yuma-seno/atomaton/issues/2056",
@@ -1491,7 +1505,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T15:07:34Z",
+      "updatedAt": "2026-12-22T15:12:50Z",
       "prs": []
     },
     {
@@ -1549,20 +1563,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
-      "prs": []
-    },
-    {
-      "number": 2059,
-      "title": "途中の文と回答が改行なしでつながり、行頭の引き継ぎが読まれない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2059",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:11:40Z",
       "prs": []
     },
     {
