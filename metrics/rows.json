@@ -156402,8 +156402,8 @@
     {
       "path": "sessions/pr-2074/reviewer.json",
       "agent": "reviewer",
-      "messages": 52,
-      "calls": 22,
+      "messages": 48,
+      "calls": 21,
       "failed": 0,
       "refused": 0,
       "skills": [
@@ -156416,7 +156416,7 @@
         "get_pr_reviews": 1,
         "get_pr_diff": 1,
         "grep": 1,
-        "read": 10,
+        "read": 9,
         "get_pr": 1,
         "glob": 1,
         "check_merge_readiness": 1,
@@ -156447,21 +156447,6 @@
               "get_pr": 1,
               "get_pr_diff": 1,
               "get_pr_reviews": 1
-            }
-          },
-          "loop_recoveries": 0
-        },
-        {
-          "started": "2026-12-22T19:40:16Z",
-          "ended": "2026-12-22T19:40:39Z",
-          "seconds": 23,
-          "ended_because": "completed",
-          "messages": 52,
-          "compactions": 0,
-          "iterations": 2,
-          "server_calls": {
-            "files_readonly": {
-              "read": 1
             }
           },
           "loop_recoveries": 0
