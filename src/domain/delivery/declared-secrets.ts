@@ -234,10 +234,11 @@ export const AGENT_ENV_NAMES: readonly string[] = [
   "npm_config_cache",
   "PIP_CACHE_DIR",
   "CARGO_HOME",
-  // How long a CLI provider waits for a tool call; a declared secret of either
-  // name would bring back a limit shorter than the servers' own.
+  // How a CLI provider waits for a tool call; a declared secret of one of these
+  // names could bring back a limit shorter than the servers' own.
   "MCP_TIMEOUT",
   "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT",
+  "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS",
   // Appended only when set, by the loop after the array: an empty base URL is a
   // base URL to atoma, and an empty path names nothing, so passing `NAME=` would
   // defeat the check above it.

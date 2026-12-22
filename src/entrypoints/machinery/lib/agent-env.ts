@@ -25,13 +25,15 @@ import { readFileSync } from "node:fs";
 import { MACHINERY_ROOT_VAR } from "../../../domain/machinery/machinery-layout.ts";
 
 /**
- * How long Claude Code waits for an HTTP MCP server to start responding, in
- * milliseconds. Its default is 60 s, and atoma's bridge sends nothing until the
- * tool returns, so that default cut off every longer tool call (#2048). It only
- * has to stay above every `request_timeout_secs`, which is the limit meant to
- * apply; `agent-env.test.ts` holds that for the shipped ones.
+ * How long Claude Code waits on a tool call, in milliseconds: for the response to
+ * start (60 s by default, and atoma's bridge sends nothing until the tool returns,
+ * #2048) and with nothing arriving (5 min by default).
+ *
+ * Longer than the shell's longest command and atoma's `request_timeout_secs` above
+ * it, so those answer first; `agent-env.test.ts` holds that for the shipped ones.
+ * Not `0` or a day: it is what ends the wait if neither of them ever does.
  */
-export const MCP_TIMEOUT_MS = 24 * 60 * 60 * 1000;
+export const TOOL_CALL_WAIT_MS = 62 * 60 * 1000;
 
 /** What a server sees, spelled as `NAME=VALUE` strings, in the order they are declared. */
 export function buildAgentEnv(
@@ -82,11 +84,13 @@ export function buildAgentEnv(
     ["npm_config_cache", `${paths.toolCache}/npm`],
     ["PIP_CACHE_DIR", `${paths.toolCache}/pip`],
     ["CARGO_HOME", `${paths.toolCache}/cargo`],
-    // Claude Code's limits on a tool call, turned off so atoma's per-server
-    // timeout is the only one (`0` means no idle limit). `MCP_TOOL_TIMEOUT` is
-    // left unset: its default is already far longer than any run.
-    ["MCP_TIMEOUT", String(MCP_TIMEOUT_MS)],
-    ["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "0"],
+    // `MCP_TOOL_TIMEOUT`, the limit on a whole call, is left unset: its default is
+    // already far longer than any run.
+    ["MCP_TIMEOUT", String(TOOL_CALL_WAIT_MS)],
+    ["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", String(TOOL_CALL_WAIT_MS)],
+    // Here `0` turns a feature off rather than a limit: no call is moved to a
+    // background task, whose result a run that has ended would never read.
+    ["CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS", "0"],
   ];
 
   // Repository VARIABLES, not credentials: which host to reach, and where a

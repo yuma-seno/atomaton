@@ -11,6 +11,9 @@ import { RUN_CREDENTIALS } from "../../../domain/delivery/declared-secrets.ts";
  *
  * Which provider the sub-run uses is not in its environment: the definition it is given
  * names one, chosen from `models.yaml` by the keys it holds.
+ *
+ * No setting is listed here: one meant for both runs goes in `buildAgentEnv`, and
+ * arrives by being copied, so there is no second list to fall behind.
  */
 export function subRunEnv(env: Record<string, string | undefined>): Record<string, string> {
   const out: Record<string, string> = {};
