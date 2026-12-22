@@ -42,7 +42,6 @@ import {
   shapeComment,
   readRunWatchThread,
   readThreadRequest,
-  type Comment,
   type MarkerCheck,
 } from "../../adapters/github/thread.ts";
 import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
@@ -51,7 +50,6 @@ import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT
 import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
 import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
-import { mentionPrefix } from "../../domain/work/mention.ts";
 import type { LockVerdict, StandingAsk } from "../../domain/work/stale-lock.ts";
 import type { RequestClaim } from "../../domain/work/thread.ts";
 import { handoverRecordBody } from "../github/handover-record.ts";
@@ -708,33 +706,25 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
 }
 
 /**
- * Take a request nothing is coming for off the thread (#986).
+ * Take a person's command nothing is coming for off the thread (#986).
  *
- * The dispatch has established that the ask it was refused by has no run behind it, and
- * the thread has to say so, or the next reader sees the same live-looking request and the
- * node stays stuck: the guard keeps removing the person's way in, and every dispatch is
- * refused against it. Two shapes, one cleanup:
+ * The dispatch has established that the ask it was refused by has no run behind it, so the
+ * command comes down through the take-down every "no run will ever answer this" goes
+ * through (#822), with the reason this caller establishes and the thread does not carry.
  *
- *   - a PERSON's command comes down through the take-down every "no run will ever answer
- *     this" goes through (#822), with the reason this caller establishes and the thread
- *     does not carry. `kept` is that function's own answer for a comment that is not a
- *     person's command — it is the test, not a failure — so the branch below is exactly
- *     the machinery's asks.
- *   - the MACHINERY's ask — a dispatch marker, a hand-off's result comment — is a
- *     handover that never completed, so it is settled through `wrapUpHandover`, the one
- *     writer of the `wrapped-up` state, and posted with `handoverRecordBody`. The record
- *     names no run (`run=0`), because there is no run that took this ask up.
+ * The MACHINERY's ask — a dispatch marker, a hand-off's result comment — is `kept` by that
+ * function and nothing is written for it (#2095). The marker this dispatch has just posted
+ * is newer, so the old ask no longer stands; a record saying no run is coming would be
+ * newer still, and the thread would read as a person's turn on a node with a run starting.
  *
- * Best-effort: a thread that will not read leaves the ask as it is and the dispatch goes
- * on anyway. The dead ask is a residue, and refusing the dispatch over a cleanup that
- * could not be made would hand the node back to the very state this exists to end.
+ * Best-effort: a command that could not be taken down is a residue, and the dispatch goes
+ * on anyway.
  *
  * The ask a dispatch is ITSELF the run for never arrives here (#1207) — see
  * `refuseOutstandingRequest`.
  */
-function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
-  const log = d.log ?? ((message: string) => console.error(message));
-  const closed = closeAsk({
+function takeDownDeadCommand(d: RunnerDispatch, ask: StandingAsk): void {
+  closeAsk({
     ...(d.repo === undefined ? {} : { repo: d.repo }),
     number: d.number,
     askId: ask.ask,
@@ -742,59 +732,8 @@ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
       kind: "never-run",
       reason: "No run exists for this request: it was never taken up, so nothing is coming to execute it.",
     },
-    log,
+    log: d.log ?? ((message: string) => console.error(message)),
   });
-  if (closed !== "kept") return;
-
-  let comments: Comment[];
-  try {
-    comments = listComments(d.repo ?? "{owner}/{repo}", d.number);
-  } catch (e) {
-    log(`${d.context}: could not read the thread on #${d.number}, so the dead request #${ask.ask} was left as it is: ${e}`);
-    return;
-  }
-  const decision = wrapUpHandover({
-    // Shaped, because `endingWalkReaders` reads the machinery's records: a `took` or an
-    // `ended` line a person typed is prose, and taken for a record it settles nothing --
-    // their claim makes the ask look live and their ending makes it look answered, and
-    // the dead request then stays on the thread as if somebody were coming for it
-    // (#1192).
-    bodies: comments.map((comment) => shapeComment(comment).body),
-    readers: endingWalkReaders,
-    ask: ask.ask,
-    // `0`, because no run took this ask up: `wrapped-up`'s `run` is the run that did not
-    // (`HandoverSettlement`). A hand-off's result comment carries the ending of the run
-    // that handed OFF, which answered the ask before this one — recording that id here
-    // would name a run that ended normally, and `handoverOfRun` reads a record by run id,
-    // so `endingLeftBy` would answer "settled" about it (#991's review).
-    run: 0,
-    // Nothing took this ask up, and the presence read that released it said no run of the
-    // node is queued or running — so there is no taker that may still claim it. The same
-    // fact `domain/work/handover.ts` reads from a dying run, reached from the outside.
-    taker: { read: true, finished: true },
-  });
-  if (!decision.write) {
-    log(`${d.context}: the dead request #${ask.ask} on #${d.number} was not settled (${decision.why})`);
-    return;
-  }
-  const posted = gh(
-    "issue",
-    "comment",
-    String(d.number),
-    ...(d.repo ? ["--repo", d.repo] : []),
-    "--body",
-    handoverRecordBody(
-      decision.record,
-      [
-        `${mentionPrefix(d.notify ?? "")}Atomaton: the request that was holding this node was never taken up, and no run is coming for it.`,
-        "",
-        `#${d.number} is free again. Nothing that request asked for ran, and nothing of it was decided.`,
-      ].join("\n"),
-    ),
-  );
-  if (posted.code !== 0) {
-    log(`${d.context}: could not settle the dead request #${ask.ask} on #${d.number}: ${posted.stderr || posted.stdout}`);
-  }
 }
 
 /**
@@ -817,8 +756,8 @@ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
  * leaves that word standing forever, and every later dispatch was refused against a
  * request that would never be taken up (#984). So the ask the check found is judged by
  * `#985`'s standing-ask read and `domain/work/stale-lock.ts`'s verdict — the same
- * judgement the guard makes — and a dead one is settled (`settleDeadAsk`) and the
- * dispatch goes ahead. A live, recent, or unreadable ask keeps the refusal: the
+ * judgement the guard makes — and past a dead one the dispatch goes ahead, taking down a
+ * person's command (`takeDownDeadCommand`). A live, recent, or unreadable ask keeps the refusal: the
  * asymmetry this module applies to every read it cannot make.
  *
  * `markerId` is excluded from that read as well. The marker this dispatch has just
@@ -829,11 +768,10 @@ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
  *
  * An ask is not dead when this dispatch is the run it asked for: the patrol re-dispatches
  * the agent of a person's stranded command, so the run it starts IS that command's
- * execution. Settling it told the person their command would never be run in the same
+ * execution. Taking it down told the person their command would never be run in the same
  * second the run for it started, and deleted their comment as the evidence. So a person's
  * ask naming this dispatch's own agent is left alone and the dispatch goes ahead; an ask for
- * a different agent is settled as before, because the dispatch is then not its execution.
- * #986's machinery markers still settle — see the branch below for why.
+ * a different agent is taken down, because the dispatch is then not its execution.
  *
  * ## Why the marker is confirmed before the check is trusted
  *
@@ -1015,9 +953,7 @@ function refuseOutstandingRequest(
     // the marker above is the newer request — but that is the ORDERING read, not the
     // general one: `latestRequest` still sees the command until something records having
     // served it. The caller dispatching FOR that command therefore passes its id as
-    // `fulfils` (#1299), which writes `atomaton:dispatches=<ask>` on the marker. A
-    // MACHINERY marker for the same agent settles as before — the run claims the NEW
-    // marker, so the old one really was never taken up.
+    // `fulfils` (#1299), which writes `atomaton:dispatches=<ask>` on the marker.
     if (read.standing.human && read.standing.agent === d.agent) {
       log(
         `${d.context}: the request #${read.standing.ask} standing on #${d.number} asks for ${d.agent}, ` +
@@ -1025,10 +961,10 @@ function refuseOutstandingRequest(
       );
       return undefined;
     }
-    settleDeadAsk(d, read.standing);
+    takeDownDeadCommand(d, read.standing);
     log(
       `${d.context}: the request #${read.standing.ask} standing on #${d.number} has no run coming for it, ` +
-        `so it was settled and ${d.agent} was started`,
+        `so it does not hold the node and ${d.agent} was started`,
     );
     return undefined;
   }
@@ -1381,7 +1317,8 @@ function settleHandover(d: RunnerDispatch, ending: RefusalEnding): WrapUp | unde
   const log = d.log ?? ((message: string) => console.error(message));
   try {
     return wrapUpHandover({
-      // Shaped, for the reason `settleDeadAsk` gives: these are the machinery's records
+      // Shaped, because `endingWalkReaders` reads the machinery's records: a `took` or an
+      // `ended` line a person typed is prose, and taken for a record it settles nothing
       // (#1192).
       bodies: listComments(d.repo ?? "{owner}/{repo}", d.number).map((comment) => shapeComment(comment).body),
       readers: endingWalkReaders,
