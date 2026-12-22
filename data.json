@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T13:55:44.968Z",
-  "runNumber": "3464",
+  "generatedAt": "2026-12-22T13:57:50.892Z",
+  "runNumber": "3469",
   "issues": [
     {
       "number": 1958,
@@ -31,7 +31,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T13:55:28Z"
+              "updatedAt": "2026-12-22T13:56:45Z"
             }
           ]
         },
@@ -46,8 +46,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T13:45:14Z",
-          "prs": []
+          "updatedAt": "2026-12-22T13:57:09Z",
+          "prs": [
+            {
+              "number": 2050,
+              "title": "検証の CI 待ちの polling をやめ、CI の最後の job が検証を起こす",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2050",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T13:57:07Z"
+            }
+          ]
         },
         {
           "number": 2043,
@@ -69,7 +79,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T13:55:08Z"
+              "updatedAt": "2026-12-22T13:57:48Z"
             }
           ]
         },
