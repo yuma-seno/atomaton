@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T17:19:22.375Z",
-  "runNumber": "456",
+  "generatedAt": "2026-12-22T17:21:41.426Z",
+  "runNumber": "1738",
   "issues": [
     {
       "number": 1886,
@@ -1575,20 +1575,6 @@
       ]
     },
     {
-      "number": 2054,
-      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T17:15:52Z",
-      "prs": []
-    },
-    {
       "number": 2077,
       "title": "list_prs・list_issues の総件数が取れない（GraphQL の変数名 $repo の渡し忘れ）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2077",
@@ -1809,6 +1795,20 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2054,
+      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T17:21:39Z",
       "prs": []
     },
     {
