@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T18:37:06.655Z",
-  "runNumber": "3523",
+  "generatedAt": "2026-12-22T18:37:51.597Z",
+  "runNumber": "1755",
   "issues": [
     {
       "number": 2072,
@@ -136,7 +136,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T18:34:47Z",
+          "updatedAt": "2026-12-22T18:37:18Z",
           "prs": []
         },
         {
@@ -1694,6 +1694,20 @@
       ]
     },
     {
+      "number": 2054,
+      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T18:37:50Z",
+      "prs": []
+    },
+    {
       "number": 2085,
       "title": "search: issue-index.json が大きくなりすぎて atomaton-index への push が拒否され、毎回インデックスを作り直している",
       "url": "https://github.com/yuma-seno/atomaton/issues/2085",
@@ -1847,20 +1861,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T18:36:49Z",
-      "prs": []
-    },
-    {
-      "number": 2054,
-      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T18:35:01Z",
       "prs": []
     },
     {
