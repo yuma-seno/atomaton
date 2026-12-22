@@ -61,7 +61,7 @@ function rulesFor(comments: Record<string, unknown>[]): FakeGhRule[] {
     ...[RUN, 9].map((id) => ({ match: ["api", `actions/runs/${id}`], stdout: JSON.stringify({ status: "completed", conclusion: "cancelled" }) })),
     {
       match: ["api", `issues/${NUMBER}`],
-      stdout: JSON.stringify({ state: "open", login: "alice", type: "User", labels: [{ name: "atomaton/in-progress" }] }),
+      stdout: JSON.stringify({ state: "open", user: { login: "alice", type: "User" }, labels: [{ name: "atomaton/in-progress" }] }),
     },
   ];
 }

@@ -302,7 +302,11 @@ describe("a verdict that started nobody (#1230)", () => {
     body: "<!-- atomaton:hold=validation -->\nAtomaton: CI is running on this pull request; the result routes what happens next.",
     user: { type: "Bot" },
   };
-  const body = (text: string): FakeGhRule => ({ match: ["api", "repos/owner/repo/issues/12", "--jq"], stdout: text });
+  // Listed after `comments`: the object's path is a prefix of the listing's.
+  const body = (text: string): FakeGhRule => ({
+    match: ["api", "repos/owner/repo/issues/12"],
+    stdout: JSON.stringify({ state: "open", body: text }),
+  });
   const comments = (list: unknown[]): FakeGhRule => ({
     match: ["api", "repos/owner/repo/issues/12/comments"],
     stdout: JSON.stringify(list),
@@ -322,8 +326,8 @@ describe("a verdict that started nobody (#1230)", () => {
     const r = run([...VERDICT, "--claim-kind", "body"], [
       // Before `open`: its `["api", "issues"]` is a substring of every path here.
       { match: ["api", "--method", "DELETE"], stdout: "" },
-      body("/reviewer"),
       comments([{ id: 9, body: "/engineer", user: { type: "User" } }, HOLD]),
+      body("/reviewer"),
       open,
       { match: ["workflow", "run"] },
     ]);
@@ -339,8 +343,8 @@ describe("a verdict that started nobody (#1230)", () => {
   test("a body that no longer asks for the agent posts the notice, fails the step, and drops the hold", () => {
     const r = run([...VERDICT, "--claim-kind", "body"], [
       { match: ["api", "--method", "DELETE"], stdout: "" },
-      body("/engineer"),
       comments([HOLD]),
+      body("/engineer"),
       open,
       { match: ["issue", "comment"], stdout: "" },
       { match: ["workflow", "run"] },
@@ -355,8 +359,8 @@ describe("a verdict that started nobody (#1230)", () => {
 
   test("the same dispatch goes out when the body still asks for that agent", () => {
     const r = run([...VERDICT, "--claim-kind", "body"], [
-      body("/reviewer"),
       comments([HOLD]),
+      body("/reviewer"),
       open,
       { match: ["workflow", "run"] },
     ]);

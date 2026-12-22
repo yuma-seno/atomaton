@@ -12,13 +12,13 @@ describe("resolve-notify.ts", () => {
   }
 
   test("a human author is the answer", () => {
-    const r = run([{ match: ["api"], stdout: JSON.stringify({ body: "", login: "asked-for-it", type: "User" }) }]);
+    const r = run([{ match: ["api"], stdout: JSON.stringify({ body: "", user: { login: "asked-for-it", type: "User" } }) }]);
     expect(r.stdout.trim()).toBe("asked-for-it");
   });
 
   test("a notify tag beats the author", () => {
     const r = run([
-      { match: ["api"], stdout: JSON.stringify({ body: "<!-- atomaton:notify=requester -->", login: "someone-else", type: "User" }) },
+      { match: ["api"], stdout: JSON.stringify({ body: "<!-- atomaton:notify=requester -->", user: { login: "someone-else", type: "User" } }) },
     ]);
     expect(r.stdout.trim()).toBe("requester");
   });
@@ -30,7 +30,7 @@ describe("resolve-notify.ts", () => {
    * telling the wrong person; it is the same failure with no one able to notice it.
    */
   test("nothing to go on falls back to the repository owner", () => {
-    const r = run([{ match: ["api"], stdout: JSON.stringify({ body: "", login: "some-bot", type: "Bot" }) }]);
+    const r = run([{ match: ["api"], stdout: JSON.stringify({ body: "", user: { login: "some-bot", type: "Bot" } }) }]);
     expect(r.stdout.trim()).toBe("acme");
   });
 

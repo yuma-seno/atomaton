@@ -418,6 +418,8 @@ describe("notifyCiWaiting, through the whole script", () => {
      * fact that says the pull request carries a release.
      */
     branch?: string;
+    /** The pull request's body, as its object answers it. */
+    body?: string;
   } = {}): Validation {
     const { existing, poll = ciActionRun("in_progress", null), asked = true } = options;
     const thread = options.thread ?? [];
@@ -444,7 +446,7 @@ describe("notifyCiWaiting, through the whole script", () => {
       // a conclusion overrides this rule ahead of it.
       { ...runsRule, stdout: runs([ciActionRun("in_progress", null)]), attempt: 3 },
       { match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(thread) },
-      { match: ["repos/o/r/issues/7"], stdout: "just a body" },
+      { match: ["repos/o/r/issues/7"], stdout: JSON.stringify({ state: "open", body: options.body ?? "just a body" }) },
       // Two projections of one pull request, so two rules: the commit and base branch
       // this validation works against, and the body the origin agent is read out of.
       {
@@ -622,7 +624,7 @@ describe("notifyCiWaiting, through the whole script", () => {
         },
       ],
       // The body `create_pr` wrote. `readThread` asks for `.body` on the node itself.
-      extraRules: [{ match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: "/reviewer\n\nFixes #7\n" }],
+      body: "/reviewer\n\nFixes #7\n",
     });
     expect(v.out.next_agent).toBe("reviewer");
     expect(v.out.next_claim_kind).toBe("body");
@@ -638,7 +640,6 @@ describe("notifyCiWaiting, through the whole script", () => {
   const MARKED = "<!-- atomaton:auto-merge=release -->\n/reviewer\n";
   const markedRules = [
     { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: MARKED }) },
-    { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: MARKED },
   ];
   const openedThread = [
     {
@@ -653,6 +654,7 @@ describe("notifyCiWaiting, through the whole script", () => {
       existing: ciActionRun("completed", "success"),
       agents: ["reviewer"],
       thread: openedThread,
+      body: MARKED,
       extraRules: markedRules,
     });
     expect(v.out.next_agent).toBe("");
@@ -661,7 +663,7 @@ describe("notifyCiWaiting, through the whole script", () => {
   });
 
   test("a red marked pull request is not the auto-merge job's", () => {
-    const v = runValidation({ ...redVerdict, extraRules: markedRules });
+    const v = runValidation({ ...redVerdict, body: MARKED, extraRules: markedRules });
     expect(v.out.auto_merge).toBe("false");
   }, 30_000);
 
@@ -1609,10 +1611,9 @@ describe("notifyCiWaiting, through the whole script", () => {
         asked: false,
         extraRules: [
           ...recordRules,
-          // The body the pull request was opened with, which `create_pr` wrote and which
-          // `readThread` asks for on the node itself.
-          { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: "/reviewer\n\nPart of #157\n" },
         ],
+        // The body `create_pr` wrote, which `readThread` asks the node itself for.
+        body: "/reviewer\n\nPart of #157\n",
       });
       expect(v.out.next_agent).toBe("");
       expect(v.out.hand_to_person).toBe("true");

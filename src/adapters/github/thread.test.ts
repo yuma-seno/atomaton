@@ -57,10 +57,9 @@ function latestRequest(body: string, comments: unknown[]): unknown {
       ...process.env,
       ATOMATON_FAKE_GH: FAKE_GH_IMPL,
       FAKE_GH_RESPONSES: JSON.stringify([
-        // The body read is the one carrying `--jq`; the comments read is the one whose
-        // path goes on to `/comments`.
-        { match: ["repos/o/r/issues/7", "--jq"], stdout: body },
+        // First match wins: the comments path contains the object's.
         { match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(comments) },
+        { match: ["repos/o/r/issues/7"], stdout: JSON.stringify({ body }) },
       ]),
       // Nothing here may reach the real CLI; see `fake-gh-env.ts`.
       GH_TOKEN: "fake-gh-must-be-used",

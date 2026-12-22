@@ -274,7 +274,7 @@ describe("report-pre-claim-failure.ts", () => {
     const r = runWithFakeGh(scriptPath("report-pre-claim-failure.ts"), [...args, "--ask", "55", "--run-url", url], {
       rules: [
         thread([]),
-        { match: ["api"], stdout: JSON.stringify({ body: "", login: "asked-for-it", type: "User" }) },
+        { match: ["api"], stdout: JSON.stringify({ body: "", user: { login: "asked-for-it", type: "User" } }) },
         post(),
       ],
       env,

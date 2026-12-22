@@ -468,8 +468,11 @@ describe("the answers-request check (#285)", () => {
  * may take? A request that cannot be identified any more is a NOTICE, not silence.
  */
 describe("a request the pull request's body carries (#1230)", () => {
-  /** The node's own body, as `readThread` reads it — the `--jq .body` read. */
-  const body = (text: string): FakeGhRule => ({ match: ["api", "repos/owner/repo/issues/300", "--jq"], stdout: text });
+  /** The node's own object, body and state in one answer. It goes after `threadRule`: its path is a prefix of the listing's. */
+  const body = (text: string): FakeGhRule => ({
+    match: ["api", "repos/owner/repo/issues/300"],
+    stdout: JSON.stringify({ state: "open", body: text }),
+  });
   const bodyNames = (agent: string) => body(`/${agent}\n\nPart of #219`);
 
   const notice = (calls: string[][]): string =>
@@ -482,7 +485,7 @@ describe("a request the pull request's body carries (#1230)", () => {
     const { outcome, ghCalls } = runAnswers({
       target: 300,
       claim: "body",
-      thread: [bodyNames("reviewer"), threadRule(300, [])],
+      thread: [threadRule(300, []), bodyNames("reviewer")],
     });
     expect(outcome).toBe("dispatched");
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
@@ -499,7 +502,7 @@ describe("a request the pull request's body carries (#1230)", () => {
     const { outcome, ghCalls } = runAnswers({
       target: 300,
       claim: "body",
-      thread: [bodyNames("engineer"), threadRule(300, [])],
+      thread: [threadRule(300, []), bodyNames("engineer")],
     });
     expect(outcome).toBe("unidentified");
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
@@ -511,7 +514,7 @@ describe("a request the pull request's body carries (#1230)", () => {
     const { outcome, ghCalls } = runAnswers({
       target: 300,
       claim: "body",
-      thread: [body("Part of #219"), threadRule(300, [])],
+      thread: [threadRule(300, []), body("Part of #219")],
     });
     expect(outcome).toBe("unidentified");
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
@@ -531,12 +534,12 @@ describe("a request the pull request's body carries (#1230)", () => {
       target: 300,
       claim: "body",
       thread: [
-        bodyNames("reviewer"),
         threadRule(300, [
           { id: 4, body: "<!-- atomaton:dispatch=reviewer -->\n<!-- atomaton:dispatches=0 -->\nAtomaton: `reviewer` starting.", user: { type: "Bot" } },
           CLAIM(5, 4, 7),
           RESULT(6, { agent: "reviewer", verb: "done", answers: 4, run: 7 }),
         ]),
+        bodyNames("reviewer"),
       ],
     });
     expect(outcome).toBe("unidentified");
@@ -552,7 +555,7 @@ describe("a request the pull request's body carries (#1230)", () => {
     const { outcome, ghCalls } = runAnswers({
       target: 300,
       claim: "body",
-      thread: [bodyNames("reviewer"), threadRule(300, [{ id: 9, body: "/engineer", user: { type: "User" } }])],
+      thread: [threadRule(300, [{ id: 9, body: "/engineer", user: { type: "User" } }]), bodyNames("reviewer")],
     });
     expect(outcome).toBe("superseded");
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
@@ -564,7 +567,7 @@ describe("a request the pull request's body carries (#1230)", () => {
     const { outcome, ghCalls } = runAnswers({
       target: 300,
       claim: "body",
-      thread: [bodyNames("reviewer"), threadRule(300, [done])],
+      thread: [threadRule(300, [done]), bodyNames("reviewer")],
     });
     expect(outcome).toBe("superseded");
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
@@ -594,7 +597,7 @@ describe("a request the pull request's body carries (#1230)", () => {
       target: 300,
       ask: 8,
       agent: "engineer",
-      thread: [bodyNames("reviewer"), threadRule(300, [handoff, claimed])],
+      thread: [threadRule(300, [handoff, claimed]), bodyNames("reviewer")],
     });
     expect(outcome).toBe("dispatched");
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);

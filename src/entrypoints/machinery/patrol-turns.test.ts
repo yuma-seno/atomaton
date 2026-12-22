@@ -274,8 +274,7 @@ function rulesForNodes(nodes: NodeFixture[]): FakeGhRule[] {
         match: ["api", `issues/${node.number}`],
         stdout: JSON.stringify({
           state: "open",
-          login: "alice",
-          type: "User",
+          user: { login: "alice", type: "User" },
           labels: (node.wearing ?? []).map((name) => ({ name })),
         }),
       }),
@@ -318,7 +317,7 @@ function rules(comments: unknown[], extra: FakeGhRule[] = []): FakeGhRule[] {
     // `resolveNotify` wants the requester, and neither is disturbed by the other's field.
     {
       match: ["api", "issues/5"],
-      stdout: JSON.stringify({ state: "open", login: "alice", type: "User", labels: [] }),
+      stdout: JSON.stringify({ state: "open", user: { login: "alice", type: "User" }, labels: [] }),
     },
     { match: ["workflow", "run"] },
   ];
@@ -334,7 +333,7 @@ function rulesWearing(comments: unknown[], labels: string[]): FakeGhRule[] {
   const at = base.findIndex((rule) => rule.match[1] === "issues/5");
   base[at] = {
     match: ["api", "issues/5"],
-    stdout: JSON.stringify({ state: "open", login: "alice", type: "User", labels: labels.map((name) => ({ name })) }),
+    stdout: JSON.stringify({ state: "open", user: { login: "alice", type: "User" }, labels: labels.map((name) => ({ name })) }),
   };
   return base;
 }
@@ -1533,8 +1532,7 @@ describe("patrol-turns.ts", () => {
             stdout: JSON.stringify({
               state: "closed",
               state_reason: "completed",
-              login: "alice",
-              type: "User",
+              user: { login: "alice", type: "User" },
               labels: [],
             }),
           },
@@ -1661,7 +1659,7 @@ describe("a closed node that still wears a turn label (#2008)", () => {
       { match: ["api", "issues?state=closed", "labels=atomaton%2Fin-progress"], stdout: JSON.stringify([{ number: 9 }]) },
       {
         match: ["api", "issues/9"],
-        stdout: JSON.stringify({ state: "closed", login: "alice", type: "User", labels: [{ name: "atomaton/in-progress" }] }),
+        stdout: JSON.stringify({ state: "closed", user: { login: "alice", type: "User" }, labels: [{ name: "atomaton/in-progress" }] }),
       },
       ...rules([]),
     ]);

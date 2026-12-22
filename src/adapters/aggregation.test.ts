@@ -249,14 +249,13 @@ const PARENT_AGENT: FakeGhRule = thread(["<!-- atomaton:dispatch=atomaton -->", 
 const NAMES_NOBODY: FakeGhRule = thread(["a comment that names nobody"]);
 
 /**
- * Who a failure notice mentions, read the way `resolveNotify` reads it: the parent with
- * `--jq`, which is the argument that tells this read apart from `dispatchRunner`'s state
- * read of the same path. Rules are first-match, so it has to be listed before
- * `PARENT_IS_OPEN`, which answers both.
+ * The parent's object, carrying who a failure notice mentions. `dispatchRunner` reads the
+ * state off the same answer. Rules are first-match, so it has to be listed after the thread
+ * (its path is a prefix of the listing's) and before `PARENT_IS_OPEN`.
  */
 const NOTIFY_MOCHA: FakeGhRule = {
-  match: ["api", "issues/5", "--jq"],
-  stdout: JSON.stringify({ body: "<!-- atomaton:notify=mocha -->", login: "mocha", type: "User", is_pr: false }),
+  match: ["api", "issues/5"],
+  stdout: JSON.stringify({ state: "open", body: "<!-- atomaton:notify=mocha -->", user: { login: "mocha", type: "User" } }),
 };
 
 /** A dispatch GitHub refused. The gate is the caller that has to report one itself. */

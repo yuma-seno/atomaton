@@ -8184,7 +8184,7 @@ describe("mcp/atomaton.ts", () => {
             // stops at the first hop.
             {
               match: ["issues/1069"],
-              stdout: JSON.stringify({ body: "<!-- atomaton:notify=yuma-seno -->", login: "atomaton[bot]", type: "Bot", is_pr: false }),
+              stdout: JSON.stringify({ body: "<!-- atomaton:notify=yuma-seno -->", user: { login: "atomaton[bot]", type: "Bot" } }),
             },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1069#issuecomment-4242" },
           ]),
