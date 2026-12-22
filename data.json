@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T03:46:38.224Z",
+  "generatedAt": "2026-12-22T03:50:53.110Z",
   "runNumber": "3429",
   "issues": [
+    {
+      "number": 2027,
+      "title": "v0.45.21 workflows fail to start: job-level env uses runner.temp",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2027",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T03:50:51Z",
+      "prs": [
+        {
+          "number": 2029,
+          "title": "Fix v0.45.21 workflows refused by GitHub (runner context in job env); release 0.45.22",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2029",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T03:44:06Z"
+        }
+      ]
+    },
     {
       "number": 1991,
       "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
@@ -22,8 +46,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T03:38:03Z",
-          "prs": []
+          "updatedAt": "2026-12-22T03:50:11Z",
+          "prs": [
+            {
+              "number": 2031,
+              "title": "L5: update PR goes through the auto-merge job; drop the check-watching loop",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2031",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T03:50:01Z"
+            }
+          ]
         },
         {
           "number": 1999,
@@ -1211,30 +1245,6 @@
       },
       "updatedAt": "2026-12-21T07:34:23Z",
       "prs": []
-    },
-    {
-      "number": 2027,
-      "title": "v0.45.21 workflows fail to start: job-level env uses runner.temp",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2027",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T03:46:37Z",
-      "prs": [
-        {
-          "number": 2029,
-          "title": "Fix v0.45.21 workflows refused by GitHub (runner context in job env); release 0.45.22",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2029",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T03:44:06Z"
-        }
-      ]
     },
     {
       "number": 1974,
