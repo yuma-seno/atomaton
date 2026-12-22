@@ -1,30 +1,22 @@
 /**
- * abandoned-files.ts — sort the files a release no longer ships by what the past says.
+ * abandoned-files.ts — sort the files a release no longer ships by what the tree came from.
  *
  * `leftoversOf` names tree paths the target release does not ship. The manifest holds
  * paths only, so a path alone cannot tell an abandoned template file from one the adopter
- * wrote. The history can: every release that was ever published carries the content it
- * shipped, and a tree file whose content is byte-for-byte one of those is the template's.
+ * wrote. The release the tree came from can, for what it shipped itself:
  *
- * - abandoned: once shipped, and the tree's copy equals a copy some release shipped —
- *   nobody has edited it, so removing it loses nothing.
- * - modified: once shipped, but the tree's copy equals none of them — possibly edited,
- *   so it is listed and left.
- * - neither: never shipped — the adopter's own, neither removed nor listed.
+ * - abandoned: it shipped the path, and the tree's copy equals its copy — nobody has
+ *   edited it, so removing it loses nothing.
+ * - modified: it shipped the path, but the tree's copy differs — edited, or left over
+ *   from an older version, so it is not called abandoned.
+ * - neither: it did not ship the path — neither removed nor listed.
  *
- * A release that could not be read (`files: null`) contributes nothing. That cannot turn
- * a path into `abandoned`, which needs an exact content match from a release that WAS
- * read, so the undecidable direction never deletes; the cost is that a path only an
- * unreadable release shipped is treated as the adopter's own.
+ * Only that one release, not every release ever published: reading them all cost one
+ * download per release on every update (#2035). The price is that a file left behind
+ * from before the release the tree came from is not detected.
  *
  * Pure: leftovers, release contents and tree contents in, two lists out.
  */
-
-/** One past release: its tag, and what it shipped as path → content, or null when unreadable. */
-export interface ReleaseHistoryEntry {
-  readonly tag: string;
-  readonly files: ReadonlyMap<string, string> | null;
-}
 
 export interface ClassifiedLeftovers {
   readonly abandoned: string[];
@@ -33,25 +25,21 @@ export interface ClassifiedLeftovers {
 
 /**
  * @param leftovers   paths in the tree the target release does not ship
- * @param history     past releases, with the files each shipped
+ * @param base        what the release the tree came from shipped, path → content
  * @param treeContent the tree's content of each leftover; a path absent here could not
  *                    be read and is never `abandoned`
  */
 export function classifyLeftovers(
   leftovers: readonly string[],
-  history: readonly ReleaseHistoryEntry[],
+  base: ReadonlyMap<string, string>,
   treeContent: ReadonlyMap<string, string>,
 ): ClassifiedLeftovers {
   const abandoned: string[] = [];
   const modified: string[] = [];
   for (const path of leftovers) {
-    const shippedCopies = history.flatMap((release) => {
-      const content = release.files?.get(path);
-      return content === undefined ? [] : [content];
-    });
-    if (shippedCopies.length === 0) continue;
-    const here = treeContent.get(path);
-    if (here !== undefined && shippedCopies.includes(here)) abandoned.push(path);
+    const shipped = base.get(path);
+    if (shipped === undefined) continue;
+    if (treeContent.get(path) === shipped) abandoned.push(path);
     else modified.push(path);
   }
   return { abandoned, modified };
