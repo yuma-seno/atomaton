@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T04:23:56.309Z",
-  "runNumber": "3431",
+  "generatedAt": "2026-12-22T05:37:41.264Z",
+  "runNumber": "3432",
   "issues": [
+    {
+      "number": 1888,
+      "title": "エージェントの出力の文に「ATOMA_LLM_ERROR」と「prompt is too long」が並ぶと、文脈切れと誤判定される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1888",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T05:18:05Z",
+      "prs": []
+    },
     {
       "number": 1991,
       "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
@@ -31,7 +45,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T04:23:54Z"
+              "updatedAt": "2026-12-22T05:37:39Z"
             }
           ]
         },
@@ -1207,20 +1221,6 @@
           "updatedAt": "2026-12-20T20:27:57Z"
         }
       ]
-    },
-    {
-      "number": 1888,
-      "title": "エージェントの出力の文に「ATOMA_LLM_ERROR」と「prompt is too long」が並ぶと、文脈切れと誤判定される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1888",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T07:34:23Z",
-      "prs": []
     },
     {
       "number": 1974,
