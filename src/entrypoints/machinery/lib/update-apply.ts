@@ -77,8 +77,8 @@ export function insideTree(treeRoot: string, path: string): string | null {
 /**
  * Apply `plan` to the tree at `treeRoot`, overwriting it with `target`.
  *
- * `abandoned` is paths the target no longer ships that earlier releases did and whose
- * content is still theirs (`domain/machinery/abandoned-files.ts`); they are removed too.
+ * `abandoned` is paths the target no longer ships that the tree's own release did and whose
+ * content is still its copy (`domain/machinery/abandoned-files.ts`); they are removed too.
  * `target` is the release being taken, as its archive carries it. Writes are
  * whole-file, because that is what an overwrite of a distribution tree is: the tree
  * becomes the release, not a sequence of patches against what was there.
@@ -97,8 +97,8 @@ export function applyPlan(
   // What the target release does not have and the tree may: the plan's `deleted`
   // entries are base paths the target dropped. A path the adopter had already
   // removed is on that list too, and removing it again is a no-op.
-  // `abandoned` joins them: leftovers whose content a past release shipped, which the
-  // two-release plan cannot see. They pass through `inside()` below like every other path.
+  // `abandoned` joins them: unedited leftovers, including definitions, which the plan
+  // (restricted to the machinery) does not carry. They pass through `inside()` below like every other path.
   const removed = [
     ...new Set([...plan.entries.filter((entry) => entry.upstream === "deleted").map((entry) => entry.path), ...abandoned]),
   ];
