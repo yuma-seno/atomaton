@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 1,596 | 0.5% | 34 | 4,391 | 6 | 7.0 |
-| Last 30 days | 3,918 | 3.3% | 89 | 5,108 | 9 | 10.0 |
-| Last year | 4,710 | 4% | 120 | 10,246 | 10 | 11.2 |
-| All time | 4,710 | 4% | 120 | 10,246 | 10 | 11.2 |
+| Last 7 days | 1,597 | 0.5% | 34 | 4,391 | 6 | 7.0 |
+| Last 30 days | 3,919 | 3.3% | 89 | 5,108 | 9 | 10.0 |
+| Last year | 4,711 | 4% | 120 | 10,246 | 10 | 11.2 |
+| All time | 4,711 | 4% | 120 | 10,246 | 10 | 11.2 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,7 +21,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 4,521 |
+| `completed` | 4,522 |
 | `failed` | 141 |
 | `stopped` | 37 |
 | `context_limit` | 11 |
@@ -39,7 +39,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 265,172 | 1,175,623 | 4,714,238 | 10,378,153 | 490,351,498 |
-| messages per session | 40 | 125 | 272 | 345 | 39,357 |
+| messages per session | 40 | 125 | 272 | 345 | 39,364 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -60,7 +60,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | `check_merge_readiness` | 447 | 6 | 1 | 1.3% |
 | `create_pr` | 423 | 133 | 3 | 31.4% |
 | `commit_and_push` | 388 | 25 | 2 | 6.4% |
-| `request_close_issue` | 248 | 2 | 0 | 0.8% |
+| `request_close_issue` | 249 | 2 | 0 | 0.8% |
 | `load_skill` | 209 | 5 | 2 | 2.4% |
 | `get_pr` | 208 | 7 | 2 | 3.4% |
 | `merge_pr` | 200 | 1 | 0 | 0.5% |
@@ -135,7 +135,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 576,522 | 3,250,135 | 10,378,153 | 35,882,108 | 2,630,398,759 |
-| messages per session | 79 | 225 | 340 | 598 | 175,258 |
+| messages per session | 79 | 225 | 340 | 598 | 175,265 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -166,7 +166,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `get_branch` | 656 | 7 | 0 | 1.1% |
 | `get_pr_diff` | 609 | 1 | 0 | 0.2% |
 | `list` | 605 | 4 | 0 | 0.7% |
-| `request_close_issue` | 582 | 6 | 0 | 1% |
+| `request_close_issue` | 583 | 6 | 0 | 1% |
 | `glob` | 579 | 2 | 1 | 0.3% |
 | `merge_pr` | 512 | 3 | 0 | 0.6% |
 | `get_pr_reviews` | 464 | 1 | 0 | 0.2% |
@@ -239,7 +239,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 666,047 | 3,762,597 | 12,578,255 | 73,718,100 | 3,757,732,953 |
-| messages per session | 87 | 241 | 402 | 731 | 227,378 |
+| messages per session | 87 | 241 | 402 | 731 | 227,385 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -272,7 +272,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `glob` | 902 | 3 | 2 | 0.3% |
 | `get_branch` | 864 | 7 | 0 | 0.8% |
 | `get_pr_diff` | 749 | 4 | 0 | 0.5% |
-| `request_close_issue` | 685 | 7 | 0 | 1% |
+| `request_close_issue` | 686 | 7 | 0 | 1% |
 | `merge_pr` | 577 | 3 | 0 | 0.5% |
 | `get_pr_reviews` | 547 | 1 | 0 | 0.2% |
 | `search_issues` | 495 | 1 | 3 | 0.2% |
@@ -388,7 +388,7 @@ Neither figure covers 119 sessions with no run record at all — without one, ne
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 666,047 | 3,762,597 | 12,578,255 | 73,718,100 | 3,757,732,953 |
-| messages per session | 81 | 237 | 401 | 731 | 227,878 |
+| messages per session | 81 | 237 | 401 | 731 | 227,885 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -422,7 +422,7 @@ Neither figure covers 119 sessions with no run record at all — without one, ne
 | `glob` | 902 | 3 | 2 | 0.3% |
 | `get_branch` | 864 | 7 | 0 | 0.8% |
 | `get_pr_diff` | 749 | 4 | 0 | 0.5% |
-| `request_close_issue` | 685 | 7 | 0 | 1% |
+| `request_close_issue` | 686 | 7 | 0 | 1% |
 | `merge_pr` | 577 | 3 | 0 | 0.5% |
 | `get_pr_reviews` | 547 | 1 | 0 | 0.2% |
 | `search_issues` | 495 | 1 | 3 | 0.2% |
@@ -529,9 +529,9 @@ A tool can answer and report that it answered badly — a search that came back 
 
 | last seen | server | reports | sessions | problem |
 | --- | --- | ---: | ---: | --- |
-| 2026-12-10 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
-| 2026-12-03 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
-| 2026-12-03 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
+| 2026-12-22 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
+| 2026-12-22 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
+| 2026-12-22 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
 
 ## Never used
 
