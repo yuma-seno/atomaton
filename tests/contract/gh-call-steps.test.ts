@@ -75,7 +75,7 @@ describe("the closing gh-call steps", () => {
 
   test("every job with steps names the file its processes append to", () => {
     const without = jobs
-      .filter(({ job }) => job.steps !== undefined && job.env?.[GH_CALLS_FILE_ENV] === undefined)
+      .filter(({ job }) => job.steps !== undefined && !job.steps.some((step) => step.run?.includes(`${GH_CALLS_FILE_ENV}=`)))
       .map(({ key }) => key);
     expect(without).toEqual([]);
   });

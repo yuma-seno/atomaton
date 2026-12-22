@@ -370,12 +370,18 @@ export type DefinedJobProps<TOutputsMap extends Record<string, string>> = Omit<
 };
 
 /**
- * The job-level env that makes every process of a job -- the steps, and the MCP tool
- * servers an agent starts, which inherit it -- append its `gh` call counts to one file.
- * `file` is a workflow expression; the default is outside the work tree.
+ * The first step of every job: it names the one file every process of the job -- the
+ * steps, and the MCP tool servers an agent starts, which inherit the env file -- appends
+ * its `gh` call counts to. It is a step and not a job-level `env:` because GitHub does
+ * not offer the `runner` context there, and a workflow that uses it is refused at load
+ * time with zero jobs (v0.45.21).
  */
-export function ghCallEnv(file = "${{ runner.temp }}/gh-calls.jsonl"): Record<string, string> {
-  return { [GH_CALLS_FILE_ENV]: file };
+export function ghCallFileStep(): Step {
+  return new TypedOutputsStep({
+    name: "Name the file this job's gh calls are counted in",
+    shell: "bash",
+    run: `echo "${GH_CALLS_FILE_ENV}=\${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"\n`,
+  });
 }
 
 /**
@@ -467,13 +473,12 @@ export class DefinedJob<TOutputsMap extends Record<string, string> = Record<neve
     const { if: condition, needs: dependencies, machinery = WORKTREE_MACHINERY, ...rest } = jobProps;
     super(name, {
       ...rest,
-      env: { ...(rest.env as Record<string, string> | undefined), ...ghCallEnv() },
       ...(condition === undefined ? {} : { if: condition.toString() }),
     } as GWT.NormalJob);
     if (dependencies && dependencies.length > 0) this.needs(dependencies);
     // Every job ends by recording its `gh` calls, so a job added later is counted
     // without anyone remembering to; `gh-call-steps.test.ts` holds the exceptions.
-    if (steps.length > 0) this.addSteps([...steps, ...ghCallSteps(machinery, rest.strategy !== undefined)]);
+    if (steps.length > 0) this.addSteps([ghCallFileStep(), ...steps, ...ghCallSteps(machinery, rest.strategy !== undefined)]);
 
     this.outputs = {} as Record<keyof TOutputsMap & string, string>;
     this.rawOutputs = {} as Record<keyof TOutputsMap & string, JobOutputRef>;
