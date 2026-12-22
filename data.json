@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T15:29:14.261Z",
-  "runNumber": "3490",
+  "generatedAt": "2026-12-22T15:29:58.904Z",
+  "runNumber": "1725",
   "issues": [
     {
       "number": 1792,
@@ -1375,6 +1375,39 @@
       ]
     },
     {
+      "number": 1957,
+      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:29:57Z",
+      "prs": [
+        {
+          "number": 1986,
+          "title": "Agents: distributed machinery is fixed upstream, reported through a person",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1986",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "FAILURE",
+          "updatedAt": "2026-12-21T16:04:17Z"
+        },
+        {
+          "number": 1977,
+          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T12:25:17Z"
+        }
+      ]
+    },
+    {
       "number": 2059,
       "title": "途中の文と回答が改行なしでつながり、行頭の引き継ぎが読まれない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2059",
@@ -1401,39 +1434,6 @@
       },
       "updatedAt": "2026-12-22T15:27:02Z",
       "prs": []
-    },
-    {
-      "number": 1957,
-      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:25:40Z",
-      "prs": [
-        {
-          "number": 1986,
-          "title": "Agents: distributed machinery is fixed upstream, reported through a person",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1986",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-21T16:04:17Z"
-        },
-        {
-          "number": 1977,
-          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T12:25:17Z"
-        }
-      ]
     },
     {
       "number": 2056,
@@ -1507,6 +1507,20 @@
       "prs": []
     },
     {
+      "number": 1886,
+      "title": "reviewer の続きの run（未読分を読む /reviewer）が、自分への引き渡しの上限 2 回で止められ、#1880 の約束と食い違う",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1886",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:29:43Z",
+      "prs": []
+    },
+    {
       "number": 2030,
       "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
       "url": "https://github.com/yuma-seno/atomaton/issues/2030",
@@ -1546,20 +1560,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-21T02:35:52Z",
-      "prs": []
-    },
-    {
-      "number": 1886,
-      "title": "reviewer の続きの run（未読分を読む /reviewer）が、自分への引き渡しの上限 2 回で止められ、#1880 の約束と食い違う",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1886",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T20:12:45Z",
       "prs": []
     },
     {
