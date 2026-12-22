@@ -1,14 +1,86 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T20:06:18.213Z",
-  "runNumber": "3547",
+  "generatedAt": "2026-12-22T20:37:01.014Z",
+  "runNumber": "3550",
   "issues": [
+    {
+      "number": 2095,
+      "title": "巡回が run を起動した直後に「run は来ない・ノードは空いた」と書き、人待ちの札を付ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2095",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T20:36:49Z",
+      "prs": [
+        {
+          "number": 2098,
+          "title": "#2095: 巡回が起動した run のノードを「空いた」と書かない",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2098",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "FAILURE",
+          "updatedAt": "2026-12-22T20:33:20Z"
+        }
+      ]
+    },
+    {
+      "number": 2054,
+      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T20:36:26Z",
+      "prs": [
+        {
+          "number": 2096,
+          "title": "atoma の指定版を v0.12.5 に上げる（再開した claude-code で組み込みツールが出る不具合の修正）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2096",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T20:33:47Z"
+        }
+      ]
+    },
+    {
+      "number": 2073,
+      "title": "report_to_owner を消し、子が動いている間に親を起こさない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2073",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T20:35:10Z",
+      "prs": [
+        {
+          "number": 2108,
+          "title": "report_to_owner を削除し、子が作業中の親を起こさないようにする (#2073)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2108",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T20:32:52Z"
+        }
+      ]
+    },
     {
       "number": 2076,
       "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2076",
-      "state": "running",
+      "state": "needs",
       "parent": null,
       "children": [
         {
@@ -78,7 +150,7 @@
         "done": 1,
         "total": 3
       },
-      "updatedAt": "2026-12-22T19:42:20Z",
+      "updatedAt": "2026-12-22T20:34:55Z",
       "prs": []
     },
     {
@@ -101,7 +173,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-22T19:58:24Z"
+          "updatedAt": "2026-12-22T20:33:26Z"
         }
       ]
     },
@@ -125,31 +197,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T19:54:43Z"
-        }
-      ]
-    },
-    {
-      "number": 2095,
-      "title": "巡回が run を起動した直後に「run は来ない・ノードは空いた」と書き、人待ちの札を付ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2095",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T19:34:23Z",
-      "prs": [
-        {
-          "number": 2098,
-          "title": "#2095: 巡回が起動した run のノードを「空いた」と書かない",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2098",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-22T19:58:08Z"
+          "updatedAt": "2026-12-22T20:33:05Z"
         }
       ]
     },
@@ -173,7 +221,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T18:51:48Z"
+          "updatedAt": "2026-12-22T20:36:05Z"
         }
       ]
     },
@@ -266,7 +314,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T19:54:01Z"
+              "updatedAt": "2026-12-22T20:33:14Z"
             }
           ]
         },
@@ -582,7 +630,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-22T19:25:57Z"
+              "updatedAt": "2026-12-22T20:36:45Z"
             }
           ]
         },
@@ -877,7 +925,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T18:59:40Z"
+              "updatedAt": "2026-12-22T20:36:50Z"
             }
           ]
         },
@@ -1777,9 +1825,9 @@
       ]
     },
     {
-      "number": 2073,
-      "title": "report_to_owner を消し、子が動いている間に親を起こさない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2073",
+      "number": 2085,
+      "title": "search: issue-index.json が大きくなりすぎて atomaton-index への push が拒否され、毎回インデックスを作り直している",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2085",
       "state": "running",
       "parent": null,
       "children": [],
@@ -1787,18 +1835,8 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T19:58:56Z",
-      "prs": [
-        {
-          "number": 2108,
-          "title": "report_to_owner を削除し、子が作業中の親を起こさないようにする (#2073)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2108",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T19:58:55Z"
-        }
-      ]
+      "updatedAt": "2026-12-22T20:37:00Z",
+      "prs": []
     },
     {
       "number": 2106,
@@ -1813,44 +1851,6 @@
       },
       "updatedAt": "2026-12-22T19:49:28Z",
       "prs": []
-    },
-    {
-      "number": 2085,
-      "title": "search: issue-index.json が大きくなりすぎて atomaton-index への push が拒否され、毎回インデックスを作り直している",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2085",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T18:49:41Z",
-      "prs": []
-    },
-    {
-      "number": 2054,
-      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T18:47:05Z",
-      "prs": [
-        {
-          "number": 2096,
-          "title": "atoma の指定版を v0.12.5 に上げる（再開した claude-code で組み込みツールが出る不具合の修正）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2096",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T19:55:09Z"
-        }
-      ]
     },
     {
       "number": 2030,
@@ -1907,6 +1907,20 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2109,
+      "title": "非公開のリポジトリで、CI 通過後に子の起動の門が開かない（atomaton-check job に Issue を読む権限がない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2109",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T20:36:27Z",
       "prs": []
     },
     {
@@ -10837,30 +10851,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-09T16:35:07Z"
-        }
-      ]
-    },
-    {
-      "number": 1139,
-      "title": "handoff で始まった run の終了が、自分を起動した dispatch マーカーで stand down して消える",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1139",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-09T06:10:11Z",
-      "prs": [
-        {
-          "number": 1141,
-          "title": "run 自身の dispatch マーカーで handoff 由来の終了を stand down させない",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1141",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-09T06:08:16Z"
         }
       ]
     }
