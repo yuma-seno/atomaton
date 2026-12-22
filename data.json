@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T15:25:22.566Z",
-  "runNumber": "3488",
+  "generatedAt": "2026-12-22T15:26:24.624Z",
+  "runNumber": "3489",
   "issues": [
     {
       "number": 1792,
@@ -1375,20 +1375,6 @@
       ]
     },
     {
-      "number": 2060,
-      "title": "PR や子が動いている間も、親の Issue に「人の返事待ち」の札が付く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2060",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:25:01Z",
-      "prs": []
-    },
-    {
       "number": 2059,
       "title": "途中の文と回答が改行なしでつながり、行頭の引き継ぎが読まれない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2059",
@@ -1399,7 +1385,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T15:24:34Z",
+      "updatedAt": "2026-12-22T15:26:23Z",
       "prs": []
     },
     {
@@ -1413,7 +1399,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T15:22:28Z",
+      "updatedAt": "2026-12-22T15:25:40Z",
       "prs": [
         {
           "number": 1986,
@@ -1434,6 +1420,20 @@
           "updatedAt": "2026-12-21T12:25:17Z"
         }
       ]
+    },
+    {
+      "number": 2060,
+      "title": "PR や子が動いている間も、親の Issue に「人の返事待ち」の札が付く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2060",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:25:01Z",
+      "prs": []
     },
     {
       "number": 2056,
