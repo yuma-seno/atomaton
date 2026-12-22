@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CallCounter, endpointKey, parseCoreRateLimit, rateLimitLine } from "./api-usage.ts";
+import { buildGhCallRecord, CallCounter, endpointKey, ghCallLine, ghCallRecordLine, parseCoreRateLimit, rateLimitLine } from "./api-usage.ts";
 
 describe("endpointKey", () => {
   test("an api path loses its query, repository and numbers", () => {
@@ -36,5 +36,40 @@ describe("rate limit", () => {
   test("a response without core is null", () => {
     expect(parseCoreRateLimit({ resources: {} })).toBeNull();
     expect(parseCoreRateLimit(null)).toBeNull();
+  });
+});
+
+describe("buildGhCallRecord", () => {
+  const env = { GITHUB_RUN_ID: "9", GITHUB_RUN_ATTEMPT: "2", GITHUB_WORKFLOW: "Runner", GITHUB_JOB: "agent" };
+  test("sums the counts of every process and names the job", () => {
+    const lines = [
+      ghCallLine({ counts: { "api rate_limit": 1, "pr view": 2 } }),
+      ghCallLine({ counts: { "pr view": 3 } }),
+    ];
+    const record = buildGhCallRecord(lines, env, "2026-01-01T00:00:00.000Z");
+    expect(record).toEqual({
+      runId: "9", attempt: "2", workflow: "Runner", job: "agent", at: "2026-01-01T00:00:00.000Z",
+      counts: { "api rate_limit": 1, "pr view": 5 },
+    });
+    expect(ghCallRecordLine(record)).toBe("[gh-calls] workflow=Runner job=agent total=6");
+  });
+  test("coreUsed takes start and end from separate lines", () => {
+    const lines = [ghCallLine({ coreUsed: { start: 10 } }), ghCallLine({ counts: { "pr view": 1 } }), ghCallLine({ coreUsed: { end: 25 } })];
+    expect(buildGhCallRecord(lines, env, "t").coreUsed).toEqual({ start: 10, end: 25 });
+  });
+  test("a torn or blank line is skipped, and no lines make an empty record", () => {
+    expect(buildGhCallRecord(["", "{\"counts\":{\"a\":", ghCallLine({ counts: { a: 1 } })], env, "t").counts).toEqual({ a: 1 });
+    const empty = buildGhCallRecord([], env, "t");
+    expect(empty.counts).toEqual({});
+    expect(empty.coreUsed).toBeUndefined();
+  });
+});
+
+describe("CallCounter.snapshot", () => {
+  test("is the tally by endpoint", () => {
+    const counter = new CallCounter();
+    counter.record(["pr", "view", "1"]);
+    counter.record(["pr", "view", "2"]);
+    expect(counter.snapshot()).toEqual({ "pr view": 2 });
   });
 });

@@ -17,7 +17,8 @@
  */
 import type { DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { classifyDispatchRejection, type DispatchRejection } from "../../domain/work/closed-target.ts";
-import { CallCounter } from "../../domain/delivery/api-usage.ts";
+import { CallCounter, ghCallLine } from "../../domain/delivery/api-usage.ts";
+import { appendGhCallLine } from "./gh-call-file.ts";
 import type { UpdateToken } from "./update-token.ts";
 
 export interface RunResult {
@@ -41,7 +42,10 @@ function countCall(args: readonly string[]): void {
     process.on("exit", () => {
       const line = calls.summary();
       // stderr: machinery scripts print values on stdout that workflows and tests parse.
-      if (line !== "") console.error(line);
+      if (line === "") return;
+      console.error(line);
+      // The job-wide file is how an MCP process's calls reach its parent job's record.
+      appendGhCallLine(ghCallLine({ counts: calls.snapshot() }));
     });
   }
   calls.record(args);
