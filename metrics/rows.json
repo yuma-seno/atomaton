@@ -92781,6 +92781,52 @@
       ]
     },
     {
+      "path": "sessions/issue-2035/reviewer.json",
+      "agent": "reviewer",
+      "messages": 47,
+      "calls": 18,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "get_pr_diff": 1,
+        "read": 9,
+        "grep": 4,
+        "check_merge_readiness": 1,
+        "merge_pr": 1,
+        "load_skill": 1,
+        "get_pr": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-22T13:36:42Z",
+          "ended": "2026-12-22T13:37:45Z",
+          "seconds": 63,
+          "ended_because": "completed",
+          "messages": 47,
+          "compactions": 0,
+          "iterations": 14,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 4,
+              "read": 9
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_pr": 1,
+              "get_pr_diff": 1,
+              "merge_pr": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2036/atomaton.json",
       "agent": "atomaton",
       "messages": 17,
@@ -159434,6 +159480,14 @@
   ],
   "ghCalls": [
     {
+      "runId": "51071455059",
+      "attempt": "1",
+      "workflow": "Atomaton Deploy",
+      "job": "deploy-w1",
+      "at": "2026-12-22T13:38:21.956Z",
+      "counts": {}
+    },
+    {
       "runId": "51066316347",
       "attempt": "1",
       "workflow": "Atomaton Runner",
@@ -159666,6 +159720,16 @@
       "job": "atomaton-tools",
       "at": "2026-12-22T13:33:07.578Z",
       "counts": {}
+    },
+    {
+      "runId": "51071455059",
+      "attempt": "1",
+      "workflow": "Atomaton Deploy",
+      "job": "dispatch-new-tags",
+      "at": "2026-12-22T13:38:38.841Z",
+      "counts": {
+        "api repos/:repo/git/matching-refs/tags": 1
+      }
     },
     {
       "runId": "51066160887",
