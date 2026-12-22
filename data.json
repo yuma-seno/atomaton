@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T23:04:20.352Z",
-  "runNumber": "3572",
+  "generatedAt": "2026-12-22T23:05:13.470Z",
+  "runNumber": "3573",
   "issues": [
     {
       "number": 2106,
@@ -1834,6 +1834,44 @@
       ]
     },
     {
+      "number": 2105,
+      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2105",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T23:05:12Z",
+      "prs": [
+        {
+          "number": 2119,
+          "title": "秘密スキャンの gitleaks 最新タグを GitHub API を使わずに解決する (#2105)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2119",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T23:02:34Z"
+        }
+      ]
+    },
+    {
+      "number": 2116,
+      "title": "取り込み PR の自動マージが、auto-merge の status を書いた人を空として読み、断る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2116",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T23:04:58Z",
+      "prs": []
+    },
+    {
       "number": 2076,
       "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2076",
@@ -1911,20 +1949,6 @@
       "prs": []
     },
     {
-      "number": 2116,
-      "title": "取り込み PR の自動マージが、auto-merge の status を書いた人を空として読み、断る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2116",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T23:03:11Z",
-      "prs": []
-    },
-    {
       "number": 2114,
       "title": "子 Issue の PR が、親のブランチではなく main に向いて作られ、そのままマージされた (#2094)",
       "url": "https://github.com/yuma-seno/atomaton/issues/2114",
@@ -1937,30 +1961,6 @@
       },
       "updatedAt": "2026-12-22T23:03:00Z",
       "prs": []
-    },
-    {
-      "number": 2105,
-      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2105",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T22:59:38Z",
-      "prs": [
-        {
-          "number": 2119,
-          "title": "秘密スキャンの gitleaks 最新タグを GitHub API を使わずに解決する (#2105)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2119",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T23:02:34Z"
-        }
-      ]
     },
     {
       "number": 2102,
