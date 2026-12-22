@@ -96236,6 +96236,44 @@
       ]
     },
     {
+      "path": "sessions/issue-2077/atomaton.json",
+      "agent": "atomaton",
+      "messages": 24,
+      "calls": 10,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "bash": 9,
+        "load_skill": 1
+      },
+      "acts": {
+        "open": 7,
+        "search": 1,
+        "edit": 1
+      },
+      "runs": [
+        {
+          "started": "2026-12-22T16:48:42Z",
+          "ended": "2026-12-22T16:49:04Z",
+          "seconds": 22,
+          "ended_because": "completed",
+          "messages": 24,
+          "compactions": 0,
+          "iterations": 8,
+          "server_calls": {
+            "shell": {
+              "bash": 9
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-208/atomaton.json",
       "agent": "atomaton",
       "messages": 384,
@@ -161772,6 +161810,20 @@
   ],
   "ghCalls": [
     {
+      "runId": "51114528785",
+      "attempt": "1",
+      "workflow": "Atomaton Manual Comment",
+      "job": "parse",
+      "at": "2026-12-22T16:50:14.721Z",
+      "counts": {
+        "api repos/:repo/issues/comments/:n": 3,
+        "api repos/:repo/collaborators/yuma-seno/permission": 1,
+        "api repos/:repo/issues/:n/comments": 2,
+        "run list": 4,
+        "api repos/:repo/issues/:n": 1
+      }
+    },
+    {
       "runId": "51111357212",
       "attempt": "1",
       "workflow": "Atomaton Runner",
@@ -161854,6 +161906,26 @@
       "job": "atomaton-tools",
       "at": "2026-12-22T16:44:51.931Z",
       "counts": {}
+    },
+    {
+      "runId": "51113887366",
+      "attempt": "1",
+      "workflow": "Atomaton Run Watch",
+      "job": "watch",
+      "at": "2026-12-22T16:49:51.251Z",
+      "counts": {
+        "api rate_limit": 2,
+        "api repos/:repo/issues/:n/comments": 3,
+        "api repos/:repo/issues/:n": 4,
+        "api graphql": 4,
+        "run list": 8,
+        "label create": 1,
+        "api repos/:repo/issues/:n/labels": 1
+      },
+      "coreUsed": {
+        "start": 1383,
+        "end": 1422
+      }
     },
     {
       "runId": "51111237526",
