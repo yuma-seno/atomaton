@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 1,611 | 0.8% | 35 | 4,323 | 6 | 7.0 |
-| Last 30 days | 4,047 | 3.3% | 90 | 5,108 | 9 | 10.0 |
-| Last year | 4,852 | 4.1% | 119 | 10,246 | 10 | 11.1 |
-| All time | 4,852 | 4.1% | 119 | 10,246 | 10 | 11.1 |
+| Last 7 days | 1,610 | 0.8% | 35 | 4,323 | 6 | 7.0 |
+| Last 30 days | 4,046 | 3.3% | 90 | 5,108 | 9 | 10.0 |
+| Last year | 4,851 | 4.1% | 119 | 10,246 | 10 | 11.1 |
+| All time | 4,851 | 4.1% | 119 | 10,246 | 10 | 11.1 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,7 +21,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 4,655 |
+| `completed` | 4,654 |
 | `failed` | 146 |
 | `stopped` | 37 |
 | `context_limit` | 14 |
@@ -39,7 +39,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 271,843 | 1,133,537 | 3,600,761 | 9,592,390 | 467,899,773 |
-| messages per session | 42 | 117 | 242 | 345 | 38,558 |
+| messages per session | 42 | 117 | 242 | 345 | 38,554 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -54,7 +54,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
 | `bash` | 5,612 | 252 | 102 | 4.5% |
-| `read` | 2,459 | 90 | 5 | 3.7% |
+| `read` | 2,458 | 90 | 5 | 3.7% |
 | `grep` | 1,671 | 158 | 6 | 9.5% |
 | `edit` | 721 | 19 | 1 | 2.6% |
 | `check_merge_readiness` | 447 | 10 | 1 | 2.2% |
@@ -136,7 +136,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 576,883 | 3,181,471 | 10,378,153 | 35,882,108 | 2,679,868,896 |
-| messages per session | 78 | 224 | 342 | 598 | 180,917 |
+| messages per session | 78 | 224 | 342 | 598 | 180,913 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -151,7 +151,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
 | `bash` | 33,651 | 860 | 511 | 2.6% |
-| `read` | 19,977 | 227 | 19 | 1.1% |
+| `read` | 19,976 | 227 | 19 | 1.1% |
 | `grep` | 10,288 | 257 | 25 | 2.5% |
 | `edit` | 5,796 | 141 | 1 | 2.4% |
 | `load_skill` | 1,483 | 7 | 3 | 0.5% |
@@ -241,7 +241,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 662,110 | 3,663,305 | 12,553,063 | 73,718,100 | 3,808,711,773 |
-| messages per session | 85 | 239 | 402 | 731 | 233,486 |
+| messages per session | 85 | 239 | 402 | 731 | 233,482 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -256,7 +256,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
 | `bash` | 42,061 | 1,031 | 633 | 2.5% |
-| `read` | 26,337 | 261 | 19 | 1% |
+| `read` | 26,336 | 261 | 19 | 1% |
 | `grep` | 15,197 | 369 | 45 | 2.4% |
 | `edit` | 7,991 | 176 | 1 | 2.2% |
 | `fetch` | 2,464 | 198 | 1 | 8% |
@@ -391,7 +391,7 @@ Neither figure covers 122 sessions with no run record at all — without one, ne
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 662,110 | 3,663,305 | 12,553,063 | 73,718,100 | 3,808,711,773 |
-| messages per session | 79 | 234 | 400 | 731 | 233,995 |
+| messages per session | 79 | 234 | 400 | 731 | 233,991 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -407,7 +407,7 @@ Neither figure covers 122 sessions with no run record at all — without one, ne
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
 | `bash` | 42,061 | 1,031 | 633 | 2.5% |
-| `read` | 26,337 | 261 | 19 | 1% |
+| `read` | 26,336 | 261 | 19 | 1% |
 | `grep` | 15,197 | 369 | 45 | 2.4% |
 | `edit` | 7,991 | 176 | 1 | 2.2% |
 | `fetch` | 2,464 | 198 | 1 | 8% |
