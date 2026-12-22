@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T17:01:47.892Z",
-  "runNumber": "3500",
+  "generatedAt": "2026-12-22T17:02:02.863Z",
+  "runNumber": "3503",
   "issues": [
     {
       "number": 2078,
@@ -1495,6 +1495,20 @@
       ]
     },
     {
+      "number": 2077,
+      "title": "list_prs・list_issues の総件数が取れない（GraphQL の変数名 $repo の渡し忘れ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2077",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T17:02:01Z",
+      "prs": []
+    },
+    {
       "number": 2072,
       "title": "search ツール：キャッシュ復元に失敗すると reranker の読み込みが 45 秒の上限に入り、並べ直しなしで返る",
       "url": "https://github.com/yuma-seno/atomaton/issues/2072",
@@ -1591,20 +1605,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T16:59:22Z",
-      "prs": []
-    },
-    {
-      "number": 2077,
-      "title": "list_prs・list_issues の総件数が取れない（GraphQL の変数名 $repo の渡し忘れ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2077",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:55:49Z",
       "prs": []
     },
     {
