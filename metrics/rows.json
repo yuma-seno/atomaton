@@ -93973,34 +93973,32 @@
     {
       "path": "sessions/issue-2047/engineer.json",
       "agent": "engineer",
-      "messages": 110,
-      "calls": 50,
-      "failed": 2,
+      "messages": 94,
+      "calls": 45,
+      "failed": 0,
       "refused": 0,
       "skills": [
         "conventions"
       ],
-      "reported": true,
+      "reported": false,
       "tools": {
         "get_issue_comments": 4,
         "load_skill": 1,
-        "bash": 16,
+        "bash": 14,
         "read": 10,
         "list": 1,
         "delegate_large": 4,
         "edit": 2,
         "grep": 6,
-        "commit_and_push": 2,
+        "commit_and_push": 1,
         "create_root_issue": 1,
-        "create_pr": 1,
-        "update_pr": 1,
-        "list_workflow_runs": 1
+        "create_pr": 1
       },
       "acts": {
-        "other": 8,
+        "other": 7,
         "search": 2,
         "open": 3,
-        "edit": 3
+        "edit": 2
       },
       "runs": [
         {
@@ -94029,26 +94027,6 @@
             },
             "shell": {
               "bash": 14
-            }
-          },
-          "loop_recoveries": 0
-        },
-        {
-          "started": "2026-12-22T14:25:49Z",
-          "ended": "2026-12-22T14:27:06Z",
-          "seconds": 77,
-          "ended_because": "completed",
-          "messages": 110,
-          "compactions": 0,
-          "iterations": 6,
-          "server_calls": {
-            "github": {
-              "commit_and_push": 1,
-              "list_workflow_runs": 1,
-              "update_pr": 1
-            },
-            "shell": {
-              "bash": 2
             }
           },
           "loop_recoveries": 0
@@ -94506,53 +94484,6 @@
             },
             "github": {
               "get_issue": 1
-            }
-          },
-          "loop_recoveries": 0
-        }
-      ]
-    },
-    {
-      "path": "sessions/issue-2054/atomaton.json",
-      "agent": "atomaton",
-      "messages": 43,
-      "calls": 19,
-      "failed": 1,
-      "refused": 0,
-      "skills": [
-        "japanese"
-      ],
-      "reported": true,
-      "tools": {
-        "get_issue": 1,
-        "get_issue_comments": 1,
-        "bash": 10,
-        "fetch": 6,
-        "load_skill": 1
-      },
-      "acts": {
-        "open": 2,
-        "other": 8
-      },
-      "runs": [
-        {
-          "started": "2026-12-22T14:25:50Z",
-          "ended": "2026-12-22T14:26:47Z",
-          "seconds": 57,
-          "ended_because": "completed",
-          "messages": 43,
-          "compactions": 0,
-          "iterations": 16,
-          "server_calls": {
-            "github": {
-              "get_issue": 1,
-              "get_issue_comments": 1
-            },
-            "shell": {
-              "bash": 10
-            },
-            "web": {
-              "fetch": 6
             }
           },
           "loop_recoveries": 0
@@ -160462,14 +160393,6 @@
   ],
   "ghCalls": [
     {
-      "runId": "51081931517",
-      "attempt": "1",
-      "workflow": "Atomaton Validate PR",
-      "job": "machinery",
-      "at": "2026-12-22T14:27:28.630Z",
-      "counts": {}
-    },
-    {
       "runId": "51081928798",
       "attempt": "1",
       "workflow": "Atomaton Run Watch",
@@ -160483,22 +160406,6 @@
       "coreUsed": {
         "start": 2228,
         "end": 2228
-      }
-    },
-    {
-      "runId": "51082023394",
-      "attempt": "1",
-      "workflow": "Atomaton Run Watch",
-      "job": "watch",
-      "at": "2026-12-22T14:27:11.833Z",
-      "counts": {
-        "api rate_limit": 2,
-        "api repos/:repo/issues/:n/comments": 1,
-        "api repos/:repo/issues/:n": 1
-      },
-      "coreUsed": {
-        "start": 2263,
-        "end": 2264
       }
     },
     {
@@ -160631,39 +160538,6 @@
       }
     },
     {
-      "runId": "51079521988",
-      "attempt": "1",
-      "workflow": "Atomaton Manual Comment",
-      "job": "run",
-      "at": "2026-12-22T14:27:21.705Z",
-      "counts": {
-        "api rate_limit": 2,
-        "api repos/:repo/issues/:n": 16,
-        "api repos/:repo/git/matching-refs/heads/atomaton/issue-2037": 1,
-        "api graphql": 110,
-        "api repos/:repo/git/matching-refs/heads/atomaton/issue-1958": 2,
-        "api repos/:repo/pulls": 2,
-        "api repos/:repo/issues/:n/comments": 17,
-        "pr list": 1,
-        "api repos/:repo/issues/comments/:n": 3,
-        "api repos/:repo/collaborators": 1,
-        "label create": 1,
-        "api repos/:repo/issues/:n/labels": 1,
-        "api repos/:repo/actions/runs/:n": 1,
-        "run list": 4,
-        "api repos/:repo/issues/comments": 1,
-        "api repos/:repo/actions/artifacts": 3,
-        "api repos/:repo/actions/artifacts/:n/zip": 196,
-        "api repos/:repo/issues/:n/labels/atomaton%2Fin-progress": 1,
-        "api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person": 1,
-        "api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-retry": 1
-      },
-      "coreUsed": {
-        "start": 1481,
-        "end": 2284
-      }
-    },
-    {
       "runId": "51080990308",
       "attempt": "1",
       "workflow": "Atomaton Run Watch",
@@ -160710,18 +160584,6 @@
       "coreUsed": {
         "start": 2144,
         "end": 832
-      }
-    },
-    {
-      "runId": "51081959786",
-      "attempt": "1",
-      "workflow": "Atomaton Manual Comment",
-      "job": "parse",
-      "at": "2026-12-22T14:27:00.677Z",
-      "counts": {
-        "api repos/:repo/issues/comments/:n": 3,
-        "api repos/:repo/collaborators/yuma-seno/permission": 1,
-        "api repos/:repo/issues/:n/comments": 1
       }
     },
     {
@@ -160874,22 +160736,6 @@
       "job": "validate",
       "at": "2026-12-22T14:05:09.274Z",
       "counts": {}
-    },
-    {
-      "runId": "51082128095",
-      "attempt": "1",
-      "workflow": "Atomaton Run Watch",
-      "job": "watch",
-      "at": "2026-12-22T14:27:21.954Z",
-      "counts": {
-        "api rate_limit": 2,
-        "api repos/:repo/issues/:n/comments": 1,
-        "api repos/:repo/issues/:n": 1
-      },
-      "coreUsed": {
-        "start": 2284,
-        "end": 2285
-      }
     },
     {
       "runId": "51076803841",
