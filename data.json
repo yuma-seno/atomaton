@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T15:31:10.354Z",
-  "runNumber": "1727",
+  "generatedAt": "2026-12-22T15:31:55.522Z",
+  "runNumber": "3488",
   "issues": [
     {
       "number": 1792,
@@ -475,7 +475,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T15:27:32Z"
+              "updatedAt": "2026-12-22T15:31:53Z"
             }
           ]
         },
@@ -1375,6 +1375,39 @@
       ]
     },
     {
+      "number": 1957,
+      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:31:47Z",
+      "prs": [
+        {
+          "number": 1986,
+          "title": "Agents: distributed machinery is fixed upstream, reported through a person",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1986",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "FAILURE",
+          "updatedAt": "2026-12-21T16:04:17Z"
+        },
+        {
+          "number": 1977,
+          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-21T12:25:17Z"
+        }
+      ]
+    },
+    {
       "number": 2030,
       "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
       "url": "https://github.com/yuma-seno/atomaton/issues/2030",
@@ -1401,39 +1434,6 @@
       },
       "updatedAt": "2026-12-22T15:30:24Z",
       "prs": []
-    },
-    {
-      "number": 1957,
-      "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1957",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:29:57Z",
-      "prs": [
-        {
-          "number": 1986,
-          "title": "Agents: distributed machinery is fixed upstream, reported through a person",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1986",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-21T16:04:17Z"
-        },
-        {
-          "number": 1977,
-          "title": "create_root_issue: file delivered-machinery defects in yuma-seno/atomaton",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1977",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-21T12:25:17Z"
-        }
-      ]
     },
     {
       "number": 2056,
@@ -1507,6 +1507,20 @@
       "prs": []
     },
     {
+      "number": 1866,
+      "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1866",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:31:47Z",
+      "prs": []
+    },
+    {
       "number": 1886,
       "title": "reviewer の続きの run（未読分を読む /reviewer）が、自分への引き渡しの上限 2 回で止められ、#1880 の約束と食い違う",
       "url": "https://github.com/yuma-seno/atomaton/issues/1886",
@@ -1532,20 +1546,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-21T03:24:26Z",
-      "prs": []
-    },
-    {
-      "number": 1866,
-      "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1866",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T02:35:52Z",
       "prs": []
     },
     {
