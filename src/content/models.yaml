@@ -20,7 +20,7 @@
 #                  claude-code | antigravity | codex. Once per list.
 #   model          the name in that provider's own spelling. A name ending `/free` is the
 #                  shared no-charge model, and its delegate is offered as the FREE one.
-#   context_limit  the model's window in tokens; a session crossing it compacts in place.
+#   context_limit  the model's window in tokens; a session past 80% of it compacts in place.
 #   api            `responses` for the provider's Responses dialect, the only one whose
 #                  tool results can carry an image. Left out, chat completions.
 #   extra_headers  sent with every request. Not for claude-code, codex, antigravity.

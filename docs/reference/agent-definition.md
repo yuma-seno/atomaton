@@ -57,7 +57,7 @@ agents:
 | --- | --- | --- |
 | `provider` | yes | Which client: see the table below. |
 | `model` | yes | Model identifier in the provider's own naming, e.g. `deepseek/deepseek-v4.1-flash`. Not empty. |
-| `context_limit` | no | The model's context window in tokens. A run whose prompt crosses it compacts in place instead of failing on the provider's 400. A session that cannot be compacted ends as `context_limit`. |
+| `context_limit` | no | The model's context window in tokens. A run whose prompt crosses 80% of it compacts in place instead of failing on the provider's 400. A session that cannot be compacted ends as `context_limit`. |
 | `api` | no | `responses` selects the provider's Responses dialect. Left out, Chat Completions. |
 | `extra_headers` | no | Headers sent with every request. A header the core sets itself (e.g. `Authorization`, `Content-Type`) is refused. Not allowed with the ACP providers. |
 | `extra_body` | no | Keys merged straight into the request body; the provider's own contract. Not allowed with the ACP providers. Not used by any shipped row. |
