@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T15:22:29.571Z",
-  "runNumber": "1725",
+  "generatedAt": "2026-12-22T15:22:47.782Z",
+  "runNumber": "1722",
   "issues": [
     {
       "number": 1792,
@@ -627,7 +627,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T15:07:17Z"
+          "updatedAt": "2026-12-22T15:22:43Z"
         },
         {
           "number": 2033,
@@ -1375,6 +1375,20 @@
       ]
     },
     {
+      "number": 2059,
+      "title": "途中の文と回答が改行なしでつながり、行頭の引き継ぎが読まれない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2059",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:22:46Z",
+      "prs": []
+    },
+    {
       "number": 1957,
       "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1957",
@@ -1419,20 +1433,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T15:22:19Z",
-      "prs": []
-    },
-    {
-      "number": 2059,
-      "title": "途中の文と回答が改行なしでつながり、行頭の引き継ぎが読まれない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2059",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:18:40Z",
       "prs": []
     },
     {
