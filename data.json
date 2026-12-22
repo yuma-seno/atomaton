@@ -1,9 +1,85 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T21:47:45.698Z",
-  "runNumber": "3567",
+  "generatedAt": "2026-12-22T22:36:13.098Z",
+  "runNumber": "3569",
   "issues": [
+    {
+      "number": 2102,
+      "title": "run の中の欠陥報告が、同じ症状の開いている Issue を探さずに新しく立てる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2102",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T22:34:59Z",
+      "prs": []
+    },
+    {
+      "number": 2105,
+      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2105",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T22:34:32Z",
+      "prs": []
+    },
+    {
+      "number": 2106,
+      "title": "reload_environment が、状態を読めなかっただけの Issue を「is no longer open」と答える",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2106",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T22:34:13Z",
+      "prs": [
+        {
+          "number": 2113,
+          "title": "対象の状態が読めなかった場合を「閉じている」と区別する (#2106)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2113",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T21:39:52Z"
+        }
+      ]
+    },
+    {
+      "number": 2109,
+      "title": "非公開のリポジトリで、CI 通過後に子の起動の門が開かない（atomaton-check job に Issue を読む権限がない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2109",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T22:33:57Z",
+      "prs": [
+        {
+          "number": 2111,
+          "title": "非公開のリポジトリでも、CI 通過後に保留中の子が起動するようにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2111",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "FAILURE",
+          "updatedAt": "2026-12-22T22:33:13Z"
+        }
+      ]
+    },
     {
       "number": 2030,
       "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
@@ -62,7 +138,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T21:27:36Z"
+          "updatedAt": "2026-12-22T22:36:11Z"
         }
       ]
     },
@@ -110,7 +186,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T21:33:26Z"
+          "updatedAt": "2026-12-22T22:34:04Z"
         }
       ]
     },
@@ -1877,54 +1953,6 @@
       "prs": []
     },
     {
-      "number": 2106,
-      "title": "reload_environment が、状態を読めなかっただけの Issue を「is no longer open」と答える",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2106",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T21:22:26Z",
-      "prs": [
-        {
-          "number": 2113,
-          "title": "対象の状態が読めなかった場合を「閉じている」と区別する (#2106)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2113",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T21:39:52Z"
-        }
-      ]
-    },
-    {
-      "number": 2109,
-      "title": "非公開のリポジトリで、CI 通過後に子の起動の門が開かない（atomaton-check job に Issue を読む権限がない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2109",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T21:09:56Z",
-      "prs": [
-        {
-          "number": 2111,
-          "title": "非公開のリポジトリでも、CI 通過後に保留中の子が起動するようにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2111",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-22T21:45:06Z"
-        }
-      ]
-    },
-    {
       "number": 1866,
       "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
       "url": "https://github.com/yuma-seno/atomaton/issues/1866",
@@ -1965,34 +1993,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
-      "prs": []
-    },
-    {
-      "number": 2102,
-      "title": "run の中の欠陥報告が、同じ症状の開いている Issue を探さずに新しく立てる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2102",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T21:11:47Z",
-      "prs": []
-    },
-    {
-      "number": 2105,
-      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2105",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T21:11:34Z",
       "prs": []
     },
     {
