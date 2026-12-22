@@ -146,7 +146,6 @@ import {
   readTreeFiles,
   type ReleaseFiles,
   releaseFiles,
-  releaseHistory,
   treePaths,
 } from "./lib/release-files.ts";
 
@@ -195,9 +194,9 @@ export interface UpdateReport {
   readonly overwritten: readonly string[];
   /** Paths it removed: what only the release the tree came from shipped. */
   readonly removed: readonly string[];
-  /** Paths the target no longer ships that an earlier release shipped with this very content: removed (and in `removed`). */
+  /** Paths the target no longer ships that still hold what the tree's release shipped: removed (and in `removed`). */
   readonly abandoned: readonly string[];
-  /** Paths an earlier release shipped, now with other content: left in place, for a person. */
+  /** Paths the tree's release shipped, now with other content and not removed by the plan: for a person. */
   readonly modified: readonly string[];
   /** Which CI the final judgement rests on. See `domain/machinery/final-verdict.ts`. */
   readonly checks: ChecksVerdict;
@@ -259,16 +258,16 @@ export function updateBody(report: UpdateReport): string {
     lines.push("## このリリースから配られなくなったファイル", "");
     if (report.abandoned.length > 0) {
       lines.push(
-        "Removed by this pull request (counted in the plan above): an earlier release shipped each with exactly this content.",
+        "Removed by this pull request (counted in the plan above): the release this tree came from shipped each with exactly this content.",
         "",
-        ...listed(report.abandoned, "unedited copy of a past release's file"),
+        ...listed(report.abandoned, "unedited copy of the file this tree's release shipped"),
       );
     }
     if (report.modified.length > 0) {
       lines.push(
-        "Not removed — for a person to decide (the follow-up issue lists them under 「ここを消してください」): an earlier release shipped each, but the content here differs from every release's.",
+        "Not removed — for a person to decide (the follow-up issue lists them under 「ここを消してください」): the release this tree came from shipped each, but the content here differs from its copy.",
         "",
-        ...listed(report.modified, "content matches no release that shipped it; possibly edited"),
+        ...listed(report.modified, "differs from this tree's release's copy; possibly edited"),
       );
     }
   }
@@ -820,14 +819,11 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     return { stopped: "pr-open", pr: onHead.number, why: `a pull request for ${targetTag} is already open` };
   }
 
-  // Leftovers are sorted by the past: what a release once shipped and the tree still holds
-  // unedited is removed with the rest; the paths are `.github/` ones, workflows included.
+  // Leftovers are sorted by the release the tree came from: what it shipped and the tree
+  // still holds unedited is removed with the rest; the paths are `.github/` ones, workflows
+  // included. Its files are already read, so this downloads nothing.
   const leftovers = leftoversOf(targetRelease.files.manifest, treePaths());
-  const { abandoned, modified } = classifyLeftovers(
-    leftovers,
-    leftovers.length === 0 ? [] : releaseHistory(targetTag),
-    readTreeFiles(leftovers),
-  );
+  const { abandoned, modified } = classifyLeftovers(leftovers, baseRelease.files.files, readTreeFiles(leftovers));
   const notice = findOpenNotice(repo);
   // The machinery, and only the machinery. Handing `applyPlan` the whole release would
   // write the definitions over this tree's own, so both sides of the apply are the overwrite class: the plan that
@@ -965,7 +961,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     overwritten,
     removed: removed.filter((path) => !refused.includes(path)),
     abandoned: abandoned.filter((path) => !refused.includes(path)),
-    modified,
+    modified: modified.filter((path) => !removed.includes(path)),
     checks,
     definitionsDiff,
     configProblems: configProblemList,
