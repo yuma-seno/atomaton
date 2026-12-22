@@ -1,5 +1,6 @@
 $ bun run src/synth-workflows.ts && bun run src/build-dist.ts
 [github-actions-workflow-ts] wac.config.ts config file found in root dir
+[github-actions-workflow-ts] dist/.github/workflows directory not found. Creating it.
 [github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-check.yml:
 [github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-deploy-entry.yml:
 [github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-deploy.yml:
