@@ -5425,13 +5425,16 @@ describe("mcp/github.ts", () => {
       }
     }, 30_000);
 
-    test("merge_pr leaves the delivered issue open while work under it is running, and says why there", async () => {
+    /**
+     * `merge_pr` whose post-merge restart of #300 is refused. `parentState` answers the
+     * read of #300 itself.
+     */
+    const mergeWithRestartRefused = async (parentState: { stdout: string; code?: number }) => {
       const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-busy-"));
       const opsLog = join(dir, "ops.log");
       const ghLog = join(dir, "gh.log");
       const configDir = makeConfigDir({ merge: { policy: "auto" } });
-      try {
-        const r = await sendRequest(
+      const r = await sendRequest(
           "github.ts",
           {
             jsonrpc: "2.0", id: 47, method: "tools/call",
@@ -5503,26 +5506,42 @@ describe("mcp/github.ts", () => {
                   body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
                 },
               ]) },
-              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
+              { match: ["api", "repos/owner/repo/issues/300"], ...parentState },
               linkHistoryRule(300, null),
               { match: ["issue", "comment", "300"], stdout: "https://github.com/owner/repo/issues/300#comment-1" },
               { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "" },
             ]),
           },
         );
-        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
-        expect(JSON.parse(r.result.content[0].text)).toMatchObject({ merged: true, closed_issue: null, parent_issue: 300, parent_outcome: "busy" });
+      const calls = readFileSync(ghLog, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      removeTemp(dir);
+      rmSync(configDir, { recursive: true, force: true });
+      return { r, calls };
+    };
 
-        const calls = readFileSync(ghLog, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
-        expect(calls.some((c) => c[0] === "workflow"), "nothing was started").toBe(false);
-        expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the issue stays open").toBe(false);
-        const rewrite = calls.find((c) => c.includes("PATCH")) ?? [];
-        expect(rewrite.join(" ")).toContain("still running: #301");
-        expect(rewrite.join(" ")).not.toContain("atomaton:dispatch=");
-      } finally {
-        removeTemp(dir);
-        rmSync(configDir, { recursive: true, force: true });
-      }
+    test("merge_pr leaves the delivered issue open while work under it is running, and says why there", async () => {
+      const { r, calls } = await mergeWithRestartRefused({ stdout: JSON.stringify({ state: "open", body: "" }) });
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(r.result.content[0].text)).toMatchObject({ merged: true, closed_issue: null, parent_issue: 300, parent_outcome: "busy" });
+
+      expect(calls.some((c) => c[0] === "workflow"), "nothing was started").toBe(false);
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the issue stays open").toBe(false);
+      const rewrite = calls.find((c) => c.includes("PATCH")) ?? [];
+      expect(rewrite.join(" ")).toContain("still running: #301");
+      expect(rewrite.join(" ")).not.toContain("atomaton:dispatch=");
+    }, 30_000);
+
+    // #2106: an unread state is not a finished issue.
+    test("merge_pr leaves the delivered issue open when its state cannot be read, and says so there", async () => {
+      const { r, calls } = await mergeWithRestartRefused({ code: 1, stdout: "HTTP 403: API rate limit exceeded" });
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(r.result.content[0].text)).toMatchObject({ merged: true, closed_issue: null, parent_issue: 300, parent_outcome: "unreadable" });
+
+      expect(calls.some((c) => c[0] === "workflow"), "nothing was started").toBe(false);
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the issue stays open").toBe(false);
+      const rewrite = calls.find((c) => c.includes("PATCH")) ?? [];
+      expect(rewrite.join(" ")).toContain("could not be read");
+      expect(rewrite.join(" ")).not.toContain("atomaton:dispatch=");
     }, 30_000);
 
     /**

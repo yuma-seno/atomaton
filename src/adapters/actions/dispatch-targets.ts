@@ -353,8 +353,9 @@ export function holdAnnouncing(repo: string, prNumber: number, head: string): st
  *
  * The agent is named by the `atomaton:origin-agent` tag the pull request body
  * carries. The caller falls back to closing the issue directly when the dispatch was not
- * sent -- except on `refused-busy`: work under the issue is still running, so nothing has
- * been judged and the issue stays open (#2083).
+ * sent -- except on `refused-busy` (work under the issue is still running, #2083) and
+ * `refused-unreadable` (the issue may well be open, #2106): nothing has been judged, so the
+ * issue stays open.
  *
  * ## The comment asks for a judgement, not for a closure
  *

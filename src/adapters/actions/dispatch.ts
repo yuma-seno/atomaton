@@ -527,6 +527,21 @@ function refuseClosedTarget(
   // a notice about a parent or a stop is noise a person did not ask for. A hand-off's
   // ending rides in the notice, so one that names an ending still posts (#194). What
   // stays is the log and the take-down below, which keeps the patrol from re-asking.
+  // A directive dispatch wrote the request itself, and an unread target is probably open:
+  // left as written it reads as a run still coming, and nobody is told how to start one.
+  // Rewritten in place, as `refuseBusyTarget` does.
+  if (!state.known && d.directive !== undefined && d.markerCommentId !== undefined) {
+    const notice = dispatchRefusedNotice({
+      agent: d.agent,
+      number: Number(d.number),
+      context: d.context,
+      state,
+      notify: d.notify ?? "",
+    });
+    rewriteRefusedDirective(d, d.markerCommentId, d.directive, notice);
+    log(`${d.context}: refused to dispatch onto #${d.number} (${describeBlock(blocker, state)})`);
+    return outcome;
+  }
   if (!commandedByPerson && d.refusalEnding === undefined) {
     log(`${d.context}: refused to dispatch onto #${d.number} (${describeBlock(blocker, state)}); no notice posted`);
     closeAskOf(d, {
@@ -587,6 +602,15 @@ function describeBlock(blocker: Extract<StartBlock, { kind: "blocked" }> | undef
   return state.known ? "not open" : `state not readable: ${state.why}`;
 }
 
+/** Turn a directive's marker into the notice of its refusal, keeping what was asked. */
+function rewriteRefusedDirective(d: RunnerDispatch, markerId: string | number, directive: string, notice: string): void {
+  const log = d.log ?? ((message: string) => console.error(message));
+  const body = withLLMContext("include", `${notice}\n\n---\n\nThe request that was not run:\n\n${withoutTags(directive)}`);
+  const path = `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${markerId}`;
+  const patched = gh("api", path, "--method", "PATCH", "-f", `body=${body}`);
+  if (patched.code !== 0) log(`${d.context}: could not rewrite the request on #${d.number}: ${patched.stderr || patched.stdout}`);
+}
+
 /**
  * Refuse to start an agent on a node whose descendants are working (#2083).
  *
@@ -612,10 +636,7 @@ function refuseBusyTarget(
   if (d.directive !== undefined && d.markerCommentId !== undefined) {
     // Left as written, the comment is a request for a run that nothing will start, and it
     // reads as work asked for to every check above this node.
-    const body = withLLMContext("include", `${notice}\n\n---\n\nThe request that was not run:\n\n${withoutTags(d.directive)}`);
-    const path = `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${d.markerCommentId}`;
-    const patched = gh("api", path, "--method", "PATCH", "-f", `body=${body}`);
-    if (patched.code !== 0) log(`${d.context}: could not rewrite the request on #${d.number}: ${patched.stderr || patched.stdout}`);
+    rewriteRefusedDirective(d, d.markerCommentId, d.directive, notice);
   } else if (commandedByPerson || d.refusalEnding !== undefined) {
     const body = [...refusalEndingLines(d), notice].join("\n");
     const posted = gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
