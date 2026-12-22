@@ -98093,6 +98093,87 @@
       "runs": []
     },
     {
+      "path": "sessions/issue-2084/engineer.json",
+      "agent": "engineer",
+      "messages": 164,
+      "calls": 80,
+      "failed": 11,
+      "refused": 1,
+      "skills": [
+        "japanese",
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "bash": 33,
+        "read": 7,
+        "edit": 3,
+        "write": 7,
+        "grep": 11,
+        "list": 1,
+        "delegate": 1,
+        "glob": 1,
+        "commit_and_push": 1,
+        "load_skill": 2,
+        "create_pr": 8,
+        "reload_environment": 2,
+        "get_branch": 1,
+        "get_issue": 1,
+        "get_issue_comments": 1
+      },
+      "acts": {
+        "other": 29,
+        "edit": 4
+      },
+      "runs": [
+        {
+          "started": "2026-12-22T23:02:46Z",
+          "ended": "2026-12-22T23:23:34Z",
+          "seconds": 1248,
+          "ended_because": "failed",
+          "messages": 164,
+          "compactions": 1,
+          "iterations": 89,
+          "server_calls": {
+            "atomaton_env": {
+              "reload_environment": 2
+            },
+            "delegate": {
+              "delegate": 1
+            },
+            "files": {
+              "edit": 3,
+              "glob": 1,
+              "grep": 11,
+              "list": 1,
+              "read": 16,
+              "write": 7
+            },
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 8,
+              "get_branch": 1,
+              "get_issue": 2,
+              "get_issue_comments": 2
+            },
+            "shell": {
+              "bash": 43
+            }
+          },
+          "loop_abort": {
+            "rule": "identical_failures",
+            "tool": "create_pr",
+            "arguments": "{\"title\":\"!resume を木の形のまま再開し、下に作業が残るノードは子待ちに戻す\",\"reviewer\":\"reviewer\",\"body\":\"`!resume` は、下に作業が残っていないノードだけを起こすようになります。作業が残るノードは、指定した Issue も中間ノードも、エージェントを起こさず子待ちに戻します。\\n\\n## 振る舞い\\n\\n- 作業が残るかは、開いている PR… (1206 characters in all)",
+            "count": 3,
+            "call": 99,
+            "capped": false,
+            "last_error": "Tool 'create_pr' on MCP server 'github' reported an error: Error: Cannot tell where #2076's work lives, so the base branch for this pull request is unknown: could not read pull requests for atomaton/issue-2076: gh: API rate limit exceeded for installation. If you reach out to GitHub Support for help, please include the request ID 83CA:82055:1F870AD:5B10585:6B2B0656 and timestamp 2026-12-22 23:23:02 UTC. For more on scraping GitHub and how it may affect your rights, please review our Terms of Service (https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) (HTTP 403). Retry the call."
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2085/atomaton.json",
       "agent": "atomaton",
       "messages": 39,
@@ -165042,5 +165123,6 @@
       ]
     }
   ],
-  "ghCalls": []
+  "ghCalls": [],
+  "ghCallsBacklog": true
 }
