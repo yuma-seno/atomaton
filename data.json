@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T18:50:16.186Z",
-  "runNumber": "3533",
+  "generatedAt": "2026-12-22T18:52:14.648Z",
+  "runNumber": "1755",
   "issues": [
+    {
+      "number": 2048,
+      "title": "shell server stops answering after one command times out",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2048",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T18:52:09Z",
+      "prs": [
+        {
+          "number": 2058,
+          "title": "Stop Claude Code cutting off tool calls after 60 seconds",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2058",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T18:51:48Z"
+        }
+      ]
+    },
     {
       "number": 2075,
       "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
@@ -64,20 +88,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T18:35:05Z",
-      "prs": []
-    },
-    {
-      "number": 2089,
-      "title": "shell の bash ツールがタイムアウトの後、echo にも応答しなくなる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2089",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T18:33:44Z",
       "prs": []
     },
     {
@@ -285,7 +295,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T18:45:49Z"
+          "updatedAt": "2026-12-22T18:52:11Z"
         }
       ]
     },
@@ -673,54 +683,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-22T00:46:11Z"
-        }
-      ]
-    },
-    {
-      "number": 2046,
-      "title": "shell ツール: コマンドが時間切れになった後、`true` も返らなくなる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2046",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:06:30Z",
-      "prs": [
-        {
-          "number": 2051,
-          "title": "fix: Claude Code が長いツール呼び出しを打ち切らないようにする (#2046)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2051",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T17:02:53Z"
-        }
-      ]
-    },
-    {
-      "number": 2048,
-      "title": "shell server stops answering after one command times out",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2048",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:05:59Z",
-      "prs": [
-        {
-          "number": 2058,
-          "title": "Stop Claude Code cutting off tool calls after 60 seconds",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2058",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T17:08:38Z"
         }
       ]
     },
@@ -1811,7 +1773,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T18:50:11Z",
+          "updatedAt": "2026-12-22T18:50:32Z",
           "prs": [
             {
               "number": 2101,
@@ -1820,7 +1782,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T18:50:10Z"
+              "updatedAt": "2026-12-22T18:50:26Z"
             }
           ]
         },
@@ -1901,34 +1863,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
-      "prs": []
-    },
-    {
-      "number": 2100,
-      "title": "shell の foreground コマンドが時間切れになった後、echo も含めて全ての呼び出しが時間切れになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2100",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T18:50:04Z",
-      "prs": []
-    },
-    {
-      "number": 2099,
-      "title": "shell ツール: 時間切れになるコマンドの後、同じ run の bash がすべて \"The operation timed out.\" になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2099",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T18:49:55Z",
       "prs": []
     },
     {
@@ -2056,6 +1990,72 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 2100,
+      "title": "shell の foreground コマンドが時間切れになった後、echo も含めて全ての呼び出しが時間切れになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2100",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T18:52:00Z",
+      "prs": []
+    },
+    {
+      "number": 2099,
+      "title": "shell ツール: 時間切れになるコマンドの後、同じ run の bash がすべて \"The operation timed out.\" になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2099",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T18:51:58Z",
+      "prs": []
+    },
+    {
+      "number": 2089,
+      "title": "shell の bash ツールがタイムアウトの後、echo にも応答しなくなる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2089",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T18:51:55Z",
+      "prs": []
+    },
+    {
+      "number": 2046,
+      "title": "shell ツール: コマンドが時間切れになった後、`true` も返らなくなる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2046",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T18:51:52Z",
+      "prs": [
+        {
+          "number": 2051,
+          "title": "fix: Claude Code が長いツール呼び出しを打ち切らないようにする (#2046)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2051",
+          "state": "CLOSED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T18:51:49Z"
+        }
+      ]
     },
     {
       "number": 2086,
