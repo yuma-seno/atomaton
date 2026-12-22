@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T12:36:19.917Z",
-  "runNumber": "1708",
+  "generatedAt": "2026-12-22T12:39:55.822Z",
+  "runNumber": "3449",
   "issues": [
     {
       "number": 1958,
@@ -31,9 +31,23 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T12:33:46Z"
+              "updatedAt": "2026-12-22T12:39:53Z"
             }
           ]
+        },
+        {
+          "number": 2037,
+          "title": "run の頭で何度も読むスレッド・ラベル・コメントを、1 か所の読みと 1 本の GraphQL にまとめる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2037",
+          "state": "running",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T12:38:21Z",
+          "prs": []
         },
         {
           "number": 2035,
@@ -47,20 +61,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-22T12:36:09Z",
-          "prs": []
-        },
-        {
-          "number": 2037,
-          "title": "run の頭で何度も読むスレッド・ラベル・コメントを、1 か所の読みと 1 本の GraphQL にまとめる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2037",
-          "state": "running",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T12:35:56Z",
           "prs": []
         },
         {
