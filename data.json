@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T16:52:16.759Z",
-  "runNumber": "3500",
+  "generatedAt": "2026-12-22T16:52:48.964Z",
+  "runNumber": "3501",
   "issues": [
     {
       "number": 2054,
@@ -1481,6 +1481,20 @@
       ]
     },
     {
+      "number": 2078,
+      "title": "load_skill がツール一覧にあるのに「No such tool available」になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2078",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:52:47Z",
+      "prs": []
+    },
+    {
       "number": 2073,
       "title": "report_to_owner を消し、子が動いている間に親を起こさない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2073",
@@ -1661,20 +1675,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T16:49:32Z",
-      "prs": []
-    },
-    {
-      "number": 2078,
-      "title": "load_skill がツール一覧にあるのに「No such tool available」になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2078",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:47:52Z",
       "prs": []
     },
     {
