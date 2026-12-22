@@ -95009,7 +95009,7 @@
     {
       "path": "sessions/issue-2059/atomaton.json",
       "agent": "atomaton",
-      "messages": 69,
+      "messages": 73,
       "calls": 32,
       "failed": 0,
       "refused": 0,
@@ -95057,6 +95057,28 @@
               "fetch": 15
             }
           },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-22T15:28:25Z",
+          "ended": "2026-12-22T15:28:37Z",
+          "seconds": 12,
+          "ended_because": "completed",
+          "messages": 71,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-22T15:28:38Z",
+          "ended": "2026-12-22T15:28:46Z",
+          "seconds": 8,
+          "ended_because": "completed",
+          "messages": 73,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
@@ -161376,6 +161398,20 @@
       "coreUsed": {
         "start": 4445,
         "end": 584
+      }
+    },
+    {
+      "runId": "51096318614",
+      "attempt": "1",
+      "workflow": "Atomaton Manual Comment",
+      "job": "parse",
+      "at": "2026-12-22T15:30:12.280Z",
+      "counts": {
+        "api repos/:repo/issues/comments/:n": 3,
+        "api repos/:repo/collaborators/yuma-seno/permission": 1,
+        "api repos/:repo/issues/:n/comments": 2,
+        "run list": 4,
+        "api repos/:repo/issues/:n": 1
       }
     },
     {
