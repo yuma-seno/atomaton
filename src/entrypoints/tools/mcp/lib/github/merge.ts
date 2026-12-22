@@ -113,8 +113,9 @@ export async function mergePr(): Promise<string> {
         ...stackedMerge,
         note: "GitHub closed the parent itself, from a \"Closes #N\" line. Nothing further was needed.",
       });
-    case "reinvoke-origin-agent":
-      if (dispatchPostMergeAgent(REPO, handoff.parentIssue, addresseeName(handoff.agent), word.notify)) {
+    case "reinvoke-origin-agent": {
+      const outcome = dispatchPostMergeAgent(REPO, handoff.parentIssue, addresseeName(handoff.agent), word.notify);
+      if (outcome === "dispatched") {
         return JSON.stringify({
           merged: true,
           closed_issue: null,
@@ -124,10 +125,22 @@ export async function mergePr(): Promise<string> {
           ...stackedMerge,
         });
       }
+      // Nothing judged the merge, so closing here would complete an issue nobody looked at.
+      if (outcome === "refused-busy") {
+        return JSON.stringify({
+          merged: true,
+          closed_issue: null,
+          parent_issue: handoff.parentIssue,
+          parent_outcome: "busy",
+          ...stackedMerge,
+          note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: work under it is running, or could not be read. The reason is on its thread.`,
+        });
+      }
       // The preferred handoff (re-invoking the origin agent) failed to
       // dispatch -- fall back to closing the parent directly ourselves,
       // same as the "close-directly" case below.
       return await closeParentAndReport(handoff.parentIssue, stackedMerge);
+    }
     case "close-directly":
       return await closeParentAndReport(handoff.parentIssue, stackedMerge);
   }
