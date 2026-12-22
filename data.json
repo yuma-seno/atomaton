@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T16:59:23.849Z",
-  "runNumber": "1735",
+  "generatedAt": "2026-12-22T17:00:52.184Z",
+  "runNumber": "3502",
   "issues": [
     {
       "number": 2054,
@@ -1481,6 +1481,77 @@
       ]
     },
     {
+      "number": 2075,
+      "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2075",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T17:00:51Z",
+      "prs": []
+    },
+    {
+      "number": 2076,
+      "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2076",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 2083,
+          "title": "子孫が動いている間は、人の操作でも親のエージェントを起こさない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2083",
+          "state": "open",
+          "parent": 2076,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T17:00:29Z",
+          "prs": []
+        },
+        {
+          "number": 2082,
+          "title": "!stop が、届いた子・孫の待ちも解いて人の番にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2082",
+          "state": "open",
+          "parent": 2076,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T17:00:21Z",
+          "prs": []
+        },
+        {
+          "number": 2084,
+          "title": "!resume が、木の形のまま再開する（葉から起こし、子がある親は子待ちに戻す）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2084",
+          "state": "open",
+          "parent": 2076,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T17:00:06Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 3
+      },
+      "updatedAt": "2026-12-22T17:00:34Z",
+      "prs": []
+    },
+    {
       "number": 2071,
       "title": "ダッシュボードのバグを改善",
       "url": "https://github.com/yuma-seno/atomaton/issues/2071",
@@ -1523,20 +1594,6 @@
       "prs": []
     },
     {
-      "number": 2075,
-      "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2075",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:55:21Z",
-      "prs": []
-    },
-    {
       "number": 2073,
       "title": "report_to_owner を消し、子が動いている間に親を起こさない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2073",
@@ -1548,20 +1605,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T16:51:20Z",
-      "prs": []
-    },
-    {
-      "number": 2076,
-      "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2076",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:46:22Z",
       "prs": []
     },
     {
@@ -10861,67 +10904,6 @@
           "updatedAt": "2026-12-08T16:47:55Z"
         }
       ]
-    },
-    {
-      "number": 1112,
-      "title": "エージェントの報告が2回に分かれ、締めの文だけが結果コメントになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1112",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-08T16:45:05Z",
-      "prs": []
-    },
-    {
-      "number": 1107,
-      "title": "create_pr の reviewer を必須にして、PR の持ち手を常に明示する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1107",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-08T16:42:25Z",
-      "prs": [
-        {
-          "number": 1109,
-          "title": "addressee: stop documenting the omitted reviewer as possible",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1109",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-08T16:35:46Z"
-        },
-        {
-          "number": 1108,
-          "title": "create_pr: make reviewer required, one value naming the next holder",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1108",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-08T16:20:40Z"
-        }
-      ]
-    },
-    {
-      "number": 1110,
-      "title": "run の最終応答（納品物）がスレッドに投稿されず、締めの文だけが残る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1110",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-08T16:35:07Z",
-      "prs": []
     }
   ]
 }
