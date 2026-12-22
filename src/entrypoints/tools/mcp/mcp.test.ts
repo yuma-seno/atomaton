@@ -1014,17 +1014,13 @@ describe("mcp/github.ts", () => {
       expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
       const answer = JSON.parse(response.result.content[0].text) as { validation_dispatched: boolean; note?: string };
       expect(answer.validation_dispatched).toBe(false);
-      // The recovery has to work from where the run is: this branch holds its final
-      // commit, so `commit_and_push` dispatches nothing (#1229). The note names the tool
-      // that does recover it, and says what that dispatch does restore — the check, and
-      // the hand-off to an agent the pull request's thread names, which the validation
-      // reads for itself now that its ask is not the run's claim (#1230).
-      expect(answer.note).toContain("check_merge_readiness(pull_number: 123)");
+      // No tool in the run can recover this: this branch holds its final commit, so
+      // `commit_and_push` dispatches nothing (#1229), and readiness only reads. The note
+      // says so and names the person's route instead.
+      expect(answer.note).toContain("check_merge_readiness only reads");
+      expect(answer.note).toContain("validation-not-started");
+      expect(answer.note).toContain("Atomaton Validate PR");
       expect(answer.note).not.toContain("Retry with commit_and_push");
-      // Both halves of what it restores, because the second one was the wrong answer for
-      // a release: a validation dispatched with no ask answers the request the pull
-      // request's own thread carries (#1230).
-      expect(answer.note).toContain("hands the turn to the agent that thread names");
       const recorded = existsSync(join(dir, "ending-comment.json"));
       expect(recorded, "a run that continues leaves no record behind").toBe(false);
     } finally {
@@ -1437,7 +1433,7 @@ describe("mcp/github.ts", () => {
       // recovery, which is the same call the retried branch names.
       expect(answer.note).toContain("was NOT attempted");
       expect(answer.note).not.toContain("after 3 attempts");
-      expect(answer.note).toContain("check_merge_readiness(pull_number: 123)");
+      expect(answer.note).toContain("check_merge_readiness only reads");
       const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
       expect(
         calls.some((argv) => argv[0] === "workflow" && argv[1] === "run"),
@@ -2310,22 +2306,14 @@ describe("mcp/github.ts", () => {
         reports.some((line) => line.includes("gh pr list failed after the push") && line.includes("CI validation was NOT dispatched")),
         reports.join("\n"),
       ).toBe(true);
-      // The review corrections (#917): the run CAN restart the required check itself —
-      // `check_merge_readiness` dispatches the same validation for exactly this state —
-      // so the message must name that recovery and must never claim no tool can start
-      // the dispatch. The #1240 correction brings the hand-off half in line with the
-      // refused-dispatch warning above: the recovery dispatches ask-less, the run it
-      // starts reads the request off the pull request's own thread (#1230), so the
-      // agent that thread names is handed the turn too. What the message must not
-      // pretend is an ask coming back — the comment that would have been one was never
-      // posted, and "names no ask" is how it says the dispatch does not need one.
+      // The guarantee (#917) is that the skip is reported, with what to do about it. Readiness
+      // no longer starts a validation, so the message says nothing in the run can, that
+      // readiness will report `validation-not-started`, and that a person is told.
       const failedList = reports.find((line) => line.includes("gh pr list failed after the push"));
-      expect(failedList).toContain("check_merge_readiness");
-      expect(failedList).toContain("list_prs");
-      expect(failedList).not.toContain("No tool in this run");
-      expect(failedList).toContain("no ask");
-      expect(failedList).toContain("the agent that thread names is handed the turn too");
-      expect(failedList).not.toContain("no agent hand-off is restored");
+      expect(failedList).toContain("check_merge_readiness only reads");
+      expect(failedList).toContain("validation-not-started");
+      expect(failedList).toContain("tell the person this work belongs to");
+      expect(failedList).toContain("gh workflow run atomaton-validate-pr.yml");
       // On the level the agent reads, not only the words: severity is the field, and a
       // message that only said the words would be unread as one.
       const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("gh pr list failed"));
@@ -2381,15 +2369,14 @@ describe("mcp/github.ts", () => {
         reports.some((line) => line.includes("was NOT dispatched after this push")),
         reports.join("\n"),
       ).toBe(true);
-      // The review corrections (#917, #1230): the message points the run at its own
-      // recovery — `check_merge_readiness` — and at what that recovery restores: the
-      // check, and the hand-off to whoever the pull request's thread names. The manual
-      // `gh workflow run … -f ask=` recipe is gone with the ask ceasing to be the run's
-      // claim, so the person's route for a pull request naming nobody is a comment rather
-      // than a command carrying an id.
+      // The guarantee (#917): the refusal is reported. Nothing in the run can recover it
+      // (readiness only reads and will say `validation-not-started`), so the message
+      // sends the run to the person this work belongs to. The manual `gh workflow run … -f
+      // ask=` recipe stays gone with the ask ceasing to be the run's claim (#1230).
       const refusedReport = reports.find((line) => line.includes("was NOT dispatched after this push"));
-      expect(refusedReport).toContain("check_merge_readiness(pull_number: 123)");
-      expect(refusedReport).toContain("the agent that thread names is handed the turn too");
+      expect(refusedReport).toContain("check_merge_readiness only reads");
+      expect(refusedReport).toContain("validation-not-started");
+      expect(refusedReport).toContain("tell the person this work belongs to");
       expect(refusedReport).not.toContain("-f ask=555");
       expect(refusedReport).not.toContain("No tool in this run");
       const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("NOT dispatched after this push"));
