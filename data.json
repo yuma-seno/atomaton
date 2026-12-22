@@ -1,9 +1,48 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T01:30:26.216Z",
-  "runNumber": "3410",
+  "generatedAt": "2026-12-22T01:33:29.056Z",
+  "runNumber": "3411",
   "issues": [
+    {
+      "number": 2020,
+      "title": "Reviewer is not dispatched after CI turns green following an engineer's next=reviewer handoff",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2020",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 2021,
+          "title": "Fix: a hand-off held for CI is recorded `handed-off` by the comment but armed as `awaiting-checks`, so the validation sees `chain` and starts nobody",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2021",
+          "state": "done",
+          "parent": 2020,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T01:32:45Z",
+          "prs": [
+            {
+              "number": 2022,
+              "title": "Fix: a hand-off held for CI is carried by the validation that was armed for it (#2021)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2022",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T01:29:22Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 1
+      },
+      "updatedAt": "2026-12-22T01:33:00Z",
+      "prs": []
+    },
     {
       "number": 1958,
       "title": "Actions の標準トークンの API 上限（1 時間 1000 回）を使い切り、run が次々と落ちる",
@@ -187,7 +226,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T01:15:13Z"
+              "updatedAt": "2026-12-22T01:33:26Z"
             }
           ]
         },
@@ -298,7 +337,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T01:29:09Z"
+              "updatedAt": "2026-12-22T01:32:44Z"
             }
           ]
         },
@@ -1321,45 +1360,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-21T07:34:23Z",
-      "prs": []
-    },
-    {
-      "number": 2020,
-      "title": "Reviewer is not dispatched after CI turns green following an engineer's next=reviewer handoff",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2020",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 2021,
-          "title": "Fix: a hand-off held for CI is recorded `handed-off` by the comment but armed as `awaiting-checks`, so the validation sees `chain` and starts nobody",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2021",
-          "state": "running",
-          "parent": 2020,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T01:30:25Z",
-          "prs": [
-            {
-              "number": 2022,
-              "title": "Fix: a hand-off held for CI is carried by the validation that was armed for it (#2021)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2022",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T01:29:22Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 1
-      },
-      "updatedAt": "2026-12-22T01:02:12Z",
       "prs": []
     },
     {
