@@ -1,0 +1,490 @@
+diff --git a/.github/atomaton/skills/research/reference-repos/SKILL.md b/.github/atomaton/skills/research/reference-repos/SKILL.md
+index 5b8402b41..d2afb2063 100644
+--- a/.github/atomaton/skills/research/reference-repos/SKILL.md
++++ b/.github/atomaton/skills/research/reference-repos/SKILL.md
+@@ -104,31 +104,31 @@ nobody discussed it. Search the pull requests before concluding that.
+    git clone --depth 1 --branch atomaton-index https://github.com/<owner>/<repo>.git /tmp/ref-index
+    ```
+ 
+-4. **Query it.** The file is `/tmp/ref-index/issue-index.json`, shaped
+-   `{"issues": [{"number", "title", "body", "state", "updatedAt", "comments": [...]}]}`,
+-   with further fields that belong to the stored search index rather than to a
+-   reader.
+-
+-   **Two properties of that file cost a run each if met blind.** It is written as
+-   a single line, so every match is on line 1 and a plain `grep` prints the whole
+-   index back at you — tens of megabytes, for a project of a few hundred issues.
+-   And `jq` refuses it: the stored search index holds tokens cut mid-emoji, so a
+-   lone `"\ud83c"` sits in it as a whole key, and a strict parser stops with
+-   `Invalid \uXXXX\uXXXX surrogate pair escape`. Parse it with `bun`, which the
+-   runner already has:
++4. **Query it.** The issues are in every `/tmp/ref-index/issue-index*.json`: read
++   them all and join their `.issues`. A file may have none -- the one that only
++   describes the others -- and an index published by an older version is that one
++   file holding everything. Each issue is
++   `{"number", "title", "body", "state", "updatedAt", "comments": [...]}`; other
++   fields belong to the stored search index rather than to a reader.
++
++   **Each file is written as a single line**, so a plain `grep` prints megabytes
++   back at you for one match. Parse it instead:
+ 
+    ```bash
+    bun -e '
+    const dir = process.argv[1], pattern = new RegExp(process.argv[2], "i");
+-   const { issues } = await Bun.file(`${dir}/issue-index.json`).json();
++   const issues = [];
++   for (const file of new Bun.Glob("issue-index*.json").scanSync(dir)) {
++     issues.push(...((await Bun.file(`${dir}/${file}`).json()).issues ?? []));
++   }
+    const hits = issues.filter((i) => pattern.test([i.title, i.body, ...i.comments].join("\n")));
+    for (const i of hits) console.log(`#${i.number} [${i.state}] ${i.title} (${i.comments.length} comments)`);
+    console.log(`${hits.length} of ${issues.length} issues match`);
+    ' /tmp/ref-index "backoff|retry"
+    ```
+ 
+-   Measured on one project's index of 540 issues: 35 MB, and the query above
+-   answered in about half a second.
++   `jq` works too, except on an index published by an old version, which can hold
++   half an emoji and stops `jq` with `Invalid \uXXXX\uXXXX surrogate pair escape`.
+ 
+ 5. **Read the thread you picked.** The index is cut down: an issue body stops at
+    6000 characters, a comment at 3000, and a long conversation keeps its first 40
+diff --git a/src/adapters/github/issue-index.test.ts b/src/adapters/github/issue-index.test.ts
+index f22e5c5c9..056cef8eb 100644
+--- a/src/adapters/github/issue-index.test.ts
++++ b/src/adapters/github/issue-index.test.ts
+@@ -1,6 +1,16 @@
+ import { describe, expect, test } from "bun:test";
+ import { join } from "node:path";
+-import { SWEEP_INTERVAL_MS, planIndexLoad, sweepDue, type IndexedIssue } from "./issue-index.ts";
++import {
++  INDEX_PATH,
++  INDEX_VERSION,
++  SWEEP_INTERVAL_MS,
++  indexFiles,
++  planIndexLoad,
++  readIndexFiles,
++  sweepDue,
++  withDerived,
++  type IndexedIssue,
++} from "./issue-index.ts";
+ import { hermeticEnv } from "../../entrypoints/machinery/testing/harness.ts";
+ import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
+ 
+@@ -229,3 +239,34 @@ describe("planIndexLoad", () => {
+     expect(asked).toBe(0);
+   });
+ });
++
++describe("the stored index", () => {
++  const meta = { version: INDEX_VERSION, updatedThrough: "2026-09-06T00:00:00Z", lastSweep: "2026-09-05T00:00:00Z" };
++  const issues = [2000, 1001, 1000, 999, 1].map((number) => storedIssue(number, ["a comment"]));
++  const saved = () => indexFiles(withDerived({ ...meta, issues }));
++
++  test("is split every thousand numbers and reads back whole", () => {
++    const files = saved();
++    expect([...files.keys()].sort()).toEqual(["issue-index-0.json", "issue-index-1.json", "issue-index-2.json", INDEX_PATH]);
++    expect(readIndexFiles((path) => files.get(path))).toEqual({ ...meta, issues });
++  });
++
++  test("holds nothing that is derived from the issues", () => {
++    for (const [path, text] of saved()) {
++      const keys = Object.keys(JSON.parse(text));
++      expect(keys, path).not.toContain("bm25");
++      expect(keys, path).not.toContain("chunks");
++    }
++  });
++
++  test.each([
++    ["missing", undefined, "could not be read"],
++    ["cut short", '{"issues":[', "was not valid JSON"],
++    ["holding no issues", "{}", "holds no issue list"],
++  ])("is not used in part when one file is %s", (_, text, why) => {
++    const files = saved();
++    expect(readIndexFiles((path) => (path === "issue-index-1.json" ? text : files.get(path)))).toEqual({
++      unusable: `issue-index-1.json ${why}`,
++    });
++  });
++});
+diff --git a/src/adapters/github/issue-index.ts b/src/adapters/github/issue-index.ts
+index 997d04ed5..aa6dee19d 100644
+--- a/src/adapters/github/issue-index.ts
++++ b/src/adapters/github/issue-index.ts
+@@ -41,9 +41,19 @@ import { safeEnd } from "../../shared/safe-end.ts";
+  */
+ export const INDEX_BRANCH = "atomaton-index";
+ 
+-/** The index's name on its own branch, at the root because nothing else is there. */
++/** The file that says what the index is made of, at the root because only the index is there. */
+ export const INDEX_PATH = "issue-index.json";
+ 
++/**
++ * How many issue numbers one `issue-index-<k>.json` covers.
++ *
++ * GitHub refuses a file over 100 MB, so no file may grow with the repository. A
++ * range of numbers, not a byte budget: an issue never moves between files.
++ */
++const SHARD_SPAN = 1000;
++
++const shardPath = (shard: number): string => `issue-index-${shard}.json`;
++
+ /**
+  * Everything needed to search, and to know what to fetch next time.
+  *
+@@ -66,10 +76,14 @@ export const INDEX_PATH = "issue-index.json";
+  * writes as bare `\udXXX` escapes that strict parsers — jq, Python — refuse on
+  * the published file. Rebuilding re-reads every issue and comment once, which is
+  * the cost that makes the file readable to everyone the branch publishes it for.
++ *
++ * Version 5 split the issues into numbered files and stopped storing what is
++ * derived from them.
+  */
+-export const INDEX_VERSION = 4;
++export const INDEX_VERSION = 5;
+ 
+-export interface IssueIndex {
++/** What is kept between runs. Everything else is rebuilt from `issues` by `withDerived`. */
++export interface StoredIndex {
+   version: number;
+   /** The newest `updated_at` seen, and the `since` for the next refresh. */
+   updatedThrough: string;
+@@ -86,9 +100,15 @@ export interface IssueIndex {
+    */
+   lastSweep?: string;
+   issues: IndexedIssue[];
+-  /** Built from `issues`; stored so a search does not pay to rebuild it. */
+-  bm25?: Bm25Index;
+-  chunks?: Chunk[];
++}
++
++/**
++ * A stored index made searchable. The derived parts are never written: they were
++ * most of the bytes, and rebuilding them costs seconds once per server start.
++ */
++export interface IssueIndex extends StoredIndex {
++  bm25: Bm25Index;
++  chunks: Chunk[];
+ }
+ 
+ export interface IndexedIssue {
+@@ -399,8 +419,63 @@ export function newestTimestamp(issues: IndexedIssue[], fallback: string): strin
+   return newest;
+ }
+ 
+-/** Rebuild the derived parts after the issue set changes. */
+-export function withDerived(index: Omit<IssueIndex, "bm25" | "chunks">): IssueIndex {
++/**
++ * The files an index is saved as, by path.
++ *
++ * Each object is written field by field, so a caller handing over a searchable
++ * `IssueIndex` still cannot get its derived parts stored.
++ */
++export function indexFiles(index: StoredIndex): Map<string, string> {
++  const shards = new Map<number, IndexedIssue[]>();
++  for (const issue of index.issues) {
++    const shard = Math.floor(issue.number / SHARD_SPAN);
++    const held = shards.get(shard);
++    if (held) held.push(issue);
++    else shards.set(shard, [issue]);
++  }
++  const { version, updatedThrough, lastSweep } = index;
++  // `shards` is what lets a reader tell a missing file from a range with no issues.
++  const files = new Map([[INDEX_PATH, JSON.stringify({ version, updatedThrough, lastSweep, shards: [...shards.keys()] })]]);
++  for (const [shard, issues] of shards) files.set(shardPath(shard), JSON.stringify({ issues }));
++  return files;
++}
++
++/**
++ * The inverse of `indexFiles`: the whole stored index, or why it cannot be used.
++ * Never a part of one -- the `?since=` cursor would not ask for the rest again.
++ */
++export function readIndexFiles(read: (path: string) => string | undefined): StoredIndex | { unusable: string } {
++  const parse = (path: string): Record<string, unknown> => {
++    const text = read(path);
++    if (text === undefined) throw new Error(`${path} could not be read`);
++    try {
++      return JSON.parse(text) as Record<string, unknown>;
++    } catch {
++      throw new Error(`${path} was not valid JSON`);
++    }
++  };
++  try {
++    const meta = parse(INDEX_PATH);
++    if (meta.version !== INDEX_VERSION) return { unusable: `index format ${meta.version} is not ${INDEX_VERSION}` };
++    const issues = (meta.shards as number[]).flatMap((shard) => {
++      const path = shardPath(shard);
++      const held = parse(path).issues;
++      if (!Array.isArray(held)) throw new Error(`${path} holds no issue list`);
++      return held as IndexedIssue[];
++    });
++    return {
++      version: INDEX_VERSION,
++      updatedThrough: meta.updatedThrough as string,
++      ...(meta.lastSweep ? { lastSweep: meta.lastSweep as string } : {}),
++      issues: issues.sort((a, b) => b.number - a.number),
++    };
++  } catch (error) {
++    return { unusable: (error as Error).message };
++  }
++}
++
++/** Build the parts a search needs and the branch does not keep. */
++export function withDerived(index: StoredIndex): IssueIndex {
+   const chunks = chunksFor(index.issues);
+   const titles = new Map(index.issues.map((issue) => [issue.number, issue.title]));
+   const documents = chunks.map((chunk) =>
+diff --git a/src/content/skills/research/reference-repos/SKILL.md b/src/content/skills/research/reference-repos/SKILL.md
+index 5b8402b41..d2afb2063 100644
+--- a/src/content/skills/research/reference-repos/SKILL.md
++++ b/src/content/skills/research/reference-repos/SKILL.md
+@@ -104,31 +104,31 @@ nobody discussed it. Search the pull requests before concluding that.
+    git clone --depth 1 --branch atomaton-index https://github.com/<owner>/<repo>.git /tmp/ref-index
+    ```
+ 
+-4. **Query it.** The file is `/tmp/ref-index/issue-index.json`, shaped
+-   `{"issues": [{"number", "title", "body", "state", "updatedAt", "comments": [...]}]}`,
+-   with further fields that belong to the stored search index rather than to a
+-   reader.
+-
+-   **Two properties of that file cost a run each if met blind.** It is written as
+-   a single line, so every match is on line 1 and a plain `grep` prints the whole
+-   index back at you — tens of megabytes, for a project of a few hundred issues.
+-   And `jq` refuses it: the stored search index holds tokens cut mid-emoji, so a
+-   lone `"\ud83c"` sits in it as a whole key, and a strict parser stops with
+-   `Invalid \uXXXX\uXXXX surrogate pair escape`. Parse it with `bun`, which the
+-   runner already has:
++4. **Query it.** The issues are in every `/tmp/ref-index/issue-index*.json`: read
++   them all and join their `.issues`. A file may have none -- the one that only
++   describes the others -- and an index published by an older version is that one
++   file holding everything. Each issue is
++   `{"number", "title", "body", "state", "updatedAt", "comments": [...]}`; other
++   fields belong to the stored search index rather than to a reader.
++
++   **Each file is written as a single line**, so a plain `grep` prints megabytes
++   back at you for one match. Parse it instead:
+ 
+    ```bash
+    bun -e '
+    const dir = process.argv[1], pattern = new RegExp(process.argv[2], "i");
+-   const { issues } = await Bun.file(`${dir}/issue-index.json`).json();
++   const issues = [];
++   for (const file of new Bun.Glob("issue-index*.json").scanSync(dir)) {
++     issues.push(...((await Bun.file(`${dir}/${file}`).json()).issues ?? []));
++   }
+    const hits = issues.filter((i) => pattern.test([i.title, i.body, ...i.comments].join("\n")));
+    for (const i of hits) console.log(`#${i.number} [${i.state}] ${i.title} (${i.comments.length} comments)`);
+    console.log(`${hits.length} of ${issues.length} issues match`);
+    ' /tmp/ref-index "backoff|retry"
+    ```
+ 
+-   Measured on one project's index of 540 issues: 35 MB, and the query above
+-   answered in about half a second.
++   `jq` works too, except on an index published by an old version, which can hold
++   half an emoji and stops `jq` with `Invalid \uXXXX\uXXXX surrogate pair escape`.
+ 
+ 5. **Read the thread you picked.** The index is cut down: an issue body stops at
+    6000 characters, a comment at 3000, and a long conversation keeps its first 40
+diff --git a/src/entrypoints/machinery/lib/atomaton-data.ts b/src/entrypoints/machinery/lib/atomaton-data.ts
+index 1ab64cc01..4b989dad3 100644
+--- a/src/entrypoints/machinery/lib/atomaton-data.ts
++++ b/src/entrypoints/machinery/lib/atomaton-data.ts
+@@ -169,7 +169,9 @@ function gitPipe(input: string, ...args: string[]): { code: number; stdout: stri
+ }
+ 
+ /**
+- * Read one file from the tip of `branch`, without disturbing the working tree.
++ * A reader of the files at the tip of `branch`, without disturbing the working tree.
++ * Every read answers from the one commit that was the tip when this was called, so
++ * files that were saved together are read together.
+  *
+  * `restoreSession` with the branch as a parameter, minus its three-way answer: an
+  * index that is not there and an index that could not be read are both "rebuild it
+@@ -178,7 +180,7 @@ function gitPipe(input: string, ...args: string[]): { code: number; stdout: stri
+  * reader which of the two stores they are looking at, and the two have opposite
+  * rules about history.
+  */
+-export function restoreFromBranch(branch: string, targetPath: string): string | undefined {
++export function restoreFromBranch(branch: string): ((path: string) => string | undefined) | undefined {
+   const fetched = gitRun("fetch", "origin", branch, "--depth=1");
+   if (fetched.code !== 0) {
+     // Silence here is what makes a rebuild loop invisible: the first save happens
+@@ -190,13 +192,16 @@ export function restoreFromBranch(branch: string, targetPath: string): string |
+     console.error(`[atomaton-index] no stored index: git fetch ${branch} failed: ${fetched.stderr || fetched.stdout || "(no output)"}`);
+     return undefined;
+   }
+-  if (gitRun("cat-file", "-e", `origin/${branch}:${targetPath}`).code !== 0) return undefined;
+-  const shown = gitRun("show", `origin/${branch}:${targetPath}`);
+-  return shown.code === 0 ? shown.stdout : undefined;
++  const tip = gitRun("rev-parse", "--verify", `origin/${branch}^{commit}`);
++  if (tip.code !== 0) return undefined;
++  return (path) => {
++    const shown = gitRun("show", `${tip.stdout}:${path}`);
++    return shown.code === 0 ? shown.stdout : undefined;
++  };
+ }
+ 
+ /**
+- * Write one file as the ONLY commit on `branch`, discarding whatever was there.
++ * Write files as the ONLY commit on `branch`, discarding whatever was there.
+  *
+  * For data that is rewritten whole, whose old versions are worth nothing, and which
+  * can be rebuilt if it is lost. The issue search index is all three -- see
+@@ -205,8 +210,8 @@ export function restoreFromBranch(branch: string, targetPath: string): string |
+  * # Why this does not use a worktree
+  *
+  * `saveSession` checks out a worktree because it edits a tree it must preserve. There
+- * is nothing to preserve here: the commit has no parent and one file, so it can be
+- * built out of plumbing -- a blob, a tree, a commit -- without a checkout, an index,
++ * is nothing to preserve here: the commit has no parent and only these files, so it
++ * can be built out of plumbing -- blobs, a tree, a commit -- without a checkout, an index,
+  * or a second copy of anything on disk. That also means it cannot disturb the agent's
+  * own checkout, which at this point in a run may hold uncommitted work.
+  *
+@@ -227,8 +232,7 @@ export function restoreFromBranch(branch: string, targetPath: string): string |
+  */
+ export function saveAsOnlyCommit(
+   branch: string,
+-  targetPath: string,
+-  content: string,
++  files: ReadonlyMap<string, string>,
+   commitMessage: string,
+ ): string | undefined {
+   // commit-tree takes the committer from config, which is not set in a fresh
+@@ -236,10 +240,14 @@ export function saveAsOnlyCommit(
+   gitRun("config", "user.email", "action@github.com");
+   gitRun("config", "user.name", "GitHub Actions");
+ 
+-  const blob = gitPipe(content, "hash-object", "-w", "--stdin");
+-  if (blob.code !== 0) return `could not hash-object the index: ${blob.stderr || blob.stdout || "(no output)"}`;
+-  const tree = gitPipe(`100644 blob ${blob.stdout}\t${targetPath}\n`, "mktree");
+-  if (tree.code !== 0) return `could not mktree for ${targetPath}: ${tree.stderr || tree.stdout || "(no output)"}`;
++  let entries = "";
++  for (const [path, content] of files) {
++    const blob = gitPipe(content, "hash-object", "-w", "--stdin");
++    if (blob.code !== 0) return `could not hash-object ${path}: ${blob.stderr || blob.stdout || "(no output)"}`;
++    entries += `100644 blob ${blob.stdout}\t${path}\n`;
++  }
++  const tree = gitPipe(entries, "mktree");
++  if (tree.code !== 0) return `could not mktree for ${[...files.keys()].join(", ")}: ${tree.stderr || tree.stdout || "(no output)"}`;
+   // No parent: the branch is one commit, now and after every later save.
+   const commit = gitPipe(commitMessage, "commit-tree", tree.stdout);
+   if (commit.code !== 0) return `could not commit-tree: ${commit.stderr || commit.stdout || "(no output)"}`;
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 76a5e5089..a09014db3 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -10429,12 +10429,17 @@ describe("mcp/search.ts", () => {
+         git(work, "fetch", "--quiet", "origin", "atomaton-index");
+         expect(
+           git(remote, "ls-tree", "-r", "atomaton-index"),
+-          "the index is on its own branch as one file",
+-        ).toContain("issue-index.json");
++          "the index is on its own branch, described by one file and held in another",
++        ).toContain("issue-index-0.json");
+         expect(
+           git(work, "log", "--format=%cE:%s", "-1", "origin/atomaton-index"),
+           "the index commit is written the way the machinery writes every commit",
+         ).toBe("action@github.com:atomaton: issue search index (1 issues)");
++
++        const again = await searchIssuesCall(work, gh.env);
++        expect(again.stderr, "what was saved is what the next server starts from").toContain(
++          "since 2026-12-01T00:00:00Z",
++        );
+       } finally {
+         gh.remove();
+         removeTemp(root);
+diff --git a/src/entrypoints/tools/mcp/search.ts b/src/entrypoints/tools/mcp/search.ts
+index 95783a8d6..39e6f5785 100644
+--- a/src/entrypoints/tools/mcp/search.ts
++++ b/src/entrypoints/tools/mcp/search.ts
+@@ -38,7 +38,7 @@
+ import { buildMcpTools, defineMcpTool, positiveInt, serveMcpServer, withoutBookkeeping, z } from "../../../adapters/mcp/mcp-tool.ts";
+ import { nodeNumber } from "../../../adapters/runner/run-node.ts";
+ import { report } from "../../../adapters/mcp/mcp-report.ts";
+-import { buildIndex, rankIssues, score, type Bm25Index, type Chunk } from "../../../shared/bm25.ts";
++import { buildIndex, rankIssues, score, type Chunk } from "../../../shared/bm25.ts";
+ import { corpusFrom } from "../../../domain/machinery/code-corpus.ts";
+ import {
+   CANDIDATES as CODE_CANDIDATES,
+@@ -59,16 +59,18 @@ import { deferReason } from "../../../adapters/github/quota-gate.ts";
+ import { gitRun } from "../../../adapters/github/gh.ts";
+ import {
+   INDEX_BRANCH,
+-  INDEX_PATH,
+   INDEX_VERSION,
+   fetchIssues,
++  indexFiles,
+   mergeIssues,
+   newestTimestamp,
+   planIndexLoad,
++  readIndexFiles,
+   sweepIssues,
+   withDerived,
+   type IndexedIssue,
+   type IssueIndex,
++  type StoredIndex,
+ } from "../../../adapters/github/issue-index.ts";
+ // Named for sessions because that is what the branch was built to hold, but
+ // both take a path and content and care about neither. The index is stored the
+@@ -179,20 +181,16 @@ function currentIssue(): number | undefined {
+  * time this is slow.
+  */
+ function loadIndex(): IssueIndex {
+-  const stored = restoreFromBranch(INDEX_BRANCH, INDEX_PATH);
+-  let previous: IssueIndex | undefined;
+-  if (stored) {
+-    try {
+-      const parsed = JSON.parse(stored) as IssueIndex;
+-      if (parsed.version === INDEX_VERSION) previous = parsed;
+-      else log(`index format ${parsed.version} is not ${INDEX_VERSION}; rebuilding it`);
+-    } catch {
+-      // Not a report: it rebuilds, the answer is correct, and it does not repeat.
+-      // The word WARN is gone from the text because atoma's fallback channel reads
+-      // severity out of the words -- leaving it would put this in front of an agent
+-      // as a problem, which is the false positive this exists to remove.
+-      log("the stored index was not valid JSON; rebuilding it");
+-    }
++  const read = restoreFromBranch(INDEX_BRANCH);
++  let previous: StoredIndex | undefined;
++  if (read) {
++    const stored = readIndexFiles(read);
++    // Not a report: it rebuilds, the answer is correct, and it does not repeat.
++    // The word WARN is absent from the text because atoma's fallback channel reads
++    // severity out of the words -- it would put this in front of an agent as a
++    // problem, which is a false positive.
++    if ("unusable" in stored) log(`${stored.unusable}; rebuilding the index`);
++    else previous = stored;
+   }
+ 
+   // The backstop for the `?since=` cursor, which can skip an issue GitHub's listing
+@@ -217,7 +215,7 @@ function loadIndex(): IssueIndex {
+ 
+   if (previous && fresh.length === 0 && !sweep) {
+     log(`index current: ${previous.issues.length} issues, nothing changed since ${since}`);
+-    return previous.bm25 && previous.chunks ? previous : withDerived(previous);
++    return withDerived(previous);
+   }
+ 
+   const issues = mergeIssues(swept ?? previous?.issues ?? [], fresh);
+@@ -235,7 +233,7 @@ function loadIndex(): IssueIndex {
+   // not save" twice in one run with no cause behind it is not diagnosable from the
+   // outside, and the report -- not the log -- is where the run that pays the cost
+   // reads what is wrong.
+-  const reason = saveAsOnlyCommit(INDEX_BRANCH, INDEX_PATH, JSON.stringify(index), `atomaton: issue search index (${issues.length} issues)`);
++  const reason = saveAsOnlyCommit(INDEX_BRANCH, indexFiles(index), `atomaton: issue search index (${issues.length} issues)`);
+   if (reason) {
+     // Reported, not just logged: the next search rebuilds, and so does the one
+     // after it. A cost that repeats is one somebody can fix.
+@@ -428,9 +426,9 @@ async function searchIssues(a: z.infer<typeof SEARCH_SCHEMA>): Promise<string> {
+   }
+ 
+   const index = loadIndex();
+-  const chunks = index.chunks as Chunk[] | undefined;
+-  const bm25 = index.bm25 as Bm25Index | undefined;
+-  if (!chunks?.length || !bm25) {
++  const chunks = index.chunks;
++  const bm25 = index.bm25;
++  if (!chunks.length) {
+     throw new Error(
+       "The issue index holds no issues, so nothing was searched. An index that never filled looks exactly like " +
+         "a repository with no issues, and this cannot tell them apart: `list_issues` answers directly, and " +
