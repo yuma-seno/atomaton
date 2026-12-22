@@ -340,6 +340,9 @@ function runCredentialledChecks() {
 /** One check's problem should not hide another's, so no wave stops at the first failure. */
 const CHECK_MATRIX = { failFast: false, permissions: { contents: "read" } } as const;
 
+/** The plain checks move the machinery out of the pull request's tree; see `plainCheckSteps`. */
+const PLAIN_CHECK_MATRIX = { ...CHECK_MATRIX, machinery: EXPORTED_MACHINERY } as const;
+
 /** What a check that named no secret runs: the pull request's tree, and no credential slot. */
 function plainCheckSteps(): readonly unknown[] {
   return [
@@ -393,7 +396,7 @@ const waveJobs: DefinedJob[] = [];
     const plain = matrixJob(
       `${CHECKS_JOB_PREFIX}-w${slot}`,
       planChecksJob,
-      { output: checkOutput(slot, "PLAIN"), after, ...CHECK_MATRIX },
+      { output: checkOutput(slot, "PLAIN"), after, ...PLAIN_CHECK_MATRIX },
       plainCheckSteps(),
     );
     const credentialled = matrixJob(
@@ -444,6 +447,7 @@ const toolsJob = new DefinedJob<{ degraded: string }>(
     "runs-on": runsOn("default"),
     "timeout-minutes": 30,
     permissions: { contents: "read" },
+    machinery: EXPORTED_MACHINERY,
     outputs: { degraded: `\${{ steps.${TOOLS_CHECK_STEP_ID}.outputs.degraded }}` },
   },
   [
