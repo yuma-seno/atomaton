@@ -4384,6 +4384,7 @@ describe("mcp/github.ts", () => {
             FAKE_GH_LOG: log,
             FAKE_GH_RESPONSES: JSON.stringify([
               ...issueLinksGraphql(644, { children: [{ number: 645 }] }),
+              ...issueLinksGraphql(645, { parent: "unread" }),
               { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
               { match: ["issue", "comment", "--body"], stdout: "https://github.com/owner/repo/issues/644#issuecomment-900" },
               { match: ["api", "issues/645/comments"], stdout: JSON.stringify([{ id: 700, user: { type: "Bot" }, body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->" }]) },
@@ -5354,6 +5355,107 @@ describe("mcp/github.ts", () => {
         const dispatches = ops.filter((entry) => String(entry.op).startsWith("dispatch"));
         expect(dispatches.length, JSON.stringify(ops)).toBe(1);
         expect(dispatches[0]).toMatchObject({ op: "dispatch", target: "issue", agent: "engineer", number: 300 });
+      } finally {
+        removeTemp(dir);
+        rmSync(configDir, { recursive: true, force: true });
+      }
+    }, 30_000);
+
+    test("merge_pr neither wakes nor closes a delivered issue whose sub-issue is still working", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-chain-"));
+      const opsLog = join(dir, "ops.log");
+      const ghLog = join(dir, "gh.log");
+      const configDir = makeConfigDir({ merge: { policy: "auto" } });
+      try {
+        const r = await sendRequest(
+          "github.ts",
+          {
+            jsonrpc: "2.0", id: 47, method: "tools/call",
+            params: { name: "merge_pr", arguments: {} },
+          },
+          {
+            ...fakeGhSeam(),
+            GITHUB_REPOSITORY: "owner/repo",
+            TYPE: "pr",
+            NUMBER: "802",
+            ATOMATON_OPS_LOG: opsLog,
+            ATOMATON_MACHINERY_ROOT: configDir,
+            FAKE_GH_LOG: ghLog,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              // The merge gate. The base branch is an issue branch, so the merge's
+              // own CD dispatch is skipped (a sub-issue's merge never deploys).
+              {
+                match: ["pr", "view", "802", "isDraft,author"],
+                stdout: JSON.stringify({
+                  isDraft: false,
+                  author: { is_bot: true, login: "engineer" },
+                  state: "OPEN",
+                  headRefOid: "abc123",
+                  headRefName: "atomaton/issue-300",
+                  // #300 is #299's child, and the merge targets #299's branch — which is
+                  // what makes this a checkpoint inside the tree rather than a delivery.
+                  baseRefName: "atomaton/issue-299",
+                  title: "Deliver #300",
+                  labels: [],
+                  body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
+                }),
+              },
+              { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+              { match: ["compare/"], stdout: "0" },
+              {
+                match: ["commits/abc123/check-runs"],
+                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: "success" }] }),
+              },
+              { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+              { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
+              { match: ["pulls/802/files"], stdout: "" },
+              // The thread, which the merge judgment reads beside the pull request (#1149):
+              // empty, so nothing on it hands this pull request to a person.
+              { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+              ...parentChain(300, 299),
+              // The merge, the branch deletion, and the body read for the handoff.
+              { match: ["pr", "merge", "802"], stdout: "" },
+              { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
+              {
+                match: ["pr", "view", "802", "body"],
+                stdout: JSON.stringify({
+                  body: "<!-- atomaton:parent-issue=300 -->\n<!-- atomaton:origin-agent=engineer -->",
+                }),
+              },
+              // The parent issue: open (so the re-invocation is chosen), and read
+              // again by the notify walk and by the dispatch's own target check.
+              // The marker POST is listed first because every needle of the plain
+              // `issues/300` rule is a substring of its path too.
+              { match: ["issues/300/comments", "POST"], stdout: "999" },
+              { match: ["issues/300/comments", "--paginate"], stdout: JSON.stringify([
+                {
+                  id: 999,
+                  body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
+                },
+              ]) },
+              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
+              linkHistoryRule(300, null),
+              ...issueLinksGraphql(300, { parent: "unread", children: [{ number: 301 }] }),
+              ...issueLinksGraphql(301),
+              { match: ["api", "repos/owner/repo/issues/301", ".body"], stdout: "" },
+              { match: ["api", "repos/owner/repo/issues/301/comments"], stdout: JSON.stringify([
+                { id: 700, user: { type: "Bot" }, body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->" },
+              ]) },
+              { match: ["issue", "comment", "300"], stdout: "https://github.com/owner/repo/issues/300#comment-1" },
+              { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "" },
+            ]),
+          },
+        );
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        const parsed = JSON.parse(r.result.content[0].text) as {
+          merged: boolean;
+          parent_outcome: string;
+          reinvoked_agent?: string;
+        };
+        expect(parsed).toMatchObject({ merged: true, closed_issue: null, parent_outcome: "held" });
+
+        const calls = readFileSync(ghLog, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+        expect(calls.filter((c) => (c[0] === "workflow" && c[1] === "run") || (c[0] === "issue" && c[1] === "close"))).toEqual([]);
       } finally {
         removeTemp(dir);
         rmSync(configDir, { recursive: true, force: true });

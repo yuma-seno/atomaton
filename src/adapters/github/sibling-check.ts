@@ -54,7 +54,14 @@ import { actorOfUserType } from "./actor.ts";
 import { readBaseSyncHolds } from "./base-sync-hold.ts";
 import { issueLinks } from "./issue-links.ts";
 import { reportedChildren } from "./sub-issue-report.ts";
-import { listComments, wasLaunchedByAgentOn, wasLaunchedOn } from "./thread.ts";
+import {
+  listComments,
+  openClaimOn,
+  readers,
+  requestOutstandingOn,
+  wasLaunchedByAgentOn,
+  wasLaunchedOn,
+} from "./thread.ts";
 import { gateEntries } from "./launch-gate-thread.ts";
 import { commitCiStranded } from "./run-status.ts";
 import { gateStanding } from "../../domain/work/launch-gate.ts";
@@ -97,8 +104,15 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
   return heldLaunchTasks(opts.repo, opts.parent) + unfinishedChildren(links.children, opts).length;
 }
 
-/** The linked children the parent still waits for: open, and `childStillWorking`. */
-function unfinishedChildren(children: readonly { number: number; state: string }[], opts: CountOpenSiblingsOptions): number[] {
+/**
+ * The linked children the parent still waits for: open, and `childStillWorking`.
+ * `finishedByMerge` says whether a child's merged pull request is the end of its work.
+ */
+function unfinishedChildren(
+  children: readonly { number: number; state: string }[],
+  opts: CountOpenSiblingsOptions,
+  finishedByMerge = (child: number) => mergedPullRequestOf(opts.repo, child),
+): number[] {
   const open = children.filter((child) => child.state === "open");
   // Nothing to ask about, so nothing is read: a parent whose children are all closed
   // costs one request, not one per child plus its own thread.
@@ -114,7 +128,7 @@ function unfinishedChildren(children: readonly { number: number; state: string }
       // the parent (`adapters/aggregation.ts` reads the same fact).
       launched: wasLaunchedByAgentOn(opts.repo, child.number),
       reported: reported.has(child.number),
-      merged: mergedPullRequestOf(opts.repo, child.number),
+      merged: finishedByMerge(child.number),
     }),
   ).map((child) => child.number);
 }
@@ -123,24 +137,79 @@ function unfinishedChildren(children: readonly { number: number; state: string }
  * The sub-issues whose work is under way below `issue`, which is what forbids waking it
  * (#2073). Empty for an issue with none.
  *
- * The same children `countOpenSiblings` counts, less two that have not started: a launch
- * still held for CI, and a child whose run was held because `issue`'s own branch would not
- * take the base (`base-sync-hold`). Counting the second would refuse the one run that can
- * release it, the conflict resolution on `issue`.
+ * Not the number `countOpenSiblings` answers, in both directions:
+ *
+ *   - a child waiting only for `issue`'s own branch to take the base (`base-sync-hold`), on
+ *     itself or on everything under it, is not counted: counting it would refuse the one
+ *     run that can release it, the conflict resolution on `issue`;
+ *   - a merged pull request alone does not end a child here. A run may be judging the merge,
+ *     or a second pull request may be open. A merged child with none of that is finished in
+ *     both, so the count never wakes a parent only to have this refuse it for good.
+ *
+ * A launch still held for CI on `issue` is not counted: nothing is running under it yet.
  *
  * Throws when the children could not be read: "none" must not be the answer to that.
  */
 export function workingChildren(repo: string, issue: number): number[] {
-  const links = issueLinks(repo, issue);
-  if (links.unavailable) throw new Error(`could not read the sub-issues of #${issue}: ${links.unavailable}`);
-  return unfinishedChildren(links.children, { repo, parent: issue }).filter(
-    (child) =>
-      !listComments(repo, child).some(
-        (comment) =>
-          actorOfUserType(comment.user?.type) !== "person" &&
-          readBaseSyncHolds(comment.body ?? "").some((hold) => hold.on === issue),
-      ),
+  return childrenAtWork(repo, issue, issue);
+}
+
+/** The children of `parent` at work, leaving out those that only wait for `heldOn`'s branch. */
+function childrenAtWork(repo: string, parent: number, heldOn: number): number[] {
+  const links = issueLinks(repo, parent);
+  if (links.unavailable) throw new Error(`could not read the sub-issues of #${parent}: ${links.unavailable}`);
+  const unfinished = unfinishedChildren(
+    links.children,
+    { repo, parent },
+    (child) => mergedPullRequestOf(repo, child) && !goingOnAfterMerge(repo, child, heldOn),
   );
+  return unfinished.filter((child) => !waitsOnlyOn(repo, child, heldOn));
+}
+
+/** Whether a run holds the turn on `node`. A park keeps its claim open and runs nothing. */
+function runsOn(repo: string, node: number): boolean {
+  const claim = openClaimOn(repo, node);
+  return claim !== undefined && !claim.parked;
+}
+
+/** Whether a child whose pull request merged still has work going. */
+function goingOnAfterMerge(repo: string, child: number, heldOn: number): boolean {
+  return (
+    runsOn(repo, child) ||
+    requestOutstandingOn(repo, child) ||
+    issueLinks(repo, child).pullRequests.some((pr) => pr.state === "open") ||
+    childrenAtWork(repo, child, heldOn).length > 0
+  );
+}
+
+/**
+ * Whether everything `node` is doing is waiting for `heldOn`'s branch: it was held itself,
+ * or it runs nothing and each unfinished sub-issue under it waits the same way.
+ */
+function waitsOnlyOn(repo: string, node: number, heldOn: number): boolean {
+  if (isHeldOn(repo, node, heldOn)) return true;
+  // Not the requests: a sub-issue's start lands on its parent's thread and reads there as one.
+  if (runsOn(repo, node) || heldLaunchTasks(repo, node) > 0) return false;
+  const links = issueLinks(repo, node);
+  if (links.unavailable) throw new Error(`could not read the sub-issues of #${node}: ${links.unavailable}`);
+  if (unfinishedChildren(links.children, { repo, parent: node }).length === 0) return false;
+  return childrenAtWork(repo, node, heldOn).length === 0;
+}
+
+/**
+ * Whether the run of `node` is still held on `heldOn`'s branch. The record stays on the
+ * thread when something other than the waker starts the node again (a person's command),
+ * so a claim after it ends the hold: a held run takes none.
+ */
+function isHeldOn(repo: string, node: number, heldOn: number): boolean {
+  const comments = listComments(repo, node);
+  const held = comments.findLastIndex(
+    (comment) =>
+      actorOfUserType(comment.user?.type) !== "person" &&
+      readBaseSyncHolds(comment.body ?? "").some((hold) => hold.on === heldOn),
+  );
+  if (held < 0) return false;
+  return !comments.slice(held + 1).some((comment) => readers.claim(comment.body ?? "") !== undefined);
 }
 
 /**
