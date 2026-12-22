@@ -143,8 +143,8 @@ export interface FollowUpRequest {
   readonly parentCommit: string;
   readonly differences: readonly OverwrittenPath[];
   /**
-   * Paths the release no longer ships that an earlier release did, whose content matches
-   * none of them: left in the tree because deleting a file somebody may have edited is
+   * Paths the release no longer ships that the release the tree came from did, whose
+   * content differs from its copy: left in the tree because deleting a file somebody may have edited is
    * not the update's call. Empty when there are none.
    */
   readonly modified: readonly string[];
@@ -247,8 +247,8 @@ export function followUpBody(request: FollowUpRequest): string {
           ...(modified.length === 0
             ? []
             : [
-                `\`${tag}\` no longer ships the paths below, and an earlier release did. The update did not delete ` +
-                  "them because their content matches no release that ever shipped them — somebody may have edited " +
+                `\`${tag}\` no longer ships the paths below, and \`${from}\` did. The update did not delete ` +
+                  "them because their content differs from that release's copy — somebody may have edited " +
                   "them, and a deletion on that guess could lose work. If nothing here is needed any more, delete each " +
                   `one in a commit on \`${branch}\` (\`git rm <path>\`); if one is, keep it and say so here.`,
                 "",
@@ -257,7 +257,7 @@ export function followUpBody(request: FollowUpRequest): string {
             ? []
             : [
                 `\`${tag}\` no longer ships the paths marked 権限 below, and the update meant to delete them: their ` +
-                  "content is an unedited copy of a past release's file. The push was refused because the update " +
+                  "content is an unedited copy of the file your release shipped. The push was refused because the update " +
                   "token's `workflow` scope was missing, so they stand on the branch. Delete each one in a commit on " +
                   `\`${branch}\` (\`git rm <path>\`) with a token that has the scope.`,
                 "",
