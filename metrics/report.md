@@ -706,15 +706,15 @@ Total: 10099 calls.
 
 | hour (UTC) | runs | calls | by workflow |
 | --- | --- | --- | --- |
-| 2026-12-22 15:00 | 40 | 6812 | Atomaton Check: 338, Atomaton Run Watch: 263, Atomaton Entry: 3, Atomaton Manual Comment: 2109, Atomaton Runner: 3061, Atomaton Validate PR: 265, Atomaton Sub-Issue Closed: 112, Atomaton Patrol: 661 |
+| 2026-12-22 15:00 | 40 | 6813 | Atomaton Check: 338, Atomaton Run Watch: 263, Atomaton Entry: 3, Atomaton Manual Comment: 2109, Atomaton Runner: 3061, Atomaton Validate PR: 265, Atomaton Sub-Issue Closed: 113, Atomaton Patrol: 661 |
 | 2026-12-22 16:00 | 41 | 5076 | Atomaton Run Watch: 117, Atomaton Manual Comment: 75, Atomaton Entry: 1663, Atomaton Check: 1691, Atomaton Runner: 1370, Atomaton Validate PR: 142, Atomaton Patrol: 11, Atomaton Deploy Entry: 0, Atomaton PR Entry: 5, Atomaton New Release: 2 |
-| 2026-12-22 17:00 | 54 | 5361 | Atomaton Sub-Issue Closed: 64, Atomaton Validate PR: 1126, Atomaton Run Watch: 186, Atomaton Manual Comment: 1328, Atomaton Check: 343, Atomaton New Release: 2, Atomaton Entry: 597, Atomaton Runner: 1713, Atomaton Patrol: 2 |
+| 2026-12-22 17:00 | 52 | 5361 | Atomaton Sub-Issue Closed: 64, Atomaton Run Watch: 186, Atomaton Manual Comment: 1328, Atomaton Check: 343, Atomaton Validate PR: 1126, Atomaton New Release: 2, Atomaton Entry: 597, Atomaton Runner: 1713, Atomaton Patrol: 2 |
 
 ### By run (latest 20)
 
 | run | workflow / job | endpoint | calls | core.used Δ |
 | --- | --- | --- | --- | --- |
-| **51096449028#1** |  |  | 70 |  |
+| **51096449028#1** |  |  | 71 |  |
 | 51096449028 | Atomaton Sub-Issue Closed / prune | `api repos/:repo/issues/:n/comments` | 16 |  |
 | 51096449028 | Atomaton Sub-Issue Closed / prune | `api repos/:repo/issues` | 2 |  |
 | 51096449028 | Atomaton Sub-Issue Closed / strip-turn-labels | `api repos/:repo/issues/:n` | 2 |  |
@@ -725,6 +725,7 @@ Total: 10099 calls.
 | 51096449028 | Atomaton Sub-Issue Closed / stop-run | `pr list` | 1 |  |
 | 51096449028 | Atomaton Sub-Issue Closed / branch-guard | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2059` | 1 |  |
 | 51096449028 | Atomaton Sub-Issue Closed / dashboard | `api graphql` | 42 |  |
+| 51096449028 | Atomaton Sub-Issue Closed / check | `api graphql` | 1 |  |
 | **51093908309#1** |  |  | 5 |  |
 | 51093908309 | Atomaton Manual Comment / parse | `api repos/:repo/issues/comments/:n` | 3 |  |
 | 51093908309 | Atomaton Manual Comment / parse | `api repos/:repo/collaborators/yuma-seno/permission` | 1 |  |
