@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T13:41:34.388Z",
-  "runNumber": "3458",
+  "generatedAt": "2026-12-22T13:43:57.426Z",
+  "runNumber": "3463",
   "issues": [
     {
       "number": 1958,
@@ -50,30 +50,6 @@
           "prs": []
         },
         {
-          "number": 2035,
-          "title": "Release の apply job が checks を polling で待つのをやめ、check の完了で次を起こす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2035",
-          "state": "running",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T13:40:09Z",
-          "prs": [
-            {
-              "number": 2044,
-              "title": "更新のたびに全リリースを取り直すのをやめ、更新元の 1 件とだけ比べる (#2035)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2044",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T13:40:53Z"
-            }
-          ]
-        },
-        {
           "number": 2043,
           "title": "タグの deploy 待ち（10 秒ごと最大 420 回の polling）をなくす",
           "url": "https://github.com/yuma-seno/atomaton/issues/2043",
@@ -110,6 +86,30 @@
           },
           "updatedAt": "2026-12-22T13:00:18Z",
           "prs": []
+        },
+        {
+          "number": 2035,
+          "title": "Release の apply job が checks を polling で待つのをやめ、check の完了で次を起こす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2035",
+          "state": "done",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T13:43:31Z",
+          "prs": [
+            {
+              "number": 2044,
+              "title": "更新のたびに全リリースを取り直すのをやめ、更新元の 1 件とだけ比べる (#2035)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2044",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T13:40:53Z"
+            }
+          ]
         },
         {
           "number": 2036,
@@ -258,10 +258,10 @@
         }
       ],
       "progress": {
-        "done": 2,
+        "done": 3,
         "total": 7
       },
-      "updatedAt": "2026-12-22T13:01:29Z",
+      "updatedAt": "2026-12-22T13:42:46Z",
       "prs": [
         {
           "number": 2019,
@@ -1198,7 +1198,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T13:41:14Z",
+      "updatedAt": "2026-12-22T13:43:56Z",
       "prs": []
     },
     {
