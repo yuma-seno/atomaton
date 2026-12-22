@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T19:58:10.933Z",
-  "runNumber": "3543",
+  "generatedAt": "2026-12-22T19:59:51.130Z",
+  "runNumber": "3548",
   "issues": [
     {
       "number": 2076,
@@ -101,7 +101,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-22T19:53:37Z"
+          "updatedAt": "2026-12-22T19:58:24Z"
         }
       ]
     },
@@ -1777,6 +1777,30 @@
       ]
     },
     {
+      "number": 2073,
+      "title": "report_to_owner を消し、子が動いている間に親を起こさない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2073",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T19:58:56Z",
+      "prs": [
+        {
+          "number": 2108,
+          "title": "report_to_owner を削除し、子が作業中の親を起こさないようにする (#2073)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2108",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T19:58:55Z"
+        }
+      ]
+    },
+    {
       "number": 2106,
       "title": "reload_environment が、状態を読めなかっただけの Issue を「is no longer open」と答える",
       "url": "https://github.com/yuma-seno/atomaton/issues/2106",
@@ -1827,20 +1851,6 @@
           "updatedAt": "2026-12-22T19:55:09Z"
         }
       ]
-    },
-    {
-      "number": 2073,
-      "title": "report_to_owner を消し、子が動いている間に親を起こさない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2073",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T18:38:32Z",
-      "prs": []
     },
     {
       "number": 2030,
