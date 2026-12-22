@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T14:19:56.669Z",
-  "runNumber": "3474",
+  "generatedAt": "2026-12-22T14:21:25.706Z",
+  "runNumber": "1715",
   "issues": [
     {
       "number": 1958,
@@ -31,7 +31,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T14:19:05Z"
+              "updatedAt": "2026-12-22T14:20:12Z"
             }
           ]
         },
@@ -79,7 +79,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-22T14:16:50Z"
+              "updatedAt": "2026-12-22T14:21:17Z"
             }
           ]
         },
@@ -94,7 +94,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T14:17:43Z",
+          "updatedAt": "2026-12-22T14:21:24Z",
           "prs": []
         },
         {
@@ -311,7 +311,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-22T14:19:53Z"
+              "updatedAt": "2026-12-22T14:21:22Z"
             }
           ]
         },
@@ -1390,9 +1390,9 @@
       ]
     },
     {
-      "number": 2048,
-      "title": "shell server stops answering after one command times out",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2048",
+      "number": 2052,
+      "title": "reviewer が欠陥を見つけても、エンジニアに渡さず人の番で終わることがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2052",
       "state": "running",
       "parent": null,
       "children": [],
@@ -1400,7 +1400,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T14:16:52Z",
+      "updatedAt": "2026-12-22T14:21:10Z",
       "prs": []
     },
     {
@@ -1414,13 +1414,13 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T14:16:22Z",
+      "updatedAt": "2026-12-22T14:20:55Z",
       "prs": []
     },
     {
-      "number": 2052,
-      "title": "reviewer が欠陥を見つけても、エンジニアに渡さず人の番で終わることがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2052",
+      "number": 2048,
+      "title": "shell server stops answering after one command times out",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2048",
       "state": "running",
       "parent": null,
       "children": [],
@@ -1428,7 +1428,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T14:14:18Z",
+      "updatedAt": "2026-12-22T14:16:52Z",
       "prs": []
     },
     {
@@ -1482,6 +1482,20 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2054,
+      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T14:21:24Z",
       "prs": []
     },
     {
@@ -10969,35 +10983,11 @@
               "updatedAt": "2026-12-07T17:00:29Z"
             }
           ]
-        },
-        {
-          "number": 1065,
-          "title": "github.ts: create_root_issue / create_pr / sync_branch が副作用の失敗を結果に反映しない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1065",
-          "state": "done",
-          "parent": 1058,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-07T17:02:06Z",
-          "prs": [
-            {
-              "number": 1075,
-              "title": "Report failed comments, dispatches and unmeasured counts as failures",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1075",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-07T16:58:53Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 3,
-        "total": 3
+        "done": 2,
+        "total": 2
       },
       "updatedAt": "2026-12-08T09:00:36Z",
       "prs": [
