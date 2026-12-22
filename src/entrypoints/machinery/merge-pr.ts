@@ -15,7 +15,8 @@
  * The actor is the machinery, because this is the release: the pull request declares a
  * version in `package.json`, which is a governed path, and merging it is the release
  * itself — see the `merge` paragraph in `.github/atomaton/config.yaml`. The exemption
- * is bounded by the pull request: the machinery merges only one it could have opened.
+ * is bounded by the pull request: the machinery merges only one marked for auto-merge
+ * and vouched for by the release job's provenance status.
  *
  * A refusal is a red step, never a silent one — the release pull request then stands
  * for a person, with the reason in the log.
@@ -25,6 +26,7 @@
  */
 import { parseArgs } from "node:util";
 import { executeMerge } from "../../adapters/github/merge-execution.ts";
+import { loadConfig } from "../../adapters/runner/config.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface MergePrArgs {
@@ -53,11 +55,13 @@ function main(): void {
   }
 
   // The merge is made with the ambient token — the workflow's own — so it fires no
-  // `push`, and the step's `dispatch-cd.ts` call is the bridge for the deploy.
+  // `push`, and `executeMerge` dispatches the deploy itself.
   const execution = executeMerge({
     repo,
     number,
     actor: "machinery",
+    // The same list the release workflow checked the bump against: written once, in config.
+    autoMerge: { releasePaths: loadConfig().release?.bump?.paths ?? [] },
     throwOnFailure: (message) => {
       console.error(`::error::#${number} could not be judged for merging: ${message}`);
       process.exit(1);

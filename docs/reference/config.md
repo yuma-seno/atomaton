@@ -39,6 +39,8 @@ This is the same check that runs as the required check on an agent's pull reques
 | `chain.labels.launched` | `atomaton/launched` | a label name |
 | `patrol.mode` | `on` | `on`, `off` |
 | `api_quota.defer_below` | `200` | a number ≥ 0; `0` never defers |
+| `release.bump.command` | unset | a non-empty command |
+| `release.bump.paths` | unset | a non-empty list of file paths |
 | `agents.on_config_finding` | `engineer` | an agent name; required |
 | `agents.on_agent_issue` | `atomaton` | an agent name, or `off`; required |
 | `tools.secrets` | `[]` | list of secret names |
@@ -214,6 +216,24 @@ The five state labels the machinery writes ([commands-and-labels.md](commands-an
 ### `patrol.mode`
 
 Whether the half-hourly pass may re-dispatch a turn nobody is taking up: an agent was asked for and started nothing, or a run ended and the next never began. `on` (default; also what an absent key means) lets it look; it dispatches again a few times, then tells a person. `off` reads the threads and starts nothing. It never touches a node a person is holding, a request from outside the repository, or a node whose run is queued or running.
+
+## `release`
+
+### `release.bump`
+
+How your repository changes its version, the only part of a release that differs between repositories. Unset (the default), the release workflow refuses and names this key.
+
+```yaml
+release:
+  bump:
+    command: "./.github/atomaton/scripts/bump-version.sh"   # receives patch|minor|major as $1
+    paths: ["package.json"]                                   # the only files it may change
+```
+
+- `command` runs in the release workflow on a checkout of the default branch, with no token. It receives `patch`, `minor` or `major` as `$1`. There is no contract for printing the version: whatever needs the new version reads the merged file.
+- `paths` lists the only files the command may change. After it runs, the workflow compares the changed files with `paths` and fails if anything else changed, or if nothing did. The merge gate checks the same list on the release pull request.
+- Both are required once `release.bump` is set; an empty `command` or a `paths` that is not a non-empty list is reported by the check on your pull request, naming the key.
+- The release pull request is opened by the workflow, so the repository setting "Allow GitHub Actions to create and approve pull requests" must be enabled.
 
 ## `api_quota`
 

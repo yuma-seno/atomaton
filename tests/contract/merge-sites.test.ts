@@ -108,15 +108,15 @@ describe("the places that make a merge", () => {
    * Every entrance to a merge is a call to the one module.
    *
    * Named rather than discovered, because the list IS the answer to "how many places
-   * merge": `merge_pr` (an agent), the update machinery (applying a release) and
-   * `merge-pr.ts` (the release workflow, which used to do it from bash). A fourth
+   * merge": `merge_pr` (an agent), the auto-merge job (`auto-merge.ts`, which merges the
+   * release and update pull requests the machinery opened) and `merge-pr.ts` (the release workflow, which used to do it from bash). A fourth
    * entrance that skips this list is caught by the first test; one that is added and
    * forgot to call the module is caught here.
    */
   test("every entrance to a merge goes through that module", () => {
     const entrances = [
       "src/entrypoints/tools/mcp/lib/github/merge.ts",
-      "src/entrypoints/machinery/update-atomaton.ts",
+      "src/entrypoints/machinery/auto-merge.ts",
       "src/entrypoints/machinery/merge-pr.ts",
     ];
     const notCalling = entrances.filter((path) => !readFileSync(path, "utf8").includes("executeMerge("));

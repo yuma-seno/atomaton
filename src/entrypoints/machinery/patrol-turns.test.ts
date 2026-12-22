@@ -1240,7 +1240,7 @@ describe("patrol-turns.ts", () => {
       const r = run(
         PASS,
         pullRequestRules([], {
-          listed: { body: "<!-- atomaton:update -->", created_at: hoursAgo(1) },
+          listed: { body: "<!-- atomaton:auto-merge=update -->", created_at: hoursAgo(1) },
           headCommittedAt: hoursAgo(1),
         }),
       );
