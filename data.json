@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T15:29:58.904Z",
-  "runNumber": "1725",
+  "generatedAt": "2026-12-22T15:31:00.342Z",
   "issues": [
     {
       "number": 1792,
@@ -1375,6 +1374,20 @@
       ]
     },
     {
+      "number": 2060,
+      "title": "PR や子が動いている間も、親の Issue に「人の返事待ち」の札が付く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2060",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:30:24Z",
+      "prs": []
+    },
+    {
       "number": 1957,
       "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1957",
@@ -1406,34 +1419,6 @@
           "updatedAt": "2026-12-21T12:25:17Z"
         }
       ]
-    },
-    {
-      "number": 2059,
-      "title": "途中の文と回答が改行なしでつながり、行頭の引き継ぎが読まれない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2059",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:28:53Z",
-      "prs": []
-    },
-    {
-      "number": 2060,
-      "title": "PR や子が動いている間も、親の Issue に「人の返事待ち」の札が付く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2060",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:27:02Z",
-      "prs": []
     },
     {
       "number": 2056,
@@ -1602,6 +1587,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 2059,
+      "title": "途中の文と回答が改行なしでつながり、行頭の引き継ぎが読まれない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2059",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:30:58Z",
       "prs": []
     },
     {
