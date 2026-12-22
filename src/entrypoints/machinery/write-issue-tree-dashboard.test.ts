@@ -5,18 +5,26 @@ import { join } from "node:path";
 import {
   agentOf,
   checksOf,
-  collectIssues,
+  collectAll,
   commentersOf,
   issueDataOf,
   issuesForPr,
   prDataOf,
+  publishDashboard,
+  updateSnapshot,
   repoCoordinates,
   type CommentNode,
   type GraphqlReader,
   type IssueNode,
   type PrNode,
 } from "./write-issue-tree-dashboard.ts";
-import { removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import {
+  assembleSnapshot,
+  renderDashboardData,
+  snapshotFromData,
+  type Snapshot,
+} from "../../domain/record/issue-tree-dashboard-data.ts";
+import { hermeticEnv, removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 import { DISPATCH_TAG } from "../../adapters/github/tags.ts";
 import type { FakeGhRule } from "./testing/harness.ts";
 
@@ -46,38 +54,28 @@ function node(overrides: Partial<IssueNode> & { number: number }): IssueNode {
   };
 }
 
+const collectIssues = (coords: { owner: string; name: string }, read: GraphqlReader) =>
+  assembleSnapshot(collectAll(coords, read)).issues;
+
 function comment(login: string, body = "", avatarUrl = `https://avatars.example/${login}`): CommentNode {
   return { author: { login, avatarUrl }, body };
 }
 
 describe("checksOf", () => {
-  test("no commit reported yet is pending, not success", () => {
-    expect(checksOf(pr({ number: 1 }))).toBe("PENDING");
+  const rolled = (state: string) => checksOf(pr({ number: 1, commits: { nodes: [{ commit: { statusCheckRollup: { state } } }] } }));
+
+  // Check runs that all passed, with no commit status at all, roll up to SUCCESS.
+  test("GitHub's combined verdict is the pull request's", () => {
+    expect(rolled("SUCCESS")).toBe("SUCCESS");
+    expect(rolled("FAILURE")).toBe("FAILURE");
+    expect(rolled("ERROR")).toBe("FAILURE");
+    expect(rolled("PENDING")).toBe("PENDING");
+    expect(rolled("EXPECTED")).toBe("PENDING");
   });
 
-  test("a failed check run or commit status is failing", () => {
-    expect(checksOf(pr({
-      number: 1,
-      commits: { nodes: [{ commit: { status: { state: "SUCCESS" }, checkSuites: { nodes: [{ conclusion: "FAILURE" }] } } }] },
-    }))).toBe("FAILURE");
-    expect(checksOf(pr({
-      number: 2,
-      commits: { nodes: [{ commit: { status: { state: "ERROR" } } }] },
-    }))).toBe("FAILURE");
-  });
-
-  test("success, with skipped suites still success", () => {
-    expect(checksOf(pr({
-      number: 1,
-      commits: { nodes: [{ commit: { status: { state: "SUCCESS" }, checkSuites: { nodes: [{ conclusion: "SUCCESS" }, { conclusion: "SKIPPED" }] } } }] },
-    }))).toBe("SUCCESS");
-  });
-
-  test("a failure anywhere among the suites is failing", () => {
-    expect(checksOf(pr({
-      number: 1,
-      commits: { nodes: [{ commit: { status: { state: "SUCCESS" }, checkSuites: { nodes: [{ conclusion: "TIMED_OUT" }] } } }] },
-    }))).toBe("FAILURE");
+  test("a head with nothing reported is none", () => {
+    expect(checksOf(pr({ number: 1 }))).toBe("NONE");
+    expect(checksOf(pr({ number: 1, commits: { nodes: [{ commit: { statusCheckRollup: null } }] } }))).toBe("NONE");
   });
 });
 
@@ -206,7 +204,7 @@ describe("issueDataOf and prDataOf", () => {
       labels: { nodes: [{ name: "atomaton/waiting-for-person" }] },
       author: { login: "engineer", avatarUrl: "https://avatars.example/e" },
       comments: { nodes: [comment("reviewer", "_run by [reviewer](https://example.com/run/2)_")] },
-      commits: { nodes: [{ commit: { status: { state: "SUCCESS" } } }] },
+      commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
     }));
     expect(data).toMatchObject({
       number: 8,
@@ -421,7 +419,7 @@ describe("the page a close writes", () => {
     const result = page(["--stdout", "--json", "--run-number", "42"]);
     expect(result.status).toBe(0);
     const data = JSON.parse(result.stdout);
-    expect(data.schemaVersion).toBe(1);
+    expect(data.schemaVersion).toBe(2);
     expect(data.runNumber).toBe("42");
     const numbers: Record<number, string> = {};
     const walk = (nodes: { number: number; state: string; children: unknown[] }[]): void => {
@@ -432,5 +430,171 @@ describe("the page a close writes", () => {
     };
     walk(data.issues);
     expect(numbers[7]).toBe("done");
+  });
+});
+
+/** A repository the queries are answered from, paged and ordered as GitHub does it. */
+function repository(issues: IssueNode[], prs: PrNode[], parents: Record<number, number> = {}) {
+  const calls: string[] = [];
+  const paged = <T extends { updatedAt: string }>(nodes: T[], cursor: string | number | undefined) => {
+    const sorted = [...nodes].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    const from = Number(cursor || 0);
+    const more = from + 80 < sorted.length;
+    return { pageInfo: { hasNextPage: more, endCursor: more ? String(from + 80) : null }, nodes: sorted.slice(from, from + 80) };
+  };
+  const read = (<T,>(query: string, variables: Record<string, string | number>): T => {
+    calls.push(query);
+    if (query.includes("issues(first: 80")) return { repository: { issues: paged(issues, variables.cursor) } } as T;
+    if (query.includes("pullRequests(first: 80")) {
+      const list = query.includes("states: [OPEN]") ? prs.filter((p) => p.state === "OPEN") : prs;
+      return { repository: { pullRequests: paged(list, variables.cursor) } } as T;
+    }
+    const aliases = [...query.matchAll(/n(\d+): issueOrPullRequest/g)].map((m) => Number(m[1]));
+    return {
+      repository: Object.fromEntries(aliases.map((n) => [`n${n}`, historyOf(n, parents[n] ? [addedUnder(parents[n])] : [])])),
+    } as T;
+  }) as GraphqlReader;
+  return { read, calls };
+}
+
+const COORDS = { owner: "owner", name: "repo" };
+const old = "2026-01-01T00:00:00Z";
+const later = "2026-12-13T13:00:00Z";
+const green = { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] };
+
+const dataOf = (snapshot: Snapshot) =>
+  renderDashboardData(snapshot, { repo: "owner/repo" }, "2026-12-13T12:00:00.000Z");
+
+describe("collecting everything", () => {
+  test("more than 400 closed issues lose no parent, child or pull request", () => {
+    const closed = Array.from({ length: 450 }, (_, i) => node({ number: i + 10, state: "CLOSED" }));
+    const issues = [node({ number: 1, state: "CLOSED", updatedAt: old }), node({ number: 2, state: "CLOSED", updatedAt: old }), ...closed];
+    const { read } = repository(issues, [pr({ number: 900, state: "MERGED", headRefName: "atomaton/issue-1" })], { 2: 1 });
+    const data = dataOf(collectAll(COORDS, read));
+    const parent = data.issues.find((i) => i.number === 1)!;
+    expect(parent.children.map((c) => c.number)).toEqual([2]);
+    expect(parent.prs.map((p) => p.number)).toEqual([900]);
+    expect(data.truncated).toEqual([]);
+  });
+
+  test("a walk that hits its bound says so", () => {
+    const endless = (<T,>(query: string): T => {
+      const conn = { pageInfo: { hasNextPage: true, endCursor: "x" }, nodes: [] };
+      return { repository: query.includes("issues(first") ? { issues: conn } : { pullRequests: conn } } as T;
+    }) as GraphqlReader;
+    expect(collectAll(COORDS, endless).truncated).toEqual(["issues", "pullRequests"]);
+  });
+
+  test("a pull request naming no known issue is listed apart", () => {
+    const { read } = repository([node({ number: 1 })], [
+      pr({ number: 5, headRefName: "release/1.0" }),
+      pr({ number: 6, headRefName: "x", body: "Closes #404" }),
+      pr({ number: 7, headRefName: "atomaton/issue-1" }),
+    ]);
+    const data = dataOf(collectAll(COORDS, read));
+    expect(data.unlinkedPrs.map((p) => p.number)).toEqual([6, 5]);
+    expect(data.issues[0]!.prs.map((p) => p.number)).toEqual([7]);
+  });
+
+  test("a pull request that needs a person shows on its issue's and the parent's row", () => {
+    const { read } = repository(
+      [node({ number: 1 }), node({ number: 2 })],
+      [pr({ number: 5, headRefName: "atomaton/issue-2", labels: { nodes: [{ name: "atomaton/waiting-for-person" }] } })],
+      { 2: 1 },
+    );
+    const root = dataOf(collectAll(COORDS, read)).issues[0]!;
+    expect([root.state, root.subtreeState]).toEqual(["open", "needs"]);
+    expect([root.children[0]!.state, root.children[0]!.subtreeState]).toEqual(["open", "needs"]);
+  });
+});
+
+describe("updating the published data", () => {
+  const before = {
+    issues: [
+      node({ number: 1, updatedAt: old }),
+      node({ number: 2, updatedAt: old }),
+      node({ number: 3, updatedAt: old }),
+      ...Array.from({ length: 100 }, (_, i) => node({ number: i + 100, state: "CLOSED", updatedAt: old })),
+    ],
+    prs: [
+      pr({ number: 5, updatedAt: old, headRefName: "atomaton/issue-2" }),
+      pr({ number: 6, updatedAt: old, headRefName: "release/1.0" }),
+      pr({ number: 7, updatedAt: old, headRefName: "atomaton/issue-3" }),
+      pr({ number: 8, updatedAt: old, headRefName: "feature", body: "Part of #50" }),
+    ],
+  };
+  const after = {
+    issues: [
+      ...before.issues.map((i) => (i.number === 1 ? node({ number: 1, state: "CLOSED", updatedAt: later }) : i)),
+      // New, and the issue PR 8 has been naming all along.
+      node({ number: 50, updatedAt: later }),
+    ],
+    prs: before.prs.map((p) => {
+      // CI finished: `updatedAt` did not move.
+      if (p.number === 5) return { ...p, commits: green };
+      if (p.number === 7) return { ...p, state: "MERGED" as const, updatedAt: later };
+      return p;
+    }),
+  };
+
+  test("an update of the published data.json equals a full rebuild, at a few calls", () => {
+    const first = collectAll(COORDS, repository(before.issues, before.prs, { 2: 1 }).read);
+    const published = JSON.stringify(dataOf(first));
+    const base = snapshotFromData(published, "owner/repo")!;
+    const incremental = repository(after.issues, after.prs, { 2: 1, 50: 1 });
+    const full = repository(after.issues, after.prs, { 2: 1, 50: 1 });
+    const updated = dataOf(updateSnapshot(base, COORDS, incremental.read));
+    expect(updated).toEqual(dataOf(collectAll(COORDS, full.read)));
+    expect(updated.issues.find((i) => i.number === 1)!.children.map((c) => c.number).sort()).toEqual([2, 50]);
+    // Changed issues, changed pull requests, open pull requests, one history batch.
+    expect(incremental.calls).toHaveLength(4);
+  });
+
+  test("a base that is absent, unreadable, of another schema or another repository is not built on", () => {
+    const good = dataOf(collectAll(COORDS, repository([node({ number: 1 })], []).read));
+    expect(snapshotFromData(JSON.stringify(good), "owner/repo")).toBeDefined();
+    expect(snapshotFromData("{", "owner/repo")).toBeUndefined();
+    expect(snapshotFromData(JSON.stringify({ ...good, schemaVersion: 1 }), "owner/repo")).toBeUndefined();
+    expect(snapshotFromData(JSON.stringify(good), "owner/other")).toBeUndefined();
+  });
+});
+
+describe("publishing", () => {
+  test("a refused push is rebuilt on the new tip, never written over it", () => {
+    const root = mkdtempSync(join(tmpdir(), "atomaton-publish-"));
+    const git = (dir: string, ...args: string[]) => {
+      const result = Bun.spawnSync(["git", "-C", dir, ...args], { env: hermeticEnv() });
+      expect(result.exitCode, result.stderr.toString()).toBe(0);
+      return result.stdout.toString();
+    };
+    // `publishDashboard` runs git in this process, where an inherited `GIT_DIR` would
+    // beat its `-C` and write the caller's repository.
+    const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !(key in hermeticEnv())));
+    for (const key of Object.keys(inherited)) if (key.startsWith("GIT_")) delete process.env[key];
+    try {
+      git(root, "init", "--bare", "origin.git");
+      for (const name of ["ours", "theirs"]) {
+        git(root, "clone", "origin.git", name);
+        git(join(root, name), "config", "user.email", "t@example.com");
+        git(join(root, name), "config", "user.name", "t");
+      }
+      const write = (content: string) => ({ files: { "data.json": content }, message: content });
+      expect(publishDashboard(() => write("first"), join(root, "theirs"))).toBeUndefined();
+
+      const seen: (string | undefined)[] = [];
+      const why = publishDashboard((published) => {
+        seen.push(published);
+        // Somebody else publishes while our first collection is under way.
+        if (seen.length === 1) publishDashboard(() => write("newer"), join(root, "theirs"));
+        return write(`ours on ${published}`);
+      }, join(root, "ours"));
+
+      expect(why).toBeUndefined();
+      expect(seen).toEqual(["first", "newer"]);
+      expect(git(join(root, "origin.git"), "show", "atomaton-dashboard:data.json")).toBe("ours on newer");
+    } finally {
+      for (const [key, value] of Object.entries(inherited)) process.env[key] = value;
+      removeTemp(root);
+    }
   });
 });
