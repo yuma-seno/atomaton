@@ -1,0 +1,494 @@
+diff --git a/src/entrypoints/machinery/release-pr.test.ts b/src/entrypoints/machinery/release-pr.test.ts
+new file mode 100644
+index 000000000..47a498ee2
+--- /dev/null
++++ b/src/entrypoints/machinery/release-pr.test.ts
+@@ -0,0 +1,69 @@
++/**
++ * release-pr.test.ts — the refusals of the release workflow's phases: no key, a release
++ * pull request already open, a change outside `release.bump.paths`, and no change.
++ */
++import { describe, expect, test } from "bun:test";
++import { spawnSync } from "node:child_process";
++import { writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { hermeticEnv, makeConfigDir, removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++
++const BUMP = (command: string) => ({ release: { bump: { command, paths: ["version.txt"] } } });
++
++function phase(config: Record<string, unknown>, name: string, rules: Parameters<typeof runWithFakeGh>[2] = {}) {
++  const dir = makeConfigDir(config);
++  try {
++    writeFileSync(join(dir, "version.txt"), "1\n");
++    for (const args of [["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "seed"]]) {
++      spawnSync("git", args, { cwd: dir, env: hermeticEnv() });
++    }
++    return runWithFakeGh(scriptPath("release-pr.ts"), ["--phase", name, "--repo", "o/r", "--bump", "patch"], {
++      cwd: dir,
++      ...rules,
++    });
++  } finally {
++    removeTemp(dir);
++  }
++}
++
++const openPrs = (body: string) => ({
++  rules: [{ match: ["pr", "list"], stdout: JSON.stringify([{ number: 7, body }]) }],
++});
++
++describe("release-pr guard", () => {
++  test("an unset key is refused, naming the key", () => {
++    const r = phase({}, "guard");
++    expect(r.status).toBe(1);
++    expect(r.stderr).toContain("release.bump");
++  });
++
++  test("an open marked release pull request refuses another", () => {
++    const r = phase(BUMP("true"), "guard", openPrs("<!-- atomaton:auto-merge=release -->"));
++    expect(r.status).toBe(1);
++    expect(r.stderr).toContain("#7");
++  });
++
++  test("an open pull request without the marker does not", () => {
++    expect(phase(BUMP("true"), "guard", openPrs("just a change")).status).toBe(0);
++  });
++});
++
++describe("release-pr bump", () => {
++  test("a change inside paths passes", () => {
++    const r = phase(BUMP("echo 2 > version.txt #"), "bump");
++    expect(r.stderr).toContain("release bump changed: version.txt");
++    expect(r.status).toBe(0);
++  });
++
++  test("a change outside paths fails, naming the file", () => {
++    const r = phase(BUMP("echo 2 > version.txt; echo x > other.txt #"), "bump");
++    expect(r.status).toBe(1);
++    expect(r.stderr).toContain("other.txt");
++  });
++
++  test("no change fails", () => {
++    const r = phase(BUMP("true #"), "bump");
++    expect(r.status).toBe(1);
++    expect(r.stderr).toContain("changed nothing");
++  });
++});
+diff --git a/src/entrypoints/machinery/release-pr.ts b/src/entrypoints/machinery/release-pr.ts
+new file mode 100644
+index 000000000..420a22d7e
+--- /dev/null
++++ b/src/entrypoints/machinery/release-pr.ts
+@@ -0,0 +1,166 @@
++#!/usr/bin/env bun
++/**
++ * release-pr.ts — the three steps of the shipped release workflow, one phase each.
++ *
++ * A release is a pull request that bumps the version; this opens it and ends. Nothing
++ * here waits for a check or a merge: the merge is `validate-pr`'s auto-merge job, which
++ * recognises the pull request by its marker, its bot author, the provenance status
++ * written below and the files it changed.
++ *
++ * ## Why three phases, not one
++ *
++ * The bump command is the repository's own code, and `GH_TOKEN` is what can push and
++ * open a pull request. So the phase that runs the command is given no token (the
++ * workflow's step carries none, and the checkout keeps none), and the phase that holds
++ * the token runs nothing the repository wrote.
++ *
++ *   guard   refuse when `release.bump` is unset or a marked release pull request is open
++ *   bump    run `release.bump.command <bump>`; fail unless exactly files inside
++ *           `release.bump.paths` changed
++ *   open    push `atomaton/release/<run id>`, open the pull request, write the provenance
++ *           status on its head, start its validation
++ *
++ * Usage: release-pr.ts --phase guard|bump|open --repo OWNER/REPO --bump patch|minor|major
++ */
++import { parseArgs } from "node:util";
++import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
++import { gh, gitRun } from "../../adapters/github/gh.ts";
++import { loadConfig } from "../../adapters/runner/config.ts";
++import { PROVENANCE_CONTEXT, autoMergeMarkerKind } from "../../domain/delivery/auto-merge.ts";
++import { pathClaimedBy } from "../../domain/delivery/path-patterns.ts";
++import { defineScript } from "./lib/script-ref.ts";
++
++export interface ReleasePrArgs {
++  phase: "guard" | "bump" | "open";
++  repo: string;
++  bump: string;
++}
++
++export const ref = defineScript<ReleasePrArgs>(import.meta.url);
++
++/** The marker the merge gate reads; its kind must be one `AUTO_MERGE_KINDS` knows. */
++export const RELEASE_MARKER = "<!-- atomaton:auto-merge=release -->";
++
++const BUMPS = ["patch", "minor", "major"];
++
++function fail(message: string): never {
++  console.error(`::error::${message}`);
++  process.exit(1);
++}
++
++/** `release.bump`, or the end of the run: an unset key is a refusal that names it. */
++function declaredBump(): { command: string; paths: string[] } {
++  const bump = loadConfig().release?.bump;
++  const command = bump?.command?.trim() ?? "";
++  const paths = bump?.paths ?? [];
++  if (!command || paths.length === 0) {
++    fail(
++      "`release.bump` is not set in .github/atomaton/config.yaml. Declare `release.bump.command` " +
++        "(run with patch, minor or major as $1) and `release.bump.paths` (the only files it may change).",
++    );
++  }
++  return { command, paths };
++}
++
++function guard(repo: string): void {
++  declaredBump();
++  const listed = gh("pr", "list", "--repo", repo, "--state", "open", "--limit", "100", "--json", "number,body");
++  if (listed.code !== 0) fail(`could not list open pull requests: ${listed.stderr.trim() || `gh exited ${listed.code}`}`);
++  const open = (JSON.parse(listed.stdout || "[]") as { number: number; body?: string }[]).filter(
++    (pr) => autoMergeMarkerKind(pr.body ?? "") === "release",
++  );
++  if (open.length > 0) {
++    fail(`a release pull request is already open (#${open[0]!.number}). Merge or close it before starting another.`);
++  }
++}
++
++/** Every path the working tree differs from HEAD in, untracked files included. */
++function changedPaths(): string[] {
++  // Two plain name lists rather than `status --porcelain`: its entries start with a
++  // space for an unstaged change, and `gitRun` trims its output.
++  const lists = [
++    gitRun("diff", "--name-only", "-z", "HEAD"),
++    gitRun("ls-files", "--others", "--exclude-standard", "-z"),
++  ];
++  const broken = lists.find((list) => list.code !== 0);
++  if (broken) fail(`git could not list the changed files: ${broken.stderr.trim()}`);
++  return lists.flatMap((list) => list.stdout.split("\0").filter(Boolean));
++}
++
++function bump(kind: string): void {
++  const { command, paths } = declaredBump();
++  // Not through gh.ts: this is the repository's own command, and it runs with the
++  // environment this step was given, which holds no token.
++  const ran = Bun.spawnSync(["bash", "-c", `${command} "$1"`, "release-bump", kind], {
++    stdout: "inherit",
++    stderr: "inherit",
++  });
++  if (ran.exitCode !== 0) fail(`\`${command} ${kind}\` exited ${ran.exitCode}.`);
++  const changed = changedPaths();
++  if (changed.length === 0) fail(`\`${command} ${kind}\` changed nothing, so there is no release to open.`);
++  const outside = changed.filter((file) => !pathClaimedBy(file, paths));
++  if (outside.length > 0) {
++    fail(`\`${command} ${kind}\` changed files outside \`release.bump.paths\`: ${outside.join(", ")}.`);
++  }
++  console.error(`release bump changed: ${changed.join(", ")}`);
++}
++
++function open(repo: string, kind: string): void {
++  const { paths } = declaredBump();
++  const token = process.env.GH_TOKEN ?? "";
++  const runId = process.env.GITHUB_RUN_ID ?? "";
++  if (!token || !runId) fail("GH_TOKEN and GITHUB_RUN_ID are required to open the release pull request.");
++  const branch = `atomaton/release/${runId}`;
++  const title = `release: ${kind} bump`;
++
++  const must = (result: { code: number; stderr: string }, what: string): void => {
++    if (result.code !== 0) fail(`${what} failed: ${result.stderr.trim() || `exit ${result.code}`}`);
++  };
++  must(gitRun("config", "user.name", "github-actions[bot]"), "git config");
++  must(gitRun("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"), "git config");
++  must(gitRun("checkout", "-q", "-b", branch), "git checkout");
++  // Only the declared paths: what the bump step verified is all that may be committed.
++  must(gitRun("add", "--", ...paths), "git add");
++  must(gitRun("commit", "-q", "-m", title), "git commit");
++  // The checkout keeps no credential, so the push carries the token in its URL.
++  must(
++    gitRun("push", `https://x-access-token:${token}@github.com/${repo}`, `HEAD:refs/heads/${branch}`),
++    `push of ${branch}`,
++  );
++
++  const body = `${RELEASE_MARKER}\n\nOpened by the release workflow: \`release.bump.command ${kind}\`. It merges when CI is green.`;
++  const created = gh("pr", "create", "--repo", repo, "--head", branch, "--title", title, "--body", body);
++  must(created, "opening the pull request");
++  const number = Number(/\/pull\/(\d+)/.exec(created.stdout)?.[1]);
++  if (!Number.isInteger(number)) fail(`the pull request was opened (${created.stdout.trim()}) but its number could not be read.`);
++
++  const head = gitRun("rev-parse", "HEAD").stdout.trim();
++  must(
++    gh(
++      "api", "-X", "POST", `repos/${repo}/statuses/${head}`,
++      "-f", "state=success", "-f", `context=${PROVENANCE_CONTEXT}`,
++      "-f", "description=Opened by the release workflow",
++    ),
++    "writing the provenance status",
++  );
++  if (!dispatchPrValidation(repo, number, branch, { head })) fail(`could not start validation for PR #${number}.`);
++  console.error(`opened release pull request #${number}; its merge is the auto-merge job's`);
++}
++
++function main(): void {
++  const { values } = parseArgs({
++    args: Bun.argv.slice(2),
++    options: { phase: { type: "string" }, repo: { type: "string" }, bump: { type: "string" } },
++  });
++  const repo = (values.repo ?? process.env.GITHUB_REPOSITORY ?? "").trim();
++  const kind = (values.bump ?? "").trim();
++  if (!BUMPS.includes(kind)) fail(`bump must be one of ${BUMPS.join(", ")}; got '${kind}'.`);
++  switch (values.phase) {
++    case "guard": return guard(repo);
++    case "bump": return bump(kind);
++    case "open": return open(repo, kind);
++    default: fail("usage: release-pr.ts --phase guard|bump|open --repo OWNER/REPO --bump patch|minor|major");
++  }
++}
++
++if (import.meta.main) main();
+diff --git a/src/workflows/actions/machinery-checkout.ts b/src/workflows/actions/machinery-checkout.ts
+index ca60db46b..9156d00a1 100644
+--- a/src/workflows/actions/machinery-checkout.ts
++++ b/src/workflows/actions/machinery-checkout.ts
+@@ -76,8 +76,14 @@ export const MACHINERY_ABS = "\${RUNNER_TEMP}/atomaton-machinery";
+  * The one checkout a job needs when it has no tree of its own to work in -- every
+  * workflow here but `atomaton-check` and `atomaton-runner`.
+  */
+-export function defaultBranchCheckout(name: string): ActionsCheckoutV4 {
+-  return new ActionsCheckoutV4({ name, with: { ref: DEFAULT_BRANCH_REF } });
++export function defaultBranchCheckout(
++  name: string,
++  options: { readonly persistCredentials?: false } = {},
++): ActionsCheckoutV4 {
++  // `persistCredentials: false` is for the one job that runs a repository's own command
++  // next to a token: the checkout must not leave that token in git's config for it to read.
++  const keep = options.persistCredentials === false ? { "persist-credentials": false } : {};
++  return new ActionsCheckoutV4({ name, with: { ref: DEFAULT_BRANCH_REF, ...keep } });
+ }
+ 
+ /**
+diff --git a/src/workflows/atomaton-release.wac.ts b/src/workflows/atomaton-release.wac.ts
+new file mode 100644
+index 000000000..bd5af3523
+--- /dev/null
++++ b/src/workflows/atomaton-release.wac.ts
+@@ -0,0 +1,119 @@
++import { runsOn } from "./actions/runs-on.ts";
++import { Workflow } from "@github-actions-workflow-ts/lib";
++import { DefinedJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep, startJob } from "./actions/base.ts";
++import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
++import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
++import { setupBunSteps } from "./actions/setup-bun.ts";
++import { ref as releasePrRef } from "../entrypoints/machinery/release-pr.ts";
++
++// Open a release: a pull request that bumps the version, and end.
++//
++// ## What it does not do
++//
++// It waits for nothing. The pull request is merged by the auto-merge job in
++// `atomaton-validate-pr` once CI is green, and the repository's own CD runs after the
++// merge as it does for any merge. Waiting for either is what made the release it
++// replaces spend hundreds of API calls polling.
++//
++// ## What the repository supplies
++//
++// Only how its version is bumped: `release.bump.command` (run with `patch`, `minor` or
++// `major` as `$1`) and `release.bump.paths` (the only files it may change). Atomaton
++// knows no stack. An unset key is a refusal that names it.
++//
++// ## Why the pull request is trusted to merge itself
++//
++// The merge gate does not take the marker in the body on its word: it also wants the
++// bot author, only `release.bump.paths` changed, and the `atomaton/auto-merge` commit
++// status this workflow writes on the head, which an agent holds no permission to write
++// (`statuses: write` is here and in no agent's token). The bump command runs in a step
++// with no token and a checkout that keeps no credential; the step that has the token
++// runs nothing the repository wrote.
++//
++// ## Why no secret
++//
++// Everything runs on `GITHUB_TOKEN`. That token's own events start no workflow, so the
++// pull request's validation is dispatched explicitly (`dispatchPrValidation`).
++
++const releasePr = (phase: "guard" | "bump" | "open") =>
++  `${scriptCommandWithArgs(WORKTREE_MACHINERY, releasePrRef, {
++    phase,
++    repo: "\${REPO}",
++    bump: "\${BUMP}",
++  })}\n`;
++
++const inputs = { REPO: "${{ github.repository }}", BUMP: "${{ inputs.bump }}" };
++
++export const atomatonRelease = new Workflow("atomaton-release", {
++  name: "Atomaton Release",
++  on: {
++    workflow_dispatch: {
++      inputs: {
++        bump: {
++          description: "Which part of the version to bump.",
++          required: true,
++          type: "choice",
++          options: ["patch", "minor", "major"],
++        },
++      },
++    },
++  },
++  permissions: { contents: "read" },
++  concurrency: { group: "atomaton-release", "cancel-in-progress": false },
++}).addJobs(
++  startJob(
++    "refuse-bot",
++    { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES },
++    [
++      new TypedOutputsStep({
++        name: "Refuse a non-human trigger",
++        shell: "bash",
++        env: { ACTOR: "${{ github.triggering_actor }}" },
++        run: `case "$ACTOR" in
++  *'[bot]'|github-actions)
++    echo "::error::$ACTOR is not a person. This workflow is dispatched by hand, on purpose."
++    exit 1
++    ;;
++esac
++echo "dispatched by $ACTOR"
++`,
++      }),
++    ],
++  )
++    .then(
++      (refuseJob) =>
++        new DefinedJob(
++          "release",
++          {
++            "runs-on": runsOn("default"),
++            "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
++            needs: [refuseJob],
++            permissions: { contents: "write", "pull-requests": "write", actions: "write", statuses: "write" },
++          },
++          [
++            defaultBranchCheckout("Checkout the default branch, keeping no credential", { persistCredentials: false }),
++            ...setupBunSteps(),
++            new TypedOutputsStep({
++              name: "Refuse when release.bump is unset or a release pull request is open",
++              shell: "bash",
++              env: { GH_TOKEN: "${{ github.token }}", ...inputs },
++              run: releasePr("guard"),
++            }),
++            // No `env` token: this is the repository's command.
++            new TypedOutputsStep({
++              name: "Run the bump, and check what it changed",
++              shell: "bash",
++              env: inputs,
++              run: releasePr("bump"),
++            }),
++            new TypedOutputsStep({
++              name: "Open the release pull request and start its validation",
++              shell: "bash",
++              env: { GH_TOKEN: "${{ github.token }}", ...inputs },
++              run: releasePr("open"),
++            }),
++          ],
++        ),
++    )
++    .jobs(),
++);
+diff --git a/tests/contract/push-sites.test.ts b/tests/contract/push-sites.test.ts
+index 81e977f46..1becc31b9 100644
+--- a/tests/contract/push-sites.test.ts
++++ b/tests/contract/push-sites.test.ts
+@@ -21,6 +21,7 @@ const ALLOWED_PUSH_FILES: Record<string, string> = {
+   "src/entrypoints/machinery/prune-atomaton-data.ts": "pushes the atomaton data branch.",
+   "src/entrypoints/machinery/write-issue-tree-dashboard.ts": "pushes the dashboard branch.",
+   "src/entrypoints/machinery/lib/atomaton-data.ts": "pushes the atomaton data branch.",
++  "src/entrypoints/machinery/release-pr.ts": "pushes its own `atomaton/release/<run id>` branch, then starts its validation through `dispatchPrValidation`.",
+   "src/entrypoints/machinery/update-atomaton.ts": "force-pushes only its own update branch.",
+   "src/entrypoints/tools/hooks/shell-guard.ts": "names `push` in the list of commands it REFUSES an agent.",
+ };
+diff --git a/tests/contract/release-workflow.test.ts b/tests/contract/release-workflow.test.ts
+new file mode 100644
+index 000000000..70d0694fd
+--- /dev/null
++++ b/tests/contract/release-workflow.test.ts
+@@ -0,0 +1,83 @@
++/**
++ * release-workflow.test.ts — the shipped release workflow stays a workflow that opens a
++ * marked pull request and ends.
++ *
++ * Pinned because each of these is one edit from being lost without a red run: a
++ * secret, a wait, or a widened permission would still produce a green release.
++ */
++import { describe, expect, test } from "bun:test";
++import { readFileSync } from "node:fs";
++import { PROVENANCE_CONTEXT, autoMergeMarkerKind } from "../../src/domain/delivery/auto-merge.ts";
++import { RELEASE_MARKER } from "../../src/entrypoints/machinery/release-pr.ts";
++
++type Step = { name?: string; run?: string; env?: Record<string, string>; uses?: string; with?: Record<string, unknown> };
++type Doc = {
++  on?: { workflow_dispatch?: { inputs?: Record<string, { options?: string[] }> } } & Record<string, unknown>;
++  permissions?: Record<string, string>;
++  jobs?: Record<string, { permissions?: Record<string, string>; steps?: Step[]; needs?: string[] }>;
++};
++
++const TEXT = readFileSync("dist/.github/workflows/atomaton-release.yml", "utf8");
++const doc = Bun.YAML.parse(TEXT) as Doc;
++const release = doc.jobs?.release;
++const steps = (release?.steps ?? []) as Step[];
++const SOURCE = readFileSync("src/entrypoints/machinery/release-pr.ts", "utf8");
++
++describe("the release workflow", () => {
++  test("it is dispatched by hand with one input, the bump", () => {
++    expect(Object.keys(doc.on ?? {})).toEqual(["workflow_dispatch"]);
++    const inputs = doc.on?.workflow_dispatch?.inputs ?? {};
++    expect(Object.keys(inputs)).toEqual(["bump"]);
++    expect(inputs.bump?.options).toEqual(["patch", "minor", "major"]);
++  });
++
++  test("it has a bot refusal and the release job, in that order", () => {
++    expect(Object.keys(doc.jobs ?? {})).toEqual(["refuse-bot", "release"]);
++    expect(release?.needs).toEqual(["refuse-bot"]);
++  });
++
++  test("the release job can write contents, pull requests, statuses and dispatch, and nothing else", () => {
++    expect(release?.permissions).toEqual({
++      contents: "write",
++      "pull-requests": "write",
++      actions: "write",
++      statuses: "write",
++    });
++    expect(doc.permissions).toEqual({ contents: "read" });
++  });
++
++  test("no secret is read", () => {
++    expect(TEXT).not.toContain("secrets.");
++  });
++
++  test("the checkout keeps no credential", () => {
++    const checkout = steps.find((step) => step.uses?.startsWith("actions/checkout"));
++    expect(checkout?.with?.["persist-credentials"]).toBe(false);
++  });
++
++  test("the step that runs the repository's bump command holds no token", () => {
++    const bump = steps.find((step) => step.run?.includes('--phase "bump"'));
++    expect(bump).toBeDefined();
++    expect(Object.keys(bump?.env ?? {}).filter((name) => /TOKEN/.test(name))).toEqual([]);
++    const withToken = steps.filter((step) => step.env?.GH_TOKEN !== undefined).map((step) => step.run);
++    expect(withToken.every((run) => !run?.includes('--phase "bump"'))).toBe(true);
++  });
++
++  test("nothing polls, watches or sleeps, and no raw gh call is made from bash", () => {
++    expect(TEXT).not.toMatch(/--watch|\bsleep\b|\bwhile\b|\buntil\b|\bgh\s/);
++  });
++});
++
++describe("the pull request it opens", () => {
++  test("carries the marker the merge gate reads, of kind release", () => {
++    expect(RELEASE_MARKER).toBe("<!-- atomaton:auto-merge=release -->");
++    expect(autoMergeMarkerKind(RELEASE_MARKER)).toBe("release");
++  });
++
++  test("is vouched for by the provenance status, and started through gh.ts", () => {
++    expect(SOURCE).toContain("PROVENANCE_CONTEXT");
++    expect(PROVENANCE_CONTEXT).toBe("atomaton/auto-merge");
++    expect(SOURCE).toContain("dispatchPrValidation");
++    expect(SOURCE).not.toMatch(/Bun\.spawn(Sync)?\(\["gh"|--watch|setTimeout|sleep/);
++  });
++});
