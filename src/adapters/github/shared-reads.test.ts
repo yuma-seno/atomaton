@@ -90,8 +90,8 @@ sharedReads(() => readIssueObject("o/r", 5)); sharedReads(() => readIssueObject(
       { match: ["repos/o/r/issues/4"], stdout: JSON.stringify({ state: "open", body: "" }) },
     ]);
     const rest = made.filter((call) => !call.startsWith("api graphql"));
-    expect(rest).toEqual([...new Set(rest)]);
+    expect(rest.length).toBe(new Set(rest).size);
     const asked = made.join("\n").match(/n\d+: issueOrPullRequest/g) ?? [];
-    expect(asked).toEqual([...new Set(asked)]);
+    expect(asked.length).toBe(new Set(asked).size);
   });
 });
