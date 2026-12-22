@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T19:43:28.297Z",
-  "runNumber": "3537",
+  "generatedAt": "2026-12-22T19:45:57.891Z",
+  "runNumber": "1765",
   "issues": [
     {
       "number": 2076,
@@ -1777,6 +1777,20 @@
       ]
     },
     {
+      "number": 2106,
+      "title": "reload_environment が、状態を読めなかっただけの Issue を「is no longer open」と答える",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2106",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T19:45:56Z",
+      "prs": []
+    },
+    {
       "number": 2085,
       "title": "search: issue-index.json が大きくなりすぎて atomaton-index への push が拒否され、毎回インデックスを作り直している",
       "url": "https://github.com/yuma-seno/atomaton/issues/2085",
@@ -1883,20 +1897,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
-      "prs": []
-    },
-    {
-      "number": 2106,
-      "title": "reload_environment が、状態を読めなかっただけの Issue を「is no longer open」と答える",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2106",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T19:43:07Z",
       "prs": []
     },
     {
