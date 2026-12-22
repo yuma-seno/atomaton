@@ -96218,6 +96218,50 @@
       ]
     },
     {
+      "path": "sessions/issue-2072/atomaton.json",
+      "agent": "atomaton",
+      "messages": 53,
+      "calls": 24,
+      "failed": 2,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "get_issue": 1,
+        "grep": 10,
+        "glob": 1,
+        "get_issue_comments": 1,
+        "read": 10,
+        "load_skill": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-22T17:06:06Z",
+          "ended": "2026-12-22T17:06:39Z",
+          "seconds": 33,
+          "ended_because": "completed",
+          "messages": 53,
+          "compactions": 0,
+          "iterations": 12,
+          "server_calls": {
+            "files": {
+              "glob": 1,
+              "grep": 10,
+              "read": 10
+            },
+            "github": {
+              "get_issue": 1,
+              "get_issue_comments": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2073/atomaton.json",
       "agent": "atomaton",
       "messages": 29,
@@ -96257,6 +96301,73 @@
             "github": {
               "get_issue": 1,
               "get_issue_comments": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2073/engineer.json",
+      "agent": "engineer",
+      "messages": 123,
+      "calls": 59,
+      "failed": 2,
+      "refused": 0,
+      "skills": [
+        "conventions",
+        "japanese",
+        "invariant-shape"
+      ],
+      "reported": false,
+      "tools": {
+        "load_skill": 3,
+        "bash": 26,
+        "read": 14,
+        "delegate_large": 1,
+        "grep": 5,
+        "edit": 5,
+        "glob": 1,
+        "write": 1,
+        "commit_and_push": 1,
+        "create_root_issue": 1,
+        "reload_environment": 1
+      },
+      "acts": {
+        "other": 17,
+        "open": 5,
+        "search": 2,
+        "edit": 2
+      },
+      "runs": [
+        {
+          "started": "2026-12-22T16:54:24Z",
+          "ended": "2026-12-22T17:06:36Z",
+          "seconds": 732,
+          "ended_because": "completed",
+          "messages": 123,
+          "compactions": 0,
+          "iterations": 43,
+          "server_calls": {
+            "atomaton_env": {
+              "reload_environment": 1
+            },
+            "delegate": {
+              "delegate_large": 1
+            },
+            "files": {
+              "edit": 5,
+              "glob": 1,
+              "grep": 5,
+              "read": 14,
+              "write": 1
+            },
+            "github": {
+              "commit_and_push": 1,
+              "create_root_issue": 1
+            },
+            "shell": {
+              "bash": 26
             }
           },
           "loop_recoveries": 0
@@ -162015,6 +162126,30 @@
       }
     },
     {
+      "runId": "51115098068",
+      "attempt": "1",
+      "workflow": "Atomaton Manual Comment",
+      "job": "parse",
+      "at": "2026-12-22T17:07:31.697Z",
+      "counts": {
+        "api repos/:repo/issues/comments/:n": 4,
+        "api repos/:repo/collaborators/yuma-seno/permission": 1,
+        "api repos/:repo/issues/:n/comments": 7,
+        "run list": 4,
+        "api repos/:repo/actions/runs/:n/jobs": 1,
+        "api repos/:repo/issues/:n": 5,
+        "pr list": 1,
+        "api graphql": 1,
+        "issue comment": 2,
+        "label create": 1,
+        "api repos/:repo/issues/:n/labels/atomaton%2Fin-progress": 1,
+        "api repos/:repo/issues/:n/labels": 1,
+        "pr view": 1,
+        "api repos/:repo/rules/branches/atomaton/issue-1991": 1,
+        "api repos/:repo/commits/86de8e883de478a8c3dbe034f11786da4d14789f/check-runs": 1
+      }
+    },
+    {
       "runId": "51115728571",
       "attempt": "1",
       "workflow": "Atomaton Run Watch",
@@ -162304,6 +162439,30 @@
       }
     },
     {
+      "runId": "51115081450",
+      "attempt": "1",
+      "workflow": "Atomaton Manual Comment",
+      "job": "parse",
+      "at": "2026-12-22T17:06:59.862Z",
+      "counts": {
+        "api repos/:repo/issues/comments/:n": 6,
+        "api repos/:repo/collaborators/yuma-seno/permission": 1,
+        "api repos/:repo/issues/:n/comments": 7,
+        "run list": 4,
+        "api repos/:repo/actions/runs/:n/jobs": 1,
+        "api repos/:repo/issues/:n": 5,
+        "pr list": 1,
+        "api graphql": 1,
+        "issue comment": 2,
+        "label create": 1,
+        "api repos/:repo/issues/:n/labels/atomaton%2Fin-progress": 1,
+        "api repos/:repo/issues/:n/labels": 1,
+        "pr view": 1,
+        "api repos/:repo/rules/branches/main": 1,
+        "api repos/:repo/commits/6fad205d11aa0f865101ffd66c06bd13a996c45a/check-runs": 1
+      }
+    },
+    {
       "runId": "51111592515",
       "attempt": "1",
       "workflow": "Atomaton Runner",
@@ -162327,6 +162486,18 @@
       "coreUsed": {
         "start": 98,
         "end": 1349
+      }
+    },
+    {
+      "runId": "51116303535",
+      "attempt": "1",
+      "workflow": "Atomaton Manual Comment",
+      "job": "parse",
+      "at": "2026-12-22T17:07:19.378Z",
+      "counts": {
+        "api repos/:repo/issues/comments/:n": 3,
+        "api repos/:repo/collaborators/yuma-seno/permission": 1,
+        "api repos/:repo/issues/:n/comments": 1
       }
     },
     {
@@ -162404,6 +162575,35 @@
         "pr list": 8,
         "issue create": 7,
         "issue close": 1
+      }
+    },
+    {
+      "runId": "51112991706",
+      "attempt": "1",
+      "workflow": "Atomaton Entry",
+      "job": "run",
+      "at": "2026-12-22T17:06:35.011Z",
+      "counts": {
+        "api rate_limit": 2,
+        "api repos/:repo/issues/:n": 13,
+        "api repos/:repo/git/matching-refs/heads/atomaton/issue-2076": 1,
+        "api graphql": 118,
+        "api repos/:repo/issues/:n/comments": 28,
+        "pr list": 1,
+        "api repos/:repo/issues/comments/:n": 4,
+        "api repos/:repo/collaborators": 1,
+        "label create": 2,
+        "api repos/:repo/issues/:n/labels": 2,
+        "api repos/:repo/issues/comments": 1,
+        "api repos/:repo/actions/artifacts": 5,
+        "api repos/:repo/actions/artifacts/:n/zip": 401,
+        "api repos/:repo/actions/runs/:n": 2,
+        "run list": 8,
+        "api repos/:repo/actions/runs/:n/jobs": 2
+      },
+      "coreUsed": {
+        "start": 808,
+        "end": 140
       }
     },
     {
