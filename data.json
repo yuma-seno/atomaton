@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T17:34:27.102Z",
-  "runNumber": "3505",
+  "generatedAt": "2026-12-22T18:13:07.297Z",
+  "runNumber": "3506",
   "issues": [
     {
       "number": 1886,
@@ -1558,6 +1558,30 @@
       "parent": null,
       "children": [
         {
+          "number": 2083,
+          "title": "子孫が動いている間は、人の操作でも親のエージェントを起こさない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2083",
+          "state": "running",
+          "parent": 2076,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T18:13:06Z",
+          "prs": [
+            {
+              "number": 2094,
+              "title": "子孫が動いているノードでは、エージェントを起こさない (#2083)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2094",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T18:08:22Z"
+            }
+          ]
+        },
+        {
           "number": 2082,
           "title": "!stop が、届いた子・孫の待ちも解いて人の番にする",
           "url": "https://github.com/yuma-seno/atomaton/issues/2082",
@@ -1569,20 +1593,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-22T17:30:55Z",
-          "prs": []
-        },
-        {
-          "number": 2083,
-          "title": "子孫が動いている間は、人の操作でも親のエージェントを起こさない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2083",
-          "state": "running",
-          "parent": 2076,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T17:17:36Z",
           "prs": []
         },
         {
