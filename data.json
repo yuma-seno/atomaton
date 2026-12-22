@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T03:17:25.715Z",
-  "runNumber": "3424",
+  "generatedAt": "2026-12-22T03:17:58.115Z",
+  "runNumber": "3426",
   "issues": [
     {
       "number": 1958,
@@ -1074,20 +1074,6 @@
       "prs": []
     },
     {
-      "number": 2027,
-      "title": "v0.45.21 workflows fail to start: job-level env uses runner.temp",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2027",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T03:17:16Z",
-      "prs": []
-    },
-    {
       "number": 1991,
       "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
       "url": "https://github.com/yuma-seno/atomaton/issues/1991",
@@ -1223,7 +1209,21 @@
         "done": 4,
         "total": 6
       },
-      "updatedAt": "2026-12-22T03:15:36Z",
+      "updatedAt": "2026-12-22T03:17:57Z",
+      "prs": []
+    },
+    {
+      "number": 2027,
+      "title": "v0.45.21 workflows fail to start: job-level env uses runner.temp",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2027",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T03:17:16Z",
       "prs": []
     },
     {
