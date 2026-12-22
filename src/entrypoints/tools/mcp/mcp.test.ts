@@ -8415,6 +8415,37 @@ describe("mcp/atomaton.ts", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 15000);
+
+  // #2106: a rate limit on the state read was answered as "#12 is no longer open".
+  test("a reload whose target state cannot be read says so rather than calling it closed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-reload-unreadable-"));
+    const log = join(dir, "gh.log");
+    const rules = [
+      { match: ["api", "issues/12/comments"], stdout: "[]" },
+      { match: ["api", "issues/12"], code: 1, stdout: "HTTP 403: API rate limit exceeded for installation" },
+      { match: ["issue", "comment", "12"], stdout: "https://github.com/owner/repo/issues/12#issuecomment-999" },
+      { match: ["api", "--method", "DELETE"], stdout: "" },
+    ];
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 52, method: "tools/call",
+          params: { name: "reload_environment", arguments: { reason: "a system package is missing" } },
+        },
+        { ...fakeGhEnv(dir, rules, log), NUMBER: "12", TYPE: "issue", AGENT: "engineer", ATOMATON_RELOAD_COUNT: "0" },
+      );
+      expect(r.result.isError).toBe(true);
+      const text = r.result.content[0].text;
+      expect(text).toContain("could not be read");
+      expect(text).toContain("rate limit");
+      expect(text).toContain("call reload_environment again");
+      expect(text).not.toContain("no longer open");
+      expect(text).not.toContain("rather than retrying");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30000);
 });
 
 /**

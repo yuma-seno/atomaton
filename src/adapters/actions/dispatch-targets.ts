@@ -919,6 +919,8 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
       return "Work under the issue is running, so nothing was started on it.";
     case "refused-closed":
       return "The issue is closed, so nothing was started on it and nothing will be.";
+    case "refused-unreadable":
+      return `The issue's state could not be read, so nothing was started on it: a person can start it by commenting \`/${agent}\` on the issue.`;
     case "unconfirmed":
       return `The start could not be confirmed, so nothing may be running: a person can start it by commenting \`/${agent}\` on the issue.`;
     case "superseded":
