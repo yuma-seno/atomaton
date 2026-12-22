@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T06:17:32.068Z",
+  "generatedAt": "2026-12-22T06:23:20.642Z",
   "runNumber": "3435",
   "issues": [
     {
@@ -1081,30 +1081,6 @@
       "parent": null,
       "children": [
         {
-          "number": 1998,
-          "title": "L5: update PR goes through the auto-merge job; delete the check-watching loop in update-atomaton.ts",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1998",
-          "state": "running",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T06:17:30Z",
-          "prs": [
-            {
-              "number": 2031,
-              "title": "L5: update PR goes through the auto-merge job; drop the check-watching loop",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2031",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T06:17:19Z"
-            }
-          ]
-        },
-        {
           "number": 1999,
           "title": "L6: Atomaton only: delete release.yml, its contract test and unused release scripts",
           "url": "https://github.com/yuma-seno/atomaton/issues/1999",
@@ -1117,6 +1093,30 @@
           },
           "updatedAt": "2026-12-21T21:03:31Z",
           "prs": []
+        },
+        {
+          "number": 1998,
+          "title": "L5: update PR goes through the auto-merge job; delete the check-watching loop in update-atomaton.ts",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1998",
+          "state": "done",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T06:23:18Z",
+          "prs": [
+            {
+              "number": 2031,
+              "title": "L5: update PR goes through the auto-merge job; drop the check-watching loop",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2031",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T06:17:19Z"
+            }
+          ]
         },
         {
           "number": 1996,
@@ -1216,10 +1216,10 @@
         }
       ],
       "progress": {
-        "done": 4,
+        "done": 5,
         "total": 6
       },
-      "updatedAt": "2026-12-22T04:04:22Z",
+      "updatedAt": "2026-12-22T06:23:16Z",
       "prs": []
     },
     {
