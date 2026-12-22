@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T07:49:03.609Z",
+  "generatedAt": "2026-12-22T07:52:58.212Z",
   "runNumber": "3446",
   "issues": [
     {
@@ -171,6 +171,20 @@
       "parent": null,
       "children": [
         {
+          "number": 2035,
+          "title": "Release の apply job が checks を polling で待つのをやめ、check の完了で次を起こす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2035",
+          "state": "needs",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T07:52:57Z",
+          "prs": []
+        },
+        {
           "number": 2037,
           "title": "run の頭で何度も読むスレッド・ラベル・コメントを、1 か所の読みと 1 本の GraphQL にまとめる",
           "url": "https://github.com/yuma-seno/atomaton/issues/2037",
@@ -182,20 +196,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-22T07:45:27Z",
-          "prs": []
-        },
-        {
-          "number": 2035,
-          "title": "Release の apply job が checks を polling で待つのをやめ、check の完了で次を起こす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2035",
-          "state": "running",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T07:49:02Z",
           "prs": []
         },
         {
