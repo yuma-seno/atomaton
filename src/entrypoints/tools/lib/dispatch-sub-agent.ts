@@ -75,6 +75,9 @@ export function dispatchSubAgent(
         "(or its state could not be read). Check the parent's thread for a stop receipt; the reason is in the run log.",
     );
   }
+  if (outcome === "refused-working-children") {
+    throw new Error(`#${issue} has sub-issues still working, so ${name} was not started on it.`);
+  }
   if (outcome === "refused-outstanding") {
     // Somebody asked for an agent on this sub-issue before this dispatch reached it.
     // The dispatch marker was removed, and the request that came first stands.

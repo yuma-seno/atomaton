@@ -50,6 +50,8 @@
  * labels used to arrive free with the links, but a label that can be wrong is not free.
  */
 import { childStillWorking } from "../../domain/work/thread-standing.ts";
+import { actorOfUserType } from "./actor.ts";
+import { readBaseSyncHolds } from "./base-sync-hold.ts";
 import { issueLinks } from "./issue-links.ts";
 import { reportedChildren } from "./sub-issue-report.ts";
 import { listComments, wasLaunchedByAgentOn, wasLaunchedOn } from "./thread.ts";
@@ -92,16 +94,19 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
   // A launch held for CI has children no run was started on yet, so nothing below counts
   // them -- and with every earlier child closed the count would reach zero and wake the
   // parent into concluding over work it has not handed out. Its tasks count as working.
-  const held = heldLaunchTasks(opts.repo, opts.parent);
+  return heldLaunchTasks(opts.repo, opts.parent) + unfinishedChildren(links.children, opts).length;
+}
 
-  const open = links.children.filter((child) => child.state === "open");
+/** The linked children the parent still waits for: open, and `childStillWorking`. */
+function unfinishedChildren(children: readonly { number: number; state: string }[], opts: CountOpenSiblingsOptions): number[] {
+  const open = children.filter((child) => child.state === "open");
   // Nothing to ask about, so nothing is read: a parent whose children are all closed
   // costs one request, not one per child plus its own thread.
-  if (open.length === 0) return held;
+  if (open.length === 0) return [];
 
   const reported = reportedChildren(opts.repo, opts.parent);
 
-  return held + open.filter((child) =>
+  return open.filter((child) =>
     childStillWorking({
       // Only a child this issue started is one it waits for (#1283). A child a person
       // started by hand is running on their account: counting it here would hold the
@@ -111,7 +116,31 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
       reported: reported.has(child.number),
       merged: mergedPullRequestOf(opts.repo, child.number),
     }),
-  ).length;
+  ).map((child) => child.number);
+}
+
+/**
+ * The sub-issues whose work is under way below `issue`, which is what forbids waking it
+ * (#2073). Empty for an issue with none.
+ *
+ * The same children `countOpenSiblings` counts, less two that have not started: a launch
+ * still held for CI, and a child whose run was held because `issue`'s own branch would not
+ * take the base (`base-sync-hold`). Counting the second would refuse the one run that can
+ * release it, the conflict resolution on `issue`.
+ *
+ * Throws when the children could not be read: "none" must not be the answer to that.
+ */
+export function workingChildren(repo: string, issue: number): number[] {
+  const links = issueLinks(repo, issue);
+  if (links.unavailable) throw new Error(`could not read the sub-issues of #${issue}: ${links.unavailable}`);
+  return unfinishedChildren(links.children, { repo, parent: issue }).filter(
+    (child) =>
+      !listComments(repo, child).some(
+        (comment) =>
+          actorOfUserType(comment.user?.type) !== "person" &&
+          readBaseSyncHolds(comment.body ?? "").some((hold) => hold.on === issue),
+      ),
+  );
 }
 
 /**

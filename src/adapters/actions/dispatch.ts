@@ -31,7 +31,8 @@ import { dispatchableWorkflow, RUNNER_WORKFLOW, type DispatchableWorkflow } from
 import { logDispatch, logOp } from "../../adapters/runner/ops-log.ts";
 import { nodeNumber } from "../runner/run-node.ts";
 import { readStartChain } from "../../adapters/github/start-chain.ts";
-import { startBlocker, type StartBlock } from "../../domain/work/start-blocker.ts";
+import { workingChildren } from "../github/sibling-check.ts";
+import { startBlocker, type ChainNode, type StartBlock } from "../../domain/work/start-blocker.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import {
   checkDispatchMarker,
@@ -233,6 +234,12 @@ export interface RunnerDispatch {
    */
   restart?: { ask: number; attempt: number; limit: number };
   /**
+   * A person's comment started this dispatch, though no comment it names says so:
+   * `/resume` restarting the nodes below the one it was typed on. Such a start is the
+   * person's own, so the working-children refusal does not apply to it.
+   */
+  resumedByPerson?: boolean;
+  /**
    * Recognise a standing request as a PEER of this dispatch's own marker (#1196).
    *
    * Two callers can write a marker for the same node within the same second without
@@ -412,6 +419,12 @@ export type DispatchOutcome =
   | "dispatched"
   /** The target is closed, or its state could not be read. Nobody was dispatched, and the escalation is posted. */
   | "refused-closed"
+  /**
+   * Sub-issues are still working below the target, and no person asked for this run
+   * (#2073). Nobody was dispatched, and a marker the caller or this module posted is
+   * removed.
+   */
+  | "refused-working-children"
   /** A request for an agent was already outstanding on the target. Nobody was dispatched, and the marker is removed. */
   | "refused-outstanding"
   /**
@@ -1500,6 +1513,53 @@ function refuseRejectedDispatch(
 }
 
 /**
+ * No run is started on an issue, or on the pull request that delivers it, while its
+ * sub-issues are working (#2073). Held here because every start an agent run can cause
+ * comes through `dispatchRunner`, so a new caller cannot forget it.
+ *
+ * Two starts are not "waking" anyone: a person's own request, and an issue run going on
+ * as itself (a hand-off or a reload on its own number). A pull request's own number is
+ * not such an exemption: the validation job carries the pull request's number while
+ * being started by whatever run moved its branch, a child's among them.
+ */
+function refuseWhileChildrenWork(
+  d: RunnerDispatch,
+  chain: readonly ChainNode[],
+  commandedByPerson: boolean,
+): DispatchOutcome | undefined {
+  if (commandedByPerson || d.resumedByPerson === true) return undefined;
+  const target = Number(d.number);
+  if (d.type === "issue" && target === nodeNumber()) return undefined;
+
+  // A pull request's sub-issues are those of the issue it delivers, one step up.
+  const above = d.type === "issue" ? target : chain[1]?.number;
+  if (above === undefined) return undefined;
+
+  let working: number[];
+  try {
+    if (above === 0) throw new Error(`the issue #${target} delivers could not be read`);
+    const repo = d.repo ?? resolveRepoSlug();
+    if (repo === undefined) throw new Error("no repository is named, so the sub-issues could not be read");
+    working = workingChildren(repo, above);
+  } catch (error) {
+    const why = (error as Error).message;
+    if (defers(d, why)) return deferDispatch(d, why);
+    return refuseClosedTarget(d, { known: false, why }, undefined, false);
+  }
+  if (working.length === 0) return undefined;
+
+  const log = d.log ?? ((message: string) => console.error(message));
+  log(
+    `${d.context}: ${working.map((n) => `#${n}`).join(", ")} still working under #${above}, ` +
+      `so ${d.agent} was not started on #${target}`,
+  );
+  if (d.markerCommentId !== undefined && String(d.markerCommentId).trim() !== "") {
+    gh("api", "--method", "DELETE", `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${d.markerCommentId}`);
+  }
+  return "refused-working-children";
+}
+
+/**
  * Dispatch the runner, unless the target is not open, already has a turn, or — for a
  * dispatch that answers a request — the wait it answers has already resolved.
  *
@@ -1540,6 +1600,9 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
     const state: TargetState = { known: true, kind, state: verdict.reason === "merged" ? "done" : "abandoned" };
     return refuseClosedTarget(d, state, verdict, commandedByPerson);
   }
+
+  const refusedForChildren = refuseWhileChildrenWork(d, chain, commandedByPerson);
+  if (refusedForChildren !== undefined) return refusedForChildren;
 
   // The marker goes out before the check, so the check has something to be ordered
   // against. A dispatch that answers a request posts no marker — the request it would

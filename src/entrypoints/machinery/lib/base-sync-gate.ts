@@ -148,7 +148,7 @@ export function gateRun(fx: GateEffects, run: GateRun): GateResult {
     const note = endingOn(
       run,
       "waiting",
-      `Atomaton: on hold. The branch of #${at} would not take the base (merge conflict), so this run would start from a stale tree. #${at} is asked to resolve it; this issue goes on once its branch is up to date.`,
+      `Atomaton: on hold. The branch of #${at} would not take the base (merge conflict), so this run would start from a stale tree. #${at} is asked to resolve it once no other sub-issue under it is working; this issue goes on once its branch is up to date.`,
     );
     // The record is what a later step wakes this issue from. Without it the hold would be
     // a run that never comes back, so a post that did not land lets the run start.
