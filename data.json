@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T17:15:29.602Z",
-  "runNumber": "3505",
+  "generatedAt": "2026-12-22T17:17:36.682Z",
+  "runNumber": "3506",
   "issues": [
     {
       "number": 1886,
@@ -142,7 +142,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-22T17:12:35Z"
+          "updatedAt": "2026-12-22T17:16:49Z"
         }
       ]
     },
@@ -269,8 +269,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/2061",
               "state": "OPEN",
               "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T16:34:24Z"
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-22T17:17:11Z"
             }
           ]
         },
@@ -1537,6 +1537,44 @@
       ]
     },
     {
+      "number": 2075,
+      "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2075",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T17:17:03Z",
+      "prs": [
+        {
+          "number": 2092,
+          "title": "fix: get_workflow_run が失敗したジョブを必ず返し、残りも読めるようにする (#2075)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2092",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T17:16:59Z"
+        }
+      ]
+    },
+    {
+      "number": 2054,
+      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T17:15:52Z",
+      "prs": []
+    },
+    {
       "number": 2077,
       "title": "list_prs・list_issues の総件数が取れない（GraphQL の変数名 $repo の渡し忘れ）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2077",
@@ -1568,6 +1606,20 @@
       "parent": null,
       "children": [
         {
+          "number": 2083,
+          "title": "子孫が動いている間は、人の操作でも親のエージェントを起こさない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2083",
+          "state": "running",
+          "parent": 2076,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T17:17:36Z",
+          "prs": []
+        },
+        {
           "number": 2082,
           "title": "!stop が、届いた子・孫の待ちも解いて人の番にする",
           "url": "https://github.com/yuma-seno/atomaton/issues/2082",
@@ -1579,20 +1631,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-22T17:15:28Z",
-          "prs": []
-        },
-        {
-          "number": 2083,
-          "title": "子孫が動いている間は、人の操作でも親のエージェントを起こさない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2083",
-          "state": "running",
-          "parent": 2076,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T17:04:24Z",
           "prs": []
         },
         {
@@ -1643,20 +1681,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T17:13:30Z",
-      "prs": []
-    },
-    {
-      "number": 2054,
-      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T17:13:24Z",
       "prs": []
     },
     {
@@ -1731,20 +1755,6 @@
       "prs": []
     },
     {
-      "number": 2075,
-      "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2075",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T17:00:51Z",
-      "prs": []
-    },
-    {
       "number": 1866,
       "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
       "url": "https://github.com/yuma-seno/atomaton/issues/1866",
@@ -1788,20 +1798,6 @@
       "prs": []
     },
     {
-      "number": 2090,
-      "title": "shell の bash が一度時間切れになると、そのrunの間はどのコマンドも時間切れになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2090",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T17:14:40Z",
-      "prs": []
-    },
-    {
       "number": 2089,
       "title": "shell の bash ツールがタイムアウトの後、echo にも応答しなくなる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2089",
@@ -1812,7 +1808,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T17:06:25Z",
+      "updatedAt": "2026-12-22T17:15:45Z",
       "prs": []
     },
     {
@@ -1966,7 +1962,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T17:03:57Z",
+      "updatedAt": "2026-12-22T17:15:59Z",
+      "prs": []
+    },
+    {
+      "number": 2090,
+      "title": "shell の bash が一度時間切れになると、そのrunの間はどのコマンドも時間切れになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2090",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T17:15:51Z",
       "prs": []
     },
     {
