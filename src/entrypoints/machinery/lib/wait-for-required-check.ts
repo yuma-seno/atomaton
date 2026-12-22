@@ -12,15 +12,9 @@
  *
  * ## Why it is one function
  *
- * The same wait was written twice: a bash loop in `release.yml` and an inline loop in
- * `update-atomaton.ts`, with the check's name written a third time in each. A change
- * to one of those copies was invisible to the other two. `update-atomaton.ts` calls
- * this function now, and the name comes from `CHECK_JOB_NAME`.
- *
- * `release.yml`'s merge step runs the CLI over this function, so the loop that
- * workflow used to carry is gone. The step edit needed a credential allowed to
- * write `.github/workflows/`, which no agent run has, and landed as a person's
- * change on top of #866.
+ * `release.yml`'s merge step is the one caller, through the CLI over this function. The
+ * update does not wait: its `auto-merge` job starts once the validation is green
+ * (`atomaton-validate-pr.wac.ts`).
  *
  * ## Why the bounds come from the environment
  *

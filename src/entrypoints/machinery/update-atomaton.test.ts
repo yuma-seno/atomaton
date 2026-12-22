@@ -412,50 +412,37 @@ describe("a clean update continued", () => {
     expect(comment).toContain("#9");
   });
 
-  test("a path only an older release shipped is removed when unedited, listed when edited, and ignored when never shipped", () => {
-    const OLD_SAME = ".github/workflows/old-same.yml";
-    const OLD_EDITED = ".github/workflows/old-edited.yml";
+  test("what the old release shipped and the new one dropped is sorted by two downloads alone", () => {
+    const SAME = ".github/atomaton/skills/same.md";
+    const EDITED = ".github/atomaton/skills/edited.md";
     const THEIRS = ".github/workflows/theirs.yml";
-    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
-    for (const [path, content] of [[OLD_SAME, "old: one\n"], [OLD_EDITED, "old: edited\n"], [THEIRS, "mine\n"]] as const) {
+    const base: Tree = { ...BASE_FILES, [SAME]: "old: one\n", [EDITED]: "old: one\n" };
+    const { dir } = fixtureRepo(base, "v0.1.0");
+    for (const [path, content] of [[EDITED, "old: edited\n"], [THEIRS, "mine\n"]] as const) {
       writeFileSync(join(dir, path), content);
     }
     gitIn(dir, ["add", "-A"]);
     gitIn(dir, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "adopter files"]);
-    const oldRelease: Tree = { [OLD_SAME]: "old: one\n", [OLD_EDITED]: "old: one\n" };
-    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
-      { match: [`repos/${UPSTREAM_REPO}/releases`, "--paginate"], stdout: "v0.0.9\nv0.1.0\nv0.2.0\n" },
-      { match: ["v0.0.9", "release", "download", "-D"], writes: [{ name: ASSET_NAME, from: zipOf("v0.0.9.zip", "v0.0.9", oldRelease) }] },
-    ]);
-    expect(r.status).toBe(0);
-    expect(existsSync(join(dir, OLD_SAME)), "unedited since an older release shipped it").toBe(false);
-    expect(existsSync(join(dir, OLD_EDITED))).toBe(true);
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { base });
+    expect(r.status, r.stderr).toBe(0);
+    expect(existsSync(join(dir, SAME)), "unedited since the old release shipped it").toBe(false);
+    expect(existsSync(join(dir, EDITED))).toBe(true);
     expect(existsSync(join(dir, THEIRS))).toBe(true);
+    const downloads = r.ghCalls.filter((call) => call[0] === "release" && call[1] === "download");
+    expect(downloads.map((call) => call[2])).toEqual(["v0.1.0", "v0.2.0"]);
+    expect(r.ghCalls.filter((call) => call.some((arg) => arg.endsWith("/releases")))).toEqual([]);
     const create = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
     const body = create[create.indexOf("--body") + 1] ?? "";
-    expect(body).toContain(`\`${OLD_EDITED}\``);
+    expect(body).toContain(`\`${EDITED}\``);
     expect(body).not.toContain(THEIRS);
     expect(body.match(/このリリースから配られなくなったファイル/g), "one section, whatever it lists").toHaveLength(1);
-    expect(body).toContain(`| \`${OLD_SAME}\` |`);
-  });
-
-  test("a release whose archive cannot be read never makes a path removable", () => {
-    const OLD_SAME = ".github/workflows/old-same.yml";
-    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
-    writeFileSync(join(dir, OLD_SAME), "old: one\n");
-    gitIn(dir, ["add", "-A"]);
-    gitIn(dir, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "adopter files"]);
-    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
-      { match: [`repos/${UPSTREAM_REPO}/releases`, "--paginate"], stdout: "v0.0.9\nv0.1.0\nv0.2.0\n" },
-      { match: ["v0.0.9", "release", "download", "-D"], code: 1, stdout: "no such asset" },
-    ]);
-    expect(r.status).toBe(0);
-    expect(existsSync(join(dir, OLD_SAME))).toBe(true);
+    expect(body).toContain(`| \`${SAME}\` |`);
   });
 
   test("a tree with nothing the release dropped has no such section", () => {
-    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
-    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
+    const base: Tree = { [CHECK]: "check: one\n" };
+    const { dir } = fixtureRepo(base, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { base });
     expect(r.status).toBe(0);
     const create = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
     const body = create[create.indexOf("--body") + 1] ?? "";
@@ -638,9 +625,7 @@ describe("a push that refuses an abandoned deletion", () => {
     const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
     refuseDeletionOf(bare, GONE);
     // v0.1.0 shipped `GONE` unedited, which is what makes it abandoned rather than modified.
-    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
-      { match: [`repos/${UPSTREAM_REPO}/releases`, "--paginate"], stdout: "v0.1.0\nv0.2.0\n" },
-    ]);
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
     expect(r.status, r.stderr).toBe(0);
 
     const tip = pushedTip(bare, BRANCH);
