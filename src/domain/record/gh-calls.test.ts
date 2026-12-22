@@ -36,6 +36,14 @@ describe("gh calls", () => {
     expect(text).toContain("| other | `pr view` | 4 |");
     expect(text).toContain("| 1 | wf / j | `pr view` | 2 |");
   });
+  test("by run lists the latest 20 runs whatever order the records arrive in", () => {
+    const newestFirst = Array.from({ length: 22 }, (_, i) =>
+      rec({ runId: `r${22 - i}`, at: `2026-01-01T10:${String(22 - i).padStart(2, "0")}:00Z` }),
+    );
+    const text = renderGhCalls(newestFirst, now).join("\n");
+    const listed = Array.from(text.matchAll(/\*\*r\d+#1\*\*/g), (m) => m[0]);
+    expect(listed).toEqual(Array.from({ length: 20 }, (_, i) => `**r${i + 3}#1**`));
+  });
   test("empty input renders an explanation", () => {
     expect(renderGhCalls([], now).join("\n")).toContain("No `gh` call records yet");
   });
