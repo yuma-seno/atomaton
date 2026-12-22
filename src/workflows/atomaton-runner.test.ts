@@ -325,6 +325,33 @@ describe("the repositories a run clones before the agent starts", () => {
   });
 });
 
+/** The wiring of `rescue-work-tree.ts`, whose behaviour is tested beside the script. */
+describe("the work tree of a run that does not finish", () => {
+  type Step = { name?: string; if?: string; run?: string };
+  const RESTORE = "Restore the work an unfinished run left";
+  const WATCH = "Save the work tree periodically";
+  const FINISH = "Save or discard the unfinished work";
+  const steps = (): Step[] => runnerSteps() as Step[];
+  const indexOf = (name: string): number => {
+    const index = steps().findIndex((step) => step.name === name);
+    expect(index, `no step named "${name}"`).toBeGreaterThanOrEqual(0);
+    return index;
+  };
+
+  test("is put back before the agent starts, and snapshotted while it runs", () => {
+    expect(indexOf(RESTORE)).toBeGreaterThan(indexOf("Run configured environment setup"));
+    expect(indexOf(WATCH)).toBeGreaterThan(indexOf(RESTORE));
+    expect(indexOf("Run agent")).toBeGreaterThan(indexOf(WATCH));
+  });
+
+  test("is saved however the run ended", () => {
+    const finish = steps()[indexOf(FINISH)]!;
+    expect(indexOf(FINISH)).toBeGreaterThan(indexOf("Run agent"));
+    expect(finish.if).toBe("always()");
+    expect(finish.run).toContain("--ended-because");
+  });
+});
+
 /**
  * The ancestor-branch gate's place in the run: the merges happen before any checkout of
  * the issue's branch, and a hold takes the turn's claim and the agent away with it.
