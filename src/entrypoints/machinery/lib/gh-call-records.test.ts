@@ -119,21 +119,23 @@ describe("listGhCallRecords", () => {
   const kept = (read: Parameters<typeof ghCallRows>[0]) => ghCallCacheFrom(JSON.stringify(ghCallRows(read)));
 
   test("every record of a window over the cap arrives across reports, and none is downloaded twice", async () => {
-    const { source, state, downloaded, pages } = fakeArtifacts(150);
+    const total = MAX_DOWNLOADS + 90;
+    const { source, state, downloaded, pages } = fakeArtifacts(total);
     let read = await listGhCallRecords(undefined, source, now);
     expect(read.records).toHaveLength(MAX_DOWNLOADS);
-    expect(read.notices).toEqual([`${150 - MAX_DOWNLOADS} artifacts in the window are not read yet; later reports read them.`]);
-    while (read.backlog) read = await listGhCallRecords(kept(read), source, now);
-    expect(read.records).toHaveLength(150);
+    expect(read.notices).toEqual(["90 artifacts in the window are not read yet; later reports read them."]);
+    read = await listGhCallRecords(kept(read), source, now);
+    expect(read.records).toHaveLength(total);
+    expect(read.backlog).toBe(false);
     expect(read.notices).toEqual([]);
 
-    state.count = 157;
+    state.count = total + 7;
     pages.length = 0;
     read = await listGhCallRecords(kept(read), source, now);
-    expect(read.records).toHaveLength(157);
+    expect(read.records).toHaveLength(total + 7);
     expect(pages).toEqual([1]);
-    expect(downloaded).toHaveLength(157);
-    expect(new Set(downloaded).size).toBe(157);
+    expect(downloaded).toHaveLength(total + 7);
+    expect(new Set(downloaded).size).toBe(total + 7);
   });
   test("says so when the window holds more artifacts than one report lists", async () => {
     const { source } = fakeArtifacts(MAX_LIST_PAGES * 100 + 1);

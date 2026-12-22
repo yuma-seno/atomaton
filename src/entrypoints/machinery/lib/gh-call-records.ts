@@ -29,7 +29,7 @@ const PER_PAGE = 100;
  * The most one report downloads and lists, whatever the window or the run count. What a cap
  * leaves unread is picked up by later reports, except what lies past the last list page.
  */
-export const MAX_DOWNLOADS = 60;
+export const MAX_DOWNLOADS = 150;
 export const MAX_LIST_PAGES = 10;
 
 /** A record as kept between reports: the artifact it came from is what stops a second download. */
