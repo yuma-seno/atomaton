@@ -1,0 +1,834 @@
+diff --git a/docs/reference/commands-and-labels.md b/docs/reference/commands-and-labels.md
+index fd25fe11b..787507156 100644
+--- a/docs/reference/commands-and-labels.md
++++ b/docs/reference/commands-and-labels.md
+@@ -31,6 +31,8 @@ A command is a line whose whole content (after trimming) is the command. A comma
+ 
+ Starts the named agent on this issue or pull request, continuing that agent's saved session with the lines below the command as the instruction. On a pull request the request goes to validation, which waits for CI, before the agent starts.
+ 
++On an issue, no agent is started while anything under it (a sub-issue, its pull request, or their descendants) has a run running or asked for, including a stopped run that has not finished its current step. The command is taken down and a notice names the busy numbers; comment `!stop` to stop them, or send the command again once they finish. A descendant that is stopped and finished does not count, nor does a child that reported completion or a merged pull request. If this cannot be read, nothing is started. The same rule holds for starts the machinery makes, checked at dispatch and again when the run claims its turn.
++
+ ### `/<agent> recover`
+ 
+ Starts the agent with `session_mode=recover`: the saved session is archived and rebuilt from the issue instead of continued. A failed run's notice offers both choices: comment `/<agent>` to continue, or `/<agent> recover` to start clean.
+diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
+index 9d0ad9c06..1f83c36f6 100644
+--- a/src/adapters/actions/dispatch-targets.ts
++++ b/src/adapters/actions/dispatch-targets.ts
+@@ -916,6 +916,8 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
+     case "refused-outstanding":
+     case "refused-peer":
+       return "A run on this issue had already been asked for, so nobody was started twice.";
++    case "refused-busy":
++      return "Work under the issue is running, so nothing was started on it.";
+     case "refused-closed":
+       return "The issue is closed, so nothing was started on it and nothing will be.";
+     case "unconfirmed":
+diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
+index ec061d1d9..d8fd1b1c8 100644
+--- a/src/adapters/actions/dispatch.test.ts
++++ b/src/adapters/actions/dispatch.test.ts
+@@ -1331,7 +1331,7 @@ console.log(outcome);
+             // The take-down's own fresh read, which a sweep that removed the command would
+             // make before it removed it. Unused by the code this test wants.
+             { match: ["api", "issues/400/comments", "--paginate"], attempt: 4, stdout: afterClaim },
+-            { match: ["issue", "comment"], stdout: "" },
++            { match: ["issue", "comment"], notMatch: ["graphql"], stdout: "" },
+           ],
+           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
+         },
+@@ -1459,7 +1459,7 @@ console.log(outcome);
+         { match: ["api", "repos/{owner}/{repo}/issues/400/comments", "POST"], stdout: "555" },
+         { match: ["api", "repos/{owner}/{repo}/issues/400/comments"], stdout: JSON.stringify(threadWithMarker) },
+         { match: ["api", "repos/{owner}/{repo}/issues/400"], stdout: JSON.stringify({ state: "open" }) },
+-        { match: ["issue", "comment", "400"], stdout: "" },
++        { match: ["issue", "comment", "400"], notMatch: ["graphql"], stdout: "" },
+         // `gh` answers `--repo {owner}/{repo}` with a 404: the placeholder is `gh api`'s
+         // alone. This is the read that made every dead ask on the hand-off path `unknown`.
+         { match: ["run", "list", "{owner}/{repo}"], code: 1, stdout: "HTTP 404: Not Found" },
+@@ -1509,7 +1509,7 @@ console.log(outcome);
+       thread: [handedOff, dead],
+       env: { GITHUB_RUN_ID: "901" },
+       beforeDispatch: [
+-        { match: ["issue", "comment", "400"], stdout: "" },
++        { match: ["issue", "comment", "400"], notMatch: ["graphql"], stdout: "" },
+         ...listings(),
+         askRead(300, dead.body, "Bot"),
+       ],
+@@ -1642,7 +1642,7 @@ console.log(outcome);
+       { match: ["api", `repos/owner/repo/issues/${opts.target}/comments`, "POST"], code: 1, stdout: "API rate limit exceeded" },
+       threadRule(opts.target, []),
+       { match: ["api", `repos/owner/repo/issues/${opts.target}`], stdout: JSON.stringify({ state: "open" }) },
+-      { match: ["issue", "comment"], stdout: "" },
++      { match: ["issue", "comment"], notMatch: ["graphql"], stdout: "" },
+       { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "" },
+     ];
+     try {
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 4752bd34f..be9b0b8f8 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -32,6 +32,7 @@ import { logDispatch, logOp } from "../../adapters/runner/ops-log.ts";
+ import { nodeNumber } from "../runner/run-node.ts";
+ import { readStartChain } from "../../adapters/github/start-chain.ts";
+ import { startBlocker, type StartBlock } from "../../domain/work/start-blocker.ts";
++import { busyDescendants, type Descendants } from "../github/busy-descendants.ts";
+ import { actorOfUserType } from "../../adapters/github/actor.ts";
+ import {
+   checkDispatchMarker,
+@@ -48,7 +49,7 @@ import {
+ import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
+ import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
+ import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PATROL_REDISPATCHED, PATROL_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+-import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
++import { classifyDispatchRejection, dispatchBusyNotice, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
+ import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
+ import { readThreadStanding } from "../../domain/work/thread-standing.ts";
+ import { mentionPrefix } from "../../domain/work/mention.ts";
+@@ -412,6 +413,12 @@ export type DispatchOutcome =
+   | "dispatched"
+   /** The target is closed, or its state could not be read. Nobody was dispatched, and the escalation is posted. */
+   | "refused-closed"
++  /**
++   * Work under the target is running or asked for, or that could not be read (#2083).
++   * Nobody was dispatched. A person who asked is told; a start the machinery began says
++   * nothing here, so a caller that needs somebody told says it itself.
++   */
++  | "refused-busy"
+   /** A request for an agent was already outstanding on the target. Nobody was dispatched, and the marker is removed. */
+   | "refused-outstanding"
+   /**
+@@ -560,6 +567,51 @@ function describeBlock(blocker: Extract<StartBlock, { kind: "blocked" }> | undef
+   return state.known ? "not open" : `state not readable: ${state.why}`;
+ }
+ 
++/**
++ * Refuse to start an agent on a node whose descendants are working (#2083).
++ *
++ * The person's command comes down with the refusal, as on a closed target: left standing
++ * it reads as a request still waiting, and the patrol would ask it again.
++ */
++function refuseBusyTarget(
++  d: RunnerDispatch,
++  under: Exclude<Descendants, { kind: "idle" }>,
++  commandedByPerson: boolean,
++): "refused-busy" {
++  const log = d.log ?? ((message: string) => console.error(message));
++  const busy = under.kind === "busy" ? under.numbers : [];
++  const why = under.kind === "busy" ? `#${busy.join(", #")} still running` : under.why;
++  log(`${d.context}: refused to dispatch onto #${d.number} (${why})`);
++  if (commandedByPerson || d.refusalEnding !== undefined) {
++    const body = [
++      ...refusalEndingLines(d),
++      dispatchBusyNotice({
++        agent: d.agent,
++        number: Number(d.number),
++        busy,
++        ...(under.kind === "unreadable" ? { why: under.why } : {}),
++        notify: d.notify ?? "",
++      }),
++    ].join("\n");
++    const posted = gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
++    if (posted.code !== 0) log(`${d.context}: could not post the notice on #${d.number}: ${posted.stderr || posted.stdout}`);
++  }
++  const askId = askIdOf(d) ?? d.fulfils;
++  if (askId !== undefined) {
++    closeAsk({
++      ...(d.repo === undefined ? {} : { repo: d.repo }),
++      number: d.number,
++      askId,
++      closing: {
++        kind: "never-run",
++        reason: "Nothing is started on an issue while work under it is running, so this command was not run.",
++      },
++      log,
++    });
++  }
++  return "refused-busy";
++}
++
+ /**
+  * When the person's command that started this dispatch was written, in epoch
+  * milliseconds; `undefined` when the machinery started it.
+@@ -1541,6 +1593,13 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
+     return refuseClosedTarget(d, state, verdict, commandedByPerson);
+   }
+ 
++  // A pull request is a leaf, so only an issue has anything under it.
++  if (d.type === "issue") {
++    const under = busyDescendants(d.repo ?? "{owner}/{repo}", target);
++    if (under.kind === "unreadable" && defers(d, under.why)) return deferDispatch(d, under.why);
++    if (under.kind !== "idle") return refuseBusyTarget(d, under, commandedByPerson);
++  }
++
+   // The marker goes out before the check, so the check has something to be ordered
+   // against. A dispatch that answers a request posts no marker — the request it would
+   // find is its own — so instead of the ordering check its claim is verified the
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index 351c7d423..a6eea1ef1 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -596,6 +596,16 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
+   // `dispatchRunner` deleted it, because the marker it was given is the one it removes
+   // on this outcome — so there is no DELETE here, and a second one would answer 404.
+   if (outcome === "refused-outstanding") return { kind: "parent-busy" };
++  // Work is still running under the parent (#2083). The claim is taken back so a later
++  // close aggregates, and the thread is told: a child a person started wakes nobody.
++  if (outcome === "refused-busy") {
++    takeBackMarker(`work under #${opts.parent} is still running`);
++    const line =
++      `Atomaton: #${opts.closedNum} completed, but \`${agent}\` was not started on #${opts.parent} because work under it ` +
++      `is still running. If nothing wakes it when that finishes, comment \`/${agent}\` here (\`!stop\` stops the work first).`;
++    commentOn(opts.repo, opts.parent, withLLMContext("exclude", line));
++    return { kind: "parent-busy" };
++  }
+   // The other refusal of a marker: a PEER's marker was older, so it is the one carrying
+   // this completion and the parent is woken by it (#1196). Nothing is left undone, and
+   // nothing is left on the thread by this gate — the peer's marker is the record, which
+diff --git a/src/adapters/github/busy-descendants.ts b/src/adapters/github/busy-descendants.ts
+new file mode 100644
+index 000000000..d31bcc742
+--- /dev/null
++++ b/src/adapters/github/busy-descendants.ts
+@@ -0,0 +1,107 @@
++/**
++ * busy-descendants.ts — whether anything under a node is running or asked for (#2083).
++ *
++ * A parent's agent is never started while its descendants work, whoever asks. This is the
++ * one answer to "are they working", for every caller that has to ask it.
++ *
++ * Not `countOpenSiblings`: that counts work the parent still waits for, and a stopped child
++ * is one of those while nothing runs on it. Here such a child holds nothing back.
++ */
++import { readThreadStanding } from "../../domain/work/thread-standing.ts";
++import { askFreshness } from "../../domain/work/stale-lock.ts";
++import { issueLinks } from "./issue-links.ts";
++import { standingAskOn } from "./node-lock.ts";
++import { askingRunId, listLiveRuns, liveRunForNode, liveValidationRun, readRunStatus, type LiveRunListing } from "./run-status.ts";
++import { heldLaunchTasks } from "./sibling-check.ts";
++import { reportedChildren } from "./sub-issue-report.ts";
++import { STOP_TAG } from "./tags.ts";
++import { readers, threadOrUnreadable } from "./thread.ts";
++
++export type Descendants =
++  | { readonly kind: "idle" }
++  | { readonly kind: "busy"; readonly numbers: readonly number[] }
++  | { readonly kind: "unreadable"; readonly why: string };
++
++/**
++ * The descendants of `root` with a run running or asked for.
++ *
++ * `ownRunId` is the asking run, which is never counted: a child's run that hands its own
++ * conclusion to the parent is still running while it does so. A child that reported its
++ * completion or whose pull request merged is finished for the same reason. Anything that
++ * could not be read answers `unreadable`, which callers treat as "do not start".
++ */
++export function busyDescendants(repo: string, root: number, ownRunId: number | undefined = askingRunId()): Descendants {
++  try {
++    let listing: LiveRunListing | undefined;
++    const runs = (): LiveRunListing => (listing ??= listLiveRuns(repo));
++    const busy = new Set<number>();
++    const seen = new Set<number>([root]);
++    const queue = [{ number: root, open: true }];
++    for (let at = 0; at < queue.length; at += 1) {
++      const node = queue[at]!;
++      const links = issueLinks(repo, node.number);
++      if (links.unavailable !== undefined) throw new Error(`the links of #${node.number}: ${links.unavailable}`);
++      // A launch held for CI is asked for and has no run or marker yet.
++      if (node.open) for (const task of heldLaunchTasks(repo, node.number)) busy.add(task);
++      for (const pr of links.pullRequests) {
++        if (pr.state !== "open" || seen.has(pr.number)) continue;
++        seen.add(pr.number);
++        if (working(repo, pr.number, ownRunId, runs)) busy.add(pr.number);
++      }
++      const reported = links.children.some((child) => child.state === "open")
++        ? reportedChildren(repo, node.number)
++        : new Set<number>();
++      for (const child of links.children) {
++        if (seen.has(child.number)) continue;
++        seen.add(child.number);
++        // Closed children are walked too: a grandchild can outlive the close above it.
++        queue.push({ number: child.number, open: child.state === "open" });
++        if (child.state !== "open" || reported.has(child.number)) continue;
++        if (working(repo, child.number, ownRunId, runs) && !merged(repo, child.number)) busy.add(child.number);
++      }
++    }
++    return busy.size === 0 ? { kind: "idle" } : { kind: "busy", numbers: [...busy].sort((a, b) => a - b) };
++  } catch (error) {
++    return { kind: "unreadable", why: (error as Error).message };
++  }
++}
++
++function merged(repo: string, number: number): boolean {
++  return issueLinks(repo, number).pullRequests.some((pr) => pr.state === "done");
++}
++
++/** Whether a run is running or asked for on one node. Throws when that cannot be read. */
++function working(repo: string, number: number, ownRunId: number | undefined, runs: () => LiveRunListing): boolean {
++  const standing = readThreadStanding({
++    readers,
++    thread: () => threadOrUnreadable(repo, number),
++    stopRequested: (body) => STOP_TAG.hasProse(body),
++  });
++  if (!standing.readable) throw new Error(`the thread of #${number} could not be read`);
++
++  // A claimed turn is judged by its run, stop or no stop: a stopped run finishes its step.
++  const claim = standing.openClaim;
++  if (claim !== undefined && claim.run !== ownRunId) {
++    const status = readRunStatus(repo, claim.run);
++    if (!status.read) throw new Error(`run ${claim.run} of #${number}: ${status.why}`);
++    if (!status.finished) return true;
++  }
++
++  const presence = liveRunForNode(repo, number, ownRunId, runs());
++  if (!presence.read) throw new Error(`the runs of #${number}: ${presence.why}`);
++  // A run that started from the node's body has nothing on the thread until it claims.
++  if (presence.live && standing.newestTurnEvent === undefined) return true;
++
++  // A validation decides which agent runs next, so it is an agent asked for.
++  if (standing.machineryHold !== undefined && standing.machineryHold === standing.newestTurnEvent?.id) {
++    const validation = liveValidationRun(repo, number, ownRunId);
++    if (!validation.read) throw new Error(`the validation of #${number}: ${validation.why}`);
++    return validation.live;
++  }
++
++  const ask = standingAskOn(repo, number, presence);
++  if (ask === undefined || ask.claimed || ask.answered || ask.settled) return false;
++  if (presence.live) return true;
++  // With no run behind it, a request made before a stop is one the stop withdrew.
++  return standing.standingStop === undefined && askFreshness(ask, Date.now()) === "fresh";
++}
+diff --git a/src/adapters/github/sibling-check.ts b/src/adapters/github/sibling-check.ts
+index 74af4ae26..af9067941 100644
+--- a/src/adapters/github/sibling-check.ts
++++ b/src/adapters/github/sibling-check.ts
+@@ -63,14 +63,14 @@ export interface CountOpenSiblingsOptions {
+ }
+ 
+ /**
+- * How many tasks the parent's newest unsettled launch-gate record holds (0 when there is
+- * none, and 0 when the CI it waits for is stranded: nothing will ever answer it, and
++ * The sub-issues the parent's newest unsettled launch-gate record holds (none when there
++ * is no record, and none when the CI it waits for is stranded: nothing will ever answer it, and
+  * counting it keeps the parent from being woken to collect its children).
+  */
+-function heldLaunchTasks(repo: string, parent: number): number {
++export function heldLaunchTasks(repo: string, parent: number): number[] {
+   const standing = gateStanding(gateEntries(listComments(repo, parent)));
+-  if (standing === undefined || standing.done !== undefined) return 0;
+-  return commitCiStranded(repo, standing.record.sha) ? 0 : standing.record.tasks.length;
++  if (standing === undefined || standing.done !== undefined) return [];
++  return commitCiStranded(repo, standing.record.sha) ? [] : standing.record.tasks.map((task) => task.issue);
+ }
+ 
+ /**
+@@ -92,7 +92,7 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
+   // A launch held for CI has children no run was started on yet, so nothing below counts
+   // them -- and with every earlier child closed the count would reach zero and wake the
+   // parent into concluding over work it has not handed out. Its tasks count as working.
+-  const held = heldLaunchTasks(opts.repo, opts.parent);
++  const held = heldLaunchTasks(opts.repo, opts.parent).length;
+ 
+   const open = links.children.filter((child) => child.state === "open");
+   // Nothing to ask about, so nothing is read: a parent whose children are all closed
+diff --git a/src/domain/work/closed-target.ts b/src/domain/work/closed-target.ts
+index 45277fba7..f17883322 100644
+--- a/src/domain/work/closed-target.ts
++++ b/src/domain/work/closed-target.ts
+@@ -641,3 +641,29 @@ export function dispatchUnconfirmedNotice(unconfirmed: {
+     tail,
+   ].join("\n");
+ }
++
++/**
++ * The notice for a start refused because work under the node is still running (#2083), or
++ * because nobody could tell. `!stop` is named because it is how a person who does want the
++ * node now gets it.
++ */
++export function dispatchBusyNotice(refused: {
++  agent: string;
++  number: number;
++  /** The descendants running or asked for. Empty when `why` says they could not be read. */
++  busy: readonly number[];
++  why?: string;
++  notify: string;
++}): string {
++  const { agent, number, busy, why, notify } = refused;
++  const reason =
++    busy.length > 0
++      ? `work under it is still running: ${busy.map((n) => `#${n}`).join(", ")}`
++      : `it could not tell whether work under it is still running (${why ?? "unknown"})`;
++  return [
++    `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because ${reason}.`,
++    "",
++    `Comment \`/${agent}\` on #${number} again once that work has finished, or comment \`!stop\` on #${number} ` +
++      "to stop it first.",
++  ].join("\n");
++}
+diff --git a/src/entrypoints/machinery/claim-turn.ts b/src/entrypoints/machinery/claim-turn.ts
+index e7ed1ed36..9145e55e4 100644
+--- a/src/entrypoints/machinery/claim-turn.ts
++++ b/src/entrypoints/machinery/claim-turn.ts
+@@ -127,6 +127,8 @@ import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
+ import { commandsIn } from "../../domain/work/comment-command.ts";
+ import { readStartChain } from "../../adapters/github/start-chain.ts";
+ import { startBlocker } from "../../domain/work/start-blocker.ts";
++import { dispatchBusyNotice } from "../../domain/work/closed-target.ts";
++import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
+ import { closeAsk } from "../../adapters/github/removed-comment.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+@@ -461,6 +463,34 @@ async function main(): Promise<void> {
+     if (verdict.kind === "unreadable") {
+       console.error(`claim-turn: could not read #${verdict.node} (${verdict.why}); continuing`);
+     }
++    // Something under the node may have been asked for since the dispatch (#2083).
++    const under = values.type === "issue" ? busyDescendants(repo, number, runId) : undefined;
++    if (under !== undefined && under.kind !== "idle") {
++      console.error(`claim-turn: work under #${number} is not idle; releasing the claim without starting the agent`);
++      release();
++      record(false, ask);
++      const notice = dispatchBusyNotice({
++        agent: (values.agent ?? "").trim(),
++        number,
++        busy: under.kind === "busy" ? under.numbers : [],
++        ...(under.kind === "unreadable" ? { why: under.why } : {}),
++        notify: "",
++      });
++      mustSucceed(
++        gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "POST", "-f", `body=${withLLMContext("exclude", notice)}`),
++        `post the refusal on #${number}`,
++      );
++      closeAsk({
++        repo,
++        number,
++        askId: ask,
++        closing: {
++          kind: "never-run",
++          reason: "Nothing is started on an issue while work under it is running, so this command was not run.",
++        },
++      });
++      return;
++    }
+     closeOlderCommands(repo, number, ask, runId, (values.agent ?? "").trim(), thread, (message) =>
+       console.error(`claim-turn: ${message}`),
+     );
+diff --git a/src/entrypoints/machinery/dispatch-agent.ts b/src/entrypoints/machinery/dispatch-agent.ts
+index 504f90924..173e5ebf4 100644
+--- a/src/entrypoints/machinery/dispatch-agent.ts
++++ b/src/entrypoints/machinery/dispatch-agent.ts
+@@ -412,7 +412,7 @@ function main(): void {
+   // The checks are not read: nothing machinery-side stands behind them for a refusal's
+   // label move — a verdict flow's own dispatch decision is what brought this refusal
+   // about, so a check that has its answer cannot own this hand-off.
+-  const refusalLabelMove = refusalEnding !== undefined && (outcome === "refused-closed" || outcome === "unconfirmed" || outcome === "failed");
++  const refusalLabelMove = refusalEnding !== undefined && (outcome === "refused-closed" || outcome === "refused-busy" || outcome === "unconfirmed" || outcome === "failed");
+   if (refusalLabelMove) {
+     if (outcome === "refused-closed") {
+       // No read: the act names its side, and a closed node's labels come off through the
+diff --git a/src/entrypoints/machinery/dispatch-busy.test.ts b/src/entrypoints/machinery/dispatch-busy.test.ts
+new file mode 100644
+index 000000000..43e74ffc2
+--- /dev/null
++++ b/src/entrypoints/machinery/dispatch-busy.test.ts
+@@ -0,0 +1,169 @@
++import { describe, expect, test } from "bun:test";
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { subIssueReportBody } from "../../adapters/github/sub-issue-report.ts";
++import { DISPATCH_TAG, DISPATCHES_TAG, ENDED_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
++import { commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
++
++/**
++ * #2083: a parent's agent is not started while anything under it is running or asked for.
++ * #12 is the parent, #13 its child and #14 the child's child.
++ */
++
++const at = "2026-01-01T00:00:00Z";
++const bot = (id: number, body: string) => ({ id, body, user: { type: "Bot" }, created_at: at });
++const person = (id: number, body: string) => ({ id, body, user: { type: "User", login: "octocat" }, created_at: at });
++
++const asked = bot(100, DISPATCH_TAG.write("engineer"));
++const claimed = bot(101, TOOK_TAG.write({ ask: 100, run: 77 }));
++const stopped = bot(102, STOP_TAG.write("requested"));
++const ended = bot(103, ENDED_TAG.write({ verb: "stopped", answers: 100, run: 77 }));
++
++const links = (number: number, children: number[]): FakeGhRule => ({
++  match: ["graphql", "subIssues", `number=${number}`],
++  stdout: JSON.stringify({
++    data: {
++      repository: {
++        issueOrPullRequest: {
++          __typename: "Issue",
++          subIssues: { nodes: children.map((child) => ({ number: child })) },
++          closedByPullRequestsReferences: { nodes: [] },
++          timelineItems: { nodes: [] },
++        },
++      },
++    },
++  }),
++});
++
++const thread = (number: number, comments: unknown[]): FakeGhRule => ({
++  match: ["api", `issues/${number}/comments`, "--paginate"],
++  stdout: JSON.stringify(comments),
++});
++
++const runStatus = (status: string): FakeGhRule => ({
++  match: ["api", "actions/runs/77"],
++  stdout: JSON.stringify({ status, created_at: at }),
++});
++
++/** #12 with a person's `/atomaton`, already served by the marker 555. */
++const parentThread = (...extra: unknown[]) =>
++  thread(12, [
++    person(900, "/atomaton"),
++    bot(555, `${DISPATCH_TAG.write("atomaton")}\n${DISPATCHES_TAG.write({ kind: "comment", id: 900 })}`),
++    ...extra,
++  ]);
++
++const family = (child: unknown[], grandchild?: unknown[]): FakeGhRule[] => [
++  links(12, [13]),
++  links(13, grandchild === undefined ? [] : [14]),
++  links(14, []),
++  linkHistoryRule(12, null),
++  linkHistoryRule(13, 12),
++  linkHistoryRule(14, 13),
++  thread(13, child),
++  thread(14, grandchild ?? []),
++];
++
++const rest: FakeGhRule[] = [
++  { match: ["run", "list"], stdout: "[]" },
++  { match: ["api", "issues/12/comments", "POST"], stdout: "555" },
++  { match: ["api", "issues/comments/900"], stdout: JSON.stringify({ body: "/atomaton", login: "octocat", type: "User" }) },
++  { match: ["issue", "comment"] },
++  { match: ["workflow", "run"] },
++  { match: ["api", "repos/{owner}/{repo}/issues/"], stdout: JSON.stringify({ state: "open", labels: [] }) },
++];
++
++function dispatch(rules: FakeGhRule[]) {
++  const cwd = makeConfigDir({});
++  try {
++    const r = runWithFakeGh(
++      scriptPath("dispatch-agent.ts"),
++      ["--agent", "atomaton", "--number", "12", "--type", "issue", "--fulfils", "900", "--context", "a person asked"],
++      { cwd, rules: [...rules, ...rest] },
++    );
++    return {
++      ...r,
++      started: r.ghCalls.some((call) => call[0] === "workflow"),
++      said: commentWrites(r.ghCalls).map((write) => write.body).join("\n"),
++    };
++  } finally {
++    rmSync(cwd, { recursive: true, force: true });
++  }
++}
++
++describe("a person's command on a node with work under it", () => {
++  for (const [name, child] of [
++    ["running", [asked, claimed]],
++    ["stopped but still finishing its step", [asked, claimed, stopped]],
++    ["asked for and not yet claimed", [bot(100, DISPATCH_TAG.write("engineer"))]],
++  ] as const) {
++    test(`is refused while the child is ${name}, and says which and how to stop it`, () => {
++      const asking = name === "asked for and not yet claimed" ? [{ ...child[0]!, created_at: new Date().toISOString() }] : [...child];
++      const r = dispatch([parentThread(), ...family(asking), runStatus("in_progress")]);
++      expect(r.status).toBe(0);
++      expect(r.started).toBe(false);
++      expect(r.said).toContain("#13");
++      expect(r.said).toContain("!stop");
++    });
++  }
++
++  test("is refused while only a grandchild is running", () => {
++    const r = dispatch([parentThread(), ...family([], [asked, claimed]), runStatus("in_progress")]);
++    expect(r.started).toBe(false);
++    expect(r.said).toContain("still running: #14");
++  });
++
++  test("starts once the child has stopped and finished", () => {
++    const r = dispatch([parentThread(), ...family([asked, claimed, stopped, ended]), runStatus("in_progress")]);
++    expect(r.started).toBe(true);
++  });
++
++  test("starts over a claim whose run is over", () => {
++    const r = dispatch([parentThread(), ...family([asked, claimed]), runStatus("completed")]);
++    expect(r.started).toBe(true);
++  });
++
++  test("starts when the child reported, though its run is still finishing", () => {
++    const report = bot(600, subIssueReportBody({ child: 13, report: "done" }));
++    const r = dispatch([parentThread(report), ...family([asked, claimed]), runStatus("in_progress")]);
++    expect(r.started).toBe(true);
++  });
++
++  test("is refused when the child's thread cannot be read", () => {
++    const unreadable: FakeGhRule = { match: ["api", "issues/13/comments"], code: 1, stdout: "" };
++    const r = dispatch([parentThread(), unreadable, ...family([])]);
++    expect(r.started).toBe(false);
++    expect(r.said).toContain("could not tell");
++  });
++});
++
++test("claim-turn gives the claim back when a child was asked for after the dispatch", () => {
++  const dir = mkdtempSync(join(tmpdir(), "atomaton-busy-"));
++  const output = join(dir, "out");
++  const marker = bot(555, DISPATCH_TAG.write("atomaton"));
++  const taken = bot(555, `${DISPATCH_TAG.write("atomaton")}\n${TOOK_TAG.write({ ask: 555, run: 7 })}`);
++  try {
++    const r = runWithFakeGh(
++      scriptPath("claim-turn.ts"),
++      ["--number", "12", "--ask", "555", "--run-id", "7", "--agent", "atomaton", "--type", "issue"],
++      {
++        rules: [
++          { match: ["api", "issues/12/comments", "--paginate"], attempt: 1, stdout: JSON.stringify([marker]) },
++          thread(12, [taken]),
++          { match: ["api", "issues/comments/555", "--method", "PATCH"] },
++          { match: ["api", "issues/comments/555"], stdout: JSON.stringify({ body: taken.body, type: "Bot" }) },
++          ...family([asked, claimed]),
++          runStatus("in_progress"),
++          ...rest,
++        ],
++        env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: output },
++      },
++    );
++    expect(r.status).toBe(0);
++    expect(readFileSync(output, "utf8")).toContain("claimed=false");
++    expect(commentWrites(r.ghCalls).map((write) => write.body).join("\n")).toContain("#13");
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++});
+diff --git a/src/entrypoints/machinery/dispatch-post-merge.test.ts b/src/entrypoints/machinery/dispatch-post-merge.test.ts
+index d6ec43db4..c55ce50f9 100644
+--- a/src/entrypoints/machinery/dispatch-post-merge.test.ts
++++ b/src/entrypoints/machinery/dispatch-post-merge.test.ts
+@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
+ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { makeConfigDir, runWithFakeGh, scriptPath, unlinkedIssue } from "./testing/harness.ts";
+ import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+ import { readers } from "../../adapters/github/thread.ts";
+ import { wasLaunched } from "../../domain/work/thread.ts";
+@@ -77,6 +77,7 @@ const BODY = [
+ describe("dispatch-post-merge.ts", () => {
+   test("re-invokes the origin agent when the parent is open", () => {
+     const r = run(BODY, [
++      ...unlinkedIssue(17),
+       // The trigger comment, then the dispatch. `dispatchRunner` posts its marker
+       // (`--jq .id`), reads the thread to confirm it (`--paginate`), then dispatches.
+       // The thread read must SHOW the marker id 555: that is the freshness probe, and
+@@ -140,6 +141,7 @@ describe("dispatch-post-merge.ts", () => {
+ 
+   test("re-invokes the agent a tag on the thread names, when the body names none", () => {
+     const r = run("just a body with no tags", [
++      ...unlinkedIssue(17),
+       { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
+       {
+         match: ["api", "issues/17/comments", "--paginate"],
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index f752d7b77..86ac4978c 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -890,7 +890,7 @@ function patrolBaseSyncHold(repo: string, node: OpenNode, standing: ReadableStan
+   }
+ 
+   const outcome = requestResolution(repo, hold.on, number, log);
+-  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed") {
++  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-busy") {
+     log(`#${number}: the request to resolve #${hold.on} was not started — ${outcome}`);
+     return "refused";
+   }
+@@ -1072,7 +1072,7 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
+   // `dispatched`, `unconfirmed` and `unidentified` are restarts: the patrol tried and no ending
+   // came of it, which is what the limit counts. The thread having moved under the decision
+   // (`superseded`, `refused-outstanding`) or the node having closed is not this chain failing.
+-  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed") {
++  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-busy") {
+     log(`#${number}: ${agent} was not started — ${outcome}`);
+     return "refused";
+   }
+diff --git a/src/entrypoints/machinery/report-config-findings.test.ts b/src/entrypoints/machinery/report-config-findings.test.ts
+index 77e1ecbc2..e4c223da4 100644
+--- a/src/entrypoints/machinery/report-config-findings.test.ts
++++ b/src/entrypoints/machinery/report-config-findings.test.ts
+@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
+ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { makeConfigDir, removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { makeConfigDir, removeTemp, runWithFakeGh, scriptPath, unlinkedIssue } from "./testing/harness.ts";
+ 
+ /**
+  * The half of `report-config-findings.ts` that starts the agent.
+@@ -60,6 +60,7 @@ describe("report-config-findings starting the agent", () => {
+     const { dir, path } = logFile();
+     try {
+       const r = run(path, [
++        ...unlinkedIssue(321),
+         { match: ["issue", "list"], stdout: "" },
+         { match: ["issue", "create"], stdout: "https://github.com/o/r/issues/321" },
+         { match: ["api", "issues/321/comments", "POST"], stdout: "700" },
+diff --git a/src/entrypoints/machinery/testing/harness.ts b/src/entrypoints/machinery/testing/harness.ts
+index 2d5384007..355196285 100644
+--- a/src/entrypoints/machinery/testing/harness.ts
++++ b/src/entrypoints/machinery/testing/harness.ts
+@@ -509,3 +509,29 @@ export function linkHistoryRule(
+ export function parentChain(...issues: number[]): FakeGhRule[] {
+   return issues.map((issue, i) => linkHistoryRule(issue, issues[i + 1] ?? null));
+ }
++
++/**
++ * An issue with no parent, no sub-issue and no pull request. A dispatch onto an issue reads
++ * this first and starts nobody when it cannot (#2083), so a test that expects a start on a
++ * node with nothing under it lists these.
++ */
++export function unlinkedIssue(number: number): FakeGhRule[] {
++  return [
++    {
++      match: ["graphql", "subIssues", `number=${number}`],
++      stdout: JSON.stringify({
++        data: {
++          repository: {
++            issueOrPullRequest: {
++              __typename: "Issue",
++              subIssues: { nodes: [] },
++              closedByPullRequestsReferences: { nodes: [] },
++              timelineItems: { nodes: [] },
++            },
++          },
++        },
++      }),
++    },
++    linkHistoryRule(number, null),
++  ];
++}
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 89dbb71bf..bf7e69d6b 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -149,6 +149,16 @@ function issueLinksGraphql(
+   return rules;
+ }
+ 
++/**
++ * No sub-issue and no pull request under `number`. A dispatch onto an issue reads this first
++ * and starts nobody when it cannot (#2083), so a test that expects a start has to answer it.
++ * The links query only: for the history of `number` itself, the test's own rules answer, and
++ * a test with none lists all of `issueLinksGraphql(number)` instead.
++ */
++function nothingUnder(number: number): FakeGhRule {
++  return issueLinksGraphql(number).at(-1)!;
++}
++
+ /**
+  * Send one JSON-RPC request to a server and resolve its first response line.
+  *
+@@ -3857,6 +3867,7 @@ describe("mcp/github.ts", () => {
+     const callsOf = (log: string): string[][] =>
+       readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+     const ownerThread: FakeGhRule[] = [
++      nothingUnder(7),
+       { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
+       { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 900, user: { login: "github-actions[bot]", type: "Bot" }, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
+       { match: ["api", "issues/7"], stdout: JSON.stringify({ state: "open" }) },
+@@ -4240,6 +4251,7 @@ describe("mcp/github.ts", () => {
+             ATOMATON_MACHINERY_ROOT: configDir,
+             FAKE_GH_LOG: log,
+             FAKE_GH_RESPONSES: JSON.stringify([
++              ...issueLinksGraphql(13),
+               // Listed before the state rule: the state read's path is a substring of
+               // these, and the fake takes the first match.
+               { match: ["api", "issues/13/comments", "POST"], stdout: "900" },
+@@ -4337,6 +4349,7 @@ describe("mcp/github.ts", () => {
+             ATOMATON_MACHINERY_ROOT: configDir,
+             FAKE_GH_LOG: log,
+             FAKE_GH_RESPONSES: JSON.stringify([
++              ...issueLinksGraphql(644),
+               { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
+               // Both comments posted on this path: the report, then the directive.
+               { match: ["issue", "comment", "--body"], stdout: "https://github.com/owner/repo/issues/644#issuecomment-900" },
+@@ -4415,6 +4428,7 @@ describe("mcp/github.ts", () => {
+             ATOMATON_MACHINERY_ROOT: configDir,
+             FAKE_GH_LOG: log,
+             FAKE_GH_RESPONSES: JSON.stringify([
++              ...issueLinksGraphql(644),
+               { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
+               // The duplicate's reply goes through `commentOnDetailed` — `gh issue
+               // comment`, which reports whether it landed — while the dispatch marker
+@@ -5320,6 +5334,7 @@ describe("mcp/github.ts", () => {
+             ATOMATON_MACHINERY_ROOT: configDir,
+             FAKE_GH_LOG: ghLog,
+             FAKE_GH_RESPONSES: JSON.stringify([
++              nothingUnder(300),
+               // The merge gate. The base branch is an issue branch, so the merge's
+               // own CD dispatch is skipped (a sub-issue's merge never deploys).
+               {
+@@ -7127,6 +7142,7 @@ describe("mcp/atomaton.ts", () => {
+           NUMBER: "3",
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
++            nothingUnder(7),
+             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
+             ...launchableParent(3),
+             ...parentChain(7, 3),
+@@ -7241,6 +7257,7 @@ describe("mcp/atomaton.ts", () => {
+           NUMBER: "3",
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
++            nothingUnder(7),
+             // A conclusion, and then a plain dispatch marker — the shape the machinery
+             // writes for a person's own comment, which is a round asked for after it.
+             { match: ["api", "issues/3/comments"], stdout: JSON.stringify([
+@@ -7373,6 +7390,7 @@ describe("mcp/atomaton.ts", () => {
+           ATOMATON_MACHINERY_ROOT: machinery,
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
++            nothingUnder(7), nothingUnder(8),
+             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
+             ...launchableParent(3),
+             ...parentChain(7, 3),
+@@ -7424,6 +7442,7 @@ describe("mcp/atomaton.ts", () => {
+           ...fakeGhSeam(),
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
++            ...issueLinksGraphql(7),
+             // The dispatch marker, posted first, and the thread read that follows it.
+             // Listed before the state rule, whose `["api", "issues"]` is a substring
+             // of these paths too.
+@@ -7463,6 +7482,7 @@ describe("mcp/atomaton.ts", () => {
+           ...fakeGhSeam(),
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
++            ...issueLinksGraphql(7),
+             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
+             { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },
+             { match: ["api", "issues/7", "--jq"], stdout: "" },
+@@ -7512,6 +7532,7 @@ describe("mcp/atomaton.ts", () => {
+           NUMBER: "3",
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
++            nothingUnder(7),
+             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
+             ...launchableParent(3),
+             ...parentChain(7, 3),
+diff --git a/tests/e2e/launch-sub-agent.e2e.test.ts b/tests/e2e/launch-sub-agent.e2e.test.ts
+index 2ababad4e..255de8b59 100644
+--- a/tests/e2e/launch-sub-agent.e2e.test.ts
++++ b/tests/e2e/launch-sub-agent.e2e.test.ts
+@@ -64,6 +64,11 @@ describe.skipIf(!atomaAvailable)("E2E: real atoma binary + real mcp/atomaton.ts"
+         stdout: JSON.stringify([{ id: 555, body: markerBody, user: { type: "Bot" } }]),
+       },
+       { match: ["api", "issues/7"], stdout: JSON.stringify({ state: "open" }) },
++      // What is under #7: nothing. A start asks, and does not go ahead unanswered.
++      {
++        match: ["graphql", "subIssues"],
++        stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "PullRequest" } } } }),
++      },
+       { match: ["label", "create"] },
+       { match: ["issue", "edit"] },
+       { match: ["workflow", "run"] },
