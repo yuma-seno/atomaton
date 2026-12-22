@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T02:47:34.167Z",
+  "generatedAt": "2026-12-22T02:52:51.533Z",
   "runNumber": "3422",
   "issues": [
     {
@@ -46,10 +46,10 @@
           "number": 2024,
           "title": "Fix: a hand-off held for CI is carried by the validation armed for it (#2020)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2024",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T02:37:45Z"
+          "updatedAt": "2026-12-22T02:52:57Z"
         }
       ]
     },
@@ -236,7 +236,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T02:47:32Z"
+              "updatedAt": "2026-12-22T02:52:49Z"
             }
           ]
         },
