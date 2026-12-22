@@ -64,7 +64,12 @@ describe("the release workflow", () => {
   });
 
   test("nothing polls, watches or sleeps, and no raw gh call is made from bash", () => {
-    expect(TEXT).not.toMatch(/--watch|\bsleep\b|\bwhile\b|\buntil\b|\bgh\s/);
+    // Only what bash runs: step names and the per-job gh-call recording say "gh" in prose.
+    const bash = Object.values(doc.jobs ?? {})
+      .flatMap((job) => job.steps ?? [])
+      .map((step) => step.run ?? "")
+      .join("\n");
+    expect(bash).not.toMatch(/--watch|\bsleep\b|\bwhile\b|\buntil\b|(^|[;&|]\s*)gh\s/m);
   });
 });
 

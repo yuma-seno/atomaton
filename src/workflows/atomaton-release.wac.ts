@@ -65,6 +65,9 @@ export const atomatonRelease = new Workflow("atomaton-release", {
     "refuse-bot",
     { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES },
     [
+      // Not needed to refuse, but every job records its gh calls with a repository script.
+      defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+      ...setupBunSteps(),
       new TypedOutputsStep({
         name: "Refuse a non-human trigger",
         shell: "bash",
