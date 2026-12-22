@@ -641,3 +641,29 @@ export function dispatchUnconfirmedNotice(unconfirmed: {
     tail,
   ].join("\n");
 }
+
+/**
+ * The notice for a start refused because work under the node is still running (#2083), or
+ * because nobody could tell. `!stop` is named because it is how a person who does want the
+ * node now gets it.
+ */
+export function dispatchBusyNotice(refused: {
+  agent: string;
+  number: number;
+  /** The descendants running or asked for. Empty when `why` says they could not be read. */
+  busy: readonly number[];
+  why?: string;
+  notify: string;
+}): string {
+  const { agent, number, busy, why, notify } = refused;
+  const reason =
+    busy.length > 0
+      ? `work under it is still running: ${busy.map((n) => `#${n}`).join(", ")}`
+      : `it could not tell whether work under it is still running (${why ?? "unknown"})`;
+  return [
+    `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because ${reason}.`,
+    "",
+    `Comment \`/${agent}\` on #${number} again once that work has finished, or comment \`!stop\` on #${number} ` +
+      "to stop it first.",
+  ].join("\n");
+}
