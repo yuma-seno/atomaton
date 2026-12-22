@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T22:49:31.275Z",
-  "runNumber": "3569",
+  "generatedAt": "2026-12-22T22:50:18.064Z",
+  "runNumber": "3573",
   "issues": [
     {
       "number": 2106,
@@ -1834,6 +1834,20 @@
       ]
     },
     {
+      "number": 2105,
+      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2105",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T22:50:17Z",
+      "prs": []
+    },
+    {
       "number": 2102,
       "title": "run の中の欠陥報告が、同じ症状の開いている Issue を探さずに新しく立てる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2102",
@@ -1859,20 +1873,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T22:48:10Z",
-      "prs": []
-    },
-    {
-      "number": 2105,
-      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2105",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T22:47:47Z",
       "prs": []
     },
     {
