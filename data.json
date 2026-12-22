@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T07:35:35.450Z",
-  "runNumber": "3440",
+  "generatedAt": "2026-12-22T07:39:26.355Z",
+  "runNumber": "3443",
   "issues": [
     {
       "number": 1991,
@@ -156,10 +156,10 @@
           "number": 2033,
           "title": "Release as a pull request that bumps the version (#1991, L1–L5)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2033",
-          "state": "OPEN",
+          "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T07:35:33Z"
+          "updatedAt": "2026-12-22T07:39:26Z"
         }
       ]
     },
@@ -1084,6 +1084,62 @@
       "parent": null,
       "children": [
         {
+          "number": 2036,
+          "title": "atomaton-data ブランチの読み書きを contents API から git fetch/push に替える",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2036",
+          "state": "running",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T07:39:25Z",
+          "prs": []
+        },
+        {
+          "number": 2035,
+          "title": "Release の apply job が checks を polling で待つのをやめ、check の完了で次を起こす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2035",
+          "state": "running",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T07:39:21Z",
+          "prs": []
+        },
+        {
+          "number": 2034,
+          "title": "計測自身の呼び出し（artifacts/:n/zip 毎時 216 回）を、節約になる範囲まで減らす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2034",
+          "state": "running",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T07:39:15Z",
+          "prs": []
+        },
+        {
+          "number": 2037,
+          "title": "run の頭で何度も読むスレッド・ラベル・コメントを、1 か所の読みと 1 本の GraphQL にまとめる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2037",
+          "state": "open",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T07:37:19Z",
+          "prs": []
+        },
+        {
           "number": 1960,
           "title": "全 run の GitHub API 呼び出しを数え、run ごと・1 時間ごとの内訳を metrics に出す",
           "url": "https://github.com/yuma-seno/atomaton/issues/1960",
@@ -1217,9 +1273,9 @@
       ],
       "progress": {
         "done": 1,
-        "total": 1
+        "total": 5
       },
-      "updatedAt": "2026-12-22T07:33:48Z",
+      "updatedAt": "2026-12-22T07:37:23Z",
       "prs": [
         {
           "number": 2019,
@@ -10939,62 +10995,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-07T16:17:42Z",
-      "prs": []
-    },
-    {
-      "number": 1049,
-      "title": "run watch の settlement が「ノードは閉じていない」を固定で渡し、閉じたノードに再開手順を投稿する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1049",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-07T16:17:41Z",
-      "prs": []
-    },
-    {
-      "number": 1048,
-      "title": "claim 前失敗の記録が後継 run の dispatch を見ず、「もう来ない」と書き込む",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1048",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-07T16:17:40Z",
-      "prs": []
-    },
-    {
-      "number": 1047,
-      "title": "!resume の通知が、スレッド読みの失敗を「前回 run がない」と同じに畳む",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1047",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-07T16:17:29Z",
-      "prs": []
-    },
-    {
-      "number": 1046,
-      "title": "park 終了通知の共有判定の例外が広く、再開した run の上に「何も動いていない」と投稿する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1046",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-07T16:17:27Z",
       "prs": []
     }
   ]
