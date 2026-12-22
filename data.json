@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T20:46:20.871Z",
-  "runNumber": "3551",
+  "generatedAt": "2026-12-22T20:46:31.608Z",
+  "runNumber": "3552",
   "issues": [
     {
       "number": 2095,
@@ -1801,6 +1801,30 @@
       ]
     },
     {
+      "number": 2054,
+      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T20:46:30Z",
+      "prs": [
+        {
+          "number": 2096,
+          "title": "atoma の指定版を v0.12.5 に上げる（再開した claude-code で組み込みツールが出る不具合の修正）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2096",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T20:33:47Z"
+        }
+      ]
+    },
+    {
       "number": 2109,
       "title": "非公開のリポジトリで、CI 通過後に子の起動の門が開かない（atomaton-check job に Issue を読む権限がない）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2109",
@@ -1813,30 +1837,6 @@
       },
       "updatedAt": "2026-12-22T20:41:59Z",
       "prs": []
-    },
-    {
-      "number": 2054,
-      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T20:41:09Z",
-      "prs": [
-        {
-          "number": 2096,
-          "title": "atoma の指定版を v0.12.5 に上げる（再開した claude-code で組み込みツールが出る不具合の修正）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2096",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T20:33:47Z"
-        }
-      ]
     },
     {
       "number": 2085,
