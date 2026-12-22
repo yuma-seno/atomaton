@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T13:01:09.532Z",
-  "runNumber": "3455",
+  "generatedAt": "2026-12-22T13:04:56.447Z",
+  "runNumber": "3457",
   "issues": [
     {
       "number": 1958,
@@ -31,14 +31,14 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T13:01:02Z"
+              "updatedAt": "2026-12-22T13:04:54Z"
             }
           ]
         },
         {
-          "number": 2043,
-          "title": "タグの deploy 待ち（10 秒ごと最大 420 回の polling）をなくす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2043",
+          "number": 2042,
+          "title": "検証の CI 待ち（10 秒ごとの polling）をやめ、CI の最後の job が検証を起こす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2042",
           "state": "running",
           "parent": 1958,
           "children": [],
@@ -46,7 +46,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T13:01:08Z",
+          "updatedAt": "2026-12-22T13:04:50Z",
           "prs": []
         },
         {
@@ -60,13 +60,13 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T13:01:03Z",
+          "updatedAt": "2026-12-22T13:01:10Z",
           "prs": []
         },
         {
-          "number": 2042,
-          "title": "検証の CI 待ち（10 秒ごとの polling）をやめ、CI の最後の job が検証を起こす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2042",
+          "number": 2043,
+          "title": "タグの deploy 待ち（10 秒ごと最大 420 回の polling）をなくす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2043",
           "state": "running",
           "parent": 1958,
           "children": [],
@@ -74,7 +74,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T13:00:46Z",
+          "updatedAt": "2026-12-22T13:01:08Z",
           "prs": []
         },
         {
@@ -241,7 +241,7 @@
         "done": 2,
         "total": 7
       },
-      "updatedAt": "2026-12-22T12:58:29Z",
+      "updatedAt": "2026-12-22T13:01:29Z",
       "prs": [
         {
           "number": 2019,
@@ -409,7 +409,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T12:57:26Z"
+          "updatedAt": "2026-12-22T13:03:36Z"
         },
         {
           "number": 2033,
