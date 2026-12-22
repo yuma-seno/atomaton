@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T00:09:30.364Z",
-  "runNumber": "3397",
+  "generatedAt": "2026-12-22T00:13:17.767Z",
+  "runNumber": "3396",
   "issues": [
     {
       "number": 1978,
@@ -31,7 +31,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-21T23:59:02Z"
+              "updatedAt": "2026-12-22T00:12:51Z"
             }
           ]
         },
@@ -142,7 +142,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T00:09:04Z"
+              "updatedAt": "2026-12-22T00:13:15Z"
             }
           ]
         },
@@ -900,16 +900,16 @@
             "done": 2,
             "total": 2
           },
-          "updatedAt": "2026-12-21T20:33:30Z",
+          "updatedAt": "2026-12-22T00:11:56Z",
           "prs": [
             {
               "number": 2012,
               "title": "全 run の GitHub API 呼び出しを数え、run ごと・1 時間ごとの内訳を metrics に出す (#1960)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2012",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T00:09:27Z"
+              "updatedAt": "2026-12-22T00:12:20Z"
             }
           ]
         }
