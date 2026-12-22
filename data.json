@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T13:33:28.308Z",
-  "runNumber": "3463",
+  "generatedAt": "2026-12-22T13:33:39.392Z",
+  "runNumber": "3462",
   "issues": [
     {
       "number": 1958,
@@ -11,6 +11,30 @@
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 2035,
+          "title": "Release の apply job が checks を polling で待つのをやめ、check の完了で次を起こす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2035",
+          "state": "needs",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T13:33:30Z",
+          "prs": [
+            {
+              "number": 2044,
+              "title": "更新のたびに全リリースを取り直すのをやめ、更新元の 1 件とだけ比べる (#2035)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2044",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T13:33:08Z"
+            }
+          ]
+        },
         {
           "number": 2034,
           "title": "計測自身の呼び出し（artifacts/:n/zip 毎時 216 回）を、節約になる範囲まで減らす",
@@ -56,30 +80,6 @@
               "draft": false,
               "checks": "PENDING",
               "updatedAt": "2026-12-22T13:32:29Z"
-            }
-          ]
-        },
-        {
-          "number": 2035,
-          "title": "Release の apply job が checks を polling で待つのをやめ、check の完了で次を起こす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2035",
-          "state": "running",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T13:15:06Z",
-          "prs": [
-            {
-              "number": 2044,
-              "title": "更新のたびに全リリースを取り直すのをやめ、更新元の 1 件とだけ比べる (#2035)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2044",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T13:33:08Z"
             }
           ]
         },
@@ -1188,20 +1188,6 @@
       ]
     },
     {
-      "number": 2046,
-      "title": "shell ツール: コマンドが時間切れになった後、`true` も返らなくなる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2046",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T13:33:27Z",
-      "prs": []
-    },
-    {
       "number": 1991,
       "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
       "url": "https://github.com/yuma-seno/atomaton/issues/1991",
@@ -1347,7 +1333,7 @@
         "done": 5,
         "total": 6
       },
-      "updatedAt": "2026-12-22T13:31:52Z",
+      "updatedAt": "2026-12-22T13:33:38Z",
       "prs": [
         {
           "number": 2041,
@@ -1368,6 +1354,20 @@
           "updatedAt": "2026-12-22T07:39:41Z"
         }
       ]
+    },
+    {
+      "number": 2046,
+      "title": "shell ツール: コマンドが時間切れになった後、`true` も返らなくなる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2046",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T13:33:27Z",
+      "prs": []
     },
     {
       "number": 1974,
