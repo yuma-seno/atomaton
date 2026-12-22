@@ -1396,6 +1396,47 @@ describe("notifyCiWaiting, through the whole script", () => {
   });
 
   /**
+   * A hand-off held for CI (#2021). The engineer's result comment was written before CI
+   * on the new head had registered, so it recorded `handed-off`; `decide-turn-ending`
+   * read a minute later, saw the run, and armed this validation with that comment as
+   * `--ask` and no chain dispatch. Nothing else carries the call, so the green verdict
+   * has to.
+   */
+  describe("a hand-off comment held for CI", () => {
+    const handOff = (id: number): unknown => ({
+      id,
+      body: [
+        AGENT_TAG.write("engineer"),
+        ENDED_TAG.write({ verb: "handoff", answers: 5, run: 11 }),
+        "Fixed it. The new head has no check run yet.\n\n/reviewer",
+      ].join("\n"),
+      user: { type: "Bot" },
+    });
+
+    test("is the call the validation armed for it carries, once CI is green", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: [handOff(30)],
+        agents: ["engineer", "reviewer"],
+        ask: 30,
+        asked: false,
+      });
+      expect(v.out.next_agent).toBe("reviewer");
+    }, WAIT);
+
+    test("is left to the chain when the validation was armed by a different ask", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: [handOff(30)],
+        agents: ["engineer", "reviewer"],
+        ask: 29,
+        asked: false,
+      });
+      expect(v.out.next_agent).toBe("");
+    }, WAIT);
+  });
+
+  /**
    * The park a green verdict ended (#1347).
    *
    * A validation holds its node with a `waiting` ending whose claim only a run's own

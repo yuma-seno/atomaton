@@ -1458,6 +1458,16 @@ function main(): void {
   // for — and it is also the identity of the run this verdict starts (#285), which is why
   // it is read here rather than after the verdict.
   const askId = Number((values.ask ?? "").trim());
+  // A `chain` hold means the hand-off's own dispatch carries the call. When this validation
+  // was armed with that very hand-off comment as its ask, no chain dispatch happened:
+  // `decide-turn-ending` read CI later than the comment did, saw the run, and ended
+  // `awaiting-checks` instead (#2021). Nobody else carries the call, so the verdict does.
+  // A hand-off a dispatch has served is followed by its marker and is no longer the newest
+  // event, so it never reaches here as `chain`.
+  const newestClaim = threadRequest?.newestRequest?.claim;
+  if (hold.kind === "chain" && askId > 0 && newestClaim?.kind === "comment" && newestClaim.id === askId) {
+    hold = { kind: "free" };
+  }
   // WHICH request the dispatched run answers (#1230). The starting ask wins where there is
   // one: it is the identity the wait was armed against, and re-deriving it from the thread
   // would answer about a different ask. Where this validation was armed by nothing — a
