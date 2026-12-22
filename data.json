@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T18:57:55.893Z",
+  "generatedAt": "2026-12-22T19:02:27.255Z",
+  "runNumber": "3533",
   "issues": [
     {
       "number": 2048,
@@ -741,7 +742,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T18:45:12Z"
+              "updatedAt": "2026-12-22T18:59:40Z"
             }
           ]
         },
@@ -1651,8 +1652,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T18:50:15Z",
-      "prs": []
+      "updatedAt": "2026-12-22T19:00:15Z",
+      "prs": [
+        {
+          "number": 2104,
+          "title": "検証の run がチェックなしで終わったら、Release の待ちをすぐ失敗させる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2104",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T19:00:14Z"
+        }
+      ]
     },
     {
       "number": 2095,
@@ -1862,6 +1873,48 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2106,
+      "title": "reload_environment が、状態を読めなかっただけの Issue を「is no longer open」と答える",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2106",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T19:02:02Z",
+      "prs": []
+    },
+    {
+      "number": 2105,
+      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2105",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T19:00:32Z",
+      "prs": []
+    },
+    {
+      "number": 2103,
+      "title": "shell の bash が一度タイムアウトした後、すべての呼び出しがタイムアウトする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2103",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T18:59:53Z",
       "prs": []
     },
     {
@@ -10788,78 +10841,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-09T06:08:16Z"
-        }
-      ]
-    },
-    {
-      "number": 1138,
-      "title": "人にボールが渡る最終コメントを「どこまで終わっているか」と「人に何をしてほしいか」の 2 点だけにする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1138",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-09T05:15:29Z",
-      "prs": [
-        {
-          "number": 1140,
-          "title": "人にボールが渡る最終コメントを「どこまで終わっているか」と「人に何をしてほしいか」の 2 点に絞る",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1140",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-09T05:11:09Z"
-        }
-      ]
-    },
-    {
-      "number": 1123,
-      "title": "スレッドへの書き込みが正常経路でも欠けたりずれたりする箇所を直す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1123",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-09T04:41:00Z",
-      "prs": [
-        {
-          "number": 1137,
-          "title": "スレッド書き込みの正常経路の欠けを直す (#1123)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1137",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-09T04:32:36Z"
-        }
-      ]
-    },
-    {
-      "number": 1115,
-      "title": "環境構築にClaude Code CLIを標準インストールし、エージェントからの直接呼び出しを防ぐ",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1115",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-09T04:25:22Z",
-      "prs": [
-        {
-          "number": 1120,
-          "title": "Claude Code CLI を環境に標準インストールし、シェルからの直接呼び出しを `claude` ガードで止める",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1120",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-09T00:49:01Z"
         }
       ]
     }
