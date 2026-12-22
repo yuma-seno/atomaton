@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2042: 検証の CI 待ち（10 秒ごとの polling）をやめ、CI の最後の job が検証を起こす\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1958\n\n親: #1958。#2035 の設計中に見つかった、同じ形の polling の 1 つ目（根拠は #2035 の architect のコメント）。2 つの残りのうち、こちらを優先する。\n\n`src/entrypoints/machinery/validate-pull-request.ts:1019`（報告時点の行）は、CI の完了を 10 秒ごとに読んで待っている。1 本あたり、1 時間で最大 360 回のペースになる。\n\n## 設計上の注意（報告からの引き継ぎ。コードで確かめてから使う）\n- 形は `src/workflows/atomaton-check.wac.ts` の `launchGateJob` に合わせる。`actions: write` はその job だけに持たせ、default branch の機構だけを checkout する。\n- 検証は CI を dispatch したら、保留を記録して終わる。CI の最後の job が、CI の run id を付けて検証を起こす。\n- run id は必須。`findReusableCiRun` は失敗した run を採用しないので、id が無いと赤のたびに CI を起こし直して止まらなくなる。\n- 検証が起きる時点で、CI の run はまだ `in_progress`。run の結論ではなく、判定 job の結論を API で読む。\n- 合図が届かなかったときは、既存の patrol と `expire-checks-wait` で拾う。新しい待ち方は増やさない。\n- プロジェクト独自の CI workflow には最後の job が無い。その場合の扱いは、この子で決める。\n\n## 受け入れ条件\n- 待ちの間、job が API を繰り返し呼ばない。\n- CI の完了を契機に次の段が起きる（テストまたは workflow 定義で確かめる）。緑・赤・合図が届かない場合のそれぞれを確かめる。\n- #1839（落ちた依頼の起き直し）の範囲には入らない。\n\n## 閉じる条件\nこの子の PR が #1958 の枝に merge され、その head で上の 3 つが確かめられていること。\n\n## 兄弟との分担\nタグの deploy 待ち（`dispatch-new-tags.ts`）は別の子。読み取りの入口の集約は #2037。\n\n## 制約\n`.github/workflows/` と `.github/atomaton-runtime/` は生成物。直すのは `src/`。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2042",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-22T12:58:02Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "#2042 は engineer 1 人で実装できる大きさなので、分割せずに渡します。未決だった「独自の CI workflow」の扱いは、今の同期の待ちを残し、間隔を 10 秒から 60 秒に延ばすことにします。\n\nこの決定では、`checks.your_workflow` を使うプロジェクトは受け入れ条件の 1 つ目（待ちの間、API を繰り返し呼ばない）を満たしません。満たすのは、同梱の `atomaton-check.yml` を使う場合だけです。\n\n独自 workflow には、合図を送る最後の job を足せません。job の追加を必須にすると、追加していないプロジェクトの検証が止まるため、採りませんでした。patrol だけに任せる案は、patrol が 30 分おきで、pull request の結果が大きく遅れるため、採りませんでした。\n\n/engineer\n#2042 を実装して、#1958 の枝に向けた pull request を出してください。同梱の CI では、検証は CI を dispatch して保留を記録したら終わり、CI の最後の job が CI の run id を付けて検証を起こす形にします。\n\n<details>\n<summary>範囲・受け入れ条件・制約と、コードを読んで分かった注意点</summary>\n\n**範囲**\n- 主に直すのは `src/entrypoints/machinery/validate-pull-request.ts` の `runCiAndWait`、`src/workflows/atomaton-check.wac.ts`、`src/workflows/atomaton-validate-pr.wac.ts`、`src/entrypoints/machinery/patrol-turns.ts` です。\n- 合図の job は `launchGateJob` の形に合わせます。`actions: write` はその job だけに持たせ、default branch の機構だけを checkout します。\n- 独自の CI workflow（`workflow !== DEFAULT_CI_WORKFLOW`）は今の同期の待ちを残し、間隔を 60 秒にします。10 秒間隔を前提にした「結論が遅れて記録される場合の読み直し」（約 20 秒）は、幅が変わらないようにしてください。この扱いは pull request の本文と `docs/how-to/keep-your-own-workflows.md` に書きます。\n- タグの deploy 待ち、読み取りの入口の集約（#2037）、#1839 は範囲外です。\n\n**受け入れ条件**\n- 同梱の CI では、待ちの間に job が API を繰り返し呼びません。\n- CI の完了で次の段が起きることを、緑・赤・合図が届かない場合のそれぞれについて、テストか workflow 定義で確かめます。\n\n**注意点（コードを読んだだけで、実行はしていません）**\n- **今の patrol は、合図の欠落を拾いません。** CI の run が head にあると `headStarted` が true になります（`merge-signals.ts:614`）。`patrolUnvalidatedHead` は、mirror が古い場合を除いて、そこで対象から外します。mirror は検証の結論が出るまで書かれません。CI が完了したのに結論が無い保留を、patrol が拾うようにしてください。\n- patrol から起こし直すときも run id を渡します。失敗した run は `findReusableCiRun` が採用しないので、id が無いと CI を起こし直します。\n- 合図の時点で CI の run は `in_progress` です。run の結論ではなく、判定 job の結論を読みます。\n- 検証が起こしていない CI（launch gate などが起こしたもの）が走っている間に、検証が来る場合があります。合図の job を「dispatch の input があるときだけ」にすると、この場合に合図が届きません。head に検証の保留があるかで判断する形を検討してください。\n- `ask` と `asked_by_person` は、2 回目の検証 run に引き継ぐ必要があります。\n- `atomaton-validate-pr.wac.ts` の後続の step と job（ターンのラベル、`expire-checks-wait`、`auto-merge`）が、結論を出さずに終わる 1 回目の run で誤って動かないことを確かめてください。\n- run id は input として外から指定できます。受け取った run が、同梱の CI workflow のもので、その pull request の head を対象にしていることを確かめてから採用してください。\n\n**制約**\n`.github/workflows/` と `.github/atomaton-runtime/` は生成物なので、直すのは `src/` です。\n\n**閉じる条件**\nこの pull request が #1958 の枝に merge され、その head で受け入れ条件が確かめられていることです。\n\n</details>\n\n---\n_Tokens: 769782 total (761371 prompt + 8411 completion, 665711 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/51063380029) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7951974643,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-22T13:04:50Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "ca14c7a4d38002cea09ca1d40a2f5b38a4b53baa21785a224d582a646c269355",
+      "event_count": 2,
+      "agent": "engineer"
+    }
+  }
+}
