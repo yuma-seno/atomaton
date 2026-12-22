@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T13:51:40.450Z",
-  "runNumber": "3469",
+  "generatedAt": "2026-12-22T13:54:12.049Z",
+  "runNumber": "3470",
   "issues": [
     {
       "number": 1958,
@@ -31,7 +31,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T13:48:59Z"
+              "updatedAt": "2026-12-22T13:52:15Z"
             }
           ]
         },
@@ -1188,6 +1188,20 @@
       ]
     },
     {
+      "number": 2048,
+      "title": "shell server stops answering after one command times out",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2048",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T13:54:10Z",
+      "prs": []
+    },
+    {
       "number": 2046,
       "title": "shell ツール: コマンドが時間切れになった後、`true` も返らなくなる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2046",
@@ -1219,8 +1233,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T13:39:01Z",
-          "prs": []
+          "updatedAt": "2026-12-22T13:52:20Z",
+          "prs": [
+            {
+              "number": 2049,
+              "title": "Remove the shipped release feature (release workflow and `release.bump`)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2049",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T13:52:12Z"
+            }
+          ]
         },
         {
           "number": 1999,
@@ -10969,35 +10993,11 @@
               "updatedAt": "2026-12-07T16:48:35Z"
             }
           ]
-        },
-        {
-          "number": 1062,
-          "title": "web.ts: fetch の「The whole response is saved」が未保存の超過分でも全文保存と主張する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1062",
-          "state": "done",
-          "parent": 1058,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-07T16:54:22Z",
-          "prs": [
-            {
-              "number": 1072,
-              "title": "fetch: state what the saved file holds instead of claiming the whole response",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1072",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-07T16:52:00Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 6,
-        "total": 6
+        "done": 5,
+        "total": 5
       },
       "updatedAt": "2026-12-08T09:00:36Z",
       "prs": [
