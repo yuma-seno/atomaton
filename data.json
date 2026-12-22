@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T16:52:48.964Z",
-  "runNumber": "3501",
+  "generatedAt": "2026-12-22T16:52:54.997Z",
+  "runNumber": "453",
   "issues": [
     {
       "number": 2054,
@@ -1481,6 +1481,20 @@
       ]
     },
     {
+      "number": 2075,
+      "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2075",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:52:53Z",
+      "prs": []
+    },
+    {
       "number": 2078,
       "title": "load_skill がツール一覧にあるのに「No such tool available」になる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2078",
@@ -1520,20 +1534,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T16:49:11Z",
-      "prs": []
-    },
-    {
-      "number": 2075,
-      "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2075",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:48:10Z",
       "prs": []
     },
     {
