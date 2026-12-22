@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T17:27:55.556Z",
-  "runNumber": "3519",
+  "generatedAt": "2026-12-22T17:34:27.102Z",
+  "runNumber": "3505",
   "issues": [
     {
       "number": 1886,
@@ -1558,6 +1558,20 @@
       "parent": null,
       "children": [
         {
+          "number": 2082,
+          "title": "!stop が、届いた子・孫の待ちも解いて人の番にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2082",
+          "state": "running",
+          "parent": 2076,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T17:30:55Z",
+          "prs": []
+        },
+        {
           "number": 2083,
           "title": "子孫が動いている間は、人の操作でも親のエージェントを起こさない",
           "url": "https://github.com/yuma-seno/atomaton/issues/2083",
@@ -1569,20 +1583,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-22T17:17:36Z",
-          "prs": []
-        },
-        {
-          "number": 2082,
-          "title": "!stop が、届いた子・孫の待ちも解いて人の番にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2082",
-          "state": "running",
-          "parent": 2076,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T17:15:28Z",
           "prs": []
         },
         {
@@ -1750,6 +1750,34 @@
       "prs": []
     },
     {
+      "number": 2054,
+      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T17:31:27Z",
+      "prs": []
+    },
+    {
+      "number": 2093,
+      "title": "Release の PR の CI が起動されず、Release の run が CI 待ちのまま止まる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2093",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T17:29:39Z",
+      "prs": []
+    },
+    {
       "number": 2075,
       "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
       "url": "https://github.com/yuma-seno/atomaton/issues/2075",
@@ -1796,20 +1824,6 @@
           "updatedAt": "2026-12-22T17:15:08Z"
         }
       ]
-    },
-    {
-      "number": 2054,
-      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T17:21:39Z",
-      "prs": []
     },
     {
       "number": 2089,
@@ -10838,30 +10852,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-09T00:52:49Z"
-        }
-      ]
-    },
-    {
-      "number": 1113,
-      "title": "stop=requested の印コメントに人の読む文がなく、空のコメントに見える",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1113",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-09T00:04:45Z",
-      "prs": [
-        {
-          "number": 1117,
-          "title": "Give the tags-only stop comment a line a person can read",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1117",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-08T17:20:36Z"
         }
       ]
     }
