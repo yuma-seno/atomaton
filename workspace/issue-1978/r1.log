@@ -1,0 +1,16 @@
+bun test v1.4.2 (744846f84)
+
+src/adapters/github/merge-execution.test.ts:
+(pass) executeMerge > a pull request the gate refuses is never merged [132.38ms]
+(pass) executeMerge > a thread that cannot be read refuses the merge, and nothing is merged [143.48ms]
+(pass) executeMerge > a ready pull request is merged, the merged branch deleted, and the deploy dispatched [152.67ms]
+(pass) executeMerge > the machinery merges a pull request its own identity opened [136.64ms]
+(pass) executeMerge > the machinery refuses a pull request somebody else opened [131.08ms]
+(pass) executeMerge > the machinery refuses a head no check has passed, and merges nothing [132.99ms]
+(pass) executeMerge > the machinery merges a definitions pull request once its head has passed, and the head it reads is the one it judges [252.59ms]
+(pass) executeMerge > the machinery refuses when the identity it merges as cannot be read [119.44ms]
+
+ 8 pass
+ 0 fail
+ 34 expect() calls
+Ran 8 tests across 1 file. [1212.00ms]

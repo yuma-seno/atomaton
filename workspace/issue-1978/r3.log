@@ -1,0 +1,10 @@
+bun test v1.4.2 (744846f84)
+
+tests/contract/downstream-tree.test.ts:
+(pass) a downstream tree built from dist/.github > without models.yaml, the pull request check and the run both exit 1 with the same message [63.21ms]
+(pass) a downstream tree built from dist/.github > with the models.yaml the release ships, neither stops on it [158.49ms]
+
+ 2 pass
+ 0 fail
+ 8 expect() calls
+Ran 2 tests across 1 file. [243.00ms]

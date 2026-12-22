@@ -1,0 +1,13 @@
+bun test v1.4.2 (744846f84)
+
+tests/contract/test-hermetic-env.test.ts:
+(pass) a test that spawns a script > does not hand it the run's own environment [14.00ms]
+(pass) a test that spawns a script > does not hand a spawned git the run's own GIT_DIR or GIT_WORK_TREE [11.22ms]
+(pass) a test that spawns a script > the suite that was red stays green with a decoy machinery root [152.20ms]
+(pass) a test that spawns a server > does not hand it the run's own AGENT or GITHUB_RUN_ID [0.26ms]
+(pass) a test that spawns a server > the tests that post comment bodies stay green with the run's AGENT faked [12988.65ms]
+
+ 5 pass
+ 0 fail
+ 6 expect() calls
+Ran 5 tests across 1 file. [13.18s]
