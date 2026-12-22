@@ -268,10 +268,10 @@ index ca60db46b..9156d00a1 100644
  /**
 diff --git a/src/workflows/atomaton-release.wac.ts b/src/workflows/atomaton-release.wac.ts
 new file mode 100644
-index 000000000..bd5af3523
+index 000000000..74cdbb48e
 --- /dev/null
 +++ b/src/workflows/atomaton-release.wac.ts
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,122 @@
 +import { runsOn } from "./actions/runs-on.ts";
 +import { Workflow } from "@github-actions-workflow-ts/lib";
 +import { DefinedJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep, startJob } from "./actions/base.ts";
@@ -339,6 +339,9 @@ index 000000000..bd5af3523
 +    "refuse-bot",
 +    { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES },
 +    [
++      // Not needed to refuse, but every job records its gh calls with a repository script.
++      defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
++      ...setupBunSteps(),
 +      new TypedOutputsStep({
 +        name: "Refuse a non-human trigger",
 +        shell: "bash",
@@ -405,10 +408,10 @@ index 81e977f46..1becc31b9 100644
  };
 diff --git a/tests/contract/release-workflow.test.ts b/tests/contract/release-workflow.test.ts
 new file mode 100644
-index 000000000..70d0694fd
+index 000000000..a56412edd
 --- /dev/null
 +++ b/tests/contract/release-workflow.test.ts
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,88 @@
 +/**
 + * release-workflow.test.ts — the shipped release workflow stays a workflow that opens a
 + * marked pull request and ends.
@@ -475,7 +478,12 @@ index 000000000..70d0694fd
 +  });
 +
 +  test("nothing polls, watches or sleeps, and no raw gh call is made from bash", () => {
-+    expect(TEXT).not.toMatch(/--watch|\bsleep\b|\bwhile\b|\buntil\b|\bgh\s/);
++    // Only what bash runs: step names and the per-job gh-call recording say "gh" in prose.
++    const bash = Object.values(doc.jobs ?? {})
++      .flatMap((job) => job.steps ?? [])
++      .map((step) => step.run ?? "")
++      .join("\n");
++    expect(bash).not.toMatch(/--watch|\bsleep\b|\bwhile\b|\buntil\b|(^|[;&|]\s*)gh\s/m);
 +  });
 +});
 +
