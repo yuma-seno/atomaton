@@ -469,6 +469,12 @@ export interface SubtreeStop {
   /** The nodes a stop request was posted on, the root included when a run holds it. */
   stopped: number[];
   /**
+   * The nodes under the root that may still be waiting on something: open, or with a run
+   * in flight. Parents before children. `stopped` is not this list — a launch waiting for
+   * CI can sit on a node no run is expected on.
+   */
+  descendants: number[];
+  /**
    * The nodes whose receipt was left off, because the person who acted is the one the
    * run's report will mention. The stop tag still went out wherever a run was watching.
    */
@@ -627,7 +633,14 @@ function across(args: {
     }
   }
 
-  return { stopped, suppressed, root: rootOutcome, problems, closed: propagation.closed };
+  return {
+    stopped,
+    descendants: descendants(all, root).filter((node) => node.running || node.state === "open").map((node) => node.number),
+    suppressed,
+    root: rootOutcome,
+    problems,
+    closed: propagation.closed,
+  };
 }
 
 /**

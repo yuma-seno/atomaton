@@ -10,7 +10,7 @@ import {
   strandedAskNotice,
 } from "./request-stop.ts";
 import { stopRequested } from "./watch-for-stop.ts";
-import { COMMENT_READBACK_RULES, commentWrites, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
+import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 import { ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
 import { readers } from "../../adapters/github/thread.ts";
@@ -1219,5 +1219,123 @@ describe("request-stop.ts, the receipt, and the delete", () => {
     expect(bodies.find((body) => body.includes("could not be removed")) ?? "").not.toContain(
       STOP_TAG.write("requested"),
     );
+  });
+});
+
+/**
+ * #2082: a stop on a parent whose child is waiting on a grandchild used to leave the
+ * child's wait standing. The child had no run to hear the request, the grandchild was
+ * stopped, and so nothing was ever going to end the wait.
+ */
+describe("request-stop.ts and the waits under the node it was typed on", () => {
+  const at = new Date(Date.now() - 60_000).toISOString();
+  const bot = (id: number, body: string) => ({ id, body, created_at: at, user: { type: "Bot" } });
+  const parkedThread = (base: number) => [
+    bot(base, "<!-- atomaton:dispatch=atomaton -->"),
+    bot(base + 1, `<!-- atomaton:took=${base} run=${base} -->`),
+    bot(base + 2, `<!-- atomaton:agent=atomaton -->\n<!-- atomaton:ended=waiting answers=${base} run=${base} -->\nWaiting on the children.`),
+  ];
+  const RECORD = { id: "g1", sha: "abc1234", by: "atomaton", reds: 0, tasks: [{ issue: 10, agent: "engineer" }] };
+  // 900 → 901 (parked on 902) → 902 (a run is working); 903 holds what a CI wait leaves.
+  const THREADS: Record<number, unknown[]> = {
+    900: parkedThread(100),
+    901: parkedThread(200),
+    902: [bot(300, "<!-- atomaton:dispatch=engineer -->"), bot(301, "<!-- atomaton:took=300 run=300 -->")],
+    903: [bot(400, `${HOLD_TAG.write({ head: "abc1234" })}\n\nWaiting for CI.`), bot(401, `${LAUNCH_GATE_TAG.write(RECORD)}\n\nwaiting`)],
+  };
+  const CHILDREN: Record<number, number[]> = { 900: [901, 903], 901: [902], 902: [], 903: [] };
+
+  const links = (parent: number) => ({
+    match: ["api", "graphql", `number=${parent}`],
+    stdout: JSON.stringify({
+      data: {
+        repository: {
+          issueOrPullRequest: {
+            __typename: "Issue",
+            subIssues: { nodes: (CHILDREN[parent] ?? []).map((number) => ({ number, title: `#${number}`, state: "OPEN", labels: { nodes: [] } })) },
+            closedByPullRequestsReferences: { nodes: [] },
+            timelineItems: { nodes: [] },
+          },
+        },
+      },
+    }),
+  });
+  const history = [linkHistoryRule(900, null), linkHistoryRule(901, 900), linkHistoryRule(903, 900), linkHistoryRule(902, 901)];
+  // The reader batches issues into one query, answered whole by the first rule that names one.
+  const together = (...numbers: number[]) => ({
+    match: ["graphql", ...numbers.map((n) => `n${n}: issueOrPullRequest`)],
+    stdout: JSON.stringify({
+      data: {
+        repository: Object.assign(
+          {},
+          ...history.map((rule) => (JSON.parse(rule.stdout ?? "{}") as { data: { repository: object } }).data.repository),
+        ),
+      },
+    }),
+  });
+
+  function stop(overrides: { match: string[]; code?: number }[] = []) {
+    const configDir = makeConfigDir({});
+    try {
+      return runWithFakeGh(scriptPath("request-stop.ts"), ["--number", "900", "--comment-id", "7001", "--commenter", "octocat"], {
+        cwd: configDir,
+        env: { GITHUB_REPOSITORY: "owner/repo" },
+        rules: [
+          ...overrides,
+          ...COMMENT_READBACK_RULES,
+          together(901, 903),
+          ...history,
+          ...[900, 901, 902, 903].flatMap((n) => [
+            { match: ["api", `issues/${n}/comments`], stdout: JSON.stringify(THREADS[n]) },
+            links(n),
+            { match: ["api", `issues/${n}`], notMatch: ["labels"], stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/in-progress" }] }) },
+          ]),
+          { match: ["pr", "list", "parent-issue="], stdout: "[]" },
+          { match: ["run", "list"], stdout: "[]" },
+          { match: ["--method", "DELETE"] },
+          { match: ["issue", "comment"] },
+          { match: ["api", "labels"] },
+          { match: ["label"] },
+        ],
+      });
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  }
+
+  test("ends a descendant's park and gives it back to the person, and leaves a working one to its run", () => {
+    const r = stop();
+    expect(r.status).toBe(0);
+    const writes = commentWrites(r.ghCalls);
+    const endings = writes.filter((write) => ENDED_TAG.readProse(write.body) !== undefined);
+    expect(endings.map((write) => String(write.number)).sort()).toEqual(["900", "901"]);
+    const child = endings.find((write) => String(write.number) === "901")!.body;
+    expect(ENDED_TAG.readProse(child)).toEqual({ verb: "stopped", answers: 200, run: 0 });
+
+    // What the guard reads before it removes a person's comment.
+    const shaped = shapedThread(
+      [...(THREADS[901] as { id: number; body: string }[]), { id: 999, body: child }].map(({ id, body }) => ({ id, body, isHuman: false })),
+      readers,
+    );
+    expect(shaped.holder).toBe("person");
+
+    const moved = (label: string, method: string) =>
+      r.ghCalls.filter((call) => call.includes(method) && call.join(" ").includes(label)).map((call) => /issues\/(\d+)\/labels/.exec(call.join(" "))?.[1]);
+    expect(moved("waiting-for-person", "POST").sort()).toEqual(["900", "901"]);
+    expect(moved("in-progress", "DELETE").sort()).toEqual(["900", "901"]);
+  });
+
+  test("a descendant whose labels could not be moved fails the step, and costs the others nothing", () => {
+    const r = stop([{ match: ["POST", "issues/901/labels"], code: 1 }]);
+    expect(r.status).toBe(1);
+    expect(commentWrites(r.ghCalls).some((write) => LAUNCH_GATE_DONE_TAG.readProse(write.body) !== undefined)).toBe(true);
+    expect(r.ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("issues/comments/7001"))).toBe(true);
+  });
+
+  test("releases a descendant's CI wait and its launch waiting for CI", () => {
+    const r = stop();
+    const done = commentWrites(r.ghCalls).filter((write) => LAUNCH_GATE_DONE_TAG.readProse(write.body) !== undefined);
+    expect(done.map((write) => String(write.number))).toEqual(["903"]);
+    expect(r.ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("issues/comments/400"))).toBe(true);
   });
 });
