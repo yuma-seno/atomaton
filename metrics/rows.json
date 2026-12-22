@@ -94474,7 +94474,7 @@
     {
       "path": "sessions/issue-2046/reviewer.json",
       "agent": "reviewer",
-      "messages": 36,
+      "messages": 38,
       "calls": 13,
       "failed": 3,
       "refused": 0,
@@ -94523,6 +94523,17 @@
               "check_merge_readiness": 1
             }
           },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-22T16:56:51Z",
+          "ended": "2026-12-22T16:56:56Z",
+          "seconds": 5,
+          "ended_because": "completed",
+          "messages": 38,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
@@ -162039,6 +162050,36 @@
       }
     },
     {
+      "runId": "51111235867",
+      "attempt": "1",
+      "workflow": "Atomaton Check",
+      "job": "checks-w1",
+      "at": "2026-12-22T16:58:09.404Z",
+      "counts": {
+        "api repos/:repo/releases/latest": 1,
+        "api repos/:repo/issues/:n/comments": 88,
+        "api repos/:repo/collaborators/outsider/permission": 1,
+        "api repos/:repo/collaborators/broken/permission": 1,
+        "api repos/:repo/collaborators/alice/permission": 2,
+        "api repos/:repo/issues/:n": 18,
+        "api graphql": 27,
+        "api repos/:repo/actions/runs/:n": 18,
+        "run list": 122,
+        "issue comment": 1,
+        "api repos/:repo/issues/comments/:n": 1,
+        "api repos/:repo/collaborators": 7,
+        "issue list": 21,
+        "api repos/:repo/actions/runs/:n/jobs": 8,
+        "api repos/:repo/collaborators/bob/permission": 1,
+        "api repos/:repo/collaborators/gone/permission": 1,
+        "api repos/:repo/collaborators/denied/permission": 2,
+        "workflow run": 2,
+        "pr list": 8,
+        "issue create": 7,
+        "issue close": 1
+      }
+    },
+    {
       "runId": "51111592515",
       "attempt": "1",
       "workflow": "Atomaton Runner",
@@ -162101,6 +162142,56 @@
       "workflow": "Atomaton Check",
       "job": "checks-w1",
       "at": "2026-12-22T16:54:27.624Z",
+      "counts": {
+        "api repos/:repo/releases/latest": 1,
+        "api repos/:repo/issues/:n/comments": 88,
+        "api repos/:repo/collaborators/outsider/permission": 1,
+        "api repos/:repo/collaborators/broken/permission": 1,
+        "api repos/:repo/collaborators/alice/permission": 2,
+        "api repos/:repo/issues/:n": 18,
+        "api graphql": 27,
+        "api repos/:repo/actions/runs/:n": 18,
+        "run list": 122,
+        "issue comment": 1,
+        "api repos/:repo/issues/comments/:n": 1,
+        "api repos/:repo/collaborators": 7,
+        "issue list": 21,
+        "api repos/:repo/actions/runs/:n/jobs": 8,
+        "api repos/:repo/collaborators/bob/permission": 1,
+        "api repos/:repo/collaborators/gone/permission": 1,
+        "api repos/:repo/collaborators/denied/permission": 2,
+        "workflow run": 2,
+        "pr list": 8,
+        "issue create": 7,
+        "issue close": 1
+      }
+    },
+    {
+      "runId": "51110657084",
+      "attempt": "1",
+      "workflow": "Atomaton Validate PR",
+      "job": "validate",
+      "at": "2026-12-22T16:58:02.438Z",
+      "counts": {
+        "pr view": 2,
+        "api repos/:repo/rules/branches/main": 1,
+        "api repos/:repo/actions/workflows/atomaton-check.yml/runs": 122,
+        "workflow view": 1,
+        "workflow run": 2,
+        "api repos/:repo/issues/:n": 5,
+        "api repos/:repo/issues/:n/comments": 5,
+        "api repos/:repo/commits/83d2d861ebcc89bc1ba977a1d864a9b045edeb6b/check-runs": 1,
+        "api repos/:repo/check-runs": 1,
+        "issue comment": 1,
+        "api graphql": 1
+      }
+    },
+    {
+      "runId": "51111311144",
+      "attempt": "1",
+      "workflow": "Atomaton Check",
+      "job": "checks-w1",
+      "at": "2026-12-22T16:58:06.825Z",
       "counts": {
         "api repos/:repo/releases/latest": 1,
         "api repos/:repo/issues/:n/comments": 88,
