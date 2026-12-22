@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T16:42:13.988Z",
-  "runNumber": "453",
+  "generatedAt": "2026-12-22T16:45:14.453Z",
+  "runNumber": "452",
   "issues": [
     {
       "number": 2052,
@@ -1481,6 +1481,20 @@
       ]
     },
     {
+      "number": 2073,
+      "title": "report_to_owner を消し、子が動いている間に親を起こさない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2073",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:45:13Z",
+      "prs": []
+    },
+    {
       "number": 2075,
       "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
       "url": "https://github.com/yuma-seno/atomaton/issues/2075",
@@ -1492,20 +1506,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T16:42:13Z",
-      "prs": []
-    },
-    {
-      "number": 2073,
-      "title": "report_to_owner を消し、子が動いている間に親を起こさない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2073",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:39:24Z",
       "prs": []
     },
     {
@@ -1619,6 +1619,34 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2077,
+      "title": "list_prs・list_issues の総件数が取れない（GraphQL の変数名 $repo の渡し忘れ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2077",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:43:11Z",
+      "prs": []
+    },
+    {
+      "number": 2076,
+      "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2076",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:42:41Z",
       "prs": []
     },
     {
@@ -10907,35 +10935,10 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1057",
       "state": "done",
       "parent": null,
-      "children": [
-        {
-          "number": 1070,
-          "title": "全体点検:正典のスレッド読みに乗っていない人宛経路を洗う(#1038 を吸収)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1070",
-          "state": "done",
-          "parent": 1057,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-08T08:53:36Z",
-          "prs": [
-            {
-              "number": 1094,
-              "title": "全体点検:人宛経路の棚卸しと、 rejection close 通知の枝の読み(#1070)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1094",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-08T08:52:02Z"
-            }
-          ]
-        }
-      ],
+      "children": [],
       "progress": {
-        "done": 1,
-        "total": 1
+        "done": 0,
+        "total": 0
       },
       "updatedAt": "2026-12-08T11:36:16Z",
       "prs": [
@@ -10947,30 +10950,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-21T23:35:26Z"
-        }
-      ]
-    },
-    {
-      "number": 1058,
-      "title": "ツールの結果が確認していないことを言い切る（棚卸しで確定した10件）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1058",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-08T09:00:36Z",
-      "prs": [
-        {
-          "number": 1095,
-          "title": "Tool results no longer assert what was not verified: fix the 10 findings from #1058",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1095",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-08T08:53:58Z"
         }
       ]
     }
