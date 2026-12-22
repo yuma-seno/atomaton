@@ -509,3 +509,29 @@ export function linkHistoryRule(
 export function parentChain(...issues: number[]): FakeGhRule[] {
   return issues.map((issue, i) => linkHistoryRule(issue, issues[i + 1] ?? null));
 }
+
+/**
+ * An issue with no parent, no sub-issue and no pull request. A dispatch onto an issue reads
+ * this first and starts nobody when it cannot (#2083), so a test that expects a start on a
+ * node with nothing under it lists these.
+ */
+export function unlinkedIssue(number: number): FakeGhRule[] {
+  return [
+    {
+      match: ["graphql", "subIssues", `number=${number}`],
+      stdout: JSON.stringify({
+        data: {
+          repository: {
+            issueOrPullRequest: {
+              __typename: "Issue",
+              subIssues: { nodes: [] },
+              closedByPullRequestsReferences: { nodes: [] },
+              timelineItems: { nodes: [] },
+            },
+          },
+        },
+      }),
+    },
+    linkHistoryRule(number, null),
+  ];
+}
