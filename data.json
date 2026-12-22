@@ -1,9 +1,38 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T14:36:05.771Z",
-  "runNumber": "445",
+  "generatedAt": "2026-12-22T14:42:25.329Z",
+  "runNumber": "3476",
   "issues": [
+    {
+      "number": 2055,
+      "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2055",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 2057,
+          "title": "metrics の API 呼び出しの内訳に、MCP の道具ごとの呼ばれた回数と API 回数を足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2057",
+          "state": "open",
+          "parent": 2055,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T14:30:56Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 1
+      },
+      "updatedAt": "2026-12-22T14:37:55Z",
+      "prs": []
+    },
     {
       "number": 2054,
       "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
@@ -92,8 +121,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/2039",
               "state": "OPEN",
               "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-12-22T14:21:17Z"
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T14:42:26Z"
             }
           ]
         },
@@ -1404,33 +1433,28 @@
       ]
     },
     {
-      "number": 2055,
-      "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2055",
+      "number": 2048,
+      "title": "shell server stops answering after one command times out",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2048",
       "state": "running",
       "parent": null,
-      "children": [
-        {
-          "number": 2057,
-          "title": "metrics の API 呼び出しの内訳に、MCP の道具ごとの呼ばれた回数と API 回数を足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2057",
-          "state": "open",
-          "parent": 2055,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T14:30:56Z",
-          "prs": []
-        }
-      ],
+      "children": [],
       "progress": {
         "done": 0,
-        "total": 1
+        "total": 0
       },
-      "updatedAt": "2026-12-22T14:36:04Z",
-      "prs": []
+      "updatedAt": "2026-12-22T14:42:24Z",
+      "prs": [
+        {
+          "number": 2058,
+          "title": "Stop Claude Code cutting off tool calls after 60 seconds",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2058",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T14:38:27Z"
+        }
+      ]
     },
     {
       "number": 2052,
@@ -1444,20 +1468,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T14:25:14Z",
-      "prs": []
-    },
-    {
-      "number": 2048,
-      "title": "shell server stops answering after one command times out",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2048",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T14:16:52Z",
       "prs": []
     },
     {
