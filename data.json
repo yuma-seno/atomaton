@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T12:57:07.568Z",
-  "runNumber": "3451",
+  "generatedAt": "2026-12-22T13:00:20.369Z",
+  "runNumber": "3453",
   "issues": [
     {
       "number": 1958,
@@ -31,23 +31,9 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T12:39:53Z"
+              "updatedAt": "2026-12-22T12:59:48Z"
             }
           ]
-        },
-        {
-          "number": 2035,
-          "title": "Release の apply job が checks を polling で待つのをやめ、check の完了で次を起こす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2035",
-          "state": "running",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T12:57:06Z",
-          "prs": []
         },
         {
           "number": 2037,
@@ -60,7 +46,49 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T12:56:37Z",
+          "updatedAt": "2026-12-22T13:00:18Z",
+          "prs": []
+        },
+        {
+          "number": 2035,
+          "title": "Release の apply job が checks を polling で待つのをやめ、check の完了で次を起こす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2035",
+          "state": "running",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T12:58:30Z",
+          "prs": []
+        },
+        {
+          "number": 2043,
+          "title": "タグの deploy 待ち（10 秒ごと最大 420 回の polling）をなくす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2043",
+          "state": "open",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T12:58:26Z",
+          "prs": []
+        },
+        {
+          "number": 2042,
+          "title": "検証の CI 待ち（10 秒ごとの polling）をやめ、CI の最後の job が検証を起こす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2042",
+          "state": "open",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T12:58:19Z",
           "prs": []
         },
         {
@@ -211,9 +239,9 @@
       ],
       "progress": {
         "done": 2,
-        "total": 5
+        "total": 7
       },
-      "updatedAt": "2026-12-22T12:55:54Z",
+      "updatedAt": "2026-12-22T12:58:29Z",
       "prs": [
         {
           "number": 2019,
@@ -381,7 +409,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T12:40:31Z"
+          "updatedAt": "2026-12-22T12:57:26Z"
         },
         {
           "number": 2033,
@@ -10986,34 +11014,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-07T16:18:12Z",
-      "prs": []
-    },
-    {
-      "number": 1051,
-      "title": "stop 系通知の「止まる・報告する」が、止める run がいないノードにも無条件で投稿される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1051",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-07T16:17:51Z",
-      "prs": []
-    },
-    {
-      "number": 1050,
-      "title": "実行中ガードの削除通知が、読み→投稿の窓で古くなった現在形の保持者主張を投稿する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1050",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-07T16:17:42Z",
       "prs": []
     }
   ]
