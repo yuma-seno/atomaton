@@ -94247,6 +94247,70 @@
       ]
     },
     {
+      "path": "sessions/issue-2052/atomaton.json",
+      "agent": "atomaton",
+      "messages": 78,
+      "calls": 37,
+      "failed": 2,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "get_issue_comments": 3,
+        "get_issue": 1,
+        "bash": 22,
+        "grep": 1,
+        "search_issues": 2,
+        "fetch": 5,
+        "delegate_large": 1,
+        "load_skill": 1,
+        "create_root_issue": 1
+      },
+      "acts": {
+        "other": 10,
+        "open": 6,
+        "search": 2,
+        "edit": 1,
+        "verify": 3
+      },
+      "runs": [
+        {
+          "started": "2026-12-22T14:16:25Z",
+          "ended": "2026-12-22T14:21:00Z",
+          "seconds": 275,
+          "ended_because": "completed",
+          "messages": 78,
+          "compactions": 0,
+          "iterations": 32,
+          "server_calls": {
+            "delegate": {
+              "delegate_large": 1
+            },
+            "files": {
+              "grep": 1
+            },
+            "github": {
+              "create_root_issue": 1,
+              "get_issue": 1,
+              "get_issue_comments": 3
+            },
+            "search": {
+              "search_issues": 2
+            },
+            "shell": {
+              "bash": 22
+            },
+            "web": {
+              "fetch": 5
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2053/atomaton.json",
       "agent": "atomaton",
       "messages": 15,
@@ -160283,6 +160347,26 @@
         "api repos/:repo/issues/:n/comments": 2,
         "run list": 4,
         "api repos/:repo/issues/:n": 1
+      }
+    },
+    {
+      "runId": "51080990308",
+      "attempt": "1",
+      "workflow": "Atomaton Run Watch",
+      "job": "watch",
+      "at": "2026-12-22T14:22:30.586Z",
+      "counts": {
+        "api rate_limit": 2,
+        "api repos/:repo/issues/:n/comments": 3,
+        "api repos/:repo/issues/:n": 4,
+        "api graphql": 4,
+        "run list": 8,
+        "label create": 1,
+        "api repos/:repo/issues/:n/labels": 1
+      },
+      "coreUsed": {
+        "start": 1564,
+        "end": 1578
       }
     },
     {
