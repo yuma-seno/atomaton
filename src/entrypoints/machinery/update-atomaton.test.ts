@@ -106,7 +106,7 @@ describe("a run that is already settled", () => {
 });
 
 describe("a clean update", () => {
-  test("applies the plan, pushes the branch, opens the pull request, merges after the checks", () => {
+  test("applies the plan, pushes the branch, opens the pull request, vouches for it and leaves the merge to the auto-merge job", () => {
     const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
     expect(r.status).toBe(0);
@@ -125,23 +125,21 @@ describe("a clean update", () => {
     expect(create).toContain(updateBranchFor("v0.2.0"));
     expect(create).toContain(updateTitle("v0.2.0"));
 
-    // The merge is the script's own, made after the checks it waited for: the
-    // rollup was polled for the required check's existence, the checks were
-    // watched, and the merge carries no `--auto` -- the script does not depend
-    // on the repository having auto-merge enabled, because the wait is one it
-    // can make itself.
-    const viewed = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "view");
-    expect(viewed.length).toBeGreaterThan(0);
-    const watched = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "checks");
-    expect(watched).toHaveLength(1);
-    const merged = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "merge");
-    expect(merged).toHaveLength(1);
-    expect(merged[0]).not.toContain("--auto");
-    // The merge is made as the update token -- the identity that opened the pull
-    // request -- so its push is real, and `deploy.on_merge` runs on its own. No
-    // dispatch follows a clean update: the repository's ordinary chain does the
-    // deploying, the way a person's merge would.
-    expect(r.ghCalls.filter((call) => call[0] === "workflow")).toEqual([]);
+    // The marker names the kind the auto-merge job reads, and the pull request is opened
+    // with the ambient (workflow) token, not the update token.
+    const body = create[create.indexOf("--body") + 1] ?? "";
+    expect(body).toContain("<!-- atomaton:auto-merge=update -->");
+
+    // The provenance status is written on the head, validation is dispatched for it, and
+    // the run neither polls nor merges.
+    const status = r.ghCalls.filter((call) => call.join(" ").includes("statuses/abc123"));
+    expect(status).toHaveLength(1);
+    expect(status[0]).toContain("context=atomaton/auto-merge");
+    expect(status[0]).toContain("state=success");
+    const sent = r.ghCalls.filter((call) => call[0] === "workflow" && call[1] === "run");
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.every((call) => call.includes("atomaton-validate-pr.yml"))).toBe(true);
+    expect(r.ghCalls.filter((call) => call[0] === "pr" && (call[1] === "checks" || call[1] === "merge"))).toEqual([]);
   });
 
   /**
@@ -161,9 +159,7 @@ describe("a clean update", () => {
 
     const pr = r.ghCalls.filter((call) => call[0] === "pr");
     expect(pr.filter((call) => call[1] === "edit"), "somebody else's pull request is not rewritten").toEqual([]);
-    const merges = pr.filter((call) => call[1] === "merge");
-    expect(merges, "and not merged").toHaveLength(1);
-    expect(merges[0]).not.toContain("12");
+    expect(pr.filter((call) => call[1] === "merge"), "and not merged").toEqual([]);
 
     const created = pr.filter((call) => call[1] === "create");
     expect(created, "its own is opened instead").toHaveLength(1);
@@ -394,7 +390,7 @@ describe("a clean update continued", () => {
     expect(r.status).toBe(0);
 
     const sent = r.ghCalls.filter((call) => call[0] === "workflow" && call[1] === "run");
-    expect(sent, "one hand-off, for the pull request this run opened").toHaveLength(1);
+    expect(sent.length, "a hand-off for the pull request this run opened").toBeGreaterThan(0);
     expect(sent[0]).toContain("atomaton-validate-pr.yml");
     expect(sent[0]).toContain("number=9");
     expect(sent[0]).toContain(`branch=${updateBranchFor("v0.2.0")}`);
