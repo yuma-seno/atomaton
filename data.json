@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T14:13:10.727Z",
-  "runNumber": "3470",
+  "generatedAt": "2026-12-22T14:14:19.900Z",
+  "runNumber": "443",
   "issues": [
     {
       "number": 1958,
@@ -79,7 +79,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-22T14:07:56Z"
+              "updatedAt": "2026-12-22T14:14:12Z"
             }
           ]
         },
@@ -1390,6 +1390,20 @@
       ]
     },
     {
+      "number": 2052,
+      "title": "reviewer が欠陥を見つけても、エンジニアに渡さず人の番で終わることがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2052",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T14:14:18Z",
+      "prs": []
+    },
+    {
       "number": 2048,
       "title": "shell server stops answering after one command times out",
       "url": "https://github.com/yuma-seno/atomaton/issues/2048",
@@ -1457,9 +1471,9 @@
       "prs": []
     },
     {
-      "number": 2052,
-      "title": "reviewer が欠陥を見つけても、エンジニアに渡さず人の番で終わることがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2052",
+      "number": 2053,
+      "title": "親・兄弟・子の Issue と PR の今の状態を、API を使わず 1 回で見渡す道具",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2053",
       "state": "open",
       "parent": null,
       "children": [],
@@ -1467,7 +1481,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T14:11:25Z",
+      "updatedAt": "2026-12-22T14:14:12Z",
       "prs": []
     },
     {
@@ -10979,35 +10993,11 @@
               "updatedAt": "2026-12-07T16:58:53Z"
             }
           ]
-        },
-        {
-          "number": 1064,
-          "title": "github.ts: search_issues の limit 説明不一致 / get_issue 系がページ件数を総数と数える",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1064",
-          "state": "done",
-          "parent": 1058,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-07T17:00:47Z",
-          "prs": [
-            {
-              "number": 1074,
-              "title": "github.ts / search.ts: count the conversation, not the page; make limit's prose match its validation",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1074",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-07T16:57:47Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 4,
-        "total": 4
+        "done": 3,
+        "total": 3
       },
       "updatedAt": "2026-12-08T09:00:36Z",
       "prs": [
