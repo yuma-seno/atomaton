@@ -66,8 +66,19 @@
  * Pure: the caller supplies what counts as a callable agent and a callable person.
  */
 import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from "./addressee.ts";
+import { AGENT_NAME_PATTERN } from "./agent-name.ts";
 import { callOnLine } from "./comment-command.ts";
 import { mentionsIn } from "./mention.ts";
+
+/**
+ * A call glued to the end of a sentence: `…volume./atomaton`.
+ *
+ * The runner can join the text before a tool call to the closing message with no
+ * newline, so the call stops being a line of its own (#2052). Nothing is dispatched
+ * from it; it is only sent back to be written again. What may stand before the
+ * punctuation is restricted so that `./name` and `../name` stay paths.
+ */
+const GLUED_CALL = new RegExp(`[^\\s./\\\\(\\[{"'\`=:][.。!?！？]/(${AGENT_NAME_PATTERN})$`);
 
 export interface EndingCalls {
   /** Agents called, in the order they were named, without repeats. */
@@ -79,7 +90,8 @@ export interface EndingCalls {
    *
    * A name alone that the roster holds is the only line `extract-directive.ts`
    * dispatches on, so everything else call-shaped lands here: instructions after the
-   * name, the resume form, and a name the roster does not hold.
+   * name, the resume form, and a name the roster does not hold. So does a line ending
+   * in a glued call, unless a later line makes the call properly.
    */
   unreadable: string[];
 }
@@ -112,9 +124,16 @@ export function endingCalls(output: string, callable: CallableSet): EndingCalls 
     if (written !== "" && !unreadable.includes(written)) unreadable.push(written);
   };
 
+  const glued: string[] = [];
+
   for (const rawLine of output.split("\n")) {
     const line = callOnLine(rawLine);
-    if (line === undefined) continue;
+    if (line === undefined) {
+      // URLs are blanked first: a path inside one is not a call.
+      const name = GLUED_CALL.exec(rawLine.trim().replace(/https?:\/\/[!-~]+/g, "URL"))?.[1];
+      if (name && addresseeOf(callable.resolveAgent(name))) glued.push(rawLine);
+      continue;
+    }
     if (line.kind === "unreadable") {
       unreadableOnce(rawLine);
       continue;
@@ -124,8 +143,12 @@ export function endingCalls(output: string, callable: CallableSet): EndingCalls 
       unreadableOnce(rawLine);
       continue;
     }
+    // A call that reads makes an earlier glued one stale: the run did hand over.
+    glued.length = 0;
     if (!agents.some((seen) => addresseeName(seen) === addresseeName(agent))) agents.push(agent);
   }
+
+  glued.forEach(unreadableOnce);
 
   return { agents, humans: calledHumans(output, callable.humans), unreadable };
 }
