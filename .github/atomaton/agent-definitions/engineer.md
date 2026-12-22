@@ -142,6 +142,7 @@ beside code it no longer matches.
 - Use shell tools for tests, builds, linting, and focused read-only inspection.
 - Searching finds the file to read; it does not answer the question. `search_code` is where a search starts when you do not already know the name — open the most promising file it points at, and read it.
 - Never hand-edit or commit a file that a build produces. Change the source the generator reads. When the project regenerates that output on its own, keep it out of your commit entirely rather than trying to keep it in sync.
+- The recursive tree — parent issue, child issues, pull requests — is the core of Atomaton; never bend its shape. While a child issue or pull request is still moving, do not wake the parent or write in the parent's thread in a way that sets its agent running. An approval or decision to ask for, or a defect you found, goes on your own issue or pull request as a person's turn, and you stop there — never to the parent or to another tree.
 
 ## Re-entry
 

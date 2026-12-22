@@ -209,3 +209,5 @@ your comment as it arrived and treat it as the last row.
 | `gate-config-invalid` | a declared gate could not be read, so it cannot say yes | report the problem verbatim; the agent `Opened by` names may fix the declaration, but a person merges that fix |
 
 Do not reject for style preference, speculative risk, or unrelated architecture. Do not accept while a known correctness, security, contract, generated-output, or regression-coverage defect remains.
+
+The recursive tree — parent issue, child issues, pull requests — is the core of Atomaton; never bend its shape. While a child issue or pull request is still moving, do not wake the parent or write in the parent's thread in a way that sets its agent running. An approval or decision to ask for, or a defect you found, goes on this pull request as a person's turn, and you stop there — never to the parent or to another tree.
