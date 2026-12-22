@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T14:14:19.900Z",
-  "runNumber": "443",
+  "generatedAt": "2026-12-22T14:16:23.638Z",
+  "runNumber": "444",
   "issues": [
     {
       "number": 1958,
@@ -31,7 +31,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T14:10:57Z"
+              "updatedAt": "2026-12-22T14:16:09Z"
             }
           ]
         },
@@ -94,7 +94,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T13:00:18Z",
+          "updatedAt": "2026-12-22T14:15:20Z",
           "prs": []
         },
         {
@@ -311,7 +311,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-22T14:12:32Z"
+              "updatedAt": "2026-12-22T14:15:38Z"
             }
           ]
         },
@@ -1390,9 +1390,9 @@
       ]
     },
     {
-      "number": 2052,
-      "title": "reviewer が欠陥を見つけても、エンジニアに渡さず人の番で終わることがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2052",
+      "number": 2053,
+      "title": "親・兄弟・子の Issue と PR の今の状態を、API を使わず 1 回で見渡す道具",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2053",
       "state": "running",
       "parent": null,
       "children": [],
@@ -1400,7 +1400,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T14:14:18Z",
+      "updatedAt": "2026-12-22T14:16:22Z",
       "prs": []
     },
     {
@@ -1414,7 +1414,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T14:13:08Z",
+      "updatedAt": "2026-12-22T14:14:23Z",
+      "prs": []
+    },
+    {
+      "number": 2052,
+      "title": "reviewer が欠陥を見つけても、エンジニアに渡さず人の番で終わることがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2052",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T14:14:18Z",
       "prs": []
     },
     {
@@ -1468,20 +1482,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
-      "prs": []
-    },
-    {
-      "number": 2053,
-      "title": "親・兄弟・子の Issue と PR の今の状態を、API を使わず 1 回で見渡す道具",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2053",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T14:14:12Z",
       "prs": []
     },
     {
