@@ -21,7 +21,7 @@ describe("CI's last job starts the validation that waits for it", () => {
 
   test("with actions: write and only the default branch's code", () => {
     expect(job.permissions?.actions).toBe("write");
-    expect(job.steps.filter((step) => step.with?.ref !== undefined)).toEqual([]);
+    expect(job.steps.flatMap((step) => step.with?.ref ?? [])).toEqual(["${{ github.event.repository.default_branch }}"]);
     expect(job.steps.some((step) => step.run?.includes("signal-validation.ts"))).toBe(true);
   });
 
