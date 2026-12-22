@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T17:00:52.184Z",
-  "runNumber": "3502",
+  "generatedAt": "2026-12-22T17:01:09.980Z",
+  "runNumber": "3501",
   "issues": [
+    {
+      "number": 2078,
+      "title": "load_skill がツール一覧にあるのに「No such tool available」になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2078",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T17:01:08Z",
+      "prs": []
+    },
     {
       "number": 2054,
       "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
@@ -1566,20 +1580,6 @@
       "prs": []
     },
     {
-      "number": 2078,
-      "title": "load_skill がツール一覧にあるのに「No such tool available」になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2078",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:57:31Z",
-      "prs": []
-    },
-    {
       "number": 2077,
       "title": "list_prs・list_issues の総件数が取れない（GraphQL の変数名 $repo の渡し忘れ）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2077",
@@ -1707,6 +1707,20 @@
       "prs": []
     },
     {
+      "number": 2072,
+      "title": "search ツール：キャッシュ復元に失敗すると reranker の読み込みが 45 秒の上限に入り、並べ直しなしで返る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2072",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T17:01:04Z",
+      "prs": []
+    },
+    {
       "number": 2080,
       "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2080",
@@ -1732,20 +1746,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T16:56:00Z",
-      "prs": []
-    },
-    {
-      "number": 2072,
-      "title": "search ツール：キャッシュ復元に失敗すると reranker の読み込みが 45 秒の上限に入り、並べ直しなしで返る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2072",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:49:33Z",
       "prs": []
     },
     {
