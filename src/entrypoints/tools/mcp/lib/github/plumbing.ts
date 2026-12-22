@@ -308,6 +308,15 @@ export const ISSUE_ARGS_SCHEMA = z.object({
  * use for a second edge to an issue that waits for it.
  */
 export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
+  path: z
+    .string()
+    .min(1)
+    .nullable()
+    .describe(
+      "Repository path of the file the defect is in, or `null` when the issue is about no file (a decision, a " +
+        "missing tool). Required. Outside yuma-seno/atomaton, a file a release delivered here is refused: nothing " +
+        "is filed, and the text for yuma-seno/atomaton is posted on this run's issue for a person to file.",
+    ),
   waiting_issue: z
     .number()
     .int()
