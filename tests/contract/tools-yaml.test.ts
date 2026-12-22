@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { toolDefaults } from "../../src/domain/machinery/shipped-servers.ts";
 import { toolsFileFrom, type ToolsSection } from "../../src/domain/machinery/tools-file.ts";
 import { TOOL_OUTPUT_BACKSTOP, TOOL_OUTPUT_BUDGET } from "../../src/shared/tool-output.ts";
+import { RERANKER_DEADLINE_MS } from "../../src/shared/shared-load.ts";
 import { RUN_CREDENTIALS } from "../../src/domain/delivery/declared-secrets.ts";
 
 /** Where the shipped agent definitions are, as `agent-definitions.test.ts` reads them. */
@@ -238,23 +239,13 @@ describe("tools.yaml is valid YAML with the shape atoma expects", () => {
   });
 
   /**
-   * The search server needs longer than the default too, for a different reason:
-   * its reranker is a 544MB ONNX file that took 63.9s to load against atoma's 60s
-   * limit, so the first search of every run failed and the answer arrived fifteen
-   * seconds after nobody was waiting for it.
-   *
-   * The server now begins that load at startup instead of on the first call, which
-   * absorbs most of it -- but "most" is not "all" on a slow network, and the load
-   * is what this value covers.
+   * The search server needs longer than the default too: its first search may have to
+   * download the reranker. The server gives up on that itself, and only an answer sent
+   * before atoma cuts the call off reaches anyone. The margin is what scoring has left.
    */
-  test("the search server allows for loading its model", () => {
-    for (const path of [DEPLOYED]) {
-      const declared = parse(path).search?.request_timeout_secs ?? 0;
-      expect(
-        declared,
-        `${path}: the reranker load was measured at 63.9s, so 60 is not enough`,
-      ).toBeGreaterThan(64);
-    }
+  test("the search server stops waiting for its model before atoma stops waiting for it", () => {
+    const allowedMs = (parse(SOURCE).search?.request_timeout_secs ?? 0) * 1000;
+    expect(RERANKER_DEADLINE_MS).toBeLessThanOrEqual(allowedMs - 60_000);
   });
 
   /**
