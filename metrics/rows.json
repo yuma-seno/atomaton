@@ -93930,34 +93930,77 @@
       ]
     },
     {
+      "path": "sessions/issue-2046/reviewer.json",
+      "agent": "reviewer",
+      "messages": 32,
+      "calls": 12,
+      "failed": 3,
+      "refused": 0,
+      "skills": [
+        "conventions",
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "load_skill": 2,
+        "grep": 3,
+        "read": 4,
+        "check_merge_readiness": 3
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-22T14:25:48Z",
+          "ended": "2026-12-22T14:26:18Z",
+          "seconds": 30,
+          "ended_because": "completed",
+          "messages": 32,
+          "compactions": 0,
+          "iterations": 9,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 3,
+              "read": 4
+            },
+            "github": {
+              "check_merge_readiness": 3
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2047/engineer.json",
       "agent": "engineer",
-      "messages": 94,
-      "calls": 45,
-      "failed": 0,
+      "messages": 110,
+      "calls": 50,
+      "failed": 2,
       "refused": 0,
       "skills": [
         "conventions"
       ],
-      "reported": false,
+      "reported": true,
       "tools": {
         "get_issue_comments": 4,
         "load_skill": 1,
-        "bash": 14,
+        "bash": 16,
         "read": 10,
         "list": 1,
         "delegate_large": 4,
         "edit": 2,
         "grep": 6,
-        "commit_and_push": 1,
+        "commit_and_push": 2,
         "create_root_issue": 1,
-        "create_pr": 1
+        "create_pr": 1,
+        "update_pr": 1,
+        "list_workflow_runs": 1
       },
       "acts": {
-        "other": 7,
+        "other": 8,
         "search": 2,
         "open": 3,
-        "edit": 2
+        "edit": 3
       },
       "runs": [
         {
@@ -93986,6 +94029,26 @@
             },
             "shell": {
               "bash": 14
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-22T14:25:49Z",
+          "ended": "2026-12-22T14:27:06Z",
+          "seconds": 77,
+          "ended_because": "completed",
+          "messages": 110,
+          "compactions": 0,
+          "iterations": 6,
+          "server_calls": {
+            "github": {
+              "commit_and_push": 1,
+              "list_workflow_runs": 1,
+              "update_pr": 1
+            },
+            "shell": {
+              "bash": 2
             }
           },
           "loop_recoveries": 0
@@ -94443,6 +94506,53 @@
             },
             "github": {
               "get_issue": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2054/atomaton.json",
+      "agent": "atomaton",
+      "messages": 43,
+      "calls": 19,
+      "failed": 1,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "get_issue": 1,
+        "get_issue_comments": 1,
+        "bash": 10,
+        "fetch": 6,
+        "load_skill": 1
+      },
+      "acts": {
+        "open": 2,
+        "other": 8
+      },
+      "runs": [
+        {
+          "started": "2026-12-22T14:25:50Z",
+          "ended": "2026-12-22T14:26:47Z",
+          "seconds": 57,
+          "ended_because": "completed",
+          "messages": 43,
+          "compactions": 0,
+          "iterations": 16,
+          "server_calls": {
+            "github": {
+              "get_issue": 1,
+              "get_issue_comments": 1
+            },
+            "shell": {
+              "bash": 10
+            },
+            "web": {
+              "fetch": 6
             }
           },
           "loop_recoveries": 0
@@ -160351,6 +160461,14 @@
     }
   ],
   "ghCalls": [
+    {
+      "runId": "51081931517",
+      "attempt": "1",
+      "workflow": "Atomaton Validate PR",
+      "job": "machinery",
+      "at": "2026-12-22T14:27:28.630Z",
+      "counts": {}
+    },
     {
       "runId": "51081928798",
       "attempt": "1",
