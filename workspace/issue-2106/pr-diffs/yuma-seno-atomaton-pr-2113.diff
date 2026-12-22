@@ -1,0 +1,337 @@
+diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
+index 3a1d676af..336a0ddb9 100644
+--- a/src/adapters/actions/dispatch-targets.ts
++++ b/src/adapters/actions/dispatch-targets.ts
+@@ -919,6 +919,8 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
+       return "Work under the issue is running, so nothing was started on it.";
+     case "refused-closed":
+       return "The issue is closed, so nothing was started on it and nothing will be.";
++    case "refused-unreadable":
++      return `The issue's state could not be read, so nothing was started on it: a person can start it by commenting \`/${agent}\` on the issue.`;
+     case "unconfirmed":
+       return `The start could not be confirmed, so nothing may be running: a person can start it by commenting \`/${agent}\` on the issue.`;
+     case "superseded":
+diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
+index d8fd1b1c8..5f01bb07c 100644
+--- a/src/adapters/actions/dispatch.test.ts
++++ b/src/adapters/actions/dispatch.test.ts
+@@ -982,7 +982,7 @@ console.log(outcome);
+ 
+   test("a rate limit is not deferred by a dispatch that holds no ask for the patrol to collect", () => {
+     const { outcome } = runHandoff({ target: 400, state: "open", stateFails: RATE_LIMITED });
+-    expect(outcome).toBe("refused-closed");
++    expect(outcome).toBe("refused-unreadable");
+   });
+ 
+   test("a 404 on the state read still ends the turn as refused", () => {
+@@ -992,7 +992,7 @@ console.log(outcome);
+       withIdentity: true,
+       stateFails: "gh: Not Found (HTTP 404)",
+     });
+-    expect(outcome).toBe("refused-closed");
++    expect(outcome).toBe("refused-unreadable");
+     const notice = (ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? []).join(" ");
+     expect(notice).toContain("atomaton:ended=refused answers=900 run=42");
+   });
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 337628670..748146157 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -356,6 +356,8 @@ export interface RunnerDispatch {
+    * error line can carry the cause instead of only saying that it failed.
+    */
+   onStartFailed?: (cause: string) => void;
++  /** Told why the target's state could not be read, when the answer is `refused-unreadable`. */
++  onUnreadable?: (why: string) => void;
+   /**
+    * Opts the dispatch into `deferred`, and is told what GitHub printed when it happens.
+    *
+@@ -417,8 +419,13 @@ function refusalEndingLines(d: RunnerDispatch): string[] {
+ export type DispatchOutcome =
+   /** GitHub accepted it and the ops-log entry is written. */
+   | "dispatched"
+-  /** The target is closed, or its state could not be read. Nobody was dispatched, and the escalation is posted. */
++  /** The target, or an issue above it, is closed or stopped. Nobody was dispatched. */
+   | "refused-closed"
++  /**
++   * The target's own state could not be read, so nobody was dispatched. Not
++   * `refused-closed`: the target may well be open, and a later call can find that out.
++   */
++  | "refused-unreadable"
+   /**
+    * Work under the target is running or asked for, or that could not be read (#2083).
+    * Nobody was dispatched. A person who asked is told; a start the machinery began says
+@@ -511,7 +518,10 @@ function refuseClosedTarget(
+   state: TargetState,
+   blocker: Extract<StartBlock, { kind: "blocked" }> | undefined,
+   commandedByPerson: boolean,
+-): "refused-closed" {
++): "refused-closed" | "refused-unreadable" {
++  if (!state.known) d.onUnreadable?.(state.why);
++  const outcome = state.known ? "refused-closed" : "refused-unreadable";
++  const what = state.known ? "not open" : "state not readable";
+   const log = d.log ?? ((message: string) => console.error(message));
+   // A start the machinery began says nothing on the thread: nobody is waiting for it, and
+   // a notice about a parent or a stop is noise a person did not ask for. A hand-off's
+@@ -521,9 +531,11 @@ function refuseClosedTarget(
+     log(`${d.context}: refused to dispatch onto #${d.number} (${describeBlock(blocker, state)}); no notice posted`);
+     closeAskOf(d, {
+       kind: "never-run",
+-      reason: "Nothing is started while the issue, or an issue above it, is closed or stopped, so this command was never going to run.",
++      reason: state.known
++        ? "Nothing is started while the issue, or an issue above it, is closed or stopped, so this command was never going to run."
++        : "The state of the issue could not be read, so this command was not run. Ask again to run it.",
+     });
+-    return "refused-closed";
++    return outcome;
+   }
+   // A pull request that is closed gets no comment at all (#1688): a merged one cannot
+   // be resumed, so the notice gives a person nothing to do, and an unmerged one was
+@@ -551,9 +563,9 @@ function refuseClosedTarget(
+     // its own way of reporting. What is lost is the person being told, which is worth a
+     // line in the log that says so rather than an exception that hides the refusal.
+     if (code !== 0) {
+-      log(`${d.context}: refused to dispatch onto #${d.number} (not open), and could not post the notice: ${stderr || stdout}`);
++      log(`${d.context}: refused to dispatch onto #${d.number} (${what}), and could not post the notice: ${stderr || stdout}`);
+     } else {
+-      log(`${d.context}: refused to dispatch onto #${d.number} (not open); notice posted`);
++      log(`${d.context}: refused to dispatch onto #${d.number} (${what}); notice posted`);
+     }
+   }
+   // And the request itself comes down (#822). Nothing will be dispatched onto a closed
+@@ -563,9 +575,11 @@ function refuseClosedTarget(
+   // refusal notice, so the notice explaining the refusal is the one above it.
+   closeAskOf(d, {
+     kind: "never-run",
+-    reason: "Nothing is started on a closed issue or pull request, so this command was never going to run.",
++    reason: state.known
++      ? "Nothing is started on a closed issue or pull request, so this command was never going to run."
++      : "The state of the issue or pull request could not be read, so this command was not run. Ask again to run it.",
+   });
+-  return "refused-closed";
++  return outcome;
+ }
+ 
+ function describeBlock(blocker: Extract<StartBlock, { kind: "blocked" }> | undefined, state: TargetState): string {
+diff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts
+index 74c04e702..795fe6d10 100644
+--- a/src/adapters/aggregation.test.ts
++++ b/src/adapters/aggregation.test.ts
+@@ -385,6 +385,21 @@ describe("aggregation.ts dispatch gate", () => {
+    * is why the answer has to be its own kind rather than `dispatch-failed`. Nothing
+    * malfunctioned, and work is still left undone.
+    */
++  // #2106: not knowing is not closed. The marker comes back, so a later close aggregates.
++  test("a parent whose state cannot be read is not reported closed, and the marker comes back", () => {
++    const { kind, ghCalls } = runGate([
++      ...NO_SIBLINGS,
++      PARENT_AGENT,
++      NO_MARKER,
++      AGGREGATION_MARKER_POST,
++      DISPATCH_WORKS,
++      { match: ["api", "issues"], code: 1, stdout: "HTTP 403: API rate limit exceeded" },
++    ]);
++    expect(kind).toBe("undetermined");
++    expect(dispatched(ghCalls)).toBe(false);
++    expect(ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes(`comments/${MARKER_ID}`))).toBe(true);
++  }, 30_000);
++
+   test("a closed parent is not dispatched onto, and says so as its own answer", () => {
+     const { kind, ghCalls } = runGate([
+       ...NO_SIBLINGS,
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index a6eea1ef1..5fa64b46d 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -499,7 +499,11 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
+   // empty agent, refused before anything was sent — which `dispatchFailedNotice` cannot
+   // quote; `withDispatchFailureNotice` says which of the two it is.
+   let rejection: { readonly cause: string; readonly attempts: number } | undefined;
++  let unreadable = "";
+   const outcome = dispatchRunner({
++    onUnreadable: (why) => {
++      unreadable = why;
++    },
+     context,
+     agent,
+     type: "issue",
+@@ -589,6 +593,11 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
+     takeBackDispatchTag();
+     return { kind: "parent-closed" };
+   }
++  // Not knowing is not closed (#2106): the claim comes back so a later close aggregates.
++  if (outcome === "refused-unreadable") {
++    const why = `could not read the state of #${opts.parent} (${unreadable})`;
++    return withNotice(opts, { kind: "undetermined", why }, takeBackMarker(why));
++  }
+   // The parent already had an agent asked for on it, so this dispatch stood down. The
+   // marker has to come back for the same reason as a failure: it claims an aggregation
+   // that did not happen, and the run that was asked for first is not this one. If that
+@@ -794,15 +803,18 @@ function stoppedParentNotice(opts: DispatchGateOptions, stopId: number): Dispatc
+  * non-zero — and it is said in the log, because that is now the only place left that
+  * knows the notice is missing.
+  */
+-function withNotice(opts: DispatchGateOptions, result: DispatchGateResult): DispatchGateResult {
++function withNotice(opts: DispatchGateOptions, result: DispatchGateResult, canRetry = true): DispatchGateResult {
+   if (result.kind !== "undetermined") return result;
+   const body = withLLMContext(
+     "exclude",
+     `Atomaton: this sub-issue's completion could not be aggregated into this issue — ` +
+       `${result.why}.\n\n` +
+       `Nothing will retry on its own, and the work under this issue is done. ` +
+-      `Fix the cause and comment \`/atomaton\` here to continue, or close one of the ` +
+-      `sub-issues again to retry the aggregation.`,
++      (canRetry
++        ? `Fix the cause and comment \`/atomaton\` here to continue, or close one of the ` +
++          `sub-issues again to retry the aggregation.`
++        : `Fix the cause and comment \`/atomaton\` here to continue. Closing a sub-issue again ` +
++          `will not retry it, because the aggregation marker could not be removed.`),
+   );
+   // The exit code is READ, not caught. `gh` returns a result and does not throw, so the
+   // `try { … } catch { }` that used to stand here caught nothing at all: a failed post
+diff --git a/src/entrypoints/machinery/dispatch-agent.ts b/src/entrypoints/machinery/dispatch-agent.ts
+index 173e5ebf4..a41c5c7d1 100644
+--- a/src/entrypoints/machinery/dispatch-agent.ts
++++ b/src/entrypoints/machinery/dispatch-agent.ts
+@@ -412,7 +412,7 @@ function main(): void {
+   // The checks are not read: nothing machinery-side stands behind them for a refusal's
+   // label move — a verdict flow's own dispatch decision is what brought this refusal
+   // about, so a check that has its answer cannot own this hand-off.
+-  const refusalLabelMove = refusalEnding !== undefined && (outcome === "refused-closed" || outcome === "refused-busy" || outcome === "unconfirmed" || outcome === "failed");
++  const refusalLabelMove = refusalEnding !== undefined && (outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy" || outcome === "unconfirmed" || outcome === "failed");
+   if (refusalLabelMove) {
+     if (outcome === "refused-closed") {
+       // No read: the act names its side, and a closed node's labels come off through the
+@@ -485,7 +485,11 @@ function main(): void {
+     const why =
+       outcome === "unidentified"
+         ? "the request it answers could not be identified, and a notice says so on the thread"
+-        : "the target is no longer open";
++        : outcome === "refused-unreadable"
++          ? "the target's state could not be read"
++          : outcome === "refused-closed"
++            ? "the target is closed or stopped"
++            : "the dispatch was refused";
+     console.error(
+       `::error::${agent} was named by the verdict on ${type} #${number} but no run was started (${outcome}): ${why}. ` +
+         "Nothing else will start it.",
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index 86ac4978c..d8934cfcc 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -890,7 +890,7 @@ function patrolBaseSyncHold(repo: string, node: OpenNode, standing: ReadableStan
+   }
+ 
+   const outcome = requestResolution(repo, hold.on, number, log);
+-  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-busy") {
++  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy") {
+     log(`#${number}: the request to resolve #${hold.on} was not started — ${outcome}`);
+     return "refused";
+   }
+@@ -1072,7 +1072,7 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
+   // `dispatched`, `unconfirmed` and `unidentified` are restarts: the patrol tried and no ending
+   // came of it, which is what the limit counts. The thread having moved under the decision
+   // (`superseded`, `refused-outstanding`) or the node having closed is not this chain failing.
+-  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-busy") {
++  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy") {
+     log(`#${number}: ${agent} was not started — ${outcome}`);
+     return "refused";
+   }
+diff --git a/src/entrypoints/tools/lib/dispatch-sub-agent.ts b/src/entrypoints/tools/lib/dispatch-sub-agent.ts
+index ca0649190..31ffc703e 100644
+--- a/src/entrypoints/tools/lib/dispatch-sub-agent.ts
++++ b/src/entrypoints/tools/lib/dispatch-sub-agent.ts
+@@ -67,12 +67,17 @@ export function dispatchSubAgent(
+   if (outcome === "refused-closed") {
+     // The start chain refused: the sub-issue or something above it is closed, merged or
+     // under a standing `!stop` (#1806 -- a stop on the parent was reported as "not open"
+-    // while the sub-issue itself was open), or the sub-issue's own state could not be
+-    // read. Named separately because "see the workflow log for the gh error" would send
++    // while the sub-issue itself was open). Named separately because "see the workflow log for the gh error" would send
+     // the atomaton looking for a failure that did not happen.
+     throw new Error(
+-      `${name} was not started on #${issue}: the issue or an issue above it is closed or has a stop requested ` +
+-        "(or its state could not be read). Check the parent's thread for a stop receipt; the reason is in the run log.",
++      `${name} was not started on #${issue}: the issue or an issue above it is closed or has a stop requested. ` +
++        "Check the parent's thread for a stop receipt; the reason is in the run log.",
++    );
++  }
++  if (outcome === "refused-unreadable") {
++    throw new Error(
++      `${name} was not started on #${issue}: its state could not be read, so whether it is open is unknown. ` +
++        "Try the launch again after a while; the reason is in the run log.",
+     );
+   }
+   if (outcome === "refused-outstanding") {
+diff --git a/src/entrypoints/tools/mcp/atomaton.ts b/src/entrypoints/tools/mcp/atomaton.ts
+index e9f23dca5..c631a64ad 100644
+--- a/src/entrypoints/tools/mcp/atomaton.ts
++++ b/src/entrypoints/tools/mcp/atomaton.ts
+@@ -644,7 +644,11 @@ function handleReloadEnvironment(args: z.infer<typeof RELOAD_ENVIRONMENT_SCHEMA>
+         "so nothing was rebuilt. Report what you found rather than retrying.",
+     );
+   }
++  let unreadable = "";
+   const outcome = dispatchRunner({
++    onUnreadable: (why) => {
++      unreadable = why;
++    },
+     context: `${agent} was to be restarted on #${number} after an environment rebuild`,
+     agent,
+     type: nodeType() ?? "issue",
+@@ -670,6 +674,13 @@ function handleReloadEnvironment(args: z.infer<typeof RELOAD_ENVIRONMENT_SCHEMA>
+         "Report what you found rather than retrying.",
+     );
+   }
++  if (outcome === "refused-unreadable") {
++    takeBackReloadHandOff(endingCommentId, number);
++    mcpFail(
++      `The state of #${number} could not be read (${unreadable}), so the environment was not rebuilt and nothing was restarted. ` +
++        "This does not mean it is closed. No reload was used up: call reload_environment again after a while.",
++    );
++  }
+   if (outcome !== "dispatched") {
+     // The hand-off above says a rebuild is happening and this agent will continue; nothing
+     // was started, so no run will ever claim it (#1045). Taking it back is the same shape
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 76a5e5089..7afae122b 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -8415,6 +8415,37 @@ describe("mcp/atomaton.ts", () => {
+       rmSync(dir, { recursive: true, force: true });
+     }
+   }, 15000);
++
++  // #2106: a rate limit on the state read was answered as "#12 is no longer open".
++  test("a reload whose target state cannot be read says so rather than calling it closed", async () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-reload-unreadable-"));
++    const log = join(dir, "gh.log");
++    const rules = [
++      { match: ["api", "issues/12/comments"], stdout: "[]" },
++      { match: ["api", "issues/12"], code: 1, stdout: "HTTP 403: API rate limit exceeded for installation" },
++      { match: ["issue", "comment", "12"], stdout: "https://github.com/owner/repo/issues/12#issuecomment-999" },
++      { match: ["api", "--method", "DELETE"], stdout: "" },
++    ];
++    try {
++      const r = await sendRequest(
++        "atomaton.ts",
++        {
++          jsonrpc: "2.0", id: 52, method: "tools/call",
++          params: { name: "reload_environment", arguments: { reason: "a system package is missing" } },
++        },
++        { ...fakeGhEnv(dir, rules, log), NUMBER: "12", TYPE: "issue", AGENT: "engineer", ATOMATON_RELOAD_COUNT: "0" },
++      );
++      expect(r.result.isError).toBe(true);
++      const text = r.result.content[0].text;
++      expect(text).toContain("could not be read");
++      expect(text).toContain("rate limit");
++      expect(text).toContain("call reload_environment again");
++      expect(text).not.toContain("no longer open");
++      expect(text).not.toContain("rather than retrying");
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  }, 30000);
+ });
+ 
+ /**
