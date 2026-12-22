@@ -65,6 +65,14 @@ describe("buildAgentEnv", () => {
     }
   });
 
+  test("Claude Code is told not to cut a tool call off before the server's own limit", () => {
+    const entries = buildAgentEnv(source(), { toolCache: "/c", runDir: "/r" });
+    // Above 3660s, the longest `request_timeout_secs` shipped.
+    expect(entries).toContain("MCP_TIMEOUT=86400000");
+    expect(entries).toContain("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0");
+    expect(entries).toContain("CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0");
+  });
+
   test("the provider settings are promoted from their _IN spell, and only when set", () => {
     const both = buildAgentEnv(
       source({

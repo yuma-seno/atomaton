@@ -72,6 +72,19 @@ export function buildAgentEnv(
     ["npm_config_cache", `${paths.toolCache}/npm`],
     ["PIP_CACHE_DIR", `${paths.toolCache}/pip`],
     ["CARGO_HOME", `${paths.toolCache}/cargo`],
+    // Read by Claude Code, which atoma's `claude-code` provider runs and which
+    // reaches every tool server over HTTP. Its own limits cut a call off whatever
+    // `request_timeout_secs` says, while the command goes on running and holds the
+    // next call behind it (#2046). That per-server setting stays the one limit.
+    // https://code.claude.com/docs/en/mcp
+    //
+    // Milliseconds to wait for a response to start (60s when unset). Has to
+    // exceed the largest `request_timeout_secs`.
+    ["MCP_TIMEOUT", "86400000"],
+    // 0 turns off the abort of a call that has sent no response or progress.
+    ["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "0"],
+    // 0 keeps a long call in the foreground: a run cannot wait for a background one.
+    ["CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS", "0"],
   ];
 
   // Repository VARIABLES, not credentials: which host to reach, and where a

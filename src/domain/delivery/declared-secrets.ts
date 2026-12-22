@@ -247,6 +247,11 @@ export const AGENT_ENV_NAMES: readonly string[] = [
   "ATOMA_ANTIGRAVITY_EFFORT",
   "ATOMA_CODEX_BIN",
   "ATOMA_CODEX_ACP_BIN",
+  // Claude Code's limits on a tool call, set by the runner. A declared secret
+  // shadowing one would cut calls short again.
+  "MCP_TIMEOUT",
+  "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT",
+  "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS",
 ];
 
 /**
