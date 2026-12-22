@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T15:04:48.607Z",
-  "runNumber": "3484",
+  "generatedAt": "2026-12-22T15:06:04.642Z",
+  "runNumber": "3483",
   "issues": [
+    {
+      "number": 2048,
+      "title": "shell server stops answering after one command times out",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2048",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:05:59Z",
+      "prs": [
+        {
+          "number": 2058,
+          "title": "Stop Claude Code cutting off tool calls after 60 seconds",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2058",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T15:02:00Z"
+        }
+      ]
+    },
     {
       "number": 2055,
       "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
@@ -30,7 +54,7 @@
         "done": 0,
         "total": 1
       },
-      "updatedAt": "2026-12-22T15:04:30Z",
+      "updatedAt": "2026-12-22T15:05:57Z",
       "prs": []
     },
     {
@@ -74,7 +98,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T14:31:40Z"
+              "updatedAt": "2026-12-22T15:05:04Z"
             }
           ]
         },
@@ -122,7 +146,7 @@
               "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T15:02:11Z"
+              "updatedAt": "2026-12-22T15:06:01Z"
             }
           ]
         },
@@ -354,7 +378,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T14:29:13Z"
+              "updatedAt": "2026-12-22T15:05:41Z"
             }
           ]
         },
@@ -1445,30 +1469,6 @@
       },
       "updatedAt": "2026-12-22T15:04:25Z",
       "prs": []
-    },
-    {
-      "number": 2048,
-      "title": "shell server stops answering after one command times out",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2048",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T14:42:24Z",
-      "prs": [
-        {
-          "number": 2058,
-          "title": "Stop Claude Code cutting off tool calls after 60 seconds",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2058",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T15:02:00Z"
-        }
-      ]
     },
     {
       "number": 2052,
