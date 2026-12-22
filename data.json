@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T23:00:48.350Z",
+  "generatedAt": "2026-12-22T23:00:51.277Z",
+  "runNumber": "3578",
   "issues": [
     {
       "number": 2106,
@@ -1881,14 +1882,14 @@
           "number": 2084,
           "title": "!resume が、木の形のまま再開する（葉から起こし、子がある親は子待ちに戻す）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2084",
-          "state": "open",
+          "state": "running",
           "parent": 2076,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T23:00:41Z",
+          "updatedAt": "2026-12-22T23:00:50Z",
           "prs": []
         },
         {
