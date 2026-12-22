@@ -2,9 +2,8 @@
 #
 # bump-version.sh — bump `version` in package.json by patch, minor or major.
 #
-# Declared as `release.bump.command`; the release workflow passes the bump as $1
-# and checks afterwards that only package.json changed. It prints nothing the
-# caller relies on: tag-release.sh reads the merged file.
+# It changes that one line and prints nothing the caller relies on: tag-release.sh reads
+# the merged file.
 #
 # A prerelease suffix is dropped by minor and major, and kept by patch, which moves
 # the last segment (`0.3.0-rc.1` -> `0.3.0-rc.2`).

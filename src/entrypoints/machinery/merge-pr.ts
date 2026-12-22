@@ -26,7 +26,6 @@
  */
 import { parseArgs } from "node:util";
 import { executeMerge } from "../../adapters/github/merge-execution.ts";
-import { loadConfig } from "../../adapters/runner/config.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface MergePrArgs {
@@ -60,8 +59,6 @@ function main(): void {
     repo,
     number,
     actor: "machinery",
-    // The same list the release workflow checked the bump against: written once, in config.
-    autoMerge: { releasePaths: loadConfig().release?.bump?.paths ?? [] },
     throwOnFailure: (message) => {
       console.error(`::error::#${number} could not be judged for merging: ${message}`);
       process.exit(1);

@@ -91,9 +91,6 @@ const CHILD_VIEW = {
   body: "<!-- atomaton:auto-merge=update -->\n",
 };
 
-/** What the update machinery passes: its own final verdict, which allowed this merge. */
-const UPDATE_ALLOWED = { releasePaths: [], update: { merge: true, why: "" } };
-
 /** The provenance status on either head the child's merge is asked about. */
 const CHILD_STATUSES = ["abc123", "def456"].map((sha) => ({
   match: [`commits/${sha}/status`],
@@ -141,7 +138,7 @@ interface Answer {
 
 function run(
   rules: unknown[],
-  request: { actor: "agent" | "machinery"; token?: string; autoMerge?: unknown },
+  request: { actor: "agent" | "machinery"; token?: string },
   env: Record<string, string>,
 ): Answer {
   const script = `
@@ -154,7 +151,6 @@ function run(
         number: 7,
         actor: request.actor,
         ...(request.token ? { token: request.token } : {}),
-        ...(request.autoMerge ? { autoMerge: request.autoMerge } : {}),
         throwOnFailure: (message) => { throw new Error(message); },
       });
       answer = { ok: true, stage: r.stage, detail: r.detail, blockers: r.readiness.blockers.map((b) => b.kind) };
@@ -301,8 +297,7 @@ describe("executeMerge", () => {
       statuses: [{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }],
     }),
   };
-  const RELEASE_ALLOWED = { releasePaths: ["package.json"] };
-  const RELEASE_FILES = { match: ["pulls/7/files"], stdout: "[\"modified\",\"package.json\",\"\"]" };
+  const RELEASE_FILES = { match: ["pulls/7/files"], stdout: "[\"modified\",\"src/anything.ts\",\"\"]" };
   const withoutFiles = READY_READS.filter((rule) => !rule.match.includes("pulls/7/files"));
 
   test("the machinery merges a marked release pull request the Actions bot vouched for", () => {
@@ -317,7 +312,7 @@ describe("executeMerge", () => {
           { match: ["pr", "merge"], stdout: "" },
           { match: ["git/refs/heads/"], stdout: "" },
         ],
-        { actor: "machinery", autoMerge: RELEASE_ALLOWED },
+        { actor: "machinery" },
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
       expect(answer.ok, answer.error).toBe(true);
@@ -351,7 +346,7 @@ describe("executeMerge", () => {
           { match: ["git/refs/heads/"], stdout: "" },
           { match: ["workflow"], stdout: "" },
         ],
-        { actor: "machinery", autoMerge: RELEASE_ALLOWED },
+        { actor: "machinery" },
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
       expect(answer.stage, answer.detail).toBe("merged");
@@ -372,7 +367,7 @@ describe("executeMerge", () => {
           { match: ["pr", "merge"], stdout: "" },
           { match: ["workflow"], stdout: "" },
         ],
-        { actor: "machinery", token: "update-token", autoMerge: UPDATE_ALLOWED },
+        { actor: "machinery", token: "update-token" },
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
       expect(answer.stage, answer.detail).toBe("merged");
@@ -394,7 +389,7 @@ describe("executeMerge", () => {
           STATUS_OK,
           { match: ["pr", "merge"], stdout: "" },
         ],
-        { actor: "machinery", autoMerge: RELEASE_ALLOWED },
+        { actor: "machinery" },
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
       expect(answer.ok, answer.error).toBe(true);
@@ -417,7 +412,7 @@ describe("executeMerge", () => {
           STATUS_OK,
           { match: ["pr", "merge"], stdout: "" },
         ],
-        { actor: "machinery", token: "update-token", autoMerge: RELEASE_ALLOWED },
+        { actor: "machinery", token: "update-token" },
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
       expect(answer.stage).toBe("refused");
@@ -439,7 +434,7 @@ describe("executeMerge", () => {
           { match: ["commits/abc123/status"], code: 1, stdout: "" },
           { match: ["pr", "merge"], stdout: "" },
         ],
-        { actor: "machinery", autoMerge: RELEASE_ALLOWED },
+        { actor: "machinery" },
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
       expect(answer.stage).toBe("refused");
@@ -467,7 +462,7 @@ describe("executeMerge", () => {
           ...CHILD_READS_WITHOUT_CHECK,
           { match: ["pr", "merge"], stdout: "" },
         ],
-        { actor: "machinery", token: "update-token", autoMerge: UPDATE_ALLOWED },
+        { actor: "machinery", token: "update-token" },
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
       expect(answer.ok, answer.error).toBe(true);
@@ -501,7 +496,7 @@ describe("executeMerge", () => {
       { match: ["pr", "merge"], stdout: "" },
     ];
     try {
-      const first = run(rules, { actor: "machinery", token: "update-token", autoMerge: UPDATE_ALLOWED }, {
+      const first = run(rules, { actor: "machinery", token: "update-token" }, {
         ATOMATON_MACHINERY_ROOT: configDir,
         FAKE_GH_LOG: log,
       });
@@ -509,7 +504,7 @@ describe("executeMerge", () => {
       expect(first.blockers).toEqual(["checks-failing"]);
       expect(merged(calls())).toBe(false);
 
-      const second = run(rules, { actor: "machinery", token: "update-token", autoMerge: UPDATE_ALLOWED }, {
+      const second = run(rules, { actor: "machinery", token: "update-token" }, {
         ATOMATON_MACHINERY_ROOT: configDir,
         FAKE_GH_LOG: log,
       });

@@ -65,13 +65,11 @@ export interface PullRequestRefs {
    */
   headRefOid: string;
   /**
-   * What the pull request says of itself and which files it changes, from the same read
-   * as the verdict. The one caller is `merge-execution.ts`, for the machinery's
+   * What the pull request says of itself, from the same read as the verdict. The one caller is `merge-execution.ts`, for the machinery's
    * auto-merge eligibility (`domain/delivery/auto-merge.ts`); nothing in the verdict
-   * reads them. `changedPaths` is undefined when the list could not be read.
+   * reads it.
    */
   body: string;
-  changedPaths: string[] | undefined;
 }
 
 interface PullRequestView {
@@ -703,7 +701,6 @@ export function gatherMergeSignals(
       baseRefName,
       headRefOid: sha,
       body: view.body ?? "",
-      changedPaths: changed.problem ? undefined : changed.files.map((file) => file.path),
     },
   };
 }
