@@ -91489,8 +91489,8 @@
   {
     "path": "sessions/issue-2020/atomaton.json",
     "agent": "atomaton",
-    "messages": 98,
-    "calls": 46,
+    "messages": 107,
+    "calls": 47,
     "failed": 3,
     "refused": 0,
     "skills": [],
@@ -91510,7 +91510,8 @@
       "get_issue": 2,
       "get_branch": 1,
       "list_prs": 1,
-      "create_pr": 2
+      "create_pr": 2,
+      "request_close_issue": 1
     },
     "acts": {
       "other": 22
@@ -91564,6 +91565,21 @@
             "get_branch": 1,
             "get_pr": 1,
             "list_prs": 1
+          }
+        },
+        "loop_recoveries": 0
+      },
+      {
+        "started": "2026-12-22T02:58:18Z",
+        "ended": "2026-12-22T02:58:29Z",
+        "seconds": 11,
+        "ended_because": "completed",
+        "messages": 107,
+        "compactions": 0,
+        "iterations": 2,
+        "server_calls": {
+          "atomaton": {
+            "request_close_issue": 1
           }
         },
         "loop_recoveries": 0
