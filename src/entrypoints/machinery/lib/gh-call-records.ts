@@ -25,6 +25,15 @@ export interface ArtifactInfo {
 
 const PER_PAGE = 100;
 
+/**
+ * One report downloads at most this many artifacts and lists at most this many pages, so
+ * it spends at most `MAX_DOWNLOADS + MAX_LIST_PAGES` calls whatever the window or the run
+ * count. Past the cap the oldest records of the window are missing, which the newest-first
+ * tables (last hour, latest runs) do not show.
+ */
+export const MAX_DOWNLOADS = 40;
+export const MAX_LIST_PAGES = 2;
+
 export interface ArtifactSource {
   /** One page, newest first (GitHub's order); an empty or short page is the last. */
   list(page: number): Promise<ArtifactInfo[]>;
@@ -80,15 +89,22 @@ export async function listGhCallRecords(source: ArtifactSource = ghArtifacts, no
   return records;
 }
 
-/** The in-window `gh-calls-*` artifacts, paging only while the pages are still in the window. */
+/**
+ * The newest in-window `gh-calls-*` artifacts, at most `MAX_DOWNLOADS`, paging at most
+ * `MAX_LIST_PAGES` times. The caps are what bound one report's calls: without them the
+ * count grows with the window and with how many runs there were in it.
+ */
 async function recentArtifacts(source: ArtifactSource, since: number): Promise<ArtifactInfo[]> {
   const found: ArtifactInfo[] = [];
-  for (let page = 1; ; page++) {
+  for (let page = 1; page <= MAX_LIST_PAGES; page++) {
     const artifacts = await source.list(page);
     for (const a of artifacts) {
       if (Date.parse(a.created_at) < since) return found;
-      if (a.name.startsWith(GH_CALLS_ARTIFACT_PREFIX)) found.push(a);
+      if (!a.name.startsWith(GH_CALLS_ARTIFACT_PREFIX)) continue;
+      found.push(a);
+      if (found.length >= MAX_DOWNLOADS) return found;
     }
     if (artifacts.length < PER_PAGE) return found;
   }
+  return found;
 }

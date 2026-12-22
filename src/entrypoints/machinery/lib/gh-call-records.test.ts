@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { crc32 } from "node:zlib";
-import { listGhCallRecords, type ArtifactSource } from "./gh-call-records.ts";
+import { listGhCallRecords, MAX_DOWNLOADS, MAX_LIST_PAGES, type ArtifactSource } from "./gh-call-records.ts";
 
 /** A STORED zip of one member. */
 function zipOf(name: string, content: string): Uint8Array {
@@ -56,6 +56,27 @@ describe("listGhCallRecords", () => {
     };
     expect(await listGhCallRecords(source, now)).toEqual([record]);
     expect(downloaded).toEqual([1, 3]);
+  });
+  test("calls per report stay under a constant however many artifacts the window holds", async () => {
+    let lists = 0;
+    let downloads = 0;
+    const source: ArtifactSource = {
+      async list(page) {
+        lists++;
+        return Array.from({ length: 100 }, (_, i) => ({
+          id: page * 1000 + i,
+          name: "gh-calls-x",
+          created_at: "2026-01-01T11:00:00Z",
+        }));
+      },
+      async download() {
+        downloads++;
+        return null;
+      },
+    };
+    await listGhCallRecords(source, now);
+    expect(downloads).toBe(MAX_DOWNLOADS);
+    expect(lists).toBeLessThanOrEqual(MAX_LIST_PAGES);
   });
   test("stops paging at the first page that reaches past the window", async () => {
     const pages: number[] = [];
