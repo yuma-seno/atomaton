@@ -1,9 +1,105 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T16:02:41.561Z",
-  "runNumber": "3487",
+  "generatedAt": "2026-12-22T16:35:39.295Z",
+  "runNumber": "452",
   "issues": [
+    {
+      "number": 2052,
+      "title": "reviewer が欠陥を見つけても、エンジニアに渡さず人の番で終わることがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2052",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:35:12Z",
+      "prs": [
+        {
+          "number": 2064,
+          "title": "Ask again when a closing call is glued to the end of a sentence",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2064",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T16:33:37Z"
+        }
+      ]
+    },
+    {
+      "number": 2053,
+      "title": "親・兄弟・子の Issue と PR の今の状態を、API を使わず 1 回で見渡す道具",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2053",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:35:03Z",
+      "prs": [
+        {
+          "number": 2067,
+          "title": "親・兄弟・子の Issue と PR の今の状態を 1 回で返す get_issue_family を追加",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2067",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T16:33:15Z"
+        }
+      ]
+    },
+    {
+      "number": 2056,
+      "title": "run が異常で終わったら、作業ツリーを退避用の枝に残し、次の run で展開する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2056",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:34:46Z",
+      "prs": [
+        {
+          "number": 2070,
+          "title": "run が最後まで終わらなかったら、作業ツリーを退避用の枝に残し、次の run で展開する",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2070",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T16:32:32Z"
+        }
+      ]
+    },
+    {
+      "number": 2060,
+      "title": "PR や子が動いている間も、親の Issue に「人の返事待ち」の札が付く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2060",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:34:34Z",
+      "prs": [
+        {
+          "number": 2069,
+          "title": "fix: 自分の PR が動いている間、Issue は atomaton/in-progress のままにする (#2060)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2069",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T16:32:53Z"
+        }
+      ]
+    },
     {
       "number": 2054,
       "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
@@ -166,7 +262,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T15:35:54Z"
+              "updatedAt": "2026-12-22T16:34:24Z"
             }
           ]
         },
@@ -401,7 +497,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T15:42:10Z"
+          "updatedAt": "2026-12-22T16:35:18Z"
         }
       ]
     },
@@ -1385,9 +1481,9 @@
       ]
     },
     {
-      "number": 2056,
-      "title": "run が異常で終わったら、作業ツリーを退避用の枝に残し、次の run で展開する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2056",
+      "number": 2073,
+      "title": "report_to_owner を消し、子が動いている間に親を起こさない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2073",
       "state": "running",
       "parent": null,
       "children": [],
@@ -1395,42 +1491,8 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T16:00:22Z",
-      "prs": [
-        {
-          "number": 2070,
-          "title": "run が最後まで終わらなかったら、作業ツリーを退避用の枝に残し、次の run で展開する",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2070",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T16:00:21Z"
-        }
-      ]
-    },
-    {
-      "number": 2060,
-      "title": "PR や子が動いている間も、親の Issue に「人の返事待ち」の札が付く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2060",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:59:40Z",
-      "prs": [
-        {
-          "number": 2069,
-          "title": "fix: 自分の PR が動いている間、Issue は atomaton/in-progress のままにする (#2060)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2069",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T15:59:39Z"
-        }
-      ]
+      "updatedAt": "2026-12-22T16:35:38Z",
+      "prs": []
     },
     {
       "number": 1866,
@@ -1445,54 +1507,6 @@
       },
       "updatedAt": "2026-12-22T15:51:21Z",
       "prs": []
-    },
-    {
-      "number": 2053,
-      "title": "親・兄弟・子の Issue と PR の今の状態を、API を使わず 1 回で見渡す道具",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2053",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:48:05Z",
-      "prs": [
-        {
-          "number": 2067,
-          "title": "親・兄弟・子の Issue と PR の今の状態を 1 回で返す get_issue_family を追加",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2067",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T15:48:03Z"
-        }
-      ]
-    },
-    {
-      "number": 2052,
-      "title": "reviewer が欠陥を見つけても、エンジニアに渡さず人の番で終わることがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2052",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:46:51Z",
-      "prs": [
-        {
-          "number": 2064,
-          "title": "Ask again when a closing call is glued to the end of a sentence",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2064",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T15:46:49Z"
-        }
-      ]
     },
     {
       "number": 1957,
@@ -1514,7 +1528,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T15:46:46Z"
+          "updatedAt": "2026-12-22T16:33:58Z"
         },
         {
           "number": 1986,
@@ -1591,6 +1605,34 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2072,
+      "title": "search ツール：キャッシュ復元に失敗すると reranker の読み込みが 45 秒の上限に入り、並べ直しなしで返る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2072",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:24:34Z",
+      "prs": []
+    },
+    {
+      "number": 2071,
+      "title": "ダッシュボードのバグを改善",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2071",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:07:54Z",
       "prs": []
     },
     {
@@ -10875,74 +10917,11 @@
               "updatedAt": "2026-12-08T08:52:02Z"
             }
           ]
-        },
-        {
-          "number": 1068,
-          "title": "dispatch・検証・待ち系の判定と通知をスレッド読みに寄せる(#1040〜#1043・#1045・#1052・#1055 を吸収)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1068",
-          "state": "done",
-          "parent": 1057,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-08T05:05:49Z",
-          "prs": [
-            {
-              "number": 1090,
-              "title": "Judge the turn at the act: the validation brief, the marker notice, the dispatch notice and the hand-overs",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1090",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-08T05:03:15Z"
-            }
-          ]
-        },
-        {
-          "number": 1069,
-          "title": "人宛通知・stop・close 系の判定と通知をスレッド読みに寄せる(#1044・#1047・#1050・#1051・#1053・#1054 を吸収)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1069",
-          "state": "done",
-          "parent": 1057,
-          "children": [
-            {
-              "number": 1089,
-              "title": "resolve-resume-agent: スレッド読みの失敗を「前回 run がない」に畳まない(#1047 残件)",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1089",
-              "state": "done",
-              "parent": 1069,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-08T03:57:48Z",
-              "prs": [
-                {
-                  "number": 1092,
-                  "title": "resolve-resume-agent: スレッド読みの失敗を「前回 run がない」に畳まない",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1092",
-                  "state": "MERGED",
-                  "draft": false,
-                  "checks": "PENDING",
-                  "updatedAt": "2026-12-08T03:55:56Z"
-                }
-              ]
-            }
-          ],
-          "progress": {
-            "done": 1,
-            "total": 1
-          },
-          "updatedAt": "2026-12-08T04:08:37Z",
-          "prs": []
         }
       ],
       "progress": {
-        "done": 3,
-        "total": 3
+        "done": 1,
+        "total": 1
       },
       "updatedAt": "2026-12-08T11:36:16Z",
       "prs": [
