@@ -55,6 +55,7 @@
  *
  * Usage: report-cancelled-run.ts --number N --agent AGENT --ask ID --run-id ID [--cancelled true]
  */
+import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
 import { postCommentVerified } from "./lib/posted-comment.ts";
@@ -76,6 +77,8 @@ export interface ReportCancelledRunArgs {
   "run-id"?: string;
   /** `true` when the run was cancelled; any other value is a run that ended without reporting. */
   cancelled?: string;
+  /** The file `rescue-work-tree.ts` leaves its lines in: the save happened before this report. */
+  "rescue-note"?: string;
 }
 
 export const ref = defineScript<ReportCancelledRunArgs>(import.meta.url);
@@ -99,6 +102,7 @@ async function main(): Promise<void> {
       ask: { type: "string" },
       "run-id": { type: "string" },
       cancelled: { type: "string" },
+      "rescue-note": { type: "string" },
     },
   });
 
@@ -147,7 +151,9 @@ async function main(): Promise<void> {
   // A run that ended any other way without reporting — setup failed after the claim, so
   // "Run agent" was skipped — gets the missing-ending notice the outside watch writes
   // for a vanished runner: one wording for the one fact, `answers=<ask> run=<run>` on it.
-  const body =
+  const notePath = values["rescue-note"] ?? "";
+  const rescueNote = existsSync(notePath) ? readFileSync(notePath, "utf8").trim() : "";
+  const ending =
     values.cancelled === "true"
       ? turnCommentBody({
           ended: "stopped",
@@ -163,6 +169,7 @@ async function main(): Promise<void> {
           notifyOn(repo, Number(values.number)),
           parkedParentOf(repo, Number(values.number)),
         );
+  const body = rescueNote === "" ? ending : `${ending}\n\n${rescueNote}`;
 
   // The header carries `llm-context=exclude` already: this is addressed to the person
   // who stopped the run, and the next run can do nothing with it but carry it.

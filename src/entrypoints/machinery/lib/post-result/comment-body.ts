@@ -378,6 +378,8 @@ export function buildCommentBody(args: {
    *
    * Absent when there was none, which is the ordinary run.
    */
+  /** See `buildFooter`. */
+  rescueNote?: string;
   toolTrouble?: string;
   /**
    * What the run spent its budget on, for a run that stopped itself at a limit.
@@ -532,6 +534,7 @@ export function buildCommentBody(args: {
     repo: args.repo,
     tokenLine: args.tokenLine,
     toolTrouble: args.toolTrouble,
+    rescueNote: args.rescueNote,
     endedBecause: args.endedBecause,
     target: args.target,
     spentOn: args.spentOn,

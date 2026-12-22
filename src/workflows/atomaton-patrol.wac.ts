@@ -1,8 +1,9 @@
 import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
-import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+import { DefinedJob, startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+import { ref as pruneRescueRef } from "../entrypoints/machinery/prune-rescue-branches.ts";
 import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.ts";
-import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { setupBunSteps } from "./actions/setup-bun.ts";
 import { ref as patrolTurnsRef } from "../entrypoints/machinery/patrol-turns.ts";
@@ -115,5 +116,27 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, logRateLimitRef, { phase: "end" })}\n`,
       }),
     ],
-  ).jobs(),
+  )
+    .jobs()
+    .concat([
+      // A job of its own, so that only the deleting of branches holds `contents: write`.
+      new DefinedJob(
+        "prune-rescue",
+        {
+          "runs-on": runsOn("watch"),
+          "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+          permissions: { contents: "write", issues: "read", "pull-requests": "read" },
+        },
+        [
+          defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+          ...setupBunSteps(),
+          new TypedOutputsStep({
+            name: "Delete the rescue branches of closed issues",
+            shell: "bash",
+            env: { GH_TOKEN: "${{ github.token }}" },
+            run: `${scriptCommand(WORKTREE_MACHINERY, pruneRescueRef)}\n`,
+          }),
+        ],
+      ),
+    ]),
 );

@@ -98,6 +98,7 @@ import {
   tokenUsageStep,
 } from "./runner/report.ts";
 import { runAgentStep, startStopWatcherStep } from "./runner/run-agent.ts";
+import { finishRescueStep, restoreRescueStep, startRescueWatcherStep } from "./runner/rescue.ts";
 
 // The shared reusable workflow every entry-point workflow (atomaton-entry,
 // atoma-auto-trigger, atomaton-manual-comment, atoma-pr-review) hands off to via
@@ -832,6 +833,8 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   // lookups in that step's own `env:`.
   toolSecretsStep,
   writeCredentialsStep,
+  restoreRescueStep,
+  startRescueWatcherStep,
   startStopWatcherStep,
   runAgentStep,
   // Immediately after it, and before the turn it is about: the second turn is asked
@@ -842,6 +845,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   decideReaskStep,
   reaskStep,
   finishStep,
+  finishRescueStep,
   tokenUsageStep,
   postResultCommentStep,
   reportCancelledStep,

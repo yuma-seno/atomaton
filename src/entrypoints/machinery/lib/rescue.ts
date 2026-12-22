@@ -307,7 +307,7 @@ function sync(dir: string, state: State): SyncResult {
   const head = readHead(state.worktree);
   const mergeHeads = shaLines(readRepoText(state.worktree, "MERGE_HEAD"));
   // A killed predecessor's lock would refuse every later add. This directory has one writer at a time.
-  rmSync(join(dir, "index.lock"), { force: true });
+  for (const lock of ["index.lock", "snapshot-index.lock"]) rmSync(join(dir, lock), { force: true });
 
   // The index is kept between calls for its stat cache, and re-read only when HEAD moves.
   const headMarker = join(dir, "index-head");
