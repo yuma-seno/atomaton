@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T15:36:00.431Z",
-  "runNumber": "3493",
+  "generatedAt": "2026-12-22T15:36:47.900Z",
+  "runNumber": "3490",
   "issues": [
     {
       "number": 1792,
@@ -104,7 +104,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T15:32:39Z"
+              "updatedAt": "2026-12-22T15:36:45Z"
             }
           ]
         },
@@ -1385,6 +1385,20 @@
       ]
     },
     {
+      "number": 1886,
+      "title": "reviewer の続きの run（未読分を読む /reviewer）が、自分への引き渡しの上限 2 回で止められ、#1880 の約束と食い違う",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1886",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:36:20Z",
+      "prs": []
+    },
+    {
       "number": 2052,
       "title": "reviewer が欠陥を見つけても、エンジニアに渡さず人の番で終わることがある",
       "url": "https://github.com/yuma-seno/atomaton/issues/2052",
@@ -1486,20 +1500,6 @@
           "updatedAt": "2026-12-21T12:25:17Z"
         }
       ]
-    },
-    {
-      "number": 1886,
-      "title": "reviewer の続きの run（未読分を読む /reviewer）が、自分への引き渡しの上限 2 回で止められ、#1880 の約束と食い違う",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1886",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:32:59Z",
-      "prs": []
     },
     {
       "number": 2056,
