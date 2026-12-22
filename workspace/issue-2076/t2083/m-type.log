@@ -1,0 +1,38 @@
+$ tsc --noEmit
+$ bun run src/synth-workflows.ts && bun run src/build-dist.ts
+[github-actions-workflow-ts] wac.config.ts config file found in root dir
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-check.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-deploy-entry.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-deploy.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-entry.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-manual-comment.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-new-release.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-patrol.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-pr-closed.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-pr-entry.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-release.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-run-watch.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-runner.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-sub-issue-closed.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-update.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-validate-pr.yml:
+synth-workflows: generated 15 workflow file(s) from 15 source(s) in src/workflows/
+112 | }
+113 | 
+114 | /** Bundles every entry point under `srcDir` into `distDir`, preserving its subdirectory structure (e.g. `mcp/github.ts` -> `<distDir>/mcp/github.ts`). */
+115 | async function bundleTree(srcDir: string, distDir: string, excludeDirs: ReadonlySet<string> = new Set()): Promise<void> {
+116 |   const entrypoints = collectEntryPoints(srcDir, excludeDirs);
+117 |   rmSync(distDir, { recursive: true, force: true });
+        ^
+EACCES: permission denied, rm '/home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/scripts'
+    path: "/home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/scripts",
+ syscall: "rm",
+   errno: -13,
+    code: "EACCES"
+
+      at bundleTree (/home/runner/work/atomaton/atomaton/src/build-dist.ts:117:3)
+      at main (/home/runner/work/atomaton/atomaton/src/build-dist.ts:309:9)
+      at /home/runner/work/atomaton/atomaton/src/build-dist.ts:317:6
+
+Bun v1.4.2 (Linux x64)
+error: script "synth" exited with code 1
