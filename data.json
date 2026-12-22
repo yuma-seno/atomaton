@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T13:40:57.314Z",
-  "runNumber": "3461",
+  "generatedAt": "2026-12-22T13:41:34.388Z",
+  "runNumber": "3458",
   "issues": [
     {
       "number": 1958,
@@ -36,6 +36,20 @@
           ]
         },
         {
+          "number": 2042,
+          "title": "検証の CI 待ち（10 秒ごとの polling）をやめ、CI の最後の job が検証を起こす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2042",
+          "state": "running",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T13:41:33Z",
+          "prs": []
+        },
+        {
           "number": 2035,
           "title": "Release の apply job が checks を polling で待つのをやめ、check の完了で次を起こす",
           "url": "https://github.com/yuma-seno/atomaton/issues/2035",
@@ -58,20 +72,6 @@
               "updatedAt": "2026-12-22T13:40:53Z"
             }
           ]
-        },
-        {
-          "number": 2042,
-          "title": "検証の CI 待ち（10 秒ごとの polling）をやめ、CI の最後の job が検証を起こす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2042",
-          "state": "running",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T13:38:36Z",
-          "prs": []
         },
         {
           "number": 2043,
@@ -1188,6 +1188,20 @@
       ]
     },
     {
+      "number": 2046,
+      "title": "shell ツール: コマンドが時間切れになった後、`true` も返らなくなる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2046",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T13:41:14Z",
+      "prs": []
+    },
+    {
       "number": 1991,
       "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
       "url": "https://github.com/yuma-seno/atomaton/issues/1991",
@@ -1368,20 +1382,6 @@
           "updatedAt": "2026-12-22T07:39:41Z"
         }
       ]
-    },
-    {
-      "number": 2046,
-      "title": "shell ツール: コマンドが時間切れになった後、`true` も返らなくなる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2046",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T13:33:27Z",
-      "prs": []
     },
     {
       "number": 1974,
