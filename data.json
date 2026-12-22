@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T17:22:01.824Z",
-  "runNumber": "3503",
+  "generatedAt": "2026-12-22T17:22:33.740Z",
+  "runNumber": "3502",
   "issues": [
     {
       "number": 1886,
@@ -142,7 +142,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-22T17:16:49Z"
+          "updatedAt": "2026-12-22T17:22:34Z"
         }
       ]
     },
@@ -1551,30 +1551,6 @@
       "prs": []
     },
     {
-      "number": 2075,
-      "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2075",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T17:17:03Z",
-      "prs": [
-        {
-          "number": 2092,
-          "title": "fix: get_workflow_run が失敗したジョブを必ず返し、残りも読めるようにする (#2075)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2092",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T17:16:59Z"
-        }
-      ]
-    },
-    {
       "number": 2076,
       "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2076",
@@ -1772,6 +1748,30 @@
       },
       "updatedAt": "2026-12-21T13:27:28Z",
       "prs": []
+    },
+    {
+      "number": 2075,
+      "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2075",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T17:22:32Z",
+      "prs": [
+        {
+          "number": 2092,
+          "title": "fix: get_workflow_run が失敗したジョブを必ず返し、残りも読めるようにする (#2075)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2092",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T17:16:59Z"
+        }
+      ]
     },
     {
       "number": 2077,
