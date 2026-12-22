@@ -1,9 +1,81 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T19:32:11.928Z",
-  "runNumber": "3537",
+  "generatedAt": "2026-12-22T19:37:49.232Z",
+  "runNumber": "3538",
   "issues": [
+    {
+      "number": 2072,
+      "title": "search ツール：キャッシュ復元に失敗すると reranker の読み込みが 45 秒の上限に入り、並べ直しなしで返る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2072",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T19:36:14Z",
+      "prs": [
+        {
+          "number": 2097,
+          "title": "fix(search): reranker の読み込みを呼び出し開始から 240 秒まで待つ",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2097",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T19:33:50Z"
+        }
+      ]
+    },
+    {
+      "number": 2093,
+      "title": "Release の PR の CI が起動されず、Release の run が CI 待ちのまま止まる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2093",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T19:34:50Z",
+      "prs": [
+        {
+          "number": 2104,
+          "title": "検証の run がチェックなしで終わったら、Release の待ちをすぐ失敗させる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2104",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T19:32:34Z"
+        }
+      ]
+    },
+    {
+      "number": 2095,
+      "title": "巡回が run を起動した直後に「run は来ない・ノードは空いた」と書き、人待ちの札を付ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2095",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T19:34:23Z",
+      "prs": [
+        {
+          "number": 2098,
+          "title": "#2095: 巡回が起動した run のノードを「空いた」と書かない",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2098",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T19:33:24Z"
+        }
+      ]
+    },
     {
       "number": 2048,
       "title": "shell server stops answering after one command times out",
@@ -98,6 +170,30 @@
       "parent": null,
       "children": [
         {
+          "number": 2082,
+          "title": "!stop が、届いた子・孫の待ちも解いて人の番にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2082",
+          "state": "needs",
+          "parent": 2076,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T19:36:34Z",
+          "prs": [
+            {
+              "number": 2107,
+              "title": "!stop が、下のノードの待ちも解いて人の番にする (#2082)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2107",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T19:36:58Z"
+            }
+          ]
+        },
+        {
           "number": 2083,
           "title": "子孫が動いている間は、人の操作でも親のエージェントを起こさない",
           "url": "https://github.com/yuma-seno/atomaton/issues/2083",
@@ -117,31 +213,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T19:16:02Z"
-            }
-          ]
-        },
-        {
-          "number": 2082,
-          "title": "!stop が、届いた子・孫の待ちも解いて人の番にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2082",
-          "state": "running",
-          "parent": 2076,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T19:19:34Z",
-          "prs": [
-            {
-              "number": 2107,
-              "title": "!stop が、下のノードの待ちも解いて人の番にする (#2082)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2107",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T19:32:12Z"
+              "updatedAt": "2026-12-22T19:37:46Z"
             }
           ]
         },
@@ -165,6 +237,59 @@
         "total": 3
       },
       "updatedAt": "2026-12-22T17:14:11Z",
+      "prs": []
+    },
+    {
+      "number": 2071,
+      "title": "ダッシュボードのバグを改善",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2071",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 2087,
+          "title": "ダッシュボード 1/2: data.json を全件・正確にし、patrol が作り直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2087",
+          "state": "needs",
+          "parent": 2071,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T19:35:13Z",
+          "prs": [
+            {
+              "number": 2101,
+              "title": "ダッシュボード 1/2: data.json を全件・正確にし、patrol が作り直す (#2087)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2101",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T19:33:00Z"
+            }
+          ]
+        },
+        {
+          "number": 2088,
+          "title": "ダッシュボード 2/2: HTML が data.json を読んで描画し、ツリーを見直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2088",
+          "state": "open",
+          "parent": 2071,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T17:04:30Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 2
+      },
+      "updatedAt": "2026-12-22T17:11:20Z",
       "prs": []
     },
     {
@@ -305,7 +430,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T18:53:26Z"
+          "updatedAt": "2026-12-22T19:36:32Z"
         }
       ]
     },
@@ -1652,54 +1777,6 @@
       ]
     },
     {
-      "number": 2093,
-      "title": "Release の PR の CI が起動されず、Release の run が CI 待ちのまま止まる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2093",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T19:00:15Z",
-      "prs": [
-        {
-          "number": 2104,
-          "title": "検証の run がチェックなしで終わったら、Release の待ちをすぐ失敗させる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2104",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T19:00:14Z"
-        }
-      ]
-    },
-    {
-      "number": 2095,
-      "title": "巡回が run を起動した直後に「run は来ない・ノードは空いた」と書き、人待ちの札を付ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2095",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T18:50:13Z",
-      "prs": [
-        {
-          "number": 2098,
-          "title": "#2095: 巡回が起動した run のノードを「空いた」と書かない",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2098",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T18:49:54Z"
-        }
-      ]
-    },
-    {
       "number": 2085,
       "title": "search: issue-index.json が大きくなりすぎて atomaton-index への push が拒否され、毎回インデックスを作り直している",
       "url": "https://github.com/yuma-seno/atomaton/issues/2085",
@@ -1712,30 +1789,6 @@
       },
       "updatedAt": "2026-12-22T18:49:41Z",
       "prs": []
-    },
-    {
-      "number": 2072,
-      "title": "search ツール：キャッシュ復元に失敗すると reranker の読み込みが 45 秒の上限に入り、並べ直しなしで返る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2072",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T18:48:29Z",
-      "prs": [
-        {
-          "number": 2097,
-          "title": "fix(search): reranker の読み込みを呼び出し開始から 240 秒まで待つ",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2097",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T18:48:24Z"
-        }
-      ]
     },
     {
       "number": 2054,
@@ -1757,7 +1810,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T18:47:01Z"
+          "updatedAt": "2026-12-22T19:34:15Z"
         }
       ]
     },
@@ -1773,59 +1826,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T18:38:32Z",
-      "prs": []
-    },
-    {
-      "number": 2071,
-      "title": "ダッシュボードのバグを改善",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2071",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 2087,
-          "title": "ダッシュボード 1/2: data.json を全件・正確にし、patrol が作り直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2087",
-          "state": "running",
-          "parent": 2071,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T18:50:32Z",
-          "prs": [
-            {
-              "number": 2101,
-              "title": "ダッシュボード 1/2: data.json を全件・正確にし、patrol が作り直す (#2087)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2101",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T18:50:26Z"
-            }
-          ]
-        },
-        {
-          "number": 2088,
-          "title": "ダッシュボード 2/2: HTML が data.json を読んで描画し、ツリーを見直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2088",
-          "state": "open",
-          "parent": 2071,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T17:04:30Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 2
-      },
-      "updatedAt": "2026-12-22T17:11:20Z",
       "prs": []
     },
     {
