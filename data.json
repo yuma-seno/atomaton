@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T18:36:42.342Z",
-  "runNumber": "3522",
+  "generatedAt": "2026-12-22T18:37:19.261Z",
+  "runNumber": "3524",
   "issues": [
     {
       "number": 2072,
@@ -81,20 +81,6 @@
       "prs": []
     },
     {
-      "number": 2085,
-      "title": "search: issue-index.json が大きくなりすぎて atomaton-index への push が拒否され、毎回インデックスを作り直している",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2085",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T18:34:28Z",
-      "prs": []
-    },
-    {
       "number": 2089,
       "title": "shell の bash ツールがタイムアウトの後、echo にも応答しなくなる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2089",
@@ -150,7 +136,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T18:34:47Z",
+          "updatedAt": "2026-12-22T18:37:18Z",
           "prs": []
         },
         {
@@ -313,7 +299,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-22T17:22:34Z"
+          "updatedAt": "2026-12-22T18:37:00Z"
         }
       ]
     },
@@ -1708,6 +1694,20 @@
       ]
     },
     {
+      "number": 2085,
+      "title": "search: issue-index.json が大きくなりすぎて atomaton-index への push が拒否され、毎回インデックスを作り直している",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2085",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T18:37:05Z",
+      "prs": []
+    },
+    {
       "number": 2073,
       "title": "report_to_owner を消し、子が動いている間に親を起こさない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2073",
@@ -1846,7 +1846,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T18:35:35Z",
+      "updatedAt": "2026-12-22T18:36:49Z",
       "prs": []
     },
     {
