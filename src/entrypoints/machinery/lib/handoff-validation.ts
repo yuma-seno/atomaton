@@ -54,7 +54,7 @@
  *
  * A head commit that is about to change is not worth validating: not open, a draft,
  * conflicting, behind its base, or a mergeability GitHub has not computed yet — the
- * set `merge-readiness.ts` calls `CI_WOULD_BE_WASTED`. A required context that is
+ * cases a merge refuses on in `merge-readiness.ts`. A required context that is
  * already satisfied is the other side of the same skip: there is nothing to write.
  *
  * ## Nobody is woken

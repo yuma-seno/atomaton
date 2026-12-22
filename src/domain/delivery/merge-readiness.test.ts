@@ -153,7 +153,6 @@ describe("decideMergeReadiness", () => {
     const result = decide(signals());
     expect(result.ready).toBe(true);
     expect(result.blockers).toEqual([]);
-    expect(result.needsCiDispatch).toBe(false);
   });
 
   // The point of reading the forge's verdict rather than deciding locally: the
@@ -185,16 +184,14 @@ describe("decideMergeReadiness", () => {
     expect(result.blockers.map((b) => b.kind)).toEqual(["checks-failing"]);
     expect(result.blockers[0]?.detail).toContain('"check"');
     expect(result.blockers[0]?.detail).toContain("https://example/run/1");
-    expect(result.needsCiDispatch).toBe(false);
   });
 
-  test("a blocked verdict with a required check that never ran asks for a dispatch", () => {
+  test("a blocked verdict with a required check that never ran is checks-missing", () => {
     const result = decide(signals({ verdict: "blocked", checks: [] }));
     expect(result.blockers.map((b) => b.kind)).toEqual(["checks-missing"]);
-    expect(result.needsCiDispatch).toBe(true);
   });
 
-  test("a blocked verdict with a required check still running reports pending, not a dispatch", () => {
+  test("a blocked verdict with a required check still running reports pending", () => {
     const result = decide(
       signals({
         verdict: "blocked",
@@ -202,7 +199,6 @@ describe("decideMergeReadiness", () => {
       }),
     );
     expect(result.blockers.map((b) => b.kind)).toEqual(["checks-pending"]);
-    expect(result.needsCiDispatch).toBe(false);
   });
 
   /**
@@ -210,7 +206,7 @@ describe("decideMergeReadiness", () => {
    * will register does not exist yet.
    *
    * Reported as `checks-missing`, this said the required check "has not run" about a
-   * commit that was being validated at that moment, and `needsCiDispatch` started a
+   * commit that was being validated at that moment, and a dispatch started a
    * second run of the same workflow against the same head — two identical runs, one
    * of which was pure waste.
    */
@@ -225,7 +221,6 @@ describe("decideMergeReadiness", () => {
     expect(result.blockers.map((b) => b.kind)).toEqual(["checks-pending"]);
     expect(result.blockers[0]?.detail).toContain('"check"');
     expect(result.blockers[0]?.detail).toContain('workflow run "pull-request-checks" (in_progress)');
-    expect(result.needsCiDispatch).toBe(false);
   });
 
   test("a queued run on the head counts the same as a running one", () => {
@@ -237,7 +232,6 @@ describe("decideMergeReadiness", () => {
       }),
     );
     expect(result.blockers.map((b) => b.kind)).toEqual(["checks-pending"]);
-    expect(result.needsCiDispatch).toBe(false);
   });
 
   test("several runs in flight are named without growing a line per run", () => {
@@ -383,7 +377,6 @@ describe("decideMergeReadiness", () => {
     const result = decide(signals({ mergePolicy: "manual" }));
     expect(result.ready).toBe(false);
     expect(result.blockers.map((b) => b.kind)).toEqual(["merge-policy"]);
-    expect(result.needsCiDispatch).toBe(false);
   });
 
   // The rule is about the head commit, not about the merge. A blocker that stops
@@ -392,11 +385,10 @@ describe("decideMergeReadiness", () => {
   // `checks-missing` to be the ONLY blocker, and since `merge.policy` defaults to
   // "manual" and adds a blocker to every pull request, the recovery path could
   // never fire on a default-configured project at all.
-  test("a dispatch is still requested when the other blockers leave the commit alone", () => {
+  test("checks-missing stands beside the blockers that leave the commit alone", () => {
     const result = decide(
       signals({ verdict: "blocked", checks: [], mergePolicy: "manual" }),
     );
-    expect(result.needsCiDispatch).toBe(true);
     expect(result.blockers.length).toBeGreaterThan(1);
   });
 
@@ -420,9 +412,7 @@ describe("decideMergeReadiness", () => {
     );
     expect(result.ready).toBe(false);
     expect(result.blockers.map((b) => b.kind)).toContain("checks-stale");
-    expect(result.needsValidationDispatch).toBe(true);
     // Not CI: the verdict already exists, and a second CI run answers nothing.
-    expect(result.needsCiDispatch).toBe(false);
   });
 
   // The state a stale mirror actually arrives in, and the one the first version of this
@@ -431,7 +421,7 @@ describe("decideMergeReadiness", () => {
   // anything". Sharing that guard made the dispatch impossible in precisely the case it
   // was written for. Not starting a second CI run is a reason about CI, not a reason to
   // leave the mirror behind CI.
-  test("a stale mirror dispatches validation while GitHub reports the merge blocked", () => {
+  test("a stale mirror is reported beside checks-failing while GitHub reports the merge blocked", () => {
     const result = decide(
       signals({
         verdict: "blocked",
@@ -442,22 +432,6 @@ describe("decideMergeReadiness", () => {
     expect(result.blockers.map((b) => b.kind)).toEqual(
       expect.arrayContaining(["checks-failing", "checks-stale"]),
     );
-    expect(result.needsValidationDispatch).toBe(true);
-    expect(result.needsCiDispatch).toBe(false);
-  });
-
-  // A commit that is about to change would have the rewritten mirror land on the wrong
-  // commit, so that is the one thing that still stops the dispatch.
-  test("a stale mirror dispatches nothing when the head commit is going to change", () => {
-    const result = decide(
-      signals({
-        verdict: "conflicting",
-        requiredChecks: ["atomaton-check"],
-        checks: [standing("atomaton-check", "failing", { stale: true })],
-      }),
-    );
-    expect(result.blockers.map((b) => b.kind)).toContain("checks-stale");
-    expect(result.needsValidationDispatch).toBe(false);
   });
 
   // A name nothing requires is not a reason to refuse: the read reports every check on
@@ -471,16 +445,13 @@ describe("decideMergeReadiness", () => {
       }),
     );
     expect(result.ready).toBe(true);
-    expect(result.needsValidationDispatch).toBe(false);
   });
 
-  // #1229, the state this exists for: a stacked pull request — a base branch that
-  // requires no check — whose `create_pr` lost the validation dispatch. No check run was
-  // ever written and no CI run names the commit, so `checks-missing` never fires (nothing
-  // is required) and nothing routed the reviewer. The answer is still `ready` — GitHub
-  // would merge it — but the validation has to be started, because it is the only thing
-  // that was going to look at the change.
-  test("a head nothing was ever started for asks for a validation, not CI", () => {
+  // #1229: a stacked pull request — a base branch that requires no check — whose `create_pr`
+  // lost the validation dispatch. No check run was ever written and no CI run names the
+  // commit, so nothing was going to look at the change. Readiness only reads, so what it
+  // reports is a blocker a person acts on.
+  test("a head nothing was ever started for is validation-not-started", () => {
     const result = decide(
       signals({
         verdict: "clear",
@@ -490,16 +461,22 @@ describe("decideMergeReadiness", () => {
         stackedMerge: { deliveryIssue: 301, baseBranchOwner: 300, baseRefName: "atomaton/issue-300" },
       }),
     );
-    expect(result.ready).toBe(true);
-    expect(result.needsValidationDispatch).toBe(true);
-    // Not CI: nothing is required, and a bare check run satisfies no rule.
-    expect(result.needsCiDispatch).toBe(false);
+    expect(result.ready).toBe(false);
+    expect(result.blockers.map((b) => b.kind)).toEqual(["validation-not-started"]);
+    expect(result.blockers[0]?.detail).toContain("Atomaton Validate PR");
   });
 
-  // The same head once its validation exists — the repeat call, which is the criterion
-  // that keeps the recovery from starting a second run every time it is asked. A finished
-  // CI run counts as much as a check run does: the dispatch it stands for happened.
-  test("a head a validation has covered is not dispatched again", () => {
+  test("validation-not-started replaces checks-missing instead of joining it", () => {
+    const result = decide(signals({ verdict: "blocked", checks: [], headStarted: false }));
+    expect(result.blockers.map((b) => b.kind)).toEqual(["validation-not-started"]);
+  });
+
+  test("validation-not-started stands beside the blockers that have nothing to do with the check", () => {
+    const result = decide(signals({ verdict: "blocked", checks: [], headStarted: false, mergePolicy: "manual" }));
+    expect(result.blockers.map((b) => b.kind)).toEqual(["merge-policy", "validation-not-started"]);
+  });
+
+  test("a head a validation has covered is not validation-not-started", () => {
     const result = decide(
       signals({
         verdict: "clear",
@@ -509,46 +486,33 @@ describe("decideMergeReadiness", () => {
         headStarted: true,
       }),
     );
-    expect(result.needsValidationDispatch).toBe(false);
+    expect(result.blockers.map((b) => b.kind)).not.toContain("validation-not-started");
   });
 
-  // The repeat call (#1229's review): a validation dispatched a minute ago has not written
-  // anything yet, and the workflow CANCELS a running validation rather than joining it, so
-  // starting a second one destroys the first instead of being redundant.
-  test("a validation already on its way is not dispatched a second one", () => {
+  test("a head whose check never ran but was started is checks-missing, to wait for", () => {
+    const result = decide(signals({ verdict: "blocked", checks: [], headStarted: true }));
+    expect(result.blockers.map((b) => b.kind)).toEqual(["checks-missing"]);
+  });
+
+  // A validation dispatched a minute ago has not written anything yet: it is on its way,
+  // and a person starting another would cancel it.
+  test("a validation already on its way is not validation-not-started", () => {
     const result = decide(
-      signals({ verdict: "clear", requiredChecks: ["check"], checks: [], headStarted: false, validationInFlight: true }),
+      signals({ verdict: "blocked", checks: [], headStarted: false, validationInFlight: true }),
     );
-    expect(result.ready).toBe(true);
-    expect(result.needsValidationDispatch).toBe(false);
-  });
-
-  // The two recoveries are one dispatch, so only one of them may claim it: a head with a
-  // required check missing is CI's answer, and reporting `validation_dispatched` beside
-  // `ci_dispatched` for the same call would make one run read as two.
-  test("a missing required check keeps the recovery on CI", () => {
-    const result = decide(signals({ verdict: "blocked", checks: [], headStarted: false }));
-    expect(result.blockers.map((b) => b.kind)).toContain("checks-missing");
-    expect(result.needsCiDispatch).toBe(true);
-    expect(result.needsValidationDispatch).toBe(false);
-  });
-
-  test("an unstarted head that is going to change is dispatched nothing", () => {
-    const result = decide(signals({ verdict: "blocked", checks: [], headStarted: false, isDraft: true }));
-    expect(result.needsValidationDispatch).toBe(false);
+    expect(result.blockers.map((b) => b.kind)).toEqual(["checks-missing"]);
   });
 
   // The other side of the same rule: a draft's commit is going to change, so a
   // run started against it is thrown away.
-  test("a dispatch is not requested when the commit has to change first", () => {
+  test("a draft still reports checks-missing", () => {
     const result = decide(signals({ verdict: "blocked", checks: [], isDraft: true }));
     expect(result.blockers.map((b) => b.kind)).toContain("checks-missing");
-    expect(result.needsCiDispatch).toBe(false);
   });
 
   // Nothing to recover: a run for this commit already exists, so starting a
   // second one just duplicates it.
-  test("a dispatch is not requested while another required check is still running", () => {
+  test("checks-pending and checks-missing are both reported while another required check is still running", () => {
     const result = decide(
       signals({
         verdict: "blocked",
@@ -559,7 +523,6 @@ describe("decideMergeReadiness", () => {
     expect(result.blockers.map((b) => b.kind)).toEqual(
       expect.arrayContaining(["checks-pending", "checks-missing"]),
     );
-    expect(result.needsCiDispatch).toBe(false);
   });
 
   // The one gate an agent cannot satisfy and then merge past: the change would
@@ -757,7 +720,6 @@ describe("a pull request into a branch that is not the default one", () => {
       }),
     );
     expect(result.blockers.map((b) => b.kind)).toEqual(["checks-pending"]);
-    expect(result.needsCiDispatch).toBe(false);
   });
 
   // The verdict holds even where GitHub calls the pull request mergeable: a failing check
@@ -852,7 +814,7 @@ describe("a pull request into a branch that is not the default one", () => {
  * the answer — the one fact no gate above reads.
  */
 describe("the read the judgment is made on", () => {
-  test("a thread nobody could read stands the judgment down, and dispatches nothing", () => {
+  test("a thread nobody could read stands the judgment down", () => {
     const result = decideMergeReadiness(
       { readable: false, nodeClosed: false, checks: undefined },
       declarationOf(signals()),
@@ -862,8 +824,6 @@ describe("the read the judgment is made on", () => {
     expect(result.blockers.map((b) => b.kind)).toEqual(["thread-unreadable"]);
     // A recovery run against a pull request nobody has read is the same guess in another
     // direction: it starts work on a head the judgment could not see.
-    expect(result.needsCiDispatch).toBe(false);
-    expect(result.needsValidationDispatch).toBe(false);
   });
 
   test("a path that never read the pull request stands down instead of answering `nothing blocks`", () => {
@@ -873,7 +833,6 @@ describe("the read the judgment is made on", () => {
       "agent",
     );
     expect(result.blockers.map((b) => b.kind)).toEqual(["mergeability-unknown"]);
-    expect(result.needsValidationDispatch).toBe(false);
   });
 
   test("a pull request the read could not reach stands down with the reason", () => {
@@ -1071,7 +1030,7 @@ describe("declared merge gates", () => {
   // likely to run: the agent will not be merging, so nothing else was going to
   // ask for it. The run is not wasted, because the commit it validates is the one
   // that gets merged.
-  test("a gate still leaves a missing check worth dispatching", () => {
+  test("a gate does not hide a missing check", () => {
     const result = decide(
       signals({
         verdict: "blocked",
@@ -1082,7 +1041,6 @@ describe("declared merge gates", () => {
     expect(result.blockers.map((b) => b.kind)).toEqual(
       expect.arrayContaining(["merge-gate", "checks-missing"]),
     );
-    expect(result.needsCiDispatch).toBe(true);
   });
 });
 

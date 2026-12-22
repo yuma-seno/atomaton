@@ -132,7 +132,7 @@ export function dispatchPrValidation(
      * The head commit this validation is for, when the caller knows it (#1318).
      *
      * The dedupe's key: several paths in one run start a validation for the same commit
-     * — the push, a readiness read, `create_pr` — and each dispatch cancels the previous
+     * — the push, `create_pr` — and each dispatch cancels the previous
      * run in the workflow's `concurrency` group. Asked with a head, this function reuses
      * the validation already running for it.
      *
