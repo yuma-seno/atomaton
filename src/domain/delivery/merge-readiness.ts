@@ -620,7 +620,7 @@ export function decideMergeReadiness(
       detail:
         `required check "${context}" on the head commit is an older verdict than CI's own run of that name, ` +
         "which concluded passing later; the ruleset reads the mirror and not that run, so this merge is " +
-        "refused until the mirror is written again with the newer conclusion",
+        'refused until the mirror is written again with the newer conclusion; a person must start "Atomaton Validate PR" for this pull request',
     });
   }
 
