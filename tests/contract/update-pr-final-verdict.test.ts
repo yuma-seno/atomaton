@@ -119,10 +119,16 @@ describe("the run reads the verdict from the releases, and merges only through i
     expect(source).toContain("configOf(targetRelease.files.files");
   });
 
-  test("the merge decision is made before the wait for the check, so nothing merges around it", () => {
+  test("the status write and the validation dispatch come after the verdict, so nothing is vouched for around it", () => {
     const decided = source.indexOf("updateMergeVerdict(");
-    expect(decided, "the run no longer asks `updateMergeVerdict`, so its merge is unguarded").toBeGreaterThan(-1);
-    expect(decided).toBeLessThan(source.indexOf("waitForRequiredCheck("));
+    expect(decided, "the run no longer asks `updateMergeVerdict`, so its vouching is unguarded").toBeGreaterThan(-1);
+    const status = source.indexOf("PROVENANCE_CONTEXT}`", decided);
+    expect(status, "the status is not written after the verdict").toBeGreaterThan(decided);
+    expect(source.indexOf("dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false, head", decided)).toBeGreaterThan(decided);
+  });
+
+  test("the run neither waits nor merges: that is the auto-merge job's", () => {
+    for (const gone of ["waitForRequiredCheck", "executeMerge", "--watch"]) expect(source).not.toContain(gone);
   });
 });
 
