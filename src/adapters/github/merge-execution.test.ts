@@ -348,8 +348,10 @@ describe("executeMerge", () => {
       );
       expect(answer.ok, answer.error).toBe(true);
       expect(answer.stage).toBe("not-ready");
-      expect(answer.blockers).toEqual(["checks-missing"]);
-      expect(answer.detail).toContain("atomaton-check");
+      // Nothing was ever started for this head, so no check is on its way: the blocker is
+      // the one that says a person starts a validation, not the one that says wait.
+      expect(answer.blockers).toEqual(["validation-not-started"]);
+      expect(answer.detail).toContain("Atomaton Validate PR");
       expect(merged(calls()), "the merge call was made anyway").toBe(false);
     } finally {
       cleanUp();

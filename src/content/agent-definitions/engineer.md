@@ -76,12 +76,10 @@ How a leaf is delivered depends on whether it changes behaviour.
    or `""` to hand the pull request to a person, told so on it and given the turn
    once CI is green. Then read `validation_dispatched` in the result — when it is
    true the session ends there and you are re-invoked later; when it is false
-   nothing was scheduled and the session stays open, so call
-   `check_merge_readiness(pull_number=<the pull request>)`, which dispatches a
-   validation for a head commit nothing has started for, and report what it
-   answered. That dispatch names no ask, and the run it starts reads the request
-   off the pull request's own thread, so the agent that thread names is handed
-   the turn too — a pull request that names nobody still needs a person.
+   nothing was scheduled and no validation covers the head, so the session stays
+   open: report that, and end by calling the person this work belongs to.
+   `check_merge_readiness` only reads and will say `validation-not-started`; it
+   starts nothing.
 
 ## Outcome
 
