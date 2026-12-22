@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T00:55:18.732Z",
-  "runNumber": "438",
+  "generatedAt": "2026-12-22T00:55:38.305Z",
+  "runNumber": "3404",
   "issues": [
     {
       "number": 1958,
@@ -1334,14 +1334,14 @@
           "number": 2021,
           "title": "Fix: a hand-off held for CI is recorded `handed-off` by the comment but armed as `awaiting-checks`, so the validation sees `chain` and starts nobody",
           "url": "https://github.com/yuma-seno/atomaton/issues/2021",
-          "state": "open",
+          "state": "running",
           "parent": 2020,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T00:53:17Z",
+          "updatedAt": "2026-12-22T00:55:37Z",
           "prs": []
         }
       ],
