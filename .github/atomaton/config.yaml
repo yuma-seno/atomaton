@@ -71,6 +71,14 @@ checks:
   # your_workflow: ci.yml
 
 
+# How a release changes the version. The release workflow runs the command with
+# patch|minor|major, and the command may change only the files in `paths`.
+release:
+  bump:
+    command: "./.github/atomaton/scripts/bump-version.sh"
+    paths: ["package.json"]
+
+
 # How a merged change ships. One list per event that ships it.
 #
 # In two halves on purpose. The merge puts the tag on; the TAG publishes. One
