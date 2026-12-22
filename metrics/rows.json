@@ -162296,14 +162296,6 @@
       }
     },
     {
-      "runId": "51118065873",
-      "attempt": "1",
-      "workflow": "Atomaton Validate PR",
-      "job": "machinery",
-      "at": "2026-12-22T17:21:27.651Z",
-      "counts": {}
-    },
-    {
       "runId": "51120452916",
       "attempt": "1",
       "workflow": "Atomaton Sub-Issue Closed",
@@ -162707,14 +162699,6 @@
         "start": 3115,
         "end": 3124
       }
-    },
-    {
-      "runId": "51119721005",
-      "attempt": "1",
-      "workflow": "Atomaton Validate PR",
-      "job": "machinery",
-      "at": "2026-12-22T17:21:48.580Z",
-      "counts": {}
     },
     {
       "runId": "51118370409",
@@ -165168,6 +165152,16 @@
       "job": "atomaton-tools",
       "at": "2026-12-22T15:27:50.058Z",
       "counts": {}
+    },
+    {
+      "runId": "51096449028",
+      "attempt": "1",
+      "workflow": "Atomaton Sub-Issue Closed",
+      "job": "check",
+      "at": "2026-12-22T15:30:47.473Z",
+      "counts": {
+        "api graphql": 1
+      }
     }
   ]
 }
