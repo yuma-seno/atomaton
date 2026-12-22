@@ -99636,6 +99636,64 @@
       ]
     },
     {
+      "path": "sessions/issue-2114/engineer.json",
+      "agent": "engineer",
+      "messages": 72,
+      "calls": 33,
+      "failed": 1,
+      "refused": 0,
+      "skills": [
+        "conventions"
+      ],
+      "reported": true,
+      "tools": {
+        "load_skill": 1,
+        "read": 12,
+        "grep": 7,
+        "bash": 4,
+        "delegate": 5,
+        "commit_and_push": 1,
+        "create_pr": 1,
+        "get_issue_comments": 1,
+        "create_root_issue": 1
+      },
+      "acts": {
+        "edit": 2,
+        "open": 1,
+        "search": 1
+      },
+      "runs": [
+        {
+          "started": "2026-12-22T23:07:31Z",
+          "ended": "2026-12-22T23:17:41Z",
+          "seconds": 610,
+          "ended_because": "completed",
+          "messages": 72,
+          "compactions": 0,
+          "iterations": 29,
+          "server_calls": {
+            "delegate": {
+              "delegate": 5
+            },
+            "files": {
+              "grep": 7,
+              "read": 12
+            },
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1,
+              "create_root_issue": 1,
+              "get_issue_comments": 1
+            },
+            "shell": {
+              "bash": 4
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2116/architect.json",
       "agent": "architect",
       "messages": 52,
@@ -164950,5 +165008,6 @@
       ]
     }
   ],
-  "ghCalls": []
+  "ghCalls": [],
+  "ghCallsBacklog": true
 }
