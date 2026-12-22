@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T03:17:58.115Z",
-  "runNumber": "3426",
+  "generatedAt": "2026-12-22T03:22:10.692Z",
+  "runNumber": "1689",
   "issues": [
     {
       "number": 1958,
@@ -1074,12 +1074,50 @@
       "prs": []
     },
     {
+      "number": 2027,
+      "title": "v0.45.21 workflows fail to start: job-level env uses runner.temp",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2027",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T03:22:09Z",
+      "prs": [
+        {
+          "number": 2029,
+          "title": "Fix v0.45.21 workflows refused by GitHub (runner context in job env); release 0.45.22",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2029",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T03:20:25Z"
+        }
+      ]
+    },
+    {
       "number": 1991,
       "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
       "url": "https://github.com/yuma-seno/atomaton/issues/1991",
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 1998,
+          "title": "L5: update PR goes through the auto-merge job; delete the check-watching loop in update-atomaton.ts",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1998",
+          "state": "open",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T03:19:58Z",
+          "prs": []
+        },
         {
           "number": 1999,
           "title": "L6: Atomaton only: delete release.yml, its contract test and unused release scripts",
@@ -1092,20 +1130,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-21T21:03:31Z",
-          "prs": []
-        },
-        {
-          "number": 1998,
-          "title": "L5: update PR goes through the auto-merge job; delete the check-watching loop in update-atomaton.ts",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1998",
-          "state": "open",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T16:30:42Z",
           "prs": []
         },
         {
@@ -1209,21 +1233,7 @@
         "done": 4,
         "total": 6
       },
-      "updatedAt": "2026-12-22T03:17:57Z",
-      "prs": []
-    },
-    {
-      "number": 2027,
-      "title": "v0.45.21 workflows fail to start: job-level env uses runner.temp",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2027",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T03:17:16Z",
+      "updatedAt": "2026-12-22T03:20:12Z",
       "prs": []
     },
     {
@@ -1253,6 +1263,20 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2030,
+      "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2030",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T03:22:00Z",
       "prs": []
     },
     {
@@ -10951,20 +10975,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-07T16:17:27Z",
-      "prs": []
-    },
-    {
-      "number": 1045,
-      "title": "reload の引き継ぎコメントと未指定 PR 通知が、dispatch の前に結果を言い、失敗時に訂正されない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1045",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-07T16:17:22Z",
       "prs": []
     }
   ]
