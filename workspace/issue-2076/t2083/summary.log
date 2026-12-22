@@ -1,0 +1,9 @@
+src/domain exit 0
+src/shared exit 0
+src/adapters exit 0
+src/workflows exit 0
+src/entrypoints/machinery exit 143
+src/entrypoints/local exit 0
+src/entrypoints/tools exit 1
+tests/contract exit 1
+ALLDONE

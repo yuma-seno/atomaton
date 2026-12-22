@@ -1,0 +1,284 @@
+diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
+index 9d0ad9c0..1f83c36f 100644
+--- a/src/adapters/actions/dispatch-targets.ts
++++ b/src/adapters/actions/dispatch-targets.ts
+@@ -916,6 +916,8 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
+     case "refused-outstanding":
+     case "refused-peer":
+       return "A run on this issue had already been asked for, so nobody was started twice.";
++    case "refused-busy":
++      return "Work under the issue is running, so nothing was started on it.";
+     case "refused-closed":
+       return "The issue is closed, so nothing was started on it and nothing will be.";
+     case "unconfirmed":
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 4752bd34..be9b0b8f 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -32,6 +32,7 @@ import { logDispatch, logOp } from "../../adapters/runner/ops-log.ts";
+ import { nodeNumber } from "../runner/run-node.ts";
+ import { readStartChain } from "../../adapters/github/start-chain.ts";
+ import { startBlocker, type StartBlock } from "../../domain/work/start-blocker.ts";
++import { busyDescendants, type Descendants } from "../github/busy-descendants.ts";
+ import { actorOfUserType } from "../../adapters/github/actor.ts";
+ import {
+   checkDispatchMarker,
+@@ -48,7 +49,7 @@ import {
+ import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
+ import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
+ import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PATROL_REDISPATCHED, PATROL_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+-import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
++import { classifyDispatchRejection, dispatchBusyNotice, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
+ import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
+ import { readThreadStanding } from "../../domain/work/thread-standing.ts";
+ import { mentionPrefix } from "../../domain/work/mention.ts";
+@@ -412,6 +413,12 @@ export type DispatchOutcome =
+   | "dispatched"
+   /** The target is closed, or its state could not be read. Nobody was dispatched, and the escalation is posted. */
+   | "refused-closed"
++  /**
++   * Work under the target is running or asked for, or that could not be read (#2083).
++   * Nobody was dispatched. A person who asked is told; a start the machinery began says
++   * nothing here, so a caller that needs somebody told says it itself.
++   */
++  | "refused-busy"
+   /** A request for an agent was already outstanding on the target. Nobody was dispatched, and the marker is removed. */
+   | "refused-outstanding"
+   /**
+@@ -560,6 +567,51 @@ function describeBlock(blocker: Extract<StartBlock, { kind: "blocked" }> | undef
+   return state.known ? "not open" : `state not readable: ${state.why}`;
+ }
+ 
++/**
++ * Refuse to start an agent on a node whose descendants are working (#2083).
++ *
++ * The person's command comes down with the refusal, as on a closed target: left standing
++ * it reads as a request still waiting, and the patrol would ask it again.
++ */
++function refuseBusyTarget(
++  d: RunnerDispatch,
++  under: Exclude<Descendants, { kind: "idle" }>,
++  commandedByPerson: boolean,
++): "refused-busy" {
++  const log = d.log ?? ((message: string) => console.error(message));
++  const busy = under.kind === "busy" ? under.numbers : [];
++  const why = under.kind === "busy" ? `#${busy.join(", #")} still running` : under.why;
++  log(`${d.context}: refused to dispatch onto #${d.number} (${why})`);
++  if (commandedByPerson || d.refusalEnding !== undefined) {
++    const body = [
++      ...refusalEndingLines(d),
++      dispatchBusyNotice({
++        agent: d.agent,
++        number: Number(d.number),
++        busy,
++        ...(under.kind === "unreadable" ? { why: under.why } : {}),
++        notify: d.notify ?? "",
++      }),
++    ].join("\n");
++    const posted = gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
++    if (posted.code !== 0) log(`${d.context}: could not post the notice on #${d.number}: ${posted.stderr || posted.stdout}`);
++  }
++  const askId = askIdOf(d) ?? d.fulfils;
++  if (askId !== undefined) {
++    closeAsk({
++      ...(d.repo === undefined ? {} : { repo: d.repo }),
++      number: d.number,
++      askId,
++      closing: {
++        kind: "never-run",
++        reason: "Nothing is started on an issue while work under it is running, so this command was not run.",
++      },
++      log,
++    });
++  }
++  return "refused-busy";
++}
++
+ /**
+  * When the person's command that started this dispatch was written, in epoch
+  * milliseconds; `undefined` when the machinery started it.
+@@ -1541,6 +1593,13 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
+     return refuseClosedTarget(d, state, verdict, commandedByPerson);
+   }
+ 
++  // A pull request is a leaf, so only an issue has anything under it.
++  if (d.type === "issue") {
++    const under = busyDescendants(d.repo ?? "{owner}/{repo}", target);
++    if (under.kind === "unreadable" && defers(d, under.why)) return deferDispatch(d, under.why);
++    if (under.kind !== "idle") return refuseBusyTarget(d, under, commandedByPerson);
++  }
++
+   // The marker goes out before the check, so the check has something to be ordered
+   // against. A dispatch that answers a request posts no marker — the request it would
+   // find is its own — so instead of the ordering check its claim is verified the
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index 351c7d42..a6eea1ef 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -596,6 +596,16 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
+   // `dispatchRunner` deleted it, because the marker it was given is the one it removes
+   // on this outcome — so there is no DELETE here, and a second one would answer 404.
+   if (outcome === "refused-outstanding") return { kind: "parent-busy" };
++  // Work is still running under the parent (#2083). The claim is taken back so a later
++  // close aggregates, and the thread is told: a child a person started wakes nobody.
++  if (outcome === "refused-busy") {
++    takeBackMarker(`work under #${opts.parent} is still running`);
++    const line =
++      `Atomaton: #${opts.closedNum} completed, but \`${agent}\` was not started on #${opts.parent} because work under it ` +
++      `is still running. If nothing wakes it when that finishes, comment \`/${agent}\` here (\`!stop\` stops the work first).`;
++    commentOn(opts.repo, opts.parent, withLLMContext("exclude", line));
++    return { kind: "parent-busy" };
++  }
+   // The other refusal of a marker: a PEER's marker was older, so it is the one carrying
+   // this completion and the parent is woken by it (#1196). Nothing is left undone, and
+   // nothing is left on the thread by this gate — the peer's marker is the record, which
+diff --git a/src/adapters/github/sibling-check.ts b/src/adapters/github/sibling-check.ts
+index 74af4ae2..af906794 100644
+--- a/src/adapters/github/sibling-check.ts
++++ b/src/adapters/github/sibling-check.ts
+@@ -63,14 +63,14 @@ export interface CountOpenSiblingsOptions {
+ }
+ 
+ /**
+- * How many tasks the parent's newest unsettled launch-gate record holds (0 when there is
+- * none, and 0 when the CI it waits for is stranded: nothing will ever answer it, and
++ * The sub-issues the parent's newest unsettled launch-gate record holds (none when there
++ * is no record, and none when the CI it waits for is stranded: nothing will ever answer it, and
+  * counting it keeps the parent from being woken to collect its children).
+  */
+-function heldLaunchTasks(repo: string, parent: number): number {
++export function heldLaunchTasks(repo: string, parent: number): number[] {
+   const standing = gateStanding(gateEntries(listComments(repo, parent)));
+-  if (standing === undefined || standing.done !== undefined) return 0;
+-  return commitCiStranded(repo, standing.record.sha) ? 0 : standing.record.tasks.length;
++  if (standing === undefined || standing.done !== undefined) return [];
++  return commitCiStranded(repo, standing.record.sha) ? [] : standing.record.tasks.map((task) => task.issue);
+ }
+ 
+ /**
+@@ -92,7 +92,7 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
+   // A launch held for CI has children no run was started on yet, so nothing below counts
+   // them -- and with every earlier child closed the count would reach zero and wake the
+   // parent into concluding over work it has not handed out. Its tasks count as working.
+-  const held = heldLaunchTasks(opts.repo, opts.parent);
++  const held = heldLaunchTasks(opts.repo, opts.parent).length;
+ 
+   const open = links.children.filter((child) => child.state === "open");
+   // Nothing to ask about, so nothing is read: a parent whose children are all closed
+diff --git a/src/domain/work/closed-target.ts b/src/domain/work/closed-target.ts
+index 45277fba..f1788332 100644
+--- a/src/domain/work/closed-target.ts
++++ b/src/domain/work/closed-target.ts
+@@ -641,3 +641,29 @@ export function dispatchUnconfirmedNotice(unconfirmed: {
+     tail,
+   ].join("\n");
+ }
++
++/**
++ * The notice for a start refused because work under the node is still running (#2083), or
++ * because nobody could tell. `!stop` is named because it is how a person who does want the
++ * node now gets it.
++ */
++export function dispatchBusyNotice(refused: {
++  agent: string;
++  number: number;
++  /** The descendants running or asked for. Empty when `why` says they could not be read. */
++  busy: readonly number[];
++  why?: string;
++  notify: string;
++}): string {
++  const { agent, number, busy, why, notify } = refused;
++  const reason =
++    busy.length > 0
++      ? `work under it is still running: ${busy.map((n) => `#${n}`).join(", ")}`
++      : `it could not tell whether work under it is still running (${why ?? "unknown"})`;
++  return [
++    `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because ${reason}.`,
++    "",
++    `Comment \`/${agent}\` on #${number} again once that work has finished, or comment \`!stop\` on #${number} ` +
++      "to stop it first.",
++  ].join("\n");
++}
+diff --git a/src/entrypoints/machinery/claim-turn.ts b/src/entrypoints/machinery/claim-turn.ts
+index e7ed1ed3..831d6b4c 100644
+--- a/src/entrypoints/machinery/claim-turn.ts
++++ b/src/entrypoints/machinery/claim-turn.ts
+@@ -127,6 +127,8 @@ import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
+ import { commandsIn } from "../../domain/work/comment-command.ts";
+ import { readStartChain } from "../../adapters/github/start-chain.ts";
+ import { startBlocker } from "../../domain/work/start-blocker.ts";
++import { dispatchBusyNotice } from "../../domain/work/closed-target.ts";
++import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
+ import { closeAsk } from "../../adapters/github/removed-comment.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+@@ -461,6 +463,34 @@ async function main(): Promise<void> {
+     if (verdict.kind === "unreadable") {
+       console.error(`claim-turn: could not read #${verdict.node} (${verdict.why}); continuing`);
+     }
++    // Something under the node may have been asked for since the dispatch (#2083).
++    const under = values.type === "pr" ? undefined : busyDescendants(repo, number, runId);
++    if (under !== undefined && under.kind !== "idle") {
++      console.error(`claim-turn: work under #${number} is not idle; releasing the claim without starting the agent`);
++      release();
++      record(false, ask);
++      const notice = dispatchBusyNotice({
++        agent: (values.agent ?? "").trim(),
++        number,
++        busy: under.kind === "busy" ? under.numbers : [],
++        ...(under.kind === "unreadable" ? { why: under.why } : {}),
++        notify: "",
++      });
++      mustSucceed(
++        gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "POST", "-f", `body=${withLLMContext("exclude", notice)}`),
++        `post the refusal on #${number}`,
++      );
++      closeAsk({
++        repo,
++        number,
++        askId: ask,
++        closing: {
++          kind: "never-run",
++          reason: "Nothing is started on an issue while work under it is running, so this command was not run.",
++        },
++      });
++      return;
++    }
+     closeOlderCommands(repo, number, ask, runId, (values.agent ?? "").trim(), thread, (message) =>
+       console.error(`claim-turn: ${message}`),
+     );
+diff --git a/src/entrypoints/machinery/dispatch-agent.ts b/src/entrypoints/machinery/dispatch-agent.ts
+index 504f9092..173e5ebf 100644
+--- a/src/entrypoints/machinery/dispatch-agent.ts
++++ b/src/entrypoints/machinery/dispatch-agent.ts
+@@ -412,7 +412,7 @@ function main(): void {
+   // The checks are not read: nothing machinery-side stands behind them for a refusal's
+   // label move — a verdict flow's own dispatch decision is what brought this refusal
+   // about, so a check that has its answer cannot own this hand-off.
+-  const refusalLabelMove = refusalEnding !== undefined && (outcome === "refused-closed" || outcome === "unconfirmed" || outcome === "failed");
++  const refusalLabelMove = refusalEnding !== undefined && (outcome === "refused-closed" || outcome === "refused-busy" || outcome === "unconfirmed" || outcome === "failed");
+   if (refusalLabelMove) {
+     if (outcome === "refused-closed") {
+       // No read: the act names its side, and a closed node's labels come off through the
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index f752d7b7..86ac4978 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -890,7 +890,7 @@ function patrolBaseSyncHold(repo: string, node: OpenNode, standing: ReadableStan
+   }
+ 
+   const outcome = requestResolution(repo, hold.on, number, log);
+-  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed") {
++  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-busy") {
+     log(`#${number}: the request to resolve #${hold.on} was not started — ${outcome}`);
+     return "refused";
+   }
+@@ -1072,7 +1072,7 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
+   // `dispatched`, `unconfirmed` and `unidentified` are restarts: the patrol tried and no ending
+   // came of it, which is what the limit counts. The thread having moved under the decision
+   // (`superseded`, `refused-outstanding`) or the node having closed is not this chain failing.
+-  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed") {
++  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-busy") {
+     log(`#${number}: ${agent} was not started — ${outcome}`);
+     return "refused";
+   }

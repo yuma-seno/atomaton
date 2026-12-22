@@ -1,0 +1,181 @@
+bun test v1.4.2 (744846f84)
+
+src/entrypoints/machinery/resolve-issue-branch.test.ts:
+(pass) resolve-issue-branch.ts > an unmerged branch is resumed [38.44ms]
+(pass) resolve-issue-branch.ts > a branch whose own tip a pull request landed is not resumed [46.61ms]
+(pass) resolve-issue-branch.ts > a branch that moved on after a pull request from it merged is resumed [36.66ms]
+(pass) resolve-issue-branch.ts > a branch whose tip is the merge commit a pull request from it created is not resumed [43.91ms]
+(pass) resolve-issue-branch.ts > an unreadable branch list starts on the base and says so [32.86ms]
+(pass) resolve-issue-branch.ts > an issue with no branch of its own starts on the base [38.70ms]
+(pass) resolve-issue-branch.ts > an update's follow-up issue > starts on the update branch the marker names, when origin has it [30.86ms]
+(pass) resolve-issue-branch.ts > an update's follow-up issue > starts on the base when origin has no such branch [45.37ms]
+(pass) resolve-issue-branch.ts > an update's follow-up issue > starts on the base without a marker, for a closed issue, and for a branch that is not an update's [195.82ms]
+To /tmp/atomaton-issue-branch-git-vemHxN/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-issue-branch-git-vemHxN/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+Cloning into '/tmp/atomaton-issue-branch-git-vemHxN/work'...
+done.
+(pass) resolve-issue-branch.ts > a sub-issue with no branch of its own > starts detached on the parent's branch, resuming nothing [226.20ms]
+To /tmp/atomaton-issue-branch-git-l8thX2/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-issue-branch-git-l8thX2/remote.git
+ * [new branch]      atomaton/issue-13 -> atomaton/issue-13
+Cloning into '/tmp/atomaton-issue-branch-git-l8thX2/work'...
+done.
+(pass) resolve-issue-branch.ts > a sub-issue with no branch of its own > with a parent that never committed, starts on the grandparent's branch and creates nothing [213.51ms]
+To /tmp/atomaton-issue-branch-git-6dczOg/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-issue-branch-git-6dczOg/work'...
+done.
+(pass) resolve-issue-branch.ts > a sub-issue with no branch of its own > a root issue starts on the base [105.49ms]
+To /tmp/atomaton-issue-branch-git-QIihZx/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-issue-branch-git-QIihZx/work'...
+done.
+(pass) resolve-issue-branch.ts > a sub-issue with no branch of its own > an unreadable parent starts on the base and says so [66.54ms]
+
+src/entrypoints/machinery/write-metrics-report.test.ts:
+(pass) skillsUnder > names a skill by the directory its SKILL.md sits in [0.37ms]
+(pass) skillsUnder > a directory that is not there is not an empty catalogue [0.05ms]
+(pass) skillsUnder > a directory with no skill in it is not an empty catalogue either [0.11ms]
+(pass) skillsUnder > ignores a loose .md and the resources beside a SKILL.md [0.18ms]
+(pass) classifyCall > a bash call is read for what the command was doing [0.46ms]
+(pass) classifyCall > a name this server no longer has classifies nothing [0.03ms]
+(pass) classifyCall > load_skill is read for the skill, under any prefix [0.02ms]
+(pass) classifyCall > arguments that will not parse are a call with nothing in it [0.04ms]
+(pass) classifyCall > a tool that is neither carries nothing
+
+src/entrypoints/machinery/prune-atomaton-data.test.ts:
+(pass) prune-atomaton-data.ts > asks the issues API the way gh expects to be asked [60.81ms]
+(pass) prune-atomaton-data.ts > reads both open and closed, since one call returns neither [62.25ms]
+(pass) prune-atomaton-data.ts > takes the closed issue, leaves the open one and the one still running [60.47ms]
+(pass) prune-atomaton-data.ts > never takes a session, whatever its issue says [61.52ms]
+(pass) prune-atomaton-data.ts > never reaches the search index [66.08ms]
+(pass) prune-atomaton-data.ts > --dry-run pushes nothing [58.46ms]
+
+src/entrypoints/machinery/report-cancelled-run.test.ts:
+(pass) report-cancelled-run.ts > posts a `stopped` ending answering the claim, tagged for a person, and publishes its id [66.72ms]
+(pass) report-cancelled-run.ts > turns red when the comment does not land — the log is the only record left [50.64ms]
+(pass) report-cancelled-run.ts > turns red when the ending does not read back as written [3579.15ms]
+(pass) report-cancelled-run.ts > a newer claim on the ask stands the closing down, and nothing posts [54.20ms]
+(pass) report-cancelled-run.ts > a newer dispatch on the thread stands the closing down [52.65ms]
+(pass) report-cancelled-run.ts > a node that closed stands the closing down [59.83ms]
+(pass) report-cancelled-run.ts > a thread nobody could read stands the closing down, and the step exits clean [55.30ms]
+(pass) report-cancelled-run.ts > a run that claimed no ask posts the record without reading the thread [54.52ms]
+(pass) report-cancelled-run.ts > a run that ended without cancelling and left no ending posts the missing-ending notice with its run URL [99.70ms]
+(pass) report-cancelled-run.ts > a run that already left its ending on the thread writes nothing [53.75ms]
+
+src/entrypoints/machinery/warn-runs-on.test.ts:
+(pass) warnings about the runner variables > a valid value on a private repository says nothing [0.34ms]
+(pass) warnings about the runner variables > a value that is not a JSON array is reported [0.13ms]
+(pass) warnings about the runner variables > a variable set on a public repository is reported as ignored [0.03ms]
+(pass) warnings about the runner variables > a self-hosted runs_on in config.yaml is reported on a public repository only [0.16ms]
+
+src/entrypoints/machinery/manage-dispatch-loop.test.ts:
+(pass) manage-dispatch-loop.ts reads shaped bodies > the machinery's own no-change result is counted [33.67ms]
+(pass) manage-dispatch-loop.ts reads shaped bodies > the same text in a person's comment is not [32.62ms]
+(pass) manage-dispatch-loop.ts and a run that keeps handing the node to itself > one self hand-off is allowed, the second makes the third refused [77.00ms]
+(pass) manage-dispatch-loop.ts and a run that keeps handing the node to itself > a hand-off to another agent is not a self hand-off [41.28ms]
+(pass) manage-dispatch-loop.ts and a run that keeps handing the node to itself > a person's comment between them ends the count [46.22ms]
+(pass) manage-dispatch-loop.ts and a run that keeps handing the node to itself > a run that pushed a commit ends the count [36.77ms]
+(pass) manage-dispatch-loop.ts when the comments cannot be read > the warning carries the error and says the chain's count started again [8055.00ms]
+
+src/entrypoints/machinery/launch-gate-waiting.test.ts:
+(pass) a launch is waiting only while the newest record is unsettled [0.44ms]
+(pass) a record a person wrote does not make a launch wait [0.03ms]
+
+src/entrypoints/machinery/inject-uncommitted-notice.test.ts:
+(pass) inject-uncommitted-notice.ts > appends a commit-and-push notice to the given session file [7.90ms]
+(pass) inject-uncommitted-notice.ts > a missing session file is reported and tolerated [7.48ms]
+(pass) inject-uncommitted-notice.ts > refuses to guess when given no session path [7.58ms]
+
+src/entrypoints/machinery/check-sub-issue-closure.test.ts:
+(pass) check-sub-issue-closure.ts > detects a sub-issue and reports its parent [22.31ms]
+(pass) check-sub-issue-closure.ts > reports is_sub_issue=false when GitHub says the issue has no parent [16.29ms]
+(pass) check-sub-issue-closure.ts > does not ask whether a merged PR closed the issue, and writes no closed_via_pr [21.86ms]
+(pass) check-sub-issue-closure.ts > a parent that could not be read fails rather than passing as 'not a sub-issue' [15.78ms]
+
+src/entrypoints/machinery/validate-pull-request.test.ts:
+(pass) pickDispatchedRun > finds the run dispatched for this commit [0.10ms]
+(pass) pickDispatchedRun > ignores a run for a different commit on the same branch [0.02ms]
+(pass) pickDispatchedRun > ignores runs that predate the dispatch [0.01ms]
+(pass) pickDispatchedRun > ignores runs from other events [0.01ms]
+(pass) pickDispatchedRun > takes the newest when a commit was validated more than once [0.03ms]
+(pass) pickDispatchedRun > reports a run that is still going rather than hiding it [0.02ms]
+(pass) pickDispatchedRun > finds a run dispatched from the default branch, which names the head in its title [0.01ms]
+(pass) pickDispatchedRun > ignores a default-branch dispatch that names a different head
+(pass) findReusableCiRun > finds a completed run for this commit and workflow [0.12ms]
+(pass) findReusableCiRun > finds a run that is still going, so it can be waited for [0.02ms]
+(pass) findReusableCiRun > ignores a run for a different commit [0.01ms]
+(pass) findReusableCiRun > ignores a run of a different workflow [0.01ms]
+(pass) findReusableCiRun > ignores a held pull_request run on the same commit [0.02ms]
+(pass) findReusableCiRun > reuses a green pull_request run for this commit [0.01ms]
+(pass) findReusableCiRun > does not reuse a failed run, whichever event produced it [0.03ms]
+(pass) findReusableCiRun > reuses a run that passed without running [0.02ms]
+(pass) findReusableCiRun > ignores a cancelled run [0.02ms]
+(pass) findReusableCiRun > does not wait for a pull_request run in flight [0.02ms]
+(pass) findReusableCiRun > prefers a concluded run to one still going, whichever is newer [0.03ms]
+(pass) findReusableCiRun > does not adopt a pass that an older-started failure's newer run contradicts [0.06ms]
+(pass) findReusableCiRun > a pass re-run after a failure that was created later is adopted [0.03ms]
+(pass) findReusableCiRun > waits for a run in flight when the only concluded run failed [0.02ms]
+(pass) findReusableCiRun > takes the newest when the commit has several runs [0.01ms]
+(pass) notifyCiWaiting, through the whole script > a reused run posts nothing [83.40ms]
+(pass) notifyCiWaiting, through the whole script > green with nobody named reports the hand-over to a person [84.24ms]
+(pass) notifyCiWaiting, through the whole script > the first green verdict after the pull request opens routes to the body's line [121.34ms]
+(pass) notifyCiWaiting, through the whole script > a green marked pull request starts nobody, writes no label, and is the auto-merge job's [145.91ms]
+(pass) notifyCiWaiting, through the whole script > a red marked pull request is not the auto-merge job's [10159.23ms]
+(pass) notifyCiWaiting, through the whole script > a red verdict reports no hand-over, so the label write cannot loop [10163.28ms]
+(pass) notifyCiWaiting, through the whole script > a run that never reported reports no hand-over [10159.26ms]
+(pass) notifyCiWaiting, through the whole script > a green pull_request run on the head is reused instead of dispatched again [84.02ms]
+(pass) notifyCiWaiting, through the whole script > a held pull_request run is not a verdict and does not block a dispatch [10147.25ms]
+(pass) notifyCiWaiting, through the whole script > a run dispatched by this validation is announced, with its run URL [10158.69ms]
+(pass) notifyCiWaiting, through the whole script > CI is dispatched from the default branch, with the head commit as its input [10162.51ms]
+(pass) notifyCiWaiting, through the whole script > a default branch that does not declare the input fails the check instead of dispatching at the branch [139.73ms]
+(pass) notifyCiWaiting, through the whole script > a declaration that cannot be read ends the run with exit 2 and writes nothing [67.22ms]
+(pass) notifyCiWaiting, through the whole script > a deliverable that could not be checked writes failing checks and says why [120.23ms]
+(pass) notifyCiWaiting, through the whole script > what the producer writes for a tree it cannot check is what the verdict script reads [160.78ms]
+(pass) notifyCiWaiting, through the whole script > a check that ran says nothing about itself [10154.21ms]
+(pass) notifyCiWaiting, through the whole script > an exempted update pull request goes on to CI without the deliverable check [10149.23ms]
+(pass) notifyCiWaiting, through the whole script > an exempted update reads its own history for the follow-up, and refuses rather than opening one [10154.38ms]
+(pass) notifyCiWaiting, through the whole script > a green verdict on an exempted update says the deliverable check did not run [90.83ms]
+(pass) notifyCiWaiting, through the whole script > a machinery that is not the release's is a red verdict naming the paths [102.92ms]
+(pass) notifyCiWaiting, through the whole script > the release's own check finding a problem is a red verdict, and CI is not asked for [107.86ms]
+(pass) notifyCiWaiting, through the whole script > a run already going for this commit is announced, with its run URL [10136.50ms]
+(pass) notifyCiWaiting, through the whole script > the same run asked for by an agent posts no waiting comment [10144.29ms]
+(pass) notifyCiWaiting, through the whole script > a no-conclusion brief names the run that is still going [10143.75ms]
+(pass) notifyCiWaiting, through the whole script > a conclusion that lands a moment after the status decides the verdict [20143.17ms]
+(pass) notifyCiWaiting, through the whole script > a run that completed without a conclusion is named, not denied [30153.93ms]
+(pass) notifyCiWaiting, through the whole script > a run that never left the queue is reported as queued, not in progress [10145.73ms]
+(pass) notifyCiWaiting, through the whole script > a wait that found no run at all names none [10144.16ms]
+(pass) notifyCiWaiting, through the whole script > a conclusion that arrived after the wait ended is adopted [10112.59ms]
+(pass) notifyCiWaiting, through the whole script > the verdict is mirrored on the head even where the base requires no checks [83.69ms]
+(pass) notifyCiWaiting, through the whole script > a base that requires its own context gets that name and the machinery's name mirrored [98.56ms]
+(pass) notifyCiWaiting, through the whole script > a run already holding the thread dispatches nobody and posts nothing [115.94ms]
+(pass) notifyCiWaiting, through the whole script > the ask a verdict dispatches nobody for > a green verdict with nothing to dispatch removes it, and says why [111.52ms]
+(pass) notifyCiWaiting, through the whole script > the ask a verdict dispatches nobody for > a deliverable that could not be checked takes the command down with the reason [127.75ms]
+(pass) notifyCiWaiting, through the whole script > the ask a verdict dispatches nobody for > a red verdict posts its brief first and the take-down after [10166.12ms]
+(pass) notifyCiWaiting, through the whole script > the ask a verdict dispatches nobody for > an ask a run took up in the meantime is kept [129.88ms]
+(pass) notifyCiWaiting, through the whole script > the ask a verdict dispatches nobody for > a validation no person asked for removes nothing [86.87ms]
+(pass) notifyCiWaiting, through the whole script > the hold the validation ran under > a verdict that dispatches nobody takes it down [91.70ms]
+(pass) notifyCiWaiting, through the whole script > the hold the validation ran under > a hold a run claimed is the record of a run that started, and stays [116.34ms]
+(pass) notifyCiWaiting, through the whole script > the hold the validation ran under > a verdict that dispatches an agent leaves the hold to the run it starts [86.06ms]
+(pass) notifyCiWaiting, through the whole script > the hold the validation ran under > a consumed dispatch marker is not the call the verdict dispatches [85.35ms]
+(pass) notifyCiWaiting, through the whole script > the hold the validation ran under > a marker a run claimed and never answered is still the call the verdict dispatches [115.98ms]
+(pass) notifyCiWaiting, through the whole script > a hand-off comment held for CI > is the call the validation armed for it carries, once CI is green [86.13ms]
+(pass) notifyCiWaiting, through the whole script > a hand-off comment held for CI > is left to the chain when the validation was armed by a different ask [91.35ms]
+(pass) notifyCiWaiting, through the whole script > the park a green verdict ended > a green verdict with nobody to dispatch writes it off, answering its claim [152.79ms]
+(pass) notifyCiWaiting, through the whole script > the park a green verdict ended > the body's line a fix cycle already served names nobody, and the park is written off [150.33ms]
+(pass) notifyCiWaiting, through the whole script > the park a green verdict ended > the thread it leaves keeps a person's next comment [255.59ms]
+(pass) notifyCiWaiting, through the whole script > the park a green verdict ended > an ask-less validation writes the park off too, from the park's own ending [151.77ms]
+(pass) notifyCiWaiting, through the whole script > the park a green verdict ended > a claim taken after the park stands the write down [146.48ms]
+(pass) notifyCiWaiting, through the whole script > the park a green verdict ended > a park that is not the wait this validation was armed for is left alone [148.24ms]
+(pass) notifyCiWaiting, through the whole script > the park a green verdict ended > a thread no park holds gets no record at all [85.27ms]
+(pass) notifyCiWaiting, through the whole script > a red verdict posts its brief and nothing else [10139.13ms]
+(pass) notifyCiWaiting, through the whole script > a failed run on the head is re-asked instead of reused [10142.21ms]
+(pass) notifyCiWaiting, through the whole script > a red verdict dispatches the call the thread is waiting with [10121.60ms]
+(pass) notifyCiWaiting, through the whole script > a red verdict dispatches a command written under a dead lock [10169.86ms]
+(pass) notifyCiWaiting, through the whole script > a failure brief does not say nobody was dispatched over a run that claimed the turn [10161.42ms]
+(pass) notifyCiWaiting, through the whole script > a failure brief keeps its words when the thread has not moved [10144.22ms]
+(pass) notifyCiWaiting, through the whole script > the failure brief's mention > mentions the person when nobody was dispatched and the turn is theirs [10144.00ms]
+(pass) notifyCiWaiting, through the whole script > the failure brief's mention > does not mention anyone when a run claimed the turn [10167.18ms]
