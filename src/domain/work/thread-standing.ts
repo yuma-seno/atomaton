@@ -289,6 +289,13 @@ export function childStillWorking(
 export interface LinkedPullStanding {
   readonly number: number;
   readonly state: NodeState;
+  /**
+   * Whether this node waits on the pull request rather than on a person: it is open, this
+   * node's own work (its body carries the parent-issue tag — a person's pull request that
+   * merely closes the issue is not), and does not wear `waiting-for-person`. An unlabelled one
+   * is working: `create_pr` has dispatched a validation and no run has claimed it yet.
+   */
+  readonly working: boolean;
 }
 
 /**

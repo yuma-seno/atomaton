@@ -87,10 +87,13 @@
  * inferring it, because "who wrote that check" is not something a label writer can see.
  */
 import { gh, mustSucceed } from "../../../adapters/github/gh.ts";
+import { readPullRequest } from "../../../adapters/github/pull-request.ts";
+import { PARENT_ISSUE_TAG } from "../../../adapters/github/tags.ts";
 import { getLabel } from "../../../adapters/runner/config.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
-import type { TurnLabelPhase } from "../../../domain/work/turn-labels.ts";
+import { projectTurnLabels, type TurnLabelPhase } from "../../../domain/work/turn-labels.ts";
 import { ensureMergeableAtHandoff } from "./handoff-validation.ts";
+import { threadStandingOn } from "./thread-standing.ts";
 
 /**
  * How long the read-back waits, before each further attempt, for the move to be
@@ -263,6 +266,7 @@ export function applyTurnLabels(
         // head is one the person cannot merge and nothing will repair (#632); see
         // `lib/handoff-validation.ts` for what is checked and what is deliberately not.
         if (state.known && handoff) ensureMergeableAtHandoff(state.kind, repo, number);
+        if (state.known && state.kind === "pr") rejudgeParent(repo || (process.env.GITHUB_REPOSITORY ?? ""), number);
         return;
       }
       why = `#${number} wears ${wearer(worn).map((label) => `'${label}'`).join(" and ") || "neither turn label"}, and '${effective}' is ${
@@ -281,4 +285,33 @@ export function applyTurnLabels(
   // Somebody has to be told: the node is left wearing a state no reader can act on,
   // and the step that was supposed to fix it is the one that can say so.
   throw new Error(`could not move the turn labels on #${number} to '${effective}': ${why}`);
+}
+
+/**
+ * A pull request's labels moved or it closed, and the issue above it waits on exactly that
+ * (#2060), so the issue's labels are judged again now rather than at the next patrol pass.
+ * Here, because every writer of a pull request's labels comes through `applyTurnLabels`.
+ *
+ * A parent waiting for a retry is left to the patrol, which holds the facts that decide it.
+ * A failure only warns: the pull request's own move has landed, and the patrol heals the rest.
+ */
+function rejudgeParent(repo: string, number: string): void {
+  try {
+    const pr = readPullRequest<{ body?: string }>(repo, Number(number), ["body"]);
+    if (!pr.known) throw new Error(pr.why);
+    const parent = PARENT_ISSUE_TAG.readProse(pr.value.body ?? "");
+    if (parent === undefined) return;
+    const state = readTargetState(String(parent), repo);
+    if (!state.known) throw new Error(state.why);
+    const worn = new Set(state.labels ?? []);
+    if (worn.has(getLabel("waiting_for_retry"))) return;
+    const move = projectTurnLabels(threadStandingOn({ repo, number: parent, runLiveness: true, siblings: true }), "reconciling");
+    if (!move.write) return;
+    // Written only where it differs between the two labels a waiting parent can wear.
+    if (move.phase === "running" && worn.has(getLabel("in_progress"))) return;
+    if (move.phase === "with-person" && worn.has(getLabel("waiting_for_person"))) return;
+    applyTurnLabels(move.phase, repo, String(parent));
+  } catch (error) {
+    console.error(`::warning::could not re-judge the labels of the issue above #${number}: ${(error as Error).message}`);
+  }
 }

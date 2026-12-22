@@ -126,7 +126,7 @@ export function openPullRequests(n: number): SiblingsRead {
     source: "issue-tree",
     read: true,
     children: [],
-    pullRequests: Array.from({ length: n }, (_, index) => ({ number: 200 + index, state: "open" })),
+    pullRequests: Array.from({ length: n }, (_, index) => ({ number: 200 + index, state: "open", working: true })),
   };
 }
 

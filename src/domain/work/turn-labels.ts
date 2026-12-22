@@ -229,18 +229,20 @@ function stopped(standing: ThreadStanding | undefined, retry: RestartFacts | und
 }
 
 /**
- * The turn leaves the run: a person's, unless a child an agent launched is still working
- * under the node (#1850). A parent waiting on its children is not waiting on a person, so
- * it keeps `running` — `atomaton/in-progress` already covers "a turn parked on agents
- * working under it" — and the label that asks a person to act waits for the children's
- * reports to wake the parent. Decided on the same `childStillWorking` the park and the
- * aggregation gate use; a standing with no children read (or none readable) decides
- * nothing here, so the caller that wants this answer reads `siblings`.
+ * The turn leaves the run: a person's, unless work under the node is still moving — a child
+ * an agent launched (#1850), or a pull request of the node's own that is not yet a person's
+ * (#2060). The node waits on that, not on a person, so it keeps `running`. Children are
+ * decided on the same `childStillWorking` the park and the aggregation gate use; a standing
+ * with no siblings read (or none readable) decides nothing here, so the caller that wants
+ * this answer reads `siblings`.
  */
 function handedToPerson(standing: ThreadStanding | undefined, why: string): Extract<TurnLabelMove, { readonly write: true }> {
   const siblings = standing?.readable === true ? standing.siblings : undefined;
   if (siblings?.read === true && siblings.children.some(childStillWorking)) {
     return { write: true, phase: "running", why: "a child an agent launched is still working under this node, so the turn waits on it, not on a person (#1850)" };
+  }
+  if (siblings?.read === true && siblings.pullRequests.some((linked) => linked.working)) {
+    return { write: true, phase: "running", why: "a pull request of this node's own is still moving, so the turn waits on it, not on a person (#2060)" };
   }
   return { write: true, phase: "with-person", why };
 }

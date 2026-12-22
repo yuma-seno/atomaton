@@ -264,8 +264,8 @@ describe("threadStandingOn", () => {
       // Beside the children, because a turn parks on either (#1145 review) and a pull
       // request posts no completion report for the tree to carry.
       pullRequests: [
-        { number: 30, state: "open" },
-        { number: 31, state: "done" },
+        { number: 30, state: "open", working: false },
+        { number: 31, state: "done", working: false },
       ],
     });
   });

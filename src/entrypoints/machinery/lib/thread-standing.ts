@@ -41,8 +41,9 @@ import { readPullRequest } from "../../../adapters/github/pull-request.ts";
 import { findSubIssueReport } from "../../../adapters/github/sub-issue-report.ts";
 import { mergedPullRequestOf } from "../../../adapters/github/sibling-check.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
-import { STOP_TAG } from "../../../adapters/github/tags.ts";
+import { PARENT_ISSUE_TAG, STOP_TAG } from "../../../adapters/github/tags.ts";
 import { readers, threadOrUnreadable, wasLaunchedByAgentOn } from "../../../adapters/github/thread.ts";
+import { getLabel } from "../../../adapters/runner/config.ts";
 import { sessionDir } from "../../../domain/machinery/data-layout.ts";
 import type { NodeType } from "../../../domain/work/node-type.ts";
 import type { WatchComment } from "../../../domain/work/run-report.ts";
@@ -194,6 +195,30 @@ function siblingsOn(repo: string, parent: number): SiblingsRead {
     })),
     // The pull requests attached under the node, which a turn parks on just as it parks
     // on a child (`create_pr` waits on what it opened, #1145 review).
-    pullRequests: links.pullRequests.map((pr) => ({ number: pr.number, state: pr.state })),
+    pullRequests: links.pullRequests.map((pr) => ({
+      number: pr.number,
+      state: pr.state,
+      working: pr.state === "open" && pullRequestWorking(repo, parent, pr.number),
+    })),
   };
+}
+
+/**
+ * `LinkedPullStanding.working`, read off the pull request itself. One that cannot be read
+ * counts as working: the wrong `waiting-for-person` asks a person for nothing, and the next
+ * patrol pass reads again.
+ */
+function pullRequestWorking(repo: string, parent: number, number: number): boolean {
+  const pr = readPullRequest<{ state?: string; body?: string; labels?: { name?: string }[] }>(repo, number, [
+    "state",
+    "body",
+    "labels",
+  ]);
+  if (!pr.known) {
+    console.error(`::warning::could not read pull request #${number} (${pr.why}); counting it as still working`);
+    return true;
+  }
+  // The state is read again here: the link list can still say open just after a close.
+  if (pr.value.state !== "OPEN" || PARENT_ISSUE_TAG.readProse(pr.value.body ?? "") !== parent) return false;
+  return !(pr.value.labels ?? []).some((label) => label.name === getLabel("waiting_for_person"));
 }

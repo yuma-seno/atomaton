@@ -178,6 +178,7 @@ import { DEFAULT_CI_WORKFLOW, type DispatchableWorkflow } from "../../domain/del
 import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { autoMergeMarkerKind } from "../../domain/delivery/auto-merge.ts";
 import { isTrue } from "./lib/flags.ts";
+import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -1673,6 +1674,17 @@ function main(): void {
       runLabel,
       owner,
     );
+    // A turn left with a person wears the label that says so, or the issue above keeps
+    // waiting on this pull request (#2060). `handoffCheck: false` keeps the red verdict from
+    // starting the validation that would land here again (`handsToPerson`). `no-conclusion`
+    // is left to the expiry step, which hands that wait back itself.
+    if (owedToPerson(outcome, hold) && brief === outcome.summary && outcome.verdict !== "no-conclusion") {
+      try {
+        applyTurnLabels("with-person", repo, values.number ?? "", { handoffCheck: false });
+      } catch (error) {
+        log(`WARN could not label the pull request as a person's turn: ${(error as Error).message}`);
+      }
+    }
   }
 
   // The last thing this run does with the ask it was started for (#822).

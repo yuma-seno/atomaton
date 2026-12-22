@@ -136,7 +136,7 @@ const pullRequests = (states: readonly NodeState[]): SiblingsRead => ({
   source: "issue-tree",
   read: true,
   children: [],
-  pullRequests: states.map((state, index) => ({ number: 200 + index, state })),
+  pullRequests: states.map((state, index) => ({ number: 200 + index, state, working: state === "open" })),
 });
 const UNREADABLE_TREE: SiblingsRead = { source: "issue-tree", read: false, why: "refused" };
 
