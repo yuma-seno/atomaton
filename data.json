@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T21:07:08.833Z",
-  "runNumber": "3560",
+  "generatedAt": "2026-12-22T21:07:35.971Z",
+  "runNumber": "3561",
   "issues": [
     {
       "number": 2054,
@@ -96,7 +96,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-22T21:04:53Z"
+          "updatedAt": "2026-12-22T21:07:33Z"
         }
       ]
     },
@@ -1849,6 +1849,20 @@
       ]
     },
     {
+      "number": 2030,
+      "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2030",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T21:07:34Z",
+      "prs": []
+    },
+    {
       "number": 2109,
       "title": "非公開のリポジトリで、CI 通過後に子の起動の門が開かない（atomaton-check job に Issue を読む権限がない）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2109",
@@ -1884,20 +1898,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T21:05:38Z",
-      "prs": []
-    },
-    {
-      "number": 2030,
-      "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2030",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T17:06:59Z",
       "prs": []
     },
     {
