@@ -11,10 +11,11 @@
  * which calls the same function; this file holds the values and the conditionals.
  */
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentBudget, buildAgentEnv, changedSoFar } from "./agent-env.ts";
+import { agentBudget, buildAgentEnv, changedSoFar, MCP_TIMEOUT_MS } from "./agent-env.ts";
+import { subRunEnv } from "../../tools/lib/sub-run-env.ts";
 import { removeTemp } from "../testing/harness.ts";
 
 function source(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
@@ -162,4 +163,38 @@ describe("changedSoFar", () => {
   function changedSoForwardSafe(): boolean {
     return changedSoFar(join(tmpdir(), "atomaton-progress-missing", "atomaton_ops.log"));
   }
+});
+
+/**
+ * A CLI provider has its own limit on a tool call, and it must never be the one
+ * that applies (#2048: Claude Code gave up after 60 s while the server allowed
+ * an hour).
+ */
+describe("how long a tool call is waited for", () => {
+  const environment = (): Record<string, string> =>
+    Object.fromEntries(
+      buildAgentEnv(source(), { toolCache: "/tmp/cache", runDir: "/run" }).map((entry) => {
+        const at = entry.indexOf("=");
+        return [entry.slice(0, at), entry.slice(at + 1)];
+      }),
+    );
+
+  test("both limits reach atoma, and the sub-run a delegate starts", () => {
+    for (const env of [environment(), subRunEnv(environment())]) {
+      expect(env.MCP_TIMEOUT).toBe(String(MCP_TIMEOUT_MS));
+      expect(env.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT).toBe("0");
+    }
+  });
+
+  test("MCP_TIMEOUT is longer than every shipped request_timeout_secs", () => {
+    const declared = [
+      "src/entrypoints/defaults.yaml",
+      "src/content/config.yaml",
+      ...new Bun.Glob("src/content/delegates/*/tools.yaml").scanSync("."),
+    ].flatMap((path) =>
+      [...readFileSync(path, "utf8").matchAll(/^\s*request_timeout_secs:\s*(\d+)/gm)].map((found) => Number(found[1])),
+    );
+    expect(declared.length, "the files still declare timeouts to compare against").toBeGreaterThan(0);
+    expect(MCP_TIMEOUT_MS).toBeGreaterThan(Math.max(...declared) * 1000);
+  });
 });

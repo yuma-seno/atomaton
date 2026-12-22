@@ -70,6 +70,7 @@ import {
   type DelegateDef,
 } from "../../../domain/machinery/delegates.ts";
 import { runAgent } from "../lib/turn-identity.ts";
+import { subRunEnv } from "../lib/sub-run-env.ts";
 import { reportFrom } from "../../../domain/machinery/delegates.ts";
 import { TOOL_OUTPUT_BACKSTOP } from "../../../shared/tool-output.ts";
 import { RUN_CREDENTIALS } from "../../../domain/delivery/declared-secrets.ts";
@@ -497,28 +498,6 @@ function providerCredentials(env: Record<string, string | undefined>): Record<st
   for (const name of PROVIDER_CREDENTIALS) {
     const value = env[name];
     if (value) out[name] = value;
-  }
-  return out;
-}
-
-/**
- * The environment the sub-run is spawned with: this process's, minus every
- * credential.
- *
- * The removal is the point of the whole arrangement. `atoma` is given the keys
- * through `--credentials-file` and reads them from there, so it does not need them
- * in its environment — and a key that is not in the environment block is a key
- * `/proc/<pid>/environ` cannot show to a peer process for the sub-run's lifetime.
- *
- * Which provider the sub-run uses is not in its environment: the definition it is given
- * names one, chosen from `models.yaml` by the keys it holds.
- */
-function subRunEnv(env: Record<string, string | undefined>): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [name, value] of Object.entries(env)) {
-    if (value === undefined) continue;
-    if (RUN_CREDENTIALS.includes(name)) continue;
-    out[name] = value;
   }
   return out;
 }

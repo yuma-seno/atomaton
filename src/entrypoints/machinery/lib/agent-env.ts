@@ -23,6 +23,16 @@
  */
 import { readFileSync } from "node:fs";
 import { MACHINERY_ROOT_VAR } from "../../../domain/machinery/machinery-layout.ts";
+
+/**
+ * How long Claude Code waits for an HTTP MCP server to start responding, in
+ * milliseconds. Its default is 60 s, and atoma's bridge sends nothing until the
+ * tool returns, so that default cut off every longer tool call (#2048). It only
+ * has to stay above every `request_timeout_secs`, which is the limit meant to
+ * apply; `agent-env.test.ts` holds that for the shipped ones.
+ */
+export const MCP_TIMEOUT_MS = 24 * 60 * 60 * 1000;
+
 /** What a server sees, spelled as `NAME=VALUE` strings, in the order they are declared. */
 export function buildAgentEnv(
   source: Record<string, string | undefined>,
@@ -72,6 +82,11 @@ export function buildAgentEnv(
     ["npm_config_cache", `${paths.toolCache}/npm`],
     ["PIP_CACHE_DIR", `${paths.toolCache}/pip`],
     ["CARGO_HOME", `${paths.toolCache}/cargo`],
+    // Claude Code's limits on a tool call, turned off so atoma's per-server
+    // timeout is the only one (`0` means no idle limit). `MCP_TOOL_TIMEOUT` is
+    // left unset: its default is already far longer than any run.
+    ["MCP_TIMEOUT", String(MCP_TIMEOUT_MS)],
+    ["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "0"],
   ];
 
   // Repository VARIABLES, not credentials: which host to reach, and where a
