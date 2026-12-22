@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T14:01:37.682Z",
-  "runNumber": "3472",
+  "generatedAt": "2026-12-22T14:06:59.190Z",
+  "runNumber": "3467",
   "issues": [
     {
       "number": 1958,
@@ -11,6 +11,54 @@
       "state": "running",
       "parent": null,
       "children": [
+        {
+          "number": 2042,
+          "title": "検証の CI 待ち（10 秒ごとの polling）をやめ、CI の最後の job が検証を起こす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2042",
+          "state": "needs",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T14:05:57Z",
+          "prs": [
+            {
+              "number": 2050,
+              "title": "検証の CI 待ちの polling をやめ、CI の最後の job が検証を起こす",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2050",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T14:03:57Z"
+            }
+          ]
+        },
+        {
+          "number": 2043,
+          "title": "タグの deploy 待ち（10 秒ごと最大 420 回の polling）をなくす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2043",
+          "state": "needs",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T14:05:44Z",
+          "prs": [
+            {
+              "number": 2045,
+              "title": "タグの deploy 待ちをやめ、dispatch したら終わる",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2045",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T14:06:37Z"
+            }
+          ]
+        },
         {
           "number": 2034,
           "title": "計測自身の呼び出し（artifacts/:n/zip 毎時 216 回）を、節約になる範囲まで減らす",
@@ -31,55 +79,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T13:59:41Z"
-            }
-          ]
-        },
-        {
-          "number": 2042,
-          "title": "検証の CI 待ち（10 秒ごとの polling）をやめ、CI の最後の job が検証を起こす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2042",
-          "state": "running",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T14:00:05Z",
-          "prs": [
-            {
-              "number": 2050,
-              "title": "検証の CI 待ちの polling をやめ、CI の最後の job が検証を起こす",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2050",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T13:57:07Z"
-            }
-          ]
-        },
-        {
-          "number": 2043,
-          "title": "タグの deploy 待ち（10 秒ごと最大 420 回の polling）をなくす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2043",
-          "state": "running",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T13:34:28Z",
-          "prs": [
-            {
-              "number": 2045,
-              "title": "タグの deploy 待ちをやめ、dispatch したら終わる",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2045",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T14:01:35Z"
+              "updatedAt": "2026-12-22T14:04:09Z"
             }
           ]
         },
@@ -281,6 +281,198 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-22T00:46:11Z"
+        }
+      ]
+    },
+    {
+      "number": 1991,
+      "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1991",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 2047,
+          "title": "Leaf A: Remove the shipped release feature (release workflow and `release.bump`)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2047",
+          "state": "needs",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T14:04:57Z",
+          "prs": [
+            {
+              "number": 2049,
+              "title": "Remove the shipped release feature (release workflow and `release.bump`)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2049",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T14:04:30Z"
+            }
+          ]
+        },
+        {
+          "number": 1999,
+          "title": "L6: Atomaton only: delete release.yml, its contract test and unused release scripts",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1999",
+          "state": "open",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T13:36:15Z",
+          "prs": []
+        },
+        {
+          "number": 1995,
+          "title": "L2: `release.bump` config key (schema, docs, shipped default, atomaton's bump script)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1995",
+          "state": "done",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T13:19:11Z",
+          "prs": [
+            {
+              "number": 2000,
+              "title": "L2: `release.bump` config key (schema, docs, atomaton's bump script)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2000",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T21:02:08Z"
+            }
+          ]
+        },
+        {
+          "number": 1998,
+          "title": "L5: update PR goes through the auto-merge job; delete the check-watching loop in update-atomaton.ts",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1998",
+          "state": "done",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T06:23:18Z",
+          "prs": [
+            {
+              "number": 2031,
+              "title": "L5: update PR goes through the auto-merge job; drop the check-watching loop",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2031",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T06:17:19Z"
+            }
+          ]
+        },
+        {
+          "number": 1996,
+          "title": "L3: Shipped release workflow atomaton-release.wac.ts that opens a marked PR",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1996",
+          "state": "done",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T03:17:24Z",
+          "prs": [
+            {
+              "number": 2015,
+              "title": "L3: shipped release workflow that opens a marked release PR",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2015",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T03:09:56Z"
+            }
+          ]
+        },
+        {
+          "number": 1997,
+          "title": "L4: auto-merge job in validate-pr, dispatchCd on workflow token, statuses:write contract test",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1997",
+          "state": "done",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T23:03:50Z",
+          "prs": [
+            {
+              "number": 2016,
+              "title": "L4: auto-merge job in validate-pr, deploy bridge on workflow-token merges, statuses:write contract",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2016",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T22:56:36Z"
+            }
+          ]
+        },
+        {
+          "number": 1994,
+          "title": "L1: Auto-merge eligibility in machineryMayMerge (marker kind table, provenance status)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1994",
+          "state": "done",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T17:59:43Z",
+          "prs": [
+            {
+              "number": 2001,
+              "title": "L1: auto-merge eligibility inside machineryMayMerge",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2001",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-21T17:52:47Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 5,
+        "total": 7
+      },
+      "updatedAt": "2026-12-22T13:40:38Z",
+      "prs": [
+        {
+          "number": 2041,
+          "title": "Declare release.bump for this repository (#1991)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2041",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T13:17:15Z"
+        },
+        {
+          "number": 2033,
+          "title": "Release as a pull request that bumps the version (#1991, L1–L5)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2033",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T07:39:41Z"
         }
       ]
     },
@@ -1198,6 +1390,30 @@
       ]
     },
     {
+      "number": 2046,
+      "title": "shell ツール: コマンドが時間切れになった後、`true` も返らなくなる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2046",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T14:06:58Z",
+      "prs": [
+        {
+          "number": 2051,
+          "title": "fix: Claude Code が長いツール呼び出しを打ち切らないようにする (#2046)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2051",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T14:03:44Z"
+        }
+      ]
+    },
+    {
       "number": 2048,
       "title": "shell server stops answering after one command times out",
       "url": "https://github.com/yuma-seno/atomaton/issues/2048",
@@ -1210,212 +1426,6 @@
       },
       "updatedAt": "2026-12-22T13:54:10Z",
       "prs": []
-    },
-    {
-      "number": 2046,
-      "title": "shell ツール: コマンドが時間切れになった後、`true` も返らなくなる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2046",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T13:47:23Z",
-      "prs": []
-    },
-    {
-      "number": 1991,
-      "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1991",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 2047,
-          "title": "Leaf A: Remove the shipped release feature (release workflow and `release.bump`)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2047",
-          "state": "running",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T13:55:42Z",
-          "prs": [
-            {
-              "number": 2049,
-              "title": "Remove the shipped release feature (release workflow and `release.bump`)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2049",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T13:52:12Z"
-            }
-          ]
-        },
-        {
-          "number": 1999,
-          "title": "L6: Atomaton only: delete release.yml, its contract test and unused release scripts",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1999",
-          "state": "open",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T13:36:15Z",
-          "prs": []
-        },
-        {
-          "number": 1995,
-          "title": "L2: `release.bump` config key (schema, docs, shipped default, atomaton's bump script)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1995",
-          "state": "done",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T13:19:11Z",
-          "prs": [
-            {
-              "number": 2000,
-              "title": "L2: `release.bump` config key (schema, docs, atomaton's bump script)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2000",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T21:02:08Z"
-            }
-          ]
-        },
-        {
-          "number": 1998,
-          "title": "L5: update PR goes through the auto-merge job; delete the check-watching loop in update-atomaton.ts",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1998",
-          "state": "done",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T06:23:18Z",
-          "prs": [
-            {
-              "number": 2031,
-              "title": "L5: update PR goes through the auto-merge job; drop the check-watching loop",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2031",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T06:17:19Z"
-            }
-          ]
-        },
-        {
-          "number": 1996,
-          "title": "L3: Shipped release workflow atomaton-release.wac.ts that opens a marked PR",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1996",
-          "state": "done",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T03:17:24Z",
-          "prs": [
-            {
-              "number": 2015,
-              "title": "L3: shipped release workflow that opens a marked release PR",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2015",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T03:09:56Z"
-            }
-          ]
-        },
-        {
-          "number": 1997,
-          "title": "L4: auto-merge job in validate-pr, dispatchCd on workflow token, statuses:write contract test",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1997",
-          "state": "done",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T23:03:50Z",
-          "prs": [
-            {
-              "number": 2016,
-              "title": "L4: auto-merge job in validate-pr, deploy bridge on workflow-token merges, statuses:write contract",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2016",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T22:56:36Z"
-            }
-          ]
-        },
-        {
-          "number": 1994,
-          "title": "L1: Auto-merge eligibility in machineryMayMerge (marker kind table, provenance status)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1994",
-          "state": "done",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T17:59:43Z",
-          "prs": [
-            {
-              "number": 2001,
-              "title": "L1: auto-merge eligibility inside machineryMayMerge",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2001",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-21T17:52:47Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 5,
-        "total": 7
-      },
-      "updatedAt": "2026-12-22T13:40:38Z",
-      "prs": [
-        {
-          "number": 2041,
-          "title": "Declare release.bump for this repository (#1991)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2041",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T13:17:15Z"
-        },
-        {
-          "number": 2033,
-          "title": "Release as a pull request that bumps the version (#1991, L1–L5)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2033",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T07:39:41Z"
-        }
-      ]
     },
     {
       "number": 1974,
