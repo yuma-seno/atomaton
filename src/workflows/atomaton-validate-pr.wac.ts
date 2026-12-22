@@ -496,6 +496,7 @@ const validateStep = new TypedOutputsStep(
       // while it exists (#285). It is NOT what decides anything when it is empty: the
       // request a body-only pull request carries is read off the thread (#1230).
       ask: "${{ inputs.ask }}",
+      "ci-run": "${{ inputs.ci_run }}",
       "deliverable-report": DELIVERABLE_REPORT,
       // Why the check could not be performed, when it could not: a verdict of its own,
       // and the one that stops a person's command being left with nothing behind it.
@@ -542,6 +543,8 @@ const validateStep = new TypedOutputsStep(
     // by construction, and a hand-back anchored on the park would read its own verdict's
     // word as the thread having moved.
     "park_record",
+    // The validation stopped to wait for CI, so it reached no verdict for the expiry to act on.
+    "parked",
   ] as const,
 );
 
@@ -638,6 +641,13 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
           required: false,
           type: "string",
           default: "false",
+        },
+        ci_run: {
+          description:
+            "CI run id that resumes a validation waiting on the shipped CI, set by that run's last job or by the patrol. Empty otherwise",
+          required: false,
+          type: "string",
+          default: "",
         },
       },
     },
@@ -849,6 +859,8 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
           `${validateStep.rawOutputs.next_agent} == '' && ` +
           `${validateStep.rawOutputs.conclusion} == '' && ` +
           `${validateStep.rawOutputs.cannot_check} != 'true' && ` +
+          // A validation that stopped to wait for CI reached no conclusion on purpose.
+          `${validateStep.rawOutputs.parked} != 'true' && ` +
           "inputs.asked_by_person != 'true'",
         shell: "bash",
         env: {
