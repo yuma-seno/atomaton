@@ -29,6 +29,7 @@ describe("the update workflow", () => {
       "pull-requests": "write",
       checks: "read",
       actions: "write",
+      statuses: "write",
     });
   });
 });

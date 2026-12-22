@@ -88,7 +88,13 @@ function main(): void {
     number,
     actor: "machinery",
     ...(token === undefined ? {} : { token }),
-    autoMerge: { releasePaths: loadConfig().release?.bump?.paths ?? [] },
+    // An update's verdict (`updateMergeVerdict`) is the update workflow's to give, from
+    // the plan this job cannot see; it gives it by writing the provenance status only on
+    // a verdict that merges, and eligibility checks that status's author.
+    autoMerge: {
+      releasePaths: loadConfig().release?.bump?.paths ?? [],
+      ...(kindName === "update" ? { update: { merge: true, why: "" } } : {}),
+    },
     throwOnFailure: (message) => {
       handBack(repo, number, `it could not be judged: ${message}`);
       process.exit(1);

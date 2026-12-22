@@ -55,7 +55,7 @@ const reads = (files: string[]): unknown[] => [
   { match: ["workflow"], stdout: "" },
 ];
 
-function runScript(view: unknown, files: string[]): string[] {
+function runScript(view: unknown, files: string[], env: Record<string, string> = {}): string[] {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-auto-merge-"));
   const configDir = makeConfigDir({ release: { bump: { command: "true", paths: ["package.json"] } } });
   const log = join(dir, "gh.log");
@@ -66,6 +66,7 @@ function runScript(view: unknown, files: string[]): string[] {
       stderr: "pipe",
       env: {
         ...hermeticEnv(),
+        ...env,
         ATOMATON_MACHINERY_ROOT: configDir,
         ATOMATON_FAKE_GH: FAKE_GH_IMPL,
         FAKE_GH_LOG: log,
@@ -127,5 +128,12 @@ describe("auto-merge", () => {
     expect(merged(calls)).toBe(false);
     expect(labelled(calls)).toBe(true);
     expect(commented(calls)).toContain("src/evil.ts");
+  });
+
+  test("a marked update pull request the update workflow vouched for is merged with the update token, whatever files it carries", () => {
+    const view = { ...VIEW, body: "<!-- atomaton:auto-merge=update -->\n" };
+    const calls = runScript(view, [".github/workflows/x.yml", "src/a.ts"], { ATOMATON_UPDATE_TOKEN: "tok" });
+    expect(merged(calls)).toBe(true);
+    expect(labelled(calls)).toBe(false);
   });
 });
