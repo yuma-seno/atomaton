@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2056: run が異常で終わったら、作業ツリーを退避用の枝に残し、次の run で展開する\n**Labels:** atomaton/in-progress\n\n/atomaton\n\n## 起きていること\n#2037 で、engineer の run 51062512804 が、テストが全部通ったところで文脈切れで終わった。`commit_and_push` を呼ぶ前だったので、枝 `atomaton/issue-2037` は作られていない。1 時間ぶんの作業が消えた。\n\n今、リポジトリへの push は、エージェントが呼ぶ `commit_and_push` だけで起きる（`engineer.md` の 70〜72 行目に「実行が終わると作業ツリーは捨てられる」とある）。`atomaton-runner.yml` の終わりの段は次のとおり。\n- 「Save session」（1309 行付近）は `if: always()` で動くが、残すのは会話だけ。\n- 「Save the agent's workspace」（1318 行付近）は、`/tmp/atomaton-workspace` しか残さない。しかも `finish` が成功したときにしか動かない。\n- 「Check for uncommitted changes」（1332 行付近）も、成功したときにしか動かない。\n\nそのため、文脈切れ・時間切れ・取り消し・runner が落ちたときは、push していない作業がすべて消える。\n\n## あるべき姿\nIssue の枝（`atomaton/issue-N`）はエージェントが触る場所なので、仕組みの側からは push しない。\n\n- run が異常で終わったとき（文脈切れ・時間切れ・取り消し・失敗・runner の死）は、終わりの段が退避用の枝を切る。コミットしていない変更も含めて、作業ツリーをその枝に残す。\n- 同じ Issue・同じエージェントの次の run が始まったら、エージェントを動かす前に、その退避用の枝を作業ツリーに展開する。\n- 展開し終えたら、退避用の枝は片付ける。\n\n## 終わりの条件\n- 異常で終わった run の作業ツリーが、退避用の枝に残る。\n- 次の run で、その作業ツリーが展開される。\n- Issue の枝には触らない。\n- 上の 3 つを、壊すと落ちるテストで確かめてある。\n- 退避したことと展開したことが、run のコメントで読める。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2056",
+        "author": "yuma-seno",
+        "created_at": "2026-12-22T14:28:50Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "この Issue は 1 本の PR で実装できるので、engineer に渡します。ただし runner が落ちた場合は終わりの段が 1 つも動かないため、実行中の定期退避も入れます。\n\n/engineer\nIssue #2056 を実装して PR を 1 本出してください。異常で終わった run の作業ツリーを退避用の枝に残し、同じ番号・同じエージェントの次の run で、エージェントを動かす前に展開します。作業が大きいので、途中でも早めに `commit_and_push` してください。\n\n<details><summary>決めたこと、制約、受け入れ条件、調べた場所</summary>\n\n**決めたこと**\n- 退避用の枝は番号とエージェントで 1 本に決まる名前にします。`atomaton/issue-*` とは別の名前空間にし、Issue の枝には push しません。\n- 退避は実行中にも定期的に行います。runner が落ちると後の段は動かないので、終わりの段だけでは条件を満たせません。背景プロセスの前例は「Watch for a stop request」です（`src/workflows/runner/run-agent.ts:43`）。\n- 終わりの段は、異常終了なら最後の退避をします。異常終了は、文脈切れ・時間切れ・反復などの上限・`/stop`・取り消し・失敗です。正常終了なら退避用の枝を消します。\n- Issue 本文は「展開し終えたら片付ける」としていますが、展開の直後には消さないでください。次の退避ができる前に runner が落ちると、作業が失われます。枝は展開した run が引き継ぎ、上書きし、正常に終わったときに消します。PR 本文にもこの違いを書いてください。\n- issue の run と pr の run の両方を対象にします。`session_mode` が recover でも展開します。`reload_environment` の挙動は変えません。\n\n**制約**\n- 作業ツリーの `.git` は、信頼しないユーザーも書き換えられます（`src/workflows/atomaton-runner.wac.ts:671` 付近の setfacl）。トークンを持つ git に、その `.git/config` や hooks を読ませないでください。例えば、別に用意した git-dir に `--work-tree` を向けます。\n- HEAD、index、作業ツリーは、退避の操作で変えないでください。\n- ignore されたファイルは退避しません。\n- 展開は、未コミットの変更として戻します。次の run までに土台が進んでいたら 3-way で当て、衝突はマーカーを残してエージェントに知らせます。\n- merge の途中で終わった場合は、merge の状態（`MERGE_HEAD`）も戻してください。失うと、base の変更が普通のコミットに混ざります。\n- 使うトークンが `.github/workflows/` の変更を push できるかは確かめていません。拒否される場合も残りは退避し、残せなかったパスを表に出してください。\n- 編集するのは `src/` です。`.github/workflows/` は生成物なので触りません。\n\n**受け入れ条件**\n- 異常で終わった run の作業ツリーが、未コミットと未追跡のファイルを含めて退避用の枝に残る。\n- 終わりの段が動かなくても、直近の定期退避が残る。\n- 次の run で、エージェントが動く前に展開され、エージェントにもそれが伝わる。\n- Issue の枝は変わらない。\n- 退避と展開が run のコメントで読める。コメントを書けずに終わった run は、`atomaton-run-watch` の通知か次の run のコメントで読める。\n- 上を、壊すと落ちるテストで確かめる。\n- `engineer.md` の「実行が終わると作業ツリーは捨てられる」という記述を、新しい挙動に合わせる（`src/content/agent-definitions`）。\n\n**終了条件**: 上の条件を満たす PR が、レビューを通ってマージされること。\n\n**調べた場所**\n- `src/workflows/atomaton-runner.wac.ts`: 開始側は 205〜325 行、終了側は 836〜958 行です。「Save the agent's workspace」は `finish` の成功時にしか動きません。\n- `src/entrypoints/machinery/read-run-ending.ts`: 終わり方（`ended_because`）を決めます。\n- `src/workflows/atomaton-run-watch.wac.ts` と `reconcile-run-ending.ts`: run の外から終わりを報告します。\n- `src/entrypoints/machinery/close-with-remove-branch.ts`: 枝を削除している既存のコードです。次の run が来ないまま閉じた Issue の退避用の枝も、片付くようにしてください。\n\n</details>\n\n---\n_Tokens: 420650 total (412691 prompt + 7959 completion, 375132 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/51082514045) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7956224385,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-22T15:12:50Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "a6c1d43967cdb057415a88d8290664d4ad671dfe64daf3d132b419b0b98c93bd",
+      "event_count": 2,
+      "agent": "engineer"
+    }
+  }
+}
