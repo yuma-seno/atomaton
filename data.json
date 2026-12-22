@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T00:18:55.757Z",
-  "runNumber": "3400",
+  "generatedAt": "2026-12-22T00:21:51.575Z",
+  "runNumber": "3399",
   "issues": [
     {
       "number": 1978,
@@ -142,7 +142,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T00:16:39Z"
+              "updatedAt": "2026-12-22T00:21:49Z"
             }
           ]
         },
@@ -1310,8 +1310,18 @@
         "done": 1,
         "total": 1
       },
-      "updatedAt": "2026-12-22T00:18:55Z",
-      "prs": []
+      "updatedAt": "2026-12-22T00:21:29Z",
+      "prs": [
+        {
+          "number": 2019,
+          "title": "全 run の GitHub API 呼び出しを数え、metrics に内訳を出す (#1958 の計測部分)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2019",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T00:21:27Z"
+        }
+      ]
     },
     {
       "number": 1974,
