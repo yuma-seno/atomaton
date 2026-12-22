@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T00:51:24.490Z",
-  "runNumber": "3403",
+  "generatedAt": "2026-12-22T00:55:18.732Z",
+  "runNumber": "438",
   "issues": [
     {
       "number": 1958,
@@ -1329,12 +1329,27 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/2020",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 2021,
+          "title": "Fix: a hand-off held for CI is recorded `handed-off` by the comment but armed as `awaiting-checks`, so the validation sees `chain` and starts nobody",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2021",
+          "state": "open",
+          "parent": 2020,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T00:53:17Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 1
       },
-      "updatedAt": "2026-12-22T00:47:49Z",
+      "updatedAt": "2026-12-22T00:55:17Z",
       "prs": []
     },
     {
@@ -10920,20 +10935,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-07T16:16:53Z",
-      "prs": []
-    },
-    {
-      "number": 1042,
-      "title": "競合マーカー通知の中身が CI 待ち前の走査のままで、解消済みの PR に解消待ちと残る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1042",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-07T16:16:40Z",
       "prs": []
     }
   ]
