@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T21:14:56.107Z",
-  "runNumber": "3564",
+  "generatedAt": "2026-12-22T21:15:06.845Z",
+  "runNumber": "3563",
   "issues": [
+    {
+      "number": 2030,
+      "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2030",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T21:15:05Z",
+      "prs": []
+    },
     {
       "number": 2054,
       "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
@@ -1849,6 +1863,30 @@
       ]
     },
     {
+      "number": 2106,
+      "title": "reload_environment が、状態を読めなかっただけの Issue を「is no longer open」と答える",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2106",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T21:15:02Z",
+      "prs": [
+        {
+          "number": 2113,
+          "title": "対象の状態が読めなかった場合を「閉じている」と区別する (#2106)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2113",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T21:15:16Z"
+        }
+      ]
+    },
+    {
       "number": 2109,
       "title": "非公開のリポジトリで、CI 通過後に子の起動の門が開かない（atomaton-check job に Issue を読む権限がない）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2109",
@@ -1869,30 +1907,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-22T21:05:27Z"
-        }
-      ]
-    },
-    {
-      "number": 2106,
-      "title": "reload_environment が、状態を読めなかっただけの Issue を「is no longer open」と答える",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2106",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T21:05:38Z",
-      "prs": [
-        {
-          "number": 2113,
-          "title": "対象の状態が読めなかった場合を「閉じている」と区別する (#2106)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2113",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T21:15:00Z"
         }
       ]
     },
@@ -1965,20 +1979,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T21:11:34Z",
-      "prs": []
-    },
-    {
-      "number": 2030,
-      "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2030",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T21:07:39Z",
       "prs": []
     },
     {
