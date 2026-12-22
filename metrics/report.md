@@ -851,4 +851,4 @@ Total: 3571 calls.
 | 51190270471 | Atomaton Runner / run | `api repos/:repo/issues/comments` | 1 |  |
 | 51190270471 | Atomaton Runner / run | `pr list` | 1 |  |
 
-> 472 artifacts in the window are not read yet; later reports read them.
+> The artifacts could not be listed, so the newest records may be missing: gh api repos/{owner}/{repo}/actions/artifacts?per_page=100&page=1 --jq [.artifacts[] | select(.expired | not) | {id, name, created_at}]: gh: API rate limit exceeded for installation. If you reach out to GitHub Support for help, please include the request ID B460:13F6A2:1D3C034:549D28F:6B2B035C and timestamp 2026-12-22 23:10:20 UTC. For more on scraping GitHub and how it may affect your rights, please review our Terms of Service (https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) (HTTP 403)
