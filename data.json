@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T22:48:12.168Z",
-  "runNumber": "3567",
+  "generatedAt": "2026-12-22T22:49:31.275Z",
+  "runNumber": "3569",
   "issues": [
     {
       "number": 2106,
@@ -110,7 +110,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T22:44:20Z"
+          "updatedAt": "2026-12-22T22:49:27Z"
         }
       ]
     },
@@ -1834,6 +1834,20 @@
       ]
     },
     {
+      "number": 2102,
+      "title": "run の中の欠陥報告が、同じ症状の開いている Issue を探さずに新しく立てる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2102",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T22:48:49Z",
+      "prs": []
+    },
+    {
       "number": 2114,
       "title": "子 Issue の PR が、親のブランチではなく main に向いて作られ、そのままマージされた (#2094)",
       "url": "https://github.com/yuma-seno/atomaton/issues/2114",
@@ -1859,20 +1873,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T22:47:47Z",
-      "prs": []
-    },
-    {
-      "number": 2102,
-      "title": "run の中の欠陥報告が、同じ症状の開いている Issue を探さずに新しく立てる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2102",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T22:47:43Z",
       "prs": []
     },
     {
