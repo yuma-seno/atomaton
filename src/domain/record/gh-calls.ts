@@ -137,7 +137,7 @@ function table(header: string[], rows: (string | number)[][]): string[] {
   ];
 }
 
-/** How many runs the per-run table lists, newest records last in the input. */
+/** How many runs the per-run table lists, the latest to start last. */
 const RUNS_SHOWN = 20;
 
 export function renderGhCalls(records: readonly GhCallRecord[], now: Date): string[] {
@@ -173,7 +173,9 @@ export function renderGhCalls(records: readonly GhCallRecord[], now: Date): stri
   out.push("");
 
   out.push(`### By run (latest ${RUNS_SHOWN})`, "");
-  const runs = usageByRun(records).slice(-RUNS_SHOWN);
+  // The input is in the order it was read, not in time order.
+  const oldestFirst = [...records].sort((a, b) => a.at.localeCompare(b.at));
+  const runs = usageByRun(oldestFirst).slice(-RUNS_SHOWN);
   const rows: (string | number)[][] = [];
   for (const run of runs) {
     rows.push([`**${run.runId}#${run.attempt}**`, "", "", run.total, run.coreUsedDelta ?? ""]);

@@ -596,6 +596,16 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   // `dispatchRunner` deleted it, because the marker it was given is the one it removes
   // on this outcome — so there is no DELETE here, and a second one would answer 404.
   if (outcome === "refused-outstanding") return { kind: "parent-busy" };
+  // Work is still running under the parent (#2083). The claim is taken back so a later
+  // close aggregates, and the thread is told: a child a person started wakes nobody.
+  if (outcome === "refused-busy") {
+    takeBackMarker(`work under #${opts.parent} is still running`);
+    const line =
+      `Atomaton: #${opts.closedNum} completed, but \`${agent}\` was not started on #${opts.parent} because work under it ` +
+      `is still running. If nothing wakes it when that finishes, comment \`/${agent}\` here (\`!stop\` stops the work first).`;
+    commentOn(opts.repo, opts.parent, withLLMContext("exclude", line));
+    return { kind: "parent-busy" };
+  }
   // The other refusal of a marker: a PEER's marker was older, so it is the one carrying
   // this completion and the parent is woken by it (#1196). Nothing is left undone, and
   // nothing is left on the thread by this gate — the peer's marker is the record, which
