@@ -18,3 +18,6 @@ read-callees 3; wake-held 3 (graphql); decide-reask 2; report-cancelled 2; dispa
 - opt-in per-judgment memo (`sharedNodeReads(fn)`), any write through gh/ghGraphql/ghAs/dispatch clears it; race checks / read-backs stay outside.
 - parent chain walk (workspaceScope, resolveNotify) -> one nested GraphQL `parent{parent{...}}`.
 - one reader per kind: issue object REST, comments REST (thread.ts listComments), parent/sub-issues.
+
+## Run 3 (after recover): code committed to branch atomaton/issue-2037
+sharedReads in gh.ts, issue-object.ts, link-history per-node memo, scopes on judgments. Next: tests, contract test, counts, PR.
