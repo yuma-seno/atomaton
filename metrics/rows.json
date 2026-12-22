@@ -96218,50 +96218,6 @@
       ]
     },
     {
-      "path": "sessions/issue-2072/atomaton.json",
-      "agent": "atomaton",
-      "messages": 53,
-      "calls": 24,
-      "failed": 2,
-      "refused": 0,
-      "skills": [
-        "japanese"
-      ],
-      "reported": true,
-      "tools": {
-        "get_issue": 1,
-        "grep": 10,
-        "glob": 1,
-        "get_issue_comments": 1,
-        "read": 10,
-        "load_skill": 1
-      },
-      "acts": {},
-      "runs": [
-        {
-          "started": "2026-12-22T17:06:06Z",
-          "ended": "2026-12-22T17:06:39Z",
-          "seconds": 33,
-          "ended_because": "completed",
-          "messages": 53,
-          "compactions": 0,
-          "iterations": 12,
-          "server_calls": {
-            "files": {
-              "glob": 1,
-              "grep": 10,
-              "read": 10
-            },
-            "github": {
-              "get_issue": 1,
-              "get_issue_comments": 1
-            }
-          },
-          "loop_recoveries": 0
-        }
-      ]
-    },
-    {
       "path": "sessions/issue-2073/atomaton.json",
       "agent": "atomaton",
       "messages": 29,
