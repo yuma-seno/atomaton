@@ -24,6 +24,9 @@
  */
 import { NormalJob, ReusableWorkflowCallJob, Step } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
+import { GH_CALLS_FILE_ENV } from "../../domain/delivery/api-usage.ts";
+import { ref as recordGhCallsRef } from "../../entrypoints/machinery/record-gh-calls.ts";
+import { scriptCommandWithArgs, WORKTREE_MACHINERY, type MachineryTree } from "./script-call.ts";
 
 /**
  * The props a step accepts.
@@ -358,7 +361,59 @@ export type DefinedJobProps<TOutputsMap extends Record<string, string>> = Omit<
    * `JobOutputRef` makes about reading an output.
    */
   needs?: DefinedJob[];
+  /**
+   * Which tree the job's machinery scripts come from; see `MachineryTree`. It decides
+   * where the closing `gh`-call record step finds its script, so a job that moved the
+   * machinery out of its work tree says `EXPORTED_MACHINERY` here.
+   */
+  machinery?: MachineryTree;
 };
+
+/**
+ * The job-level env that makes every process of a job -- the steps, and the MCP tool
+ * servers an agent starts, which inherit it -- append its `gh` call counts to one file.
+ * `file` is a workflow expression; the default is outside the work tree.
+ */
+export function ghCallEnv(file = "${{ runner.temp }}/gh-calls.jsonl"): Record<string, string> {
+  return { [GH_CALLS_FILE_ENV]: file };
+}
+
+/**
+ * The closing pair that leaves one `GhCallRecord` per job as the artifact
+ * `gh-calls-<job>`: sum the job's file, then upload the result.
+ *
+ * Both steps are `if: always()` -- a failed job spent its calls too -- and both
+ * `continue-on-error`, because a measurement must not fail the job it measures.
+ * Uploaded with `actions/upload-artifact` directly rather than `UploadArtifactAction`:
+ * that class lives in `third-party.ts`, which imports this module.
+ *
+ * `matrix` adds the entry's index to the name: one job id runs once per entry, and a
+ * second upload of the same name is refused. The reader selects by the `gh-calls-`
+ * prefix, so the suffix costs it nothing.
+ */
+export function ghCallSteps(tree: MachineryTree, matrix = false): Step[] {
+  return [
+    new TypedOutputsStep({
+      name: "Total this job's gh calls",
+      if: "always()",
+      "continue-on-error": true,
+      shell: "bash",
+      run: `${scriptCommandWithArgs(tree, recordGhCallsRef, { "out-dir": "\${RUNNER_TEMP}" })}\n`,
+    }),
+    new TypedOutputsStep({
+      name: "Keep this job's gh call record",
+      if: "always()",
+      "continue-on-error": true,
+      uses: "actions/upload-artifact@v4",
+      with: {
+        name: `gh-calls-\${{ github.job }}${matrix ? "-${{ strategy.job-index }}" : ""}`,
+        path: "${{ runner.temp }}/gh-calls-${{ github.job }}.json",
+        "if-no-files-found": "ignore",
+        overwrite: true,
+      },
+    }),
+  ];
+}
 
 /**
  * The bound a job that is one script long declares.
@@ -409,10 +464,16 @@ export class DefinedJob<TOutputsMap extends Record<string, string> = Record<neve
     // `needs:` is taken out for the same reason in the other direction: the library
     // wants names, and this class takes the jobs themselves. `this.needs()` is what
     // turns them back into names, from the jobs' own `name`.
-    const { if: condition, needs: dependencies, ...rest } = jobProps;
-    super(name, { ...rest, ...(condition === undefined ? {} : { if: condition.toString() }) } as GWT.NormalJob);
+    const { if: condition, needs: dependencies, machinery = WORKTREE_MACHINERY, ...rest } = jobProps;
+    super(name, {
+      ...rest,
+      env: { ...(rest.env as Record<string, string> | undefined), ...ghCallEnv() },
+      ...(condition === undefined ? {} : { if: condition.toString() }),
+    } as GWT.NormalJob);
     if (dependencies && dependencies.length > 0) this.needs(dependencies);
-    if (steps.length > 0) this.addSteps(steps);
+    // Every job ends by recording its `gh` calls, so a job added later is counted
+    // without anyone remembering to; `gh-call-steps.test.ts` holds the exceptions.
+    if (steps.length > 0) this.addSteps([...steps, ...ghCallSteps(machinery, rest.strategy !== undefined)]);
 
     this.outputs = {} as Record<keyof TOutputsMap & string, string>;
     this.rawOutputs = {} as Record<keyof TOutputsMap & string, JobOutputRef>;

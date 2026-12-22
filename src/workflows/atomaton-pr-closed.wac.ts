@@ -432,6 +432,10 @@ export const atomatonPrClosed = new Workflow("atomaton-pr-closed", {
       needs: NOTIFY_AND_AGGREGATE_NEEDS,
     },
     [
+      // Not for the comment, which is a bare `gh`: the closing record step needs the
+      // machinery and bun, which this job did not have.
+      defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+      ...setupBunSteps(),
       new TypedOutputsStep({
         name: "Comment on parent issue",
         shell: "bash",

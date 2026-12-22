@@ -11,7 +11,8 @@
  */
 import { parseArgs } from "node:util";
 import { ghJson } from "../../adapters/github/gh.ts";
-import { parseCoreRateLimit, rateLimitLine } from "../../domain/delivery/api-usage.ts";
+import { appendGhCallLine } from "../../adapters/github/gh-call-file.ts";
+import { ghCallLine, parseCoreRateLimit, rateLimitLine } from "../../domain/delivery/api-usage.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 /** CLI contract for this script, used by the `*.wac.ts` workflows to build a typed argv. */
@@ -26,6 +27,7 @@ function main(): void {
   const phase = values.phase ?? "start";
   try {
     const core = parseCoreRateLimit(ghJson("api", "rate_limit"));
+    if (core !== null) appendGhCallLine(ghCallLine({ coreUsed: { [phase === "end" ? "end" : "start"]: core.used } }));
     console.log(core === null ? `[rate-limit] ${phase} core is missing from the response` : rateLimitLine(phase, core, new Date(core.reset * 1000).toISOString()));
   } catch (error) {
     console.log(`[rate-limit] ${phase} could not be read: ${(error as Error).message.split("\n")[0]}`);
