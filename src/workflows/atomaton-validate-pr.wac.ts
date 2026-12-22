@@ -24,13 +24,13 @@ import { WAIT_CEILING_MINUTES, WAIT_MARGIN_MINUTES } from "../domain/delivery/wa
 // Runs CI against an agent's pull request and decides who works next.
 //
 // It is a workflow of its own rather than steps at the end of the engineer's
-// run, because waiting is the point and the engineer's run is the wrong place to
-// wait: it holds the `atomaton/in-progress` label and the per-issue concurrency
-// group, so several minutes of polling there stalls everything else queued
-// behind that issue. This job holds neither.
+// run, which holds the `atomaton/in-progress` label and the per-issue concurrency
+// group, so waiting for CI there would stall everything else queued behind that
+// issue. This job holds neither. With the shipped CI it does not wait either: it
+// records the wait and ends, and CI's last job dispatches it again (`ci-wait.ts`).
+// A project's own CI workflow has no such job and is polled here.
 //
-// `workflow_dispatch` is the only trigger, and `create_pr` is what dispatches it.
-// It cannot listen for the pull request instead: GitHub starts no workflow run
+// `workflow_dispatch` is the only trigger. It cannot listen for the pull request instead: GitHub starts no workflow run
 // for events GITHUB_TOKEN triggers, and an agent's pull request is created with
 // GITHUB_TOKEN. Dispatch is the documented exception.
 //
