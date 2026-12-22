@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T13:08:48.666Z",
-  "runNumber": "3455",
+  "generatedAt": "2026-12-22T13:11:15.933Z",
+  "runNumber": "3457",
   "issues": [
     {
       "number": 1958,
@@ -31,23 +31,9 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T13:07:38Z"
+              "updatedAt": "2026-12-22T13:11:13Z"
             }
           ]
-        },
-        {
-          "number": 2043,
-          "title": "タグの deploy 待ち（10 秒ごと最大 420 回の polling）をなくす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2043",
-          "state": "running",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T13:08:47Z",
-          "prs": []
         },
         {
           "number": 2042,
@@ -60,7 +46,21 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T13:07:33Z",
+          "updatedAt": "2026-12-22T13:11:12Z",
+          "prs": []
+        },
+        {
+          "number": 2043,
+          "title": "タグの deploy 待ち（10 秒ごと最大 420 回の polling）をなくす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2043",
+          "state": "running",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T13:10:08Z",
           "prs": []
         },
         {
