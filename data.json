@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T14:59:00.593Z",
-  "runNumber": "3482",
+  "generatedAt": "2026-12-22T15:04:48.607Z",
+  "runNumber": "3484",
   "issues": [
     {
       "number": 2055,
@@ -30,7 +30,7 @@
         "done": 0,
         "total": 1
       },
-      "updatedAt": "2026-12-22T14:37:55Z",
+      "updatedAt": "2026-12-22T15:04:30Z",
       "prs": []
     },
     {
@@ -106,23 +106,23 @@
           "number": 2034,
           "title": "計測自身の呼び出し（artifacts/:n/zip 毎時 216 回）を、節約になる範囲まで減らす",
           "url": "https://github.com/yuma-seno/atomaton/issues/2034",
-          "state": "needs",
+          "state": "running",
           "parent": 1958,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T08:04:17Z",
+          "updatedAt": "2026-12-22T15:04:47Z",
           "prs": [
             {
               "number": 2039,
               "title": "Cap the artifacts one metrics report downloads at a constant",
               "url": "https://github.com/yuma-seno/atomaton/pull/2039",
-              "state": "OPEN",
+              "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T14:58:55Z"
+              "updatedAt": "2026-12-22T15:02:11Z"
             }
           ]
         },
@@ -1433,6 +1433,20 @@
       ]
     },
     {
+      "number": 2053,
+      "title": "親・兄弟・子の Issue と PR の今の状態を、API を使わず 1 回で見渡す道具",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2053",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:04:25Z",
+      "prs": []
+    },
+    {
       "number": 2048,
       "title": "shell server stops answering after one command times out",
       "url": "https://github.com/yuma-seno/atomaton/issues/2048",
@@ -1452,7 +1466,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T14:58:58Z"
+          "updatedAt": "2026-12-22T15:02:00Z"
         }
       ]
     },
@@ -1490,7 +1504,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T14:29:45Z"
+          "updatedAt": "2026-12-22T15:04:47Z"
         }
       ]
     },
@@ -1535,20 +1549,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T14:33:53Z",
-      "prs": []
-    },
-    {
-      "number": 2053,
-      "title": "親・兄弟・子の Issue と PR の今の状態を、API を使わず 1 回で見渡す道具",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2053",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T14:28:58Z",
       "prs": []
     },
     {
