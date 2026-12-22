@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T14:07:55.045Z",
-  "runNumber": "3471",
+  "generatedAt": "2026-12-22T14:09:49.437Z",
+  "runNumber": "3472",
   "issues": [
     {
       "number": 1958,
@@ -55,7 +55,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T14:06:37Z"
+              "updatedAt": "2026-12-22T14:09:44Z"
             }
           ]
         },
@@ -310,8 +310,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/2049",
               "state": "OPEN",
               "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T14:04:30Z"
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-22T14:09:25Z"
             }
           ]
         },
@@ -1390,6 +1390,20 @@
       ]
     },
     {
+      "number": 2048,
+      "title": "shell server stops answering after one command times out",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2048",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T14:09:18Z",
+      "prs": []
+    },
+    {
       "number": 2046,
       "title": "shell ツール: コマンドが時間切れになった後、`true` も返らなくなる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2046",
@@ -1412,20 +1426,6 @@
           "updatedAt": "2026-12-22T14:03:44Z"
         }
       ]
-    },
-    {
-      "number": 2048,
-      "title": "shell server stops answering after one command times out",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2048",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T13:54:10Z",
-      "prs": []
     },
     {
       "number": 1974,
