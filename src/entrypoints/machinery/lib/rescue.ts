@@ -15,6 +15,10 @@
  *
  * Nothing of the work tree's `HEAD`, index or files changes on a save.
  *
+ * No save looks inside a submodule or nested repository either: for a gitlink already in
+ * the index, `git add` runs `git status` in that directory, which reads ITS `.git/config`.
+ * So gitlinks are left out of the add, and changes to them are not saved.
+ *
  * ## Restoring is ordinary git
  *
  * It runs before any agent has run in the job, on the checkout the job just made.
@@ -29,6 +33,8 @@ import {
   readFileSync,
   readSync,
   realpathSync,
+  lstatSync,
+  rmdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -44,6 +50,7 @@ import {
 const MAX_BLOB_BYTES = 90 * 1024 * 1024;
 const GIT_TIMEOUT_MS = 180_000;
 const ZERO = "0".repeat(40);
+const GITLINK = "160000";
 const WORKFLOWS_DIR = ".github/workflows/";
 
 interface Result {
@@ -126,6 +133,31 @@ function must(result: Result, what: string): string {
 }
 
 const fields = (output: string): string[] => output.split("\0").filter((part) => part !== "");
+
+type Entries = Map<string, { mode: string; sha: string }>;
+
+/** `ls-files -s -z` or `ls-tree -r -z` output, by path. */
+function entriesOf(output: string): Entries {
+  return new Map(
+    fields(output).map((line) => {
+      const tab = line.indexOf("\t");
+      const [mode, second, third] = line.slice(0, tab).split(" ");
+      return [line.slice(tab + 1), { mode: mode!, sha: second === "blob" || second === "commit" ? third! : second! }];
+    }),
+  );
+}
+
+/** `update-index --index-info` input giving each path what `entries` has for it, or removing it. */
+function indexInfo(paths: Iterable<string>, entries: Entries): string {
+  return [...paths]
+    .map((path) => {
+      const entry = entries.get(path);
+      return entry === undefined ? `0 ${ZERO}\t${path}\0` : `${entry.mode} ${entry.sha} 0\t${path}\0`;
+    })
+    .join("");
+}
+
+const pathOfStage = (line: string): string => line.slice(line.indexOf("\t") + 1);
 
 // ── Reading the work tree's repository as files ────────────────────────────────
 
@@ -262,8 +294,8 @@ function revertInIndex(run: Git, index: string, changes: readonly Change[]): voi
 
 /** What the branch cannot take: nested repositories, and files too large to push. */
 function unpushable(run: Git, changes: readonly Change[]): Change[] {
-  const nested = changes.filter((c) => c.oldMode === "000000" && c.newMode === "160000");
-  const files = changes.filter((c) => c.newMode !== "000000" && c.newMode !== "160000");
+  const nested = changes.filter((c) => c.oldMode === "000000" && c.newMode === GITLINK);
+  const files = changes.filter((c) => c.newMode !== "000000" && c.newMode !== GITLINK);
   if (files.length === 0) return nested;
   const sizes = must(
     run(["cat-file", "--batch-check=%(objectsize)"], { stdin: `${files.map((c) => c.newSha).join("\n")}\n` }),
@@ -315,7 +347,12 @@ function sync(dir: string, state: State): SyncResult {
     must(run(["read-tree", head]), "git read-tree");
     writeFileSync(headMarker, head);
   }
-  const added = run(["add", "-A", "--ignore-errors", "--", "."]);
+  const gitlinks = [...entriesOf(must(run(["ls-files", "-s", "-z"]), "git ls-files"))]
+    .filter(([, entry]) => entry.mode === GITLINK)
+    .map(([path]) => `:(exclude,literal)${path}`);
+  const added = run(["add", "-A", "--ignore-errors", "--pathspec-from-file=-", "--pathspec-file-nul"], {
+    stdin: [".", ...gitlinks].map((spec) => `${spec}\0`).join(""),
+  });
   const unreadable = [...added.stderr.matchAll(/unable to index file '?(.+?)'?$/gm)].map((m) => m[1]!);
   if (added.code !== 0 && unreadable.length === 0) must(added, "git add");
 
@@ -323,6 +360,8 @@ function sync(dir: string, state: State): SyncResult {
   writeFileSync(index, readFileSync(join(dir, "index")));
   const excluded = unpushable(run, changesIn(run, head, index));
   revertInIndex(run, index, excluded);
+  // A nested repository this add found must not stay in the kept index as a gitlink.
+  revertInIndex(run, join(dir, "index"), excluded.filter((c) => c.newMode === GITLINK));
   const skipped = [...unreadable, ...excluded.map((c) => c.path)];
   const tree = must(run(["write-tree"], { index }), "git write-tree").trim();
   const unmerged = mergeHeads.length > 0 ? unmergedEntries(dir, state.worktree, run) : [];
@@ -404,7 +443,7 @@ export function restoreRescue(args: { dir: string; worktree: string; branch: str
   };
   let result: RestoreResult;
   try {
-    result = apply(worktree, branch, state.startHead);
+    result = apply(dir, worktree, branch, state.startHead);
   } catch (error) {
     result = { outcome: "failed", why: error instanceof Error ? error.message : String(error) };
     state.disabled = true;
@@ -413,7 +452,37 @@ export function restoreRescue(args: { dir: string; worktree: string; branch: str
   return result;
 }
 
-function apply(worktree: string, branch: string, head: string): RestoreResult {
+/**
+ * The snapshot of a merge under way holds `HEAD`'s version of every path it could not
+ * take, and the merge commit would keep that, silently undoing what was merged in. Those
+ * paths, and submodules, get what merging the two commits gives instead.
+ */
+function fillFromMerge(dir: string, worktree: string, snapshot: string, meta: SnapshotMeta) {
+  const at = (...a: string[]): Result => git(a, { cwd: worktree });
+  const [incoming, ...more] = meta.mergeHeads;
+  if (incoming === undefined) return { tree: `${snapshot}^{tree}`, unmerged: meta.unmerged, conflicts: [] };
+  if (more.length > 0) throw new Error("the run ended merging more than one commit");
+  const auto = at("merge-tree", "--write-tree", "--no-messages", "-z", meta.head, incoming);
+  if (auto.code !== 0 && auto.code !== 1) must(auto, "git merge-tree");
+  const [autoTree, ...stages] = fields(auto.stdout);
+  const listed = (tree: string): Entries => entriesOf(must(at("ls-tree", "-r", "-z", tree), "git ls-tree"));
+  const merged = listed(autoTree!);
+  const paths = new Set(meta.skipped);
+  for (const [path, entry] of [...listed(meta.head), ...merged]) if (entry.mode === GITLINK) paths.add(path);
+
+  const env = { GIT_INDEX_FILE: join(dir, "restore-index") };
+  const onIndex = (args: string[], stdin?: string): string => must(git(args, { cwd: worktree, env, stdin }), `git ${args[0]}`);
+  onIndex(["read-tree", snapshot]);
+  if (paths.size > 0) onIndex(["update-index", "-z", "--index-info"], indexInfo(paths, merged));
+  const conflicted = stages.filter((line) => paths.has(pathOfStage(line)));
+  return {
+    tree: onIndex(["write-tree"]).trim(),
+    unmerged: [...meta.unmerged.filter((line) => !paths.has(pathOfStage(line))), ...conflicted],
+    conflicts: [...new Set(conflicted.map(pathOfStage))],
+  };
+}
+
+function apply(dir: string, worktree: string, branch: string, head: string): RestoreResult {
   const at = (...a: string[]): Result => git(a, { cwd: worktree });
   const ref = `refs/heads/${branch}`;
   const listed = at("ls-remote", "--exit-code", "origin", ref);
@@ -425,12 +494,14 @@ function apply(worktree: string, branch: string, head: string): RestoreResult {
   if (meta === undefined) throw new Error(`the tip of ${branch} is not a snapshot`);
 
   // A shallow checkout may not reach the commit the two sides share.
-  if (at("merge-base", head, meta.head).code !== 0 && at("rev-parse", "--is-shallow-repository").stdout.trim() === "true") {
+  const unrelated = [head, ...meta.mergeHeads].some((other) => at("merge-base", other, meta.head).code !== 0);
+  if (unrelated && at("rev-parse", "--is-shallow-repository").stdout.trim() === "true") {
     must(at("fetch", "--quiet", "--unshallow", "origin", head, `+${ref}:${local}`), "deepening the checkout");
   }
+  const filled = fillFromMerge(dir, worktree, local, meta);
   // One parent, so the merge base is where the run stood and never the merge it was bringing in.
   const side = must(
-    git(["commit-tree", `${local}^{tree}`, "-p", meta.head, "-m", "rescue"], {
+    git(["commit-tree", filled.tree, "-p", meta.head, "-m", "rescue"], {
       cwd: worktree,
       env: {
         GIT_AUTHOR_NAME: "atomaton",
@@ -449,7 +520,7 @@ function apply(worktree: string, branch: string, head: string): RestoreResult {
   const removed: string[] = [];
   const written: string[] = [];
   for (let i = 0; i + 1 < parts.length; i += 2) (parts[i] === "D" ? removed : written).push(parts[i + 1]!);
-  for (const path of removed) rmSync(join(worktree, path), { force: true });
+  for (const path of removed) removePath(join(worktree, path));
   if (written.length > 0) {
     must(
       git(["--literal-pathspecs", "checkout", tree!, "--pathspec-from-file=-", "--pathspec-file-nul"], {
@@ -461,18 +532,29 @@ function apply(worktree: string, branch: string, head: string): RestoreResult {
   }
   must(at("reset", "--quiet"), "git reset");
 
+  const merging = restoreMerge(worktree, head, { ...meta, unmerged: filled.unmerged }, tree!, [...removed, ...written]);
   return {
     outcome: "restored",
     runId: meta.runId,
     files: removed.length + written.length,
-    conflicts,
-    merging: restoreMerge(worktree, head, meta),
+    conflicts: [...new Set([...conflicts, ...filled.conflicts])],
+    merging,
     skipped: meta.skipped,
   };
 }
 
+/** A removed submodule is a directory, which goes only when nothing is in it. */
+function removePath(path: string): void {
+  try {
+    if (lstatSync(path).isDirectory()) rmdirSync(path);
+    else rmSync(path);
+  } catch {
+    // Already gone, or a directory with content.
+  }
+}
+
 /** Put a merge that was under way back, so its next commit still has both parents. */
-function restoreMerge(worktree: string, head: string, meta: SnapshotMeta): boolean {
+function restoreMerge(worktree: string, head: string, meta: SnapshotMeta, tree: string, changed: readonly string[]): boolean {
   const at = (...a: string[]): Result => git(a, { cwd: worktree });
   const open = meta.mergeHeads.filter((sha) => at("merge-base", "--is-ancestor", sha, head).code !== 0);
   if (open.length === 0) return false;
@@ -483,6 +565,25 @@ function restoreMerge(worktree: string, head: string, meta: SnapshotMeta): boole
   writeFileSync(join(gitDir, "MERGE_HEAD"), `${open.join("\n")}\n`);
   writeFileSync(join(gitDir, "MERGE_MSG"), "Merge the base branch\n");
   writeFileSync(join(gitDir, "MERGE_MODE"), "");
+
+  // Staged, because `add -A` would not pick these up from the files: a submodule's commit,
+  // and a file the merge brought in that an ignore rule matches.
+  const after = entriesOf(must(at("ls-tree", "-r", "-z", tree), "git ls-tree"));
+  const before = entriesOf(must(at("ls-tree", "-r", "-z", head), "git ls-tree"));
+  const gitlinks = changed.filter((path) => (after.get(path) ?? before.get(path))?.mode === GITLINK);
+  if (gitlinks.length > 0) {
+    must(git(["update-index", "-z", "--index-info"], { cwd: worktree, stdin: indexInfo(gitlinks, after) }), "git update-index");
+  }
+  const added = changed.filter((path) => !before.has(path) && after.has(path) && !gitlinks.includes(path));
+  if (added.length > 0) {
+    must(
+      git(["--literal-pathspecs", "add", "--intent-to-add", "--force", "--pathspec-from-file=-", "--pathspec-file-nul"], {
+        cwd: worktree,
+        stdin: added.map((path) => `${path}\0`).join(""),
+      }),
+      "git add",
+    );
+  }
 
   // The unresolved paths stay unresolved, so a commit still has to declare each of them.
   const entries = new Map<string, string[]>();
@@ -533,7 +634,10 @@ export function restoreNotice(result: RestoreResult, branch: string): string | u
     );
   }
   if (result.merging) lines.push("A merge was under way and still is: `commit_and_push` closes it.");
-  if (result.skipped.length > 0) lines.push(`Not saved, so not restored: ${pathList(result.skipped, 50)}.`);
+  if (result.skipped.length > 0) {
+    const held = result.merging ? " They hold what the merge itself gives, without the earlier run's edits." : "";
+    lines.push(`Not saved, so not restored: ${pathList(result.skipped, 50)}.${held}`);
+  }
   return lines.join("\n");
 }
 

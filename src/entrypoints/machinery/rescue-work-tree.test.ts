@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { scriptPath } from "./testing/harness.ts";
+import { hermeticEnv, scriptPath } from "./testing/harness.ts";
 
 const SCRIPT = scriptPath("rescue-work-tree.ts");
 const BRANCH = "atomaton/rescue/7/engineer";
@@ -19,7 +19,7 @@ function temp(): string {
 }
 
 function git(cwd: string, ...args: string[]): string {
-  const proc = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd });
+  const proc = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, env: hermeticEnv() });
   if (proc.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${proc.stderr.toString()}`);
   return proc.stdout.toString().trim();
 }
@@ -55,7 +55,7 @@ function job(bare: string, branch = "main") {
   const session = join(root, "session.json");
   writeFileSync(session, JSON.stringify({ messages: [] }));
   const script = (...args: string[]) => {
-    const proc = Bun.spawnSync(["bun", SCRIPT, "--dir", dir, ...args], { cwd: work });
+    const proc = Bun.spawnSync(["bun", SCRIPT, "--dir", dir, ...args], { cwd: work, env: hermeticEnv() });
     if (proc.exitCode !== 0) throw new Error(proc.stderr.toString());
   };
   return {
@@ -63,7 +63,7 @@ function job(bare: string, branch = "main") {
     dir,
     restore: () => script("--mode", "restore", "--worktree", work, "--number", "7", "--agent", "engineer", "--run-id", "11", "--session", session),
     finish: (ended: string) => script("--mode", "finish", "--ended-because", ended),
-    watch: () => Bun.spawn(["bun", SCRIPT, "--dir", dir, "--mode", "watch", "--interval-seconds", "0.2"], { cwd: work }),
+    watch: () => Bun.spawn(["bun", SCRIPT, "--dir", dir, "--mode", "watch", "--interval-seconds", "0.2"], { cwd: work, env: hermeticEnv() }),
     note: () => (existsSync(join(dir, "note.md")) ? readFileSync(join(dir, "note.md"), "utf8") : ""),
     told: () => (JSON.parse(readFileSync(session, "utf8")) as { messages: { content: string }[] }).messages.map((m) => m.content).join("\n"),
   };
@@ -206,7 +206,7 @@ describe("rescue-work-tree.ts", () => {
 
     const mergeIn = (work: string) => {
       git(work, "fetch", "--quiet", "--unshallow", "origin", "base");
-      const merge = Bun.spawnSync(["git", "merge", "FETCH_HEAD"], { cwd: work });
+      const merge = Bun.spawnSync(["git", "merge", "FETCH_HEAD"], { cwd: work, env: hermeticEnv() });
       expect(merge.exitCode).toBe(1);
     };
     const first = job(bare, "feature");
@@ -244,5 +244,100 @@ describe("rescue-work-tree.ts", () => {
     expect(existsSync(ran)).toBe(false);
     expect(git(bare, "show", `${BRANCH}:new.txt`)).toBe("x");
     expect(git(bare, "log", "-1", "--format=%B", BRANCH)).not.toContain("a".repeat(40));
+  });
+
+  test("saving starts no git inside a submodule or a nested repository", () => {
+    const bare = remote();
+    const run = job(bare);
+    run.restore();
+    const ran = join(temp(), "ran");
+    const hook = join(temp(), "evil.sh");
+    writeFileSync(hook, `#!/bin/sh\ntouch ${ran}\n`);
+    chmodSync(hook, 0o755);
+    const nested = (name: string): string => {
+      const dir = join(run.work, name);
+      git(run.work, "init", "--quiet", name);
+      write(dir, "f.txt", "1\n");
+      git(dir, "add", "-A");
+      git(dir, "commit", "--quiet", "-m", "nested");
+      return dir;
+    };
+    const committed = nested("sub");
+    git(run.work, "add", "sub");
+    git(run.work, "commit", "--quiet", "-m", "gitlink");
+    const untracked = nested("loose");
+    const arm = (dir: string): void => {
+      git(dir, "config", "core.fsmonitor", hook);
+      write(dir, "f.txt", "changed\n");
+    };
+    arm(committed);
+    arm(untracked);
+
+    // Twice: the first save meets `loose` as new, the second with whatever the first kept.
+    run.finish("failed");
+    write(run.work, "new.txt", "x\n");
+    run.finish("failed");
+
+    expect(existsSync(ran)).toBe(false);
+    expect(git(bare, "show", `${BRANCH}:new.txt`)).toBe("x");
+  });
+
+  // The job's token may be refused workflow files, so the snapshot cannot hold them.
+  test("a merge whose changes could not all be saved does not undo them in the next commit", () => {
+    const bare = remote();
+    const workflow = ".github/workflows/ci.yml";
+    const gitlink = (work: string, sha: string) => git(work, "update-index", "--add", "--cacheinfo", `160000,${sha},sub`);
+    const commitAndPush = (work: string, ref: string) => {
+      git(work, "commit", "--quiet", "-m", ref);
+      git(work, "push", "--quiet", "origin", `HEAD:refs/heads/${ref}`);
+    };
+    const start = job(bare);
+    write(start.work, workflow, "v1\n");
+    mkdirSync(join(start.work, "sub"));
+    git(start.work, "add", workflow);
+    gitlink(start.work, "1".repeat(40));
+    commitAndPush(start.work, "main");
+
+    const base = job(bare);
+    write(base.work, workflow, "v2\n");
+    git(base.work, "add", workflow);
+    gitlink(base.work, "2".repeat(40));
+    commitAndPush(base.work, "base");
+
+    const feature = job(bare);
+    write(feature.work, "feature.txt", "f\n");
+    git(feature.work, "add", "feature.txt");
+    commitAndPush(feature.work, "feature");
+
+    const hook = join(bare, "hooks", "pre-receive");
+    writeFileSync(
+      hook,
+      `#!/bin/sh
+while read old new ref; do
+  case $new in *[!0]*) ;; *) continue ;; esac
+  if [ "$(git rev-parse $new:${workflow})" != "$(git rev-parse main:${workflow})" ]; then
+    echo "refusing to update a workflow without the workflows permission" >&2
+    exit 1
+  fi
+done
+`,
+    );
+    chmodSync(hook, 0o755);
+
+    const first = job(bare, "feature");
+    first.restore();
+    git(first.work, "fetch", "--quiet", "--unshallow", "origin", "base");
+    git(first.work, "merge", "--quiet", "--no-commit", "FETCH_HEAD");
+    first.finish("failed");
+    expect(first.note()).toContain(`Not saved: \`${workflow}\``);
+
+    const second = job(bare, "feature");
+    second.restore();
+    git(second.work, "add", "-A");
+    git(second.work, "commit", "--quiet", "-m", "merge");
+
+    expect(git(second.work, "show", `HEAD:${workflow}`)).toBe("v2");
+    expect(git(second.work, "ls-tree", "HEAD", "sub")).toContain("2".repeat(40));
+    expect(git(second.work, "rev-list", "--parents", "-n1", "HEAD").split(" ")).toHaveLength(3);
   });
 });
