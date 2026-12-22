@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T16:52:54.997Z",
-  "runNumber": "453",
+  "generatedAt": "2026-12-22T16:53:39.339Z",
+  "runNumber": "455",
   "issues": [
     {
       "number": 2054,
@@ -1481,6 +1481,20 @@
       ]
     },
     {
+      "number": 2077,
+      "title": "list_prs・list_issues の総件数が取れない（GraphQL の変数名 $repo の渡し忘れ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2077",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:53:38Z",
+      "prs": []
+    },
+    {
       "number": 2075,
       "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
       "url": "https://github.com/yuma-seno/atomaton/issues/2075",
@@ -1520,20 +1534,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T16:51:20Z",
-      "prs": []
-    },
-    {
-      "number": 2077,
-      "title": "list_prs・list_issues の総件数が取れない（GraphQL の変数名 $repo の渡し忘れ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2077",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:49:11Z",
       "prs": []
     },
     {
