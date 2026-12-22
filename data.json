@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T15:35:28.686Z",
-  "runNumber": "3492",
+  "generatedAt": "2026-12-22T15:35:49.697Z",
+  "runNumber": "3494",
   "issues": [
     {
       "number": 1792,
@@ -143,8 +143,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T15:07:48Z",
-          "prs": []
+          "updatedAt": "2026-12-22T15:35:39Z",
+          "prs": [
+            {
+              "number": 2061,
+              "title": "1 回の判断の中の読みを共有し、Issue オブジェクトの読み口を 1 つにする (#2037)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2061",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T15:35:54Z"
+            }
+          ]
         },
         {
           "number": 2034,
@@ -475,7 +485,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T15:33:07Z"
+              "updatedAt": "2026-12-22T15:35:57Z"
             }
           ]
         },
@@ -1375,6 +1385,20 @@
       ]
     },
     {
+      "number": 2052,
+      "title": "reviewer が欠陥を見つけても、エンジニアに渡さず人の番で終わることがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2052",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:35:48Z",
+      "prs": []
+    },
+    {
       "number": 2053,
       "title": "親・兄弟・子の Issue と PR の今の状態を、API を使わず 1 回で見渡す道具",
       "url": "https://github.com/yuma-seno/atomaton/issues/2053",
@@ -1462,20 +1486,6 @@
           "updatedAt": "2026-12-21T12:25:17Z"
         }
       ]
-    },
-    {
-      "number": 2052,
-      "title": "reviewer が欠陥を見つけても、エンジニアに渡さず人の番で終わることがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2052",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:33:10Z",
-      "prs": []
     },
     {
       "number": 1886,
