@@ -26,7 +26,7 @@
  * that is not ISO-8601 therefore fails the read instead of travelling on.
  */
 import { actorOfUserType } from "./actor.ts";
-import { ghGraphqlRead } from "./gh.ts";
+import { ghGraphqlRead, sharedMemo } from "./gh.ts";
 import { AGENT_TAG, DISPATCH_TAG } from "./tags.ts";
 import { effectiveParent, type ParentLinkEvent } from "../../domain/work/effective-parent.ts";
 
@@ -262,11 +262,23 @@ query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) {
 
 /** Reads the histories of every number not read yet. */
 function readMissing(reading: Reading, numbers: Iterable<number>): void {
-  const missing = [...new Set(numbers)].filter((n) => !reading.asked.has(n));
+  // Inside `sharedReads` the unit is the node, not the query: the next hop of a walk asks
+  // for the parent this hop already read, in a batch with other numbers.
+  const memo = sharedMemo();
+  const key = (n: number): string => `history ${reading.repo}#${n}`;
+  const missing = [...new Set(numbers)].filter((n) => {
+    if (reading.asked.has(n)) return false;
+    if (!memo?.has(key(n))) return true;
+    reading.asked.add(n);
+    const history = memo.get(key(n)) as NodeHistory | undefined;
+    if (history) reading.histories.set(n, history);
+    return false;
+  });
   for (let i = 0; i < missing.length; i += BATCH) {
     const chunk = missing.slice(i, i + BATCH);
     for (const n of chunk) reading.asked.add(n);
     readBatch(reading, chunk);
+    for (const n of chunk) memo?.set(key(n), reading.histories.get(n));
   }
 }
 

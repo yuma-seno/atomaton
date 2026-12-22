@@ -29,6 +29,7 @@
  */
 import { parseArgs } from "node:util";
 import { ghRead } from "../../adapters/github/gh.ts";
+import { readIssueField } from "../../adapters/github/issue-object.ts";
 import { doneBody, gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../adapters/github/launch-gate-thread.ts";
 import { commentOn } from "../../adapters/github/comments.ts";
 import { listComments, type Comment } from "../../adapters/github/thread.ts";
@@ -239,7 +240,7 @@ export function liveDeps(repo: string, parent: number, runId: string): GateDeps 
     childProblem: (issue) => {
       const checked = childCheck(repo, issue, parent);
       if (!checked.child) return checked.unreadable ? `could not read its parent (${checked.what})` : `not a child of #${parent} (${checked.what})`;
-      const state = ghRead("api", `repos/${repo}/issues/${issue}`, "--jq", ".state");
+      const state = readIssueField(repo, issue, "state");
       if (state.code !== 0) return "its state could not be read";
       return state.stdout.trim() === "open" ? undefined : "it is not open";
     },

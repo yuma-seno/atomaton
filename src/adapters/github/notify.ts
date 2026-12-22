@@ -41,7 +41,8 @@
  * Never throws for missing data -- callers treat an empty result as
  * "nobody to notify".
  */
-import { gh } from "./gh.ts";
+import { sharedReads } from "./gh.ts";
+import { readIssueObject } from "./issue-object.ts";
 import { NOTIFY_TAG, PARENT_ISSUE_TAG } from "./tags.ts";
 import { parentChain, parentIssueOf, type ParentIssue } from "./parent-issue.ts";
 import { actorOfUserType } from "./actor.ts";
@@ -92,18 +93,16 @@ function repositoryOwner(repo: string): string {
  * degradation impossible to find afterwards.
  */
 function fetchIssueLookup(repo: string, number: number): IssueLookup {
-  const { code, stderr, stdout } = gh(
-    "api", `repos/${repo}/issues/${number}`,
-    // `is_pr` decides which way the walk goes up, and this endpoint answers for both
-    // kinds, which is why it is asked here rather than guessed from the number.
-    "--jq", "{body: .body, login: .user.login, type: .user.type, is_pr: (.pull_request != null)}",
-  );
+  const { code, stderr, stdout } = readIssueObject(repo, number);
   if (code !== 0 || !stdout.trim()) {
     log(`WARN could not read issue #${number} to resolve a mention: ${stderr.trim() || `gh exited ${code}`}`);
     return {};
   }
   try {
-    return JSON.parse(stdout) as IssueLookup;
+    const issue = JSON.parse(stdout) as { body?: string; user?: { login?: string; type?: string }; pull_request?: unknown };
+    // `is_pr` decides which way the walk goes up, and this endpoint answers for both
+    // kinds, which is why it is asked here rather than guessed from the number.
+    return { body: issue.body, login: issue.user?.login, type: issue.user?.type, is_pr: issue.pull_request != null };
   } catch {
     log(`WARN issue #${number} lookup was not valid JSON; no mention will be resolved from it`);
     return {};
@@ -122,6 +121,10 @@ function nativeParentOf(repo: string, issue: number): number | undefined {
 }
 
 export function resolveNotify(repo: string, number: number): string {
+  return sharedReads(() => walkForRequester(repo, number));
+}
+
+function walkForRequester(repo: string, number: number): string {
   // The walk is `parentChain`'s, so the depth limit and the cycle guard are the same
   // ones `workspace-scope.ts` uses. It used to be written out here with its own
   // `MAX_HOPS = 10`, which had drifted from the other copy's 6.

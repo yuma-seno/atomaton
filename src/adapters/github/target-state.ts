@@ -27,7 +27,7 @@
  * becomes `unknown`. Without that, a blip would stall a chain that had nothing wrong
  * with it.
  */
-import { ghRead } from "./gh.ts";
+import { readIssueObject } from "./issue-object.ts";
 import { issueOutcome, pullRequestOutcome } from "./outcome.ts";
 import type { TargetState } from "../../domain/work/closed-target.ts";
 import type { NodeType } from "../../domain/work/node-type.ts";
@@ -49,8 +49,7 @@ interface IssueOrPr {
  * with an exception.
  */
 export function readTargetState(number: number | string, repo?: string): TargetState {
-  const path = repo ? `repos/${repo}/issues/${number}` : `repos/{owner}/{repo}/issues/${number}`;
-  const { code, stdout, stderr } = ghRead("api", path);
+  const { code, stdout, stderr } = readIssueObject(repo || undefined, number);
   if (code !== 0) {
     return { known: false, why: (stderr || stdout || `gh exited ${code}`).trim().split("\n")[0] ?? "" };
   }

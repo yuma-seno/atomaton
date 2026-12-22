@@ -38,6 +38,7 @@
  * leaves work running with nobody told.
  */
 import { gh, ghRead } from "./gh.ts";
+import { readIssueObject } from "./issue-object.ts";
 import { commentOn, commentOnVerified } from "./comments.ts";
 import { issueLinks } from "./issue-links.ts";
 import { startedAtOf } from "./link-history.ts";
@@ -114,7 +115,7 @@ function runningOn(repo: string, number: number, merged: boolean): { running: bo
 
 /** One node, read through the endpoint that answers for an issue and a pull request alike. */
 function readNode(repo: string, number: number): { node?: WorkNode; problem?: string } {
-  const { code, stdout, stderr } = ghRead("api", `repos/${repo}/issues/${number}`);
+  const { code, stdout, stderr } = readIssueObject(repo, number);
   if (code !== 0) {
     return { problem: `could not read #${number}: ${(stderr || stdout).trim().split("\n")[0] ?? ""}` };
   }

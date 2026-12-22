@@ -6,6 +6,7 @@
  * request one extra hop first, because a pull request's link to its issue is the
  * `atomaton:parent-issue` tag rather than a sub-issue relationship.
  */
+import { sharedReads } from "./gh.ts";
 import { readPullRequest } from "./pull-request.ts";
 import { parentChain, parentIssueOf, type ParentIssue } from "./parent-issue.ts";
 import { PARENT_ISSUE_TAG } from "./tags.ts";
@@ -44,6 +45,10 @@ export function issueOfPullRequest(repo: string, number: number): number | undef
  * sharing says so instead of looking normal.
  */
 export function resolveWorkspaceScope(repo: string, type: string, number: string | number): WorkspaceScope {
+  return sharedReads(() => walkToRoot(repo, type, number));
+}
+
+function walkToRoot(repo: string, type: string, number: string | number): WorkspaceScope {
   const target = Number(number);
   if (!Number.isFinite(target) || target <= 0) {
     return workspaceScope(number, [], `"${number}" is not an issue or pull request number`);

@@ -34,7 +34,8 @@
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { parentIssueOf } from "../../adapters/github/parent-issue.ts";
-import { ghJson, ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+import { ghJson, ghPaginated, sharedReads, type RunResult } from "../../adapters/github/gh.ts";
+import { readIssueObject } from "../../adapters/github/issue-object.ts";
 import { tidyLinks } from "../../adapters/github/link-cleanup.ts";
 import { readPullRequestDiff, readPullRequestObject } from "../../adapters/github/pull-request.ts";
 import { AGENT_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, withoutTags } from "../../adapters/github/tags.ts";
@@ -213,11 +214,7 @@ function threadComments(unread: string[], what: string, repo: string, number: nu
  * about unexpected input, which reads as a bug here rather than as the API call
  * that actually failed.
  */
-function requiredJson<T>(what: string, ...args: string[]): T {
-  // `ghRead`, because this is the call that has to succeed for the run to exist at
-  // all, and one HTTP 504 on a pull request lookup ended a run that had nothing wrong
-  // with it. Every caller here is a plain GET.
-  const { code, stdout, stderr } = ghRead(...args);
+function parsedOrThrow<T>(what: string, { code, stdout, stderr }: RunResult): T {
   if (code !== 0) {
     throw new Error(`Could not fetch ${what}, which a run cannot proceed without: ${stderr || stdout}`);
   }
@@ -233,7 +230,7 @@ function fetchIssueEvents(
   commentType: string,
   idPrefix: string,
 ): GithubEvent[] {
-  const issue = requiredJson<GhIssueApi>(`issue #${issueNum}`, "api", `repos/${owner}/${repo}/issues/${issueNum}`);
+  const issue = parsedOrThrow<GhIssueApi>(`issue #${issueNum}`, readIssueObject(`${owner}/${repo}`, issueNum));
 
   // The parent, in the body event itself, because a sub-issue's run otherwise never
   // sees its parent anywhere: it would have to know to call `get_issue` and read the
@@ -501,6 +498,11 @@ export function fetchEvents(
 }
 
 function main(): void {
+  // Nothing here writes or waits: the run's context is one look at the thread.
+  sharedReads(assemble);
+}
+
+function assemble(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
     options: {

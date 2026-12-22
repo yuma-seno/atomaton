@@ -26,7 +26,7 @@
  * the number it was dispatching onto, and a guard that each of them has to remember is
  * one the fifth will not have. See #827.
  */
-import { dispatchWorkflowRetrying, gh } from "../../adapters/github/gh.ts";
+import { dispatchWorkflowRetrying, gh, sharedReads } from "../../adapters/github/gh.ts";
 import { dispatchableWorkflow, RUNNER_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { logDispatch, logOp } from "../../adapters/runner/ops-log.ts";
 import { nodeNumber } from "../runner/run-node.ts";
@@ -1524,8 +1524,12 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
   }
 
   const target = Number(d.number);
-  const commandedAt = personCommandAt(d);
-  const chain = readStartChain(d.repo ?? "{owner}/{repo}", target);
+  // One judgment, "may this start now": the command and the chain come from one look at
+  // the thread. Everything after it reads afresh.
+  const { commandedAt, chain } = sharedReads(() => ({
+    commandedAt: personCommandAt(d),
+    chain: readStartChain(d.repo ?? "{owner}/{repo}", target),
+  }));
   const verdict = startBlocker(chain, commandedAt ?? Number.NEGATIVE_INFINITY);
   const commandedByPerson = commandedAt !== undefined;
   if (verdict.kind === "unreadable") {

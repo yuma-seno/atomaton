@@ -28,7 +28,8 @@
 import { parseArgs } from "node:util";
 import { cutPlanOf, startOf } from "../../adapters/github/branch-placement.ts";
 import { collectIssueBranches, resumableBranch } from "../../adapters/github/issue-branches.ts";
-import { ghRead } from "../../adapters/github/gh.ts";
+import { ghRead, sharedReads } from "../../adapters/github/gh.ts";
+import { readIssueObject } from "../../adapters/github/issue-object.ts";
 import { getBaseBranch } from "../../adapters/runner/config.ts";
 import { followUpBranchOf } from "../../domain/machinery/update-follow-up.ts";
 
@@ -55,7 +56,7 @@ function log(message: string): void {
  * an issue body anybody may write, which `followUpBranchOf` restricts to update branches.
  */
 function followUpBranch(repo: string, issue: number): string {
-  const read = ghRead("api", `repos/${repo}/issues/${issue}`);
+  const read = readIssueObject(repo, issue);
   if (read.code !== 0) return "";
   let parsed: { body?: unknown; state?: unknown };
   try {
@@ -133,4 +134,5 @@ function main(): void {
   writeStepOutput({ branch, stack, base: branch === "" && stack === "" ? getBaseBranch() : "" });
 }
 
-if (import.meta.main) main();
+// Reads and, at most, writes; nothing waits for somebody else to change a node.
+if (import.meta.main) sharedReads(main);

@@ -22,7 +22,7 @@
  */
 import { parseArgs } from "node:util";
 import { dispatchAgentOnResumedIssue } from "../../adapters/actions/dispatch-targets.ts";
-import { ghRead } from "../../adapters/github/gh.ts";
+import { readIssueObject } from "../../adapters/github/issue-object.ts";
 import { RESUMED_BY_TAG, WAITING_ISSUE_TAG } from "../../adapters/github/tags.ts";
 import { listComments } from "../../adapters/github/thread.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
@@ -46,7 +46,7 @@ function main(): void {
 
   // Read from the API rather than the event payload, so a re-run decides on what the
   // issue is now.
-  const read = ghRead("api", `repos/${repo}/issues/${closed}`);
+  const read = readIssueObject(repo, closed);
   if (read.code !== 0) {
     console.error(`::error::Could not read #${closed}: ${(read.stderr || read.stdout).trim()}`);
     process.exit(1);

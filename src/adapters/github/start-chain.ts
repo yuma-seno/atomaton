@@ -9,7 +9,8 @@
 import { isMerged } from "../../domain/work/closed-target.ts";
 import type { ChainNode } from "../../domain/work/start-blocker.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
-import { ghRead } from "./gh.ts";
+import { sharedReads } from "./gh.ts";
+import { readIssueField } from "./issue-object.ts";
 import { parentChain, parentIssueOf, type ParentIssue } from "./parent-issue.ts";
 import { PARENT_ISSUE_TAG, STOP_TAG } from "./tags.ts";
 import { readers, threadOrUnreadable } from "./thread.ts";
@@ -26,6 +27,10 @@ import { readTargetState } from "./target-state.ts";
  * ancestor nobody could name is an ancestor nobody could check.
  */
 export function readStartChain(repo: string, number: number, ownRun?: number): ChainNode[] {
+  return sharedReads(() => walkStartChain(repo, number, ownRun));
+}
+
+function walkStartChain(repo: string, number: number, ownRun: number | undefined): ChainNode[] {
   const chain: ChainNode[] = [];
   const read = (current: number): { data: ChainNode; parent: ParentIssue } => {
     const state = readTargetState(current, repo);
@@ -54,7 +59,7 @@ export function readStartChain(repo: string, number: number, ownRun?: number): C
 
 /** A pull request's parent: the tag in its body, and none is a root. */
 function tagParentOf(repo: string, number: number): ParentIssue {
-  const { code, stdout, stderr } = ghRead("api", `repos/${repo}/issues/${number}`, "--jq", ".body");
+  const { code, stdout, stderr } = readIssueField(repo, number, "body");
   if (code !== 0) return { known: false, why: (stderr || stdout || `gh exited ${code}`).trim().split("\n")[0] ?? "" };
   return { known: true, parent: PARENT_ISSUE_TAG.readProse(stdout) ?? 0 };
 }

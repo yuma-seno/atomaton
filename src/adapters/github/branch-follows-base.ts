@@ -9,7 +9,7 @@
  * `true` also answers for an issue with no branch of its own on origin: there is nothing
  * of it to be behind. `undefined` is "could not tell", which a caller treats as no.
  */
-import { ghRead } from "./gh.ts";
+import { ghRead, sharedReads } from "./gh.ts";
 import { parentChain, parentIssueOf } from "./parent-issue.ts";
 import { workBranchOf } from "./branch-placement.ts";
 import { baseBranch } from "./branch-reads.ts";
@@ -26,7 +26,7 @@ export function branchFollowsBase(repo: string, issue: number): boolean | undefi
   }
   if (!own.branch || !own.present) return true;
 
-  const hops = [...parentChain(issue, (n) => ({ data: null, parent: parentIssueOf(repo, n) }))];
+  const hops = sharedReads(() => [...parentChain(issue, (n) => ({ data: null, parent: parentIssueOf(repo, n) }))]);
   const top = hops[hops.length - 1]!.parent;
   if (!top.known) {
     log(`WARN ${top.why}`);

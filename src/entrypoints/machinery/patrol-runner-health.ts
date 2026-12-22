@@ -17,6 +17,7 @@
  */
 import { parseArgs } from "node:util";
 import { gh, ghJson } from "../../adapters/github/gh.ts";
+import { readIssueField } from "../../adapters/github/issue-object.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { judgeRun, runHasJobs } from "../../adapters/github/run-status.ts";
 import {
@@ -113,7 +114,8 @@ function syncJoblessNotice(repo: string, jobless: readonly StalledRun[]): void {
   let existing: string | null = null;
   if (notice > 0) {
     try {
-      existing = ghJson<{ body?: string | null }>("api", `repos/${repo}/issues/${notice}`)?.body ?? null;
+      const read = readIssueField(repo, notice, "body");
+      existing = read.code === 0 ? read.stdout : null;
     } catch {
       existing = null;
     }

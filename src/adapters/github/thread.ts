@@ -34,6 +34,7 @@
  * reader belongs beside the other modules that read a thread, not in either caller.
  */
 import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
+import { readIssueField } from "./issue-object.ts";
 import {
   AGENT_TAG,
   DISPATCHED_BY_TAG,
@@ -442,7 +443,7 @@ function readThread(
   number: string | number,
   excludeCommentId?: string | number,
 ): { body: string; entries: DatedEntry[]; shaped: ShapedThread<DatedEntry> } {
-  const issue = ghRead("api", `repos/${repo}/issues/${number}`, "--jq", ".body");
+  const issue = readIssueField(repo, number, "body");
   mustSucceed(issue, `read #${number}`);
 
   const entries = listEntries(repo, number, excludeCommentId);

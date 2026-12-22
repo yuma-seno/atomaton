@@ -118,7 +118,7 @@
  * Writes `claimed=true|false` and `ask=<id>` to $GITHUB_OUTPUT.
  */
 import { parseArgs } from "node:util";
-import { gh, mustSucceed } from "../../adapters/github/gh.ts";
+import { gh, ghRead, mustSucceed, sharedReads } from "../../adapters/github/gh.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
 import { listComments, readers } from "../../adapters/github/thread.ts";
@@ -173,7 +173,7 @@ function runFinishedOn(repo: string, run: number): boolean {
  * which holds nothing against the run, since no stop is newer than now.
  */
 function askTime(repo: string, ask: number): number {
-  const { code, stdout } = gh("api", `repos/${repo}/issues/comments/${ask}`, "--jq", ".created_at");
+  const { code, stdout } = ghRead("api", `repos/${repo}/issues/comments/${ask}`, "--jq", ".created_at");
   const at = code === 0 ? Date.parse(stdout.trim()) : Number.NaN;
   return Number.isNaN(at) ? Date.now() : at;
 }
@@ -449,7 +449,7 @@ async function main(): Promise<void> {
     // `since` is the ask's own time, so a stop the person withdrew by asking again is
     // not held against this run. An unreadable node is not a stopped one, the same as
     // `dispatchRunner`. Nothing is posted: a notice on a merged pull request is the defect.
-    const verdict = startBlocker(readStartChain(repo, number, runId), askTime(repo, ask));
+    const verdict = sharedReads(() => startBlocker(readStartChain(repo, number, runId), askTime(repo, ask)));
     if (verdict.kind === "blocked") {
       console.error(
         `claim-turn: #${verdict.node} is ${verdict.reason}; releasing the claim on #${number} without starting the agent`,

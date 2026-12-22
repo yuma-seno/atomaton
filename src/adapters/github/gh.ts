@@ -94,8 +94,36 @@ function ghCommand(): string[] {
   return fake ? [process.execPath, fake] : ["gh"];
 }
 
+let shared: Map<string, unknown> | undefined;
+
+/**
+ * Run one judgment with its reads shared: inside `judge`, the same `ghRead` (and so the
+ * same `ghGraphqlRead`) is asked once, and any other call through `gh` drops everything
+ * read so far.
+ *
+ * Opt-in and synchronous, because a judgment is built from the node as it stands when it
+ * is made: a read-back, a race check or a poll is there to see somebody else's change, so
+ * never put one that sleeps between reads inside.
+ */
+export function sharedReads<T>(judge: () => T): T {
+  if (shared !== undefined) return judge();
+  shared = new Map();
+  try {
+    return judge();
+  } finally {
+    shared = undefined;
+  }
+}
+
+/** The current scope's memo, for a reader whose unit is smaller than one call (`link-history.ts`). */
+export function sharedMemo(): Map<string, unknown> | undefined {
+  return shared;
+}
+
 /** Run the `gh` CLI. Refuses an argv that starts a workflow run — see `refuseDispatch`. */
 export function gh(...args: string[]): RunResult {
+  // Not known to be a read, so taken for a write.
+  shared?.clear();
   return runGh(args);
 }
 
@@ -162,6 +190,7 @@ function runGh(args: string[], env?: Record<string, string | undefined>): RunRes
  * dispatch itself arrives here.
  */
 function runDispatch(argv: string[]): RunResult {
+  shared?.clear();
   countCall(argv);
   return run([...ghCommand(), ...argv]);
 }
@@ -191,6 +220,7 @@ function runDispatch(argv: string[]): RunResult {
  * makes per call or not at all.
  */
 export function ghAs(token: UpdateToken, ...args: string[]): RunResult {
+  shared?.clear();
   return runGh(args, { ...process.env, GH_TOKEN: token });
 }
 
@@ -210,7 +240,12 @@ export function ghAs(token: UpdateToken, ...args: string[]): RunResult {
  * its call changes nothing.
  */
 export function ghRead(...args: string[]): RunResult {
-  return retryRead(args, () => gh(...args));
+  const key = JSON.stringify(args);
+  const held = shared?.get(key) as RunResult | undefined;
+  if (held !== undefined) return held;
+  const result = retryRead(args, () => runGh(args));
+  if (result.code === 0) shared?.set(key, result);
+  return result;
 }
 
 /**

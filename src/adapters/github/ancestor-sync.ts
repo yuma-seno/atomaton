@@ -15,7 +15,7 @@
  * Best-effort: a read that fails, a 404, or any refusal other than a conflict answers
  * `unknown`, never a throw, so the caller can carry on without the sync.
  */
-import { gh } from "./gh.ts";
+import { gh, sharedReads } from "./gh.ts";
 import { parentChain, parentIssueOf } from "./parent-issue.ts";
 import { workBranchOf } from "./branch-placement.ts";
 import { baseBranch } from "./branch-reads.ts";
@@ -44,7 +44,7 @@ function unknown(why: string): AncestorSync {
 
 export function syncAncestorBranches(repo: string, issue: number): AncestorSync {
   // The issue first, then each ancestor up to the root.
-  const hops = [...parentChain(issue, (n) => ({ data: null, parent: parentIssueOf(repo, n) }))];
+  const hops = sharedReads(() => [...parentChain(issue, (n) => ({ data: null, parent: parentIssueOf(repo, n) }))]);
   const last = hops[hops.length - 1]!;
   if (!last.parent.known) return unknown(last.parent.why);
   const ancestors = hops.slice(1).map((hop) => hop.number).reverse();

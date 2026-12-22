@@ -6,7 +6,8 @@
  * as a participant" answered differently in two files is two policies nobody
  * decided on. What is done with the answer is `domain/work/mention.ts`.
  */
-import { gh } from "./gh.ts";
+import { gh, type RunResult } from "./gh.ts";
+import { readIssueObject } from "./issue-object.ts";
 import { listComments } from "./thread.ts";
 
 export interface Participant {
@@ -54,8 +55,7 @@ export function participantAccounts(repo: string, number: string | number): Part
     found.set(login, (seen ?? true) && bot);
   };
 
-  const collect = (args: string[], read: (json: unknown) => unknown[]) => {
-    const { code, stdout } = gh(...args);
+  const collect = ({ code, stdout }: RunResult, read: (json: unknown) => unknown[]) => {
     if (code !== 0) return;
     try {
       for (const person of read(JSON.parse(stdout))) {
@@ -67,7 +67,7 @@ export function participantAccounts(repo: string, number: string | number): Part
     }
   };
 
-  collect(["api", `repos/${repo}/issues/${number}`], (json) => {
+  collect(readIssueObject(repo, number), (json) => {
     const issue = json as { user?: { login?: string; type?: string } };
     return issue.user ? [{ login: issue.user.login, bot: issue.user.type === "Bot" }] : [];
   });
@@ -83,7 +83,7 @@ export function participantAccounts(repo: string, number: string | number): Part
   } catch {
     // Same as a failed read above: nothing confirmed, so nothing exempt.
   }
-  collect(["api", `repos/${repo}/collaborators`, "--paginate"], (json) =>
+  collect(gh("api", `repos/${repo}/collaborators`, "--paginate"), (json) =>
     (json as { login?: string; type?: string }[]).map((person) => ({
       login: person.login,
       bot: person.type === "Bot",
