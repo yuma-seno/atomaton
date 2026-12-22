@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T16:53:39.339Z",
-  "runNumber": "455",
+  "generatedAt": "2026-12-22T16:59:23.849Z",
+  "runNumber": "1735",
   "issues": [
     {
       "number": 2054,
@@ -85,8 +85,8 @@
           "url": "https://github.com/yuma-seno/atomaton/pull/2070",
           "state": "OPEN",
           "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T16:32:32Z"
+          "checks": "FAILURE",
+          "updatedAt": "2026-12-22T16:57:56Z"
         }
       ]
     },
@@ -497,7 +497,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T16:52:15Z"
+          "updatedAt": "2026-12-22T16:57:08Z"
         }
       ]
     },
@@ -1481,9 +1481,9 @@
       ]
     },
     {
-      "number": 2077,
-      "title": "list_prs・list_issues の総件数が取れない（GraphQL の変数名 $repo の渡し忘れ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2077",
+      "number": 2071,
+      "title": "ダッシュボードのバグを改善",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2071",
       "state": "running",
       "parent": null,
       "children": [],
@@ -1491,21 +1491,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T16:53:38Z",
-      "prs": []
-    },
-    {
-      "number": 2075,
-      "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2075",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:52:53Z",
+      "updatedAt": "2026-12-22T16:59:22Z",
       "prs": []
     },
     {
@@ -1519,7 +1505,35 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T16:52:47Z",
+      "updatedAt": "2026-12-22T16:57:31Z",
+      "prs": []
+    },
+    {
+      "number": 2077,
+      "title": "list_prs・list_issues の総件数が取れない（GraphQL の変数名 $repo の渡し忘れ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2077",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:55:49Z",
+      "prs": []
+    },
+    {
+      "number": 2075,
+      "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2075",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:55:21Z",
       "prs": []
     },
     {
@@ -1650,6 +1664,34 @@
       "prs": []
     },
     {
+      "number": 2080,
+      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:57:30Z",
+      "prs": []
+    },
+    {
+      "number": 2079,
+      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2079",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:56:00Z",
+      "prs": []
+    },
+    {
       "number": 2072,
       "title": "search ツール：キャッシュ復元に失敗すると reranker の読み込みが 45 秒の上限に入り、並べ直しなしで返る",
       "url": "https://github.com/yuma-seno/atomaton/issues/2072",
@@ -1661,20 +1703,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T16:49:33Z",
-      "prs": []
-    },
-    {
-      "number": 2071,
-      "title": "ダッシュボードのバグを改善",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2071",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:49:32Z",
       "prs": []
     },
     {
@@ -10894,54 +10922,6 @@
       },
       "updatedAt": "2026-12-08T16:35:07Z",
       "prs": []
-    },
-    {
-      "number": 1104,
-      "title": "エージェントのコメントをもっと単純な平文にする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1104",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-08T15:41:29Z",
-      "prs": [
-        {
-          "number": 1106,
-          "title": "Rewrite the agent report contract as a plain reply",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1106",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-08T15:37:58Z"
-        }
-      ]
-    },
-    {
-      "number": 1097,
-      "title": "配布物の delegate_large が Responses 経路で恒常的に失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1097",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-08T13:09:47Z",
-      "prs": [
-        {
-          "number": 1100,
-          "title": "Switch delegate_large and delegate_readonly_large to the chat-completions route",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1100",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-08T12:47:05Z"
-        }
-      ]
     }
   ]
 }
