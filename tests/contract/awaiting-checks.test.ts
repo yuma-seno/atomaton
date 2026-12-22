@@ -403,11 +403,10 @@ describe("the wiring in the generated workflows (#937)", () => {
   /**
    * The arm is not stood down by a dispatch that already happened (#937 review).
    *
-   * `check_merge_readiness` starts a validation itself for a required check that has
-   * never run, and that dispatch names no ask — so the verdict's own dispatch takes its
-   * request from the pull request's thread instead (#1230), and the hold that tool posted
-   * is taken down either way: by the verdict when it dispatches nobody, and by the
-   * dispatch when the agent it named was not started. There is therefore no "already
+   * `create_pr` and `commit_and_push` start a validation that names no ask — so the
+   * verdict's own dispatch takes its request from the pull request's thread instead
+   * (#1230), and the hold they posted is taken down either way: by the verdict when it
+   * dispatches nobody, and by the dispatch when the agent it named was not started. There is therefore no "already
    * watched" suppression anywhere: the arm step's only gate is the ending's own output,
    * and it always carries an ask.
    */
