@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T12:39:55.822Z",
-  "runNumber": "3449",
+  "generatedAt": "2026-12-22T12:40:47.771Z",
+  "runNumber": "1707",
   "issues": [
     {
       "number": 1958,
@@ -46,7 +46,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T12:38:21Z",
+          "updatedAt": "2026-12-22T12:40:46Z",
           "prs": []
         },
         {
@@ -1285,8 +1285,17 @@
         "done": 5,
         "total": 6
       },
-      "updatedAt": "2026-12-22T12:36:19Z",
+      "updatedAt": "2026-12-22T12:40:33Z",
       "prs": [
+        {
+          "number": 2041,
+          "title": "Declare release.bump for this repository (#1991)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2041",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T12:40:31Z"
+        },
         {
           "number": 2033,
           "title": "Release as a pull request that bumps the version (#1991, L1–L5)",
