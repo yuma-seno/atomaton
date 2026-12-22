@@ -50,7 +50,7 @@ const runStatus = (status: string): FakeGhRule => ({
 const parentThread = (...extra: unknown[]) =>
   thread(12, [
     person(900, "/atomaton"),
-    bot(555, `${DISPATCH_TAG.write("atomaton")}\n${DISPATCHES_TAG.write(900)}`),
+    bot(555, `${DISPATCH_TAG.write("atomaton")}\n${DISPATCHES_TAG.write({ kind: "comment", id: 900 })}`),
     ...extra,
   ]);
 

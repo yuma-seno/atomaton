@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { makeConfigDir, runWithFakeGh, scriptPath, unlinkedIssue } from "./testing/harness.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { wasLaunched } from "../../domain/work/thread.ts";
@@ -77,6 +77,7 @@ const BODY = [
 describe("dispatch-post-merge.ts", () => {
   test("re-invokes the origin agent when the parent is open", () => {
     const r = run(BODY, [
+      ...unlinkedIssue(17),
       // The trigger comment, then the dispatch. `dispatchRunner` posts its marker
       // (`--jq .id`), reads the thread to confirm it (`--paginate`), then dispatches.
       // The thread read must SHOW the marker id 555: that is the freshness probe, and
@@ -140,6 +141,7 @@ describe("dispatch-post-merge.ts", () => {
 
   test("re-invokes the agent a tag on the thread names, when the body names none", () => {
     const r = run("just a body with no tags", [
+      ...unlinkedIssue(17),
       { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
       {
         match: ["api", "issues/17/comments", "--paginate"],

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeConfigDir, removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { makeConfigDir, removeTemp, runWithFakeGh, scriptPath, unlinkedIssue } from "./testing/harness.ts";
 
 /**
  * The half of `report-config-findings.ts` that starts the agent.
@@ -60,6 +60,7 @@ describe("report-config-findings starting the agent", () => {
     const { dir, path } = logFile();
     try {
       const r = run(path, [
+        ...unlinkedIssue(321),
         { match: ["issue", "list"], stdout: "" },
         { match: ["issue", "create"], stdout: "https://github.com/o/r/issues/321" },
         { match: ["api", "issues/321/comments", "POST"], stdout: "700" },
