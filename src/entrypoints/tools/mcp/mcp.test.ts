@@ -150,6 +150,16 @@ function issueLinksGraphql(
 }
 
 /**
+ * No sub-issue and no pull request under `number`. A dispatch onto an issue reads this first
+ * and starts nobody when it cannot (#2083), so a test that expects a start has to answer it.
+ * The links query only: for the history of `number` itself, the test's own rules answer, and
+ * a test with none lists all of `issueLinksGraphql(number)` instead.
+ */
+function nothingUnder(number: number): FakeGhRule {
+  return issueLinksGraphql(number).at(-1)!;
+}
+
+/**
  * Send one JSON-RPC request to a server and resolve its first response line.
  *
  * `timeoutMs` is a parameter rather than a fixed five seconds because how long a
@@ -3857,6 +3867,7 @@ describe("mcp/github.ts", () => {
     const callsOf = (log: string): string[][] =>
       readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
     const ownerThread: FakeGhRule[] = [
+      nothingUnder(7),
       { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
       { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 900, user: { login: "github-actions[bot]", type: "Bot" }, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
       { match: ["api", "issues/7"], stdout: JSON.stringify({ state: "open" }) },
@@ -4240,6 +4251,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: log,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...issueLinksGraphql(13),
               // Listed before the state rule: the state read's path is a substring of
               // these, and the fake takes the first match.
               { match: ["api", "issues/13/comments", "POST"], stdout: "900" },
@@ -4337,6 +4349,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: log,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...issueLinksGraphql(644),
               { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
               // Both comments posted on this path: the report, then the directive.
               { match: ["issue", "comment", "--body"], stdout: "https://github.com/owner/repo/issues/644#issuecomment-900" },
@@ -4415,6 +4428,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: log,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...issueLinksGraphql(644),
               { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
               // The duplicate's reply goes through `commentOnDetailed` — `gh issue
               // comment`, which reports whether it landed — while the dispatch marker
@@ -5320,6 +5334,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              nothingUnder(300),
               // The merge gate. The base branch is an issue branch, so the merge's
               // own CD dispatch is skipped (a sub-issue's merge never deploys).
               {
@@ -7127,6 +7142,7 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            nothingUnder(7),
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
             ...parentChain(7, 3),
@@ -7241,6 +7257,7 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            nothingUnder(7),
             // A conclusion, and then a plain dispatch marker — the shape the machinery
             // writes for a person's own comment, which is a round asked for after it.
             { match: ["api", "issues/3/comments"], stdout: JSON.stringify([
@@ -7373,6 +7390,7 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_MACHINERY_ROOT: machinery,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            nothingUnder(7), nothingUnder(8),
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
             ...parentChain(7, 3),
@@ -7424,6 +7442,7 @@ describe("mcp/atomaton.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            ...issueLinksGraphql(7),
             // The dispatch marker, posted first, and the thread read that follows it.
             // Listed before the state rule, whose `["api", "issues"]` is a substring
             // of these paths too.
@@ -7463,6 +7482,7 @@ describe("mcp/atomaton.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            ...issueLinksGraphql(7),
             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
             { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },
             { match: ["api", "issues/7", "--jq"], stdout: "" },
@@ -7512,6 +7532,7 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            nothingUnder(7),
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
             ...parentChain(7, 3),
