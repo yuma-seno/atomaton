@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T13:07:35.379Z",
-  "runNumber": "3454",
+  "generatedAt": "2026-12-22T13:08:48.666Z",
+  "runNumber": "3455",
   "issues": [
     {
       "number": 1958,
@@ -36,6 +36,20 @@
           ]
         },
         {
+          "number": 2043,
+          "title": "タグの deploy 待ち（10 秒ごと最大 420 回の polling）をなくす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2043",
+          "state": "running",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T13:08:47Z",
+          "prs": []
+        },
+        {
           "number": 2042,
           "title": "検証の CI 待ち（10 秒ごとの polling）をやめ、CI の最後の job が検証を起こす",
           "url": "https://github.com/yuma-seno/atomaton/issues/2042",
@@ -47,20 +61,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-22T13:07:33Z",
-          "prs": []
-        },
-        {
-          "number": 2043,
-          "title": "タグの deploy 待ち（10 秒ごと最大 420 回の polling）をなくす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2043",
-          "state": "running",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T13:05:07Z",
           "prs": []
         },
         {
