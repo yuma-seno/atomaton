@@ -90092,7 +90092,7 @@
     {
       "path": "sessions/issue-1991/atomaton.json",
       "agent": "atomaton",
-      "messages": 56,
+      "messages": 62,
       "calls": 16,
       "failed": 0,
       "refused": 0,
@@ -90208,6 +90208,17 @@
               "get_pr": 1
             }
           },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-22T07:43:58Z",
+          "ended": "2026-12-22T07:44:00Z",
+          "seconds": 2,
+          "ended_because": "failed",
+          "messages": 62,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
@@ -158959,6 +158970,14 @@
       }
     },
     {
+      "runId": "51003027323",
+      "attempt": "1",
+      "workflow": "Atomaton Check",
+      "job": "atomaton-tools",
+      "at": "2026-12-22T07:44:14.112Z",
+      "counts": {}
+    },
+    {
       "runId": "51002704069",
       "attempt": "1",
       "workflow": "Atomaton Run Watch",
@@ -158987,6 +159006,36 @@
       "at": "2026-12-22T07:40:58.011Z",
       "counts": {
         "api repos/:repo/git/matching-refs/tags": 1
+      }
+    },
+    {
+      "runId": "51001951877",
+      "attempt": "1",
+      "workflow": "Atomaton Runner",
+      "job": "run",
+      "at": "2026-12-22T07:45:36.006Z",
+      "counts": {
+        "api rate_limit": 2,
+        "api repos/:repo/issues/:n": 15,
+        "api repos/:repo/git/matching-refs/heads/atomaton/issue-2036": 1,
+        "api graphql": 109,
+        "api repos/:repo/git/matching-refs/heads/atomaton/issue-1958": 2,
+        "api repos/:repo/pulls": 2,
+        "api repos/:repo/issues/:n/comments": 12,
+        "pr list": 1,
+        "api repos/:repo/issues/comments/:n": 4,
+        "api repos/:repo/collaborators": 1,
+        "label create": 1,
+        "api repos/:repo/issues/:n/labels": 1,
+        "api repos/:repo/issues/comments": 1,
+        "api repos/:repo/actions/artifacts": 2,
+        "api repos/:repo/actions/artifacts/:n/zip": 90,
+        "run list": 8,
+        "api repos/:repo/issues/:n/labels/atomaton%2Fin-progress": 1
+      },
+      "coreUsed": {
+        "start": 107,
+        "end": 772
       }
     },
     {
