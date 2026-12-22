@@ -1,0 +1,17 @@
+import { runInFlight, openClaimOn, parkedOn, commentWouldBeRemoved } from "/home/runner/work/atomaton/atomaton/src/adapters/github/thread.ts";
+import { lastEnding } from "/home/runner/work/atomaton/atomaton/src/adapters/github/work-tree.ts";
+import { readThreadStanding } from "/home/runner/work/atomaton/atomaton/src/domain/work/thread-standing.ts";
+import { readers, threadOrUnreadable } from "/home/runner/work/atomaton/atomaton/src/adapters/github/thread.ts";
+import { STOP_TAG, TOOK_TAG, ENDED_TAG, DISPATCH_TAG } from "/home/runner/work/atomaton/atomaton/src/adapters/github/tags.ts";
+const bot={login:"github-actions[bot]",type:"Bot"};
+const c=(id:number,body:string,user:any=bot)=>({id,body,user,author_association:"NONE",created_at:new Date(Date.UTC(2026,0,1,0,id)).toISOString()});
+const stop=[STOP_TAG.write("requested"),"reached"].join("\n");
+const parked=[c(1,DISPATCH_TAG.write("atomaton")+"\n"+TOOK_TAG.write({ask:1,run:11} as any)),c(2,ENDED_TAG.write({verb:"waiting",answers:1,run:11})+"\nlaunched"),c(3,stop)];
+await Bun.write("comments.json",JSON.stringify(parked));
+console.log("descendant parked + stop notice:");
+console.log(" runInFlight(=running)", runInFlight("o/r",81));
+console.log(" openClaim", JSON.stringify(openClaimOn("o/r",81)), "parkedOn", parkedOn("o/r",81));
+console.log(" lastEnding", JSON.stringify(lastEnding("o/r",81)));
+console.log(" person comment removed", commentWouldBeRemoved("o/r",81,999).removed);
+const s=readThreadStanding({readers,thread:()=>threadOrUnreadable("o/r",81),stopRequested:(b)=>STOP_TAG.hasProse(b)});
+console.log(" standingStop", s.readable ? JSON.stringify((s as any).standingStop) : "unreadable");

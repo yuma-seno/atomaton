@@ -1,0 +1,10 @@
+import { readers, threadOrUnreadable } from "/home/runner/work/atomaton/atomaton/src/adapters/github/thread.ts";
+import { readThreadStanding } from "/home/runner/work/atomaton/atomaton/src/domain/work/thread-standing.ts";
+import { startBlocker } from "/home/runner/work/atomaton/atomaton/src/domain/work/start-blocker.ts";
+import { STOP_TAG } from "/home/runner/work/atomaton/atomaton/src/adapters/github/tags.ts";
+const bot={login:"github-actions[bot]",type:"Bot"}, me={login:"u",type:"User"};
+const c=(id:number,body:string,user:any)=>({id,body,user,author_association:"OWNER",created_at:new Date(Date.UTC(2026,0,1,0,id)).toISOString()});
+await Bun.write("comments.json",JSON.stringify([c(1,STOP_TAG.write("requested")+"\nreceipt",bot),c(2,"!resume",me)]));
+const s:any=readThreadStanding({readers,thread:()=>threadOrUnreadable("o/r",80),stopRequested:(b)=>STOP_TAG.hasProse(b)});
+console.log("idle root after '!resume': standingStop", JSON.stringify(s.standingStop));
+console.log("descendant resume dispatch:", JSON.stringify(startBlocker([{number:86,read:true,kind:"issue",state:"open"},{number:80,read:true,kind:"issue",state:"open",stopAt:Date.UTC(2026,0,1,0,1)}] as any, -Infinity)));
