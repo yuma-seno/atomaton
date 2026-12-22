@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T08:21:45.165Z",
-  "runNumber": "3448",
+  "generatedAt": "2026-12-22T12:33:48.961Z",
+  "runNumber": "3449",
   "issues": [
     {
       "number": 1991,
@@ -150,7 +150,7 @@
         "done": 5,
         "total": 6
       },
-      "updatedAt": "2026-12-22T07:47:21Z",
+      "updatedAt": "2026-12-22T12:33:12Z",
       "prs": [
         {
           "number": 2033,
@@ -171,6 +171,34 @@
       "parent": null,
       "children": [
         {
+          "number": 2037,
+          "title": "run の頭で何度も読むスレッド・ラベル・コメントを、1 か所の読みと 1 本の GraphQL にまとめる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2037",
+          "state": "needs",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T12:33:11Z",
+          "prs": []
+        },
+        {
+          "number": 2035,
+          "title": "Release の apply job が checks を polling で待つのをやめ、check の完了で次を起こす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2035",
+          "state": "needs",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T12:33:09Z",
+          "prs": []
+        },
+        {
           "number": 2034,
           "title": "計測自身の呼び出し（artifacts/:n/zip 毎時 216 回）を、節約になる範囲まで減らす",
           "url": "https://github.com/yuma-seno/atomaton/issues/2034",
@@ -190,37 +218,9 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T08:21:42Z"
+              "updatedAt": "2026-12-22T12:33:46Z"
             }
           ]
-        },
-        {
-          "number": 2035,
-          "title": "Release の apply job が checks を polling で待つのをやめ、check の完了で次を起こす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2035",
-          "state": "needs",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T07:52:57Z",
-          "prs": []
-        },
-        {
-          "number": 2037,
-          "title": "run の頭で何度も読むスレッド・ラベル・コメントを、1 か所の読みと 1 本の GraphQL にまとめる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2037",
-          "state": "needs",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T07:45:27Z",
-          "prs": []
         },
         {
           "number": 2036,
