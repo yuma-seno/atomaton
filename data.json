@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T15:34:15.647Z",
-  "runNumber": "1726",
+  "generatedAt": "2026-12-22T15:35:08.590Z",
+  "runNumber": "1730",
   "issues": [
     {
       "number": 1792,
@@ -1375,6 +1375,34 @@
       ]
     },
     {
+      "number": 1866,
+      "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1866",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:35:07Z",
+      "prs": []
+    },
+    {
+      "number": 2030,
+      "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2030",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:34:24Z",
+      "prs": []
+    },
+    {
       "number": 2060,
       "title": "PR や子が動いている間も、親の Issue に「人の返事待ち」の札が付く",
       "url": "https://github.com/yuma-seno/atomaton/issues/2060",
@@ -1464,20 +1492,6 @@
       "prs": []
     },
     {
-      "number": 2030,
-      "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2030",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:31:08Z",
-      "prs": []
-    },
-    {
       "number": 2056,
       "title": "run が異常で終わったら、作業ツリーを退避用の枝に残し、次の run で展開する",
       "url": "https://github.com/yuma-seno/atomaton/issues/2056",
@@ -1518,20 +1532,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
-      "prs": []
-    },
-    {
-      "number": 1866,
-      "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1866",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:31:47Z",
       "prs": []
     },
     {
