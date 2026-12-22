@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2084: !resume が、木の形のまま再開する（葉から起こし、子がある親は子待ちに戻す）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2076\n\n## 何が起きるか\n\n`!resume` には食い違いが 3 つあります。\n\n1. 親で `!resume` すると、親のエージェントと子孫が同時に起きます（`src/workflows/atomaton-manual-comment.wac.ts` の resume の 2 ステップ、`resume-subtree.ts`）。子を持つ中間ノードも同じです。\n2. 止めたとき親に run も待ちも無かった場合、停止依頼のコメントが「有効な停止」として残ります。`!resume` のコメントは turn の event ではないためです。子孫の dispatch は、祖先の停止として全て断られます（`startBlocker` は `blocked` を返すことを再現で確かめました）。\n3. 止めたとき子を待っていたノードは、子待ちに戻りません。\n\n## あるべき動き\n\n- `!resume` は、止まっている子孫のうち、下に作業が残っていないノードだけを起こす。\n- 下に作業が残るノード（指定した親も中間ノードも）はエージェントを起こさず、子待ちの状態（札・待ちの記録）に戻す。子が全て終われば、今の集約がそのノードを起こす。\n- 子孫の起動が、指定ノードの停止で断られない。\n\n## 受け入れ条件\n\n- 3 段の木（親・子・孫）で、親を `!stop` して `!resume` すると、孫だけが起き、親と子は子待ちになる。\n- 子の無いノードの `!resume` は今と同じ。\n- 止めたとき親に run が無かった木でも、子孫が再開する。\n- 直しを戻すと落ちるテストがある。型検査とテストが通る。\n- `docs/how-to/stop-resume-restart.md` などを合わせる。\n\n## 兄弟の直し（このブランチにマージ済み）\n\n- #2082: `!stop` は子待ちの子孫の待ちも `ended=stopped` で終わらせます。そのため、今の `!resume` は孫が残っていても、子待ちだった子のエージェントを起こすと考えられます（実行しては確かめていません）。子が残っていることから判断し、新しい記録は足さない想定です。\n- #2083: 子孫が動いているかは `busyDescendants`（`src/adapters/github/busy-descendants.ts`）で判定できます。ただし「動いている」の判定です。止まって作業が残る子は含まないので、「下に作業が残るか」にはそのまま使えないかもしれません。\n\n## 閉じる条件\n\n受け入れ条件を満たす PR が、親 #2076 のブランチ `atomaton/issue-2076` にマージされていること。PR の base が `main` になっていないかを確かめてください（#2094 は `main` に直接マージされました。#2114）。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2084",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-22T17:00:06Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "c669420dff5b955f7b3cb95372c5099e39814a05365cd2842a349b3af2e9c071",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
