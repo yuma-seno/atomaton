@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T02:07:04.614Z",
-  "runNumber": "3418",
+  "generatedAt": "2026-12-22T02:10:09.249Z",
   "issues": [
     {
       "number": 2020,
@@ -49,7 +48,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T02:05:51Z"
+          "updatedAt": "2026-12-22T02:09:00Z"
         }
       ]
     },
@@ -236,7 +235,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-22T01:54:20Z"
+              "updatedAt": "2026-12-22T02:09:19Z"
             }
           ]
         },
@@ -1262,30 +1261,6 @@
       "prs": []
     },
     {
-      "number": 2023,
-      "title": "checks-stale has no recovery after readiness stopped dispatching validation",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2023",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T02:07:03Z",
-      "prs": [
-        {
-          "number": 2025,
-          "title": "checks-stale: a person restarts validation",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2025",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T02:04:46Z"
-        }
-      ]
-    },
-    {
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
       "url": "https://github.com/yuma-seno/atomaton/issues/1974",
@@ -1397,6 +1372,30 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 2023,
+      "title": "checks-stale has no recovery after readiness stopped dispatching validation",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2023",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T02:09:42Z",
+      "prs": [
+        {
+          "number": 2025,
+          "title": "checks-stale: a person restarts validation",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2025",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T02:04:46Z"
+        }
+      ]
     },
     {
       "number": 1978,
