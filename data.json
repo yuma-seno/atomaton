@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T14:25:15.304Z",
-  "runNumber": "443",
+  "generatedAt": "2026-12-22T14:26:22.138Z",
+  "runNumber": "1715",
   "issues": [
     {
       "number": 1958,
@@ -31,7 +31,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T14:22:53Z"
+              "updatedAt": "2026-12-22T14:26:12Z"
             }
           ]
         },
@@ -87,14 +87,14 @@
           "number": 2037,
           "title": "run の頭で何度も読むスレッド・ラベル・コメントを、1 か所の読みと 1 本の GraphQL にまとめる",
           "url": "https://github.com/yuma-seno/atomaton/issues/2037",
-          "state": "running",
+          "state": "open",
           "parent": 1958,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T14:23:44Z",
+          "updatedAt": "2026-12-22T14:26:20Z",
           "prs": []
         },
         {
@@ -310,8 +310,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/2049",
               "state": "OPEN",
               "draft": false,
-              "checks": "FAILURE",
-              "updatedAt": "2026-12-22T14:23:55Z"
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T14:26:12Z"
             }
           ]
         },
@@ -1509,7 +1509,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T14:25:12Z",
+      "updatedAt": "2026-12-22T14:26:17Z",
       "prs": []
     },
     {
