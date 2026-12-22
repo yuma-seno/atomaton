@@ -95358,7 +95358,7 @@
     {
       "path": "sessions/issue-2054/atomaton.json",
       "agent": "atomaton",
-      "messages": 45,
+      "messages": 43,
       "calls": 19,
       "failed": 1,
       "refused": 0,
@@ -95398,17 +95398,6 @@
               "fetch": 6
             }
           },
-          "loop_recoveries": 0
-        },
-        {
-          "started": "2026-12-22T17:15:29Z",
-          "ended": "2026-12-22T17:15:41Z",
-          "seconds": 12,
-          "ended_because": "completed",
-          "messages": 45,
-          "compactions": 0,
-          "iterations": 1,
-          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
@@ -162250,16 +162239,6 @@
       }
     },
     {
-      "runId": "51111827527",
-      "attempt": "1",
-      "workflow": "Atomaton Check",
-      "job": "atomaton-check",
-      "at": "2026-12-22T17:16:55.428Z",
-      "counts": {
-        "api repos/:repo/issues/:n/comments": 1
-      }
-    },
-    {
       "runId": "51111311144",
       "attempt": "1",
       "workflow": "Atomaton Check",
@@ -162609,26 +162588,6 @@
         "api repos/:repo/pulls/:n/files": 1,
         "workflow run": 1,
         "api repos/:repo/actions/runs/:n/jobs": 1
-      }
-    },
-    {
-      "runId": "51111069503",
-      "attempt": "1",
-      "workflow": "Atomaton Validate PR",
-      "job": "validate",
-      "at": "2026-12-22T17:17:18.729Z",
-      "counts": {
-        "pr view": 2,
-        "api repos/:repo/rules/branches/main": 1,
-        "api repos/:repo/actions/workflows/atomaton-check.yml/runs": 205,
-        "workflow view": 1,
-        "workflow run": 2,
-        "api repos/:repo/issues/:n": 6,
-        "api repos/:repo/issues/:n/comments": 6,
-        "api repos/:repo/commits/fa335cf8b2a69fe881d31cdeb177650a30e177f3/check-runs": 1,
-        "api repos/:repo/check-runs": 1,
-        "issue comment": 1,
-        "api graphql": 3
       }
     },
     {
