@@ -160,8 +160,9 @@ const NOTIFY_AND_AGGREGATE_NEEDS = [resolveParentJob, parseJob];
 /**
  * Re-invoke the agent that opened the merged pull request, to judge the merge.
  *
- * The step writes `reinvoked=true` when `dispatchPostMergeAgent` started a run; the
- * aggregate job reads it (below) and stands down. Everything about which agent and
+ * The step writes `reinvoked=true` when `dispatchPostMergeAgent` started a run, or
+ * refused one because work under the issue is running; the aggregate job reads it (below)
+ * and stands down. Everything about which agent and
  * which issue is decided in `dispatch-post-merge.ts`, which applies the same
  * `decidePostMergeHandoff` as `merge_pr`, so the two merge routes cannot drift.
  *
