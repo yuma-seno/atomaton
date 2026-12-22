@@ -1568,7 +1568,11 @@ describe("generated workflows", () => {
       .map((candidate) => executed(candidate))
       .join("\n")
       .match(/atomaton-runtime\/scripts\/[\w.-]+\.ts/g) ?? [];
-    expect(new Set(scripts), "the entry runs one merged script and nothing else").toEqual(
+    expect(
+      // Every job's closing `gh`-call record step, from the same default-branch machinery.
+      new Set(scripts.filter((script) => !script.endsWith("/record-gh-calls.ts"))),
+      "the entry runs one merged script and nothing else",
+    ).toEqual(
       new Set(["atomaton-runtime/scripts/dispatch-deploy-entry.ts"]),
     );
     // The one push that finds no script: the update pull request that puts this file on

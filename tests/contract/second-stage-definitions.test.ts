@@ -150,7 +150,11 @@ describe("the second stage of an update pull request's validation", () => {
     const deployed = (definitions.steps ?? []).flatMap((candidate) => [
       ...(candidate.run ?? "").matchAll(/atomaton-runtime\/scripts\/([a-z0-9_-]+\.ts)/g),
     ]);
-    expect(deployed.map((match) => match[1]), "only the runner is written into this job").toEqual([SECOND_STAGE]);
+    // The closing `gh`-call record step is on every job and runs from the default branch.
+    expect(
+      deployed.map((match) => match[1]).filter((script) => script !== "record-gh-calls.ts"),
+      "only the runner is written into this job",
+    ).toEqual([SECOND_STAGE]);
   });
 
   /**

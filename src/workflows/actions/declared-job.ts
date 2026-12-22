@@ -15,6 +15,7 @@
  */
 import { type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { DefinedJob, JobCondition } from "./base.ts";
+import type { MachineryTree } from "./script-call.ts";
 import { SECRET_NAMES_VAR, SECRET_SLOT_PREFIX, SECRET_SLOTS } from "../../domain/delivery/declared-secrets.ts";
 
 /** The entry's commands, as JSON, for the loop below to run in order. */
@@ -120,6 +121,8 @@ export function matrixJob(
     readonly after?: readonly DefinedJob<Record<string, string>>[];
     readonly failFast: boolean;
     readonly permissions: Readonly<Record<string, string>>;
+    /** Where the job's machinery scripts come from; see `DefinedJobProps.machinery`. */
+    readonly machinery?: MachineryTree;
   },
   steps: readonly unknown[],
 ): DefinedJob {
@@ -160,6 +163,7 @@ export function matrixJob(
       "runs-on": "${{ fromJSON(matrix.runs_on) }}" as unknown as string,
       "timeout-minutes": "${{ fromJSON(matrix.timeout_minutes) }}" as unknown as number,
       permissions: options.permissions,
+      machinery: options.machinery,
       strategy: {
         // No `max-parallel`: everything in a wave runs at the same time, and the batches
         // are the wave jobs' `needs` chain rather than one job's inner queue.
