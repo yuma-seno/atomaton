@@ -1,9 +1,86 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T22:36:13.098Z",
-  "runNumber": "3569",
+  "generatedAt": "2026-12-22T22:36:54.123Z",
+  "runNumber": "3570",
   "issues": [
+    {
+      "number": 2076,
+      "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2076",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 2084,
+          "title": "!resume が、木の形のまま再開する（葉から起こし、子がある親は子待ちに戻す）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2084",
+          "state": "open",
+          "parent": 2076,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T21:44:57Z",
+          "prs": []
+        },
+        {
+          "number": 2083,
+          "title": "子孫が動いている間は、人の操作でも親のエージェントを起こさない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2083",
+          "state": "done",
+          "parent": 2076,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T21:40:13Z",
+          "prs": [
+            {
+              "number": 2094,
+              "title": "子孫が動いているノードでは、エージェントを起こさない (#2083)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2094",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T19:55:50Z"
+            }
+          ]
+        },
+        {
+          "number": 2082,
+          "title": "!stop が、届いた子・孫の待ちも解いて人の番にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2082",
+          "state": "done",
+          "parent": 2076,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T19:51:52Z",
+          "prs": [
+            {
+              "number": 2107,
+              "title": "!stop が、下のノードの待ちも解いて人の番にする (#2082)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2107",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T19:43:23Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 3
+      },
+      "updatedAt": "2026-12-22T22:36:36Z",
+      "prs": []
+    },
     {
       "number": 2102,
       "title": "run の中の欠陥報告が、同じ症状の開いている Issue を探さずに新しく立てる",
@@ -16,20 +93,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T22:34:59Z",
-      "prs": []
-    },
-    {
-      "number": 2105,
-      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2105",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T22:34:32Z",
       "prs": []
     },
     {
@@ -1862,6 +1925,20 @@
       ]
     },
     {
+      "number": 2105,
+      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2105",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T22:36:52Z",
+      "prs": []
+    },
+    {
       "number": 2114,
       "title": "子 Issue の PR が、親のブランチではなく main に向いて作られ、そのままマージされた (#2094)",
       "url": "https://github.com/yuma-seno/atomaton/issues/2114",
@@ -1873,83 +1950,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T21:45:43Z",
-      "prs": []
-    },
-    {
-      "number": 2076,
-      "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2076",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 2084,
-          "title": "!resume が、木の形のまま再開する（葉から起こし、子がある親は子待ちに戻す）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2084",
-          "state": "open",
-          "parent": 2076,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T21:44:57Z",
-          "prs": []
-        },
-        {
-          "number": 2083,
-          "title": "子孫が動いている間は、人の操作でも親のエージェントを起こさない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2083",
-          "state": "done",
-          "parent": 2076,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T21:40:13Z",
-          "prs": [
-            {
-              "number": 2094,
-              "title": "子孫が動いているノードでは、エージェントを起こさない (#2083)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2094",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T19:55:50Z"
-            }
-          ]
-        },
-        {
-          "number": 2082,
-          "title": "!stop が、届いた子・孫の待ちも解いて人の番にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2082",
-          "state": "done",
-          "parent": 2076,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T19:51:52Z",
-          "prs": [
-            {
-              "number": 2107,
-              "title": "!stop が、下のノードの待ちも解いて人の番にする (#2082)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2107",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T19:43:23Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 3
-      },
-      "updatedAt": "2026-12-22T21:45:09Z",
       "prs": []
     },
     {
