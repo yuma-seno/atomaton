@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T22:40:51.993Z",
-  "runNumber": "3565",
+  "generatedAt": "2026-12-22T22:46:34.044Z",
+  "runNumber": "3570",
   "issues": [
     {
       "number": 2106,
@@ -24,7 +24,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T22:40:49Z"
+          "updatedAt": "2026-12-22T22:43:28Z"
         }
       ]
     },
@@ -110,7 +110,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T22:36:11Z"
+          "updatedAt": "2026-12-22T22:44:20Z"
         }
       ]
     },
@@ -1834,6 +1834,34 @@
       ]
     },
     {
+      "number": 2105,
+      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2105",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T22:46:32Z",
+      "prs": []
+    },
+    {
+      "number": 2102,
+      "title": "run の中の欠陥報告が、同じ症状の開いている Issue を探さずに新しく立てる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2102",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T22:41:23Z",
+      "prs": []
+    },
+    {
       "number": 2114,
       "title": "子 Issue の PR が、親のブランチではなく main に向いて作られ、そのままマージされた (#2094)",
       "url": "https://github.com/yuma-seno/atomaton/issues/2114",
@@ -1845,20 +1873,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T22:39:47Z",
-      "prs": []
-    },
-    {
-      "number": 2105,
-      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2105",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T22:39:15Z",
       "prs": []
     },
     {
@@ -1936,20 +1950,6 @@
         "total": 3
       },
       "updatedAt": "2026-12-22T22:38:51Z",
-      "prs": []
-    },
-    {
-      "number": 2102,
-      "title": "run の中の欠陥報告が、同じ症状の開いている Issue を探さずに新しく立てる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2102",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T22:37:27Z",
       "prs": []
     },
     {
