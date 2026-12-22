@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T15:32:42.304Z",
-  "runNumber": "3489",
+  "generatedAt": "2026-12-22T15:32:59.985Z",
+  "runNumber": "1728",
   "issues": [
     {
       "number": 1792,
@@ -475,7 +475,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T15:31:53Z"
+              "updatedAt": "2026-12-22T15:33:07Z"
             }
           ]
         },
@@ -1375,6 +1375,34 @@
       ]
     },
     {
+      "number": 2053,
+      "title": "親・兄弟・子の Issue と PR の今の状態を、API を使わず 1 回で見渡す道具",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2053",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:32:59Z",
+      "prs": []
+    },
+    {
+      "number": 1886,
+      "title": "reviewer の続きの run（未読分を読む /reviewer）が、自分への引き渡しの上限 2 回で止められ、#1880 の約束と食い違う",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1886",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T15:32:59Z",
+      "prs": []
+    },
+    {
       "number": 1957,
       "title": "配っている機械の欠陥を、使う側のリポに立ててしまう（atomaton に立てる）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1957",
@@ -1450,20 +1478,6 @@
       "prs": []
     },
     {
-      "number": 2053,
-      "title": "親・兄弟・子の Issue と PR の今の状態を、API を使わず 1 回で見渡す道具",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2053",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:04:25Z",
-      "prs": []
-    },
-    {
       "number": 2052,
       "title": "reviewer が欠陥を見つけても、エンジニアに渡さず人の番で終わることがある",
       "url": "https://github.com/yuma-seno/atomaton/issues/2052",
@@ -1518,20 +1532,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T15:31:47Z",
-      "prs": []
-    },
-    {
-      "number": 1886,
-      "title": "reviewer の続きの run（未読分を読む /reviewer）が、自分への引き渡しの上限 2 回で止められ、#1880 の約束と食い違う",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1886",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:29:43Z",
       "prs": []
     },
     {
