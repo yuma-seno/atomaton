@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T17:13:32.604Z",
-  "runNumber": "3499",
+  "generatedAt": "2026-12-22T17:13:25.672Z",
+  "runNumber": "1738",
   "issues": [
     {
       "number": 1886,
@@ -1537,20 +1537,6 @@
       ]
     },
     {
-      "number": 2073,
-      "title": "report_to_owner を消し、子が動いている間に親を起こさない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2073",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T17:13:30Z",
-      "prs": []
-    },
-    {
       "number": 2054,
       "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
       "url": "https://github.com/yuma-seno/atomaton/issues/2054",
@@ -1633,6 +1619,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T17:06:59Z",
+      "prs": []
+    },
+    {
+      "number": 2073,
+      "title": "report_to_owner を消し、子が動いている間に親を起こさない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2073",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T17:06:38Z",
       "prs": []
     },
     {
