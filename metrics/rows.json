@@ -90815,26 +90815,28 @@
     {
       "path": "sessions/issue-1998/engineer.json",
       "agent": "engineer",
-      "messages": 98,
-      "calls": 42,
-      "failed": 5,
-      "refused": 0,
+      "messages": 109,
+      "calls": 46,
+      "failed": 2,
+      "refused": 4,
       "skills": [
         "conventions"
       ],
-      "reported": true,
+      "reported": false,
       "tools": {
         "load_skill": 1,
-        "bash": 32,
+        "bash": 34,
         "grep": 1,
         "commit_and_push": 2,
         "create_pr": 2,
         "update_pr": 1,
         "merge_base_into_branch": 2,
-        "check_merge_readiness": 1
+        "check_merge_readiness": 1,
+        "search_remote_code": 1,
+        "request_close_issue": 1
       },
       "acts": {
-        "other": 28,
+        "other": 30,
         "edit": 4
       },
       "runs": [
@@ -90891,6 +90893,27 @@
             "github": {
               "check_merge_readiness": 1,
               "merge_base_into_branch": 2
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-22T06:19:38Z",
+          "ended": "2026-12-22T06:21:00Z",
+          "seconds": 82,
+          "ended_because": "completed",
+          "messages": 109,
+          "compactions": 0,
+          "iterations": 5,
+          "server_calls": {
+            "atomaton_env": {
+              "request_close_issue": 1
+            },
+            "github": {
+              "search_remote_code": 1
+            },
+            "shell": {
+              "bash": 2
             }
           },
           "loop_recoveries": 0
@@ -158513,6 +158536,47 @@
       }
     },
     {
+      "runId": "50987438834",
+      "attempt": "1",
+      "workflow": "Atomaton Runner",
+      "job": "run",
+      "at": "2026-12-22T06:18:30.713Z",
+      "counts": {
+        "api rate_limit": 2,
+        "pr view": 12,
+        "api graphql": 103,
+        "api repos/:repo/git/matching-refs/heads/atomaton/issue-1991": 1,
+        "api repos/:repo/pulls": 1,
+        "api repos/:repo/merges": 1,
+        "api repos/:repo/issues/:n": 18,
+        "api repos/:repo/pulls/:n": 2,
+        "api repos/:repo/issues/:n/comments": 17,
+        "api repos/:repo/pulls/:n/reviews": 1,
+        "api repos/:repo/pulls/:n/comments": 1,
+        "pr list": 1,
+        "api repos/:repo/issues/comments/:n": 2,
+        "api repos/:repo/collaborators": 1,
+        "label create": 1,
+        "api repos/:repo/issues/:n/labels": 1,
+        "api repos/:repo/rules/branches/atomaton/issue-1991": 6,
+        "api repos/:repo/commits/d716436707e46c0d8d6969d1e38eb20e3a5c1901/check-runs": 6,
+        "api repos/:repo/actions/runs/:n": 1,
+        "run list": 12,
+        "api repos/:repo/actions/workflows/atomaton-check.yml/runs": 2,
+        "api repos/:repo/actions/runs": 2,
+        "api repos/:repo/compare/atomaton/issue-1991...d716436707e46c0d8d6969d1e38eb20e3a5c1901": 2,
+        "api repos/:repo/pulls/:n/files": 2,
+        "api repos/:repo/issues/comments": 1,
+        "api repos/:repo/actions/artifacts": 1,
+        "api repos/:repo/actions/artifacts/:n/zip": 34,
+        "api repos/:repo/issues/:n/labels/atomaton%2Fin-progress": 1
+      },
+      "coreUsed": {
+        "start": 184,
+        "end": 0
+      }
+    },
+    {
       "runId": "50983657161",
       "attempt": "1",
       "workflow": "Atomaton Runner",
@@ -158588,6 +158652,17 @@
       "job": "validate",
       "at": "2026-12-22T05:55:49.838Z",
       "counts": {}
+    },
+    {
+      "runId": "50988724634",
+      "attempt": "1",
+      "workflow": "Atomaton New Release",
+      "job": "notify",
+      "at": "2026-12-22T06:17:36.138Z",
+      "counts": {
+        "api repos/:repo/releases/latest": 1,
+        "issue list": 1
+      }
     },
     {
       "runId": "50984883152",
