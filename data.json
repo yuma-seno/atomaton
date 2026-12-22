@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T07:39:16.351Z",
-  "runNumber": "3441",
+  "generatedAt": "2026-12-22T07:39:23.068Z",
+  "runNumber": "3442",
   "issues": [
     {
       "number": 1991,
@@ -1084,6 +1084,20 @@
       "parent": null,
       "children": [
         {
+          "number": 2035,
+          "title": "Release の apply job が checks を polling で待つのをやめ、check の完了で次を起こす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2035",
+          "state": "running",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T07:39:21Z",
+          "prs": []
+        },
+        {
           "number": 2034,
           "title": "計測自身の呼び出し（artifacts/:n/zip 毎時 216 回）を、節約になる範囲まで減らす",
           "url": "https://github.com/yuma-seno/atomaton/issues/2034",
@@ -1098,6 +1112,20 @@
           "prs": []
         },
         {
+          "number": 2036,
+          "title": "atomaton-data ブランチの読み書きを contents API から git fetch/push に替える",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2036",
+          "state": "open",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T07:39:19Z",
+          "prs": []
+        },
+        {
           "number": 2037,
           "title": "run の頭で何度も読むスレッド・ラベル・コメントを、1 か所の読みと 1 本の GraphQL にまとめる",
           "url": "https://github.com/yuma-seno/atomaton/issues/2037",
@@ -1109,34 +1137,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-22T07:37:19Z",
-          "prs": []
-        },
-        {
-          "number": 2036,
-          "title": "atomaton-data ブランチの読み書きを contents API から git fetch/push に替える",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2036",
-          "state": "open",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T07:37:11Z",
-          "prs": []
-        },
-        {
-          "number": 2035,
-          "title": "Release の apply job が checks を polling で待つのをやめ、check の完了で次を起こす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2035",
-          "state": "open",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T07:37:03Z",
           "prs": []
         },
         {
