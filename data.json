@@ -1,9 +1,86 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T21:36:02.598Z",
-  "runNumber": "3566",
+  "generatedAt": "2026-12-22T21:42:14.231Z",
+  "runNumber": "3567",
   "issues": [
+    {
+      "number": 2076,
+      "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2076",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 2084,
+          "title": "!resume が、木の形のまま再開する（葉から起こし、子がある親は子待ちに戻す）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2084",
+          "state": "open",
+          "parent": 2076,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T17:00:06Z",
+          "prs": []
+        },
+        {
+          "number": 2083,
+          "title": "子孫が動いている間は、人の操作でも親のエージェントを起こさない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2083",
+          "state": "done",
+          "parent": 2076,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T21:40:13Z",
+          "prs": [
+            {
+              "number": 2094,
+              "title": "子孫が動いているノードでは、エージェントを起こさない (#2083)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2094",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T19:55:50Z"
+            }
+          ]
+        },
+        {
+          "number": 2082,
+          "title": "!stop が、届いた子・孫の待ちも解いて人の番にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2082",
+          "state": "done",
+          "parent": 2076,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T19:51:52Z",
+          "prs": [
+            {
+              "number": 2107,
+              "title": "!stop が、下のノードの待ちも解いて人の番にする (#2082)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2107",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-22T19:43:23Z"
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 3
+      },
+      "updatedAt": "2026-12-22T21:40:05Z",
+      "prs": []
+    },
     {
       "number": 2030,
       "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
@@ -113,83 +190,6 @@
           "updatedAt": "2026-12-22T21:33:26Z"
         }
       ]
-    },
-    {
-      "number": 2076,
-      "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2076",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 2083,
-          "title": "子孫が動いている間は、人の操作でも親のエージェントを起こさない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2083",
-          "state": "running",
-          "parent": 2076,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T21:07:07Z",
-          "prs": [
-            {
-              "number": 2094,
-              "title": "子孫が動いているノードでは、エージェントを起こさない (#2083)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2094",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T19:55:50Z"
-            }
-          ]
-        },
-        {
-          "number": 2084,
-          "title": "!resume が、木の形のまま再開する（葉から起こし、子がある親は子待ちに戻す）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2084",
-          "state": "open",
-          "parent": 2076,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T17:00:06Z",
-          "prs": []
-        },
-        {
-          "number": 2082,
-          "title": "!stop が、届いた子・孫の待ちも解いて人の番にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2082",
-          "state": "done",
-          "parent": 2076,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T19:51:52Z",
-          "prs": [
-            {
-              "number": 2107,
-              "title": "!stop が、下のノードの待ちも解いて人の番にする (#2082)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2107",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T19:43:23Z"
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 3
-      },
-      "updatedAt": "2026-12-22T20:34:55Z",
-      "prs": []
     },
     {
       "number": 2072,
@@ -978,7 +978,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T13:36:15Z",
+          "updatedAt": "2026-12-22T21:40:51Z",
           "prs": []
         },
         {
@@ -1863,6 +1863,20 @@
       ]
     },
     {
+      "number": 2114,
+      "title": "子 Issue の PR が、親のブランチではなく main に向いて作られ、そのままマージされた (#2094)",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2114",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T21:42:13Z",
+      "prs": []
+    },
+    {
       "number": 2106,
       "title": "reload_environment が、状態を読めなかっただけの Issue を「is no longer open」と答える",
       "url": "https://github.com/yuma-seno/atomaton/issues/2106",
@@ -1882,7 +1896,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T21:35:37Z"
+          "updatedAt": "2026-12-22T21:39:52Z"
         }
       ]
     },
@@ -1906,7 +1920,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-22T21:35:42Z"
+          "updatedAt": "2026-12-22T21:39:30Z"
         }
       ]
     },
@@ -10847,30 +10861,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-09T18:56:31Z"
-        }
-      ]
-    },
-    {
-      "number": 1142,
-      "title": "architectが動かない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1142",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-09T16:45:44Z",
-      "prs": [
-        {
-          "number": 1151,
-          "title": "architect: move off gemini-4-argon, which answers 503 on every attempt",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1151",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-09T16:35:07Z"
         }
       ]
     }
