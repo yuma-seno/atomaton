@@ -748,6 +748,21 @@ describe("a pull request into a branch that is not the default one", () => {
     expect(result.blockers.map((b) => b.kind)).toEqual(["checks-stale"]);
   });
 
+  // Readiness starts nothing (#2018), so a stale head is restarted by a person, as for
+  // `validation-not-started` (#2023); the blocker has to say so.
+  test("a stale required check names a person starting validation as the way out", () => {
+    const result = asMachinery(
+      signals({
+        ...intoWorkBranch,
+        checks: [standing("atomaton-check", "passing", { stale: true })],
+        requiredChecks: ["atomaton-check"],
+      }),
+    );
+    const stale = result.blockers.filter((b) => b.kind === "checks-stale");
+    expect(stale.length).toBeGreaterThan(0);
+    for (const b of stale) expect(b.detail).toContain("a person must start \"Atomaton Validate PR\"");
+  });
+
   // The guard, in the other direction: on the default branch the ruleset requires the same
   // context, and the refusal is the ruleset's own — said once, not twice.
   test("the delivery merge is refused for its check once, not twice", () => {
