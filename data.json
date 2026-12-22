@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T14:29:58.684Z",
-  "runNumber": "3479",
+  "generatedAt": "2026-12-22T14:31:42.878Z",
+  "runNumber": "3477",
   "issues": [
     {
       "number": 1958,
@@ -31,7 +31,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T14:27:26Z"
+              "updatedAt": "2026-12-22T14:31:40Z"
             }
           ]
         },
@@ -1395,10 +1395,25 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/2055",
       "state": "running",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 2057,
+          "title": "metrics の API 呼び出しの内訳に、MCP の道具ごとの呼ばれた回数と API 回数を足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2057",
+          "state": "open",
+          "parent": 2055,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T14:30:56Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 1
       },
       "updatedAt": "2026-12-22T14:27:13Z",
       "prs": []
@@ -1495,7 +1510,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T14:29:47Z",
+      "updatedAt": "2026-12-22T14:31:36Z",
       "prs": []
     },
     {
@@ -10979,30 +10994,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-08T08:53:58Z"
-        }
-      ]
-    },
-    {
-      "number": 1059,
-      "title": "集約ゲートの dispatch が拒否されると、親のスレッドに何も残らず復旧手段も実行不能になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1059",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-07T17:59:35Z",
-      "prs": [
-        {
-          "number": 1078,
-          "title": "Tell the parent when the aggregation dispatch is refused (#1059)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1078",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-07T17:31:16Z"
         }
       ]
     }
