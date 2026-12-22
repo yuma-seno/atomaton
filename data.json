@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T17:18:29.591Z",
+  "generatedAt": "2026-12-22T17:19:22.375Z",
+  "runNumber": "456",
   "issues": [
     {
       "number": 1886,
@@ -1536,6 +1537,20 @@
       ]
     },
     {
+      "number": 2079,
+      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2079",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T17:19:20Z",
+      "prs": []
+    },
+    {
       "number": 2075,
       "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
       "url": "https://github.com/yuma-seno/atomaton/issues/2075",
@@ -1822,20 +1837,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T16:57:30Z",
-      "prs": []
-    },
-    {
-      "number": 2079,
-      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2079",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:56:00Z",
       "prs": []
     },
     {
