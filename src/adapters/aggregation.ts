@@ -598,7 +598,13 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   if (outcome === "refused-outstanding") return { kind: "parent-busy" };
   // A sub-issue started between the count above and the dispatch. Its own close reaches
   // this gate, and the marker is already gone.
-  if (outcome === "refused-working-children") return { kind: "waiting", remaining: count() };
+  if (outcome === "refused-working-children") {
+    try {
+      return { kind: "waiting", remaining: count() };
+    } catch (error) {
+      return withNotice(opts, { kind: "undetermined", why: `could not count #${opts.parent}'s open sub-issues: ${(error as Error).message}` });
+    }
+  }
   // The other refusal of a marker: a PEER's marker was older, so it is the one carrying
   // this completion and the parent is woken by it (#1196). Nothing is left undone, and
   // nothing is left on the thread by this gate — the peer's marker is the record, which

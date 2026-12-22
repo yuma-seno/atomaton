@@ -373,9 +373,8 @@ export function dispatchPostMergeAgent(
   subIssueNum: number,
   agent: string,
   notify?: string,
-): boolean {
-  return (
-    dispatchDirective(repo, subIssueNum, agent, {
+): DispatchOutcome {
+  return dispatchDirective(repo, subIssueNum, agent, {
       context: `the pull request for #${subIssueNum} was merged, so ${agent} was to judge whether it satisfies the issue`,
       // The tag the merged pull request carries, when it carried one: that is the person
       // the merge's outcome is for (#1149). The issue's own answer is the fallback, which
@@ -391,8 +390,7 @@ export function dispatchPostMergeAgent(
       // would then claim no agent will run next while one has just been started. See
       // `RunnerDispatch.continuesChain`.
       continuesChain: true,
-    }) === "dispatched"
-  );
+  });
 }
 
 /**

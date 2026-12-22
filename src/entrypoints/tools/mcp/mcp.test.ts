@@ -5322,6 +5322,7 @@ describe("mcp/github.ts", () => {
               ]) },
               { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
               linkHistoryRule(300, null),
+              ...issueLinksGraphql(300, { parent: "unread" }),
               { match: ["issue", "comment", "300"], stdout: "https://github.com/owner/repo/issues/300#comment-1" },
               { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "" },
             ]),
@@ -7076,6 +7077,7 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            ...issueLinksGraphql(7, { parent: "unread" }),
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
             ...parentChain(7, 3),
@@ -7190,6 +7192,7 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            ...issueLinksGraphql(7, { parent: "unread" }),
             // A conclusion, and then a plain dispatch marker — the shape the machinery
             // writes for a person's own comment, which is a round asked for after it.
             { match: ["api", "issues/3/comments"], stdout: JSON.stringify([
@@ -7322,6 +7325,7 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_MACHINERY_ROOT: machinery,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            ...issueLinksGraphql(7, { parent: "unread" }),
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
             ...parentChain(7, 3),
@@ -7373,6 +7377,7 @@ describe("mcp/atomaton.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            ...issueLinksGraphql(7),
             // The dispatch marker, posted first, and the thread read that follows it.
             // Listed before the state rule, whose `["api", "issues"]` is a substring
             // of these paths too.
@@ -7412,6 +7417,7 @@ describe("mcp/atomaton.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            ...issueLinksGraphql(7),
             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
             { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },
             { match: ["api", "issues/7", "--jq"], stdout: "" },
@@ -7461,6 +7467,7 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            ...issueLinksGraphql(7, { parent: "unread" }),
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
             ...parentChain(7, 3),

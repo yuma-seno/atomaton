@@ -103,8 +103,13 @@ function main(): void {
       writeStepOutput({ reinvoked: false });
       return;
     case "reinvoke-origin-agent": {
-      const dispatched = dispatchPostMergeAgent(repo, handoff.parentIssue, addresseeName(handoff.agent), word.notify);
-      if (dispatched) {
+      const outcome = dispatchPostMergeAgent(repo, handoff.parentIssue, addresseeName(handoff.agent), word.notify);
+      if (outcome === "refused-working-children") {
+        // Held, not failed (#2073): `reinvoked` stands the aggregate job down, which
+        // would otherwise count this issue as done and wake the one above it.
+        say(`Sub-issues of #${handoff.parentIssue} are still working, so nobody was started; it is taken up when they finish.`);
+        writeStepOutput({ reinvoked: true });
+      } else if (outcome === "dispatched") {
         say(`Re-invoked ${addresseeName(handoff.agent)} on #${handoff.parentIssue} to judge the merge.`);
         writeStepOutput({ reinvoked: true });
       } else {
