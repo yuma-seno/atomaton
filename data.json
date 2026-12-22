@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T16:45:46.546Z",
-  "runNumber": "3498",
+  "generatedAt": "2026-12-22T16:46:23.408Z",
+  "runNumber": "454",
   "issues": [
     {
       "number": 2052,
@@ -497,7 +497,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T16:41:50Z"
+          "updatedAt": "2026-12-22T16:46:28Z"
         }
       ]
     },
@@ -1481,6 +1481,20 @@
       ]
     },
     {
+      "number": 2076,
+      "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2076",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T16:46:22Z",
+      "prs": []
+    },
+    {
       "number": 2030,
       "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
       "url": "https://github.com/yuma-seno/atomaton/issues/2030",
@@ -1633,20 +1647,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T16:43:11Z",
-      "prs": []
-    },
-    {
-      "number": 2076,
-      "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2076",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:42:41Z",
       "prs": []
     },
     {
