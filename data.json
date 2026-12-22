@@ -1,27 +1,28 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T04:02:39.651Z",
+  "generatedAt": "2026-12-22T04:09:58.394Z",
+  "runNumber": "3430",
   "issues": [
     {
       "number": 1991,
       "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
       "url": "https://github.com/yuma-seno/atomaton/issues/1991",
-      "state": "needs",
+      "state": "running",
       "parent": null,
       "children": [
         {
           "number": 1998,
           "title": "L5: update PR goes through the auto-merge job; delete the check-watching loop in update-atomaton.ts",
           "url": "https://github.com/yuma-seno/atomaton/issues/1998",
-          "state": "running",
+          "state": "needs",
           "parent": 1991,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T03:52:03Z",
+          "updatedAt": "2026-12-22T04:03:56Z",
           "prs": [
             {
               "number": 2031,
@@ -29,8 +30,8 @@
               "url": "https://github.com/yuma-seno/atomaton/pull/2031",
               "state": "OPEN",
               "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-22T03:50:01Z"
+              "checks": "FAILURE",
+              "updatedAt": "2026-12-22T04:09:56Z"
             }
           ]
         },
@@ -149,7 +150,7 @@
         "done": 4,
         "total": 6
       },
-      "updatedAt": "2026-12-22T03:35:32Z",
+      "updatedAt": "2026-12-22T04:04:22Z",
       "prs": []
     },
     {
@@ -1359,7 +1360,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-22T04:02:15Z",
+      "updatedAt": "2026-12-22T04:03:04Z",
       "prs": [
         {
           "number": 2029,
