@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-22T01:44:13.788Z",
-  "runNumber": "3414",
+  "generatedAt": "2026-12-22T01:44:25.882Z",
+  "runNumber": "439",
   "issues": [
     {
       "number": 1958,
@@ -1213,6 +1213,30 @@
       "prs": []
     },
     {
+      "number": 2023,
+      "title": "checks-stale has no recovery after readiness stopped dispatching validation",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2023",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-22T01:44:23Z",
+      "prs": [
+        {
+          "number": 2025,
+          "title": "checks-stale: a person restarts validation",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2025",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T01:42:22Z"
+        }
+      ]
+    },
+    {
       "number": 1978,
       "title": "Push to a pull request's branch through one exit that dispatches validation; readiness only reads",
       "url": "https://github.com/yuma-seno/atomaton/issues/1978",
@@ -1320,30 +1344,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-21T20:03:53Z"
-        }
-      ]
-    },
-    {
-      "number": 2023,
-      "title": "checks-stale has no recovery after readiness stopped dispatching validation",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2023",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T01:42:25Z",
-      "prs": [
-        {
-          "number": 2025,
-          "title": "checks-stale: a person restarts validation",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2025",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T01:42:22Z"
         }
       ]
     },
