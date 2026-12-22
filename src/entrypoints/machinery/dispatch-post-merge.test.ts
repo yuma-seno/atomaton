@@ -2,10 +2,24 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeConfigDir, runWithFakeGh, scriptPath, unlinkedIssue } from "./testing/harness.ts";
+import { makeConfigDir, runWithFakeGh, scriptPath, linkHistoryRule, unlinkedIssue } from "./testing/harness.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { wasLaunched } from "../../domain/work/thread.ts";
+
+const subIssuesOf = (children: number[]): string =>
+  JSON.stringify({
+    data: {
+      repository: {
+        issueOrPullRequest: {
+          __typename: "Issue",
+          subIssues: { nodes: children.map((number) => ({ number })) },
+          closedByPullRequestsReferences: { nodes: [] },
+          timelineItems: { nodes: [] },
+        },
+      },
+    },
+  });
 
 /**
  * `dispatch-post-merge.ts` is the workflow half of the post-merge judgement: it reads
@@ -137,6 +151,33 @@ describe("dispatch-post-merge.ts", () => {
     expect(r.status).toBe(0);
     expect(r.output).toContain("reinvoked=false");
     expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+  });
+
+  test("with work under the issue running, says so on the thread and keeps the aggregate job down", () => {
+    const r = run(BODY, [
+      { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
+      { match: ["api", "issues/comments/555", "--method", "PATCH"] },
+      // #18, the child, was asked for a moment ago.
+      {
+        match: ["api", "issues/18/comments", "--paginate"],
+        stdout: JSON.stringify([{ id: 700, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: new Date().toISOString() }]),
+      },
+      { match: ["run", "list"], stdout: "[]" },
+      { match: ["graphql", "subIssues", "number=17"], stdout: subIssuesOf([18]) },
+      { match: ["graphql", "subIssues", "number=18"], stdout: subIssuesOf([]) },
+      linkHistoryRule(17, null),
+      linkHistoryRule(18, 17),
+      { match: ["workflow", "run"] },
+      open,
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("reinvoked=true");
+    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+    const rewrite = r.ghCalls.find((c) => c.includes("PATCH")) ?? [];
+    const body = rewrite[rewrite.indexOf("-f") + 1] ?? "";
+    expect(body).toContain("still running: #18");
+    expect(body).toContain("!stop");
+    expect(body).not.toContain("atomaton:dispatch=");
   });
 
   test("re-invokes the agent a tag on the thread names, when the body names none", () => {

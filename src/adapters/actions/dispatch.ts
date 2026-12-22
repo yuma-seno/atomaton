@@ -48,7 +48,7 @@ import {
 } from "../../adapters/github/thread.ts";
 import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
-import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PATROL_REDISPATCHED, PATROL_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PATROL_REDISPATCHED, PATROL_TAG, withLLMContext, withoutTags } from "../../adapters/github/tags.ts";
 import { classifyDispatchRejection, dispatchBusyNotice, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
 import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
@@ -329,6 +329,12 @@ export interface RunnerDispatch {
    */
   refusalEnding?: RefusalEnding;
   /**
+   * The text of the marker comment, when the caller wrote one (`markerCommentId`) to ask
+   * for this start. A busy refusal rewrites that comment with it: the reason goes on the
+   * thread, the request stays readable, and the dispatch marker comes off (#2083).
+   */
+  directive?: string;
+  /**
    * Told when GitHub refuses the dispatch call, with what `gh` printed and how often.
    *
    * The aggregation gate is the one caller whose failure is its own to report: it takes its
@@ -582,17 +588,22 @@ function refuseBusyTarget(
   const busy = under.kind === "busy" ? under.numbers : [];
   const why = under.kind === "busy" ? `#${busy.join(", #")} still running` : under.why;
   log(`${d.context}: refused to dispatch onto #${d.number} (${why})`);
-  if (commandedByPerson || d.refusalEnding !== undefined) {
-    const body = [
-      ...refusalEndingLines(d),
-      dispatchBusyNotice({
-        agent: d.agent,
-        number: Number(d.number),
-        busy,
-        ...(under.kind === "unreadable" ? { why: under.why } : {}),
-        notify: d.notify ?? "",
-      }),
-    ].join("\n");
+  const notice = dispatchBusyNotice({
+    agent: d.agent,
+    number: Number(d.number),
+    busy,
+    ...(under.kind === "unreadable" ? { why: under.why } : {}),
+    notify: d.notify ?? "",
+  });
+  if (d.directive !== undefined && d.markerCommentId !== undefined) {
+    // Left as written, the comment is a request for a run that nothing will start, and it
+    // reads as work asked for to every check above this node.
+    const body = withLLMContext("include", `${notice}\n\n---\n\nThe request that was not run:\n\n${withoutTags(d.directive)}`);
+    const path = `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${d.markerCommentId}`;
+    const patched = gh("api", path, "--method", "PATCH", "-f", `body=${body}`);
+    if (patched.code !== 0) log(`${d.context}: could not rewrite the request on #${d.number}: ${patched.stderr || patched.stdout}`);
+  } else if (commandedByPerson || d.refusalEnding !== undefined) {
+    const body = [...refusalEndingLines(d), notice].join("\n");
     const posted = gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
     if (posted.code !== 0) log(`${d.context}: could not post the notice on #${d.number}: ${posted.stderr || posted.stdout}`);
   }
