@@ -51,7 +51,7 @@ describe("resolveDeployJobs", () => {
 
   /**
    * A deployment gets 60 minutes when its entry says nothing — the ceiling the single
-   * deployment job had — and the tag dispatch's wait is derived from it.
+   * deployment job had.
    */
   test("a deployment that names no ceiling gets 60 minutes", () => {
     const jobs = jobsOf({ on_merge: [{ name: "ship", commands: ["./ship.sh"] }] });
