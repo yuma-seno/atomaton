@@ -1,0 +1,401 @@
+diff --git a/docs/concepts/pull-requests.md b/docs/concepts/pull-requests.md
+index 32320f648..4d39ff977 100644
+--- a/docs/concepts/pull-requests.md
++++ b/docs/concepts/pull-requests.md
+@@ -21,7 +21,7 @@ Before your CI is asked to run, every agent pull request is checked for one thin
+ - `merge.gates`, every `deploy` list and every `secrets` list parse;
+ - a named `your_workflow` file exists.
+ 
+-It reads the pull request as data and starts nothing. A separate `atomaton-tools` job does start the servers the definitions name, but from the default branch's copy and with no repository secret and no `GH_TOKEN`. A failure turns the required check red and lists the problems in a comment. It does not stop an agent working: runs read their machinery from the default branch. An update pull request is judged differently: its code under `.github/atomaton-runtime/` and `.github/workflows/` must match the release asset byte for byte.
++It reads the pull request as data and starts nothing. A separate `atomaton-tools` job does start the servers the definitions name, but from the default branch's copy and with no repository secret and no `GH_TOKEN`. A failure turns the required check red and lists the problems in a comment. It does not stop an agent working: runs read their machinery from the default branch. An update pull request is judged differently: its code under `.github/atomaton-runtime/` and `.github/workflows/` must match the release asset byte for byte, and the release's workflow files must be [ones GitHub would load](../setup/update.md#what-decides-whether-the-update-merges).
+ 
+ ## What the merge gate stops
+ 
+diff --git a/docs/setup/update.md b/docs/setup/update.md
+index 37aeba805..a0691a5d4 100644
+--- a/docs/setup/update.md
++++ b/docs/setup/update.md
+@@ -105,7 +105,10 @@ If you have no bun, use the [by-hand appendix](#appendix-by-hand).
+ Two gates leave the merge to a person: the pull request is authored by the token's owner
+ (`human-authored`), and it changes `.github/**` (`governance-change`). Beyond that, the
+ update is judged in two stages. The first proves the machinery files are byte for byte the
+-release's own. The second runs the release's own verifier over the definitions on the
++release's own, and refuses a release whose workflow files GitHub would not load: invalid
++YAML, a context used in a key that does not offer it, or an operator the expression language
++does not have. This is not a full workflow linter, and it is your installed release that
++does the checking, so a new rule protects the updates after the one that brings it. The second runs the release's own verifier over the definitions on the
+ branch, with no secret. A red result in either stage blocks the merge. A release that
+ drops one of your `checks` entries is also left for a person to merge.
+ 
+diff --git a/src/domain/delivery/workflow-load.test.ts b/src/domain/delivery/workflow-load.test.ts
+new file mode 100644
+index 000000000..ac1cfb54c
+--- /dev/null
++++ b/src/domain/delivery/workflow-load.test.ts
+@@ -0,0 +1,24 @@
++import { describe, expect, test } from "bun:test";
++import { workflowLoadProblems } from "./workflow-load.ts";
++
++const PATH = ".github/workflows/atomaton-x.yml";
++const problemsOf = (content: string, path = PATH) => workflowLoadProblems([{ path, content }]);
++
++describe("a workflow GitHub would not load", () => {
++  test.each([
++    ["broken YAML", "jobs: [a\n", "not valid YAML"],
++    ["no jobs", "name: x\n", "not a workflow"],
++    ["an empty job", "jobs:\n  a:\n", "not a workflow"],
++    ["a context its key lacks", "jobs:\n  a:\n    env:\n      X: ${{ runner.temp }}\n", "`runner` context"],
++    ["an operator the language lacks", "jobs:\n  a:\n    steps:\n      - run: echo ${{ 1 + 1 }}\n", "not a GitHub Actions operator"],
++  ])("is named with its reason: %s", (_name, content, reason) => {
++    const problems = problemsOf(content);
++    expect(problems).toHaveLength(1);
++    expect(problems[0]).toContain(PATH);
++    expect(problems[0]).toContain(reason);
++  });
++
++  test("only workflow files are read", () => {
++    expect(problemsOf("jobs: [a\n", ".github/atomaton-runtime/scripts/a.ts")).toEqual([]);
++  });
++});
+diff --git a/src/domain/delivery/workflow-load.ts b/src/domain/delivery/workflow-load.ts
+new file mode 100644
+index 000000000..75ceebc5e
+--- /dev/null
++++ b/src/domain/delivery/workflow-load.ts
+@@ -0,0 +1,36 @@
++/**
++ * workflow-load.ts — would GitHub load this release's workflow files?
++ *
++ * CI on a take pull request runs the base branch's workflows, so the incoming ones are
++ * first read by GitHub after the merge; v0.45.21's refused files stopped every adopter that
++ * took it, including the job that would have taken the fix (#2030).
++ *
++ * Not actionlint: it would catch more, and it would make the gate depend on a download.
++ */
++import { workflowContextProblems } from "./workflow-contexts.ts";
++import { WORKFLOW_PATH, workflowExpressionProblems } from "./workflow-expressions.ts";
++
++
++/** What GitHub would refuse in the workflows among `files`, one line per finding. */
++export function workflowLoadProblems(files: readonly { path: string; content: string }[]): string[] {
++  return files.filter(({ path }) => WORKFLOW_PATH.test(path)).flatMap(({ path, content }) => problemsIn(path, content));
++}
++
++function problemsIn(path: string, content: string): string[] {
++  let workflow: unknown;
++  try {
++    workflow = Bun.YAML.parse(content);
++  } catch (error) {
++    return [`${path}: not valid YAML: ${(error as Error).message}`];
++  }
++  // The context check walks `jobs.<id>` as mappings and would throw on anything else.
++  const jobs = isMapping(workflow) ? workflow.jobs : undefined;
++  if (!isMapping(jobs) || !Object.values(jobs).every(isMapping)) {
++    return [`${path}: not a workflow: \`jobs\` must be a mapping of job ids to mappings`];
++  }
++  return [...workflowContextProblems(path, workflow), ...workflowExpressionProblems(path, content)];
++}
++
++function isMapping(value: unknown): value is Record<string, unknown> {
++  return typeof value === "object" && value !== null && !Array.isArray(value);
++}
+diff --git a/src/domain/work/pr-validation.test.ts b/src/domain/work/pr-validation.test.ts
+index dc48d3f5b..20f67ee08 100644
+--- a/src/domain/work/pr-validation.test.ts
++++ b/src/domain/work/pr-validation.test.ts
+@@ -1,6 +1,6 @@
+ import { describe, expect, test } from "bun:test";
+ import { addresseeName } from "./addressee.ts";
+-import { claimHandledAtHead, contextsPassed, decideValidationOutcome, handsToPerson, noConclusionLead, owedToPerson } from "./pr-validation.ts";
++import { claimHandledAtHead, contextsPassed, REFUSED_WORKFLOW, decideValidationOutcome, handsToPerson, noConclusionLead, owedToPerson } from "./pr-validation.ts";
+ import { addressed } from "./testing/addressee.ts";
+ import type { ThreadHold } from "./thread.ts";
+ 
+@@ -383,6 +383,21 @@ describe("machinery that is not the release it overwrote from's", () => {
+     expect(outcome.summary).not.toContain("\n");
+   });
+ 
++  test("a release with refused workflows is not called different, and no edit is asked for", () => {
++    const refused = [`v0.45.21${REFUSED_WORKFLOW}.github/workflows/atomaton-patrol.yml: \`env\` reads \`runner\``];
++    const nobodyNamed = decideValidationOutcome({
++      conclusion: "",
++      engineerAgent: agents.engineerAgent,
++      hold: free,
++      machineryProblems: refused,
++    });
++    expect(nobodyNamed.summary).toBe(
++      "the release this pull request takes ships workflows GitHub would not load (1 problem), so CI was not run. " +
++        "Editing this pull request cannot fix that: it needs a fixed release.",
++    );
++    expect(contextsPassed(nobodyNamed.verdict)).toBe(false);
++  });
++
+   test("one difference is not pluralised", () => {
+     expect(decideWith([differences[0] as string]).summary).toContain("(1 difference)");
+   });
+diff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts
+index ccb3ce68a..e21ab9918 100644
+--- a/src/domain/work/pr-validation.ts
++++ b/src/domain/work/pr-validation.ts
+@@ -228,8 +228,9 @@ export interface ValidationInput {
+    */
+   deliverableProblems?: readonly string[];
+   /**
+-   * The machinery paths an update pull request carries that are not the release it
+-   * overwrote from's, from `verify-update-overwrite.ts`. Absent is the normal case.
++   * Why `verify-update-overwrite.ts` refused an update pull request's machinery: the paths
++   * that are not the release it overwrote from's, or the release's workflows GitHub would
++   * not load (`REFUSED_WORKFLOW`). Absent is the normal case.
+    *
+    * Its own field rather than more `deliverableProblems`, because the headline this
+    * domain renders for those is `.github/atomaton/ is not internally consistent` — and a
+@@ -363,6 +364,13 @@ function handTo(request: ResolvedRequest | undefined): { next?: ValidationNext }
+   return request === undefined ? {} : { next: { agent: request.agent, claim: request.claim } };
+ }
+ 
++/**
++ * What a refusal line for a release's workflow says after the tag. The update check's report
++ * carries lines only, and the verdict tells these from byte differences by it: no edit to the
++ * take pull request can fix them.
++ */
++export const REFUSED_WORKFLOW = "'s release ships a workflow GitHub would refuse: ";
++
+ /**
+  * The sentence fragment that says who can be asked for the fix, when a name exists.
+  *
+@@ -537,19 +545,25 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+   // rescue, for a mistake an agent makes in the ordinary course of editing its own
+   // tool surface.
+   // The update pull request's machinery, before the definitions below: where a tree's
+-  // code is not the release's, nothing about its definitions is worth saying, and CI was
++  // code is refused, nothing about its definitions is worth saying, and CI was
+   // not run for either. Its own verdict and its own sentence, because "not internally
+   // consistent" is a claim about `.github/atomaton/` and this one is about the code.
+   const machineryProblems = input.machineryProblems ?? [];
+   if (machineryProblems.length > 0) {
+-    const count = `${machineryProblems.length} difference${machineryProblems.length === 1 ? "" : "s"}`;
+-    const headline =
+-      `the machinery this pull request would deploy is not the release it overwrote from's ` +
+-      `(${count}), so CI was not run.`;
++    // Refused workflows are reported only for a tree that matches its release, so "differs"
++    // would be false, and asking for an edit would create the difference.
++    const unloadable = machineryProblems.every((problem) => problem.includes(REFUSED_WORKFLOW));
++    const count = `${machineryProblems.length} ${unloadable ? "problem" : "difference"}${machineryProblems.length === 1 ? "" : "s"}`;
++    const headline = unloadable
++      ? `the release this pull request takes ships workflows GitHub would not load (${count}), so CI was not run. ` +
++        `Editing this pull request cannot fix that: it needs a fixed release.`
++      : `the machinery this pull request would deploy is not the release it overwrote from's ` +
++        `(${count}), so CI was not run.`;
++    const ask = unloadable ? "" : askFor(engineerAgent);
+     return {
+       verdict: "machinery-mismatch",
+       ...redNext,
+-      summary: redHandedOn ? headline : `${headline}${repeatClause && ` ${repeatClause}`}${askFor(engineerAgent)}`,
++      summary: redHandedOn ? headline : `${headline}${repeatClause && ` ${repeatClause}`}${ask}`,
+     };
+   }
+ 
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index 77791cb79..c040988d1 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -19,6 +19,7 @@ import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
+ import { MIRROR_EXTERNAL_ID } from "../../domain/delivery/standing-verdict.ts";
+ import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
+ import { findReusableCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
++import { reportsFor, verifyOverwrite } from "./verify-update-overwrite.ts";
+ 
+ /**
+  * The workflow this fixture's config resolves to: the script reads `checks.your_workflow`
+@@ -717,6 +718,69 @@ describe("notifyCiWaiting, through the whole script", () => {
+     expect(v.out.auto_merge).toBe("false");
+   }, 30_000);
+ 
++  /**
++   * #2030, from the release to the merge decision, with CI green both times: the workflows
++   * CI ran are the base's, so only the overwrite check reads the incoming ones.
++   *
++   * The refused file is a reduction of v0.45.21's `atomaton-patrol.yml`: its `jobs.patrol.env`
++   * line unchanged, the rest of the file dropped.
++   */
++  test.each([
++    ["v0.45.21's job-level runner context", "false", "${{ runner.temp }}/gh-calls.jsonl"],
++    ["a loadable workflow", "true", "gh-calls.jsonl"],
++  ])("a take whose release ships %s: auto_merge=%s", (_name, autoMerge, value) => {
++    const path = ".github/workflows/atomaton-patrol.yml";
++    const content = `name: Atomaton Patrol
++on:
++  workflow_dispatch: {}
++jobs:
++  patrol:
++    runs-on: ubuntu-latest
++    env:
++      ATOMATON_GH_CALLS_FILE: ${value}
++    steps:
++      - run: "true"
++`;
++    const root = mkdtempSync(join(tmpdir(), "atomaton-take-"));
++    const git = (...args: string[]) =>
++      expect(spawnSync("git", ["-c", "user.name=f", "-c", "user.email=f@example.test", ...args], { cwd: root }).status).toBe(0);
++    mkdirSync(dirname(join(root, path)), { recursive: true });
++    writeFileSync(join(root, path), content);
++    writeFileSync(join(root, ".github/atomaton-release.json"), JSON.stringify({ version: "v2.0.0", files: [path] }));
++    git("init", "-q");
++    git("add", "-A");
++    git("commit", "-q", "-m", "take");
++
++    const verdict = verifyOverwrite({
++      root,
++      baseRoot: root,
++      baseVersion: "v1.0.0",
++      release: () => ({ manifest: { version: "v2.0.0", files: [path] }, files: new Map([[path, content]]) }),
++    });
++    const { problems, exempt } = reportsFor(verdict);
++    if (autoMerge === "false") {
++      expect(problems).toHaveLength(1);
++      expect(problems[0]).toContain(path);
++      expect(problems[0]).toContain("`runner` context");
++    }
++
++    const v = runValidation({
++      existing: ciActionRun("completed", "success"),
++      agents: ["reviewer"],
++      thread: openedThread,
++      extraRules: markedRules,
++      update: { report: problems.join("\n"), exempt: exempt.join("\n") },
++    });
++    expect(v.out.auto_merge).toBe(autoMerge);
++    // What the reader of a refusal is told: not that this pull request is wrong.
++    if (autoMerge === "false") {
++      expect(v.comments).toHaveLength(1);
++      expect(v.comments[0]).toContain("it needs a fixed release");
++      expect(v.comments[0]).not.toContain("difference");
++      expect(v.comments[0]).not.toContain("to ask for it");
++    }
++  }, 30_000);
++
+   // Red deliberately does NOT report it. The label write runs the hand-off check
+   // (#632), which dispatches a validation for a required check that is failing on the
+   // head — on red, every time — and that validation's verdict would land here again.
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index a14c30164..01607ddad 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -239,12 +239,12 @@ export interface ValidatePullRequestArgs {
+    */
+   "cannot-check": string;
+   /**
+-   * File `verify-update-overwrite.ts` wrote: the update pull request's machinery, as the
+-   * paths that differ from the release it overwrote from, one per line.
++   * File `verify-update-overwrite.ts` wrote: why it refused the update pull request's
++   * machinery, one problem per line.
+    *
+    * Required and absent-stops-the-run like the two above, and read FIRST, because it is
+    * what says whether those two exist at all. A non-empty one is a red verdict of its own
+-   * — the machinery this pull request would deploy is not the release's — and CI is not
++   * — the machinery this pull request would deploy is refused — and CI is not
+    * run for it, exactly as for an inconsistent deliverable.
+    */
+   "update-report": string;
+@@ -1400,8 +1400,8 @@ function main(): void {
+     .filter(Boolean);
+   if (machineryProblems.length > 0) {
+     log(
+-      `the machinery this pull request would deploy is not the release's ` +
+-        `(${machineryProblems.length} difference(s)); CI will not be dispatched`,
++      `the update overwrite check refused this pull request's machinery ` +
++        `(${machineryProblems.length} problem(s)); CI will not be dispatched`,
+     );
+   }
+ 
+diff --git a/src/entrypoints/machinery/verify-update-overwrite.test.ts b/src/entrypoints/machinery/verify-update-overwrite.test.ts
+index 251cde2f4..72432e802 100644
+--- a/src/entrypoints/machinery/verify-update-overwrite.test.ts
++++ b/src/entrypoints/machinery/verify-update-overwrite.test.ts
+@@ -87,7 +87,7 @@ const LATER = "v0.44.0";
+ const MACHINERY = {
+   ".github/atomaton-runtime/scripts/aggregate-sub-issues.ts": "export const aggregate = 1;\n",
+   ".github/atomaton-runtime/tools/mcp/github.ts": "export const github = 2;\n",
+-  ".github/workflows/atomaton-validate-pr.yml": "name: Atomaton Validate PR\n",
++  ".github/workflows/atomaton-validate-pr.yml": "name: Atomaton Validate PR\njobs:\n  validate:\n    runs-on: ubuntu-latest\n",
+ } as const;
+ 
+ /**
+@@ -104,7 +104,10 @@ const ALL_RELEASE_FILES = { ...MACHINERY, ...DATA };
+ 
+ /** The machinery of `tag`, as its own release would ship it. */
+ function machineryOf(tag: string): Record<string, string> {
+-  return Object.fromEntries(Object.keys(MACHINERY).map((path) => [path, `// ${tag}\n${MACHINERY[path as keyof typeof MACHINERY]}`]));
++  // The comment is each language's own, so a workflow stays one GitHub would load.
++  return Object.fromEntries(
++    Object.entries(MACHINERY).map(([path, content]) => [path, `${path.endsWith(".yml") ? "#" : "//"} ${tag}\n${content}`]),
++  );
+ }
+ 
+ function manifest(version: string, files: readonly string[]): string {
+diff --git a/src/entrypoints/machinery/verify-update-overwrite.ts b/src/entrypoints/machinery/verify-update-overwrite.ts
+index bfa437528..778f6a99b 100644
+--- a/src/entrypoints/machinery/verify-update-overwrite.ts
++++ b/src/entrypoints/machinery/verify-update-overwrite.ts
+@@ -1,7 +1,7 @@
+ #!/usr/bin/env bun
+ /**
+  * verify-update-overwrite.ts — is an update pull request's machinery the machinery of
+- * the release it overwrote from, byte for byte?
++ * the release it overwrote from, byte for byte, with workflows GitHub would load?
+  *
+  * ## The problem this replaces
+  *
+@@ -45,7 +45,7 @@
+  * is needed: a head whose machinery is a genuine newer release's, byte for byte, is safe
+  * whoever wrote it.
+  *
+- * Three conditions, all required:
++ * Four conditions, all required:
+  *
+  * 1. The release is NEWER than the base's. The baseline is the default branch's own
+  *    manifest, never the tree's, and the release is downloaded by tag from
+@@ -62,6 +62,9 @@
+  *    bun looks them up from the script's directory — are the BASE's, unchanged. A matching
+  *    runtime run with a planted preload is not the release's behaviour. A project's own
+  *    `package.json` is legitimate, so it is the difference from the base that is refused.
++ * 4. GitHub would load the release's workflow files, as far as `workflow-load.ts` can tell.
++ *    A genuine release can ship one it refuses, and nothing else reads it before the merge.
++ *    The check doing the reading is the installed release's, not the incoming one's.
+  *
+  * The list of paths comes from THAT RELEASE and from this script, never from the tree being
+  * judged: a tree that chose which of its files are compared would choose none.
+@@ -104,6 +107,8 @@ import { join } from "node:path";
+ import { parseArgs } from "node:util";
+ import { ghRead } from "../../adapters/github/gh.ts";
+ import { readPullRequest } from "../../adapters/github/pull-request.ts";
++import { workflowLoadProblems } from "../../domain/delivery/workflow-load.ts";
++import { REFUSED_WORKFLOW } from "../../domain/work/pr-validation.ts";
+ import { MACHINERY_CODE_ROOTS, isMachineryCodePath } from "../../domain/machinery/machinery-code.ts";
+ import { RELEASE_MANIFEST, RUNTIME_ROOT } from "../../domain/machinery/machinery-layout.ts";
+ import { git, gitOrFail } from "./lib/git-read.ts";
+@@ -488,6 +493,12 @@ export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
+   }
+   if (differing.length > 0) return refused(differing);
+ 
++  // Reached only with the tree's workflows equal to the release's, so these are the tree's.
++  const unloadable = workflowLoadProblems(shipped);
++  if (unloadable.length > 0) {
++    return refused(unloadable.map((problem) => `${tag}${REFUSED_WORKFLOW}${problem}`));
++  }
++
+   return { kind: "exempted", tag, commit, paths: listed.length };
+ }
+ 
+diff --git a/tests/contract/config-parse-sites.test.ts b/tests/contract/config-parse-sites.test.ts
+index e935a71ee..b901ea576 100644
+--- a/tests/contract/config-parse-sites.test.ts
++++ b/tests/contract/config-parse-sites.test.ts
+@@ -46,6 +46,7 @@ const PARSES_YAML: Readonly<Record<string, string>> = {
+   "entrypoints/tools/mcp/delegate.ts": "the generated tools file",
+   "domain/delivery/workflow-expressions.ts":
+     "the generated workflows, checked for an `if:` that mixes `${{ }}` with text",
++  "domain/delivery/workflow-load.ts": "a release's workflow files, checked for what GitHub would refuse",
+ };
+ 
+ function sources(dir: string, out: string[] = []): string[] {
