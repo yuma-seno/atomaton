@@ -1,0 +1,1643 @@
+{
+  "url": "https://api.github.com/repos/yuma-seno/atomaton/compare/676ef22c69606cd241302af99b6d18e2291019dd...dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+  "html_url": "https://github.com/yuma-seno/atomaton/compare/676ef22c69606cd241302af99b6d18e2291019dd...dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+  "permalink_url": "https://github.com/yuma-seno/atomaton/compare/yuma-seno:676ef22...yuma-seno:dd8f8c9",
+  "diff_url": "https://github.com/yuma-seno/atomaton/compare/676ef22c69606cd241302af99b6d18e2291019dd...dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4.diff",
+  "patch_url": "https://github.com/yuma-seno/atomaton/compare/676ef22c69606cd241302af99b6d18e2291019dd...dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4.patch",
+  "base_commit": {
+    "sha": "676ef22c69606cd241302af99b6d18e2291019dd",
+    "node_id": "C_kwDOUudl8toAKDY3NmVmMjJjNjk2MDZjZDI0MTMwMmFmOTliNmQxOGUyMjkxMDE5ZGQ",
+    "commit": {
+      "author": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-23T21:20:43Z"
+      },
+      "committer": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-23T21:20:43Z"
+      },
+      "message": "Merge base branch 'main' (866847f58b43) into 'atomaton/issue-2211'",
+      "tree": {
+        "sha": "746937ef012776c4ba8a69eae5d9b9ee853b970f",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/746937ef012776c4ba8a69eae5d9b9ee853b970f"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/676ef22c69606cd241302af99b6d18e2291019dd",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/676ef22c69606cd241302af99b6d18e2291019dd",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/676ef22c69606cd241302af99b6d18e2291019dd",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/676ef22c69606cd241302af99b6d18e2291019dd/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "dc7d6ef3c6f0ad653b53d4251be916c5614a31be",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/dc7d6ef3c6f0ad653b53d4251be916c5614a31be",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/dc7d6ef3c6f0ad653b53d4251be916c5614a31be"
+      },
+      {
+        "sha": "866847f58b43fcccf41fbb56a1980e8961ec843f",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/866847f58b43fcccf41fbb56a1980e8961ec843f",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/866847f58b43fcccf41fbb56a1980e8961ec843f"
+      }
+    ]
+  },
+  "merge_base_commit": {
+    "sha": "866847f58b43fcccf41fbb56a1980e8961ec843f",
+    "node_id": "C_kwDOUudl8toAKDg2Njg0N2Y1OGI0M2ZjY2NmNDFmYmI1NmExOTgwZTg5NjFlYzg0M2Y",
+    "commit": {
+      "author": {
+        "name": "Yuma Seno",
+        "email": "yuma.seno.se@gmail.com",
+        "date": "2026-12-23T21:11:24Z"
+      },
+      "committer": {
+        "name": "GitHub",
+        "email": "noreply@github.com",
+        "date": "2026-12-23T21:11:24Z"
+      },
+      "message": "Merge pull request #2192 from yuma-seno/local/api-events-reads\n\nイベントで動く 3 つの workflow の読みを減らす（Run Watch・Manual Comment・Sub-Issue Closed）",
+      "tree": {
+        "sha": "c3c68dd9ced1695a51e7f7beea1658af8a4b8d18",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/c3c68dd9ced1695a51e7f7beea1658af8a4b8d18"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/866847f58b43fcccf41fbb56a1980e8961ec843f",
+      "comment_count": 0,
+      "verification": {
+        "verified": true,
+        "reason": "valid",
+        "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrLDj8CRC1aQ7uu5UhlAAAEKgQAIHrpDOEiL4+GCIvqHXk+pCc\n2BBqrlz2ZrH/cqBjnMY8uiXZt09i38oyZjluhMt+tiUJ0FBWiYrT2H7PrknxAlLp\nWvr+mWbczI1GJIfidLVslzgglSJKbts8qTb+UDsgJVeraZNOpJBFWvI0wR3CWxqO\nmztWitRi1Ye3+ImY8AwQmJU3RQYc9+ozqWajb4Vl4fftHLowId+wNyabgtS8y0fE\n3P3zuM55ht5wDHs+BBvHtFt1WFkyj/vUVuVkLGHUtkfI7T1nVfh+aNF06MLDMHNl\n0KVjotvYlUprkZWL5uUcHj6gCxqKHxy/17KiW2ZM34IsMdXN9Zx9oM6+K9M3gykF\nEPQfO0gC6vLFrNJAiE7jZLdImoE9gWjwF3llzdlg3q8TUFbNsMr2aevogjD8h5Yk\nclhOxKUCcqUXIAcSz9uf1ivWgIUpc3d1lhdZ2kSvbLsnbCTR/PBXYlhXz5rY/USF\nPp7Zwb6Z5vma0CE9RDAMMoR86YOXCjvGQ8cPXDInmct04yYCKNE15j3o2WOb3eG7\n9rQcBpHosqNeyh2919WcRzS31tQYUp2ouvpRL//G7aDJiww8X7IJRqdS7RIYxGo7\nRGfs4uPYbtVl0CUBGsmAFJexnsDZbM/v8dHTFg/Z4BqJIjXWw4XgsKV98aOsAUe6\n/YN6+8p/d2a9k3IeYcN1\n=lCkN\n-----END PGP SIGNATURE-----\n",
+        "payload": "tree c3c68dd9ced1695a51e7f7beea1658af8a4b8d18\nparent 6e6148cec8fcc1b0a1e68c170cb4790ad24522aa\nparent 57bf621c2a9f38fdcb4570d8c9c3b1845f94624c\nauthor Yuma Seno <yuma.seno.se@gmail.com> 1798060284 +0900\ncommitter GitHub <noreply@github.com> 1798060284 +0900\n\nMerge pull request #2192 from yuma-seno/local/api-events-reads\n\nイベントで動く 3 つの workflow の読みを減らす（Run Watch・Manual Comment・Sub-Issue Closed）",
+        "verified_at": "2026-12-23T21:11:25Z"
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/866847f58b43fcccf41fbb56a1980e8961ec843f",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/866847f58b43fcccf41fbb56a1980e8961ec843f",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/866847f58b43fcccf41fbb56a1980e8961ec843f/comments",
+    "author": {
+      "login": "yuma-seno",
+      "id": 118330057,
+      "node_id": "U_kgDOBw2SyQ",
+      "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/yuma-seno",
+      "html_url": "https://github.com/yuma-seno",
+      "followers_url": "https://api.github.com/users/yuma-seno/followers",
+      "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+      "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+      "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+      "repos_url": "https://api.github.com/users/yuma-seno/repos",
+      "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "web-flow",
+      "id": 19864447,
+      "node_id": "MDQ6VXNlcjE5ODY0NDQ3",
+      "avatar_url": "https://avatars.githubusercontent.com/u/19864447?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/web-flow",
+      "html_url": "https://github.com/web-flow",
+      "followers_url": "https://api.github.com/users/web-flow/followers",
+      "following_url": "https://api.github.com/users/web-flow/following{/other_user}",
+      "gists_url": "https://api.github.com/users/web-flow/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/web-flow/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/web-flow/subscriptions",
+      "organizations_url": "https://api.github.com/users/web-flow/orgs",
+      "repos_url": "https://api.github.com/users/web-flow/repos",
+      "events_url": "https://api.github.com/users/web-flow/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/web-flow/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "6e6148cec8fcc1b0a1e68c170cb4790ad24522aa",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/6e6148cec8fcc1b0a1e68c170cb4790ad24522aa",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/6e6148cec8fcc1b0a1e68c170cb4790ad24522aa"
+      },
+      {
+        "sha": "57bf621c2a9f38fdcb4570d8c9c3b1845f94624c",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/57bf621c2a9f38fdcb4570d8c9c3b1845f94624c",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/57bf621c2a9f38fdcb4570d8c9c3b1845f94624c"
+      }
+    ]
+  },
+  "status": "diverged",
+  "ahead_by": 19,
+  "behind_by": 3,
+  "total_commits": 19,
+  "commits": [
+    {
+      "sha": "5710102a2b4439f2a9eeb905987407adce3571d6",
+      "node_id": "C_kwDOUudl8toAKDU3MTAxMDJhMmI0NDM5ZjJhOWVlYjkwNTk4NzQwN2FkY2UzNTcxZDY",
+      "commit": {
+        "author": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-22T17:06:17Z"
+        },
+        "committer": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-22T17:06:17Z"
+        },
+        "message": "report_to_owner を削除し、子が作業中の親を起こさないようにする (#2073)\n\n子が動いている間に親が起きると、親は途中の状態を読んで誤る。起動経路は\ndispatchRunner に集まるので、呼び出し側ではなくそこで拒否する。\nWIP: 型検査とテストは未実行。",
+        "tree": {
+          "sha": "c9c2f07d67a3a770333f4252fd40d0a700332005",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/c9c2f07d67a3a770333f4252fd40d0a700332005"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/5710102a2b4439f2a9eeb905987407adce3571d6",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null,
+          "verified_at": null
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/5710102a2b4439f2a9eeb905987407adce3571d6",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/5710102a2b4439f2a9eeb905987407adce3571d6",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/5710102a2b4439f2a9eeb905987407adce3571d6/comments",
+      "author": null,
+      "committer": null,
+      "parents": [
+        {
+          "sha": "b62fe4b452a5d9e1f5c3480270f44f5d987f2b6d",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b62fe4b452a5d9e1f5c3480270f44f5d987f2b6d",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/b62fe4b452a5d9e1f5c3480270f44f5d987f2b6d"
+        }
+      ]
+    },
+    {
+      "sha": "5fcb51d5b4fe682cc88d8945bed746377af36721",
+      "node_id": "C_kwDOUudl8toAKDVmY2I1MWQ1YjRmZTY4MmNjODhkODk0NWJlZDc0NjM3N2FmMzY3MjE",
+      "commit": {
+        "author": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-22T19:35:53Z"
+        },
+        "committer": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-22T19:35:53Z"
+        },
+        "message": "起動を保留した親を閉じず、拒否を失敗扱いしないようにする (#2073)\n\n子が作業中で起動を断ったとき、merge_pr の代替処理は親を直接閉じ、\n検証ジョブは「対象が閉じている」として落ちていた。保留は失敗ではない。\n\nCo-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>",
+        "tree": {
+          "sha": "f26633ed316d88fa7492241d2e445ce20ee487a6",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/f26633ed316d88fa7492241d2e445ce20ee487a6"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/5fcb51d5b4fe682cc88d8945bed746377af36721",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null,
+          "verified_at": null
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/5fcb51d5b4fe682cc88d8945bed746377af36721",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/5fcb51d5b4fe682cc88d8945bed746377af36721",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/5fcb51d5b4fe682cc88d8945bed746377af36721/comments",
+      "author": null,
+      "committer": null,
+      "parents": [
+        {
+          "sha": "5710102a2b4439f2a9eeb905987407adce3571d6",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/5710102a2b4439f2a9eeb905987407adce3571d6",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/5710102a2b4439f2a9eeb905987407adce3571d6"
+        }
+      ]
+    },
+    {
+      "sha": "76cbf18e74ca0645bd6297380ee76176a0e65104",
+      "node_id": "C_kwDOUudl8toAKDc2Y2JmMThlNzRjYTA2NDViZDYyOTczODBlZTc2MTc2YTBlNjUxMDQ",
+      "commit": {
+        "author": {
+          "name": "GitHub Actions",
+          "email": "action@github.com",
+          "date": "2026-12-22T21:24:28Z"
+        },
+        "committer": {
+          "name": "GitHub Actions",
+          "email": "action@github.com",
+          "date": "2026-12-22T21:24:28Z"
+        },
+        "message": "子が作業中かの判定で、待っているだけの子と実行中の子を区別する (#2073)\n\nレビュー指摘への対応です。\n- 子自身が待っていなくても、配下がすべてこの Issue のブランチの競合解消を待っている子は数えない。数えると、解消する run が起動できない。\n- 保留の記録より後に run が始まった子は、作業中として数える。\n- PR がマージ済みでも、run・未処理の起動指示・open の PR・作業中の子があれば作業中とする。\n- e2e の偽 gh に #7 の子一覧を足し、merge_pr の held 分岐のテストを足した。",
+        "tree": {
+          "sha": "81a9598acd89ecbbc44a02beafc78306e2c5b866",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/81a9598acd89ecbbc44a02beafc78306e2c5b866"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/76cbf18e74ca0645bd6297380ee76176a0e65104",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null,
+          "verified_at": null
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/76cbf18e74ca0645bd6297380ee76176a0e65104",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/76cbf18e74ca0645bd6297380ee76176a0e65104",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/76cbf18e74ca0645bd6297380ee76176a0e65104/comments",
+      "author": {
+        "login": "actions-user",
+        "id": 65916846,
+        "node_id": "MDQ6VXNlcjY1OTE2ODQ2",
+        "avatar_url": "https://avatars.githubusercontent.com/u/65916846?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/actions-user",
+        "html_url": "https://github.com/actions-user",
+        "followers_url": "https://api.github.com/users/actions-user/followers",
+        "following_url": "https://api.github.com/users/actions-user/following{/other_user}",
+        "gists_url": "https://api.github.com/users/actions-user/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/actions-user/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/actions-user/subscriptions",
+        "organizations_url": "https://api.github.com/users/actions-user/orgs",
+        "repos_url": "https://api.github.com/users/actions-user/repos",
+        "events_url": "https://api.github.com/users/actions-user/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/actions-user/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "committer": {
+        "login": "actions-user",
+        "id": 65916846,
+        "node_id": "MDQ6VXNlcjY1OTE2ODQ2",
+        "avatar_url": "https://avatars.githubusercontent.com/u/65916846?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/actions-user",
+        "html_url": "https://github.com/actions-user",
+        "followers_url": "https://api.github.com/users/actions-user/followers",
+        "following_url": "https://api.github.com/users/actions-user/following{/other_user}",
+        "gists_url": "https://api.github.com/users/actions-user/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/actions-user/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/actions-user/subscriptions",
+        "organizations_url": "https://api.github.com/users/actions-user/orgs",
+        "repos_url": "https://api.github.com/users/actions-user/repos",
+        "events_url": "https://api.github.com/users/actions-user/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/actions-user/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "parents": [
+        {
+          "sha": "5fcb51d5b4fe682cc88d8945bed746377af36721",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/5fcb51d5b4fe682cc88d8945bed746377af36721",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/5fcb51d5b4fe682cc88d8945bed746377af36721"
+        }
+      ]
+    },
+    {
+      "sha": "17353c5e5af4fe9cfb723c3f1973664d9e1e2f60",
+      "node_id": "C_kwDOUudl8toAKDE3MzUzYzVlNWFmNGZlOWNmYjcyM2MzZjE5NzM2NjRkOWUxZTJmNjA",
+      "commit": {
+        "author": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-23T16:13:38Z"
+        },
+        "committer": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-23T16:13:38Z"
+        },
+        "message": "main を取り込み、子の起動を断る二つの関門を両立させる (#2073)\n\nmain に入った #2083 の関門（配下で run が動いているか依頼済みなら誰の起動でも断る）と、\nこの PR の関門（子が未完了ならエージェントと機構の起動を断る）は条件が違うので両方を残した。\n先にこの PR の関門を通し、通った起動を #2083 の関門が調べる。\n偽の gh には、後段の関門が読む run の一覧と状態を足した。\nreport_to_owner は main 側の変更ごと削除した。\n\nMerge base branch 'main' (8fa810007457) into 'atomaton/issue-2073'",
+        "tree": {
+          "sha": "f27d3c2f139445b4711171f7d77cc4852acb9330",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/f27d3c2f139445b4711171f7d77cc4852acb9330"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/17353c5e5af4fe9cfb723c3f1973664d9e1e2f60",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null,
+          "verified_at": null
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/17353c5e5af4fe9cfb723c3f1973664d9e1e2f60",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/17353c5e5af4fe9cfb723c3f1973664d9e1e2f60",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/17353c5e5af4fe9cfb723c3f1973664d9e1e2f60/comments",
+      "author": null,
+      "committer": null,
+      "parents": [
+        {
+          "sha": "76cbf18e74ca0645bd6297380ee76176a0e65104",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/76cbf18e74ca0645bd6297380ee76176a0e65104",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/76cbf18e74ca0645bd6297380ee76176a0e65104"
+        },
+        {
+          "sha": "8fa810007457364548318c6944e6ad794ac015d2",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/8fa810007457364548318c6944e6ad794ac015d2",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/8fa810007457364548318c6944e6ad794ac015d2"
+        }
+      ]
+    },
+    {
+      "sha": "0e038f0490a809b41e28db6b74076a3f8747cef6",
+      "node_id": "C_kwDOUudl8toAKDBlMDM4ZjA0OTBhODA5YjQxZTI4ZGI2Yjc0MDc2YTNmODc0N2NlZjY",
+      "commit": {
+        "author": {
+          "name": "atomaton-atomaton",
+          "email": "atomaton-atomaton@users.noreply.github.com",
+          "date": "2026-12-23T18:27:00Z"
+        },
+        "committer": {
+          "name": "atomaton-atomaton",
+          "email": "atomaton-atomaton@users.noreply.github.com",
+          "date": "2026-12-23T18:27:00Z"
+        },
+        "message": "fix(atoma): raise the pin to v0.12.7 so a compaction keeps the task (#2214)",
+        "tree": {
+          "sha": "283ba5992c95a4d85ecbefc05622205124a1706d",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/283ba5992c95a4d85ecbefc05622205124a1706d"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/0e038f0490a809b41e28db6b74076a3f8747cef6",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null,
+          "verified_at": null
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/0e038f0490a809b41e28db6b74076a3f8747cef6",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/0e038f0490a809b41e28db6b74076a3f8747cef6",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/0e038f0490a809b41e28db6b74076a3f8747cef6/comments",
+      "author": null,
+      "committer": null,
+      "parents": [
+        {
+          "sha": "585512f8562f89086ac84e6d6920f3ffcc18e3cf",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/585512f8562f89086ac84e6d6920f3ffcc18e3cf",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/585512f8562f89086ac84e6d6920f3ffcc18e3cf"
+        }
+      ]
+    },
+    {
+      "sha": "92a3f4308dc88a09949af73defa5b654791958e0",
+      "node_id": "C_kwDOUudl8toAKDkyYTNmNDMwOGRjODhhMDk5NDlhZjczZGVmYTViNjU0NzkxOTU4ZTA",
+      "commit": {
+        "author": {
+          "name": "atomaton-atomaton",
+          "email": "atomaton-atomaton@users.noreply.github.com",
+          "date": "2026-12-23T18:53:17Z"
+        },
+        "committer": {
+          "name": "atomaton-atomaton",
+          "email": "atomaton-atomaton@users.noreply.github.com",
+          "date": "2026-12-23T18:53:17Z"
+        },
+        "message": "Merge base branch 'main' (46a9a0e2cc84) into 'atomaton/issue-2214'",
+        "tree": {
+          "sha": "35e45febd903b5739878374c0d62b05df5ea0177",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/35e45febd903b5739878374c0d62b05df5ea0177"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/92a3f4308dc88a09949af73defa5b654791958e0",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null,
+          "verified_at": null
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/92a3f4308dc88a09949af73defa5b654791958e0",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/92a3f4308dc88a09949af73defa5b654791958e0",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/92a3f4308dc88a09949af73defa5b654791958e0/comments",
+      "author": null,
+      "committer": null,
+      "parents": [
+        {
+          "sha": "0e038f0490a809b41e28db6b74076a3f8747cef6",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/0e038f0490a809b41e28db6b74076a3f8747cef6",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/0e038f0490a809b41e28db6b74076a3f8747cef6"
+        },
+        {
+          "sha": "46a9a0e2cc841de89073c20b2c575d851aac549a",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/46a9a0e2cc841de89073c20b2c575d851aac549a",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/46a9a0e2cc841de89073c20b2c575d851aac549a"
+        }
+      ]
+    },
+    {
+      "sha": "ad581a79e73b1be0219831af7b5e28ee91c2c26c",
+      "node_id": "C_kwDOUudl8toAKGFkNTgxYTc5ZTczYjFiZTAyMTk4MzFhZjdiNWUyOGVlOTFjMmMyNmM",
+      "commit": {
+        "author": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-23T19:40:38Z"
+        },
+        "committer": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-23T19:40:38Z"
+        },
+        "message": "main を取り込み、保留中の子を除く判定を消す (#2073)\n\nmain の #2080 が祖先ブランチの同期と保留の仕組みを削除したので、\n起動拒否の判定が保留中の子を除く分岐は対象がなくなった。\nreport_to_owner は main 側で足された変更ごと削除し、\n#2102 の defect キーと #2198 のマージ後の扱いは main のまま残した。\n\nMerge base branch 'main' (2c32712b89ed) into 'atomaton/issue-2073'",
+        "tree": {
+          "sha": "6f93ceb57f303730fdfc50c408c92df581cc402a",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/6f93ceb57f303730fdfc50c408c92df581cc402a"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/ad581a79e73b1be0219831af7b5e28ee91c2c26c",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null,
+          "verified_at": null
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/ad581a79e73b1be0219831af7b5e28ee91c2c26c",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/ad581a79e73b1be0219831af7b5e28ee91c2c26c",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/ad581a79e73b1be0219831af7b5e28ee91c2c26c/comments",
+      "author": null,
+      "committer": null,
+      "parents": [
+        {
+          "sha": "17353c5e5af4fe9cfb723c3f1973664d9e1e2f60",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/17353c5e5af4fe9cfb723c3f1973664d9e1e2f60",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/17353c5e5af4fe9cfb723c3f1973664d9e1e2f60"
+        },
+        {
+          "sha": "2c32712b89ed3e64235b7b08207794179edfb67c",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/2c32712b89ed3e64235b7b08207794179edfb67c",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/2c32712b89ed3e64235b7b08207794179edfb67c"
+        }
+      ]
+    },
+    {
+      "sha": "1edaa1f2a7eb1bea8602550fbb3b5a3f6d2fdff1",
+      "node_id": "C_kwDOUudl8toAKDFlZGFhMWYyYTdlYjFiZWE4NjAyNTUwZmJiM2I1YTNmNmQyZmRmZjE",
+      "commit": {
+        "author": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-23T19:41:14Z"
+        },
+        "committer": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-23T19:41:14Z"
+        },
+        "message": "Merge base branch 'main' (c6af86fe969c) into 'atomaton/issue-2073'",
+        "tree": {
+          "sha": "a8de4ee4cc1b51ea0657bb7612b3556819a4f07d",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/a8de4ee4cc1b51ea0657bb7612b3556819a4f07d"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/1edaa1f2a7eb1bea8602550fbb3b5a3f6d2fdff1",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null,
+          "verified_at": null
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/1edaa1f2a7eb1bea8602550fbb3b5a3f6d2fdff1",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/1edaa1f2a7eb1bea8602550fbb3b5a3f6d2fdff1",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/1edaa1f2a7eb1bea8602550fbb3b5a3f6d2fdff1/comments",
+      "author": null,
+      "committer": null,
+      "parents": [
+        {
+          "sha": "ad581a79e73b1be0219831af7b5e28ee91c2c26c",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/ad581a79e73b1be0219831af7b5e28ee91c2c26c",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/ad581a79e73b1be0219831af7b5e28ee91c2c26c"
+        },
+        {
+          "sha": "c6af86fe969cb49a0341fe0a1620b5aebf0a8626",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/c6af86fe969cb49a0341fe0a1620b5aebf0a8626",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/c6af86fe969cb49a0341fe0a1620b5aebf0a8626"
+        }
+      ]
+    },
+    {
+      "sha": "eed1fe3e209772d363edd83dd66df8a7de397c7b",
+      "node_id": "C_kwDOUudl8toAKGVlZDFmZTNlMjA5NzcyZDM2M2VkZDgzZGQ2NmRmOGE3ZGUzOTdjN2I",
+      "commit": {
+        "author": {
+          "name": "GitHub Actions",
+          "email": "action@github.com",
+          "date": "2026-12-23T19:41:50Z"
+        },
+        "committer": {
+          "name": "GitHub Actions",
+          "email": "action@github.com",
+          "date": "2026-12-23T19:41:50Z"
+        },
+        "message": "fix: file the update follow-up before CI, and restart validation on heads with no verdict (#2203)\n\nA validation cancelled or failing part-way could leave a green head with no\nfollow-up issue listing what the update had replaced. The follow-up is now\nestablished before CI is asked for, and a failure to establish it writes a\nfailing check. The patrol restarts validation when no finished mirror check is\non the head, not only when no CI run exists, and leaves fork pull requests out.",
+        "tree": {
+          "sha": "964b6ca9f8eca0c31a67990c6dde5ae416efb4f9",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/964b6ca9f8eca0c31a67990c6dde5ae416efb4f9"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/eed1fe3e209772d363edd83dd66df8a7de397c7b",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null,
+          "verified_at": null
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/eed1fe3e209772d363edd83dd66df8a7de397c7b",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/eed1fe3e209772d363edd83dd66df8a7de397c7b",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/eed1fe3e209772d363edd83dd66df8a7de397c7b/comments",
+      "author": {
+        "login": "actions-user",
+        "id": 65916846,
+        "node_id": "MDQ6VXNlcjY1OTE2ODQ2",
+        "avatar_url": "https://avatars.githubusercontent.com/u/65916846?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/actions-user",
+        "html_url": "https://github.com/actions-user",
+        "followers_url": "https://api.github.com/users/actions-user/followers",
+        "following_url": "https://api.github.com/users/actions-user/following{/other_user}",
+        "gists_url": "https://api.github.com/users/actions-user/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/actions-user/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/actions-user/subscriptions",
+        "organizations_url": "https://api.github.com/users/actions-user/orgs",
+        "repos_url": "https://api.github.com/users/actions-user/repos",
+        "events_url": "https://api.github.com/users/actions-user/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/actions-user/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "committer": {
+        "login": "actions-user",
+        "id": 65916846,
+        "node_id": "MDQ6VXNlcjY1OTE2ODQ2",
+        "avatar_url": "https://avatars.githubusercontent.com/u/65916846?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/actions-user",
+        "html_url": "https://github.com/actions-user",
+        "followers_url": "https://api.github.com/users/actions-user/followers",
+        "following_url": "https://api.github.com/users/actions-user/following{/other_user}",
+        "gists_url": "https://api.github.com/users/actions-user/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/actions-user/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/actions-user/subscriptions",
+        "organizations_url": "https://api.github.com/users/actions-user/orgs",
+        "repos_url": "https://api.github.com/users/actions-user/repos",
+        "events_url": "https://api.github.com/users/actions-user/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/actions-user/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "parents": [
+        {
+          "sha": "46a9a0e2cc841de89073c20b2c575d851aac549a",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/46a9a0e2cc841de89073c20b2c575d851aac549a",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/46a9a0e2cc841de89073c20b2c575d851aac549a"
+        }
+      ]
+    },
+    {
+      "sha": "84df614e5fa86d58a2cc0af3ed1220a6a370f198",
+      "node_id": "C_kwDOUudl8toAKDg0ZGY2MTRlNWZhODZkNThhMmNjMGFmM2VkMTIyMGE2YTM3MGYxOTg",
+      "commit": {
+        "author": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-23T19:52:37Z"
+        },
+        "committer": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-23T19:52:37Z"
+        },
+        "message": "テストの create_root_issue の引数で defect を二重に書いていたのを直す (#2073)",
+        "tree": {
+          "sha": "0b591371ff2e1eba68aa25cc4c9f232ef0253c96",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/0b591371ff2e1eba68aa25cc4c9f232ef0253c96"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/84df614e5fa86d58a2cc0af3ed1220a6a370f198",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null,
+          "verified_at": null
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/84df614e5fa86d58a2cc0af3ed1220a6a370f198",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/84df614e5fa86d58a2cc0af3ed1220a6a370f198",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/84df614e5fa86d58a2cc0af3ed1220a6a370f198/comments",
+      "author": null,
+      "committer": null,
+      "parents": [
+        {
+          "sha": "1edaa1f2a7eb1bea8602550fbb3b5a3f6d2fdff1",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/1edaa1f2a7eb1bea8602550fbb3b5a3f6d2fdff1",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/1edaa1f2a7eb1bea8602550fbb3b5a3f6d2fdff1"
+        }
+      ]
+    },
+    {
+      "sha": "5a11b16279b57e0efcea1f538c4874e684a67cac",
+      "node_id": "C_kwDOUudl8toAKDVhMTFiMTYyNzliNTdlMGVmY2VhMWY1MzhjNDg3NGU2ODRhNjdjYWM",
+      "commit": {
+        "author": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-23T20:24:09Z"
+        },
+        "committer": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-23T20:24:09Z"
+        },
+        "message": "Merge base branch 'main' (5f407e8f9d7a) into 'atomaton/issue-2203'",
+        "tree": {
+          "sha": "207a0e18f4afb1d89a044d3087260430500a16f2",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/207a0e18f4afb1d89a044d3087260430500a16f2"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/5a11b16279b57e0efcea1f538c4874e684a67cac",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null,
+          "verified_at": null
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/5a11b16279b57e0efcea1f538c4874e684a67cac",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/5a11b16279b57e0efcea1f538c4874e684a67cac",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/5a11b16279b57e0efcea1f538c4874e684a67cac/comments",
+      "author": null,
+      "committer": null,
+      "parents": [
+        {
+          "sha": "eed1fe3e209772d363edd83dd66df8a7de397c7b",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/eed1fe3e209772d363edd83dd66df8a7de397c7b",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/eed1fe3e209772d363edd83dd66df8a7de397c7b"
+        },
+        {
+          "sha": "5f407e8f9d7a521e77157684fd9bf7bc266beb6d",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/5f407e8f9d7a521e77157684fd9bf7bc266beb6d",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/5f407e8f9d7a521e77157684fd9bf7bc266beb6d"
+        }
+      ]
+    },
+    {
+      "sha": "540ff23a191ffd900ff358fec98025d4764c70b1",
+      "node_id": "C_kwDOUudl8toAKDU0MGZmMjNhMTkxZmZkOTAwZmYzNThmZWM5ODAyNWQ0NzY0YzcwYjE",
+      "commit": {
+        "author": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-23T20:33:49Z"
+        },
+        "committer": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-23T20:33:49Z"
+        },
+        "message": "Merge base branch 'main' (5f407e8f9d7a) into 'atomaton/issue-2073'",
+        "tree": {
+          "sha": "c1afa20708743a20b6a943581b7064e657a09199",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/c1afa20708743a20b6a943581b7064e657a09199"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/540ff23a191ffd900ff358fec98025d4764c70b1",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null,
+          "verified_at": null
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/540ff23a191ffd900ff358fec98025d4764c70b1",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/540ff23a191ffd900ff358fec98025d4764c70b1",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/540ff23a191ffd900ff358fec98025d4764c70b1/comments",
+      "author": null,
+      "committer": null,
+      "parents": [
+        {
+          "sha": "84df614e5fa86d58a2cc0af3ed1220a6a370f198",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/84df614e5fa86d58a2cc0af3ed1220a6a370f198",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/84df614e5fa86d58a2cc0af3ed1220a6a370f198"
+        },
+        {
+          "sha": "5f407e8f9d7a521e77157684fd9bf7bc266beb6d",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/5f407e8f9d7a521e77157684fd9bf7bc266beb6d",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/5f407e8f9d7a521e77157684fd9bf7bc266beb6d"
+        }
+      ]
+    },
+    {
+      "sha": "2e503f273c0ddb9fb097c4bb9a1905ed234a2672",
+      "node_id": "C_kwDOUudl8toAKDJlNTAzZjI3M2MwZGRiOWZiMDk3YzRiYjlhMTkwNWVkMjM0YTI2NzI",
+      "commit": {
+        "author": {
+          "name": "atomaton-release",
+          "email": "atomaton-release@users.noreply.github.com",
+          "date": "2026-12-23T21:12:05Z"
+        },
+        "committer": {
+          "name": "atomaton-release",
+          "email": "atomaton-release@users.noreply.github.com",
+          "date": "2026-12-23T21:12:05Z"
+        },
+        "message": "release: declare 0.45.29\n\nPrepared by .github/workflows/release.yml, dispatched by yuma-seno.\n\npackage.json version 0.45.28 -> 0.45.29. Merging this tags v0.45.29\nand publishes it; nothing else declares a version.",
+        "tree": {
+          "sha": "8efe6389e1af549956a77d54e4b05103e979f84b",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/8efe6389e1af549956a77d54e4b05103e979f84b"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/2e503f273c0ddb9fb097c4bb9a1905ed234a2672",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null,
+          "verified_at": null
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/2e503f273c0ddb9fb097c4bb9a1905ed234a2672",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/2e503f273c0ddb9fb097c4bb9a1905ed234a2672",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/2e503f273c0ddb9fb097c4bb9a1905ed234a2672/comments",
+      "author": null,
+      "committer": null,
+      "parents": [
+        {
+          "sha": "866847f58b43fcccf41fbb56a1980e8961ec843f",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/866847f58b43fcccf41fbb56a1980e8961ec843f",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/866847f58b43fcccf41fbb56a1980e8961ec843f"
+        }
+      ]
+    },
+    {
+      "sha": "6e622ea59adaa497cf8ec19c311f289d0756765f",
+      "node_id": "C_kwDOUudl8toAKDZlNjIyZWE1OWFkYWE0OTdjZjhlYzE5YzMxMWYyODlkMDc1Njc2NWY",
+      "commit": {
+        "author": {
+          "name": "atomaton-atomaton",
+          "email": "atomaton-atomaton@users.noreply.github.com",
+          "date": "2026-12-23T21:15:10Z"
+        },
+        "committer": {
+          "name": "atomaton-atomaton",
+          "email": "atomaton-atomaton@users.noreply.github.com",
+          "date": "2026-12-23T21:15:10Z"
+        },
+        "message": "Merge base branch 'main' (866847f58b43) into 'atomaton/issue-2214'",
+        "tree": {
+          "sha": "970fe90a43700c2f65bc9bb3fa54b2f53559ae6f",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/970fe90a43700c2f65bc9bb3fa54b2f53559ae6f"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/6e622ea59adaa497cf8ec19c311f289d0756765f",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null,
+          "verified_at": null
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/6e622ea59adaa497cf8ec19c311f289d0756765f",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/6e622ea59adaa497cf8ec19c311f289d0756765f",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/6e622ea59adaa497cf8ec19c311f289d0756765f/comments",
+      "author": null,
+      "committer": null,
+      "parents": [
+        {
+          "sha": "92a3f4308dc88a09949af73defa5b654791958e0",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/92a3f4308dc88a09949af73defa5b654791958e0",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/92a3f4308dc88a09949af73defa5b654791958e0"
+        },
+        {
+          "sha": "866847f58b43fcccf41fbb56a1980e8961ec843f",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/866847f58b43fcccf41fbb56a1980e8961ec843f",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/866847f58b43fcccf41fbb56a1980e8961ec843f"
+        }
+      ]
+    },
+    {
+      "sha": "71cb96107045f4b3c7db1326b82daba759348fdb",
+      "node_id": "C_kwDOUudl8toAKDcxY2I5NjEwNzA0NWY0YjNjN2RiMTMyNmI4MmRhYmE3NTkzNDhmZGI",
+      "commit": {
+        "author": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-23T21:22:18Z"
+        },
+        "committer": {
+          "name": "atomaton-engineer",
+          "email": "atomaton-engineer@users.noreply.github.com",
+          "date": "2026-12-23T21:22:18Z"
+        },
+        "message": "Merge base branch 'main' (866847f58b43) into 'atomaton/issue-2203'",
+        "tree": {
+          "sha": "ded3a42d2eda76012cfa783d0bab4e48b802ccd0",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/ded3a42d2eda76012cfa783d0bab4e48b802ccd0"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/71cb96107045f4b3c7db1326b82daba759348fdb",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null,
+          "verified_at": null
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/71cb96107045f4b3c7db1326b82daba759348fdb",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/71cb96107045f4b3c7db1326b82daba759348fdb",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/71cb96107045f4b3c7db1326b82daba759348fdb/comments",
+      "author": null,
+      "committer": null,
+      "parents": [
+        {
+          "sha": "5a11b16279b57e0efcea1f538c4874e684a67cac",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/5a11b16279b57e0efcea1f538c4874e684a67cac",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/5a11b16279b57e0efcea1f538c4874e684a67cac"
+        },
+        {
+          "sha": "866847f58b43fcccf41fbb56a1980e8961ec843f",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/866847f58b43fcccf41fbb56a1980e8961ec843f",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/866847f58b43fcccf41fbb56a1980e8961ec843f"
+        }
+      ]
+    },
+    {
+      "sha": "b9d44053e1eb68c877f4b5f2d25383d4d1c8c651",
+      "node_id": "C_kwDOUudl8toAKGI5ZDQ0MDUzZTFlYjY4Yzg3N2Y0YjVmMmQyNTM4M2Q0ZDFjOGM2NTE",
+      "commit": {
+        "author": {
+          "name": "Yuma Seno",
+          "email": "yuma.seno.se@gmail.com",
+          "date": "2026-12-23T21:28:20Z"
+        },
+        "committer": {
+          "name": "GitHub",
+          "email": "noreply@github.com",
+          "date": "2026-12-23T21:28:20Z"
+        },
+        "message": "Merge pull request #2230 from yuma-seno/release/v0.45.29\n\nrelease: declare 0.45.29",
+        "tree": {
+          "sha": "8efe6389e1af549956a77d54e4b05103e979f84b",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/8efe6389e1af549956a77d54e4b05103e979f84b"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/b9d44053e1eb68c877f4b5f2d25383d4d1c8c651",
+        "comment_count": 0,
+        "verification": {
+          "verified": true,
+          "reason": "valid",
+          "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrLDz0CRC1aQ7uu5UhlAAA4KgQAEddZAiih7IDDtVc4x3OWJ1q\nsuwgt3FGJC1X42+vXxT7tIId8n6KsloS+pK7xP3ourLAJE8LoNZDNyQGXAXGDvr1\nRCmajDsLxqLPdFgrihWx+E6rK9YDdpnb0ZIBTfsSP7oiXEKXg5tEGxAQ+3RFESOF\ntKhdv1/QaJA6MRJNJPj6ad8i65dWDc/FKdJWMkEt2NJgY9cf2YBjTEpgTF8v0ltn\nd1ibpxYU2R4dsGPbcl9phpZJciT2HIh3d3lU5ylx69OTUMx2eim1Quu815GbAt/S\n4VIkJphsgehUnPp/vg2NDgf0zv0jUyivCBQHR2SaWjHOe98Dry659CeDwN0r2ash\n7tI/+eSExxFB6Vy4sYqUi9M1pjx2ZJnRtIX4wqIXVXc9nNJ4qfJ7ufmUSbAVP2t0\no9y7e4fVIm3GUKI0OkJ3woRxnfs22MJXh+KtgvcMH1+U3hlwWXHr7Xm7hJ75H3Jo\nk2IOngtkOt102w2m8TXbrBD530SXpc4ZS4Ukw2vG03nhzpDiXEFrpSErfBvk3VKz\nnZ55BtKt/kdK84qMnCqsoBHAurXyJGalAw1P4QVa4TGmkIV8anmwY30mmLVz8q3r\n5COQs0sFoYdAFDf5bK9jtjXy2pRoWWTJzQ9W4FfrSgLGYOb71zPX6Ho753EL3pBm\nnSb6ZzXfeHM8DOUXFtYE\n=7DRh\n-----END PGP SIGNATURE-----\n",
+          "payload": "tree 8efe6389e1af549956a77d54e4b05103e979f84b\nparent 866847f58b43fcccf41fbb56a1980e8961ec843f\nparent 2e503f273c0ddb9fb097c4bb9a1905ed234a2672\nauthor Yuma Seno <yuma.seno.se@gmail.com> 1798061300 +0900\ncommitter GitHub <noreply@github.com> 1798061300 +0900\n\nMerge pull request #2230 from yuma-seno/release/v0.45.29\n\nrelease: declare 0.45.29",
+          "verified_at": "2026-12-23T21:28:21Z"
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b9d44053e1eb68c877f4b5f2d25383d4d1c8c651",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/b9d44053e1eb68c877f4b5f2d25383d4d1c8c651",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b9d44053e1eb68c877f4b5f2d25383d4d1c8c651/comments",
+      "author": {
+        "login": "yuma-seno",
+        "id": 118330057,
+        "node_id": "U_kgDOBw2SyQ",
+        "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/yuma-seno",
+        "html_url": "https://github.com/yuma-seno",
+        "followers_url": "https://api.github.com/users/yuma-seno/followers",
+        "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+        "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+        "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+        "repos_url": "https://api.github.com/users/yuma-seno/repos",
+        "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "committer": {
+        "login": "web-flow",
+        "id": 19864447,
+        "node_id": "MDQ6VXNlcjE5ODY0NDQ3",
+        "avatar_url": "https://avatars.githubusercontent.com/u/19864447?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/web-flow",
+        "html_url": "https://github.com/web-flow",
+        "followers_url": "https://api.github.com/users/web-flow/followers",
+        "following_url": "https://api.github.com/users/web-flow/following{/other_user}",
+        "gists_url": "https://api.github.com/users/web-flow/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/web-flow/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/web-flow/subscriptions",
+        "organizations_url": "https://api.github.com/users/web-flow/orgs",
+        "repos_url": "https://api.github.com/users/web-flow/repos",
+        "events_url": "https://api.github.com/users/web-flow/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/web-flow/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "parents": [
+        {
+          "sha": "866847f58b43fcccf41fbb56a1980e8961ec843f",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/866847f58b43fcccf41fbb56a1980e8961ec843f",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/866847f58b43fcccf41fbb56a1980e8961ec843f"
+        },
+        {
+          "sha": "2e503f273c0ddb9fb097c4bb9a1905ed234a2672",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/2e503f273c0ddb9fb097c4bb9a1905ed234a2672",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/2e503f273c0ddb9fb097c4bb9a1905ed234a2672"
+        }
+      ]
+    },
+    {
+      "sha": "642aef6dd43948481de945563028396c1d349bff",
+      "node_id": "C_kwDOUudl8toAKDY0MmFlZjZkZDQzOTQ4NDgxZGU5NDU1NjMwMjgzOTZjMWQzNDliZmY",
+      "commit": {
+        "author": {
+          "name": "Yuma Seno",
+          "email": "yuma.seno.se@gmail.com",
+          "date": "2026-12-23T21:30:56Z"
+        },
+        "committer": {
+          "name": "GitHub",
+          "email": "noreply@github.com",
+          "date": "2026-12-23T21:30:56Z"
+        },
+        "message": "Merge pull request #2218 from yuma-seno/atomaton/issue-2214\n\natoma の版を v0.12.7 に上げ、圧縮のあとも依頼が届くようにする",
+        "tree": {
+          "sha": "be7cd7e587a4421fa297780f974119cd037f7df2",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/be7cd7e587a4421fa297780f974119cd037f7df2"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/642aef6dd43948481de945563028396c1d349bff",
+        "comment_count": 0,
+        "verification": {
+          "verified": true,
+          "reason": "valid",
+          "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrLD2QCRC1aQ7uu5UhlAAAP8kQAEDzNr48SqTDYKZem/F/tn00\ngFI/524Xnbswaimi1CGMS4+HaKxnU+puVW1kF4ME6vdIRbw484oVJtnLt71roM55\n1h+th2Kknsg47LT1zc3byONwuCv4KEtTQNNfCez15kzjVi1U76rTfgQIUruDqe0j\nkxfVEt3qBtJImv9muXVA3Qv/PUoonazxZBspQQRuf2ja9WTHi70t7O0FuauycFUa\nU9CZn26opftMbpnsr2W/80RRInxppEPZ/qmu/KiQ0LJ16u6Em+OIFAgmY8s3xkQh\n5oKYP7ZqXOA+xF0iRQuWLl+GVo4+Bv9p82DDeWCHPeigV/6rTKP4uR4ftoAvx73V\nie0JD5bdPXNvMm4dmmR1uLRQC1CcdPiOQTBlFWcYTWXKvVaBChIZEv6TDLzaeWE1\nBg5iMs8k6Gupw9tllYnxYE51H4K0Q4FayUSD43Wi+AmgOIq5AsnJbh0mEa6mjalw\nsZ5FR/xvaKGHhEMZ5B6sx4uBwPMfh+n1EIPnNzkNMonFJNBESq+zvA0jw5K6Z1qT\nqy+ccMBZ0XqtScJootG/UA4QM3xHwVBjBySBS4RO4+93KUYEndCr97oYaHSKPxFa\n5eVOxxrF2nsyh1o5H3V0+U3aX05SFylK8SgvL99jsDgGDl4jwTyrRCijqW4i2dR8\nKAxERaPeV4ScV+PjHO9B\n=21Tw\n-----END PGP SIGNATURE-----\n",
+          "payload": "tree be7cd7e587a4421fa297780f974119cd037f7df2\nparent b9d44053e1eb68c877f4b5f2d25383d4d1c8c651\nparent 6e622ea59adaa497cf8ec19c311f289d0756765f\nauthor Yuma Seno <yuma.seno.se@gmail.com> 1798061456 +0900\ncommitter GitHub <noreply@github.com> 1798061456 +0900\n\nMerge pull request #2218 from yuma-seno/atomaton/issue-2214\n\natoma の版を v0.12.7 に上げ、圧縮のあとも依頼が届くようにする",
+          "verified_at": "2026-12-23T21:30:57Z"
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/642aef6dd43948481de945563028396c1d349bff",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/642aef6dd43948481de945563028396c1d349bff",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/642aef6dd43948481de945563028396c1d349bff/comments",
+      "author": {
+        "login": "yuma-seno",
+        "id": 118330057,
+        "node_id": "U_kgDOBw2SyQ",
+        "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/yuma-seno",
+        "html_url": "https://github.com/yuma-seno",
+        "followers_url": "https://api.github.com/users/yuma-seno/followers",
+        "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+        "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+        "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+        "repos_url": "https://api.github.com/users/yuma-seno/repos",
+        "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "committer": {
+        "login": "web-flow",
+        "id": 19864447,
+        "node_id": "MDQ6VXNlcjE5ODY0NDQ3",
+        "avatar_url": "https://avatars.githubusercontent.com/u/19864447?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/web-flow",
+        "html_url": "https://github.com/web-flow",
+        "followers_url": "https://api.github.com/users/web-flow/followers",
+        "following_url": "https://api.github.com/users/web-flow/following{/other_user}",
+        "gists_url": "https://api.github.com/users/web-flow/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/web-flow/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/web-flow/subscriptions",
+        "organizations_url": "https://api.github.com/users/web-flow/orgs",
+        "repos_url": "https://api.github.com/users/web-flow/repos",
+        "events_url": "https://api.github.com/users/web-flow/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/web-flow/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "parents": [
+        {
+          "sha": "b9d44053e1eb68c877f4b5f2d25383d4d1c8c651",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b9d44053e1eb68c877f4b5f2d25383d4d1c8c651",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/b9d44053e1eb68c877f4b5f2d25383d4d1c8c651"
+        },
+        {
+          "sha": "6e622ea59adaa497cf8ec19c311f289d0756765f",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/6e622ea59adaa497cf8ec19c311f289d0756765f",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/6e622ea59adaa497cf8ec19c311f289d0756765f"
+        }
+      ]
+    },
+    {
+      "sha": "e58ebab346bfa661a43d2cbfeb4b608819c25c30",
+      "node_id": "C_kwDOUudl8toAKGU1OGViYWIzNDZiZmE2NjFhNDNkMmNiZmViNGI2MDg4MTljMjVjMzA",
+      "commit": {
+        "author": {
+          "name": "Yuma Seno",
+          "email": "yuma.seno.se@gmail.com",
+          "date": "2026-12-23T21:31:24Z"
+        },
+        "committer": {
+          "name": "GitHub",
+          "email": "noreply@github.com",
+          "date": "2026-12-23T21:31:24Z"
+        },
+        "message": "Merge pull request #2108 from yuma-seno/atomaton/issue-2073\n\nreport_to_owner を削除し、子が作業中の親を起こさないようにする (#2073)",
+        "tree": {
+          "sha": "c31c4b4ae005cc7c24ff2f3fbbbab41fd60c2e15",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/c31c4b4ae005cc7c24ff2f3fbbbab41fd60c2e15"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/e58ebab346bfa661a43d2cbfeb4b608819c25c30",
+        "comment_count": 0,
+        "verification": {
+          "verified": true,
+          "reason": "valid",
+          "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrLD2sCRC1aQ7uu5UhlAAAH1kQADrUZyw8lQ4DrkcvzoOGVLzs\nUV/+Pk4UImdEsQmdE4nMkL8X1fZhm6iOh/kI4JbgDrTxd95sgrDhEtA3CdKakfqn\nSg0R3vEK7XReGu2SbMbk0QFqcl2EkhYoXxljoPsbI5CaaOgYbBS2fm5OYXXmWaCU\nu/9T2VgJsCgwZEfypEE5I1fGBxIDyzq10D1VwQe1wSez7bwMMtHiQsmYHOwzt6hQ\n+ymKspQUCxNu69tQOnAykfzUQxZhy1bklECgKfJzaCpvViuwAMOB7THm+6hDJTxf\nLgUdaMWaffNNI68P0irqoLrX6QBSWWDHxwfXFmNCYQ87hvlHduHM/jo8SuJsYPKS\nwVMF1lRqbhtvgNKnUFdhoG/sWZ1hO/Oau0LMHjJsrItR8b98hUMIa6MTYGkKaH+7\nEX8H7IGvY0aySQHM/Q0TRpDBksiiXZ0HnoT14BAOEAOGHVOVRrizAaG48lR5tLCB\n6amIQSD0+nW+A3a0Tu4Hhi5BgYrGsh/xEq+a+gT3QOJDNMoGlpqAONUVRuUBy34k\nprmOxWsYF1gTAzMZ5D+KJLVkStkddYrby+erSFXUjhKEZm03NOMuzpT6g4tZN4Ev\nhovJOvIjKczgoMKNkRjqvwWynkqhBi54u1DSbN2i5XgT2eG4GLhDgbLkUQ68KZW3\nwMQ4fTyY/ladGpQp0YWf\n=QjJj\n-----END PGP SIGNATURE-----\n",
+          "payload": "tree c31c4b4ae005cc7c24ff2f3fbbbab41fd60c2e15\nparent 642aef6dd43948481de945563028396c1d349bff\nparent 540ff23a191ffd900ff358fec98025d4764c70b1\nauthor Yuma Seno <yuma.seno.se@gmail.com> 1798061484 +0900\ncommitter GitHub <noreply@github.com> 1798061484 +0900\n\nMerge pull request #2108 from yuma-seno/atomaton/issue-2073\n\nreport_to_owner を削除し、子が作業中の親を起こさないようにする (#2073)",
+          "verified_at": "2026-12-23T21:31:25Z"
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/e58ebab346bfa661a43d2cbfeb4b608819c25c30",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/e58ebab346bfa661a43d2cbfeb4b608819c25c30",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/e58ebab346bfa661a43d2cbfeb4b608819c25c30/comments",
+      "author": {
+        "login": "yuma-seno",
+        "id": 118330057,
+        "node_id": "U_kgDOBw2SyQ",
+        "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/yuma-seno",
+        "html_url": "https://github.com/yuma-seno",
+        "followers_url": "https://api.github.com/users/yuma-seno/followers",
+        "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+        "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+        "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+        "repos_url": "https://api.github.com/users/yuma-seno/repos",
+        "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "committer": {
+        "login": "web-flow",
+        "id": 19864447,
+        "node_id": "MDQ6VXNlcjE5ODY0NDQ3",
+        "avatar_url": "https://avatars.githubusercontent.com/u/19864447?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/web-flow",
+        "html_url": "https://github.com/web-flow",
+        "followers_url": "https://api.github.com/users/web-flow/followers",
+        "following_url": "https://api.github.com/users/web-flow/following{/other_user}",
+        "gists_url": "https://api.github.com/users/web-flow/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/web-flow/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/web-flow/subscriptions",
+        "organizations_url": "https://api.github.com/users/web-flow/orgs",
+        "repos_url": "https://api.github.com/users/web-flow/repos",
+        "events_url": "https://api.github.com/users/web-flow/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/web-flow/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "parents": [
+        {
+          "sha": "642aef6dd43948481de945563028396c1d349bff",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/642aef6dd43948481de945563028396c1d349bff",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/642aef6dd43948481de945563028396c1d349bff"
+        },
+        {
+          "sha": "540ff23a191ffd900ff358fec98025d4764c70b1",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/540ff23a191ffd900ff358fec98025d4764c70b1",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/540ff23a191ffd900ff358fec98025d4764c70b1"
+        }
+      ]
+    },
+    {
+      "sha": "dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "node_id": "C_kwDOUudl8toAKGRkOGY4Yzk1MGFiNDU0N2M2ZjRiOWE4ZWFlMzNlN2QwZWU4NTM3ZDQ",
+      "commit": {
+        "author": {
+          "name": "Yuma Seno",
+          "email": "yuma.seno.se@gmail.com",
+          "date": "2026-12-23T21:41:40Z"
+        },
+        "committer": {
+          "name": "GitHub",
+          "email": "noreply@github.com",
+          "date": "2026-12-23T21:41:40Z"
+        },
+        "message": "Merge pull request #2226 from yuma-seno/atomaton/issue-2203\n\n取り込みの PR で、後続の Issue を CI より先に立て、検証結果の無い head を Patrol が起こし直す",
+        "tree": {
+          "sha": "965b30d2c627c1d7b733243dd8137090551850a7",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/965b30d2c627c1d7b733243dd8137090551850a7"
+        },
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+        "comment_count": 0,
+        "verification": {
+          "verified": true,
+          "reason": "valid",
+          "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrLEAUCRC1aQ7uu5UhlAAATtgQAJQjJa3Ow8Yu3vZNB6zGdfap\nm/STazbNvRNVkigPPK8yapqkt8dSQ52Me3v9UaDIVxsjt1Y+f5k7JNz+fEF+6r4u\neJu//IMtrr8eHEN3VRoAzllHSeNIlFeQRBOlM94yj6jF5Ih9QbA8ijmTTGtvSn8c\nQzNyLpVRyHV/lTS0a7sWwCQF4u6FjfjwQLJI/D/sTrhdXFdauznMvVZORre4rgUZ\nfe/ikgbUXzyK/1WIXvkDCmMWydEvpvxTaRDVl2HB7BTwbBvh4GxSTQtU55fn/51H\n11UdwgizLAoEBAIAyxgqya2Cbq3NTJ9s4FHUNm/JwLIeXPTJ4Fo0nMhPkdj4hkU8\n/0qlZ8KzmhnFXepYBa0ai6k8rYjWBj1uCulYlYuniGuodSvs4CVQrSigD3BPrH3q\nkCwWSpDv0SP+BOtJRayt9QpOrXT1AtJe08v16iPD/CZPPuBnMmgwxjU/ipaWVd8U\nmv7RRLY0QH8QvKeFNJEUkVJcZ8opTSCraw9+NxhFMSGjQTobvN5pI7ZQ0982Tch3\nCsea1l8EMvfQF9tXzdjyxytWXegbj3BxXZG3ZrwcHYYqyG5kXuJ5kHv3wuC8Uws3\nJ2eZ3uOno/FGSuL7cxShZxmGYoF2NXofSnLNo2j/iphm3HZqY4Qt9rR/iEDrLDhC\npvR6UbcIe5RQAm8JsKe+\n=2GPY\n-----END PGP SIGNATURE-----\n",
+          "payload": "tree 965b30d2c627c1d7b733243dd8137090551850a7\nparent e58ebab346bfa661a43d2cbfeb4b608819c25c30\nparent 71cb96107045f4b3c7db1326b82daba759348fdb\nauthor Yuma Seno <yuma.seno.se@gmail.com> 1798062100 +0900\ncommitter GitHub <noreply@github.com> 1798062100 +0900\n\nMerge pull request #2226 from yuma-seno/atomaton/issue-2203\n\n取り込みの PR で、後続の Issue を CI より先に立て、検証結果の無い head を Patrol が起こし直す",
+          "verified_at": "2026-12-23T21:41:41Z"
+        }
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/comments",
+      "author": {
+        "login": "yuma-seno",
+        "id": 118330057,
+        "node_id": "U_kgDOBw2SyQ",
+        "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/yuma-seno",
+        "html_url": "https://github.com/yuma-seno",
+        "followers_url": "https://api.github.com/users/yuma-seno/followers",
+        "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+        "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+        "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+        "repos_url": "https://api.github.com/users/yuma-seno/repos",
+        "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "committer": {
+        "login": "web-flow",
+        "id": 19864447,
+        "node_id": "MDQ6VXNlcjE5ODY0NDQ3",
+        "avatar_url": "https://avatars.githubusercontent.com/u/19864447?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/web-flow",
+        "html_url": "https://github.com/web-flow",
+        "followers_url": "https://api.github.com/users/web-flow/followers",
+        "following_url": "https://api.github.com/users/web-flow/following{/other_user}",
+        "gists_url": "https://api.github.com/users/web-flow/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/web-flow/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/web-flow/subscriptions",
+        "organizations_url": "https://api.github.com/users/web-flow/orgs",
+        "repos_url": "https://api.github.com/users/web-flow/repos",
+        "events_url": "https://api.github.com/users/web-flow/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/web-flow/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "parents": [
+        {
+          "sha": "e58ebab346bfa661a43d2cbfeb4b608819c25c30",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/e58ebab346bfa661a43d2cbfeb4b608819c25c30",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/e58ebab346bfa661a43d2cbfeb4b608819c25c30"
+        },
+        {
+          "sha": "71cb96107045f4b3c7db1326b82daba759348fdb",
+          "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/71cb96107045f4b3c7db1326b82daba759348fdb",
+          "html_url": "https://github.com/yuma-seno/atomaton/commit/71cb96107045f4b3c7db1326b82daba759348fdb"
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "sha": "251ff1f65d3a78f2b13e9883ae5e6eaa0a1156d0",
+      "filename": ".github/atomaton/prompt-template.md",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 4,
+      "changes": 8,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/.github%2Fatomaton%2Fprompt-template.md",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/.github%2Fatomaton%2Fprompt-template.md",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/.github%2Fatomaton%2Fprompt-template.md?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -199,10 +199,10 @@ it; open an issue for it with `create_root_issue` -- not `create_sub_issue`, whi\n links its issue under this run's own and is refused on a pull request run -- and\n quote the line as it arrived with which call carried it. `create_root_issue` is for\n what belongs to no tree: the tools and the environment. A defect in the code of the\n-tree you are working in (an `atomaton/issue-*` branch, or an issue with a parent) goes\n-to the tree's owner with `report_to_owner`, which posts it on the owner's thread and\n-asks its agent to take it up; the owner decides whether to fix it or split it into a\n-child, and no parentless issue is made. Say so in your report,\n+tree you are working in (an `atomaton/issue-*` branch, or an issue with a parent) that\n+is not yours to fix goes in your report on your own issue or pull request: end by\n+calling the person, so the turn is theirs. File no issue for it, and write nothing on\n+a parent's thread. Say so in your report,\n then carry on.\n One issue covers a problem however many times it recurs; say it once in your\n report, and carry on. The work is blocked only if the degraded answer was"
+    },
+    {
+      "sha": "9990c6f1830a51148c3350bf4bd1278715b8e906",
+      "filename": "package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/package.json",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/package.json",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/package.json?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -2,7 +2,7 @@\n   \"name\": \"atomaton\",\n   \"private\": true,\n   \"type\": \"module\",\n-  \"version\": \"0.45.28\",\n+  \"version\": \"0.45.29\",\n   \"engines\": {\n     \"bun\": \">=1.2.0\"\n   },"
+    },
+    {
+      "sha": "e0709d2def53d75ffb487670a60b61a48ef94a58",
+      "filename": "src/adapters/actions/dispatch-targets.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 34,
+      "changes": 36,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fadapters%2Factions%2Fdispatch-targets.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fadapters%2Factions%2Fdispatch-targets.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fadapters%2Factions%2Fdispatch-targets.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -24,7 +24,6 @@\n  * | `dispatchIssueClosed` | `issues.closed`, which GitHub does not deliver for the close `!close_with_remove_branch` makes |\n  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |\n  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |\n- * | `dispatchAgentOnOwnerReport` | `issue_comment.created`, which GitHub does not deliver for the report `report_to_owner` posts on the owner's thread with the run's own token |\n  * | `dispatchAgentOnResumedIssue` | `issues.closed`, which GitHub does not deliver to the issue that was waiting on the one just closed |\n  * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report-config-findings.ts` used to post |\n  * | `dispatchRunner` (`dispatch.ts`) | every hand-off from one agent to the next |\n@@ -64,7 +63,6 @@ import {\n   RESUMED_BY_TAG,\n   VALIDATION_REFUSED_TAG,\n   withLLMContext,\n-  withoutTags,\n } from \"../../adapters/github/tags.ts\";\n import { commentOn, commentOnWithId } from \"../../adapters/github/comments.ts\";\n import { getDeploySection, getWorkflowName } from \"../../adapters/runner/config.ts\";\n@@ -872,38 +870,6 @@ export function dispatchAgentOnFiledIssue(\n   });\n }\n \n-/**\n- * Put a defect an agent found inside a work tree on the thread of the issue that owns the\n- * tree, and ask the agent that was on it to take it up.\n- *\n- * The alternative is a root issue, which belongs to no tree: nobody who owns the code\n- * decides about it, and a tree's shape changes only by its owner's hand. The owner's own\n- * agent gets the report and decides whether to fix it or split it into a child, so no run\n- * is started that the owner did not choose. `body` is the reporting agent's text and is\n- * written by the caller already checked; it is untagged here for the reason\n- * `linkToExisting` gives.\n- */\n-export function dispatchAgentOnOwnerReport(\n-  repo: string,\n-  owner: number,\n-  agent: string,\n-  options: { body: string; notify?: string; report?: ReportingRun },\n-): DispatchOutcome {\n-  const notify = (options.notify ?? \"\").trim();\n-  const from = reportedFromLine(options.report ?? {});\n-  return dispatchDirective(repo, owner, agent, {\n-    context: `a defect found in the work tree of #${owner} was reported to it, so ${agent} was asked to take it up`,\n-    notify,\n-    directive:\n-      `${mentionPrefix(notify)}\\`${agent}\\` is asked to take up this report.\\n\\n` +\n-      \"An agent working inside this issue's tree found a defect in the tree's code. No issue was \" +\n-      \"opened for it: whether to fix it here or to split it into a child is this issue's decision.\\n\" +\n-      (from === \"\" ? \"\" : `${from}\\n`) +\n-      \"\\n---\\n\\n\" +\n-      withoutTags(options.body),\n-  });\n-}\n-\n /**\n  * What to tell the caller when the run on a just-filed issue did not start.\n  *\n@@ -919,6 +885,8 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st\n     case \"refused-outstanding\":\n     case \"refused-peer\":\n       return \"A run on this issue had already been asked for, so nobody was started twice.\";\n+    case \"refused-working-children\":\n+      return \"Sub-issues are still working under that issue, so nobody was started on it. The agent that takes it up when they finish reads its thread.\";\n     case \"refused-busy\":\n       return \"Work under the issue is running, so nothing was started on it.\";\n     case \"refused-closed\":"
+    },
+    {
+      "sha": "a8496fad27f87231123e9ffc833a994ba512adc1",
+      "filename": "src/adapters/actions/dispatch-working-children.test.ts",
+      "status": "added",
+      "additions": 203,
+      "deletions": 0,
+      "changes": 203,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fadapters%2Factions%2Fdispatch-working-children.test.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fadapters%2Factions%2Fdispatch-working-children.test.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fadapters%2Factions%2Fdispatch-working-children.test.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -0,0 +1,203 @@\n+import { describe, expect, test } from \"bun:test\";\n+import { mkdtempSync, rmSync, writeFileSync } from \"node:fs\";\n+import { tmpdir } from \"node:os\";\n+import { join } from \"node:path\";\n+import { importable, linkHistoryRule, parentChain, runWithFakeGh, type FakeGhRule } from \"../../entrypoints/machinery/testing/harness.ts\";\n+import { DISPATCHED_BY_TAG, DISPATCH_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, TOOK_TAG } from \"../github/tags.ts\";\n+import { turnCommentBody } from \"../github/turn-comment.ts\";\n+\n+/**\n+ * `refuseWhileChildrenWork`: nothing but a person (or the run on its own node) wakes an\n+ * issue whose sub-issues are still working. Run through a subprocess, like `dispatch.test.ts`.\n+ */\n+\n+const LIB_DIR = import.meta.dir;\n+\n+/** The link query of issue `number`: its sub-issues, and the pull requests that deliver it. */\n+function links(number: number, children: number[], pullRequests: { number: number; state: \"OPEN\" | \"MERGED\" }[] = []): FakeGhRule {\n+  return {\n+    match: [\"graphql\", `number=${number}`],\n+    stdout: JSON.stringify({\n+      data: {\n+        repository: {\n+          issueOrPullRequest: {\n+            __typename: \"Issue\",\n+            subIssues: { nodes: children.map((n) => ({ number: n })) },\n+            closedByPullRequestsReferences: {\n+              nodes: pullRequests.map((pr) => ({ ...pr, merged: pr.state === \"MERGED\", title: \"t\", body: \"\" })),\n+            },\n+            timelineItems: { nodes: [] },\n+          },\n+        },\n+      },\n+    }),\n+  };\n+}\n+\n+const LAUNCHED = {\n+  id: 700,\n+  user: { type: \"Bot\" },\n+  body: `${DISPATCH_TAG.write(\"engineer\")}\\n${DISPATCHED_BY_TAG.write(\"atomaton\")}`,\n+};\n+\n+interface Opts {\n+  type?: \"issue\" | \"pr\";\n+  number?: number;\n+  markerCommentId?: number;\n+  ask?: number;\n+  resumedByPerson?: boolean;\n+  env?: Record<string, string>;\n+  childState?: \"OPEN\" | \"CLOSED\";\n+  /** Extra comments on #300, ahead of the dispatch's own marker. */\n+  thread?: unknown[];\n+  childThread?: unknown[];\n+  childrenUnreadable?: boolean;\n+  /** Rules ahead of the defaults, for a deeper or differently linked tree. */\n+  extra?: FakeGhRule[];\n+}\n+\n+function dispatch(opts: Opts = {}): { outcome: string; stderr: string; ghCalls: string[][] } {\n+  const type = opts.type ?? \"issue\";\n+  const number = opts.number ?? 300;\n+  const dir = mkdtempSync(join(tmpdir(), \"atomaton-dispatch-children-\"));\n+  const shim = join(dir, \"shim.ts\");\n+  writeFileSync(\n+    shim,\n+    `import { dispatchRunner } from \"${importable(join(LIB_DIR, \"dispatch.ts\"))}\";\n+console.log(dispatchRunner({\n+  context: \"dispatch-working-children.test.ts\",\n+  agent: \"reviewer\",\n+  type: \"${type}\",\n+  number: ${number},\n+  repo: \"owner/repo\",\n+  ${opts.markerCommentId === undefined ? \"\" : `markerCommentId: ${opts.markerCommentId},`}\n+  ${opts.ask === undefined ? \"\" : `ask: ${opts.ask},`}\n+  ${opts.resumedByPerson ? \"resumedByPerson: true,\" : \"\"}\n+}));\n+`,\n+  );\n+  const marker = { id: 555, body: DISPATCH_TAG.write(\"reviewer\"), user: { type: \"Bot\" } };\n+  const rules: FakeGhRule[] = [\n+    ...(opts.extra ?? []),\n+    ...(opts.childrenUnreadable ? [{ match: [\"graphql\", \"number=300\"], code: 1, stdout: \"boom\" }] : [links(300, [301])]),\n+    linkHistoryRule(301, 300, { state: opts.childState ?? \"OPEN\" }),\n+    links(301, []),\n+    ...parentChain(300),\n+    // What the running-descendants gate (#2083) reads once this one lets a start through:\n+    // no live run, and the run that claimed a child's turn has ended.\n+    { match: [\"run\", \"list\"], stdout: \"[]\" },\n+    { match: [\"api\", \"actions/runs/2\"], stdout: JSON.stringify({ status: \"completed\", created_at: \"2026-01-01T00:00:00Z\" }) },\n+    { match: [\"api\", `repos/owner/repo/issues/${number}/comments`, \"POST\"], stdout: \"555\" },\n+    // A child's body, which reading its outstanding requests asks for.\n+    { match: [\"api\", \"repos/owner/repo/issues/301\", \".body\"], stdout: \"\" },\n+    { match: [\"api\", \"repos/owner/repo/issues/302\", \".body\"], stdout: \"\" },\n+    { match: [\"api\", \"repos/owner/repo/issues/301/comments\"], stdout: JSON.stringify(opts.childThread ?? [LAUNCHED]) },\n+    ...(type === \"pr\"\n+      ? [\n+          { match: [\"api\", `repos/owner/repo/issues/${number}/comments`], stdout: JSON.stringify([marker]) },\n+          { match: [\"api\", `repos/owner/repo/issues/${number}`, \".body\"], stdout: PARENT_ISSUE_TAG.write(300) },\n+          { match: [\"api\", `repos/owner/repo/issues/${number}`], stdout: JSON.stringify({ state: \"open\", pull_request: { merged_at: null } }) },\n+        ]\n+      : []),\n+    { match: [\"api\", \"repos/owner/repo/issues/300/comments\"], stdout: JSON.stringify([...(opts.thread ?? []), marker]) },\n+    { match: [\"api\", \"repos/owner/repo/issues/300\"], stdout: JSON.stringify({ state: \"open\" }) },\n+    { match: [\"workflow\", \"run\"], stdout: \"\" },\n+  ];\n+  try {\n+    const r = runWithFakeGh(shim, [], { rules, env: { TYPE: \"issue\", NUMBER: \"999\", ...opts.env } });\n+    return { outcome: r.stdout.trim(), stderr: r.stderr, ghCalls: r.ghCalls };\n+  } finally {\n+    rmSync(dir, { recursive: true, force: true });\n+  }\n+}\n+\n+const started = (calls: string[][]) => calls.some((c) => c[0] === \"workflow\" && c[1] === \"run\");\n+const deleted = (calls: string[][], id: number) =>\n+  calls.some((c) => c.includes(\"DELETE\") && c.some((a) => a.endsWith(`issues/comments/${id}`)));\n+\n+function expectDispatched(r: ReturnType<typeof dispatch>): void {\n+  expect(r.outcome, r.stderr).toBe(\"dispatched\");\n+  expect(started(r.ghCalls)).toBe(true);\n+}\n+\n+describe(\"dispatchRunner while sub-issues are still working\", () => {\n+  test(\"a machinery start with its own directive comment is refused and the comment removed\", () => {\n+    const r = dispatch({ markerCommentId: 800 });\n+    expect(r.outcome, r.stderr).toBe(\"refused-working-children\");\n+    expect(started(r.ghCalls)).toBe(false);\n+    expect(deleted(r.ghCalls, 800)).toBe(true);\n+  });\n+\n+  test(\"a machinery start with no directive comment is refused with nothing posted\", () => {\n+    const r = dispatch();\n+    expect(r.outcome, r.stderr).toBe(\"refused-working-children\");\n+    expect(started(r.ghCalls)).toBe(false);\n+    expect(r.ghCalls.some((c) => c.includes(\"POST\") || c.includes(\"DELETE\"))).toBe(false);\n+  });\n+\n+  test(\"a child that is closed holds nothing\", () => {\n+    expectDispatched(dispatch({ childState: \"CLOSED\" }));\n+  });\n+\n+  test(\"a child that reported its completion holds nothing\", () => {\n+    const report = { id: 710, user: { type: \"Bot\" }, body: `${LLM_CONTEXT_TAG.write(\"include\")}\\n<details><summary>Report</summary>\\n\\n**Sub-issue #301** done.` };\n+    expectDispatched(dispatch({ thread: [report] }));\n+  });\n+\n+  test(\"a person's command runs\", () => {\n+    const command = { id: 600, body: \"/reviewer\", user: { type: \"User\" }, created_at: \"2026-12-18T10:00:00Z\" };\n+    expectDispatched(dispatch({ ask: 600, thread: [command] }));\n+  });\n+\n+  test(\"a resume a person asked for runs\", () => {\n+    expectDispatched(dispatch({ resumedByPerson: true }));\n+  });\n+\n+  test(\"the run on the issue itself is not refused\", () => {\n+    expectDispatched(dispatch({ env: { TYPE: \"issue\", NUMBER: \"300\" } }));\n+  });\n+\n+  test(\"a pull request delivering an issue with a working child is refused\", () => {\n+    const r = dispatch({ type: \"pr\", number: 400 });\n+    expect(r.outcome, r.stderr).toBe(\"refused-working-children\");\n+    expect(started(r.ghCalls)).toBe(false);\n+  });\n+\n+  const note = (id: number, body: string) => ({ id, user: { type: \"Bot\" }, body });\n+  const claim = (id: number) => note(id, TOOK_TAG.write({ ask: 700, run: 2 }));\n+  const parked = note(750, turnCommentBody({ ended: \"waiting\", audience: \"person\", agent: \"engineer\", answers: 700, run: 1, body: \"pr\" }));\n+\n+  const merged = links(301, [], [{ number: 400, state: \"MERGED\" }]);\n+\n+  // The count the aggregation gate wakes on calls this child finished, so this must too.\n+  test(\"a merged child with nothing left running holds nothing\", () => {\n+    expectDispatched(dispatch({ childThread: [LAUNCHED, claim(740), parked], extra: [merged] }));\n+  });\n+\n+  test.each([\n+    [\"a run judging the merge\", [merged], [LAUNCHED, parked, { ...LAUNCHED, id: 760 }]],\n+    [\"a second pull request open\", [links(301, [], [{ number: 400, state: \"MERGED\" }, { number: 401, state: \"OPEN\" }])], [LAUNCHED, parked]],\n+  ])(\"a merged child with %s is working\", (_, extra, childThread) => {\n+    const r = dispatch({ childThread, extra });\n+    expect(r.outcome, r.stderr).toBe(\"refused-working-children\");\n+  });\n+\n+  test(\"a merged child with a sub-issue still working is working\", () => {\n+    const r = dispatch({\n+      childThread: [LAUNCHED, claim(740), parked],\n+      extra: [\n+        links(301, [302], [{ number: 400, state: \"MERGED\" }]),\n+        links(302, []),\n+        linkHistoryRule(302, 301),\n+        { match: [\"api\", \"repos/owner/repo/issues/302/comments\"], stdout: JSON.stringify([LAUNCHED]) },\n+      ],\n+    });\n+    expect(r.outcome, r.stderr).toBe(\"refused-working-children\");\n+  });\n+\n+  test(\"children that could not be read are not taken for none\", () => {\n+    const r = dispatch({ childrenUnreadable: true });\n+    expect(r.outcome, r.stderr).not.toBe(\"dispatched\");\n+    expect(started(r.ghCalls)).toBe(false);\n+  });\n+});"
+    },
+    {
+      "sha": "fe189bd19c4992361c66c2bd95da231bef588a66",
+      "filename": "src/adapters/actions/dispatch.ts",
+      "status": "modified",
+      "additions": 63,
+      "deletions": 1,
+      "changes": 64,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fadapters%2Factions%2Fdispatch.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fadapters%2Factions%2Fdispatch.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fadapters%2Factions%2Fdispatch.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -31,7 +31,8 @@ import { dispatchableWorkflow, RUNNER_WORKFLOW, type DispatchableWorkflow } from\n import { logDispatch, logOp } from \"../../adapters/runner/ops-log.ts\";\n import { nodeNumber } from \"../runner/run-node.ts\";\n import { readStartChain } from \"../../adapters/github/start-chain.ts\";\n-import { startBlocker, type StartBlock } from \"../../domain/work/start-blocker.ts\";\n+import { workingChildren } from \"../github/sibling-check.ts\";\n+import { startBlocker, type ChainNode, type StartBlock } from \"../../domain/work/start-blocker.ts\";\n import { busyDescendants, type Descendants } from \"../github/busy-descendants.ts\";\n import { actorOfUserType } from \"../../adapters/github/actor.ts\";\n import {\n@@ -233,6 +234,12 @@ export interface RunnerDispatch {\n    * request and does not reset the attempt count.\n    */\n   restart?: { ask: number; attempt: number; limit: number };\n+  /**\n+   * A person's comment started this dispatch, though no comment it names says so:\n+   * `/resume` restarting the nodes below the one it was typed on. Such a start is the\n+   * person's own, so the working-children refusal does not apply to it.\n+   */\n+  resumedByPerson?: boolean;\n   /**\n    * Recognise a standing request as a PEER of this dispatch's own marker (#1196).\n    *\n@@ -421,6 +428,12 @@ export type DispatchOutcome =\n   | \"dispatched\"\n   /** The target, or an issue above it, is closed or stopped. Nobody was dispatched. */\n   | \"refused-closed\"\n+  /**\n+   * Sub-issues are still working below the target, and no person asked for this run\n+   * (#2073). Nobody was dispatched, and a marker the caller or this module posted is\n+   * removed.\n+   */\n+  | \"refused-working-children\"\n   /**\n    * The target's own state could not be read, so nobody was dispatched. Not\n    * `refused-closed`: the target may well be open, and a later call can find that out.\n@@ -1597,6 +1610,53 @@ function refuseRejectedDispatch(\n   return \"failed\";\n }\n \n+/**\n+ * No run is started on an issue, or on the pull request that delivers it, while its\n+ * sub-issues are working (#2073). Held here because every start an agent run can cause\n+ * comes through `dispatchRunner`, so a new caller cannot forget it.\n+ *\n+ * Two starts are not \"waking\" anyone: a person's own request, and an issue run going on\n+ * as itself (a hand-off or a reload on its own number). A pull request's own number is\n+ * not such an exemption: the validation job carries the pull request's number while\n+ * being started by whatever run moved its branch, a child's among them.\n+ */\n+function refuseWhileChildrenWork(\n+  d: RunnerDispatch,\n+  chain: readonly ChainNode[],\n+  commandedByPerson: boolean,\n+): DispatchOutcome | undefined {\n+  if (commandedByPerson || d.resumedByPerson === true) return undefined;\n+  const target = Number(d.number);\n+  if (d.type === \"issue\" && target === nodeNumber()) return undefined;\n+\n+  // A pull request's sub-issues are those of the issue it delivers, one step up.\n+  const above = d.type === \"issue\" ? target : chain[1]?.number;\n+  if (above === undefined) return undefined;\n+\n+  let working: number[];\n+  try {\n+    if (above === 0) throw new Error(`the issue #${target} delivers could not be read`);\n+    const repo = d.repo ?? resolveRepoSlug();\n+    if (repo === undefined) throw new Error(\"no repository is named, so the sub-issues could not be read\");\n+    working = workingChildren(repo, above);\n+  } catch (error) {\n+    const why = (error as Error).message;\n+    if (defers(d, why)) return deferDispatch(d, why);\n+    return refuseClosedTarget(d, { known: false, why }, undefined, false);\n+  }\n+  if (working.length === 0) return undefined;\n+\n+  const log = d.log ?? ((message: string) => console.error(message));\n+  log(\n+    `${d.context}: ${working.map((n) => `#${n}`).join(\", \")} still working under #${above}, ` +\n+      `so ${d.agent} was not started on #${target}`,\n+  );\n+  if (d.markerCommentId !== undefined && String(d.markerCommentId).trim() !== \"\") {\n+    gh(\"api\", \"--method\", \"DELETE\", `repos/${d.repo ?? \"{owner}/{repo}\"}/issues/comments/${d.markerCommentId}`);\n+  }\n+  return \"refused-working-children\";\n+}\n+\n /**\n  * Dispatch the runner, unless the target is not open, already has a turn, or — for a\n  * dispatch that answers a request — the wait it answers has already resolved.\n@@ -1637,6 +1697,8 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {\n     return refuseClosedTarget(d, state, verdict, commandedByPerson);\n   }\n \n+  const refusedForChildren = refuseWhileChildrenWork(d, chain, commandedByPerson);\n+  if (refusedForChildren !== undefined) return refusedForChildren;\n   // A pull request is a leaf, so only an issue has anything under it.\n   if (d.type === \"issue\") {\n     const under = busyDescendants(d.repo ?? \"{owner}/{repo}\", target);"
+    },
+    {
+      "sha": "6d99bc397a2b45d9635e67df18ddabe0a238524f",
+      "filename": "src/adapters/aggregation.ts",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 0,
+      "changes": 9,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fadapters%2Faggregation.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fadapters%2Faggregation.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fadapters%2Faggregation.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -605,6 +605,15 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr\n   // `dispatchRunner` deleted it, because the marker it was given is the one it removes\n   // on this outcome — so there is no DELETE here, and a second one would answer 404.\n   if (outcome === \"refused-outstanding\") return { kind: \"parent-busy\" };\n+  // A sub-issue started between the count above and the dispatch. Its own close reaches\n+  // this gate, and the marker is already gone.\n+  if (outcome === \"refused-working-children\") {\n+    try {\n+      return { kind: \"waiting\", remaining: count() };\n+    } catch (error) {\n+      return withNotice(opts, { kind: \"undetermined\", why: `could not count #${opts.parent}'s open sub-issues: ${(error as Error).message}` });\n+    }\n+  }\n   // Work is still running under the parent (#2083). The claim is taken back so a later\n   // close aggregates, and the thread is told: a child a person started wakes nobody.\n   if (outcome === \"refused-busy\") {"
+    },
+    {
+      "sha": "70c77c5dcb83c1df7feb461bf47b4dc20dcfa0e6",
+      "filename": "src/adapters/github/merge-signals.ts",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 1,
+      "changes": 11,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fadapters%2Fgithub%2Fmerge-signals.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fadapters%2Fgithub%2Fmerge-signals.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fadapters%2Fgithub%2Fmerge-signals.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -43,10 +43,12 @@ import { validationHoldStale } from \"../../domain/work/stale-lock.ts\";\n import { validationStranded } from \"./run-status.ts\";\n import type { MergeStanding } from \"../../domain/work/thread-standing.ts\";\n import {\n+  isMirrorCheckRun,\n   standingVerdicts,\n   type CiRunVerdict,\n   type ReportedCheckRun,\n } from \"../../domain/delivery/standing-verdict.ts\";\n+import { CHECK_JOB_NAME } from \"../../domain/delivery/required-check.ts\";\n import { pathPatternListProblem, pathPatternProblem } from \"../../domain/delivery/path-patterns.ts\";\n import {\n   matchMergeGates,\n@@ -519,7 +521,7 @@ export function gatherMergeSignals(\n   repo: string,\n   num: number,\n   throwOnFailure: (message: string) => never,\n-): { standing: MergeStanding; declared: MergeDeclaration; refs: PullRequestRefs } {\n+): { standing: MergeStanding; declared: MergeDeclaration; refs: PullRequestRefs; headVerdictWritten: boolean } {\n   /**\n    * The check runs' read — the one `gh` call left in this module that is not the pull\n    * request itself.\n@@ -613,6 +615,12 @@ export function gatherMergeSignals(\n   // run dispatched at the default branch.\n   const headStarted = checks.length > 0 || activeRuns.length > 0 || ciRuns.namesHead;\n \n+  // Whether a validation finished on this commit: its mirror is the last thing it owes the\n+  // head. CI's own check runs do not say so — they land whether or not it did (#2203).\n+  const headVerdictWritten = (runs?.check_runs ?? []).some(\n+    (run) => run.name === CHECK_JOB_NAME && isMirrorCheckRun(run) && run.status === \"completed\",\n+  );\n+\n   const baseRefName = view.baseRefName ?? \"\";\n   const state = view.state ?? \"UNKNOWN\";\n \n@@ -705,5 +713,6 @@ export function gatherMergeSignals(\n       body: view.body ?? \"\",\n       changedPaths: changed.problem ? undefined : changed.files.map((file) => file.path),\n     },\n+    headVerdictWritten,\n   };\n }"
+    },
+    {
+      "sha": "f559de02c2c4866e6467dfab2568975bbcc22c1a",
+      "filename": "src/adapters/github/sibling-check.ts",
+      "status": "modified",
+      "additions": 62,
+      "deletions": 7,
+      "changes": 69,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fadapters%2Fgithub%2Fsibling-check.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fadapters%2Fgithub%2Fsibling-check.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fadapters%2Fgithub%2Fsibling-check.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -52,7 +52,13 @@\n import { childStillWorking } from \"../../domain/work/thread-standing.ts\";\n import { issueLinks } from \"./issue-links.ts\";\n import { reportedChildren } from \"./sub-issue-report.ts\";\n-import { listComments, wasLaunchedByAgentOn, wasLaunchedOn } from \"./thread.ts\";\n+import {\n+  listComments,\n+  openClaimOn,\n+  requestOutstandingOn,\n+  wasLaunchedByAgentOn,\n+  wasLaunchedOn,\n+} from \"./thread.ts\";\n import { gateEntries } from \"./launch-gate-thread.ts\";\n import { commitCiStranded } from \"./run-status.ts\";\n import { gateStanding } from \"../../domain/work/launch-gate.ts\";\n@@ -92,26 +98,75 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {\n   // A launch held for CI has children no run was started on yet, so nothing below counts\n   // them -- and with every earlier child closed the count would reach zero and wake the\n   // parent into concluding over work it has not handed out. Its tasks count as working.\n-  const held = heldLaunchTasks(opts.repo, opts.parent).length;\n+  return heldLaunchTasks(opts.repo, opts.parent).length + unfinishedChildren(links.children, opts).length;\n+}\n \n-  const open = links.children.filter((child) => child.state === \"open\");\n+/**\n+ * The linked children the parent still waits for: open, and `childStillWorking`.\n+ * `finishedByMerge` says whether a child's merged pull request is the end of its work.\n+ */\n+function unfinishedChildren(\n+  children: readonly { number: number; state: string }[],\n+  opts: CountOpenSiblingsOptions,\n+  finishedByMerge = (child: number) => mergedPullRequestOf(opts.repo, child),\n+): number[] {\n+  const open = children.filter((child) => child.state === \"open\");\n   // Nothing to ask about, so nothing is read: a parent whose children are all closed\n   // costs one request, not one per child plus its own thread.\n-  if (open.length === 0) return held;\n+  if (open.length === 0) return [];\n \n   const reported = reportedChildren(opts.repo, opts.parent);\n \n-  return held + open.filter((child) =>\n+  return open.filter((child) =>\n     childStillWorking({\n       // Only a child this issue started is one it waits for (#1283). A child a person\n       // started by hand is running on their account: counting it here would hold the\n       // parent's aggregation on work nothing will aggregate, and its close does not wake\n       // the parent (`adapters/aggregation.ts` reads the same fact).\n       launched: wasLaunchedByAgentOn(opts.repo, child.number),\n       reported: reported.has(child.number),\n-      merged: mergedPullRequestOf(opts.repo, child.number),\n+      merged: finishedByMerge(child.number),\n     }),\n-  ).length;\n+  ).map((child) => child.number);\n+}\n+\n+/**\n+ * The sub-issues whose work is under way below `issue`, which is what forbids waking it\n+ * (#2073). Empty for an issue with none.\n+ *\n+ * Not the number `countOpenSiblings` answers: a merged pull request alone does not end a\n+ * child here. A run may be judging the merge, or a second pull request may be open. A\n+ * merged child with none of that is finished in both, so the count never wakes a parent\n+ * only to have this refuse it for good.\n+ *\n+ * A launch still held for CI on `issue` is not counted: nothing is running under it yet.\n+ *\n+ * Throws when the children could not be read: \"none\" must not be the answer to that.\n+ */\n+export function workingChildren(repo: string, parent: number): number[] {\n+  const links = issueLinks(repo, parent);\n+  if (links.unavailable) throw new Error(`could not read the sub-issues of #${parent}: ${links.unavailable}`);\n+  return unfinishedChildren(\n+    links.children,\n+    { repo, parent },\n+    (child) => mergedPullRequestOf(repo, child) && !goingOnAfterMerge(repo, child),\n+  );\n+}\n+\n+/** Whether a run holds the turn on `node`. A park keeps its claim open and runs nothing. */\n+function runsOn(repo: string, node: number): boolean {\n+  const claim = openClaimOn(repo, node);\n+  return claim !== undefined && !claim.parked;\n+}\n+\n+/** Whether a child whose pull request merged still has work going. */\n+function goingOnAfterMerge(repo: string, child: number): boolean {\n+  return (\n+    runsOn(repo, child) ||\n+    requestOutstandingOn(repo, child) ||\n+    issueLinks(repo, child).pullRequests.some((pr) => pr.state === \"open\") ||\n+    workingChildren(repo, child).length > 0\n+  );\n }\n \n /**"
+    },
+    {
+      "sha": "b1ff50e5f2f4eb78f90a6adc28e1b54be494edca",
+      "filename": "src/content/agent-definitions/atomaton.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fcontent%2Fagent-definitions%2Fatomaton.md",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fcontent%2Fagent-definitions%2Fatomaton.md",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fcontent%2Fagent-definitions%2Fatomaton.md?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -119,7 +119,7 @@ reviewed.\n \n When the issue is a new project with no application yet, load `project-bootstrap` before decomposing: the stack, then a deployed do-nothing app with one end-to-end test, come before any feature child.\n \n-A defect found in the code of a tree you own is yours to decide: fix it in this issue, or file it as a child with `create_sub_issue`. A defect a child reports arrives as a comment on this thread through `report_to_owner`; do not answer it with `create_root_issue`, which is for the tools and the environment only.\n+A defect found in the code of a tree you own is yours to decide: fix it in this issue, or file it as a child with `create_sub_issue`. Do not answer it with `create_root_issue`, which is for the tools and the environment only.\n \n Never accept \"this environment does not have it\" as a premise of a decomposition — a tool, device, emulator, skill, agent or prompt the work needs to be verified. File an environment issue first with `create_root_issue` (`defect: {source: \"environment\", kind: \"missing\"}`), and keep every child that needs it waiting: pass `waiting_issue` (the waiting issue's number) so the waiting issue is resumed when the environment issue closes as completed. The environment issue's deliverable is a change under `.github/atomaton/**`, which a person merges; hand it to `engineer` knowing that.\n "
+    },
+    {
+      "sha": "667dd070936bd7afe71ef33fb7fe48002dc4cccd",
+      "filename": "src/content/prompt-template.md",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 4,
+      "changes": 8,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fcontent%2Fprompt-template.md",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fcontent%2Fprompt-template.md",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fcontent%2Fprompt-template.md?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -253,10 +253,10 @@ name and how it failed: an open issue already filed under that key takes your re\n a comment. That match sees open issues only, so any search of closed ones asked for\n above is still yours to make. `create_root_issue` is for\n what belongs to no tree: the tools and the environment. A defect in the code of the\n-tree you are working in (an `atomaton/issue-*` branch, or an issue with a parent) goes\n-to the tree's owner with `report_to_owner`, which posts it on the owner's thread and\n-asks its agent to take it up; the owner decides whether to fix it or split it into a\n-child, and no parentless issue is made. Say so in your report,\n+tree you are working in (an `atomaton/issue-*` branch, or an issue with a parent) that\n+is not yours to fix goes in your report on your own issue or pull request: end by\n+calling the person, so the turn is theirs. File no issue for it, and write nothing on\n+a parent's thread. Say so in your report,\n then carry on.\n One issue covers a problem however many times it recurs; say it once in your\n report, and carry on. The work is blocked only if the degraded answer was"
+    },
+    {
+      "sha": "9f270aa9b8471999ae1740553577317f26a0eb8b",
+      "filename": "src/content/skills/engineering/environment/SKILL.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fcontent%2Fskills%2Fengineering%2Fenvironment%2FSKILL.md",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fcontent%2Fskills%2Fengineering%2Fenvironment%2FSKILL.md",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fcontent%2Fskills%2Fengineering%2Fenvironment%2FSKILL.md?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -37,7 +37,7 @@ The thing to fix is not only CI — prompts, agent definitions and skills under\n `.github/atomaton/` are environment too. Never stand in for the missing piece with\n a weaker check; fix the environment.\n \n-**File an environment issue.** `create_root_issue` is for the tools and the environment only; a defect in the code of the tree you work in goes to its owner with `report_to_owner`, not to a parentless issue. Call `create_root_issue` for the gap with `defect: {source: \"environment\", kind: \"missing\"}`, and pass\n+**File an environment issue.** `create_root_issue` is for the tools and the environment only; a defect in the code of the tree you work in goes in your report on your own issue or pull request, with the turn left to a person, not into a parentless issue. Call `create_root_issue` for the gap with `defect: {source: \"environment\", kind: \"missing\"}`, and pass\n `waiting_issue` (the number of the issue you are working on) when your issue\n cannot go on without it. Say what is missing, what it is needed for, and where it\n belongs. When the environment issue is closed as completed, the machinery comments"
+    },
+    {
+      "sha": "ddb3c46dce64c4e8ea06a12735447e750342146d",
+      "filename": "src/domain/machinery/atoma-pin.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fdomain%2Fmachinery%2Fatoma-pin.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fdomain%2Fmachinery%2Fatoma-pin.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fdomain%2Fmachinery%2Fatoma-pin.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -237,4 +237,4 @@\n  * and full hook/`load_skill` parity via Atoma's HTTP MCP bridge. Its credential\n  * is `CODEX_API_KEY` (`OPENAI_API_KEY` is stripped).\n  */\n-export const ATOMA_DEFAULT_VERSION = \"v0.12.6\";\n+export const ATOMA_DEFAULT_VERSION = \"v0.12.7\";"
+    },
+    {
+      "sha": "8ff456895c6163990189d4bdd336ffeac7a6de87",
+      "filename": "src/domain/work/pr-validation.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fdomain%2Fwork%2Fpr-validation.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fdomain%2Fwork%2Fpr-validation.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fdomain%2Fwork%2Fpr-validation.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -519,7 +519,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco\n   if (cannotCheck) {\n     return {\n       verdict: \"deliverable-unchecked\",\n-      summary: `The deliverable could not be checked: ${cannotCheck}. CI was not run, and nothing was dispatched.${askFor(engineerAgent)}`,\n+      summary: `This pull request could not be checked: ${cannotCheck}. CI was not run, and nothing was dispatched.${askFor(engineerAgent)}`,\n     };\n   }\n "
+    },
+    {
+      "sha": "82fe6972eafc19add15123bea087a1c00c6fe39d",
+      "filename": "src/entrypoints/machinery/dispatch-agent.ts",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 0,
+      "changes": 8,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fdispatch-agent.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fdispatch-agent.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Fdispatch-agent.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -482,6 +482,14 @@ function main(): void {\n       );\n       return;\n     }\n+    // Held, not failed (#2073): the run is not to start until the sub-issues finish.\n+    if (outcome === \"refused-working-children\") {\n+      console.error(\n+        `::notice::${agent} was named by the verdict on ${type} #${number} but no run was started: ` +\n+          \"sub-issues of the issue it belongs to are still working.\",\n+      );\n+      return;\n+    }\n     const why =\n       outcome === \"unidentified\"\n         ? \"the request it answers could not be identified, and a notice says so on the thread\""
+    },
+    {
+      "sha": "3ac6ad346eac80c13eac9ae681def07c6f9928bd",
+      "filename": "src/entrypoints/machinery/dispatch-post-merge.test.ts",
+      "status": "modified",
+      "additions": 27,
+      "deletions": 0,
+      "changes": 27,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fdispatch-post-merge.test.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fdispatch-post-merge.test.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Fdispatch-post-merge.test.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -89,6 +89,31 @@ const BODY = [\n ].join(\"\\n\");\n \n describe(\"dispatch-post-merge.ts\", () => {\n+  // #2073: held, so neither the agent is started nor the aggregate job runs in its place.\n+  test(\"a parent with a working sub-issue is left alone\", () => {\n+    const links = (number: number, children: number[]) => ({\n+      match: [\"graphql\", `number=${number}`],\n+      stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: {\n+        __typename: \"Issue\", subIssues: { nodes: children.map((n) => ({ number: n })) }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] },\n+      } } } }),\n+    });\n+    const launched = { id: 700, user: { type: \"Bot\" }, body: \"<!-- atomaton:dispatch=engineer -->\\n<!-- atomaton:dispatched-by=atomaton -->\" };\n+    const r = run(BODY, [\n+      links(17, [18]),\n+      linkHistoryRule(18, 17),\n+      linkHistoryRule(17, null),\n+      links(18, []),\n+      { match: [\"api\", \"issues/18/comments\"], stdout: JSON.stringify([launched]) },\n+      { match: [\"api\", \"issues/17/comments\", \"POST\"], stdout: \"555\" },\n+      { match: [\"api\", \"issues/17/comments\", \"--paginate\"], stdout: JSON.stringify([{ id: 555, body: \"<!-- atomaton:dispatch=engineer -->\", user: { type: \"Bot\" } }]) },\n+      { match: [\"workflow\", \"run\"] },\n+      open,\n+    ]);\n+    expect(r.status, r.stderr).toBe(0);\n+    expect(r.output).toContain(\"reinvoked=true\");\n+    expect(r.ghCalls.some((c) => c[0] === \"workflow\" && c[1] === \"run\")).toBe(false);\n+  });\n+\n   test(\"re-invokes the origin agent when the parent is open\", () => {\n     const r = run(BODY, [\n       ...unlinkedIssue(17),\n@@ -100,6 +125,8 @@ describe(\"dispatch-post-merge.ts\", () => {\n       // The specific comment rules come BEFORE the state rule: the fake takes the\n       // first match, and the state rule's `[\"api\", \"issues/\"]` is a substring of every\n       // comment path here.\n+      linkHistoryRule(17, null),\n+      { match: [\"graphql\", \"number=17\"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: \"Issue\", subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] } } } } }) },\n       { match: [\"api\", \"issues/17/comments\", \"POST\"], stdout: \"555\" },\n       { match: [\"api\", \"issues/17/comments\", \"--paginate\"], stdout: JSON.stringify([{ id: 555, body: \"<!-- atomaton:dispatch=engineer -->\", user: { type: \"Bot\" } }]) },\n       { match: [\"issue\", \"comment\"] },"
+    },
+    {
+      "sha": "42ba8e7f62811a7169589d6fc2db4ce287d30f6f",
+      "filename": "src/entrypoints/machinery/lib/follow-up-issue.test.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 9,
+      "changes": 14,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Flib%2Ffollow-up-issue.test.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Flib%2Ffollow-up-issue.test.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Flib%2Ffollow-up-issue.test.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -73,15 +73,15 @@ const created: Rule = { match: [\"issue\", \"create\"], stdout: \"https://github.com/\n describe(\"opening the follow-up issue\", () => {\n   test(\"opens one when the search finds nothing, and reports the number it got\", () => {\n     const { answer } = run([list([]), created]);\n-    expect(answer).toEqual({ number: 1502, opened: true, why: \"\" });\n+    expect(answer).toEqual({ done: true, number: 1502, opened: true });\n   });\n \n   test(\"opens nothing when this update's issue is already open\", () => {\n     const { answer } = run([\n       list([{ number: 1500, state: \"OPEN\", body: `${MARKER}\\nolder body\\n` }]),\n       created,\n     ]);\n-    expect(answer).toEqual({ number: 1500, opened: false, why: \"\" });\n+    expect(answer).toEqual({ done: true, number: 1500, opened: false });\n   });\n \n   /**\n@@ -94,8 +94,7 @@ describe(\"opening the follow-up issue\", () => {\n       list([{ number: 1499, state: \"OPEN\", body: \"the same words in a different issue\\n\" }]),\n       created,\n     ]);\n-    expect(answer.opened).toBe(true);\n-    expect(answer.number).toBe(1502);\n+    expect(answer).toEqual({ done: true, number: 1502, opened: true });\n   });\n \n   /** A closed follow-up is a decision about that branch, not an issue to reopen. */\n@@ -104,8 +103,7 @@ describe(\"opening the follow-up issue\", () => {\n       list([{ number: 1498, state: \"CLOSED\", body: `${MARKER}\\nolder body\\n` }]),\n       created,\n     ]);\n-    expect(answer.opened).toBe(true);\n-    expect(answer.number).toBe(1502);\n+    expect(answer).toEqual({ done: true, number: 1502, opened: true });\n   });\n \n   /**\n@@ -117,8 +115,6 @@ describe(\"opening the follow-up issue\", () => {\n       { match: [\"issue\", \"list\"], code: 1, stderr: \"HTTP 403: Resource not accessible\" },\n       created,\n     ]);\n-    expect(answer.opened).toBe(false);\n-    expect(answer.number).toBe(0);\n-    expect(answer.why).toContain(\"403\");\n+    expect(answer).toEqual({ done: false, why: expect.stringContaining(\"403\") });\n   });\n });"
+    },
+    {
+      "sha": "c0bc6adb261e03eb8e3b630668a41b54d8ff5fd6",
+      "filename": "src/entrypoints/machinery/lib/follow-up-issue.ts",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 13,
+      "changes": 25,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Flib%2Ffollow-up-issue.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Flib%2Ffollow-up-issue.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Flib%2Ffollow-up-issue.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -34,15 +34,14 @@ function log(message: string): void {\n   console.error(`[follow-up-issue] ${message}`);\n }\n \n-/** What became of the one issue this update's paths live on. */\n-export interface FollowUpOutcome {\n-  /** The issue's number, or 0 when this run knows of none. */\n-  readonly number: number;\n-  /** Whether THIS call opened it. False for one that already stood, and for a search that failed. */\n-  readonly opened: boolean;\n-  /** Why nothing was opened, when nothing was. Empty otherwise. */\n-  readonly why: string;\n-}\n+/**\n+ * Either the follow-up is settled or it could not be established — two shapes, so a\n+ * caller cannot read \"nothing to restore\" out of a read or a write that failed.\n+ */\n+export type FollowUpOutcome =\n+  /** `number` is the issue carrying the list, and 0 when there was nothing to restore. */\n+  | { readonly done: true; readonly number: number; readonly opened: boolean }\n+  | { readonly done: false; readonly why: string };\n \n export interface FollowUpIssueRequest {\n   readonly repo: string;\n@@ -90,10 +89,10 @@ function isThisFollowUp(entry: unknown, marker: string): boolean {\n  */\n export function ensureFollowUpIssue(request: FollowUpIssueRequest): FollowUpOutcome {\n   const found = findStanding(request);\n-  if (\"why\" in found) return { number: 0, opened: false, why: found.why };\n+  if (\"why\" in found) return { done: false, why: found.why };\n   if (found.number > 0) {\n     log(`#${found.number} already carries this update's follow-up; nothing was opened`);\n-    return { number: found.number, opened: false, why: \"\" };\n+    return { done: true, number: found.number, opened: false };\n   }\n \n   const created = gh(\n@@ -104,13 +103,13 @@ export function ensureFollowUpIssue(request: FollowUpIssueRequest): FollowUpOutc\n   if (created.code !== 0) {\n     const why = created.stderr.trim() || `gh exited ${created.code}`;\n     log(`WARN could not open the follow-up issue in ${request.repo}: ${why}`);\n-    return { number: 0, opened: false, why };\n+    return { done: false, why };\n   }\n   const number = numberOf(created.stdout);\n   // No `--assignee`: an assignee here would be this module naming a person, which it has\n   // no way to know.\n   log(`opened${number > 0 ? ` #${number}` : \"\"}: ${created.stdout.trim()}`);\n-  return { number, opened: true, why: \"\" };\n+  return { done: true, number, opened: true };\n }\n \n /**"
+    },
+    {
+      "sha": "8f744349edb45ba46b0a21ea0889582dd562e95a",
+      "filename": "src/entrypoints/machinery/lib/update-follow-up.test.ts",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 11,
+      "changes": 21,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Flib%2Fupdate-follow-up.test.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Flib%2Fupdate-follow-up.test.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Flib%2Fupdate-follow-up.test.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -100,7 +100,7 @@ describe(\"filing the follow-up\", () => {\n       created,\n       dispatched,\n     ]);\n-    expect(answer).toEqual({ number: 1502, opened: true, why: \"\" });\n+    expect(answer).toEqual({ done: true, number: 1502, opened: true });\n \n     const create = calls.filter((call) => call[0] === \"issue\" && call[1] === \"create\");\n     expect(create).toHaveLength(1);\n@@ -134,15 +134,15 @@ describe(\"filing the follow-up\", () => {\n       created,\n       dispatched,\n     ]);\n-    expect(answer).toEqual({ number: 1400, opened: false, why: \"\" });\n+    expect(answer).toEqual({ done: true, number: 1400, opened: false });\n     expect(calls.filter((call) => call[0] === \"issue\" && call[1] === \"create\")).toEqual([]);\n     expect(calls.filter((call) => call[0] === \"workflow\")).toEqual([]);\n   });\n \n   /** An update that replaced nothing is complete: no issue, no run, nothing to read. */\n   test(\"a tree whose paths were not replaced opens nothing\", () => {\n     const { answer, calls } = run({ headTree: history({ adopter: false }) }, [openIssueList, created, dispatched]);\n-    expect(answer).toEqual({ number: 0, opened: false, why: \"\" });\n+    expect(answer).toEqual({ done: true, number: 0, opened: false });\n     expect(calls.filter((call) => call[0] === \"issue\" && call[1] === \"create\")).toEqual([]);\n   });\n \n@@ -158,7 +158,7 @@ describe(\"filing the follow-up\", () => {\n       { match: [\"issue\", \"close\"], stdout: \"\" },\n       created,\n     ]);\n-    expect(answer).toEqual({ number: 0, opened: false, why: \"\" });\n+    expect(answer).toEqual({ done: true, number: 0, opened: false });\n     const close = calls.filter((call) => call[0] === \"issue\" && call[1] === \"close\");\n     expect(close).toHaveLength(1);\n     expect(close[0]).toContain(\"1400\");\n@@ -175,8 +175,7 @@ describe(\"filing the follow-up\", () => {\n       openIssueList,\n       created,\n     ]);\n-    expect(answer.opened).toBe(false);\n-    expect(answer.why).toContain(\"Atomaton-Overwrite\");\n+    expect(answer).toEqual({ done: false, why: expect.stringContaining(\"Atomaton-Overwrite\") });\n     expect(calls.filter((call) => call[0] === \"issue\")).toEqual([]);\n   });\n \n@@ -199,7 +198,7 @@ describe(\"filing the follow-up\", () => {\n   test(\"a leftover a person edited is named in the issue even when nothing was overwritten\", () => {\n     const root = withLeftover(false, \"edited by hand\\n\");\n     const { answer, calls } = run({ headTree: root }, [openIssueList, created]);\n-    expect(answer.opened).toBe(true);\n+    expect(answer).toMatchObject({ done: true, opened: true });\n     const argv = calls.find((call) => call[0] === \"issue\" && call[1] === \"create\") ?? [];\n     const body = argv[argv.indexOf(\"--body\") + 1] ?? \"\";\n     expect(body).toContain(\"ここを消してください\");\n@@ -211,7 +210,7 @@ describe(\"filing the follow-up\", () => {\n   test(\"a deletion the push refused is named once, with the reason, and a re-run adds nothing\", () => {\n     const root = withLeftover(false, \"shipped once\\n\", refusedMessage);\n     const { answer, calls } = run({ headTree: root }, [openIssueList, created]);\n-    expect(answer.opened).toBe(true);\n+    expect(answer).toMatchObject({ done: true, opened: true });\n     const argv = calls.find((call) => call[0] === \"issue\" && call[1] === \"create\") ?? [];\n     const body = argv[argv.indexOf(\"--body\") + 1] ?? \"\";\n     expect(body.split(\"`.github/atomaton/old.md`\")).toHaveLength(2);\n@@ -230,13 +229,13 @@ describe(\"filing the follow-up\", () => {\n     Bun.spawnSync({ cmd: [\"git\", \"-C\", root, \"-c\", \"user.name=t\", \"-c\", \"user.email=t@e.test\", \"rm\", \"-q\", \".github/atomaton/old.md\"], env: hermeticEnv() });\n     Bun.spawnSync({ cmd: [\"git\", \"-C\", root, \"-c\", \"user.name=t\", \"-c\", \"user.email=t@e.test\", \"commit\", \"-q\", \"-m\", \"delete\"], env: hermeticEnv() });\n     const { answer } = run({ headTree: root }, [openIssueList, created]);\n-    expect(answer.opened).toBe(false);\n+    expect(answer).toMatchObject({ done: true, opened: false });\n   });\n \n   test(\"a leftover that equals the old release's copy is not the issue's business\", () => {\n     const root = withLeftover(false, \"shipped once\\n\");\n     const { answer, calls } = run({ headTree: root }, [openIssueList, created]);\n-    expect(answer).toEqual({ number: 0, opened: false, why: \"\" });\n+    expect(answer).toEqual({ done: true, number: 0, opened: false });\n     expect(calls.filter((call) => call[0] === \"issue\" && call[1] !== \"list\")).toEqual([]);\n   });\n \n@@ -255,7 +254,7 @@ describe(\"filing the follow-up\", () => {\n       ]),\n     };\n     const { answer, calls } = run({ headTree: root }, [standing, created]);\n-    expect(answer).toEqual({ number: 1400, opened: false, why: \"\" });\n+    expect(answer).toEqual({ done: true, number: 1400, opened: false });\n     expect(calls.filter((call) => call[0] === \"issue\" && call[1] !== \"list\")).toEqual([]);\n   });\n });"
+    },
+    {
+      "sha": "ce374b4f99389e4c72e2e15ca1e0a2d24b85b0cf",
+      "filename": "src/entrypoints/machinery/lib/update-follow-up.ts",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 7,
+      "changes": 16,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Flib%2Fupdate-follow-up.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Flib%2Fupdate-follow-up.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Flib%2Fupdate-follow-up.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -17,9 +17,9 @@\n  *\n  * `validate-pull-request.ts` calls this once, and only when the first-stage check has\n  * said this pull request deploys a release's machinery exactly (`--update-exempt` is not\n- * empty). That is the earliest moment the overwrite commit is known to be the release's,\n- * and it is before the branch can merge — the update run does not merge a tree whose\n- * paths it replaced, so the follow-up has the merge still ahead of it.\n+ * empty). It calls it before CI is asked for, and writes no passing check unless the\n+ * answer is `done`: a validation that is cancelled or fails part-way must not leave a\n+ * green head with no follow-up (#2203).\n  */\n import { followUpBody, followUpMarker, followUpTitle, followUpTitleQuery } from \"../../../domain/machinery/update-follow-up.ts\";\n import { closeStandingFollowUp, ensureFollowUpIssue, type FollowUpOutcome } from \"./follow-up-issue.ts\";\n@@ -50,7 +50,7 @@ export interface FollowUpFiling {\n  * an issue saying so would be one per release forever.\n  */\n export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {\n-  const nothing = { number: 0, opened: false, why: \"\" } as const;\n+  const nothing = { done: true, number: 0, opened: false } as const;\n \n   const read = overwrittenByTheUpdate({\n     root: filing.headTree,\n@@ -64,13 +64,15 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {\n       `WARN the paths this update replaced could not be established in ${filing.headTree}: ${read.why} — ` +\n         `no follow-up issue was opened for #${filing.pullRequest}`,\n     );\n-    return { number: 0, opened: false, why: read.why };\n+    return { done: false, why: read.why };\n   }\n   const left = modifiedLeftovers({ root: filing.headTree, base: read.base, target: read.target });\n   if (\"why\" in left) {\n-    log(`WARN the files the update left for a person could not be established: ${left.why} — the issue names none`);\n+    // Not an empty list: an issue filed without these would read as the whole of the work.\n+    log(`WARN the files the update left for a person could not be established: ${left.why}`);\n+    return { done: false, why: left.why };\n   }\n-  const modified = \"why\" in left ? [] : left.modified;\n+  const { modified } = left;\n   // Only the refused paths still on the head: one a person already deleted is settled.\n   const refused = read.trail.refused.filter(\n     (path) => git(filing.headTree, [\"cat-file\", \"-e\", `HEAD:${path}`]).code === 0,"
+    },
+    {
+      "sha": "f621bb377239fc774b2c44da6485e18a8b6bbdae",
+      "filename": "src/entrypoints/machinery/patrol-turns.test.ts",
+      "status": "modified",
+      "additions": 21,
+      "deletions": 5,
+      "changes": 26,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fpatrol-turns.test.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fpatrol-turns.test.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Fpatrol-turns.test.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -389,9 +389,9 @@ describe(\"escalationBody without a refusal text\", () => {\n     expect(body).toContain(\"GitHub gave no reason for the refusals. Check the dispatch workflow.\");\n   });\n \n-  test(\"for a validation says no CI run started for the head commit\", () => {\n+  test(\"for a validation says no verdict reached the head commit\", () => {\n     const body = escalationBody({ agent: \"validation\", type: \"pr\", attempts: 3, notify: \"alice\" });\n-    expect(body).toContain(\"no CI run started for the head commit\");\n+    expect(body).toContain(\"no validation verdict reached the head commit\");\n   });\n });\n \n@@ -1148,6 +1148,8 @@ describe(\"patrol-turns.ts\", () => {\n         listed?: { body?: string; created_at?: string };\n         /** When the head commit was made. */\n         headCommittedAt?: string;\n+        /** The pull request's head branch is in a fork. */\n+        fork?: boolean;\n         /** Replaces the answer to the validation dispatch. */\n         dispatchAnswer?: Partial<FakeGhRule>;\n         /** The newest `Atomaton PR Entry` run's URL when it was a `startup_failure`; the fake does not run `--jq`. */\n@@ -1171,6 +1173,7 @@ describe(\"patrol-turns.ts\", () => {\n             headRefName: \"atomaton/issue-1\",\n             baseRefName: \"main\",\n             state: \"OPEN\",\n+            isCrossRepository: options.fork === true,\n             mergeStateStatus: \"BLOCKED\",\n             body: \"\",\n             labels: [],\n@@ -1364,7 +1367,7 @@ describe(\"patrol-turns.ts\", () => {\n         created_at: hoursAgo(2),\n       };\n     }\n-    const FAILED = [{ name: \"check\", status: \"completed\", conclusion: \"failure\", completed_at: hoursAgo(2) }];\n+    const FAILED = [{ name: \"atomaton-check\", status: \"completed\", conclusion: \"failure\", external_id: \"atomaton-mirror\", completed_at: hoursAgo(2) }];\n \n     test(\"an agent's pull request whose CI already ran still has its unanswered handoff picked up\", () => {\n       const r = run(\n@@ -1406,8 +1409,21 @@ describe(\"patrol-turns.ts\", () => {\n       expect(dispatched(r.ghCalls)).toBeUndefined();\n     });\n \n-    test(\"whose head already has a check run is left alone\", () => {\n-      const r = run(PASS, pullRequestRules([validationHold(902, 2)], { checkRuns: [{ name: \"check\", status: \"completed\", conclusion: \"success\", completed_at: hoursAgo(1) }] }));\n+    // #2203: the validation was cancelled after CI started, so nothing it owes the head exists.\n+    test(\"whose CI finished and left no verdict and no wait record is validated again\", () => {\n+      const r = run(\n+        PASS,\n+        pullRequestRules([validationHold(902, 2)], {\n+          checkRuns: [{ name: \"atomaton-check\", status: \"completed\", conclusion: \"success\", external_id: \"a-job-uuid\", completed_at: hoursAgo(1) }],\n+          ciRuns: [ciRun(\"completed\", \"success\")],\n+        }),\n+      );\n+      expect(r.status).toBe(0);\n+      expect(dispatched(r.ghCalls)).toContain(\"number=5\");\n+    });\n+\n+    test(\"whose head is a fork's is not validated\", () => {\n+      const r = run(PASS, pullRequestRules([validationHold(902, 2)], { fork: true }));\n       expect(r.status).toBe(0);\n       expect(dispatched(r.ghCalls)).toBeUndefined();\n     });"
+    },
+    {
+      "sha": "0c8ae6f740c89637da8da4e518460399ab6dc2d9",
+      "filename": "src/entrypoints/machinery/patrol-turns.ts",
+      "status": "modified",
+      "additions": 27,
+      "deletions": 13,
+      "changes": 40,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fpatrol-turns.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fpatrol-turns.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Fpatrol-turns.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -313,7 +313,7 @@ function stripClosedNode(node: OpenNode, repo: string): void {\n  * appending notices to its own context fails faster each time.\n  */\n const NO_REFUSAL_TEXT = \"GitHub gave no reason for the refusals. Check the dispatch workflow.\";\n-const NO_CI_STARTED = \"GitHub gave no reason, and no CI run started for the head commit.\";\n+const NO_VERDICT = \"GitHub gave no reason, and no validation verdict reached the head commit.\";\n \n export function redispatchRecordBody(agent: string, attempt: number, refusal?: string): string {\n   return withLLMContext(\n@@ -342,7 +342,7 @@ export function validationRecordBody(attempt: number, refusal?: string, entryFai\n     [\n       PATROL_TAG.write(PATROL_REDISPATCHED),\n       \"\",\n-      \"Atomaton: no CI run was ever started for this pull request's head commit, so the patrol started \" +\n+      \"Atomaton: no validation verdict is on this pull request's head commit, so the patrol started \" +\n         `validation again (attempt ${attempt} of ${PATROL_ATTEMPT_LIMIT}).`,\n       ...entryFailureLines(entryFailure),\n       ...(refusal === undefined ? [] : [\"\", \"GitHub refused this attempt:\", \"\", \"```text\", refusal.replaceAll(\"```\", \"'''\"), \"```\"]),\n@@ -459,7 +459,7 @@ export function escalationBody(args: {\n       ...(args.lastRefusal === undefined\n         ? args.recordFailed === true\n           ? []\n-          : [\"\", args.agent === \"validation\" ? NO_CI_STARTED : NO_REFUSAL_TEXT]\n+          : [\"\", args.agent === \"validation\" ? NO_VERDICT : NO_REFUSAL_TEXT]\n         : [\"\", \"GitHub's last answer:\", \"\", \"```text\", args.lastRefusal.replaceAll(\"```\", \"'''\"), \"```\"]),\n       ...entryFailureLines(args.entryFailure),\n       \"\",\n@@ -591,8 +591,8 @@ type Verdict = \"skipped\" | \"redispatched\" | \"escalated\" | \"waiting-on-children\"\n  *     else from the later of the pull request's creation and its head commit — so the entry\n  *     workflow's own start gets its window first and is not started twice;\n  *   - no run for the node is queued or running, a validation included (`liveRunForNode`);\n- *   - nothing was ever started for the head commit (`headStarted`), or what was started has\n- *     since concluded differently from the mirror on the head (a Re-run of CI's run).\n+ *   - no validation's verdict is on the head (`headVerdictWritten`) — whatever CI did\n+ *     there — or the verdict's mirror disagrees with CI's run as it stands now (a Re-run).\n  *\n  * Whose turn it is does not enter, except for a hold: starting CI takes nobody's turn, and a\n  * head with no required check cannot be merged whoever holds it.\n@@ -625,15 +625,16 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS\n   }\n   if (live.live) return \"skipped\";\n \n-  const { standing: pullRequest, refs } = gatherMergeSignals(repo, number, (why) => {\n+  const { standing: pullRequest, refs, headVerdictWritten } = gatherMergeSignals(repo, number, (why) => {\n     throw new Error(why);\n   });\n-  // A head CI has already answered for is validated again only when its mirror disagrees\n-  // with CI's run as it stands now — a person's Re-run changes the run and nothing on the head.\n+  // Not `headStarted`: a validation cancelled after CI started leaves CI's checks green and\n+  // everything it does besides CI undone (#2203). A head with a verdict is validated again\n+  // only when its mirror disagrees with CI's run — a person's Re-run changes nothing on the head.\n   const mirrorBehind = pullRequest.checks.some((check) => check.stale);\n-  if (!pullRequest.isOpen || (pullRequest.headStarted && !mirrorBehind)) {\n+  if (!pullRequest.isOpen || (headVerdictWritten && !mirrorBehind)) {\n     // Not an unvalidated head: the ordinary judgement (a standing handoff) is still owed.\n-    log(`#${number}: the head already had CI started or the pull request is closed, so no validation is restarted`);\n+    log(`#${number}: the head already carries a validation's verdict or the pull request is closed, so no validation is restarted`);\n     return undefined;\n   }\n   // A push that just moved the head has not had its window yet. Without a hold nothing dates\n@@ -705,6 +706,19 @@ function restartValidation(\n   branch: string,\n   options: { head: string; ciRun?: number; ask?: string; askedByPerson?: boolean },\n ): Verdict | undefined {\n+  // Here rather than at the callers, so no restart can go out without it: the validation is\n+  // given a branch NAME, and a fork's name resolves to this repository's branch of that\n+  // name, whose verdict would then be written on the fork's head.\n+  const origin = readPullRequest<{ isCrossRepository?: boolean }>(repo, number, [\"isCrossRepository\"]);\n+  if (!origin.known) {\n+    log(`#${number}: whether the head is a fork's did not answer (${origin.why}), so nothing is restarted`);\n+    return \"skipped\";\n+  }\n+  if (origin.value.isCrossRepository !== false) {\n+    log(`#${number}: the head is a fork's, so no validation is restarted`);\n+    return undefined;\n+  }\n+\n   const records = patrolRecords(standing.comments);\n   if (records.escalated) return undefined;\n   const entryFailure = startupFailedEntryRun(repo, branch);\n@@ -728,7 +742,7 @@ function restartValidation(\n       entryFailure,\n     });\n     log(\n-      `#${number}: ${records.attempts} validation restarts and no CI run, so ` +\n+      `#${number}: ${records.attempts} validation restarts and no verdict, so ` +\n         `${told ? \"a person was told\" : \"nothing was written\"}`,\n     );\n     return told ? \"escalated\" : \"skipped\";\n@@ -762,7 +776,7 @@ function restartValidation(\n  * pointer to a notice, so a failed read must not change what the patrol does).\n  *\n  * Such a run has no job and, being `pull_request_target`, carries the base branch's SHA — so\n- * it never makes `headStarted` true, which is why the patrol can still start validation.\n+ * it leaves no verdict on the head, which is why the patrol can still start validation.\n  */\n function startupFailedEntryRun(repo: string, branch: string): string | undefined {\n   const read = ghRead(\n@@ -1020,7 +1034,7 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V\n   // `dispatched`, `unconfirmed` and `unidentified` are restarts: the patrol tried and no ending\n   // came of it, which is what the limit counts. The thread having moved under the decision\n   // (`superseded`, `refused-outstanding`) or the node having closed is not this chain failing.\n-  if (outcome === \"superseded\" || outcome === \"refused-outstanding\" || outcome === \"refused-closed\" || outcome === \"refused-unreadable\" || outcome === \"refused-busy\") {\n+  if (outcome === \"superseded\" || outcome === \"refused-outstanding\" || outcome === \"refused-closed\" || outcome === \"refused-unreadable\" || outcome === \"refused-busy\" || outcome === \"refused-working-children\") {\n     log(`#${number}: ${agent} was not started — ${outcome}`);\n     return \"refused\";\n   }"
+    },
+    {
+      "sha": "fca061784e3479d3eae5172ba272030abae611f4",
+      "filename": "src/entrypoints/machinery/resume-subtree.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "changes": 1,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fresume-subtree.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fresume-subtree.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Fresume-subtree.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -109,6 +109,7 @@ function main(): void {\n       continue;\n     }\n     const outcome = dispatchRunner({\n+      resumedByPerson: true,\n       context: `a resume on #${root} reached #${node.number}, which a stop had held`,\n       agent,\n       type: node.kind,"
+    },
+    {
+      "sha": "feac0133bf0875e390addb4cc84fc75eb09d7b3c",
+      "filename": "src/entrypoints/machinery/resume-waiting-issue.test.ts",
+      "status": "modified",
+      "additions": 29,
+      "deletions": 2,
+      "changes": 31,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fresume-waiting-issue.test.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fresume-waiting-issue.test.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Fresume-waiting-issue.test.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -1,5 +1,5 @@\n import { describe, expect, test } from \"bun:test\";\n-import { makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from \"./testing/harness.ts\";\n+import { linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from \"./testing/harness.ts\";\n \n const issue = (body: string, reason: string | null): FakeGhRule => ({\n   match: [\"api\", \"issues/40\"],\n@@ -14,7 +14,7 @@ function run(rules: FakeGhRule[]) {\n     const r = runWithFakeGh(scriptPath(\"resume-waiting-issue.ts\"), [\"--number\", \"40\"], { cwd: configDir, rules });\n     const posts = r.ghCalls.filter((c) => c.includes(\"--method\") && c.some((a) => a.includes(\"issues/9/comments\")));\n     const dispatched = r.ghCalls.some((c) => c[0] === \"workflow\" && c[1] === \"run\");\n-    return { status: r.status, posts, dispatched };\n+    return { status: r.status, posts, dispatched, calls: r.ghCalls };\n   } finally {\n     removeTemp(configDir);\n   }\n@@ -67,6 +67,33 @@ describe(\"resume-waiting-issue.ts\", () => {\n     expect(r.dispatched).toBe(false);\n   });\n \n+  test(\"a waiter whose sub-issue is still working starts nothing and gets a note\", () => {\n+    const links: FakeGhRule = {\n+      match: [\"graphql\", \"number=9\"],\n+      stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: {\n+        __typename: \"Issue\", subIssues: { nodes: [{ number: 10 }] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] },\n+      } } } }),\n+    };\n+    const launched = { id: 700, user: { type: \"Bot\" }, body: \"<!-- atomaton:dispatch=engineer -->\\n<!-- atomaton:dispatched-by=atomaton -->\" };\n+    const r = run([\n+      issue(WAITING, \"completed\"),\n+      links,\n+      linkHistoryRule(10, 9),\n+      linkHistoryRule(9, null),\n+      { match: [\"graphql\", \"number=10\"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: {\n+        __typename: \"Issue\", subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] },\n+      } } } }) },\n+      { match: [\"api\", \"issues/10/comments\"], stdout: JSON.stringify([launched]) },\n+      { match: [\"issue\", \"comment\"], stdout: \"https://github.com/owner/repo/issues/9#issuecomment-901\" },\n+      ...waiter(),\n+    ]);\n+    expect(r.status).toBe(0);\n+    expect(r.dispatched).toBe(false);\n+    const notes = r.calls.filter((c) => c.join(\" \").includes(\"sub-issues here are still working\"));\n+    expect(notes).toHaveLength(1);\n+    expect(notes[0]!.join(\" \")).toContain(\"atomaton:resumed-by=40\");\n+  });\n+\n   // A report added to an existing issue leaves its waiter on the comment (#2102).\n   const commented = (type: string, body: string): FakeGhRule => ({\n     match: [\"api\", \"issues/40/comments\"],"
+    },
+    {
+      "sha": "2bb330fa64ae934fb0d7891f33c463acf36fd36f",
+      "filename": "src/entrypoints/machinery/resume-waiting-issue.ts",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 1,
+      "changes": 16,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fresume-waiting-issue.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fresume-waiting-issue.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Fresume-waiting-issue.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -24,9 +24,10 @@\n  */\n import { parseArgs } from \"node:util\";\n import { dispatchAgentOnResumedIssue } from \"../../adapters/actions/dispatch-targets.ts\";\n+import { commentOn } from \"../../adapters/github/comments.ts\";\n import { actorOfUserType } from \"../../adapters/github/actor.ts\";\n import { ghRead } from \"../../adapters/github/gh.ts\";\n-import { RESUMED_BY_TAG, WAITING_ISSUE_TAG } from \"../../adapters/github/tags.ts\";\n+import { RESUMED_BY_TAG, WAITING_ISSUE_TAG, withLLMContext } from \"../../adapters/github/tags.ts\";\n import { listComments } from \"../../adapters/github/thread.ts\";\n import { readTargetState } from \"../../adapters/github/target-state.ts\";\n import { getAgentIssueLauncher } from \"../../adapters/runner/config.ts\";\n@@ -102,6 +103,19 @@ function resume(repo: string, waiting: number, closed: number): boolean {\n   }\n   const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed);\n   console.log(`Resumed #${waiting} for #${closed}: ${outcome}`);\n+  // The directive is taken down with the refusal (#2073), and the close would then be on\n+  // no thread the waiting issue's next agent reads.\n+  if (outcome === \"refused-working-children\") {\n+    const noted = commentOn(\n+      repo,\n+      waiting,\n+      withLLMContext(\n+        \"include\",\n+        `${RESUMED_BY_TAG.write(closed)}\\nAtomaton: #${closed}, which this issue was waiting for, was closed as completed. No agent was started, because sub-issues here are still working.`,\n+      ),\n+    );\n+    if (!noted) return false;\n+  }\n   return outcome !== \"failed\" && outcome !== \"unconfirmed\";\n }\n "
+    },
+    {
+      "sha": "d0745a994c0ab6164ce2d650c3299e6bb2dc5462",
+      "filename": "src/entrypoints/machinery/validate-pull-request.test.ts",
+      "status": "modified",
+      "additions": 62,
+      "deletions": 14,
+      "changes": 76,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fvalidate-pull-request.test.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fvalidate-pull-request.test.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Fvalidate-pull-request.test.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -19,6 +19,9 @@ import { ciWaitSummary } from \"../../domain/delivery/ci-wait.ts\";\n import { MIRROR_EXTERNAL_ID } from \"../../domain/delivery/standing-verdict.ts\";\n import { CHECK_JOB_NAME } from \"../../domain/delivery/required-check.ts\";\n import { findReusableCiRun, pickDispatchedRun } from \"./validate-pull-request.ts\";\n+import { ASSET_NAME } from \"./lib/release-files.ts\";\n+import { BASE, TARGET, overwriteHistory } from \"./testing/overwrite-history.ts\";\n+import { zipOf } from \"./testing/update-fixture.ts\";\n import { reportsFor, verifyOverwrite } from \"./verify-update-overwrite.ts\";\n \n /**\n@@ -378,6 +381,11 @@ describe(\"notifyCiWaiting, through the whole script\", () => {\n     agents?: string[];\n     extraRules?: FakeGhRule[];\n     headTree?: Record<string, string>;\n+    /**\n+     * For an exempted update given no `headTree`: whether its overwrite replaced something\n+     * this repository had written. `false` leaves nothing to follow up.\n+     */\n+    overwrote?: boolean;\n     /** What `validate-deliverable.ts` would have said when it could not check the tree. */\n     cannotCheck?: string;\n     /**\n@@ -435,6 +443,11 @@ describe(\"notifyCiWaiting, through the whole script\", () => {\n     const agents = options.agents ?? [];\n     const extraRules = options.extraRules ?? [];\n     const headTreeFiles = options.headTree ?? {};\n+    // An exempted pull request is an update, so its tree has to carry an overwrite to read.\n+    const history =\n+      (options.update?.exempt ?? \"\") !== \"\" && options.headTree === undefined\n+        ? overwriteHistory({ adopter: options.overwrote === true })\n+        : undefined;\n     // One read, scoped to the workflow. It is NOT filtered by `head_sha` any more: the\n     // run this script dispatches is on the default branch, and the commit under test is\n     // in its title.\n@@ -521,6 +534,15 @@ describe(\"notifyCiWaiting, through the whole script\", () => {\n       // the script red (#1987). Only `the mirrored check` tests override this, in front.\n       { match: [\"POST\", \"check-runs\"], stdout: \"{}\" },\n       { match: [\"PATCH\", \"check-runs\"], stdout: \"{}\" },\n+      // The follow-up of an exempted update: the two releases its history names, and the issue.\n+      ...(history === undefined\n+        ? []\n+        : [\n+            { match: [\"v0.1.0\", \"release\", \"download\"], writes: [{ name: ASSET_NAME, from: zipOf(\"base.zip\", \"v0.1.0\", BASE) }] },\n+            { match: [\"v0.2.0\", \"release\", \"download\"], writes: [{ name: ASSET_NAME, from: zipOf(\"target.zip\", \"v0.2.0\", TARGET) }] },\n+            { match: [\"issue\", \"list\"], stdout: \"[]\" },\n+            { match: [\"issue\", \"create\"], stdout: \"https://github.com/o/r/issues/1502\\n\" },\n+          ]),\n     ];\n     const dir = mkdtempSync(join(tmpdir(), \"atomaton-validate-\"));\n     // No `checks.your_workflow`: the SHIPPED check workflow, which is the arm #832\n@@ -589,7 +611,7 @@ describe(\"notifyCiWaiting, through the whole script\", () => {\n           \"--def-dir\", defDir,\n           \"--deliverable-report\", report,\n           \"--cannot-check\", cannotCheck,\n-          \"--head-tree\", headTreeDir,\n+          \"--head-tree\", history ?? headTreeDir,\n           \"--definitions-report\", definitionsReport,\n           \"--update-report\", updateReport,\n           \"--update-exempt\", updateExempt,\n@@ -616,11 +638,15 @@ describe(\"notifyCiWaiting, through the whole script\", () => {\n         out: parseGithubOutput(readFileSync(outputFile, \"utf8\")),\n       };\n     } finally {\n+      if (history !== undefined) removeTemp(history);\n       removeTemp(dir);\n       removeTemp(configDir);\n     }\n   }\n \n+  /** The fields of every check-run write this validation made. */\n+  const mirrored = (calls: string[][]): string[] => calls.filter((call) => call.some((arg) => arg.includes(\"check-runs\"))).flat();\n+\n   const waiting = (bodies: string[]): string | undefined =>\n     bodies.find((body) => body.includes(\"CI is running on this pull request\"));\n \n@@ -1076,26 +1102,48 @@ jobs:\n   }, WAIT);\n \n   /**\n-   * The follow-up (#1374): the first-stage exemption is the moment the head's machinery is\n-   * known to be the release's, and it is where the replaced paths are read back.\n-   *\n-   * What this pins is the wiring rather than the filing — the release download is a\n-   * network seam, and `lib/update-follow-up.test.ts` covers the whole path with it\n-   * injected. Here the tree is a real checkout whose history carries no update commit,\n-   * so the recomputation refuses: no issue reaches `gh`, and the run still ends green,\n-   * because a follow-up that could not be established is not a CI verdict.\n+   * The follow-up (#1374, #2203): filed before CI is asked for, and no passing check\n+   * without it. The head tree is a real update history and the releases are real assets,\n+   * so the script reads both as it does in a runner.\n    */\n-  test(\"an exempted update reads its own history for the follow-up, and refuses rather than opening one\", () => {\n+  const exempted = { exempt: \"the machinery this pull request carries is v0.43.0's, byte for byte\" };\n+\n+  test(\"the follow-up issue stands before CI is dispatched, on a run that stops to wait for it\", () => {\n+    const v = runValidation({ asked: false, update: exempted, overwrote: true });\n+    const at = (first: string, second: string) => v.ghCalls.findIndex((call) => call[0] === first && call[1] === second);\n+    expect(v.out.parked).toBe(\"true\");\n+    expect(at(\"issue\", \"create\")).toBeGreaterThanOrEqual(0);\n+    expect(at(\"issue\", \"create\")).toBeLessThan(at(\"workflow\", \"run\"));\n+  }, WAIT);\n+\n+  test(\"an update with nothing to restore goes green with no issue\", () => {\n+    const v = runValidation({ update: exempted, existing: ciActionRun(\"completed\", \"success\") });\n+    expect(v.ghCalls.filter((call) => call[0] === \"issue\" && call[1] === \"create\")).toEqual([]);\n+    expect(v.out.conclusion).toBe(\"success\");\n+    expect(mirrored(v.ghCalls)).toContain(\"conclusion=success\");\n+  }, WAIT);\n+\n+  test.each([\n+    [\"searched for\", { match: [\"issue\", \"list\"], code: 1, stderr: \"HTTP 403: search refused\" }],\n+    [\"created\", { match: [\"issue\", \"create\"], code: 1, stderr: \"HTTP 403: create refused\" }],\n+  ])(\"a follow-up that cannot be %s is a red check with the reason, and CI is not asked for\", (_what, refusal) => {\n+    const v = runValidation({ asked: false, update: exempted, overwrote: true, extraRules: [refusal] });\n+    expect(dispatchedCi(v.ghCalls)).toBe(false);\n+    expect(mirrored(v.ghCalls)).toContain(\"conclusion=failure\");\n+    expect(mirrored(v.ghCalls)).not.toContain(\"conclusion=success\");\n+    expect(v.comments.join(\"\\n\")).toContain(refusal.stderr);\n+  }, WAIT);\n+\n+  test(\"an update whose history says nothing about the overwrite is not passed\", () => {\n     const v = runValidation({\n       asked: false,\n-      update: { exempt: \"the machinery this pull request carries is v0.43.0's, byte for byte\" },\n+      update: exempted,\n       headTree: { \".github/workflows/atomaton-check.yml\": \"name: check\\n\" },\n       headTreeGit: true,\n       existing: ciActionRun(\"completed\", \"success\"),\n     });\n-    expect(v.status).toBe(0);\n-    expect(v.stderr).toContain(\"no follow-up issue was opened\");\n-    expect(v.ghCalls.filter((call) => call[0] === \"issue\" && call[1] === \"create\")).toEqual([]);\n+    expect(mirrored(v.ghCalls)).toContain(\"conclusion=failure\");\n+    expect(v.comments.join(\"\\n\")).toContain(\"the follow-up issue for what this update replaced could not be established\");\n   }, WAIT);\n \n   /**"
+    },
+    {
+      "sha": "2d3089feeb3880ae876afb7db962c915dd5c73a7",
+      "filename": "src/entrypoints/machinery/validate-pull-request.ts",
+      "status": "modified",
+      "additions": 19,
+      "deletions": 25,
+      "changes": 44,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fvalidate-pull-request.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Fmachinery%2Fvalidate-pull-request.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Fvalidate-pull-request.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -1562,6 +1562,25 @@ function main(): void {\n     );\n   }\n \n+  // What the update replaced, filed for a person to restore (#1374). An update overwrites\n+  // the delivery tree with the release's files, so what this repository had written there\n+  // is recomputed from the overwrite commit's own parent — never from the pull request's\n+  // body, which is a claim — and filed as one issue per branch, which a re-validation finds.\n+  //\n+  // Here, before CI is asked for (#2203): a validation that stops to wait for CI returns\n+  // below, and one cancelled after writing the checks would leave a green head with no\n+  // issue. A follow-up that could not be established is therefore no pass. A tree that is\n+  // already red keeps its own problems as the reason. Not moved to CI's green side: that\n+  // is a second place filing the same issue, and CI would need to write issues.\n+  if (updateExempt !== \"\") {\n+    const followUp = fileUpdateFollowUp({ repo, pullRequest: Number(values.number ?? 0), branch, headTree });\n+    if (!followUp.done) {\n+      const why = `the follow-up issue for what this update replaced could not be established: ${followUp.why}`;\n+      log(`${why}`);\n+      if (machineryProblems.length === 0 && deliverableProblems.length === 0) cannotCheck = why;\n+    }\n+  }\n+\n   // Not dispatched at all when the deliverable itself is inconsistent. CI would\n   // either fail for an unrelated-looking reason or pass and say nothing, and the\n   // verdict is decided either way: `decideValidationOutcome` reads the problems\n@@ -1862,31 +1881,6 @@ function main(): void {\n     closeAsk({ repo, number: values.number ?? \"\", askId, closing: { kind: \"never-run\", reason: outcome.summary }, log });\n   }\n \n-  // The update's follow-up, and the one thing the first-stage check makes possible\n-  // (#1374).\n-  //\n-  // An update overwrites the delivery tree with the release's own files, so a path this\n-  // repository had written itself is replaced by the release's copy. The verdict above\n-  // says the machinery a passing update deploys is the release's, byte for byte; what it\n-  // cannot say is what the copy replaced. That is recomputed from the overwrite commit's\n-  // own parent — never from the pull request's body, which is a claim — and filed as one\n-  // issue per branch, so a re-validation finds the issue it would have written rather\n-  // than opening another.\n-  //\n-  // Gated on the first stage's answer and not on the whole verdict: the restoring work is\n-  // the same whether CI is green yet, and filing earlier is the safe direction, because\n-  // the branch must not merge with the paths still missing. A pull request that is not an\n-  // update writes nothing here — `updateExempt` is empty for it, and there would be no\n-  // overwrite commit to read.\n-  if (updateExempt !== \"\") {\n-    fileUpdateFollowUp({\n-      repo,\n-      pullRequest: Number(values.number ?? 0),\n-      branch,\n-      headTree,\n-    });\n-  }\n-\n   writeStepOutput({\n     next_agent: outcome.next === undefined ? \"\" : addresseeName(outcome.next.agent),\n     // How the thread carries the request this verdict hands the turn to (#1230). The"
+    },
+    {
+      "sha": "baf26cbf51f77b56eee7b1bc8beb1c7d07e659ee",
+      "filename": "src/entrypoints/tools/lib/dispatch-sub-agent.ts",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "changes": 3,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Ftools%2Flib%2Fdispatch-sub-agent.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Ftools%2Flib%2Fdispatch-sub-agent.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Ftools%2Flib%2Fdispatch-sub-agent.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -80,6 +80,9 @@ export function dispatchSubAgent(\n         \"Try the launch again after a while; the reason is in the run log.\",\n     );\n   }\n+  if (outcome === \"refused-working-children\") {\n+    throw new Error(`#${issue} has sub-issues still working, so ${name} was not started on it.`);\n+  }\n   if (outcome === \"refused-outstanding\") {\n     // Somebody asked for an agent on this sub-issue before this dispatch reached it.\n     // The dispatch marker was removed, and the request that came first stands."
+    },
+    {
+      "sha": "d9f8f3ca90cbfac5bb0fed2ff59ce0cd5dde5bad",
+      "filename": "src/entrypoints/tools/mcp/github.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 9,
+      "changes": 11,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Ftools%2Fmcp%2Fgithub.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Ftools%2Fmcp%2Fgithub.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Ftools%2Fmcp%2Fgithub.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -45,14 +45,13 @@ import {\n   OPEN_BASE_EDIT_PR_SCHEMA,\n   PR_CONTEXT_NUMBER_ARG_SCHEMA,\n   REPO,\n-  REPORT_TO_OWNER_SCHEMA,\n   ROOT_ISSUE_ARGS_SCHEMA,\n   SEARCH_CODE_SCHEMA,\n   SYNC_BRANCH_SCHEMA,\n   UPDATE_PR_SCHEMA,\n   log,\n } from \"./lib/github/plumbing.ts\";\n-import { closeSubIssue, createRootIssue, reportToOwner, createSubIssue, editSubIssueBody, getIssue, getIssueComments, listIssues, SUB_ISSUE_CLOSE_SCHEMA, SUB_ISSUE_EDIT_SCHEMA } from \"./lib/github/issues.ts\";\n+import { closeSubIssue, createRootIssue, createSubIssue, editSubIssueBody, getIssue, getIssueComments, listIssues, SUB_ISSUE_CLOSE_SCHEMA, SUB_ISSUE_EDIT_SCHEMA } from \"./lib/github/issues.ts\";\n import { createPr, openBaseEditPr, updatePr } from \"./lib/github/pr-write.ts\";\n import { commitAndPush, mergeBaseIntoBranch, syncBranch } from \"./lib/github/git.ts\";\n import {\n@@ -90,15 +89,9 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([\n     schema: SUB_ISSUE_CLOSE_SCHEMA,\n     handler: closeSubIssue,\n   }),\n-  defineMcpTool({\n-    name: \"report_to_owner\",\n-    description: \"Report a defect you noticed in the code of the work tree this run is in -- a run on an `atomaton/issue-*` branch, an issue that has a parent, or a pull request that delivers one -- to the issue that owns the tree: the report is posted on its thread and the agent that was on it is asked to take it up. It decides whether to fix the defect itself or split it into a child; no issue is created and no run is started on anything but the owner. Use this INSTEAD of create_root_issue for such defects, which would be an issue with no parent that no tree counts and no owner chose; create_root_issue stays for what is not the tree's code -- a defect in the tools or the environment. The owner is found from this run's own node: an issue's parent, or the issue a pull request delivers. Refused on a run whose issue has no parent, since that run owns its tree and decides itself. This mutates GitHub and records the operation in Atomaton's audit log.\",\n-    schema: REPORT_TO_OWNER_SCHEMA,\n-    handler: reportToOwner,\n-  }),\n   defineMcpTool({\n     name: \"create_root_issue\",\n-    description: \"Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): that goes to the tree's owner with report_to_owner, which makes no issue. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. For a defect report pass `defect: {source, kind}`, and pass `defect: null` for anything else. An open issue filed with the same `defect` key, however differently it is worded, or one that already carries the same title, is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away (not on one matched by its `defect` key, which has had its own) — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number): once the new issue is closed as completed the machinery comments on the waiting issue and starts an agent on it again, and a close as not planned starts nothing. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the key or the title.\",\n+    description: \"Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): report that on your own issue or pull request and leave the turn with a person. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. For a defect report pass `defect: {source, kind}`, and pass `defect: null` for anything else. An open issue filed with the same `defect` key, however differently it is worded, or one that already carries the same title, is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away (not on one matched by its `defect` key, which has had its own) — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number): once the new issue is closed as completed the machinery comments on the waiting issue and starts an agent on it again, and a close as not planned starts nothing. No agent is started on an issue while its sub-issues are still working, here or for a duplicate filed onto it. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the key or the title.\",\n     schema: ROOT_ISSUE_ARGS_SCHEMA,\n     handler: createRootIssue,\n     // Zod's `defect: Required` does not say that `null` is an answer."
+    },
+    {
+      "sha": "6e3bb5d519870a80c9dfc8405b2220ee2a5e4792",
+      "filename": "src/entrypoints/tools/mcp/lib/github/issues.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 88,
+      "changes": 90,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Ftools%2Fmcp%2Flib%2Fgithub%2Fissues.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Ftools%2Fmcp%2Flib%2Fgithub%2Fissues.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Ftools%2Fmcp%2Flib%2Fgithub%2Fissues.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -36,15 +36,13 @@ import { readCommentBody } from \"../../../../../domain/work/comment-body.ts\";\n import { commentOnDetailed } from \"../../../../../adapters/github/comments.ts\";\n import { findOpenIssueWithDefect, findOpenIssueWithTitle } from \"../../../../../adapters/github/duplicate-issue.ts\";\n import { getAgentIssueLauncher } from \"../../../../../adapters/runner/config.ts\";\n-import { readPullRequest } from \"../../../../../adapters/github/pull-request.ts\";\n-import { mostRecentAgentOn } from \"../../../../../adapters/github/agent-on-issue.ts\";\n-import { dispatchAgentOnFiledIssue, dispatchAgentOnOwnerReport, filedIssueStartNote } from \"../../../../../adapters/actions/dispatch-targets.ts\";\n+import { dispatchAgentOnFiledIssue, filedIssueStartNote } from \"../../../../../adapters/actions/dispatch-targets.ts\";\n import type { DispatchOutcome } from \"../../../../../adapters/actions/dispatch.ts\";\n import { defectKeyText, NON_SERVER_SOURCES, reportedFromLine, type DefectKey, type ReportingRun } from \"../../../../../domain/work/filed-issue.ts\";\n import { toolDefaults } from \"../../../../../domain/machinery/shipped-servers.ts\";\n import { DEFAULTS_FILE } from \"../../../../../domain/machinery/machinery-layout.ts\";\n import { machineryPath } from \"../../../../../adapters/runner/machinery.ts\";\n-import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, REPORT_TO_OWNER_SCHEMA, LIST_ISSUES_SCHEMA } from \"./plumbing.ts\";\n+import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from \"./plumbing.ts\";\n import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from \"./bodies.ts\";\n \n /**\n@@ -510,90 +508,6 @@ function reportingRun(): ReportingRun {\n   };\n }\n \n-/**\n- * The issue that owns the tree this run works in, or why this run is not inside one.\n- *\n- * The owner is the parent of the run's issue, from an issue run and a pull request run\n- * alike. A pull request has nothing under it, so a pull request run's issue is the one it\n- * delivers, named in its own body; that issue is the child, and the tree is its parent's.\n- */\n-function treeOwner(node: number): { owner: number } | { problem: string } {\n-  let issue = node;\n-  if (isPrRun()) {\n-    const read = readPullRequest<{ body?: string }>(REPO, node, \"body\");\n-    const delivered = read.known ? PARENT_ISSUE_TAG.readProse(read.value.body ?? \"\") : undefined;\n-    if (delivered === undefined) {\n-      return { problem: `pull request #${node} names no issue it delivers, so there is no owner to report to.` };\n-    }\n-    issue = delivered;\n-  }\n-  const found = parentIssueOf(REPO, issue);\n-  if (!found.known) return { problem: `${found.why}, so the owner of the tree could not be found.` };\n-  if (found.parent === 0) {\n-    return { problem: `#${issue} has no parent: this run's issue owns its tree, so it decides about the defect itself.` };\n-  }\n-  return { owner: found.parent };\n-}\n-\n-/**\n- * Report a defect found in a work tree to the issue that owns the tree, and wake its agent.\n- *\n- * `create_root_issue` filed these as issues with no parent, which no tree counts and no\n- * owner chose: the code belongs to a tree, and what happens to a tree's code is its\n- * owner's decision. This writes the report on the owner's thread instead, asks the agent\n- * that was on it to take it up, and creates no issue. It starts one run on an agent\n- * already running work, never a new kind of one.\n- *\n- * A run with no owner is refused rather than redirected: a root issue's run IS the owner,\n- * and `create_sub_issue` is how it hands a defect to a child.\n- */\n-export async function reportToOwner(a: z.infer<typeof REPORT_TO_OWNER_SCHEMA>): Promise<string> {\n-  const node = nodeNumber();\n-  if (node === undefined) {\n-    mcpFail(\"report_to_owner finds the owner from the node this run sits on, and this run has no node number in its environment.\");\n-  }\n-  const body = checkedIssueBody(\n-    a.body,\n-    \"A report goes on the owner's thread for its agent to read, so describe the defect in prose.\",\n-    \"A report is what the owner's agent reads to decide about the defect.\",\n-  );\n-\n-  const found = treeOwner(node);\n-  if (\"problem\" in found) {\n-    mcpFail(`${found.problem} Use create_sub_issue under this run's issue for work of its own, or create_root_issue for a defect in the tools or the environment.`);\n-  }\n-  const owner = found.owner;\n-\n-  const agent = mostRecentAgentOn(REPO, owner);\n-  const report: ReportingRun = {\n-    node,\n-    runUrl: (process.env.ATOMATON_RUN_URL ?? \"\").trim(),\n-    agent: (process.env.AGENT ?? \"\").trim(),\n-  };\n-  if (agent === \"\") {\n-    // Nobody to ask, but the report must still reach the thread: a person reads it there.\n-    const posted = commentOnDetailed(REPO, owner, `A defect was reported from #${node}; no agent is known on this issue to take it up.\\n\\n---\\n\\n${withoutTags(body)}`);\n-    if (!posted.ok) mcpFail(`The report could not be posted on #${owner}: ${(posted.stderr || posted.stdout).trim().slice(0, 300)}`);\n-    logOp(\"report_to_owner\", { owner, from: node, outcome: \"no-agent\" });\n-    return JSON.stringify({ owner, reported: true, auto_start: { outcome: \"no-agent\" }, note: `The report is on #${owner}, but no agent was found there to start.` });\n-  }\n-\n-  const outcome = dispatchAgentOnOwnerReport(REPO, owner, agent, {\n-    body,\n-    notify: (process.env.NOTIFY ?? \"\").trim(),\n-    report,\n-  });\n-  logOp(\"report_to_owner\", { owner, from: node, agent, outcome });\n-  const note = filedIssueStartNote(outcome, agent);\n-  return JSON.stringify({\n-    owner,\n-    reported: outcome !== \"failed\",\n-    created: false,\n-    auto_start: { agent, outcome, ...(note === \"\" ? {} : { note }) },\n-    note: `The report was put on #${owner}'s thread; no issue was created. The owner decides whether to fix it or split it into a child.`,\n-  });\n-}\n-\n /**\n  * What to tell the caller when an open issue already carries this title or defect key.\n  *"
+    },
+    {
+      "sha": "37432af10683f184aae91bf9015a3f6f6910952a",
+      "filename": "src/entrypoints/tools/mcp/lib/github/merge.ts",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 0,
+      "changes": 12,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Ftools%2Fmcp%2Flib%2Fgithub%2Fmerge.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Ftools%2Fmcp%2Flib%2Fgithub%2Fmerge.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Ftools%2Fmcp%2Flib%2Fgithub%2Fmerge.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -115,6 +115,18 @@ export async function mergePr(): Promise<string> {\n       });\n     case \"reinvoke-origin-agent\": {\n       const outcome = dispatchPostMergeAgent(REPO, handoff.parentIssue, addresseeName(handoff.agent), word.notify);\n+      // Sub-issues are still working there (#2073). Not a failed hand-off: closing the\n+      // issue instead would close the work under it.\n+      if (outcome === \"refused-working-children\") {\n+        return JSON.stringify({\n+          merged: true,\n+          closed_issue: null,\n+          parent_issue: handoff.parentIssue,\n+          parent_outcome: \"held\",\n+          ...stackedMerge,\n+          note: `No agent was started on #${handoff.parentIssue}, because sub-issues there are still working. It is not closed; it is taken up when they finish.`,\n+        });\n+      }\n       if (outcome === \"dispatched\") {\n         return JSON.stringify({\n           merged: true,"
+    },
+    {
+      "sha": "ae9b073d75013d47e055519f2472f88238881ede",
+      "filename": "src/entrypoints/tools/mcp/lib/github/plumbing.ts",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 11,
+      "changes": 11,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Ftools%2Fmcp%2Flib%2Fgithub%2Fplumbing.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Ftools%2Fmcp%2Flib%2Fgithub%2Fplumbing.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Ftools%2Fmcp%2Flib%2Fgithub%2Fplumbing.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -340,17 +340,6 @@ export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({\n     ),\n });\n \n-/** `report_to_owner`'s arguments: the report, and nothing else, because the owner is found from the run's own node. */\n-export const REPORT_TO_OWNER_SCHEMA = z.object({\n-  body: z\n-    .string()\n-    .describe(\n-      \"The report, in prose: what is wrong in the tree's code, how to reproduce it, and where. \" +\n-        \"Written for the owner's agent, which decides whether to fix it or split it into a child. \" +\n-        \"Required in substance: an empty body is refused.\",\n-    ),\n-});\n-\n export const LIST_ISSUES_SCHEMA = z.object({\n   state: z.enum([\"open\", \"closed\", \"all\"]).optional().describe(\"Issue state filter. Defaults to 'open'.\"),\n   labels: stringArray(\"Return only issues matching these repository labels.\").optional(),"
+    },
+    {
+      "sha": "c956e3f420f76d80865cc868acb6af6602c317ce",
+      "filename": "src/entrypoints/tools/mcp/mcp.test.ts",
+      "status": "modified",
+      "additions": 150,
+      "deletions": 102,
+      "changes": 252,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Ftools%2Fmcp%2Fmcp.test.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/src%2Fentrypoints%2Ftools%2Fmcp%2Fmcp.test.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Ftools%2Fmcp%2Fmcp.test.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -3819,105 +3819,11 @@ describe(\"mcp/github.ts\", () => {\n   }\n \n   /**\n-   * A defect found inside a tree goes to the tree's owner, not to an issue with no parent.\n-   * `create_root_issue` stays for what is not the tree's code, and still files from inside\n-   * a tree: an environment issue is filed from a child with `waiting_issue`.\n+   * `create_root_issue` is for what is not the tree's code, and still files from inside a\n+   * tree: an environment issue is filed from a child with `waiting_issue`. A defect in the\n+   * tree's own code is reported on the run's own issue or pull request.\n    */\n-  describe(\"report_to_owner and create_root_issue inside a work tree\", () => {\n-    const callsOf = (log: string): string[][] =>\n-      readFileSync(log, \"utf8\").trim().split(\"\\n\").map((line) => JSON.parse(line) as string[]);\n-    const ownerThread: FakeGhRule[] = [\n-      nothingUnder(7),\n-      { match: [\"api\", \"issues/7/comments\", \"POST\"], stdout: \"900\" },\n-      { match: [\"api\", \"issues/7/comments\"], stdout: JSON.stringify([{ id: 900, user: { login: \"github-actions[bot]\", type: \"Bot\" }, body: \"<!-- atomaton:dispatch=atomaton -->\" }]) },\n-      { match: [\"api\", \"issues/7\"], stdout: JSON.stringify({ state: \"open\" }) },\n-      { match: [\"workflow\", \"run\"], stdout: \"\" },\n-    ];\n-\n-    test(\"an issue run's report lands on its parent's thread, wakes the parent's agent and creates no issue\", async () => {\n-      const dir = mkdtempSync(join(tmpdir(), \"atomaton-report-owner-\"));\n-      const log = join(dir, \"gh.log\");\n-      try {\n-        const r = await sendRequest(\n-          \"github.ts\",\n-          { jsonrpc: \"2.0\", id: 60, method: \"tools/call\", params: { name: \"report_to_owner\", arguments: { body: \"The parser drops the last row.\" } } },\n-          {\n-            ...fakeGhSeam(),\n-            TYPE: \"issue\",\n-            NUMBER: \"21\",\n-            AGENT: \"engineer\",\n-            FAKE_GH_LOG: log,\n-            FAKE_GH_RESPONSES: JSON.stringify([...issueLinksGraphql(21, { parent: 7 }), ...ownerThread]),\n-          },\n-        );\n-        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();\n-        expect(JSON.parse(r.result.content[0].text)).toMatchObject({ owner: 7, reported: true, auto_start: { agent: \"atomaton\", outcome: \"dispatched\" } });\n-\n-        const calls = callsOf(log);\n-        const posted = calls.find((argv) => argv[0] === \"api\" && argv.includes(\"POST\") && argv.some((a) => a.includes(\"issues/7/comments\")))!;\n-        const comment = posted[posted.indexOf(\"-f\") + 1]!;\n-        expect(comment).toContain(\"The parser drops the last row.\");\n-        expect(comment).toContain(\"Reported from #21 by `engineer`\");\n-        expect(comment).toContain(\"<!-- atomaton:dispatch=atomaton -->\");\n-        const dispatched = calls.find((argv) => argv[0] === \"workflow\") ?? [];\n-        expect(dispatched.join(\" \"), \"the owner is started\").toContain(\"number=7\");\n-        expect(calls.some((argv) => argv[0] === \"issue\" && argv[1] === \"create\"), \"no issue is created\").toBe(false);\n-      } finally {\n-        removeTemp(dir);\n-      }\n-    });\n-\n-    test(\"a child's pull request run reports to the parent of the issue it delivers, not to the child\", async () => {\n-      const dir = mkdtempSync(join(tmpdir(), \"atomaton-report-owner-pr-\"));\n-      const log = join(dir, \"gh.log\");\n-      try {\n-        const r = await sendRequest(\n-          \"github.ts\",\n-          { jsonrpc: \"2.0\", id: 61, method: \"tools/call\", params: { name: \"report_to_owner\", arguments: { body: \"The cache is never cleared.\" } } },\n-          {\n-            ...fakeGhSeam(),\n-            TYPE: \"pr\",\n-            NUMBER: \"30\",\n-            FAKE_GH_LOG: log,\n-            FAKE_GH_RESPONSES: JSON.stringify([\n-              // The pull request delivers #21, whose parent #7 owns the tree.\n-              { match: [\"pr\", \"view\", \"30\"], stdout: JSON.stringify({ body: \"Body\\n<!-- atomaton:parent-issue=21 -->\" }) },\n-              ...issueLinksGraphql(21, { parent: 7 }),\n-              ...ownerThread,\n-            ]),\n-          },\n-        );\n-        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();\n-        expect(JSON.parse(r.result.content[0].text)).toMatchObject({ owner: 7, reported: true });\n-        expect(callsOf(log).some((argv) => argv[0] === \"issue\" && argv[1] === \"create\")).toBe(false);\n-      } finally {\n-        removeTemp(dir);\n-      }\n-    });\n-\n-    test(\"a run on a parentless issue owns its tree and is told so, with nothing posted\", async () => {\n-      const dir = mkdtempSync(join(tmpdir(), \"atomaton-report-owner-root-\"));\n-      const log = join(dir, \"gh.log\");\n-      try {\n-        const r = await sendRequest(\n-          \"github.ts\",\n-          { jsonrpc: \"2.0\", id: 62, method: \"tools/call\", params: { name: \"report_to_owner\", arguments: { body: \"A defect.\" } } },\n-          {\n-            ...fakeGhSeam(),\n-            TYPE: \"issue\",\n-            NUMBER: \"21\",\n-            FAKE_GH_LOG: log,\n-            FAKE_GH_RESPONSES: JSON.stringify([...issueLinksGraphql(21), ...ownerThread]),\n-          },\n-        );\n-        expect(r.result.isError).toBe(true);\n-        expect(r.result.content[0].text).toContain(\"owns its tree\");\n-        expect(callsOf(log).some((argv) => argv.includes(\"POST\"))).toBe(false);\n-      } finally {\n-        removeTemp(dir);\n-      }\n-    });\n-\n+  describe(\"create_root_issue inside a work tree\", () => {\n     test(\"create_root_issue still files a parentless issue from inside a tree, for a defect in the environment\", async () => {\n       const dir = mkdtempSync(join(tmpdir(), \"atomaton-root-in-tree-\"));\n       const configDir = makeConfigDir({ agents: { on_agent_issue: \"off\" } });\n@@ -3947,12 +3853,13 @@ describe(\"mcp/github.ts\", () => {\n       }\n     });\n \n-    test(\"the tools' descriptions say which one a defect goes to\", async () => {\n+    test(\"no tool reports to the tree's owner, and create_root_issue says where a tree defect goes\", async () => {\n       const r = await sendRequest(\"github.ts\", { jsonrpc: \"2.0\", id: 64, method: \"tools/list\" }, fakeGhSeam());\n       const tools = r.result.tools as { name: string; description: string }[];\n-      const text = (name: string) => tools.find((t) => t.name === name)?.description ?? \"\";\n-      expect(text(\"report_to_owner\")).toContain(\"INSTEAD of create_root_issue\");\n-      expect(text(\"create_root_issue\")).toContain(\"report_to_owner\");\n+      expect(tools.map((t) => t.name)).not.toContain(\"report_to_owner\");\n+      expect(tools.find((t) => t.name === \"create_root_issue\")?.description ?? \"\").toContain(\n+        \"report that on your own issue or pull request\",\n+      );\n     });\n   });\n \n@@ -4429,6 +4336,45 @@ describe(\"mcp/github.ts\", () => {\n       }\n     });\n \n+    test(\"a duplicate report onto an issue with a working sub-issue starts nothing\", async () => {\n+      const dir = mkdtempSync(join(tmpdir(), \"atomaton-root-duplicate-children-\"));\n+      const configDir = makeConfigDir({ agents: { on_agent_issue: \"atomaton\" } });\n+      const log = join(dir, \"gh.log\");\n+      try {\n+        const r = await sendRequest(\n+          \"github.ts\",\n+          {\n+            jsonrpc: \"2.0\", id: 56, method: \"tools/call\",\n+            params: { name: \"create_root_issue\", arguments: { title: \"Search server reports nothing\", body: \"Seen again on main.\", defect: null } },\n+          },\n+          {\n+            ...fakeGhSeam(),\n+            NUMBER: \"21\",\n+            ATOMATON_MACHINERY_ROOT: configDir,\n+            FAKE_GH_LOG: log,\n+            FAKE_GH_RESPONSES: JSON.stringify([\n+              ...issueLinksGraphql(644, { children: [{ number: 645 }] }),\n+              ...issueLinksGraphql(645, { parent: \"unread\" }),\n+              { match: [\"issue\", \"list\"], stdout: JSON.stringify([{ number: 644, title: \"search   server reports nothing\" }]) },\n+              { match: [\"issue\", \"comment\", \"--body\"], stdout: \"https://github.com/owner/repo/issues/644#issuecomment-900\" },\n+              { match: [\"api\", \"issues/645/comments\"], stdout: JSON.stringify([{ id: 700, user: { type: \"Bot\" }, body: \"<!-- atomaton:dispatch=engineer -->\\n<!-- atomaton:dispatched-by=atomaton -->\" }]) },\n+              { match: [\"api\", \"issues/644/comments\", \"POST\"], stdout: \"901\" },\n+              { match: [\"api\", \"issues/644/comments\"], stdout: JSON.stringify([{ id: 901, body: \"<!-- atomaton:dispatch=atomaton -->\" }]) },\n+              { match: [\"api\", \"issues/644\"], stdout: JSON.stringify({ state: \"open\" }) },\n+              { match: [\"workflow\", \"run\"], stdout: \"\" },\n+            ]),\n+          },\n+        );\n+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();\n+        const parsed = JSON.parse(r.result.content[0].text) as { auto_start?: { outcome: string } };\n+        expect(parsed.auto_start?.outcome, r.result.content[0].text).toBe(\"refused-working-children\");\n+        expect(callsIn(log).some((argv) => argv[0] === \"workflow\" && argv[1] === \"run\")).toBe(false);\n+      } finally {\n+        removeTemp(dir);\n+        removeTemp(configDir);\n+      }\n+    });\n+\n     /**\n      * #972: the re-post is the machinery's comment, and the body in it is the agent's\n      * text.\n@@ -5510,6 +5456,7 @@ describe(\"mcp/github.ts\", () => {\n               ]) },\n               { match: [\"api\", \"repos/owner/repo/issues/300\"], stdout: JSON.stringify({ state: \"open\", body: \"\" }) },\n               linkHistoryRule(300, null),\n+              ...issueLinksGraphql(300, { parent: \"unread\" }),\n               { match: [\"issue\", \"comment\", \"300\"], stdout: \"https://github.com/owner/repo/issues/300#comment-1\" },\n               { match: [\"workflow\", \"run\", \"atomaton-runner.yml\"], stdout: \"\" },\n             ]),\n@@ -5547,6 +5494,107 @@ describe(\"mcp/github.ts\", () => {\n       }\n     }, 30_000);\n \n+    test(\"merge_pr neither wakes nor closes a delivered issue whose sub-issue is still working\", async () => {\n+      const dir = mkdtempSync(join(tmpdir(), \"atomaton-merge-chain-\"));\n+      const opsLog = join(dir, \"ops.log\");\n+      const ghLog = join(dir, \"gh.log\");\n+      const configDir = makeConfigDir({ merge: { policy: \"auto\" } });\n+      try {\n+        const r = await sendRequest(\n+          \"github.ts\",\n+          {\n+            jsonrpc: \"2.0\", id: 47, method: \"tools/call\",\n+            params: { name: \"merge_pr\", arguments: {} },\n+          },\n+          {\n+            ...fakeGhSeam(),\n+            GITHUB_REPOSITORY: \"owner/repo\",\n+            TYPE: \"pr\",\n+            NUMBER: \"802\",\n+            ATOMATON_OPS_LOG: opsLog,\n+            ATOMATON_MACHINERY_ROOT: configDir,\n+            FAKE_GH_LOG: ghLog,\n+            FAKE_GH_RESPONSES: JSON.stringify([\n+              // The merge gate. The base branch is an issue branch, so the merge's\n+              // own CD dispatch is skipped (a sub-issue's merge never deploys).\n+              {\n+                match: [\"pr\", \"view\", \"802\", \"isDraft,author\"],\n+                stdout: JSON.stringify({\n+                  isDraft: false,\n+                  author: { is_bot: true, login: \"engineer\" },\n+                  state: \"OPEN\",\n+                  headRefOid: \"abc123\",\n+                  headRefName: \"atomaton/issue-300\",\n+                  // #300 is #299's child, and the merge targets #299's branch — which is\n+                  // what makes this a checkpoint inside the tree rather than a delivery.\n+                  baseRefName: \"atomaton/issue-299\",\n+                  title: \"Deliver #300\",\n+                  labels: [],\n+                  body: \"<!-- atomaton:parent-issue=300 -->\\nPart of #300\\n\",\n+                }),\n+              },\n+              { match: [\"pr\", \"view\", \"802\", \"mergeStateStatus\"], stdout: JSON.stringify({ mergeStateStatus: \"CLEAN\" }) },\n+              { match: [\"compare/\"], stdout: \"0\" },\n+              {\n+                match: [\"commits/abc123/check-runs\"],\n+                stdout: JSON.stringify({ check_runs: [{ name: \"validate\", status: \"completed\", conclusion: \"success\" }, { name: \"atomaton-check\", status: \"completed\", conclusion: \"success\" }] }),\n+              },\n+              { match: [\"actions/runs?head_sha=abc123\"], stdout: JSON.stringify({ workflow_runs: [] }) },\n+              { match: [\"rules/branches/atomaton/issue-299\"], stdout: \"[]\" },\n+              { match: [\"pulls/802/files\"], stdout: \"\" },\n+              // The thread, which the merge judgment reads beside the pull request (#1149):\n+              // empty, so nothing on it hands this pull request to a person.\n+              { match: [\"api\", \"issues/802/comments\", \"--paginate\"], stdout: \"[]\" },\n+              ...parentChain(300, 299),\n+              // The merge, the branch deletion, and the body read for the handoff.\n+              { match: [\"pr\", \"merge\", \"802\"], stdout: \"\" },\n+              { match: [\"git/refs/heads/atomaton/issue-300\"], stdout: \"\" },\n+              {\n+                match: [\"pr\", \"view\", \"802\", \"body\"],\n+                stdout: JSON.stringify({\n+                  body: \"<!-- atomaton:parent-issue=300 -->\\n<!-- atomaton:origin-agent=engineer -->\",\n+                }),\n+              },\n+              // The parent issue: open (so the re-invocation is chosen), and read\n+              // again by the notify walk and by the dispatch's own target check.\n+              // The marker POST is listed first because every needle of the plain\n+              // `issues/300` rule is a substring of its path too.\n+              { match: [\"issues/300/comments\", \"POST\"], stdout: \"999\" },\n+              { match: [\"issues/300/comments\", \"--paginate\"], stdout: JSON.stringify([\n+                {\n+                  id: 999,\n+                  body: \"<!-- atomaton:llm-context=exclude -->\\n<!-- atomaton:dispatch=engineer -->\\nAtomaton: `engineer` starting on this issue.\",\n+                },\n+              ]) },\n+              { match: [\"api\", \"repos/owner/repo/issues/300\"], stdout: JSON.stringify({ state: \"open\", body: \"\" }) },\n+              linkHistoryRule(300, null),\n+              ...issueLinksGraphql(300, { parent: \"unread\", children: [{ number: 301 }] }),\n+              ...issueLinksGraphql(301),\n+              { match: [\"api\", \"repos/owner/repo/issues/301\", \".body\"], stdout: \"\" },\n+              { match: [\"api\", \"repos/owner/repo/issues/301/comments\"], stdout: JSON.stringify([\n+                { id: 700, user: { type: \"Bot\" }, body: \"<!-- atomaton:dispatch=engineer -->\\n<!-- atomaton:dispatched-by=atomaton -->\" },\n+              ]) },\n+              { match: [\"issue\", \"comment\", \"300\"], stdout: \"https://github.com/owner/repo/issues/300#comment-1\" },\n+              { match: [\"workflow\", \"run\", \"atomaton-runner.yml\"], stdout: \"\" },\n+            ]),\n+          },\n+        );\n+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();\n+        const parsed = JSON.parse(r.result.content[0].text) as {\n+          merged: boolean;\n+          parent_outcome: string;\n+          reinvoked_agent?: string;\n+        };\n+        expect(parsed).toMatchObject({ merged: true, closed_issue: null, parent_outcome: \"held\" });\n+\n+        const calls = readFileSync(ghLog, \"utf8\").trim().split(\"\\n\").filter(Boolean).map((line) => JSON.parse(line) as string[]);\n+        expect(calls.filter((c) => (c[0] === \"workflow\" && c[1] === \"run\") || (c[0] === \"issue\" && c[1] === \"close\"))).toEqual([]);\n+      } finally {\n+        removeTemp(dir);\n+        rmSync(configDir, { recursive: true, force: true });\n+      }\n+    }, 30_000);\n+\n     /**\n      * `merge_pr` whose post-merge restart of #300 is refused. `parentState` answers the\n      * read of #300 itself."
+    },
+    {
+      "sha": "78751ea2dbd6f1ca223839cb113384bcc493e0d5",
+      "filename": "tests/e2e/launch-sub-agent.e2e.test.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "changes": 1,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/tests%2Fe2e%2Flaunch-sub-agent.e2e.test.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4/tests%2Fe2e%2Flaunch-sub-agent.e2e.test.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/tests%2Fe2e%2Flaunch-sub-agent.e2e.test.ts?ref=dd8f8c950ab4547c6f4b9a8eae33e7d0ee8537d4",
+      "patch": "@@ -15,6 +15,7 @@ import { describe, expect, test } from \"bun:test\";\n import { mkdtempSync, readFileSync, rmSync, writeFileSync } from \"node:fs\";\n import { tmpdir } from \"node:os\";\n import { join } from \"node:path\";\n+import { linkHistoryRule } from \"../../src/entrypoints/machinery/testing/harness.ts\";\n import { setupFakeGh } from \"./fake-gh.ts\";\n import { startMockLlmServer } from \"./mock-llm-server.ts\";\n import { atomaAvailable, posixPath, REPO_ROOT, runAtoma } from \"./run-atoma.ts\";"
+    }
+  ]
+}
