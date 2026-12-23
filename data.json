@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T16:54:44.867Z",
-  "runNumber": "3932",
+  "generatedAt": "2026-12-23T16:55:04.080Z",
+  "runNumber": "3933",
   "truncated": [],
   "issues": [
     {
@@ -2799,13 +2799,11 @@
           "title": "#2095: 巡回が起動した run のノードを「空いた」と書かない",
           "url": "https://github.com/yuma-seno/atomaton/pull/2098",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "open",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-23T16:13:07Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T16:54:54Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
