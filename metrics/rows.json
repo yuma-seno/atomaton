@@ -98981,7 +98981,7 @@
     {
       "path": "sessions/issue-2073/reviewer.json",
       "agent": "reviewer",
-      "messages": 85,
+      "messages": 87,
       "calls": 38,
       "failed": 0,
       "refused": 0,
@@ -99022,6 +99022,17 @@
               "list_workflow_runs": 2
             }
           },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T15:06:31Z",
+          "ended": "2026-12-23T15:06:40Z",
+          "seconds": 9,
+          "ended_because": "completed",
+          "messages": 87,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
