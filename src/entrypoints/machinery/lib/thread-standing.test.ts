@@ -212,6 +212,8 @@ describe("threadStandingOn", () => {
         ]),
       },
       STATE,
+      // #30 closes the node but carries no parent-issue tag: somebody else's, so not waited on.
+      { match: ["pr", "view", "30"], stdout: JSON.stringify({ state: "OPEN", body: "", labels: [] }) },
       {
         match: ["graphql"],
         stdout: JSON.stringify({
