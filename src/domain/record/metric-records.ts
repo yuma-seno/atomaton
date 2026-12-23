@@ -28,8 +28,9 @@ export const LEDGER_DIR = "metrics/ledger";
 export const COLLECT_STATE_PATH = "metrics/collect-state.json";
 /**
  * The metrics report's rows: one per session, with its runs and its call tallies -- the
- * same data the report summarises, for the slice nobody has thought of yet. A first
- * collection also takes the call records the report cached in it.
+ * same data the report summarises, for the slice nobody has thought of yet. The report used
+ * to cache the call records in it too; it carries them over until a ledger exists, and the
+ * first collection takes them.
  */
 export const ROWS_PATH = "metrics/rows.json";
 export const TOKEN_RECORDS_DIR = "metrics/records/tokens";
@@ -218,4 +219,43 @@ export function reconcile(ledger: Ledger, files: readonly { path: string; conten
     }
   }
   return { ledger: { ...ledger, tokens, calls }, folded, rejected };
+}
+
+/** What a report reads: the ledger's days, joined with the record files the patrol has not folded in yet. */
+export interface ReportRecords {
+  tokens: TokenRecord[];
+  calls: GhCallRecord[];
+  /** False until the patrol has written a day of the ledger: the figures are then not collected yet, not zero. */
+  collected: boolean;
+  /** Ledger days and record files that could not be read. What they hold is missing from the figures. */
+  unreadable: string[];
+}
+
+/**
+ * The records a report reads out of `files`: every day of the ledger and the remaining record
+ * files. The days are joined by key like the files, because a record collected late can sit in
+ * two days' files. Nothing here asks GitHub: what is not on the branch yet is in the next report.
+ */
+export function reportRecords(files: readonly { path: string; content: string }[]): ReportRecords {
+  const joined = emptyLedger();
+  const unreadable: string[] = [];
+  let collected = false;
+  for (const { path, content } of files) {
+    if (!path.startsWith(`${LEDGER_DIR}/`) || !path.endsWith(".json")) continue;
+    collected = true;
+    const day = parseLedger(content);
+    if (day === undefined) {
+      unreadable.push(path);
+      continue;
+    }
+    for (const [key, record] of Object.entries(day.tokens)) joined.tokens[key] ??= record;
+    for (const [key, record] of Object.entries(day.calls)) joined.calls[key] ??= record;
+  }
+  const { ledger, rejected } = reconcile(joined, files);
+  return {
+    tokens: Object.values(ledger.tokens),
+    calls: Object.values(ledger.calls),
+    collected,
+    unreadable: [...unreadable, ...rejected],
+  };
 }

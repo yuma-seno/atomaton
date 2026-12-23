@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { classifyCall, skillsUnder } from "./write-metrics-report.ts";
+import { NOT_COLLECTED, classifyCall, recordsSection, rowsText, skillsUnder } from "./write-metrics-report.ts";
+import { absorbComments } from "../../domain/record/collect.ts";
+import { emptyLedger, ledgerPath, reportRecords } from "../../domain/record/metric-records.ts";
+import { parseTokenLine, renderTokenLine } from "../../domain/record/token-line.ts";
 
 /**
  * `skillsUnder` is the list the report subtracts the loaded skills from, so when it
@@ -107,5 +110,84 @@ describe("classifyCall", () => {
 
   test("a tool that is neither carries nothing", () => {
     expect(classifyCall("create_pr", args({}))).toEqual({});
+  });
+});
+
+/**
+ * The report reads the tokens and the API calls from the ledger the patrol collects, and asks
+ * GitHub nothing. Until the patrol has written a ledger, the report must say the figures are
+ * not collected rather than show an empty section that reads as "no calls".
+ */
+describe("the tokens and the API calls, from the ledger", () => {
+  const now = new Date("2026-01-01T12:30:00Z");
+  const call = { runId: "9", attempt: "1", workflow: "Patrol", job: "scan", at: "2026-01-01T12:10:00Z", counts: { "pr view": 2 } };
+  const ledger = (calls: Record<string, unknown>) => ({ path: ledgerPath("2026-01-01"), content: JSON.stringify({ tokens: {}, calls }) });
+
+  test("with no ledger yet, the section says not collected, not that there are no records", () => {
+    const section = recordsSection(reportRecords([]), now);
+    expect(section).toContain("## GitHub API calls");
+    expect(section).toContain(NOT_COLLECTED);
+    expect(section).toContain("未回収");
+    expect(section).not.toContain("No `gh` call records yet");
+  });
+
+  test("with a ledger, the calls it holds are in the section", () => {
+    const section = recordsSection(reportRecords([ledger({ "9-1-scan": call })]), now);
+    expect(section).not.toContain(NOT_COLLECTED);
+    expect(section).toContain("### Last hour, all runs");
+    expect(section).toContain("**Patrol**");
+  });
+
+  test("a file that could not be read is said, beside what could", () => {
+    const section = recordsSection(reportRecords([ledger({ "9-1-scan": call }), { path: ledgerPath("2026-01-02"), content: "" }]), now);
+    expect(section).toContain("**Patrol**");
+    expect(section).toContain(`1 ledger or record files could not be read (${ledgerPath("2026-01-02")})`);
+  });
+
+  /**
+   * The old report cached its call records in `rows.json`, and the patrol's first collection
+   * takes them from there. A report that rewrote the rows without them before that collection
+   * would lose them, so they are carried until a ledger exists, and dropped after.
+   */
+  test("the rows carry the old call cache over until a ledger exists, and drop it after", () => {
+    const previous = JSON.stringify({ sessions: [{ path: "old" }], ghCalls: [{ runId: "1" }] });
+    expect(JSON.parse(rowsText([{ path: "new" }], reportRecords([]), previous))).toEqual({
+      sessions: [{ path: "new" }],
+      ghCalls: [{ runId: "1" }],
+    });
+    expect(JSON.parse(rowsText([{ path: "new" }], reportRecords([ledger({})]), previous))).toEqual({ sessions: [{ path: "new" }] });
+    expect(JSON.parse(rowsText([], reportRecords([]), "not json"))).toEqual({ sessions: [] });
+    expect(JSON.parse(rowsText([], reportRecords([]), undefined))).toEqual({ sessions: [] });
+  });
+
+  /**
+   * What the report used to make of one comment, read straight off the API, against what it now
+   * reads back from the ledger the collection wrote. Per comment id they must be the same record.
+   */
+  test("a comment's tokens read from the ledger are the ones the full read of the comments gave", () => {
+    const apiComments = [
+      { id: 101, issue_url: "https://api.github.com/repos/o/r/issues/2133", created_at: "2026-01-01T10:00:00Z",
+        body: `done\n\n${renderTokenLine({ total: "1,234", prompt: "1,000", completion: "234", cached: "800" })}` },
+      { id: 102, issue_url: "https://api.github.com/repos/o/r/issues/7", created_at: "2026-01-01T11:00:00Z",
+        body: renderTokenLine({ total: "30", prompt: "20", completion: "10" }) },
+      { id: 103, issue_url: "https://api.github.com/repos/o/r/issues/7", created_at: "2026-01-01T11:30:00Z", body: "no line here" },
+    ];
+    // The removed `tokensReported`, as it was.
+    const fullRead = apiComments.flatMap((comment) => {
+      const figures = parseTokenLine(comment.body);
+      if (!figures) return [];
+      return [{ issue: Number(/(\d+)$/.exec(comment.issue_url)?.[1] ?? 0), ...figures, at: comment.created_at }];
+    });
+
+    const today = emptyLedger();
+    // The adapter's jq: `issue: (.issue_url | split("/") | last | tonumber)`.
+    absorbComments(today, emptyLedger(), apiComments.map((c) => ({
+      id: c.id, body: c.body, issue: Number(c.issue_url.split("/").at(-1)), createdAt: c.created_at,
+    })));
+    const read = reportRecords([{ path: ledgerPath("2026-01-01"), content: JSON.stringify(today) }]);
+
+    expect(fullRead).toHaveLength(2);
+    expect(read.tokens).toEqual(fullRead);
+    expect(Object.keys(today.tokens)).toEqual(["101", "102"]);
   });
 });

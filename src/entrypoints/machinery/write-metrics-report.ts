@@ -7,10 +7,17 @@
  * counted and `domain/record/metrics-report.ts` for why it is Markdown on `atomaton-data`.
  *
  * Usage:
- *   write-metrics-report.ts [--repo OWNER/REPO] [--stdout]
+ *   write-metrics-report.ts [--stdout]
  *
  * `--stdout` prints the report instead of committing it, which is how to look at it
  * without touching the branch.
+ *
+ * ## Nothing here asks GitHub
+ *
+ * The tokens and the API calls come from the ledger the patrol collects
+ * (`domain/record/metric-records.ts`), not from the comments and the artifacts. This runs
+ * at the end of every agent run, and reading every comment of the repository from here
+ * was most of what the installation spent in an hour. The step has no token to ask with.
  *
  * ## Reading the sessions without a checkout
  *
@@ -20,7 +27,7 @@
  */
 import { parseArgs } from "node:util";
 import { readdirSync } from "node:fs";
-import { ghPaginated, gitRun } from "../../adapters/github/gh.ts";
+import { gitRun } from "../../adapters/github/gh.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { saveSession } from "./lib/atomaton-data.ts";
 import { classifyShellAct } from "../../domain/work/search-streak.ts";
@@ -32,7 +39,6 @@ import {
   type DeclaredServer,
   type CallRecord,
   type SessionRecord,
-  type TokenRecord,
 } from "../../domain/record/metrics.ts";
 // What a refused call, a failed one and a server's report about itself look like in a
 // session. They live in `domain/` because this is no longer their only reader: the
@@ -47,10 +53,8 @@ import { leftClosingReport } from "../../domain/record/closing-report.ts";
 import type { Session } from "../../domain/work/session.ts";
 import { sessionEndedAt, within, type RunRecord, type Window } from "../../domain/record/metrics-windows.ts";
 import { renderReport } from "../../domain/record/metrics-report.ts";
-import { ghCallCacheFrom, ghCallRows, type GhCallsRead, listGhCallRecords } from "./lib/gh-call-records.ts";
-import { renderGhCalls, type GhCallRecord } from "../../domain/record/gh-calls.ts";
-import { parseTokenLine } from "../../domain/record/token-line.ts";
-import { ROWS_PATH } from "../../domain/record/metric-records.ts";
+import { renderGhCalls } from "../../domain/record/gh-calls.ts";
+import { CALL_RECORDS_DIR, LEDGER_DIR, ROWS_PATH, TOKEN_RECORDS_DIR, type ReportRecords, reportRecords } from "../../domain/record/metric-records.ts";
 
 export const ref = defineScript(import.meta.url);
 
@@ -241,33 +245,6 @@ export function classifyCall(tool: string, args: string): { skill?: string; act?
   return {};
 }
 
-/**
- * Every token line the agents have posted, from the comments themselves.
- *
- * The spelling is `token-line.ts`, shared with the script that writes it, because
- * the two run days apart and a line that no longer matches is not counted rather
- * than reported.
- */
-function tokensReported(repo: string): TokenRecord[] {
-  const comments = ghPaginated<{ body?: string; issue_url?: string; created_at?: string }>(
-    "api",
-    `repos/${repo}/issues/comments?per_page=100`,
-  );
-  const out: TokenRecord[] = [];
-  for (const comment of comments) {
-    const figures = parseTokenLine(comment.body ?? "");
-    if (!figures) continue;
-    const number = Number(/(\d+)$/.exec(comment.issue_url ?? "")?.[1] ?? 0);
-    out.push({
-      issue: number,
-      ...figures,
-      // The comment's own timestamp, which is what puts these tokens in a window.
-      at: comment.created_at,
-    });
-  }
-  return out;
-}
-
 /** The file whose presence makes a directory a skill. */
 const SKILL_FILE = "SKILL.md";
 
@@ -385,28 +362,62 @@ function sessionDates(paths: readonly string[]): Map<string, string> {
 }
 
 /**
- * The per-job records the jobs leave as artifacts, on top of what the previous report kept.
- * Like the tokens, one section of the report: failing here costs that section, not the sessions.
+ * The ledger's days and the record files the patrol has not folded in yet, off the fetched
+ * branch. A file `git show` cannot give back is kept with no content, so `reportRecords`
+ * counts it as unreadable instead of the report leaving its records out without a word.
  */
-async function ghCallRecords(): Promise<GhCallsRead> {
-  const previous = gitRun("show", `origin/${BRANCH}:${ROWS_PATH}`);
-  const cache = ghCallCacheFrom(previous.code === 0 ? previous.stdout : "");
-  try {
-    const read = await listGhCallRecords(cache);
-    for (const notice of read.notices) log(notice);
-    return read;
-  } catch (error) {
-    log(`could not read the gh call records: ${(error as Error).message}`);
-    return { ...cache, notices: ["The gh call records could not be read; this section may be incomplete."] };
+function recordFiles(): { path: string; content: string }[] {
+  const listed = gitRun("ls-tree", "-r", "--name-only", `origin/${BRANCH}`, "--", LEDGER_DIR, TOKEN_RECORDS_DIR, CALL_RECORDS_DIR);
+  if (listed.code !== 0) log(`could not list the ledger and the records: ${listed.stderr.trim()}`);
+  return listed.stdout
+    .split("\n")
+    .map((s) => s.trim())
+    .filter((s) => s.endsWith(".json"))
+    .map((path) => {
+      const shown = gitRun("show", `origin/${BRANCH}:${path}`);
+      return { path, content: shown.code === 0 ? shown.stdout : "" };
+    });
+}
+
+/** What the API calls section says before the patrol has collected once. */
+export const NOT_COLLECTED =
+  "Not collected yet (未回収): the patrol has not written `metrics/ledger/` yet, so the tokens and the API calls are missing from this report, not zero.";
+
+/** The report's API calls section, and what the ledger could not answer. */
+export function recordsSection(records: ReportRecords, now: Date): string {
+  const calls = records.collected ? renderGhCalls(records.calls, now) : ["## GitHub API calls", "", NOT_COLLECTED, ""];
+  const unreadable =
+    records.unreadable.length === 0
+      ? ""
+      : `\n> ${records.unreadable.length} ledger or record files could not be read (${records.unreadable.slice(0, 5).join(", ")}); the tokens and the API calls may be incomplete.\n`;
+  return `\n${calls.join("\n")}${unreadable}`;
+}
+
+/**
+ * `rows.json`: one row per session, and -- until the patrol has written a ledger -- the call
+ * records the report used to cache there, carried over as they were. The first collection
+ * takes them into the ledger (`absorbCachedCalls`), and most of them came from artifacts
+ * named before the name carried a key, which the collection's own listing does not take;
+ * a report that dropped them first would leave the runs before the switch out for good.
+ * Once a ledger exists nothing reads them, and they go.
+ */
+export function rowsText(sessionRows: readonly unknown[], records: ReportRecords, previous: string | undefined): string {
+  let ghCalls: unknown;
+  if (!records.collected && previous !== undefined) {
+    try {
+      ghCalls = (JSON.parse(previous) as { ghCalls?: unknown }).ghCalls;
+    } catch {
+      // Unreadable rows carry nothing over; the first collection says so and waits (`collect-metrics.ts`).
+    }
   }
+  return `${JSON.stringify({ sessions: sessionRows, ...(ghCalls === undefined ? {} : { ghCalls }) }, null, 2)}\n`;
 }
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
-    options: { repo: { type: "string" }, stdout: { type: "boolean" } },
+    options: { stdout: { type: "boolean" } },
   });
-  const repo = values.repo ?? process.env.GITHUB_REPOSITORY ?? "";
 
   // Before the history walk, so a config that will not parse fails here rather than
   // after a fetch and a few hundred `git show`s: the answer to it is a file, not a report.
@@ -429,16 +440,9 @@ async function main(): Promise<void> {
     if (record) sessions.push({ ...record, at: writtenAt.get(path) });
   }
 
-  let tokens: TokenRecord[] = [];
-  if (repo) {
-    try {
-      tokens = tokensReported(repo);
-    } catch (error) {
-      // The sessions are the report; the tokens are one section of it. A rate limit
-      // should cost that section, not the whole thing.
-      log(`could not read the reported tokens: ${(error as Error).message}`);
-    }
-  }
+  const records = reportRecords(recordFiles());
+  for (const path of records.unreadable) log(`could not read ${path}`);
+  const tokens = records.tokens;
 
   const now = new Date();
   // One window is the same aggregation over fewer sessions. Placing a session by its
@@ -453,13 +457,9 @@ async function main(): Promise<void> {
       // window printed the all-time total under its own heading.
       tokens.filter((t) => within(t.at, window, now)),
     );
-  const ghCalls = await ghCallRecords();
-  const report =
-    renderReport(metricsOf(sessions, tools, skills, tokens), forWindow, now) +
-    `\n${renderGhCalls(ghCalls.records, now).join("\n")}` +
-    ghCalls.notices.map((notice) => `\n> ${notice}\n`).join("");
+  const report = renderReport(metricsOf(sessions, tools, skills, tokens), forWindow, now) + recordsSection(records, now);
   const runs = sessions.flatMap((s) => s.runs);
-  log(`${sessions.length} sessions, ${runs.length} recorded runs, ${tokens.length} reporting tokens`);
+  log(`${sessions.length} sessions, ${runs.length} recorded runs, ${tokens.length} reporting tokens, ${records.calls.length} call records`);
 
   if (values.stdout) {
     console.log(report);
@@ -468,7 +468,12 @@ async function main(): Promise<void> {
   // Beside the report, and the reason it exists: the report answers the questions it
   // was built for, and this answers the ones nobody has asked yet. Every finding this
   // repository has made about its own agents came from a question of the second kind.
-  const rowsWhy = saveSession(ROWS_PATH, `${JSON.stringify({ sessions: rowsOf(sessions), ...ghCallRows(ghCalls) }, null, 2)}\n`, `atomaton: metric rows from ${sessions.length} sessions`);
+  const previousRows = records.collected ? undefined : gitRun("show", `origin/${BRANCH}:${ROWS_PATH}`);
+  const rowsWhy = saveSession(
+    ROWS_PATH,
+    rowsText(rowsOf(sessions), records, previousRows?.code === 0 ? previousRows.stdout : undefined),
+    `atomaton: metric rows from ${sessions.length} sessions`,
+  );
   if (rowsWhy !== undefined) {
     log(`could not write the rows; the report is unaffected: ${rowsWhy}`);
   }

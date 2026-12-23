@@ -869,7 +869,6 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     name: "Write the metrics report",
     if: "always()",
     shell: "bash",
-    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
     run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
   }),
   // Both dashboard steps never fail the job: the script turns every failure of its

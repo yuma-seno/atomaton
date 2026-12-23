@@ -12,6 +12,7 @@ import {
   parseLedger,
   parseTokenRecord,
   reconcile,
+  reportRecords,
   tokenKey,
   tokenRecordPath,
 } from "./metric-records.ts";
@@ -101,5 +102,69 @@ describe("reconcile", () => {
     const bad = callRecordPath("9-1-bad");
     const out = reconcile(emptyLedger(), [{ path: bad, content: "{" }, { path: "metrics/report.md", content: "#" }]);
     expect(out).toEqual({ ledger: emptyLedger(), folded: [], rejected: [bad] });
+  });
+});
+
+/**
+ * What a report reads: no API, only the ledger's days and the files the patrol has not folded
+ * in yet. Whether a ledger exists at all is what tells "not collected" apart from "none".
+ */
+describe("reportRecords", () => {
+  const day = (tokensByKey: Record<string, unknown>, callsByKey: Record<string, unknown> = {}) =>
+    JSON.stringify({ tokens: tokensByKey, calls: callsByKey });
+  const other = { ...tokens, issue: 8, total: 99 };
+
+  test("no day of the ledger is not collected, even with record files waiting", () => {
+    const read = reportRecords([{ path: tokenRecordPath("5"), content: JSON.stringify(tokens) }]);
+    expect(read.collected).toBe(false);
+    expect(read.tokens).toEqual([tokens]);
+  });
+
+  test("an empty day is collected, and holds nothing", () => {
+    expect(reportRecords([{ path: ledgerPath("2026-01-01"), content: day({}) }])).toEqual({
+      tokens: [],
+      calls: [],
+      collected: true,
+      unreadable: [],
+    });
+  });
+
+  test("the days are joined by key: a record in two days is one, every key of every day is there", () => {
+    const read = reportRecords([
+      { path: ledgerPath("2026-01-01"), content: day({ "5": tokens }, { "9-1-scan": call }) },
+      { path: ledgerPath("2026-01-02"), content: day({ "5": tokens, "6": other }) },
+    ]);
+    expect(read.tokens).toEqual([tokens, other]);
+    expect(read.calls).toEqual([call]);
+  });
+
+  test("the files not folded in yet are added; one the ledger holds is not counted twice", () => {
+    const read = reportRecords([
+      { path: ledgerPath("2026-01-01"), content: day({ "5": tokens }) },
+      { path: tokenRecordPath("5"), content: JSON.stringify(tokens) },
+      { path: tokenRecordPath("6"), content: JSON.stringify(other) },
+      { path: callRecordPath("9-1-scan"), content: JSON.stringify(call) },
+    ]);
+    expect(read.tokens).toEqual([tokens, other]);
+    expect(read.calls).toEqual([call]);
+  });
+
+  test("a day that cannot be read is named, and the other days are still read", () => {
+    const read = reportRecords([
+      { path: ledgerPath("2026-01-01"), content: "not json" },
+      { path: ledgerPath("2026-01-02"), content: day({ "6": other }) },
+      { path: tokenRecordPath("x"), content: JSON.stringify(tokens) },
+    ]);
+    expect(read.collected).toBe(true);
+    expect(read.tokens).toEqual([other]);
+    expect(read.unreadable).toEqual([ledgerPath("2026-01-01"), tokenRecordPath("x")]);
+  });
+
+  test("files beside the ledger are not days of it", () => {
+    const read = reportRecords([
+      { path: "metrics/ledger/README.md", content: "x" },
+      { path: "metrics/report.md", content: "x" },
+    ]);
+    expect(read).toEqual({ tokens: [], calls: [], collected: false, unreadable: [] });
   });
 });
