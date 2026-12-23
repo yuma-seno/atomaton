@@ -356,8 +356,14 @@ export function holdAnnouncing(repo: string, prNumber: number, head: string): st
  *
  * The agent is named by the `atomaton:origin-agent` tag the pull request body
  * carries. Any answer but `dispatched` means nothing has judged the merge, so the caller
- * neither closes the issue nor aggregates it (#2083, #2106, #2198). The refusals say so on
- * the thread themselves; `failed` is the one that does not, so it is said here.
+ * neither closes the issue nor aggregates it (#2083, #2106, #2198). Who says so on the
+ * thread:
+ *
+ * - `failed` and `refused-outstanding`: said here. The second is also the answer when the
+ *   thread could not be read, and then the request comment is gone and nothing else was
+ *   written.
+ * - `refused-busy`, `refused-unreadable`, `unconfirmed`: the dispatch itself.
+ * - `refused-closed`: nobody. The issue, or one above it, is closed or stopped.
  *
  * ## The comment asks for a judgement, not for a closure
  *
@@ -397,11 +403,12 @@ export function dispatchPostMergeAgent(
     // `RunnerDispatch.continuesChain`.
     continuesChain: true,
   });
-  if (outcome === "failed") {
-    // "Within an hour": a request comment that did land is re-dispatched by the patrol,
-    // and until then it holds the turn, so an earlier `/<agent>` would be removed.
+  if (outcome === "failed" || outcome === "refused-outstanding") {
+    // Worded to hold when another request really is standing here, too. "Within an hour":
+    // a request comment still on the thread holds the turn until the patrol takes it up,
+    // so an earlier `/<agent>` would be removed.
     const notice =
-      `${mentionPrefix(recipient)}Atomaton: the pull request for this issue merged, but \`${agent}\` could not be ` +
+      `${mentionPrefix(recipient)}Atomaton: the pull request for this issue merged, but \`${agent}\` was not ` +
       "started to judge it, so the issue was left open. If no run starts here within an hour, comment " +
       `\`/${agent}\` to start it.`;
     if (!commentOn(repo, subIssueNum, withLLMContext("exclude", notice))) log(`could not post on #${subIssueNum} that ${agent} was not started`);

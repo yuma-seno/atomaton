@@ -26,8 +26,9 @@
  *
  * `reinvoked=true` when there was an origin agent to ask, so the aggregate job stands
  * down: either the judgement re-invokes the parent once the sub-issue is closed, or the
- * agent was not started and nothing has judged the issue (#2198). A `failed` start also
- * fails the step. Otherwise `false`, and the aggregate job runs: there was nobody to ask.
+ * agent was not started and nothing has judged the issue (#2198). A `failed` or
+ * `refused-outstanding` start also fails the step.
+ * Otherwise `false`, and the aggregate job runs: there was nobody to ask.
  *
  * ## Where the tags come from (#1149)
  *
@@ -109,7 +110,7 @@ function main(): void {
       } else {
         say(`${addresseeName(handoff.agent)} was not started on #${handoff.parentIssue} (${outcome}); the parent is not aggregated.`);
         // The red run is the trace left when the thread could not be written either.
-        if (outcome === "failed") process.exitCode = 1;
+        if (outcome === "failed" || outcome === "refused-outstanding") process.exitCode = 1;
       }
       return;
     }

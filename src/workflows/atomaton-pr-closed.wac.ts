@@ -252,11 +252,10 @@ const reinvokeJob = new DefinedJob(
  *
  * ## Why a failed notice fails the job
  *
- * The merge route has a fallback: when its re-invocation does not go out, the
- * aggregate job aggregates the parent anyway -- better than a silent wait. This
- * route has none. A close that told nobody is the exact defect #267 exists to
- * remove, so the script exits non-zero and the job goes red rather than
- * reporting a green run that left the close unheard.
+ * A close that told nobody is the exact defect #267 exists to remove, so the
+ * script exits non-zero and the job goes red rather than reporting a green run
+ * that left the close unheard. The merge route does the same for a start that
+ * failed (`dispatch-post-merge.ts`): neither has another job that would speak.
  */
 const rejectedStep = new TypedOutputsStep({
   name: "Tell a person the pull request was closed without merging",
