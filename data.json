@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T19:39:41.341Z",
-  "runNumber": "3985",
+  "generatedAt": "2026-12-23T19:39:52.791Z",
+  "runNumber": "2026",
   "truncated": [],
   "issues": [
     {
@@ -2714,11 +2714,13 @@
           "title": "ラベル付け替えの失敗や集計の API 消費で、次の agent の起動が止まらないようにする（#2125）",
           "url": "https://github.com/yuma-seno/atomaton/pull/2145",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T19:00:46Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T19:39:47Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4130,7 +4132,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T19:38:51Z",
+      "updatedAt": "2026-12-23T19:39:50Z",
       "prs": [
         {
           "number": 2225,
