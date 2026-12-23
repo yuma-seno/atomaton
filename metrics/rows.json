@@ -111076,6 +111076,99 @@
       ]
     },
     {
+      "path": "sessions/issue-2211/atomaton.json",
+      "agent": "atomaton",
+      "messages": 11,
+      "calls": 3,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "load_skill": 1,
+        "grep": 2
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-23T15:51:45Z",
+          "ended": "2026-12-23T15:52:01Z",
+          "seconds": 16,
+          "ended_because": "completed",
+          "messages": 11,
+          "compactions": 0,
+          "iterations": 3,
+          "server_calls": {
+            "files": {
+              "grep": 2
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2214/atomaton.json",
+      "agent": "atomaton",
+      "messages": 69,
+      "calls": 32,
+      "failed": 2,
+      "refused": 1,
+      "skills": [
+        "reference-repos",
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "bash": 20,
+        "get_issue": 1,
+        "search_issues": 2,
+        "get_workflow_run": 1,
+        "get_job_log": 2,
+        "get_issue_comments": 1,
+        "load_skill": 2,
+        "fetch": 2,
+        "list_issues": 1
+      },
+      "acts": {
+        "other": 15,
+        "edit": 2,
+        "verify": 3
+      },
+      "runs": [
+        {
+          "started": "2026-12-23T15:49:44Z",
+          "ended": "2026-12-23T15:51:58Z",
+          "seconds": 134,
+          "ended_because": "completed",
+          "messages": 69,
+          "compactions": 0,
+          "iterations": 26,
+          "server_calls": {
+            "github": {
+              "get_issue": 1,
+              "get_issue_comments": 1,
+              "get_job_log": 2,
+              "get_workflow_run": 1,
+              "list_issues": 1
+            },
+            "search": {
+              "search_issues": 2
+            },
+            "shell": {
+              "bash": 20
+            },
+            "web": {
+              "fetch": 2
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-222/atomaton.json",
       "agent": "atomaton",
       "messages": 117,
