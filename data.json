@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T09:45:09.974Z",
-  "runNumber": "3733",
+  "generatedAt": "2026-12-23T09:47:34.599Z",
+  "runNumber": "3734",
   "truncated": [],
   "issues": [
     {
@@ -169,12 +169,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T09:43:38Z",
+          "updatedAt": "2026-12-23T09:47:32Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "reviewer",
           "issues": [
             2141
           ]
@@ -418,7 +419,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -469,7 +470,7 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
@@ -802,17 +803,16 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T09:45:01Z",
+          "updatedAt": "2026-12-23T09:47:21Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
           "issues": [
             2102
           ]
@@ -4521,6 +4521,32 @@
       "prs": []
     },
     {
+      "number": 2166,
+      "title": "load_skill が道具の一覧にあるのに「No such tool available」で失敗する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2166",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T09:46:09Z",
+      "prs": []
+    },
+    {
       "number": 2149,
       "title": "merge_base_into_branch が時間切れを返した後で、マージが完了することがある",
       "url": "https://github.com/yuma-seno/atomaton/issues/2149",
@@ -4562,34 +4588,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2166,
-      "title": "load_skill が道具の一覧にあるのに「No such tool available」で失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2166",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T09:38:47Z",
-      "prs": []
     },
     {
       "number": 2174,
