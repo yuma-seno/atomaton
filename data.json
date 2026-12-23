@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T03:23:57.497Z",
-  "runNumber": "3662",
+  "generatedAt": "2026-12-23T03:24:38.228Z",
+  "runNumber": "3661",
   "issues": [
     {
       "number": 2147,
@@ -15,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T03:22:32Z",
+      "updatedAt": "2026-12-23T03:24:37Z",
       "prs": []
     },
     {
@@ -613,7 +613,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T03:20:52Z"
+          "updatedAt": "2026-12-23T03:24:11Z"
         }
       ]
     },
@@ -2034,6 +2034,20 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2148,
+      "title": "!stop が何を止めるかで、コメントと実際の動きが食い違っている",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2148",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T03:24:16Z",
       "prs": []
     },
     {
@@ -10699,30 +10713,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-10T21:54:43Z"
-        }
-      ]
-    },
-    {
-      "number": 1230,
-      "title": "PR 本文の /reviewer 指定で検証が終わっても reviewer が起動しない（ask が空）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1230",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-10T18:59:47Z",
-      "prs": [
-        {
-          "number": 1236,
-          "title": "Name the request a dispatch answers, so a body-named reviewer is started (#1230)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1236",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-10T18:53:17Z"
         }
       ]
     }
