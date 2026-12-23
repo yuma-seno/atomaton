@@ -106,8 +106,11 @@ export interface ReportedCheckRun {
   /** When it concluded, comparable as a string: both are `Z`-suffixed and fixed-width. */
   completed_at?: string | null;
   details_url?: string;
-  /** The check run's `output`; a mirror's title records the CI conclusion it came from. */
-  output?: { title?: string | null } | null;
+  /**
+   * The check run's `output`; a mirror's title records the CI conclusion it came from, and
+   * its summary a validation waiting on CI (`ci-wait.ts`).
+   */
+  output?: { title?: string | null; summary?: string | null } | null;
 }
 
 /** Whether `run` is a mirror this repository wrote rather than a workflow's own run. */

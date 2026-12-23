@@ -140,6 +140,38 @@ function unknownFlag(args: string[]): string | null {
   return null;
 }
 
+/**
+ * What is wrong between the variables a GraphQL document declares and the ones `-F`
+ * passes it, or null. A fixed answer would otherwise be served to a call GitHub rejects.
+ *
+ * Stricter than GitHub about a passed variable nothing declares: that is one half of a
+ * misspelling, and the other half may be nullable and so go unnoticed.
+ */
+function variableMismatch(args: string[]): string | null {
+  if (args[0] !== "api" || args[1] !== "graphql") return null;
+  const query = args.find((a) => a.startsWith("query="))?.slice("query=".length) ?? "";
+  // The operation's own header only: a fragment further down declares nothing.
+  const header = /^\s*(?:query|mutation)\b[^({]*\(([^)]*)\)/.exec(query)?.[1] ?? "";
+  const declared = [...header.matchAll(/\$(\w+)\s*:\s*([\w[\]!]+)(\s*=)?/g)];
+  const passed = args
+    .filter((_, i) => args[i - 1] === "-F" || args[i - 1] === "-f")
+    .map((a) => a.split("=", 1)[0]!)
+    .filter((name) => name !== "query");
+  for (const [, name, type, hasDefault] of declared) {
+    if (type!.endsWith("!") && !hasDefault && !passed.includes(name!)) {
+      return `Variable $${name} of type ${type} was provided invalid value`;
+    }
+  }
+  const extra = passed.find((name) => !declared.some((d) => d[1] === name));
+  return extra === undefined ? null : `Variable $${extra} is passed but not declared by the query`;
+}
+
+const mismatch = variableMismatch(args);
+if (mismatch) {
+  console.error(`gh: ${mismatch}`);
+  process.exit(1);
+}
+
 const bogus = unknownFlag(args);
 if (bogus) {
   console.error(`unknown flag: ${bogus}`);
