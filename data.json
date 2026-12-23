@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T20:37:51.924Z",
-  "runNumber": "4016",
+  "generatedAt": "2026-12-23T20:39:22.449Z",
+  "runNumber": "4003",
   "truncated": [],
   "issues": [
     {
@@ -39,12 +39,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T20:37:33Z",
+          "updatedAt": "2026-12-23T20:39:03Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "engineer",
           "issues": [
             2223
           ]
@@ -655,13 +656,13 @@
           "title": "取り込みの PR で、後続の Issue を CI より先に立て、検証結果の無い head を Patrol が起こし直す",
           "url": "https://github.com/yuma-seno/atomaton/pull/2226",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T20:26:04Z",
+          "updatedAt": "2026-12-23T20:37:57Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1216,6 +1217,80 @@
       "prs": []
     },
     {
+      "number": 2060,
+      "title": "PR や子が動いている間も、親の Issue に「人の返事待ち」の札が付く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2060",
+      "state": "open",
+      "subtreeState": "needs",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T19:06:54Z",
+      "prs": [
+        {
+          "number": 2219,
+          "title": "fix: 開いている子（Issue・PR）がある間、親を待ちのままにする (#2060)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2219",
+          "state": "OPEN",
+          "turnState": "needs",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-23T20:38:26Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "issues": [
+            2060
+          ]
+        },
+        {
+          "number": 2069,
+          "title": "fix: 自分の PR が動いている間、Issue は atomaton/in-progress のままにする (#2060)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2069",
+          "state": "CLOSED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T18:27:57Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "issues": [
+            2060
+          ]
+        }
+      ]
+    },
+    {
       "number": 2178,
       "title": "atoma v0.12.6 で予約名になった builtin を、atomaton の MCP サーバー名の検査が弾いていないおそれ",
       "url": "https://github.com/yuma-seno/atomaton/issues/2178",
@@ -1353,13 +1428,13 @@
           "title": "atoma の版を v0.12.7 に上げ、圧縮のあとも依頼が届くようにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2218",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T20:27:12Z",
+          "updatedAt": "2026-12-23T20:38:36Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1569,7 +1644,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T20:33:11Z",
+          "updatedAt": "2026-12-23T20:39:19Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3345,13 +3420,13 @@
           "title": "create_root_issue refuses an issue about a delivered copy",
           "url": "https://github.com/yuma-seno/atomaton/pull/2063",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T20:35:17Z",
+          "updatedAt": "2026-12-23T20:38:38Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4433,80 +4508,6 @@
           "agent": "reviewer",
           "issues": [
             1886
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2060,
-      "title": "PR や子が動いている間も、親の Issue に「人の返事待ち」の札が付く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2060",
-      "state": "open",
-      "subtreeState": "running",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T19:06:54Z",
-      "prs": [
-        {
-          "number": 2219,
-          "title": "fix: 開いている子（Issue・PR）がある間、親を待ちのままにする (#2060)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2219",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "NONE",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T20:29:29Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "issues": [
-            2060
-          ]
-        },
-        {
-          "number": 2069,
-          "title": "fix: 自分の PR が動いている間、Issue は atomaton/in-progress のままにする (#2060)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2069",
-          "state": "CLOSED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T18:27:57Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "issues": [
-            2060
           ]
         }
       ]
