@@ -95207,22 +95207,27 @@
     {
       "path": "sessions/issue-2043/reviewer.json",
       "agent": "reviewer",
-      "messages": 79,
-      "calls": 32,
-      "failed": 2,
+      "messages": 115,
+      "calls": 50,
+      "failed": 0,
       "refused": 0,
       "skills": [
         "conventions",
+        "japanese",
         "japanese"
       ],
       "reported": true,
       "tools": {
-        "get_pr_diff": 3,
-        "read": 12,
-        "grep": 11,
-        "check_merge_readiness": 3,
-        "load_skill": 2,
-        "get_pr": 1
+        "read": 17,
+        "grep": 10,
+        "load_skill": 3,
+        "get_pr_diff": 4,
+        "check_merge_readiness": 5,
+        "get_pr": 3,
+        "get_check_runs": 1,
+        "get_issue": 1,
+        "get_issue_comments": 5,
+        "get_pr_reviews": 1
       },
       "acts": {},
       "runs": [
@@ -95275,6 +95280,31 @@
               "check_merge_readiness": 1,
               "get_pr": 1,
               "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T14:27:44Z",
+          "ended": "2026-12-23T14:29:41Z",
+          "seconds": 117,
+          "ended_because": "completed",
+          "messages": 115,
+          "compactions": 1,
+          "iterations": 20,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 4,
+              "read": 11
+            },
+            "github": {
+              "check_merge_readiness": 3,
+              "get_check_runs": 1,
+              "get_issue": 1,
+              "get_issue_comments": 5,
+              "get_pr": 2,
+              "get_pr_diff": 2,
+              "get_pr_reviews": 1
             }
           },
           "loop_recoveries": 0
