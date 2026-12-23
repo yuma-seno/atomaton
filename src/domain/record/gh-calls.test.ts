@@ -6,7 +6,7 @@ const rec = (o: Partial<GhCallRecord>): GhCallRecord => ({
 });
 const now = new Date("2026-01-01T10:30:00Z");
 const records = [
-  rec({ counts: { "pr view": 2 }, coreUsed: { start: 10, end: 15 } }),
+  rec({ counts: { "pr view": 2 }, coreUsed: { start: 10, end: 15 }, graphqlUsed: { start: 100, end: 130 } }),
   rec({ job: "k", counts: { "api repos/:repo/issues/:n": 3 } }),
   rec({ runId: "2", workflow: "other", at: "2026-01-01T09:50:00Z", counts: { "pr view": 4 } }),
   rec({ runId: "3", at: "2026-01-01T07:00:00Z", counts: { "pr view": 7 } }),
@@ -19,6 +19,8 @@ describe("gh calls", () => {
     expect(r1!.byStage["wf / j"]).toEqual({ "pr view": 2 });
     expect(r1!.byStage["wf / k"]).toEqual({ "api repos/:repo/issues/:n": 3 });
     expect(r1!.coreUsedDelta).toBe(5);
+    expect(r1!.graphqlUsedDelta).toBe(30);
+    expect(usageByRun(records)[1]!.graphqlUsedDelta).toBeUndefined();
   });
   test("per hour sums every run by workflow", () => {
     const hours = usageByHour(records);
@@ -35,6 +37,8 @@ describe("gh calls", () => {
     expect(text).toContain("| wf | `pr view` | 2 |");
     expect(text).toContain("| other | `pr view` | 4 |");
     expect(text).toContain("| 1 | wf / j | `pr view` | 2 |");
+    expect(text).toContain("| run | workflow / job | endpoint | calls | core.used Δ | graphql.used Δ |");
+    expect(text).toContain("| **1#1** |  |  | 5 | 5 | 30 |");
   });
   test("by run lists the latest 20 runs whatever order the records arrive in", () => {
     const newestFirst = Array.from({ length: 22 }, (_, i) =>
@@ -66,6 +70,13 @@ describe("buildGhCallRecord", () => {
   test("coreUsed takes start and end from separate lines", () => {
     const lines = [ghCallLine({ coreUsed: { start: 10 } }), ghCallLine({ counts: { "pr view": 1 } }), ghCallLine({ coreUsed: { end: 25 } })];
     expect(buildGhCallRecord(lines, env, "t").coreUsed).toEqual({ start: 10, end: 25 });
+  });
+  test("graphqlUsed is kept beside coreUsed, from the same lines or separate ones", () => {
+    const lines = [ghCallLine({ coreUsed: { start: 10 }, graphqlUsed: { start: 40 } }), ghCallLine({ graphqlUsed: { end: 55 } })];
+    const record = buildGhCallRecord(lines, env, "t");
+    expect(record.coreUsed).toEqual({ start: 10 });
+    expect(record.graphqlUsed).toEqual({ start: 40, end: 55 });
+    expect(buildGhCallRecord([ghCallLine({ coreUsed: { end: 1 } })], env, "t").graphqlUsed).toBeUndefined();
   });
   test("a torn or blank line is skipped, and no lines make an empty record", () => {
     expect(buildGhCallRecord(["", "{\"counts\":{\"a\":", ghCallLine({ counts: { a: 1 } })], env, "t").counts).toEqual({ a: 1 });
