@@ -44,11 +44,8 @@ const reads = (files: string[]): unknown[] => [
   { match: ["pulls/7/files"], stdout: files.map((file) => JSON.stringify(["modified", file, ""])).join("\n") },
   { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
   {
-    match: ["commits/abc123/status"],
-    stdout: JSON.stringify({
-      sha: "abc123",
-      statuses: [{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }],
-    }),
+    match: ["commits/abc123/statuses"],
+    stdout: JSON.stringify([{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }]),
   },
   { match: ["api", "issues/7/comments"], stdout: "[]" },
   { match: ["git/refs/heads/"], stdout: "" },

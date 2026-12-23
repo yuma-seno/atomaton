@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GH_CALLS_FILE_ENV } from "../../src/domain/delivery/api-usage.ts";
+import { GH_CALLS_FILE_ENV } from "../../src/domain/record/gh-calls.ts";
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
 
 interface Step {
@@ -17,22 +17,38 @@ interface Step {
   uses?: string;
   if?: string;
   run?: string;
-  with?: { name?: string };
+  env?: Record<string, string>;
+  "timeout-minutes"?: number;
+  with?: { name?: string; path?: string; "persist-credentials"?: boolean | string };
 }
+type Permissions = string | Record<string, string> | undefined;
 interface Job {
   uses?: string;
   steps?: Step[];
   env?: Record<string, string>;
+  permissions?: Permissions;
+  strategy?: unknown;
 }
 
 const WORKFLOWS = "dist/.github/workflows";
+
+/** What a job may do to the repository's contents, from its own permissions or else the workflow's. */
+function contentsPermission(permissions: Permissions): string {
+  if (permissions === undefined) return "none";
+  if (typeof permissions === "string") return permissions === "write-all" ? "write" : permissions === "read-all" ? "read" : "none";
+  return permissions.contents ?? "none";
+}
 
 const jobs = readdirSync(WORKFLOWS)
   .filter((file) => file.endsWith(".yml"))
   .sort()
   .flatMap((file) => {
-    const workflow = Bun.YAML.parse(readFileSync(`${WORKFLOWS}/${file}`, "utf8")) as { jobs?: Record<string, Job> };
-    return Object.entries(workflow.jobs ?? {}).map(([name, job]) => ({ key: `${file}:${name}`, job }));
+    const workflow = Bun.YAML.parse(readFileSync(`${WORKFLOWS}/${file}`, "utf8")) as { jobs?: Record<string, Job>; permissions?: Permissions };
+    return Object.entries(workflow.jobs ?? {}).map(([name, job]) => ({
+      key: `${file}:${name}`,
+      job,
+      contents: contentsPermission(job.permissions ?? workflow.permissions),
+    }));
   });
 
 /**
@@ -108,5 +124,122 @@ describe("a tool server's gh calls", () => {
     const child = Bun.spawnSync({ cmd: ["bun", "run", script], env, stderr: "pipe" });
     expect(child.exitCode, child.stderr.toString()).toBe(0);
     expect(readFileSync(file, "utf8").trim().split("\n").length).toBe(1);
+  });
+});
+
+/**
+ * The jobs that commit their record to `atomaton-data` rather than leave an artifact.
+ *
+ * Every job that may, does: each artifact is one more list-and-download for patrol. A job
+ * may when it can write the repository's contents and runs nothing the project declared.
+ * Left out, with the reason:
+ *
+ * - `atomaton-runner.yml:run` sets up the project's environment and runs its agent.
+ * - `atomaton-deploy.yml:deploy-w*` run the project's deploy commands.
+ * - `atomaton-release.yml:release` checks out without credentials.
+ * - every other job has `contents: read`; none is given more to push.
+ */
+const PUSH_JOBS = [
+  "atomaton-entry.yml:route",
+  "atomaton-manual-comment.yml:parse",
+  "atomaton-patrol.yml:collect",
+  "atomaton-patrol.yml:dashboard",
+  "atomaton-patrol.yml:prune-rescue",
+  "atomaton-pr-closed.yml:aggregate-sub-issues",
+  "atomaton-pr-closed.yml:notify-parent",
+  "atomaton-pr-closed.yml:notify-rejected",
+  "atomaton-pr-closed.yml:parse",
+  "atomaton-pr-closed.yml:reinvoke-origin-agent",
+  "atomaton-pr-closed.yml:resolve-parent",
+  "atomaton-pr-closed.yml:stop-run",
+  "atomaton-pr-closed.yml:strip-turn-labels",
+  "atomaton-run-watch.yml:watch",
+  "atomaton-sub-issue-closed.yml:aggregate",
+  "atomaton-sub-issue-closed.yml:branch-guard",
+  "atomaton-sub-issue-closed.yml:check",
+  "atomaton-sub-issue-closed.yml:dashboard",
+  "atomaton-sub-issue-closed.yml:prune",
+  "atomaton-sub-issue-closed.yml:resume-waiting",
+  "atomaton-sub-issue-closed.yml:stop-run",
+  "atomaton-sub-issue-closed.yml:strip-turn-labels",
+  "atomaton-validate-pr.yml:auto-merge",
+  "atomaton-validate-pr.yml:validate",
+];
+
+const recordStep = (job: Job): Step | undefined => job.steps?.find((step) => step.run?.includes("record-gh-calls.ts"));
+const uploadStep = (job: Job): Step | undefined =>
+  job.steps?.find((step) => step.uses?.startsWith("actions/upload-artifact@") && String(step.with?.name).startsWith("gh-calls-"));
+const pushes = (job: Job): boolean => recordStep(job)?.run?.includes('--push "true"') ?? false;
+
+/** A step that runs what the project declared: its environment setup, or its own commands. */
+function runsProjectCommands(job: Job): boolean {
+  const env = (step: Step) => ({ ...job.env, ...step.env });
+  return (job.steps ?? []).some((step) => step.run?.includes("run-environment-setup.ts") || "ATOMATON_COMMANDS" in env(step));
+}
+
+describe("where a job's gh-call record goes", () => {
+  test("these jobs, and only these, push it", () => {
+    expect(jobs.filter(({ job }) => pushes(job)).map(({ key }) => key).sort()).toEqual(PUSH_JOBS);
+  });
+
+  test("a job that pushes may write contents, runs no project command, and keeps its credentials", () => {
+    for (const { key, job, contents } of jobs.filter(({ job }) => pushes(job))) {
+      expect(contents, `${key}: contents permission`).toBe("write");
+      expect(runsProjectCommands(job), `${key} runs a project command`).toBe(false);
+      const checkouts = (job.steps ?? []).filter((step) => step.uses?.startsWith("actions/checkout@"));
+      expect(checkouts.some((step) => step.with?.path === undefined), `${key} checks this repository out at the root`).toBe(true);
+      for (const step of checkouts) expect(String(step.with?.["persist-credentials"] ?? true), `${key}: persist-credentials`).toBe("true");
+      // A push that hangs must leave time for the upload step that keeps the record.
+      expect(recordStep(job)?.["timeout-minutes"], `${key}: record step's time limit`).toBe(2);
+    }
+  });
+
+  // The other way round: a job left out of the list must have a reason the list gives.
+  test("a job that may write contents, runs no project command, and keeps its credentials, pushes", () => {
+    const could = jobs.filter(({ job, contents }) => {
+      const checkouts = (job.steps ?? []).filter((step) => step.uses?.startsWith("actions/checkout@"));
+      return (
+        recordStep(job) !== undefined &&
+        contents === "write" &&
+        !runsProjectCommands(job) &&
+        checkouts.some((step) => step.with?.path === undefined) &&
+        checkouts.every((step) => String(step.with?.["persist-credentials"] ?? true) === "true")
+      );
+    });
+    expect(could.length, "some job could push").toBeGreaterThan(0);
+    for (const { key, job } of could) expect(pushes(job), `${key} could push and does not`).toBe(true);
+  });
+
+  test("every record is keyed by run, attempt, job, and a matrix entry's index", () => {
+    const key = "${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}";
+    const index = "${{ strategy.job-index }}";
+    for (const { key: name, job } of jobs.filter(({ job }) => recordStep(job) !== undefined)) {
+      const matrix = job.strategy !== undefined;
+      expect(uploadStep(job)?.with?.name, `${name}: artifact name`).toBe(`gh-calls-${key}${matrix ? `-${index}` : ""}`);
+      expect(recordStep(job)?.run?.includes(`--index "${index}"`), `${name}: record index`).toBe(matrix);
+    }
+    expect(jobs.some(({ job }) => job.strategy !== undefined && recordStep(job) !== undefined), "a matrix job is checked").toBe(true);
+  });
+});
+
+/**
+ * The metrics report runs at the end of every agent run and reads the ledger the patrol
+ * collects. It used to read every comment of the repository from there, most of what the
+ * installation spent in an hour; without a token in its reach it cannot start again.
+ */
+describe("the metrics report asks GitHub nothing", () => {
+  const reports = jobs.flatMap(({ key, job }) =>
+    (job.steps ?? []).filter((step) => step.run?.includes("write-metrics-report.ts")).map((step) => ({ key, job, step })),
+  );
+
+  test("the report has a step", () => {
+    expect(reports.map((r) => r.key)).toEqual(["atomaton-runner.yml:run"]);
+  });
+
+  test.each(reports.map((r) => [r.key, r] as const))("%s: no token in the step's or the job's env", (_key, { job, step }) => {
+    for (const env of [step.env ?? {}, job.env ?? {}]) {
+      expect(Object.keys(env)).not.toContain("GH_TOKEN");
+      expect(Object.keys(env)).not.toContain("GITHUB_TOKEN");
+    }
   });
 });
