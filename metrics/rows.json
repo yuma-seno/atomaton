@@ -87355,7 +87355,7 @@
     {
       "path": "sessions/issue-1957/engineer.json",
       "agent": "engineer",
-      "messages": 252,
+      "messages": 254,
       "calls": 105,
       "failed": 4,
       "refused": 0,
@@ -87682,6 +87682,17 @@
               "bash": 14
             }
           },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T20:33:17Z",
+          "ended": "2026-12-23T20:33:23Z",
+          "seconds": 6,
+          "ended_because": "completed",
+          "messages": 254,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
