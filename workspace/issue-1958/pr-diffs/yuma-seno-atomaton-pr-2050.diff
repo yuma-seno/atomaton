@@ -66,7 +66,7 @@ index 71af5176c..7f9d1d6ba 100644
 +  }
 +}
 diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
-index 9d0ad9c06..0beaf7373 100644
+index 3a1d676af..0d2099d16 100644
 --- a/src/adapters/actions/dispatch-targets.ts
 +++ b/src/adapters/actions/dispatch-targets.ts
 @@ -128,6 +128,8 @@ export function dispatchPrValidation(
@@ -279,7 +279,7 @@ index 3ad66fb9f..fc86d92a6 100644
        const r = run(PASS, pullRequestRules([validationHold(902, 2)]));
        expect(r.status).toBe(0);
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index f752d7b77..f413b828e 100644
+index 86ac4978c..64b9d4f5e 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
 @@ -62,7 +62,8 @@
@@ -1186,7 +1186,7 @@ index 000000000..02b397c35
 +  });
 +});
 diff --git a/src/workflows/atomaton-check.wac.ts b/src/workflows/atomaton-check.wac.ts
-index 1408c07c3..1e720791b 100644
+index c8bb3af6c..cdfcf5262 100644
 --- a/src/workflows/atomaton-check.wac.ts
 +++ b/src/workflows/atomaton-check.wac.ts
 @@ -24,6 +24,7 @@ import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
@@ -1197,7 +1197,7 @@ index 1408c07c3..1e720791b 100644
  
  /** The step of the verdict job that finds the parent branch, and the job that settles its launch. */
  const LAUNCH_PARENT_STEP_ID = "launch_parent";
-@@ -715,6 +716,44 @@ export const launchGateJob = new DefinedJob(
+@@ -723,6 +724,44 @@ export const launchGateJob = new DefinedJob(
    ],
  );
  
@@ -1242,14 +1242,14 @@ index 1408c07c3..1e720791b 100644
  export const atomatonCheck = new Workflow("atomaton-check", {
    name: "Atomaton Check",
    // The pull request this run judges, in the run's own title.
-@@ -751,4 +790,4 @@ export const atomatonCheck = new Workflow("atomaton-check", {
+@@ -759,4 +798,4 @@ export const atomatonCheck = new Workflow("atomaton-check", {
    // GitHub: the check run a ruleset reads is written by atomaton-validate-pr, which
    // holds `checks: write` for that one purpose.
    permissions: { contents: "read" },
 -}).addJobs([planChecksJob, ...waveJobs, toolsJob, checkResultJob, launchGateJob]);
 +}).addJobs([planChecksJob, ...waveJobs, toolsJob, checkResultJob, launchGateJob, signalValidationJob]);
 diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
-index 90c092a98..83a56ac7c 100644
+index a5ed3b988..2884b4049 100644
 --- a/src/workflows/atomaton-validate-pr.wac.ts
 +++ b/src/workflows/atomaton-validate-pr.wac.ts
 @@ -24,13 +24,13 @@ import { WAIT_CEILING_MINUTES, WAIT_MARGIN_MINUTES } from "../domain/delivery/wa
@@ -1289,7 +1289,7 @@ index 90c092a98..83a56ac7c 100644
    ] as const,
  );
  
-@@ -639,6 +642,13 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
+@@ -640,6 +643,13 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
            type: "string",
            default: "false",
          },
@@ -1303,7 +1303,7 @@ index 90c092a98..83a56ac7c 100644
        },
      },
    } as unknown as GWT.Workflow["on"],
-@@ -849,6 +859,8 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
+@@ -851,6 +861,8 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
            `${validateStep.rawOutputs.next_agent} == '' && ` +
            `${validateStep.rawOutputs.conclusion} == '' && ` +
            `${validateStep.rawOutputs.cannot_check} != 'true' && ` +
