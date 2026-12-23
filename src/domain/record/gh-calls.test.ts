@@ -91,6 +91,13 @@ describe("buildGhCallRecord", () => {
     expect("notModified" in record).toBe(false);
     expect("graphqlUsed" in record).toBe(false);
   });
+  test("graphqlUsed is kept beside coreUsed, from the same lines or separate ones", () => {
+    const lines = [ghCallLine({ coreUsed: { start: 10 }, graphqlUsed: { start: 40 } }), ghCallLine({ graphqlUsed: { end: 55 } })];
+    const record = buildGhCallRecord(lines, env, "t");
+    expect(record.coreUsed).toEqual({ start: 10 });
+    expect(record.graphqlUsed).toEqual({ start: 40, end: 55 });
+    expect(buildGhCallRecord([ghCallLine({ coreUsed: { end: 1 } })], env, "t").graphqlUsed).toBeUndefined();
+  });
   test("a torn or blank line is skipped, and no lines make an empty record", () => {
     expect(buildGhCallRecord(["", "{\"counts\":{\"a\":", ghCallLine({ counts: { a: 1 } })], env, "t").counts).toEqual({ a: 1 });
     const empty = buildGhCallRecord([], env, "t");

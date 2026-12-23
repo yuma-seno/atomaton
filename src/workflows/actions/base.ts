@@ -24,7 +24,8 @@
  */
 import { NormalJob, ReusableWorkflowCallJob, Step } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
-import { GH_CALLS_FILE_ENV } from "../../domain/record/gh-calls.ts";
+import { endpointKey } from "../../domain/delivery/api-usage.ts";
+import { GH_CALLS_FILE_ENV, ghCallLine } from "../../domain/record/gh-calls.ts";
 import { GH_ETAG_DIR_ENV } from "../../adapters/github/gh-conditional.ts";
 import { callsArtifactName } from "../../domain/record/metric-records.ts";
 import { ref as recordGhCallsRef } from "../../entrypoints/machinery/record-gh-calls.ts";
@@ -411,6 +412,17 @@ export function ghCallFileStep(keptReads = true): Step {
  */
 export function ghEtagStoreCommand(): string {
   return `if mkdir -m 700 "\${RUNNER_TEMP}/gh-etag"; then echo "${GH_ETAG_DIR_ENV}=\${RUNNER_TEMP}/gh-etag" >> "$GITHUB_ENV"; fi`;
+}
+
+/**
+ * The bash line that counts one `gh` call in the job's file, for a step that calls `gh`
+ * from bash rather than through `adapters/github/gh.ts`, which counts its own. Put before
+ * the call: a call that failed was still a request. `argv` stands for the call -- `:sha`
+ * where the step has a variable -- and is keyed the way `gh.ts` keys a call. `|| true`, because
+ * a measurement must not fail the step it measures, and a step's bash runs with `-e`.
+ */
+export function countGhCallLine(argv: readonly string[]): string {
+  return `echo '${ghCallLine({ counts: { [endpointKey(argv)]: 1 } })}' >> "\${${GH_CALLS_FILE_ENV}:-/dev/null}" || true`;
 }
 
 /**

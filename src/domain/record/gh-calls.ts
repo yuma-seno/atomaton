@@ -20,14 +20,18 @@ export interface GhCallRecord {
   coreUsed?: { start?: number; end?: number };
   /** Of `counts`, the calls GitHub answered 304: made, but not spent from `core`. Absent when none. */
   notModified?: number;
-  /** `graphql.used` at the start and end of the job. GraphQL is spent in points, not calls. */
+  /**
+   * `graphql.used` (points) at the start and end of the job. GraphQL is its own
+   * bucket, and a query costs points rather than one call, so the calls counted above
+   * cannot say how much of it a job spent.
+   */
   graphqlUsed?: { start?: number; end?: number };
 }
 
 /**
- * One line of a job's `gh-calls.jsonl`. A `gh` process writes `counts` (and
- * `notModified`) at exit and `log-rate-limit.ts` writes `coreUsed` and `graphqlUsed`;
- * any may be absent.
+ * One line of a job's `gh-calls.jsonl`. A `gh` process writes `counts` as each call is
+ * made and `notModified` as each 304 comes back, and `log-rate-limit.ts` writes `coreUsed`
+ * and `graphqlUsed`; any may be absent.
  */
 export interface GhCallLine {
   counts?: Record<string, number>;
@@ -47,7 +51,7 @@ export function ghCallLine(line: GhCallLine): string {
 /**
  * Sum a job's JSONL lines into one record. A line that is not JSON is skipped: an
  * MCP process killed mid-write must not lose the rest of the job's counts. When
- * several lines carry the same `coreUsed` side, the last one wins.
+ * several lines carry the same side of `coreUsed` or `graphqlUsed`, the last one wins.
  */
 export function buildGhCallRecord(
   lines: readonly string[],

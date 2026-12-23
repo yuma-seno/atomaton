@@ -54,6 +54,10 @@ describe("parsing records", () => {
     expect(parseCallRecord("9-1-scan", JSON.stringify({ ...call, notModified: "4" }))).toEqual(call);
     expect(parseCallRecord("9-1-scan", JSON.stringify(call))).toEqual(call);
   });
+  test("the graphql points a job used are read back, and a side that is not a count is dropped", () => {
+    const text = JSON.stringify({ ...call, coreUsed: { start: 1, end: 4 }, graphqlUsed: { start: 20, end: "x" } });
+    expect(parseCallRecord("9-1-scan", text)).toEqual({ ...call, coreUsed: { start: 1, end: 4 }, graphqlUsed: { start: 20 } });
+  });
   test("a count that is not a number is refused", () => {
     for (const counts of [{ a: "1" }, { a: -1 }, [1], null]) {
       expect(parseCallRecord("9-1-scan", JSON.stringify({ ...call, counts }))).toBeUndefined();

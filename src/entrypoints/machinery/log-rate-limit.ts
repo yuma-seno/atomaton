@@ -1,5 +1,5 @@
 /**
- * log-rate-limit.ts — print the token's `core` quota at the start or end of a job.
+ * log-rate-limit.ts — print the token's `core` and `graphql` quotas at the start or end of a job.
  *
  * `gh api rate_limit` does not spend any of the quota, so reading it at both ends of a
  * job gives that job's consumption as the difference. Exits 0 whatever happens: a
@@ -37,7 +37,7 @@ function main(): void {
         ...(graphql !== null ? { graphqlUsed: { [side]: graphql.used } } : {}),
       }));
     }
-    console.log(core === null ? `[rate-limit] ${phase} core is missing from the response` : rateLimitLine(phase, core, new Date(core.reset * 1000).toISOString()));
+    console.log(core === null ? `[rate-limit] ${phase} core is missing from the response` : rateLimitLine(phase, core, (seconds) => new Date(seconds * 1000).toISOString(), graphql));
   } catch (error) {
     console.log(`[rate-limit] ${phase} could not be read: ${(error as Error).message.split("\n")[0]}`);
   }
