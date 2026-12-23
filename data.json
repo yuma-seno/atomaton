@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T09:02:57.114Z",
-  "runNumber": "3699",
+  "generatedAt": "2026-12-23T09:04:08.791Z",
+  "runNumber": "3713",
   "truncated": [],
   "issues": [
     {
@@ -219,7 +219,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T08:36:17Z",
+          "updatedAt": "2026-12-23T09:04:01Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -270,7 +270,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T08:36:08Z",
+          "updatedAt": "2026-12-23T09:04:07Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1393,7 +1393,7 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
@@ -4007,6 +4007,27 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2172,
+      "title": "reload_environment のあと dist/ に書けず、bun run test が synth の EACCES で止まる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2172",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T09:04:08Z",
       "prs": []
     },
     {
