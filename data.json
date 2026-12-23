@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T18:52:20.035Z",
-  "runNumber": "3966",
+  "generatedAt": "2026-12-23T18:54:39.785Z",
+  "runNumber": "3969",
   "truncated": [],
   "issues": [
     {
@@ -145,17 +145,17 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T18:50:42Z",
+          "updatedAt": "2026-12-23T18:53:48Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "atomaton",
           "issues": [
             2214
           ]
@@ -1327,13 +1327,13 @@
           "title": "fix(gh): run() が起動する子プロセスに10分の上限を付ける",
           "url": "https://github.com/yuma-seno/atomaton/pull/2191",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T18:50:34Z",
+          "updatedAt": "2026-12-23T18:52:40Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1459,7 +1459,7 @@
               "state": "OPEN",
               "turnState": "needs",
               "draft": false,
-              "checks": "NONE",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/waiting-for-person"
               ],
@@ -2314,7 +2314,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T18:47:36Z",
+          "updatedAt": "2026-12-23T18:54:27Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2367,7 +2367,7 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
@@ -2412,13 +2412,13 @@
           "title": "ラベル付け替えの失敗や集計の API 消費で、次の agent の起動が止まらないようにする（#2125）",
           "url": "https://github.com/yuma-seno/atomaton/pull/2145",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T18:49:47Z",
+          "updatedAt": "2026-12-23T18:52:26Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2856,7 +2856,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T18:47:57Z",
+          "updatedAt": "2026-12-23T18:54:27Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2867,7 +2867,6 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "agent": "engineer",
           "issues": [
             1957
           ]
