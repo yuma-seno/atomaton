@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T08:21:25.635Z",
-  "runNumber": "3678",
+  "generatedAt": "2026-12-23T08:25:42.152Z",
+  "runNumber": "1849",
   "truncated": [],
   "issues": [
     {
@@ -32,34 +32,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T08:21:20Z",
-      "prs": []
-    },
-    {
-      "number": 2147,
-      "title": "shell の bash ツールが一度タイムアウトした後、echo や true もタイムアウトし続ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2147",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:14:59Z",
       "prs": []
     },
     {
@@ -724,13 +696,13 @@
           "title": "対象の状態が読めなかった場合を「閉じている」と区別する (#2106)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2113",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T08:15:19Z",
+          "updatedAt": "2026-12-23T08:22:08Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3788,6 +3760,83 @@
       ]
     },
     {
+      "number": 2140,
+      "title": "patrol が CI の再起動を attempt 1 の 1 回で止め、in-progress を手放さない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2140",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:25:36Z",
+      "prs": [
+        {
+          "number": 2164,
+          "title": "patrol は検証の結果が届くまで起こし直し、3 回で手番を人に返す (#2140)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2164",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T08:25:34Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2140
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2147,
+      "title": "shell の bash ツールが一度タイムアウトした後、echo や true もタイムアウトし続ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2147",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:25:35Z",
+      "prs": []
+    },
+    {
       "number": 2079,
       "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2079",
@@ -3918,35 +3967,6 @@
       "prs": []
     },
     {
-      "number": 2140,
-      "title": "patrol が CI の再起動を attempt 1 の 1 回で止め、in-progress を手放さない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2140",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:09:43Z",
-      "prs": []
-    },
-    {
       "number": 1866,
       "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
       "url": "https://github.com/yuma-seno/atomaton/issues/1866",
@@ -4026,6 +4046,27 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2163,
+      "title": "patrol の 1 回のパスが 5 分の時間切れで打ち切られ、古い PR まで巡回が届かない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2163",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:22:51Z",
       "prs": []
     },
     {
