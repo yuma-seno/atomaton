@@ -354,3 +354,42 @@ describe("the start of an issue's run", () => {
     expect(steps()[indexOf("Claim the turn")]!.if).not.toContain("held");
   });
 });
+
+/** A refused label move or the run-end bookkeeping must not keep the next agent from starting (#2125). */
+describe("starting the next agent", () => {
+  type Step = { name?: string; if?: string; "continue-on-error"?: unknown };
+  const steps = (): Step[] => runnerSteps() as Step[];
+  const step = (name: string): Step => {
+    const found = steps().find((candidate) => candidate.name === name);
+    expect(found, `no step named "${name}"`).toBeDefined();
+    return found!;
+  };
+  const LABEL_MOVE = "Move the turn labels: the labels the thread now says";
+  const STARTERS = ["Dispatch next agent", "Arm the wait for the required checks", "Comment on loop limit reached"];
+
+  test("an earlier failed step does not skip it, and a cancelled run does", () => {
+    for (const name of STARTERS) {
+      // Without a status function Actions adds `success()`; `always()` would ignore a cancel.
+      expect(step(name).if, name).toStartWith("!cancelled() && ");
+    }
+  });
+
+  test("nothing is dispatched or armed unless the loop control succeeded", () => {
+    for (const name of ["Dispatch next agent", "Arm the wait for the required checks"]) {
+      expect(step(name).if, name).toContain("steps.loop-control.outcome == 'success'");
+    }
+  });
+
+  test("a refused label move still fails the run", () => {
+    expect(step(LABEL_MOVE)["continue-on-error"]).toBeUndefined();
+  });
+
+  test("the metrics report runs after every step that starts somebody", () => {
+    const names = steps().map((candidate) => candidate.name);
+    const report = names.indexOf("Write the metrics report");
+    for (const name of STARTERS) {
+      step(name);
+      expect(report, name).toBeGreaterThan(names.indexOf(name));
+    }
+  });
+});
