@@ -36,10 +36,8 @@ mcp_servers:
   # See `delegates.yaml` for what this server offers and on which model — that is a
   # project's setting — and read the tool descriptions for which to reach for.
   - delegate_readonly
-  # `request_close_issue`: an audit area dispatched as a sub-issue is closed by the
-  # run that reported on it, which is what wakes the dispatcher to reconcile the
-  # rest. `launch_sub_agent` is withheld by this server's own allowlist, so an
-  # auditor cannot dispatch an agent.
+  # `reload_environment`. `launch_sub_agent` is withheld by this server's own
+  # allowlist, so an auditor cannot dispatch an agent.
   - atomaton_env
 ---
 

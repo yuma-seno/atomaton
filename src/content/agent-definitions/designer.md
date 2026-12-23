@@ -37,10 +37,8 @@ mcp_servers:
   # spends is the one `actions/checkout` left in the checkout's own `.git/config`.
   - attachments
   - github
-  # `reload_environment` and `request_close_issue` -- the same server the
-  # engineer has, with `launch_sub_agent` withheld. A designer running on a
-  # sub-issue closes that issue itself when the work is delivered, and neither
-  # dispatches an agent nor merges anything.
+  # `reload_environment` -- the same server the engineer has, with
+  # `launch_sub_agent` withheld, so a designer cannot dispatch an agent.
   - atomaton_env
 ---
 

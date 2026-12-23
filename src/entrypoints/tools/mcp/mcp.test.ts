@@ -6600,7 +6600,7 @@ describe("mcp/github.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 26, method: "tools/call",
           params: {
@@ -6662,7 +6662,7 @@ describe("mcp/github.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 27, method: "tools/call",
           params: {
@@ -6720,7 +6720,7 @@ describe("mcp/github.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 28, method: "tools/call",
           params: {
@@ -7243,7 +7243,7 @@ describe("mcp/atomaton.ts", () => {
    */
   test("request_close_issue refuses on a pull request run", async () => {
     const r = await sendRequest(
-      "atomaton.ts",
+      "github.ts",
       {
         jsonrpc: "2.0", id: 7, method: "tools/call",
         params: { name: "request_close_issue", arguments: { summary: "done" } },
@@ -7839,7 +7839,7 @@ describe("mcp/atomaton.ts", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-ending-comment-"));
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 40, method: "tools/call",
           params: {
@@ -7884,7 +7884,7 @@ describe("mcp/atomaton.ts", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-ending-comment-"));
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 41, method: "tools/call",
           params: {
@@ -7938,7 +7938,7 @@ describe("mcp/atomaton.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 42, method: "tools/call",
           params: {
@@ -8023,16 +8023,16 @@ describe("mcp/atomaton.ts", () => {
    * optional while `summary` is required.
    */
   test("the session-ending schemas carry no reporting-only argument", async () => {
-    const r = await sendRequest("atomaton.ts", {
-      jsonrpc: "2.0", id: 43, method: "tools/list", params: {},
-    });
-    const byName = new Map((r.result.tools as { name: string; inputSchema: any }[]).map((t) => [t.name, t]));
+    const schemaOf = async (server: string, tool: string) => {
+      const r = await sendRequest(server, { jsonrpc: "2.0", id: 43, method: "tools/list", params: {} });
+      return (r.result.tools as { name: string; inputSchema: any }[]).find((t) => t.name === tool)!.inputSchema;
+    };
 
-    const close = byName.get("request_close_issue")!.inputSchema;
+    const close = await schemaOf("github.ts", "request_close_issue");
     expect(Object.keys(close.properties)).toEqual(["summary", "force"]);
     expect(close.required).toEqual(["summary"]);
 
-    const launch = byName.get("launch_sub_agent")!.inputSchema;
+    const launch = await schemaOf("atomaton.ts", "launch_sub_agent");
     expect(Object.keys(launch.properties)).toEqual(["tasks"]);
   });
 
@@ -8057,8 +8057,20 @@ describe("mcp/atomaton.ts", () => {
    * description is resent on every turn of every run holding the tool, so the next
    * clause goes inside that, not on top of it.
    */
+  // On `github` because that is the server a model names when it guesses (#2223). Two
+  // servers offering it would be refused by the core for an agent holding both.
+  test("request_close_issue is served by github and not by atomaton", async () => {
+    const names = async (server: string) => {
+      const r = await sendRequest(server, { jsonrpc: "2.0", id: 51, method: "tools/list", params: {} });
+      return (r.result.tools as { name: string }[]).map((t) => t.name);
+    };
+
+    expect(await names("github.ts")).toContain("request_close_issue");
+    expect(await names("atomaton.ts")).not.toContain("request_close_issue");
+  });
+
   test("request_close_issue is for delivered work, and names the exit it is not", async () => {
-    const r = await sendRequest("atomaton.ts", { jsonrpc: "2.0", id: 50, method: "tools/list", params: {} });
+    const r = await sendRequest("github.ts", { jsonrpc: "2.0", id: 50, method: "tools/list", params: {} });
     const d = (r.result.tools as { name: string; description: string }[]).find(
       (t) => t.name === "request_close_issue",
     )!.description;
@@ -8111,7 +8123,7 @@ describe("mcp/atomaton.ts", () => {
    */
   test("request_close_issue explains the retired `reason` argument", async () => {
     const r = await sendRequest(
-      "atomaton.ts",
+      "github.ts",
       {
         jsonrpc: "2.0", id: 44, method: "tools/call",
         params: { name: "request_close_issue", arguments: { reason: "done", summary: "It landed in #123." } },
@@ -8160,7 +8172,7 @@ describe("mcp/atomaton.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 52, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
@@ -8202,7 +8214,7 @@ describe("mcp/atomaton.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 53, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
@@ -8239,7 +8251,7 @@ describe("mcp/atomaton.ts", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-close-1801-"));
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 1801, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
@@ -8271,7 +8283,7 @@ describe("mcp/atomaton.ts", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-close-1802-"));
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 1802, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
@@ -8303,7 +8315,7 @@ describe("mcp/atomaton.ts", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-close-unreadable-children-"));
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 54, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
@@ -8343,7 +8355,7 @@ describe("mcp/atomaton.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 46, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "All six children landed." } },
@@ -8381,7 +8393,7 @@ describe("mcp/atomaton.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 45, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "It is done." } },
@@ -8411,7 +8423,7 @@ describe("mcp/atomaton.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 48, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "It landed in #123." } },
@@ -8448,7 +8460,7 @@ describe("mcp/atomaton.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 47, method: "tools/call",
           params: {
@@ -8506,7 +8518,7 @@ describe("mcp/atomaton.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 49, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "It landed." } },

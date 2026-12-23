@@ -14,6 +14,7 @@
  *   the argument schemas the tools below are defined with
  * - `bodies.ts`   — what a body posted as an issue or a pull request has to survive first
  * - `issues.ts`   — the issue tree: filing, reading, children, comments, closing
+ * - `conclude.ts` — concluding the run's own issue
  * - `pr-write.ts` — opening a pull request, updating one's body, and amending the
  *   machinery on the base branch
  * - `git.ts`      — the local git work on this run's branch: commit, push, sync, base merge
@@ -53,6 +54,7 @@ import {
   log,
 } from "./lib/github/plumbing.ts";
 import { closeSubIssue, createRootIssue, reportToOwner, createSubIssue, editSubIssueBody, getIssue, getIssueComments, listIssues, SUB_ISSUE_CLOSE_SCHEMA, SUB_ISSUE_EDIT_SCHEMA } from "./lib/github/issues.ts";
+import { REQUEST_CLOSE_ISSUE_SCHEMA, requestCloseIssue } from "./lib/github/conclude.ts";
 import { createPr, openBaseEditPr, updatePr } from "./lib/github/pr-write.ts";
 import { commitAndPush, mergeBaseIntoBranch, syncBranch } from "./lib/github/git.ts";
 import {
@@ -89,6 +91,38 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
     description: "Close a sub-issue of the issue THIS RUN is working on as not planned, before any agent has been started on it, with `reason` posted as a comment on it. A closed child is not launched and no longer holds this issue open. Refused, and nothing changed, in the same cases as `edit_sub_issue_body`: not a child of this run's issue (or a pull request run), already closed, already launched, or a thread that cannot be read. The check and the close are two calls: a person who launches the child between them has it closed under a running agent. This mutates GitHub and records the operation in Atomaton's audit log.",
     schema: SUB_ISSUE_CLOSE_SCHEMA,
     handler: closeSubIssue,
+  }),
+  defineMcpTool({
+    name: "request_close_issue",
+    // Scoped to the issue whose work has been delivered, not to every issue a run
+    // ends on (#209). It used to claim this was the ONLY way to finish a run, which
+    // is exactly the reading a run asked for an opinion or an investigation acted on:
+    // with the report having no exit of its own, the close was the only one left. The
+    // exit it must not crowd out is the plain one the machinery already posts -- the
+    // closing message becomes the comment -- so the description names it rather than
+    // warning against silence.
+    description:
+      "Conclude work on YOUR CURRENT issue and end your session. Use it for an issue whose " +
+      "work has been delivered -- a merged pull request, a published document, a child's " +
+      "report on its way back to its parent. Not for a question a person asked or an " +
+      "investigation they are waiting on: end those by posting the report as your closing " +
+      "message, leaving the issue open for them. Your summary is posted " +
+      "as the comment this call ends on; a sub-issue's close fires its parent's " +
+      "phase-gating. The branch is checked first: a close is refused while work is " +
+      "undelivered, and a refusal keeps the turn. A conclusion -- closed or author asked -- " +
+      "ends the session when the call returns. Refused on a pull request run, whose " +
+      "outcome is merge_pr and the post-merge dispatch.",
+    schema: REQUEST_CLOSE_ISSUE_SCHEMA,
+    handler: requestCloseIssue,
+    // `reason` was retired (#15): it was the same judgement `summary` carries, printed
+    // one line above it. A run restored from an older session still holds the call, so
+    // the refusal says where that sentence belongs rather than only that the key is
+    // unknown.
+    guidance: (args) =>
+      "reason" in args
+        ? "`reason` is no longer an argument of request_close_issue. Put that sentence at the top " +
+          "of `summary` — the comment this call posts — and call it again."
+        : undefined,
   }),
   defineMcpTool({
     name: "report_to_owner",
