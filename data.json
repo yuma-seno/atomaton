@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T01:58:29.921Z",
-  "runNumber": "3625",
+  "generatedAt": "2026-12-23T01:59:07.219Z",
+  "runNumber": "3626",
   "issues": [
     {
       "number": 2134,
@@ -110,7 +110,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T01:58:26Z"
+          "updatedAt": "2026-12-23T01:59:01Z"
         }
       ]
     },
@@ -293,7 +293,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-22T20:33:20Z"
+          "updatedAt": "2026-12-23T01:59:06Z"
         }
       ]
     },
@@ -365,7 +365,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T20:33:05Z"
+          "updatedAt": "2026-12-23T01:59:05Z"
         }
       ]
     },
@@ -389,7 +389,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T01:55:50Z"
+          "updatedAt": "2026-12-23T01:58:54Z"
         }
       ]
     },
@@ -413,7 +413,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T01:58:36Z"
+          "updatedAt": "2026-12-23T01:59:00Z"
         }
       ]
     },
@@ -437,7 +437,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T01:58:25Z"
+          "updatedAt": "2026-12-23T01:58:59Z"
         }
       ]
     },
@@ -646,7 +646,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T01:54:42Z"
+          "updatedAt": "2026-12-23T01:58:59Z"
         }
       ]
     },
@@ -774,7 +774,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "FAILURE",
-              "updatedAt": "2026-12-23T01:57:58Z"
+              "updatedAt": "2026-12-23T01:59:02Z"
             }
           ]
         },
@@ -798,7 +798,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-23T01:54:37Z"
+              "updatedAt": "2026-12-23T01:58:55Z"
             }
           ]
         },
@@ -2135,6 +2135,34 @@
       "prs": []
     },
     {
+      "number": 2068,
+      "title": "shell ツールが全テスト実行の後、echo にも応答しなくなる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2068",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T01:59:06Z",
+      "prs": []
+    },
+    {
+      "number": 2122,
+      "title": "shell の bash が一度時間切れになると、以後 `echo ok` も時間切れになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2122",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T01:58:48Z",
+      "prs": []
+    },
+    {
       "number": 2139,
       "title": "作業中の Issue の本文を書き換える道具がなく、依頼された本文の更新ができない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2139",
@@ -2285,20 +2313,6 @@
       "prs": []
     },
     {
-      "number": 2068,
-      "title": "shell ツールが全テスト実行の後、echo にも応答しなくなる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2068",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T01:58:27Z",
-      "prs": []
-    },
-    {
       "number": 2103,
       "title": "shell の bash が一度タイムアウトした後、すべての呼び出しがタイムアウトする",
       "url": "https://github.com/yuma-seno/atomaton/issues/2103",
@@ -2310,20 +2324,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T01:58:25Z",
-      "prs": []
-    },
-    {
-      "number": 2122,
-      "title": "shell の bash が一度時間切れになると、以後 `echo ok` も時間切れになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2122",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T01:58:22Z",
       "prs": []
     },
     {
