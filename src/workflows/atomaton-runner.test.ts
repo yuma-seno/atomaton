@@ -379,8 +379,10 @@ describe("starting the next agent", () => {
     }
   });
 
-  test("nothing is dispatched unless the chain limit was counted", () => {
-    expect(step("Dispatch next agent").if).toContain("steps.loop-control.outcome == 'success'");
+  test("nothing is dispatched or armed unless the loop control succeeded", () => {
+    for (const name of ["Dispatch next agent", "Arm the wait for the required checks"]) {
+      expect(step(name).if, name).toContain("steps.loop-control.outcome == 'success'");
+    }
   });
 
   test("a refused label move still fails the run", () => {

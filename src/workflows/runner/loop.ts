@@ -301,7 +301,9 @@ export const armChecksWaitStep = new TypedOutputsStep({
   // running" notice on a pull request whose validation was running (#1316).
   // Nor on an issue (#1701): the validation this arms is a pull request's, and an issue
   // number has none, so the park would wait for a run that cannot come.
-  if: `!cancelled() && ${turnEndingStep.rawOutputs.arm_checks} == 'true' && ${postResultCommentStep.rawOutputs.stood_down} != 'true' && inputs.type == 'pr'`,
+  // The loop control, for the reason the dispatch above gives: the validation this arms
+  // goes on to start an agent, past a chain limit nobody counted.
+  if: `!cancelled() && ${loopControlStep.rawOutcome} == 'success' && ${turnEndingStep.rawOutputs.arm_checks} == 'true' && ${postResultCommentStep.rawOutputs.stood_down} != 'true' && inputs.type == 'pr'`,
   shell: "bash",
   env: {
     GH_TOKEN: "${{ github.token }}",
