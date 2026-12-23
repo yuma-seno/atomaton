@@ -1,0 +1,88 @@
+diff --git a/src/adapters/github/gh.test.ts b/src/adapters/github/gh.test.ts
+index a088fdf229..572857e2fb 100644
+--- a/src/adapters/github/gh.test.ts
++++ b/src/adapters/github/gh.test.ts
+@@ -97,6 +97,44 @@ describe("dispatchWorkflow", () => {
+   });
+ });
+ 
++describe("a call that does not return", () => {
++  /**
++   * The real `gh` wrapper over a fake that never finishes. The bound is minutes long, so the
++   * child process shortens whatever `spawnSync` was asked for and reports what that was.
++   */
++  test("it is stopped and comes back as a failure that says it timed out", () => {
++    const dir = mkdtempSync(join(tmpdir(), "gh-hang-"));
++    const impl = join(dir, "fake-gh.ts");
++    writeFileSync(impl, "setTimeout(() => {}, 20_000);\n");
++    try {
++      const script = `
++        const spawn = Bun.spawnSync;
++        let asked;
++        Bun.spawnSync = (options) => {
++          asked = options.timeout;
++          return spawn({ ...options, timeout: asked === undefined ? undefined : 200 });
++        };
++        const { gh } = await import(${JSON.stringify(GH)});
++        const result = gh("api", "user");
++        process.stdout.write(JSON.stringify({ asked, result }));
++      `;
++      const proc = Bun.spawnSync({
++        cmd: [process.execPath, "-e", script],
++        stdout: "pipe",
++        stderr: "pipe",
++        env: { ...process.env, ATOMATON_FAKE_GH: impl },
++      });
++      if (proc.exitCode !== 0) throw new Error(proc.stderr.toString());
++      const { asked, result } = JSON.parse(proc.stdout.toString()) as { asked: number; result: { code: number; stderr: string } };
++      expect(asked).toBe(600_000);
++      expect(result.code).not.toBe(0);
++      expect(result.stderr).toContain("timed out after 600s");
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++});
++
+ describe("mustSucceed", () => {
+   /** stderr is the failure; stdout is where a command that worked puts its answer. */
+   test("a failure throws with its stderr rather than its stdout", () => {
+diff --git a/src/adapters/github/gh.ts b/src/adapters/github/gh.ts
+index 6c52bb1c4e..3c09568831 100644
+--- a/src/adapters/github/gh.ts
++++ b/src/adapters/github/gh.ts
+@@ -52,18 +52,29 @@ function countCall(args: readonly string[]): void {
+   calls.record(args);
+ }
+ 
++/**
++ * How long one `run` child may take. `spawnSync` blocks the process, so no deadline a
++ * caller holds is looked at until the child is gone. This stops a hang, and is not a budget:
++ * it has to leave room for a release download or a long paginated read.
++ */
++const RUN_TIMEOUT_MS = 10 * 60_000;
++
+ function run(cmd: string[], env?: Record<string, string | undefined>): RunResult {
+   const proc = Bun.spawnSync({
+     cmd,
+     stdout: "pipe",
+     stderr: "pipe",
++    timeout: RUN_TIMEOUT_MS,
+     ...(env === undefined ? {} : { env }),
+   });
+-  return {
+-    code: proc.exitCode ?? 1,
+-    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
+-    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "",
+-  };
++  const stdout = proc.stdout ? proc.stdout.toString("utf8").trim() : "";
++  const stderr = proc.stderr ? proc.stderr.toString("utf8").trim() : "";
++  if (!proc.exitedDueToTimeout) return { code: proc.exitCode ?? 1, stdout, stderr };
++  // A failure even if the child trapped the signal and exited 0: its output may be cut short.
++  // "timed out" is wording `looksTransient` and `classifyDispatchRejection` match, so a hung
++  // call is retried wherever a dropped connection would be.
++  const reason = `${cmd[0]} timed out after ${RUN_TIMEOUT_MS / 1000}s and was stopped`;
++  return { code: 1, stdout, stderr: stderr ? `${stderr}\n${reason}` : reason };
+ }
+ 
+ /**
