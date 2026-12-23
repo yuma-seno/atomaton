@@ -5207,8 +5207,56 @@ describe("mcp/github.ts", () => {
           expect(r.result.content[0].text).not.toContain("xxxx");
           const argvs = callsOf(log);
           expect(argvs.some((argv) => argv.includes("repos/owner/repo/actions/runs/11"))).toBe(true);
-          expect(argvs.some((argv) => argv.includes("repos/owner/repo/actions/runs/11/jobs?per_page=100"))).toBe(true);
+          expect(argvs.some((argv) => argv.includes("repos/owner/repo/actions/runs/11/jobs?per_page=100") && argv.includes("--paginate"))).toBe(true);
         });
+      });
+
+      /** Jobs of ten steps each, ids counting from `firstId`; a name starting with "bad" failed. */
+      const jobsPage = (names: string[], firstId = 1) =>
+        JSON.stringify({
+          jobs: names.map((name, i) => {
+            const conclusion = name.startsWith("bad") ? "failure" : "success";
+            const steps = Array.from({ length: 10 }, (_, s) => ({
+              name: `step ${s + 1}`,
+              status: "completed",
+              conclusion: s === 9 ? conclusion : "success",
+            }));
+            return { id: firstId + i, name, status: "completed", conclusion, steps };
+          }),
+        });
+      const runWith = (jobsStdout: string, args: { from?: number } = {}) =>
+        call("get_workflow_run", { run_id: 11, ...args }, [
+          { match: ["actions/runs/11/jobs"], stdout: jobsStdout },
+          { match: ["actions/runs/11"], stdout: JSON.stringify({ id: 11, conclusion: "failure" }) },
+        ]);
+
+      test("get_workflow_run returns the failed job of a large run, even when GitHub lists it last", async () => {
+        const names = [...Array.from({ length: 15 }, (_, i) => `ok ${i + 1}`), "bad"];
+        const r = await runWith(jobsPage(names));
+        const out = JSON.parse(r.result.content[0].text);
+        expect(out.jobs[0]).toMatchObject({ id: 16, name: "bad", conclusion: "failure", failed_steps: ["step 10"] });
+        // The failed job keeps its steps; the passed ones give theirs up so all 16 fit.
+        expect(out.jobs[0].steps).toHaveLength(10);
+        expect(out.jobs).toHaveLength(16);
+        expect(out.note).toContain("`steps` were left out");
+      });
+
+      test("get_workflow_run names the call that reads the jobs that did not fit, across pages of GitHub's listing", async () => {
+        // Two pages written back to back, as `gh --paginate` writes them; a failure is on the second.
+        const first = Array.from({ length: 100 }, (_, i) => `ok ${i + 1}`);
+        const stdout = jobsPage(first) + jobsPage(["ok 101", "bad"], 101);
+        const seen: number[] = [];
+        let from: number | undefined;
+        do {
+          const r = await runWith(stdout, from ? { from } : {});
+          expect(r.result.content[0].text.length).toBeLessThan(9_000);
+          const out = JSON.parse(r.result.content[0].text);
+          if (!from) expect(out.jobs[0]).toMatchObject({ id: 102, conclusion: "failure", failed_steps: ["step 10"] });
+          seen.push(...out.jobs.map((job: { id: number }) => job.id));
+          const next = /get_workflow_run\(run_id: 11, from: (\d+)\)/.exec(out.note ?? "");
+          from = next ? Number(next[1]) : undefined;
+        } while (from);
+        expect(seen.sort((x, y) => x - y)).toEqual(Array.from({ length: 102 }, (_, i) => i + 1));
       });
 
       test("get_job_log keeps the end of the log and names the call that reads the part before it", async () => {
