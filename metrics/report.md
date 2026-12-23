@@ -559,17 +559,17 @@ Skills never loaded:
 
 | workflow | endpoint | calls |
 | --- | --- | --- |
-| **Atomaton Run Watch** | (all) | 378 |
-| Atomaton Run Watch | `run list` | 97 |
-| Atomaton Run Watch | `api graphql` | 78 |
-| Atomaton Run Watch | `api repos/:repo/issues/:n` | 64 |
-| Atomaton Run Watch | `api repos/:repo/issues/:n/comments` | 57 |
-| Atomaton Run Watch | `api rate_limit` | 32 |
+| **Atomaton Run Watch** | (all) | 395 |
+| Atomaton Run Watch | `run list` | 101 |
+| Atomaton Run Watch | `api graphql` | 82 |
+| Atomaton Run Watch | `api repos/:repo/issues/:n` | 68 |
+| Atomaton Run Watch | `api repos/:repo/issues/:n/comments` | 59 |
+| Atomaton Run Watch | `api rate_limit` | 34 |
 | Atomaton Run Watch | `api repos/:repo/rules/branches/main` | 9 |
 | Atomaton Run Watch | `pr view` | 9 |
 | Atomaton Run Watch | `api repos/:repo/issues/:n/labels` | 8 |
 | Atomaton Run Watch | `label create` | 8 |
-| Atomaton Run Watch | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person` | 3 |
+| Atomaton Run Watch | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person` | 4 |
 | Atomaton Run Watch | `api repos/:repo/actions/runs/:n` | 2 |
 | Atomaton Run Watch | `api repos/:repo/commits/ebebb66fa90d50217804b61b1d4fa7559eb57b95/check-runs` | 2 |
 | Atomaton Run Watch | `api repos/:repo/commits/0f4c20d823f6e72cd476f7c716cdf917e693b163/check-runs` | 1 |
@@ -651,7 +651,7 @@ Skills never loaded:
 | **Atomaton Deploy Entry** | (all) | 1 |
 | Atomaton Deploy Entry | `workflow run` | 1 |
 
-Total: 1142 calls.
+Total: 1159 calls.
 
 ### By hour
 
@@ -661,16 +661,12 @@ Total: 1142 calls.
 | 2026-12-23 04:00 | 8 | 583 | Atomaton Deploy: 3, Atomaton Validate PR: 348, Atomaton Sub-Issue Closed: 13, Atomaton Runner: 196, Atomaton New Release: 2, Atomaton Run Watch: 16, Atomaton Manual Comment: 5 |
 | 2026-12-23 06:00 | 1 | 0 | Atomaton Deploy Entry: 0 |
 | 2026-12-23 07:00 | 1 | 0 | Atomaton Deploy Entry: 0 |
-| 2026-12-23 08:00 | 61 | 1142 | Atomaton PR Closed: 16, Atomaton Deploy: 4, Atomaton Deploy Entry: 1, Atomaton Manual Comment: 244, Atomaton Patrol: 86, Atomaton Run Watch: 378, Atomaton Validate PR: 320, Atomaton Sub-Issue Closed: 93 |
+| 2026-12-23 08:00 | 62 | 1159 | Atomaton PR Closed: 16, Atomaton Deploy: 4, Atomaton Deploy Entry: 1, Atomaton Manual Comment: 244, Atomaton Patrol: 86, Atomaton Run Watch: 395, Atomaton Validate PR: 320, Atomaton Sub-Issue Closed: 93 |
 
 ### By run (latest 20)
 
 | run | workflow / job | endpoint | calls | core.used Δ |
 | --- | --- | --- | --- | --- |
-| **51284707037#1** |  |  | 5 |  |
-| 51284707037 | Atomaton Manual Comment / parse | `api repos/:repo/issues/comments/:n` | 3 |  |
-| 51284707037 | Atomaton Manual Comment / parse | `api repos/:repo/collaborators/yuma-seno/permission` | 1 |  |
-| 51284707037 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n/comments` | 1 |  |
 | **51284702450#1** |  |  | 5 |  |
 | 51284702450 | Atomaton Manual Comment / parse | `api repos/:repo/issues/comments/:n` | 3 |  |
 | 51284702450 | Atomaton Manual Comment / parse | `api repos/:repo/collaborators/yuma-seno/permission` | 1 |  |
@@ -788,3 +784,10 @@ Total: 1142 calls.
 | 51285019449 | Atomaton Validate PR / validate | `api repos/:repo/rules/branches/main` | 1 |  |
 | 51285019449 | Atomaton Validate PR / validate | `release download` | 1 |  |
 | 51285019449 | Atomaton Validate PR / validate | `workflow run` | 1 |  |
+| **51287280614#1** |  |  | 17 | 7 |
+| 51287280614 | Atomaton Run Watch / watch | `api graphql` | 4 |  |
+| 51287280614 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n` | 4 |  |
+| 51287280614 | Atomaton Run Watch / watch | `run list` | 4 |  |
+| 51287280614 | Atomaton Run Watch / watch | `api rate_limit` | 2 |  |
+| 51287280614 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n/comments` | 2 |  |
+| 51287280614 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person` | 1 |  |
