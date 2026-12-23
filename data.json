@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T00:47:31.776Z",
-  "runNumber": "3602",
+  "generatedAt": "2026-12-23T01:03:40.720Z",
+  "runNumber": "3608",
   "issues": [
     {
       "number": 2102,
@@ -96,7 +96,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T00:39:22Z"
+          "updatedAt": "2026-12-23T01:03:38Z"
         }
       ]
     },
@@ -1868,6 +1868,48 @@
       ]
     },
     {
+      "number": 2128,
+      "title": "reload_environment がレート制限中に「Issue は open ではない」と誤って断る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2128",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T01:03:35Z",
+      "prs": []
+    },
+    {
+      "number": 2129,
+      "title": "shell の bash が、テスト全体の実行後に `echo ok` でも時間切れになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2129",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T01:03:29Z",
+      "prs": []
+    },
+    {
+      "number": 2131,
+      "title": "shell の bash が、長いコマンドが一度タイムアウトした後は `echo ok` にも応答しなくなる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2131",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T01:03:19Z",
+      "prs": []
+    },
+    {
       "number": 2116,
       "title": "取り込み PR の自動マージが、auto-merge の status を書いた人を空として読み、断る",
       "url": "https://github.com/yuma-seno/atomaton/issues/2116",
@@ -1887,7 +1929,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T00:30:30Z"
+          "updatedAt": "2026-12-23T01:03:40Z"
         }
       ]
     },
@@ -2060,20 +2102,6 @@
       ]
     },
     {
-      "number": 2131,
-      "title": "shell の bash が、長いコマンドが一度タイムアウトした後は `echo ok` にも応答しなくなる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2131",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T00:46:11Z",
-      "prs": []
-    },
-    {
       "number": 2125,
       "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2125",
@@ -2085,34 +2113,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T00:45:22Z",
-      "prs": []
-    },
-    {
-      "number": 2129,
-      "title": "shell の bash が、テスト全体の実行後に `echo ok` でも時間切れになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2129",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T00:45:13Z",
-      "prs": []
-    },
-    {
-      "number": 2128,
-      "title": "reload_environment がレート制限中に「Issue は open ではない」と誤って断る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2128",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T00:44:07Z",
       "prs": []
     },
     {
