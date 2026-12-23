@@ -1,33 +1,10 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T09:38:25.502Z",
-  "runNumber": "3728",
+  "generatedAt": "2026-12-23T09:39:23.627Z",
+  "runNumber": "3729",
   "truncated": [],
   "issues": [
-    {
-      "number": 2166,
-      "title": "load_skill が道具の一覧にあるのに「No such tool available」で失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2166",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T09:38:02Z",
-      "prs": []
-    },
     {
       "number": 2167,
       "title": "notifyCiWaiting の全体実行テストが、CI の verify で30秒の時間切れになることがある",
@@ -166,7 +143,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T09:10:05Z",
+          "updatedAt": "2026-12-23T09:39:14Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -388,11 +365,13 @@
           "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2162",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T09:38:25Z",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-23T09:38:26Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3981,51 +3960,6 @@
       ]
     },
     {
-      "number": 2149,
-      "title": "merge_base_into_branch が時間切れを返した後で、マージが完了することがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2149",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T09:38:19Z",
-      "prs": [
-        {
-          "number": 2171,
-          "title": "fix: claude-code で 60 秒を超えるツール呼び出しが打ち切られないようにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2171",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T09:31:05Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2149
-          ]
-        }
-      ]
-    },
-    {
       "number": 2172,
       "title": "reload_environment のあと dist/ に書けず、bun run test が synth の EACCES で止まる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2172",
@@ -4557,6 +4491,79 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 2149,
+      "title": "merge_base_into_branch が時間切れを返した後で、マージが完了することがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2149",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T09:39:21Z",
+      "prs": [
+        {
+          "number": 2171,
+          "title": "fix: claude-code で 60 秒を超えるツール呼び出しが打ち切られないようにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2171",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T09:31:05Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2149
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2166,
+      "title": "load_skill が道具の一覧にあるのに「No such tool available」で失敗する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2166",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T09:38:47Z",
       "prs": []
     },
     {
