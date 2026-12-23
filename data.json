@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T11:46:54.449Z",
-  "runNumber": "1915",
+  "generatedAt": "2026-12-23T11:47:29.591Z",
+  "runNumber": "3793",
   "truncated": [],
   "issues": [
     {
@@ -971,7 +971,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T11:44:54Z",
+          "updatedAt": "2026-12-23T11:47:29Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1289,13 +1289,11 @@
           "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2162",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "open",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T11:46:42Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T11:47:17Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4294,6 +4292,32 @@
       "prs": []
     },
     {
+      "number": 2103,
+      "title": "shell の bash が一度タイムアウトした後、すべての呼び出しがタイムアウトする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2103",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T11:47:08Z",
+      "prs": []
+    },
+    {
       "number": 2062,
       "title": "テストを先に出す PR を draft で開くのをやめる（赤の CI でマージは止まる）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2062",
@@ -4511,32 +4535,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
-      "prs": []
-    },
-    {
-      "number": 2103,
-      "title": "shell の bash が一度タイムアウトした後、すべての呼び出しがタイムアウトする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2103",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T11:45:40Z",
       "prs": []
     },
     {
