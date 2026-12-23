@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T17:04:55.212Z",
-  "runNumber": "3935",
+  "generatedAt": "2026-12-23T17:05:11.778Z",
+  "runNumber": "3934",
   "truncated": [],
   "issues": [
     {
@@ -1143,13 +1143,13 @@
           "title": "マージ後にエージェントを起こせなかったときは、Issue を開いたままにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2200",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T17:04:51Z",
+          "updatedAt": "2026-12-23T17:05:01Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2846,13 +2846,13 @@
           "title": "report_to_owner を削除し、子が作業中の親を起こさないようにする (#2073)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2108",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T17:04:54Z",
+          "updatedAt": "2026-12-23T17:05:03Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
