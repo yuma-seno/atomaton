@@ -1,0 +1,28 @@
+bun test v1.4.2 (744846f84)
+
+tests/contract/dist-permissions.test.ts:
+29 |       symlinkSync(join(process.cwd(), "node_modules"), join(root, "node_modules"));
+30 | 
+31 |       const build = Bun.spawnSync(["sh", "-c", 'umask 002 && exec "$0" run src/build-dist.ts', process.execPath], {
+32 |         cwd: root,
+33 |       });
+34 |       expect(build.exitCode, build.stderr.toString()).toBe(0);
+                                                           ^
+error: 105 | import LOGO_SVG from "../../../assets/logo.svg" with { type: "text" };
+                           ^
+error: Could not resolve: "../../../assets/logo.svg"
+    at /tmp/dist-permissions-ZAlpe2/src/entrypoints/machinery/write-issue-tree-dashboard.ts:105:22
+
+Bun v1.4.2 (Linux x64)
+
+
+Expected: 0
+Received: 1
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/dist-permissions.test.ts:34:55)
+(fail) the built dist/ > can be removed and rebuilt by another user of the same group [574.64ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [582.00ms]
