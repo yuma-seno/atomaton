@@ -1,3 +1,16 @@
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index a6eea1ef1..cb7cfc750 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -915,7 +915,7 @@ function withDispatchFailureNotice(
+  * that just completed.
+  *
+  * The one canonical "a sub-issue just closed -- is its parent ready?"
+- * entry point, used identically by mcp/github.ts's closeIssueAndDispatch() and
++ * entry point, used identically by post-merge.ts and
+  * concludeIssue's bot-authored-issue branch (previously both
+  * spawned the now-removed dispatch_orchestrator_if_ready.ts script).
+  *
 diff --git a/src/adapters/github/merge-execution.test.ts b/src/adapters/github/merge-execution.test.ts
 index 474e87233..4e6dc12c9 100644
 --- a/src/adapters/github/merge-execution.test.ts
@@ -348,6 +361,21 @@ index 000000000..c59bbb6ea
 +    };
 +  }
 +}
+diff --git a/src/domain/work/handoff.ts b/src/domain/work/handoff.ts
+index 5911ea85d..1e7d4f259 100644
+--- a/src/domain/work/handoff.ts
++++ b/src/domain/work/handoff.ts
+@@ -25,8 +25,8 @@
+  *
+  * This module says nothing about GitHub, `gh`, or dispatch mechanics --
+  * pure decision, testable with plain objects. The actual mechanism (gh pr
+- * merge, gh workflow run, closing the issue) lives in mcp/github.ts's
+- * mergePr()/dispatchPostMergeAgent()/closeIssueAndDispatch(), and in
++ * merge, gh workflow run, closing the issue) lives in
++ * adapters/post-merge.ts and merge-execution.ts, and in
+  * notify-pr-rejected.ts for the rejection route.
+  *
+  * Before this module existed, the post-merge 4-way branch lived inline inside
 diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
 index 53b6718b5..cc487446d 100644
 --- a/src/entrypoints/tools/mcp/lib/github/issues.ts
@@ -761,6 +789,40 @@ index 2b3e8bf33..a6013da03 100644
 +  const handoff = await handOffAfterMerge({ repo: REPO, number: num, ending: endingIdentity() });
 +  return JSON.stringify({ merged: true, ...handoff, ...stackedMerge });
  }
+diff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
+index 30b78635c..9291218bf 100644
+--- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts
++++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
+@@ -150,28 +150,13 @@ export async function resolveIssueId(number: number): Promise<string> {
+ export const ISSUE_NUMBER_ARG = "issue_number";
+ const PR_NUMBER_ARG = "pull_number";
+ 
+-/**
+- * Schema for a close of an issue, whose number is never inferred.
+- *
+- * Required, and deliberately not defaulted from the run: inferring the target of an
+- * irreversible, outward-facing action turns a malformed call into a wrong close
+- * instead of an error message. `merge_pr` used to share that rule with a required
+- * `pull_number` of its own; it now takes no number at all — the pull request it
+- * merges is the node the run sits on — so this schema's remaining callers are the
+- * internal close helpers, reached from code rather than from the model.
+- */
+-export const ISSUE_NUMBER_ARG_SCHEMA = z.object({
+-  [ISSUE_NUMBER_ARG]: positiveInt("Positive GitHub issue number, without a leading '#'."),
+-});
+-
+ /**
+  * Schema for read-only ISSUE lookups whose `number` defaults to the node this run
+  * sits on.
+  *
+  * Deliberately not used for mutations. Inferring the target of an irreversible,
+  * outward-facing action from an environment variable turns a malformed call into a
+- * wrong merge instead of an error message; the internal close below takes its
+- * required schema and is reached from code, not from the model.
++ * wrong merge instead of an error message.
+  *
+  * The default is the run's NODE (`adapters/runner/run-node.ts`), which on a pull
+  * request run is the pull request itself: issues and pull requests share one
 diff --git a/src/entrypoints/tools/mcp/lib/github/pr-read.ts b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
 index 3b337b3f5..8122ad698 100644
 --- a/src/entrypoints/tools/mcp/lib/github/pr-read.ts
