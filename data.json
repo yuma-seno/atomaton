@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T20:39:36.772Z",
-  "runNumber": "4018",
+  "generatedAt": "2026-12-23T20:40:25.864Z",
+  "runNumber": "4019",
   "truncated": [],
   "issues": [
     {
@@ -1156,11 +1156,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T20:37:39Z",
+          "updatedAt": "2026-12-23T20:40:16Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1499,13 +1499,13 @@
               "title": "ダッシュボード 2/2: index.html を data.json を読んで描く外枠にし、表示を直す",
               "url": "https://github.com/yuma-seno/atomaton/pull/2222",
               "state": "OPEN",
-              "turnState": "needs",
+              "turnState": "running",
               "draft": false,
               "checks": "SUCCESS",
               "labels": [
-                "atomaton/waiting-for-person"
+                "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T20:14:04Z",
+              "updatedAt": "2026-12-23T20:40:13Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2416,7 +2416,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T20:37:25Z",
+              "updatedAt": "2026-12-23T20:39:42Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2532,13 +2532,13 @@
           "title": "fix(gh): run() が起動する子プロセスに10分の上限を付ける",
           "url": "https://github.com/yuma-seno/atomaton/pull/2191",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T20:37:04Z",
+          "updatedAt": "2026-12-23T20:39:45Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
