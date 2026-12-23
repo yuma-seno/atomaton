@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T20:13:06.874Z",
-  "runNumber": "3999",
+  "generatedAt": "2026-12-23T20:13:20.121Z",
+  "runNumber": "4002",
   "truncated": [],
   "issues": [
     {
@@ -1113,7 +1113,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T20:13:01Z",
+          "updatedAt": "2026-12-23T20:13:08Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4373,11 +4373,13 @@
           "title": "reviewer は 1 回の run で diff を読み切り、自分への引き渡しの上限を効くようにする（#1886）",
           "url": "https://github.com/yuma-seno/atomaton/pull/2228",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T19:55:20Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T20:13:08Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
