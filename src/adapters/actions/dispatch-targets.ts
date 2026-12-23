@@ -128,6 +128,8 @@ export function dispatchPrValidation(
     askedByPerson?: boolean;
     /** What started this validation — the person's command, the push comment, the parked ending. Not the dispatched run's claim (#1230). */
     ask?: string | number;
+    /** The CI run that resumes a validation waiting on it (`ci-wait.ts`). */
+    ciRun?: number;
     /**
      * The head commit this validation is for, when the caller knows it (#1318).
      *
@@ -183,6 +185,7 @@ export function dispatchPrValidation(
     // person's command to settle, and its request is the thread's: a comment, or the
     // body's `/<agent>` line until the first dispatch that serves it spends it (#1402).
     "-f", `ask=${options.ask ?? ""}`,
+    ...(options.ciRun === undefined ? [] : ["-f", `ci_run=${options.ciRun}`]),
   ];
   const startRun = () =>
     dispatchWorkflowRetrying(context, PR_VALIDATION_WORKFLOW, dispatchArgs, {
