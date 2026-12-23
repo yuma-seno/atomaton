@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T19:54:28.948Z",
-  "runNumber": "3980",
+  "generatedAt": "2026-12-23T19:56:26.797Z",
+  "runNumber": "3993",
   "truncated": [],
   "issues": [
     {
@@ -1869,6 +1869,53 @@
       "parent": null,
       "children": [
         {
+          "number": 2043,
+          "title": "タグの deploy 待ち（10 秒ごと最大 420 回の polling）をなくす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2043",
+          "state": "needs",
+          "subtreeState": "needs",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched",
+            "atomaton/waiting-for-person"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T19:55:16Z",
+          "prs": [
+            {
+              "number": 2045,
+              "title": "タグの deploy 待ちをやめ、dispatch したら終わる",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2045",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "PENDING",
+              "labels": [],
+              "updatedAt": "2026-12-23T19:55:15Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "reviewer",
+              "issues": [
+                2043
+              ]
+            }
+          ]
+        },
+        {
           "number": 2037,
           "title": "run の頭で何度も読むスレッド・ラベル・コメントを、1 か所の読みと 1 本の GraphQL にまとめる",
           "url": "https://github.com/yuma-seno/atomaton/issues/2037",
@@ -1919,53 +1966,6 @@
               ],
               "issues": [
                 2037
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2043,
-          "title": "タグの deploy 待ち（10 秒ごと最大 420 回の polling）をなくす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2043",
-          "state": "needs",
-          "subtreeState": "needs",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched",
-            "atomaton/waiting-for-person"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T14:05:44Z",
-          "prs": [
-            {
-              "number": 2045,
-              "title": "タグの deploy 待ちをやめ、dispatch したら終わる",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2045",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-23T19:51:47Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "reviewer",
-              "issues": [
-                2043
               ]
             }
           ]
@@ -3290,11 +3290,13 @@
           "title": "create_root_issue refuses an issue about a delivered copy",
           "url": "https://github.com/yuma-seno/atomaton/pull/2063",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T19:52:25Z",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-23T19:56:24Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4253,6 +4255,7 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
+      "agent": "atomaton",
       "parent": null,
       "children": [
         {
@@ -4352,8 +4355,28 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-23T19:53:36Z",
-      "prs": []
+      "updatedAt": "2026-12-23T19:56:25Z",
+      "prs": [
+        {
+          "number": 2228,
+          "title": "reviewer は 1 回の run で diff を読み切り、自分への引き渡しの上限を効くようにする（#1886）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2228",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T19:55:20Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            1886
+          ]
+        }
+      ]
     },
     {
       "number": 2223,
@@ -4560,7 +4583,7 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [],
           "updatedAt": "2026-12-23T19:37:22Z",
           "author": {
