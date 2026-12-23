@@ -536,9 +536,8 @@ function escalate(args: {
   // notice's words on a node nobody can work, with both labels stripped off it (#352), which
   // is the one state a reader cannot tell from a person holding the turn.
   const standing = threadStandingOn({ repo, number });
-  // The word this handover rides behind: the thread's newest turn event, which after a
-  // re-dispatch is the machinery's own settle of the ask before this one, not the ask.
-  // The ask is named too, so a claim on it — or a sweep record superseding it — stands
+  // The word this handover rides behind: the thread's newest turn event, which is not
+  // always the ask. The ask is named too, so a claim on it — or a sweep record superseding it — stands
   // the notice down.
   const newest = standing.readable && standing.newestTurnEvent !== undefined ? standing.newestTurnEvent.id : ask;
   const verdict = handbackStands({
@@ -982,18 +981,14 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
   // `release` the pass may act on, and asking the hold's judgement first would read a
   // run-listing it has no business paying for.
   //
-  // The one state the fold answers `person` and the machinery does hold is one
-  // `dispatchRunner` writes itself. A dispatch that goes past a dead ask posts its marker
-  // FIRST and settles that ask after (`settleDeadAsk`), so the newest turn event is the
-  // machinery's own `wrapped-up` receipt while the marker it supersedes — unclaimed, and
-  // the request this pass must keep acting on — sits one comment below. Reading the
-  // receipt as a person is how the pass would stop after one attempt and tell nobody;
-  // re-dispatching past it is the whole job.
+  // The one state the fold answers `person` and the machinery does hold is a request under a
+  // `wrapped-up` record that settled something else: a run that died before claiming writes
+  // one (#1966), and nothing reported on the request. Reading the record as a person is how
+  // the pass would stop and tell nobody.
   //
   // A `wrapped-up` newest event is not on its own enough to act on, and `release` is what
-  // finishes the thought: a receipt for the ask that is standing reads as `settled`,
-  // which is `fresh`, so an ask the hold released under a receipt is always one a receipt
-  // settled some OTHER ask beneath.
+  // finishes the thought: a record for the ask that is standing reads as `settled`, which is
+  // `fresh`.
   const settledPast = standing.newestTurnEvent?.event === "wrapped-up";
 
   // CI that was never started is nobody's turn to wait on, so it is judged before a person's
@@ -1055,8 +1050,8 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
     notify: resolveNotify(repo, number),
     // The ask this pass is re-dispatching FOR (#1299), recorded on the marker it posts.
     // The request is still on the thread by construction — that is what `release` means:
-    // a person's command this dispatch's run is the execution of (left in place above),
-    // or a dead request `settleDeadAsk` writes a receipt for rather than an answer. The
+    // a person's command this dispatch's run is the execution of, or a marker of the
+    // machinery's that nothing answered. The
     // run claims the MARKER and its ending answers the marker, so without this the ask
     // stands for ever and the next validation dispatches the same agent again, for work
     // this run already did.
