@@ -124,6 +124,22 @@ index 94f273db42..ce92e631be 100644
     */
    test("a parent's thread that could not be read throws rather than counting zero", () => {
      const configDir = makeConfigDir({});
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index 5fa64b46d6..2d50f6f318 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -303,9 +303,8 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
+     return { kind: "not-attributed" };
+   }
+ 
+-  // No exclusion (#1149). The count reads each sibling's own record — its completion
+-  // report on this thread, or its merged pull request — so the child whose completion
+-  // woke this gate is already counted as done, whichever event said so.
++  // No exclusion (#2060): an open child an agent launched counts, the one that woke this
++  // gate included, whatever its report or pull request says.
+   const count = () => countOpenSiblings({ repo: opts.repo, parent: opts.parent });
+ 
+   // `countOpenSiblings` throws when the sub-issue links could not be read, while every other
 diff --git a/src/adapters/github/sibling-check.ts b/src/adapters/github/sibling-check.ts
 index af9067941a..79ebb542ea 100644
 --- a/src/adapters/github/sibling-check.ts
@@ -259,10 +275,10 @@ index 22a15751a6..90e36fb10c 100644
   * The hand-off is the one of the three that can be contradicted, and the ending is
   * what already knows: a turn that was stopped, spent, or that failed outright
 diff --git a/src/domain/work/thread-standing.test.ts b/src/domain/work/thread-standing.test.ts
-index fc30317c0a..845a5b4694 100644
+index 8ea5a7cf64..ae8563ce08 100644
 --- a/src/domain/work/thread-standing.test.ts
 +++ b/src/domain/work/thread-standing.test.ts
-@@ -205,7 +205,7 @@ describe("readThreadStanding", () => {
+@@ -212,7 +212,7 @@ describe("readThreadStanding", () => {
          siblings: () => ({
            source: "issue-tree",
            read: true,
@@ -271,7 +287,7 @@ index fc30317c0a..845a5b4694 100644
            pullRequests: [{ number: 9, state: "open" }],
          }),
        }),
-@@ -221,7 +221,7 @@ describe("readThreadStanding", () => {
+@@ -228,7 +228,7 @@ describe("readThreadStanding", () => {
      expect(asked.readable && asked.siblings).toEqual({
        source: "issue-tree",
        read: true,
@@ -281,7 +297,7 @@ index fc30317c0a..845a5b4694 100644
      });
      // Not asked is not the same as read and empty: a path that did not ask pays no read.
 diff --git a/src/domain/work/thread-standing.ts b/src/domain/work/thread-standing.ts
-index d13a70724d..e32770831e 100644
+index c4fd27bd95..e08f3ec735 100644
 --- a/src/domain/work/thread-standing.ts
 +++ b/src/domain/work/thread-standing.ts
 @@ -242,53 +242,11 @@ export type MergeSignalsRead =
@@ -376,6 +392,15 @@ index d13a70724d..e32770831e 100644
  /**
   * The claim the walk leaves open: the unanswered ask and the run that holds it.
   *
+@@ -367,7 +330,7 @@ export interface ThreadStandingReads {
+   readonly sessions?: (facts: ThreadFacts) => SessionLedger;
+   /** What the pull request says of itself and its head, read now (#1144). */
+   readonly mergeSignals?: (facts: ThreadFacts) => MergeSignalsRead;
+-  /** This node's children, and whether each posted its completion report here (#1144). */
++  /** This node's sub-issues and pull requests, and whether each is open (#1144). */
+   readonly siblings?: (facts: ThreadFacts) => SiblingsRead;
+   /**
+    * Whether a body is a stop a person asked for (#1232) — `STOP_TAG`'s receipt.
 diff --git a/src/domain/work/turn-labels.test.ts b/src/domain/work/turn-labels.test.ts
 index da08fac450..958417c8ef 100644
 --- a/src/domain/work/turn-labels.test.ts
@@ -822,6 +847,24 @@ index 6b47439a77..32ecb37881 100644
  }
  
  /**
+diff --git a/src/entrypoints/machinery/aggregate-sub-issues.ts b/src/entrypoints/machinery/aggregate-sub-issues.ts
+index 06b2e0ba32..15a9ae4779 100644
+--- a/src/entrypoints/machinery/aggregate-sub-issues.ts
++++ b/src/entrypoints/machinery/aggregate-sub-issues.ts
+@@ -55,11 +55,8 @@ async function main(): Promise<void> {
+ 
+   console.error(`PR merged (sub-issue #${closedNum}, parent #${parent}). Checking siblings...`);
+ 
+-  // Nothing is excluded (#1149). This used to say "we already KNOW this sub-issue's work
+-  // is done, whatever GitHub's live state says" and drop `closedNum` from the count — a
+-  // completion the CALLER asserted, which only this route could assert. The count reads
+-  // the child's own record now: its merged pull request, or its completion report on the
+-  // parent's thread. Both are true whoever woke this gate and whenever they woke it.
++  // Nothing is excluded (#2060): `closedNum` still counts while its issue is open, even
++  // though the pull request that brought this run here has merged.
+   const result = await dispatchOrchestratorIfReady({
+     repo,
+     parent: Number(parent),
 diff --git a/src/entrypoints/machinery/decide-turn-ending.test.ts b/src/entrypoints/machinery/decide-turn-ending.test.ts
 index 0805c12a27..968dd41c3f 100644
 --- a/src/entrypoints/machinery/decide-turn-ending.test.ts
@@ -891,10 +934,10 @@ index 7be3100a65..a2ecf096de 100644
    // The run the validation was waiting on, read HERE rather than carried from the verdict:
    // the verdict's read is seconds old by now, and this write is the one that says what the
 diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
-index afc1bc182c..5a5f5306d7 100644
+index 9987bc6413..0ba65ee29b 100644
 --- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
 +++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts
-@@ -391,10 +391,9 @@ describe("guard-comment-during-run.ts", () => {
+@@ -401,10 +401,9 @@ describe("guard-comment-during-run.ts", () => {
      }
    });
  
@@ -908,7 +951,7 @@ index afc1bc182c..5a5f5306d7 100644
      const configDir = makeConfigDir({});
      try {
        const body = "one more thing while the children run";
-@@ -419,8 +418,9 @@ describe("guard-comment-during-run.ts", () => {
+@@ -429,8 +428,9 @@ describe("guard-comment-during-run.ts", () => {
        expect(r.status).toBe(0);
        expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/102"))).toBe(true);
        const notice = noticeOf(r.ghCalls);
@@ -921,10 +964,10 @@ index afc1bc182c..5a5f5306d7 100644
      } finally {
        rmSync(configDir, { recursive: true, force: true });
 diff --git a/src/entrypoints/machinery/guard-comment-during-run.ts b/src/entrypoints/machinery/guard-comment-during-run.ts
-index 005e31e124..e7ce85d64f 100644
+index 705cc38185..69bcbdaf4d 100644
 --- a/src/entrypoints/machinery/guard-comment-during-run.ts
 +++ b/src/entrypoints/machinery/guard-comment-during-run.ts
-@@ -246,7 +246,7 @@ function opening(opts: {
+@@ -252,7 +252,7 @@ function opening(opts: {
  /**
   * The hold, in the words the wait it actually is needs (#965).
   *
@@ -933,7 +976,7 @@ index 005e31e124..e7ce85d64f 100644
   * machinery hands back when the run it asked for takes the turn, and a validation hands
   * back when its checks conclude. One sentence for all of them would tell somebody to wait
   * for something that is not what they are waiting for.
-@@ -261,8 +261,9 @@ const STOP_HINT = "To take the turn back yourself, comment `!stop`.";
+@@ -267,8 +267,9 @@ const STOP_HINT = "To take the turn back yourself, comment `!stop`.";
  function holdWait(standing: Standing): string {
    if (standing.parked)
      return (
@@ -1011,7 +1054,7 @@ index 2f725c0c5c..a5bbc504c5 100644
        // Beside the children, because a turn parks on either (#1145 review) and a pull
        // request posts no completion report for the tree to carry.
 diff --git a/src/entrypoints/machinery/lib/thread-standing.ts b/src/entrypoints/machinery/lib/thread-standing.ts
-index 3a1c9b05f3..2418b338f2 100644
+index 8e55b4965b..a3ee2bae8e 100644
 --- a/src/entrypoints/machinery/lib/thread-standing.ts
 +++ b/src/entrypoints/machinery/lib/thread-standing.ts
 @@ -28,21 +28,17 @@
@@ -1039,7 +1082,16 @@ index 3a1c9b05f3..2418b338f2 100644
  import { sessionDir } from "../../../domain/machinery/data-layout.ts";
  import type { NodeType } from "../../../domain/work/node-type.ts";
  import type { WatchComment } from "../../../domain/work/run-report.ts";
-@@ -162,20 +158,11 @@ function mergeStandingOn(repo: string, number: number): MergeSignalsRead {
+@@ -94,7 +90,7 @@ export interface ThreadStandingSource {
+   readonly sessions?: NodeType;
+   /** Read what the node's pull request says of itself and its head (#1144). */
+   readonly mergeSignals?: boolean;
+-  /** Read the node's children and whether each posted its completion report here (#1144). */
++  /** Read the node's sub-issues and pull requests, and whether each is open (#1144). */
+   readonly siblings?: boolean;
+ }
+ 
+@@ -188,20 +184,11 @@ function mergeStandingOn(repo: string, number: number): MergeSignalsRead {
  }
  
  /**
@@ -1062,7 +1114,7 @@ index 3a1c9b05f3..2418b338f2 100644
   */
  function siblingsOn(repo: string, parent: number): SiblingsRead {
    const links = issueLinks(repo, parent);
-@@ -185,13 +172,7 @@ function siblingsOn(repo: string, parent: number): SiblingsRead {
+@@ -211,13 +198,7 @@ function siblingsOn(repo: string, parent: number): SiblingsRead {
    return {
      source: "issue-tree",
      read: true,
@@ -1078,7 +1130,7 @@ index 3a1c9b05f3..2418b338f2 100644
      // on a child (`create_pr` waits on what it opened, #1145 review).
      pullRequests: links.pullRequests.map((pr) => ({ number: pr.number, state: pr.state })),
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index da6c1bb260..441115353b 100644
+index aa9b344c21..e1b04efe16 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
 @@ -522,7 +522,7 @@ function escalate(args: {
