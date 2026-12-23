@@ -1,0 +1,677 @@
+diff --git a/src/adapters/github/merge-signals.ts b/src/adapters/github/merge-signals.ts
+index 62dd374fc9..70c77c5dcb 100644
+--- a/src/adapters/github/merge-signals.ts
++++ b/src/adapters/github/merge-signals.ts
+@@ -43,10 +43,12 @@ import { validationHoldStale } from "../../domain/work/stale-lock.ts";
+ import { validationStranded } from "./run-status.ts";
+ import type { MergeStanding } from "../../domain/work/thread-standing.ts";
+ import {
++  isMirrorCheckRun,
+   standingVerdicts,
+   type CiRunVerdict,
+   type ReportedCheckRun,
+ } from "../../domain/delivery/standing-verdict.ts";
++import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
+ import { pathPatternListProblem, pathPatternProblem } from "../../domain/delivery/path-patterns.ts";
+ import {
+   matchMergeGates,
+@@ -519,7 +521,7 @@ export function gatherMergeSignals(
+   repo: string,
+   num: number,
+   throwOnFailure: (message: string) => never,
+-): { standing: MergeStanding; declared: MergeDeclaration; refs: PullRequestRefs } {
++): { standing: MergeStanding; declared: MergeDeclaration; refs: PullRequestRefs; headVerdictWritten: boolean } {
+   /**
+    * The check runs' read — the one `gh` call left in this module that is not the pull
+    * request itself.
+@@ -613,6 +615,12 @@ export function gatherMergeSignals(
+   // run dispatched at the default branch.
+   const headStarted = checks.length > 0 || activeRuns.length > 0 || ciRuns.namesHead;
+ 
++  // Whether a validation finished on this commit: its mirror is the last thing it owes the
++  // head. CI's own check runs do not say so — they land whether or not it did (#2203).
++  const headVerdictWritten = (runs?.check_runs ?? []).some(
++    (run) => run.name === CHECK_JOB_NAME && isMirrorCheckRun(run) && run.status === "completed",
++  );
++
+   const baseRefName = view.baseRefName ?? "";
+   const state = view.state ?? "UNKNOWN";
+ 
+@@ -705,5 +713,6 @@ export function gatherMergeSignals(
+       body: view.body ?? "",
+       changedPaths: changed.problem ? undefined : changed.files.map((file) => file.path),
+     },
++    headVerdictWritten,
+   };
+ }
+diff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts
+index e21ab99185..8ff456895c 100644
+--- a/src/domain/work/pr-validation.ts
++++ b/src/domain/work/pr-validation.ts
+@@ -519,7 +519,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+   if (cannotCheck) {
+     return {
+       verdict: "deliverable-unchecked",
+-      summary: `The deliverable could not be checked: ${cannotCheck}. CI was not run, and nothing was dispatched.${askFor(engineerAgent)}`,
++      summary: `This pull request could not be checked: ${cannotCheck}. CI was not run, and nothing was dispatched.${askFor(engineerAgent)}`,
+     };
+   }
+ 
+diff --git a/src/entrypoints/machinery/lib/follow-up-issue.test.ts b/src/entrypoints/machinery/lib/follow-up-issue.test.ts
+index 9d68a83e75..42ba8e7f62 100644
+--- a/src/entrypoints/machinery/lib/follow-up-issue.test.ts
++++ b/src/entrypoints/machinery/lib/follow-up-issue.test.ts
+@@ -73,7 +73,7 @@ const created: Rule = { match: ["issue", "create"], stdout: "https://github.com/
+ describe("opening the follow-up issue", () => {
+   test("opens one when the search finds nothing, and reports the number it got", () => {
+     const { answer } = run([list([]), created]);
+-    expect(answer).toEqual({ number: 1502, opened: true, why: "" });
++    expect(answer).toEqual({ done: true, number: 1502, opened: true });
+   });
+ 
+   test("opens nothing when this update's issue is already open", () => {
+@@ -81,7 +81,7 @@ describe("opening the follow-up issue", () => {
+       list([{ number: 1500, state: "OPEN", body: `${MARKER}\nolder body\n` }]),
+       created,
+     ]);
+-    expect(answer).toEqual({ number: 1500, opened: false, why: "" });
++    expect(answer).toEqual({ done: true, number: 1500, opened: false });
+   });
+ 
+   /**
+@@ -94,8 +94,7 @@ describe("opening the follow-up issue", () => {
+       list([{ number: 1499, state: "OPEN", body: "the same words in a different issue\n" }]),
+       created,
+     ]);
+-    expect(answer.opened).toBe(true);
+-    expect(answer.number).toBe(1502);
++    expect(answer).toEqual({ done: true, number: 1502, opened: true });
+   });
+ 
+   /** A closed follow-up is a decision about that branch, not an issue to reopen. */
+@@ -104,8 +103,7 @@ describe("opening the follow-up issue", () => {
+       list([{ number: 1498, state: "CLOSED", body: `${MARKER}\nolder body\n` }]),
+       created,
+     ]);
+-    expect(answer.opened).toBe(true);
+-    expect(answer.number).toBe(1502);
++    expect(answer).toEqual({ done: true, number: 1502, opened: true });
+   });
+ 
+   /**
+@@ -117,8 +115,6 @@ describe("opening the follow-up issue", () => {
+       { match: ["issue", "list"], code: 1, stderr: "HTTP 403: Resource not accessible" },
+       created,
+     ]);
+-    expect(answer.opened).toBe(false);
+-    expect(answer.number).toBe(0);
+-    expect(answer.why).toContain("403");
++    expect(answer).toEqual({ done: false, why: expect.stringContaining("403") });
+   });
+ });
+diff --git a/src/entrypoints/machinery/lib/follow-up-issue.ts b/src/entrypoints/machinery/lib/follow-up-issue.ts
+index 84ec60141d..c0bc6adb26 100644
+--- a/src/entrypoints/machinery/lib/follow-up-issue.ts
++++ b/src/entrypoints/machinery/lib/follow-up-issue.ts
+@@ -34,15 +34,14 @@ function log(message: string): void {
+   console.error(`[follow-up-issue] ${message}`);
+ }
+ 
+-/** What became of the one issue this update's paths live on. */
+-export interface FollowUpOutcome {
+-  /** The issue's number, or 0 when this run knows of none. */
+-  readonly number: number;
+-  /** Whether THIS call opened it. False for one that already stood, and for a search that failed. */
+-  readonly opened: boolean;
+-  /** Why nothing was opened, when nothing was. Empty otherwise. */
+-  readonly why: string;
+-}
++/**
++ * Either the follow-up is settled or it could not be established — two shapes, so a
++ * caller cannot read "nothing to restore" out of a read or a write that failed.
++ */
++export type FollowUpOutcome =
++  /** `number` is the issue carrying the list, and 0 when there was nothing to restore. */
++  | { readonly done: true; readonly number: number; readonly opened: boolean }
++  | { readonly done: false; readonly why: string };
+ 
+ export interface FollowUpIssueRequest {
+   readonly repo: string;
+@@ -90,10 +89,10 @@ function isThisFollowUp(entry: unknown, marker: string): boolean {
+  */
+ export function ensureFollowUpIssue(request: FollowUpIssueRequest): FollowUpOutcome {
+   const found = findStanding(request);
+-  if ("why" in found) return { number: 0, opened: false, why: found.why };
++  if ("why" in found) return { done: false, why: found.why };
+   if (found.number > 0) {
+     log(`#${found.number} already carries this update's follow-up; nothing was opened`);
+-    return { number: found.number, opened: false, why: "" };
++    return { done: true, number: found.number, opened: false };
+   }
+ 
+   const created = gh(
+@@ -104,13 +103,13 @@ export function ensureFollowUpIssue(request: FollowUpIssueRequest): FollowUpOutc
+   if (created.code !== 0) {
+     const why = created.stderr.trim() || `gh exited ${created.code}`;
+     log(`WARN could not open the follow-up issue in ${request.repo}: ${why}`);
+-    return { number: 0, opened: false, why };
++    return { done: false, why };
+   }
+   const number = numberOf(created.stdout);
+   // No `--assignee`: an assignee here would be this module naming a person, which it has
+   // no way to know.
+   log(`opened${number > 0 ? ` #${number}` : ""}: ${created.stdout.trim()}`);
+-  return { number, opened: true, why: "" };
++  return { done: true, number, opened: true };
+ }
+ 
+ /**
+diff --git a/src/entrypoints/machinery/lib/update-follow-up.test.ts b/src/entrypoints/machinery/lib/update-follow-up.test.ts
+index 453243ff46..8f744349ed 100644
+--- a/src/entrypoints/machinery/lib/update-follow-up.test.ts
++++ b/src/entrypoints/machinery/lib/update-follow-up.test.ts
+@@ -100,7 +100,7 @@ describe("filing the follow-up", () => {
+       created,
+       dispatched,
+     ]);
+-    expect(answer).toEqual({ number: 1502, opened: true, why: "" });
++    expect(answer).toEqual({ done: true, number: 1502, opened: true });
+ 
+     const create = calls.filter((call) => call[0] === "issue" && call[1] === "create");
+     expect(create).toHaveLength(1);
+@@ -134,7 +134,7 @@ describe("filing the follow-up", () => {
+       created,
+       dispatched,
+     ]);
+-    expect(answer).toEqual({ number: 1400, opened: false, why: "" });
++    expect(answer).toEqual({ done: true, number: 1400, opened: false });
+     expect(calls.filter((call) => call[0] === "issue" && call[1] === "create")).toEqual([]);
+     expect(calls.filter((call) => call[0] === "workflow")).toEqual([]);
+   });
+@@ -142,7 +142,7 @@ describe("filing the follow-up", () => {
+   /** An update that replaced nothing is complete: no issue, no run, nothing to read. */
+   test("a tree whose paths were not replaced opens nothing", () => {
+     const { answer, calls } = run({ headTree: history({ adopter: false }) }, [openIssueList, created, dispatched]);
+-    expect(answer).toEqual({ number: 0, opened: false, why: "" });
++    expect(answer).toEqual({ done: true, number: 0, opened: false });
+     expect(calls.filter((call) => call[0] === "issue" && call[1] === "create")).toEqual([]);
+   });
+ 
+@@ -158,7 +158,7 @@ describe("filing the follow-up", () => {
+       { match: ["issue", "close"], stdout: "" },
+       created,
+     ]);
+-    expect(answer).toEqual({ number: 0, opened: false, why: "" });
++    expect(answer).toEqual({ done: true, number: 0, opened: false });
+     const close = calls.filter((call) => call[0] === "issue" && call[1] === "close");
+     expect(close).toHaveLength(1);
+     expect(close[0]).toContain("1400");
+@@ -175,8 +175,7 @@ describe("filing the follow-up", () => {
+       openIssueList,
+       created,
+     ]);
+-    expect(answer.opened).toBe(false);
+-    expect(answer.why).toContain("Atomaton-Overwrite");
++    expect(answer).toEqual({ done: false, why: expect.stringContaining("Atomaton-Overwrite") });
+     expect(calls.filter((call) => call[0] === "issue")).toEqual([]);
+   });
+ 
+@@ -199,7 +198,7 @@ describe("filing the follow-up", () => {
+   test("a leftover a person edited is named in the issue even when nothing was overwritten", () => {
+     const root = withLeftover(false, "edited by hand\n");
+     const { answer, calls } = run({ headTree: root }, [openIssueList, created]);
+-    expect(answer.opened).toBe(true);
++    expect(answer).toMatchObject({ done: true, opened: true });
+     const argv = calls.find((call) => call[0] === "issue" && call[1] === "create") ?? [];
+     const body = argv[argv.indexOf("--body") + 1] ?? "";
+     expect(body).toContain("ここを消してください");
+@@ -211,7 +210,7 @@ describe("filing the follow-up", () => {
+   test("a deletion the push refused is named once, with the reason, and a re-run adds nothing", () => {
+     const root = withLeftover(false, "shipped once\n", refusedMessage);
+     const { answer, calls } = run({ headTree: root }, [openIssueList, created]);
+-    expect(answer.opened).toBe(true);
++    expect(answer).toMatchObject({ done: true, opened: true });
+     const argv = calls.find((call) => call[0] === "issue" && call[1] === "create") ?? [];
+     const body = argv[argv.indexOf("--body") + 1] ?? "";
+     expect(body.split("`.github/atomaton/old.md`")).toHaveLength(2);
+@@ -230,13 +229,13 @@ describe("filing the follow-up", () => {
+     Bun.spawnSync({ cmd: ["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@e.test", "rm", "-q", ".github/atomaton/old.md"], env: hermeticEnv() });
+     Bun.spawnSync({ cmd: ["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@e.test", "commit", "-q", "-m", "delete"], env: hermeticEnv() });
+     const { answer } = run({ headTree: root }, [openIssueList, created]);
+-    expect(answer.opened).toBe(false);
++    expect(answer).toMatchObject({ done: true, opened: false });
+   });
+ 
+   test("a leftover that equals the old release's copy is not the issue's business", () => {
+     const root = withLeftover(false, "shipped once\n");
+     const { answer, calls } = run({ headTree: root }, [openIssueList, created]);
+-    expect(answer).toEqual({ number: 0, opened: false, why: "" });
++    expect(answer).toEqual({ done: true, number: 0, opened: false });
+     expect(calls.filter((call) => call[0] === "issue" && call[1] !== "list")).toEqual([]);
+   });
+ 
+@@ -255,7 +254,7 @@ describe("filing the follow-up", () => {
+       ]),
+     };
+     const { answer, calls } = run({ headTree: root }, [standing, created]);
+-    expect(answer).toEqual({ number: 1400, opened: false, why: "" });
++    expect(answer).toEqual({ done: true, number: 1400, opened: false });
+     expect(calls.filter((call) => call[0] === "issue" && call[1] !== "list")).toEqual([]);
+   });
+ });
+diff --git a/src/entrypoints/machinery/lib/update-follow-up.ts b/src/entrypoints/machinery/lib/update-follow-up.ts
+index 2f64980b35..ce374b4f99 100644
+--- a/src/entrypoints/machinery/lib/update-follow-up.ts
++++ b/src/entrypoints/machinery/lib/update-follow-up.ts
+@@ -17,9 +17,9 @@
+  *
+  * `validate-pull-request.ts` calls this once, and only when the first-stage check has
+  * said this pull request deploys a release's machinery exactly (`--update-exempt` is not
+- * empty). That is the earliest moment the overwrite commit is known to be the release's,
+- * and it is before the branch can merge — the update run does not merge a tree whose
+- * paths it replaced, so the follow-up has the merge still ahead of it.
++ * empty). It calls it before CI is asked for, and writes no passing check unless the
++ * answer is `done`: a validation that is cancelled or fails part-way must not leave a
++ * green head with no follow-up (#2203).
+  */
+ import { followUpBody, followUpMarker, followUpTitle, followUpTitleQuery } from "../../../domain/machinery/update-follow-up.ts";
+ import { closeStandingFollowUp, ensureFollowUpIssue, type FollowUpOutcome } from "./follow-up-issue.ts";
+@@ -50,7 +50,7 @@ export interface FollowUpFiling {
+  * an issue saying so would be one per release forever.
+  */
+ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
+-  const nothing = { number: 0, opened: false, why: "" } as const;
++  const nothing = { done: true, number: 0, opened: false } as const;
+ 
+   const read = overwrittenByTheUpdate({
+     root: filing.headTree,
+@@ -64,13 +64,15 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
+       `WARN the paths this update replaced could not be established in ${filing.headTree}: ${read.why} — ` +
+         `no follow-up issue was opened for #${filing.pullRequest}`,
+     );
+-    return { number: 0, opened: false, why: read.why };
++    return { done: false, why: read.why };
+   }
+   const left = modifiedLeftovers({ root: filing.headTree, base: read.base, target: read.target });
+   if ("why" in left) {
+-    log(`WARN the files the update left for a person could not be established: ${left.why} — the issue names none`);
++    // Not an empty list: an issue filed without these would read as the whole of the work.
++    log(`WARN the files the update left for a person could not be established: ${left.why}`);
++    return { done: false, why: left.why };
+   }
+-  const modified = "why" in left ? [] : left.modified;
++  const { modified } = left;
+   // Only the refused paths still on the head: one a person already deleted is settled.
+   const refused = read.trail.refused.filter(
+     (path) => git(filing.headTree, ["cat-file", "-e", `HEAD:${path}`]).code === 0,
+diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
+index 0cc8191852..fb6baf57c6 100644
+--- a/src/entrypoints/machinery/patrol-turns.test.ts
++++ b/src/entrypoints/machinery/patrol-turns.test.ts
+@@ -389,9 +389,9 @@ describe("escalationBody without a refusal text", () => {
+     expect(body).toContain("GitHub gave no reason for the refusals. Check the dispatch workflow.");
+   });
+ 
+-  test("for a validation says no CI run started for the head commit", () => {
++  test("for a validation says no verdict reached the head commit", () => {
+     const body = escalationBody({ agent: "validation", type: "pr", attempts: 3, notify: "alice" });
+-    expect(body).toContain("no CI run started for the head commit");
++    expect(body).toContain("no validation verdict reached the head commit");
+   });
+ });
+ 
+@@ -1148,6 +1148,8 @@ describe("patrol-turns.ts", () => {
+         listed?: { body?: string; created_at?: string };
+         /** When the head commit was made. */
+         headCommittedAt?: string;
++        /** The pull request's head branch is in a fork. */
++        fork?: boolean;
+         /** Replaces the answer to the validation dispatch. */
+         dispatchAnswer?: Partial<FakeGhRule>;
+         /** The newest `Atomaton PR Entry` run's URL when it was a `startup_failure`; the fake does not run `--jq`. */
+@@ -1171,6 +1173,7 @@ describe("patrol-turns.ts", () => {
+             headRefName: "atomaton/issue-1",
+             baseRefName: "main",
+             state: "OPEN",
++            isCrossRepository: options.fork === true,
+             mergeStateStatus: "BLOCKED",
+             body: "",
+             labels: [],
+@@ -1364,7 +1367,7 @@ describe("patrol-turns.ts", () => {
+         created_at: hoursAgo(2),
+       };
+     }
+-    const FAILED = [{ name: "check", status: "completed", conclusion: "failure", completed_at: hoursAgo(2) }];
++    const FAILED = [{ name: "atomaton-check", status: "completed", conclusion: "failure", external_id: "atomaton-mirror", completed_at: hoursAgo(2) }];
+ 
+     test("an agent's pull request whose CI already ran still has its unanswered handoff picked up", () => {
+       const r = run(
+@@ -1406,8 +1409,21 @@ describe("patrol-turns.ts", () => {
+       expect(dispatched(r.ghCalls)).toBeUndefined();
+     });
+ 
+-    test("whose head already has a check run is left alone", () => {
+-      const r = run(PASS, pullRequestRules([validationHold(902, 2)], { checkRuns: [{ name: "check", status: "completed", conclusion: "success", completed_at: hoursAgo(1) }] }));
++    // #2203: the validation was cancelled after CI started, so nothing it owes the head exists.
++    test("whose CI finished and left no verdict and no wait record is validated again", () => {
++      const r = run(
++        PASS,
++        pullRequestRules([validationHold(902, 2)], {
++          checkRuns: [{ name: "atomaton-check", status: "completed", conclusion: "success", external_id: "a-job-uuid", completed_at: hoursAgo(1) }],
++          ciRuns: [ciRun("completed", "success")],
++        }),
++      );
++      expect(r.status).toBe(0);
++      expect(dispatched(r.ghCalls)).toContain("number=5");
++    });
++
++    test("whose head is a fork's is not validated", () => {
++      const r = run(PASS, pullRequestRules([validationHold(902, 2)], { fork: true }));
+       expect(r.status).toBe(0);
+       expect(dispatched(r.ghCalls)).toBeUndefined();
+     });
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index ad0f6973fa..bb4f6fc776 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -316,7 +316,7 @@ function stripClosedNode(node: OpenNode, repo: string): void {
+  * appending notices to its own context fails faster each time.
+  */
+ const NO_REFUSAL_TEXT = "GitHub gave no reason for the refusals. Check the dispatch workflow.";
+-const NO_CI_STARTED = "GitHub gave no reason, and no CI run started for the head commit.";
++const NO_VERDICT = "GitHub gave no reason, and no validation verdict reached the head commit.";
+ 
+ export function redispatchRecordBody(agent: string, attempt: number, refusal?: string): string {
+   return withLLMContext(
+@@ -345,7 +345,7 @@ export function validationRecordBody(attempt: number, refusal?: string, entryFai
+     [
+       PATROL_TAG.write(PATROL_REDISPATCHED),
+       "",
+-      "Atomaton: no CI run was ever started for this pull request's head commit, so the patrol started " +
++      "Atomaton: no validation verdict is on this pull request's head commit, so the patrol started " +
+         `validation again (attempt ${attempt} of ${PATROL_ATTEMPT_LIMIT}).`,
+       ...entryFailureLines(entryFailure),
+       ...(refusal === undefined ? [] : ["", "GitHub refused this attempt:", "", "```text", refusal.replaceAll("```", "'''"), "```"]),
+@@ -471,7 +471,7 @@ export function escalationBody(args: {
+       ...(args.lastRefusal === undefined
+         ? args.recordFailed === true
+           ? []
+-          : ["", args.agent === "validation" ? NO_CI_STARTED : NO_REFUSAL_TEXT]
++          : ["", args.agent === "validation" ? NO_VERDICT : NO_REFUSAL_TEXT]
+         : ["", "GitHub's last answer:", "", "```text", args.lastRefusal.replaceAll("```", "'''"), "```"]),
+       ...entryFailureLines(args.entryFailure),
+       "",
+@@ -605,8 +605,8 @@ type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children"
+  *     else from the later of the pull request's creation and its head commit — so the entry
+  *     workflow's own start gets its window first and is not started twice;
+  *   - no run for the node is queued or running, a validation included (`liveRunForNode`);
+- *   - nothing was ever started for the head commit (`headStarted`), or what was started has
+- *     since concluded differently from the mirror on the head (a Re-run of CI's run).
++ *   - no validation's verdict is on the head (`headVerdictWritten`) — whatever CI did
++ *     there — or the verdict's mirror disagrees with CI's run as it stands now (a Re-run).
+  *
+  * Whose turn it is does not enter, except for a hold: starting CI takes nobody's turn, and a
+  * head with no required check cannot be merged whoever holds it.
+@@ -639,15 +639,16 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
+   }
+   if (live.live) return "skipped";
+ 
+-  const { standing: pullRequest, refs } = gatherMergeSignals(repo, number, (why) => {
++  const { standing: pullRequest, refs, headVerdictWritten } = gatherMergeSignals(repo, number, (why) => {
+     throw new Error(why);
+   });
+-  // A head CI has already answered for is validated again only when its mirror disagrees
+-  // with CI's run as it stands now — a person's Re-run changes the run and nothing on the head.
++  // Not `headStarted`: a validation cancelled after CI started leaves CI's checks green and
++  // everything it does besides CI undone (#2203). A head with a verdict is validated again
++  // only when its mirror disagrees with CI's run — a person's Re-run changes nothing on the head.
+   const mirrorBehind = pullRequest.checks.some((check) => check.stale);
+-  if (!pullRequest.isOpen || (pullRequest.headStarted && !mirrorBehind)) {
++  if (!pullRequest.isOpen || (headVerdictWritten && !mirrorBehind)) {
+     // Not an unvalidated head: the ordinary judgement (a standing handoff) is still owed.
+-    log(`#${number}: the head already had CI started or the pull request is closed, so no validation is restarted`);
++    log(`#${number}: the head already carries a validation's verdict or the pull request is closed, so no validation is restarted`);
+     return undefined;
+   }
+   // A push that just moved the head has not had its window yet. Without a hold nothing dates
+@@ -719,6 +720,19 @@ function restartValidation(
+   branch: string,
+   options: { head: string; ciRun?: number; ask?: string; askedByPerson?: boolean },
+ ): Verdict | undefined {
++  // Here rather than at the callers, so no restart can go out without it: the validation is
++  // given a branch NAME, and a fork's name resolves to this repository's branch of that
++  // name, whose verdict would then be written on the fork's head.
++  const origin = readPullRequest<{ isCrossRepository?: boolean }>(repo, number, ["isCrossRepository"]);
++  if (!origin.known) {
++    log(`#${number}: whether the head is a fork's did not answer (${origin.why}), so nothing is restarted`);
++    return "skipped";
++  }
++  if (origin.value.isCrossRepository !== false) {
++    log(`#${number}: the head is a fork's, so no validation is restarted`);
++    return undefined;
++  }
++
+   const records = patrolRecords(standing.comments);
+   if (records.escalated) return undefined;
+   const entryFailure = startupFailedEntryRun(repo, branch);
+@@ -742,7 +756,7 @@ function restartValidation(
+       entryFailure,
+     });
+     log(
+-      `#${number}: ${records.attempts} validation restarts and no CI run, so ` +
++      `#${number}: ${records.attempts} validation restarts and no verdict, so ` +
+         `${told ? "a person was told" : "nothing was written"}`,
+     );
+     return told ? "escalated" : "skipped";
+@@ -776,7 +790,7 @@ function restartValidation(
+  * pointer to a notice, so a failed read must not change what the patrol does).
+  *
+  * Such a run has no job and, being `pull_request_target`, carries the base branch's SHA — so
+- * it never makes `headStarted` true, which is why the patrol can still start validation.
++ * it leaves no verdict on the head, which is why the patrol can still start validation.
+  */
+ function startupFailedEntryRun(repo: string, branch: string): string | undefined {
+   const read = ghRead(
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index c040988d18..d0745a994c 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -19,6 +19,9 @@ import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
+ import { MIRROR_EXTERNAL_ID } from "../../domain/delivery/standing-verdict.ts";
+ import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
+ import { findReusableCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
++import { ASSET_NAME } from "./lib/release-files.ts";
++import { BASE, TARGET, overwriteHistory } from "./testing/overwrite-history.ts";
++import { zipOf } from "./testing/update-fixture.ts";
+ import { reportsFor, verifyOverwrite } from "./verify-update-overwrite.ts";
+ 
+ /**
+@@ -378,6 +381,11 @@ describe("notifyCiWaiting, through the whole script", () => {
+     agents?: string[];
+     extraRules?: FakeGhRule[];
+     headTree?: Record<string, string>;
++    /**
++     * For an exempted update given no `headTree`: whether its overwrite replaced something
++     * this repository had written. `false` leaves nothing to follow up.
++     */
++    overwrote?: boolean;
+     /** What `validate-deliverable.ts` would have said when it could not check the tree. */
+     cannotCheck?: string;
+     /**
+@@ -435,6 +443,11 @@ describe("notifyCiWaiting, through the whole script", () => {
+     const agents = options.agents ?? [];
+     const extraRules = options.extraRules ?? [];
+     const headTreeFiles = options.headTree ?? {};
++    // An exempted pull request is an update, so its tree has to carry an overwrite to read.
++    const history =
++      (options.update?.exempt ?? "") !== "" && options.headTree === undefined
++        ? overwriteHistory({ adopter: options.overwrote === true })
++        : undefined;
+     // One read, scoped to the workflow. It is NOT filtered by `head_sha` any more: the
+     // run this script dispatches is on the default branch, and the commit under test is
+     // in its title.
+@@ -521,6 +534,15 @@ describe("notifyCiWaiting, through the whole script", () => {
+       // the script red (#1987). Only `the mirrored check` tests override this, in front.
+       { match: ["POST", "check-runs"], stdout: "{}" },
+       { match: ["PATCH", "check-runs"], stdout: "{}" },
++      // The follow-up of an exempted update: the two releases its history names, and the issue.
++      ...(history === undefined
++        ? []
++        : [
++            { match: ["v0.1.0", "release", "download"], writes: [{ name: ASSET_NAME, from: zipOf("base.zip", "v0.1.0", BASE) }] },
++            { match: ["v0.2.0", "release", "download"], writes: [{ name: ASSET_NAME, from: zipOf("target.zip", "v0.2.0", TARGET) }] },
++            { match: ["issue", "list"], stdout: "[]" },
++            { match: ["issue", "create"], stdout: "https://github.com/o/r/issues/1502\n" },
++          ]),
+     ];
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-validate-"));
+     // No `checks.your_workflow`: the SHIPPED check workflow, which is the arm #832
+@@ -589,7 +611,7 @@ describe("notifyCiWaiting, through the whole script", () => {
+           "--def-dir", defDir,
+           "--deliverable-report", report,
+           "--cannot-check", cannotCheck,
+-          "--head-tree", headTreeDir,
++          "--head-tree", history ?? headTreeDir,
+           "--definitions-report", definitionsReport,
+           "--update-report", updateReport,
+           "--update-exempt", updateExempt,
+@@ -616,11 +638,15 @@ describe("notifyCiWaiting, through the whole script", () => {
+         out: parseGithubOutput(readFileSync(outputFile, "utf8")),
+       };
+     } finally {
++      if (history !== undefined) removeTemp(history);
+       removeTemp(dir);
+       removeTemp(configDir);
+     }
+   }
+ 
++  /** The fields of every check-run write this validation made. */
++  const mirrored = (calls: string[][]): string[] => calls.filter((call) => call.some((arg) => arg.includes("check-runs"))).flat();
++
+   const waiting = (bodies: string[]): string | undefined =>
+     bodies.find((body) => body.includes("CI is running on this pull request"));
+ 
+@@ -1076,26 +1102,48 @@ jobs:
+   }, WAIT);
+ 
+   /**
+-   * The follow-up (#1374): the first-stage exemption is the moment the head's machinery is
+-   * known to be the release's, and it is where the replaced paths are read back.
+-   *
+-   * What this pins is the wiring rather than the filing — the release download is a
+-   * network seam, and `lib/update-follow-up.test.ts` covers the whole path with it
+-   * injected. Here the tree is a real checkout whose history carries no update commit,
+-   * so the recomputation refuses: no issue reaches `gh`, and the run still ends green,
+-   * because a follow-up that could not be established is not a CI verdict.
++   * The follow-up (#1374, #2203): filed before CI is asked for, and no passing check
++   * without it. The head tree is a real update history and the releases are real assets,
++   * so the script reads both as it does in a runner.
+    */
+-  test("an exempted update reads its own history for the follow-up, and refuses rather than opening one", () => {
++  const exempted = { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" };
++
++  test("the follow-up issue stands before CI is dispatched, on a run that stops to wait for it", () => {
++    const v = runValidation({ asked: false, update: exempted, overwrote: true });
++    const at = (first: string, second: string) => v.ghCalls.findIndex((call) => call[0] === first && call[1] === second);
++    expect(v.out.parked).toBe("true");
++    expect(at("issue", "create")).toBeGreaterThanOrEqual(0);
++    expect(at("issue", "create")).toBeLessThan(at("workflow", "run"));
++  }, WAIT);
++
++  test("an update with nothing to restore goes green with no issue", () => {
++    const v = runValidation({ update: exempted, existing: ciActionRun("completed", "success") });
++    expect(v.ghCalls.filter((call) => call[0] === "issue" && call[1] === "create")).toEqual([]);
++    expect(v.out.conclusion).toBe("success");
++    expect(mirrored(v.ghCalls)).toContain("conclusion=success");
++  }, WAIT);
++
++  test.each([
++    ["searched for", { match: ["issue", "list"], code: 1, stderr: "HTTP 403: search refused" }],
++    ["created", { match: ["issue", "create"], code: 1, stderr: "HTTP 403: create refused" }],
++  ])("a follow-up that cannot be %s is a red check with the reason, and CI is not asked for", (_what, refusal) => {
++    const v = runValidation({ asked: false, update: exempted, overwrote: true, extraRules: [refusal] });
++    expect(dispatchedCi(v.ghCalls)).toBe(false);
++    expect(mirrored(v.ghCalls)).toContain("conclusion=failure");
++    expect(mirrored(v.ghCalls)).not.toContain("conclusion=success");
++    expect(v.comments.join("\n")).toContain(refusal.stderr);
++  }, WAIT);
++
++  test("an update whose history says nothing about the overwrite is not passed", () => {
+     const v = runValidation({
+       asked: false,
+-      update: { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" },
++      update: exempted,
+       headTree: { ".github/workflows/atomaton-check.yml": "name: check\n" },
+       headTreeGit: true,
+       existing: ciActionRun("completed", "success"),
+     });
+-    expect(v.status).toBe(0);
+-    expect(v.stderr).toContain("no follow-up issue was opened");
+-    expect(v.ghCalls.filter((call) => call[0] === "issue" && call[1] === "create")).toEqual([]);
++    expect(mirrored(v.ghCalls)).toContain("conclusion=failure");
++    expect(v.comments.join("\n")).toContain("the follow-up issue for what this update replaced could not be established");
+   }, WAIT);
+ 
+   /**
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index 01607ddade..2d3089feeb 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -1562,6 +1562,25 @@ function main(): void {
+     );
+   }
+ 
++  // What the update replaced, filed for a person to restore (#1374). An update overwrites
++  // the delivery tree with the release's files, so what this repository had written there
++  // is recomputed from the overwrite commit's own parent — never from the pull request's
++  // body, which is a claim — and filed as one issue per branch, which a re-validation finds.
++  //
++  // Here, before CI is asked for (#2203): a validation that stops to wait for CI returns
++  // below, and one cancelled after writing the checks would leave a green head with no
++  // issue. A follow-up that could not be established is therefore no pass. A tree that is
++  // already red keeps its own problems as the reason. Not moved to CI's green side: that
++  // is a second place filing the same issue, and CI would need to write issues.
++  if (updateExempt !== "") {
++    const followUp = fileUpdateFollowUp({ repo, pullRequest: Number(values.number ?? 0), branch, headTree });
++    if (!followUp.done) {
++      const why = `the follow-up issue for what this update replaced could not be established: ${followUp.why}`;
++      log(`${why}`);
++      if (machineryProblems.length === 0 && deliverableProblems.length === 0) cannotCheck = why;
++    }
++  }
++
+   // Not dispatched at all when the deliverable itself is inconsistent. CI would
+   // either fail for an unrelated-looking reason or pass and say nothing, and the
+   // verdict is decided either way: `decideValidationOutcome` reads the problems
+@@ -1862,31 +1881,6 @@ function main(): void {
+     closeAsk({ repo, number: values.number ?? "", askId, closing: { kind: "never-run", reason: outcome.summary }, log });
+   }
+ 
+-  // The update's follow-up, and the one thing the first-stage check makes possible
+-  // (#1374).
+-  //
+-  // An update overwrites the delivery tree with the release's own files, so a path this
+-  // repository had written itself is replaced by the release's copy. The verdict above
+-  // says the machinery a passing update deploys is the release's, byte for byte; what it
+-  // cannot say is what the copy replaced. That is recomputed from the overwrite commit's
+-  // own parent — never from the pull request's body, which is a claim — and filed as one
+-  // issue per branch, so a re-validation finds the issue it would have written rather
+-  // than opening another.
+-  //
+-  // Gated on the first stage's answer and not on the whole verdict: the restoring work is
+-  // the same whether CI is green yet, and filing earlier is the safe direction, because
+-  // the branch must not merge with the paths still missing. A pull request that is not an
+-  // update writes nothing here — `updateExempt` is empty for it, and there would be no
+-  // overwrite commit to read.
+-  if (updateExempt !== "") {
+-    fileUpdateFollowUp({
+-      repo,
+-      pullRequest: Number(values.number ?? 0),
+-      branch,
+-      headTree,
+-    });
+-  }
+-
+   writeStepOutput({
+     next_agent: outcome.next === undefined ? "" : addresseeName(outcome.next.agent),
+     // How the thread carries the request this verdict hands the turn to (#1230). The
