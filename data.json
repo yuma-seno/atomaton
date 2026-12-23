@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T19:18:38.918Z",
-  "runNumber": "2022",
+  "generatedAt": "2026-12-23T19:19:03.451Z",
+  "runNumber": "3951",
   "truncated": [],
   "issues": [
     {
@@ -4059,6 +4059,51 @@
       ]
     },
     {
+      "number": 2198,
+      "title": "マージ後に起こす依頼のコメント投稿が失敗すると、判定されないまま Issue が閉じられるか集約に回る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2198",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T19:19:02Z",
+      "prs": [
+        {
+          "number": 2200,
+          "title": "マージ後にエージェントを起こせなかったときは、Issue を開いたままにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2200",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T19:15:10Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2198
+          ]
+        }
+      ]
+    },
+    {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1759",
@@ -4103,51 +4148,6 @@
           "agent": "reviewer",
           "issues": [
             1759
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2198,
-      "title": "マージ後に起こす依頼のコメント投稿が失敗すると、判定されないまま Issue が閉じられるか集約に回る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2198",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T19:17:09Z",
-      "prs": [
-        {
-          "number": 2200,
-          "title": "マージ後にエージェントを起こせなかったときは、Issue を開いたままにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2200",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T19:15:10Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2198
           ]
         }
       ]
@@ -4273,7 +4273,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T19:17:48Z",
+          "updatedAt": "2026-12-23T19:18:59Z",
           "prs": [
             {
               "number": 2222,
@@ -4511,6 +4511,27 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T15:51:21Z",
+      "prs": []
+    },
+    {
+      "number": 2223,
+      "title": "request_close_issue がツール一覧にあるのに「No such tool available」で呼べない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2223",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T19:18:44Z",
       "prs": []
     },
     {
@@ -42954,6 +42975,31 @@
   ],
   "unlinkedPrs": [
     {
+      "number": 2192,
+      "title": "イベントで動く 3 つの workflow の読みを減らす（Run Watch・Manual Comment・Sub-Issue Closed）",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2192",
+      "state": "OPEN",
+      "turnState": "needs",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T19:19:00Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "reviewer",
+      "issues": []
+    },
+    {
       "number": 2221,
       "title": "release: declare 0.45.28",
       "url": "https://github.com/yuma-seno/atomaton/pull/2221",
@@ -42990,31 +43036,6 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "issues": []
-    },
-    {
-      "number": 2192,
-      "title": "イベントで動く 3 つの workflow の読みを減らす（Run Watch・Manual Comment・Sub-Issue Closed）",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2192",
-      "state": "OPEN",
-      "turnState": "needs",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "updatedAt": "2026-12-23T18:34:06Z",
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "reviewer",
       "issues": []
     },
     {
