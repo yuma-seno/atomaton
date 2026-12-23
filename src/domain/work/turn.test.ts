@@ -61,9 +61,8 @@ describe("endingOf", () => {
    * the park), because the label rule reads the difference.
    *
    * Read from the thread's links (#1118), not from what the run did: a run that left
-   * a launched child or a pull request under its node parks however it ended, and one
-   * that left nothing under way hands back however many dispatches it made. The count
-   * carries that narrowing (#1278) — a child nobody started is not in it.
+   * a sub-issue or pull request open under its node parks however it ended, and one
+   * that left nothing open hands back however many dispatches it made (#2060).
    */
   test("work still under way under the node parks the turn", () => {
     expect(endingFor({ openUnder: 1, reported: false }).ended).toBe("parked");

@@ -125,7 +125,7 @@ export type Ending =
    *
    * Named apart from `handed-off` because the two hold the node differently: a
    * hand-off moves this node to the next agent, while a park leaves it held by
-   * this run's own machinery until the children finish — the label stays on
+   * this run's own machinery until what is under it closes — the label stays on
    * (`shouldReleaseGuard`), and the aggregation re-invocation is the collection
    * of the parked turn, not a new one. See `domain/work/thread.ts`'s `waiting`.
    */
