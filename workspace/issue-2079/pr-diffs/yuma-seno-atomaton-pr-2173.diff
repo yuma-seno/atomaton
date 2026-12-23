@@ -1,9 +1,117 @@
+diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
+index 3a1d676af..2ee615565 100644
+--- a/src/adapters/actions/dispatch-targets.ts
++++ b/src/adapters/actions/dispatch-targets.ts
+@@ -77,6 +77,7 @@ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import { isIssueBranch } from "../../adapters/github/branch-placement.ts";
+ import { mergeMightDeploy, resolveDeployJobs, type DeployTrigger } from "../../domain/delivery/deploy-jobs.ts";
+ import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, ISSUE_CLOSED_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
++import { heldFromAutoWake } from "../github/awaited-issues.ts";
+ 
+ // Every workflow name this module starts is a constant in
+ // `domain/delivery/shipped-workflows.ts`, not a string here. They were declared here, in
+@@ -376,6 +377,14 @@ export function dispatchPostMergeAgent(
+   agent: string,
+   notify?: string,
+ ): DispatchOutcome {
++  // A merge is not a person asking for this issue, so a wait holds it as running work
++  // would. An unread wait is held too: starting is the answer that cannot be taken back.
++  try {
++    if (heldFromAutoWake(repo, subIssueNum)) return "refused-busy";
++  } catch (error) {
++    console.error(`could not read what #${subIssueNum} waits for, so ${agent} was not started: ${(error as Error).message}`);
++    return "refused-busy";
++  }
+   return dispatchDirective(repo, subIssueNum, agent, {
+     context: `the pull request for #${subIssueNum} was merged, so ${agent} was to judge whether it satisfies the issue`,
+     // The tag the merged pull request carries, when it carried one: that is the person
+diff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts
+index 74c04e702..37e9fd467 100644
+--- a/src/adapters/aggregation.test.ts
++++ b/src/adapters/aggregation.test.ts
+@@ -400,6 +400,22 @@ describe("aggregation.ts dispatch gate", () => {
+     expect(ghCalls.some((c) => c.includes("comment") && c.some((a) => a.includes("was not started")))).toBe(false);
+   });
+ 
++  for (const [held, tags] of [
++    ["waiting for an open environment issue", "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=40 -->"],
++    ["held after one closed unfixed", "<!-- atomaton:ended=done answers=0 run=0 -->\n<!-- atomaton:unfixed=40 -->"],
++  ] as const) {
++    test(`a parent ${held} is not woken, and nothing is claimed`, () => {
++      const thread: FakeGhRule = {
++        match: ["api", "issues/5/comments", "--paginate"],
++        stdout: JSON.stringify([{ id: 3, body: tags, user: { type: "Bot" } }]),
++      };
++      const { kind, ghCalls } = runGate([...NO_SIBLINGS, thread, DISPATCH_WORKS, PARENT_IS_OPEN]);
++      expect(kind).toBe("parent-held");
++      expect(wroteMarker(ghCalls)).toBe(false);
++      expect(dispatched(ghCalls)).toBe(false);
++    });
++  }
++
+   test("siblings still open is `waiting`, and nothing is claimed", () => {
+     const { kind, ghCalls } = runGate([
+       ...subIssues(11),
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index a6eea1ef1..1ad9221ab 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -37,6 +37,7 @@
+  */
+ import { gh } from "./github/gh.ts";
+ import { countOpenSiblings } from "./github/sibling-check.ts";
++import { heldFromAutoWake } from "./github/awaited-issues.ts";
+ import { dispatchRunner } from "./actions/dispatch.ts";
+ import { resolveNotify } from "./github/notify.ts";
+ import { AGGREGATED_TAG, DISPATCHES_TAG, DISPATCH_TAG, STOP_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
+@@ -200,7 +201,13 @@ export type DispatchGateResult =
+    * gate posts the reason on the parent's thread, which is why this kind carries no
+    * `why`: `withNotice`'s shape already says what a person can do about it.
+    */
+-  | { kind: "parent-stopped" };
++  | { kind: "parent-stopped" }
++  /**
++   * The parent waits for an environment issue, or one closed unfixed and a person holds
++   * it, so no atomaton was started and no marker written. Whatever ends the wait has its
++   * own route: the close resumes the parent, or a person was already told.
++   */
++  | { kind: "parent-held" };
+ 
+ /** True when the atomaton was not started and something is left undone. */
+ export function needsAttention(result: DispatchGateResult): boolean {
+@@ -273,6 +280,11 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
+         `since, so no agent was started. Nothing will start it on its own: comment \`!resume\` on ${which} ` +
+         `to run the aggregation. The reason is on the thread.`
+       );
++    case "parent-held":
++      return (
++        `All sub-tasks of ${which} complete, but ${which} is waiting for an environment issue, or one it ` +
++        `waited for closed unfixed, so no agent was started.`
++      );
+   }
+ }
+ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Promise<DispatchGateResult> {
+@@ -430,6 +442,14 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
+     return stoppedParentNotice(opts, standing.standingStop.id);
+   }
+ 
++  try {
++    if (heldFromAutoWake(opts.repo, opts.parent)) return { kind: "parent-held" };
++  } catch (error) {
++    const why = `could not read what #${opts.parent} waits for: ${(error as Error).message}`;
++    console.error(why);
++    return withNotice(opts, { kind: "undetermined", why });
++  }
++
+   // The exit code matters here too, and used to be discarded.
+   //
+   // The read above is guarded, with five lines explaining why: not finding the
 diff --git a/src/adapters/github/awaited-issues.ts b/src/adapters/github/awaited-issues.ts
 new file mode 100644
-index 000000000..3b91babfc
+index 000000000..7de30dd70
 --- /dev/null
 +++ b/src/adapters/github/awaited-issues.ts
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,60 @@
 +/**
 + * awaited-issues.ts — the environment issues a node's turn is parked on.
 + *
@@ -13,29 +121,56 @@ index 000000000..3b91babfc
 + */
 +import { actorOfUserType } from "./actor.ts";
 +import { listComments } from "./comment-list.ts";
-+import { AWAITS_TAG, ENDED_TAG, isQuotation } from "./tags.ts";
++import { AWAITS_TAG, ENDED_TAG, TOOK_TAG, UNFIXED_TAG, isQuotation } from "./tags.ts";
 +import { readTargetState } from "./target-state.ts";
 +
-+/**
-+ * The open issues `number` is waiting for. Throws when the thread or an issue cannot be
-+ * read: an unanswered read is not "waiting for nothing".
-+ */
-+export function awaitedOpenOn(repo: string, number: number): number[] {
++/** What the thread records about waiting: the issues awaited, and a handover no run has taken up. */
++function readWaits(repo: string, number: number): { awaited: Set<number>; unfixed: boolean } {
 +  const awaited = new Set<number>();
++  let unfixed = false;
 +  for (const { body = "", user } of listComments(repo, number)) {
 +    // A tag is a record only where the machinery wrote it, so no person can park a node.
 +    if (actorOfUserType(user?.type) === "person" || isQuotation(body)) continue;
++    if (TOOK_TAG.readProse(body) !== undefined) unfixed = false;
++    if (UNFIXED_TAG.readProse(body) !== undefined) unfixed = true;
 +    const on = AWAITS_TAG.readProse(body);
 +    if (on !== undefined) awaited.add(on);
 +    // Any other ending (a `/stop`, a run that handed the node back) ends the wait, or a
 +    // node a person holds would read as working until the environment issue closed.
 +    else if ((ENDED_TAG.readProse(body)?.verb ?? "waiting") !== "waiting") awaited.clear();
 +  }
++  return { awaited, unfixed };
++}
++
++function stillOpen(repo: string, awaited: Set<number>): number[] {
 +  return [...awaited].filter((issue) => {
 +    const state = readTargetState(issue, repo);
 +    if (!state.known) throw new Error(`could not read awaited issue #${issue}: ${state.why}`);
 +    return state.state === "open";
 +  });
++}
++
++/**
++ * The open issues `number` is waiting for. Throws when the thread or an issue cannot be
++ * read: an unanswered read is not "waiting for nothing".
++ */
++export function awaitedOpenOn(repo: string, number: number): number[] {
++  return stillOpen(repo, readWaits(repo, number).awaited);
++}
++
++/** Whether `number` still records `issue` as awaited, whatever state that issue is in now. */
++export function recordsWaitOn(repo: string, number: number, issue: number): boolean {
++  return readWaits(repo, number).awaited.has(issue);
++}
++
++/**
++ * Whether the machinery must not start anything on `number` by itself: it waits for an open
++ * environment issue, or one closed unfixed and no run has taken the node since. A person's
++ * command is not asked this. Throws as `awaitedOpenOn` does.
++ */
++export function heldFromAutoWake(repo: string, number: number): boolean {
++  const { awaited, unfixed } = readWaits(repo, number);
++  return unfixed || stillOpen(repo, awaited).length > 0;
 +}
 diff --git a/src/adapters/github/comment-list.ts b/src/adapters/github/comment-list.ts
 new file mode 100644
@@ -145,10 +280,10 @@ index 9475a94fe..7bdea8edf 100644
          `lockAbandoned("o/r", 42, ` +
            `{ claim: { ask: 55, run: 900, at: ${JSON.stringify(parkedAt)} }, ` +
 diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
-index bd2ca10ee..d48594ffb 100644
+index bd2ca10ee..ed08e2d1e 100644
 --- a/src/adapters/github/tags.ts
 +++ b/src/adapters/github/tags.ts
-@@ -405,6 +405,8 @@ export const PARENT_ISSUE_TAG = numericTag("parent-issue");
+@@ -405,12 +405,19 @@ export const PARENT_ISSUE_TAG = numericTag("parent-issue");
   * Read when the environment issue closes, to resume the waiting one.
   */
  export const WAITING_ISSUE_TAG = numericTag("waiting-issue");
@@ -157,6 +292,17 @@ index bd2ca10ee..d48594ffb 100644
  /**
   * On the comment that resumes a waiting issue: the environment issue whose close wrote it.
   * Its presence on the thread is what keeps a second close of the same issue from
+  * resuming the waiter twice.
+  */
+ export const RESUMED_BY_TAG = numericTag("resumed-by");
++/**
++ * On the handover written when an awaited environment issue closed unfixed. Until a run
++ * claims the node after it, the machinery starts nothing on the node by itself.
++ */
++export const UNFIXED_TAG = numericTag("unfixed");
+ /** Who to `@mention` on completion/escalation. */
+ export const NOTIFY_TAG = stringTag("notify", LOGIN_PATTERN);
+ /** Which agent originally created a PR (for post-merge/rejection re-invocation). */
 diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
 index 0cb000a9a..95b1ebbe1 100644
 --- a/src/adapters/github/thread.ts
@@ -367,6 +513,42 @@ index 1bb2c2ff8..e63a55e0b 100644
 -  return { launchedOpenUnder: pullRequests + working };
 +  return { launchedOpenUnder: pullRequests + working + (siblings.awaited?.length ?? 0) };
  }
+diff --git a/src/entrypoints/machinery/dispatch-post-merge.test.ts b/src/entrypoints/machinery/dispatch-post-merge.test.ts
+index 368e694bb..fdcc82708 100644
+--- a/src/entrypoints/machinery/dispatch-post-merge.test.ts
++++ b/src/entrypoints/machinery/dispatch-post-merge.test.ts
+@@ -153,6 +153,18 @@ describe("dispatch-post-merge.ts", () => {
+     expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+   });
+ 
++  test("an issue waiting for an environment issue is not re-invoked, and is not aggregated", () => {
++    const awaiting = "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=40 -->";
++    const r = run(BODY, [
++      { match: ["api", "issues/17/comments", "--paginate"], stdout: JSON.stringify([{ id: 3, body: awaiting, user: { type: "Bot" } }]) },
++      { match: ["workflow", "run"] },
++      open,
++    ]);
++    expect(r.status).toBe(0);
++    expect(r.output).toContain("reinvoked=true");
++    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
++  });
++
+   test("with work under the issue running, says so on the thread and keeps the aggregate job down", () => {
+     const r = run(BODY, [
+       { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
+diff --git a/src/entrypoints/machinery/dispatch-post-merge.ts b/src/entrypoints/machinery/dispatch-post-merge.ts
+index a08022616..68a7f03a0 100644
+--- a/src/entrypoints/machinery/dispatch-post-merge.ts
++++ b/src/entrypoints/machinery/dispatch-post-merge.ts
+@@ -107,7 +107,7 @@ function main(): void {
+       if (outcome === "refused-busy") {
+         // `reinvoked` stands the aggregate job down, and it has to here too: nothing
+         // judged this issue, so it is not to be reported upward as finished.
+-        say(`Work under #${handoff.parentIssue} is running, so ${addresseeName(handoff.agent)} was not started; the parent is not aggregated.`);
++        say(`#${handoff.parentIssue} is busy or waiting, so ${addresseeName(handoff.agent)} was not started; the parent is not aggregated.`);
+         writeStepOutput({ reinvoked: true });
+       } else if (outcome === "dispatched") {
+         say(`Re-invoked ${addresseeName(handoff.agent)} on #${handoff.parentIssue} to judge the merge.`);
 diff --git a/src/entrypoints/machinery/lib/thread-standing.test.ts b/src/entrypoints/machinery/lib/thread-standing.test.ts
 index 2f725c0c5..52325360d 100644
 --- a/src/entrypoints/machinery/lib/thread-standing.test.ts
@@ -429,7 +611,7 @@ index 3ad66fb9f..c79600292 100644
      const comments = [marker(900, "reviewer", 3), validationHold(902, 1)];
      const r = run(PASS, rules(comments));
 diff --git a/src/entrypoints/machinery/resume-waiting-issue.test.ts b/src/entrypoints/machinery/resume-waiting-issue.test.ts
-index dae6670c3..92e45acaa 100644
+index dae6670c3..30923c964 100644
 --- a/src/entrypoints/machinery/resume-waiting-issue.test.ts
 +++ b/src/entrypoints/machinery/resume-waiting-issue.test.ts
 @@ -14,7 +14,8 @@ function run(rules: FakeGhRule[]) {
@@ -458,11 +640,12 @@ index dae6670c3..92e45acaa 100644
  ];
  
  describe("resume-waiting-issue.ts", () => {
-@@ -43,13 +50,36 @@ describe("resume-waiting-issue.ts", () => {
+@@ -43,13 +50,64 @@ describe("resume-waiting-issue.ts", () => {
      expect(r.dispatched).toBe(false);
    });
  
 -  test("not planned starts nothing", () => {
+-    const r = run([issue(WAITING, "not_planned"), ...waiter()]);
 +  const PARKED = { id: 5, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=40 -->", user: { type: "Bot" } };
 +
 +  for (const reason of ["not_planned", "duplicate"]) {
@@ -475,14 +658,41 @@ index dae6670c3..92e45acaa 100644
 +    });
 +  }
 +
-+  test("not planned leaves a waiter that is no longer parked alone", () => {
-     const r = run([issue(WAITING, "not_planned"), ...waiter()]);
++  const comments = (...list: unknown[]) => waiter(list);
++  const OPEN_OTHER: FakeGhRule = { match: ["api", "issues/41"], stdout: JSON.stringify({ state: "open" }) };
++
++  test("not planned hands the waiter over even while it waits for other work", () => {
++    const both = { id: 6, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=41 -->", user: { type: "Bot" } };
++    const r = run([issue(WAITING, "not_planned"), OPEN_OTHER, ...comments(PARKED, both)]);
++    expect(r.status).toBe(0);
++    expect(r.calls).toContain("atomaton:unfixed=40");
++    expect(r.calls).toContain("atomaton/waiting-for-person");
++    expect(r.dispatched).toBe(false);
++  });
++
++  const UNFIXED = { id: 6, body: "<!-- atomaton:ended=done answers=0 run=0 -->\n<!-- atomaton:unfixed=41 -->", user: { type: "Bot" } };
++
++  test("completed does not resume a waiter held because another issue closed unfixed", () => {
++    const r = run([issue(WAITING, "completed"), ...comments(PARKED, UNFIXED)]);
      expect(r.status).toBe(0);
--    expect(r.posts).toHaveLength(0);
-+    expect(r.calls).not.toContain("atomaton/waiting-for-person");
+     expect(r.posts).toHaveLength(0);
      expect(r.dispatched).toBe(false);
    });
  
++  test("a run that took the node since the handover releases the hold", () => {
++    const took = { id: 8, body: "<!-- atomaton:took=8 run=1 -->", user: { type: "Bot" } };
++    const r = run([issue(WAITING, "completed"), ...comments(UNFIXED, took)]);
++    expect(r.status).toBe(0);
++    expect(r.dispatched).toBe(true);
++  });
++
++  test("not planned leaves a waiter that is no longer parked alone", () => {
++    const r = run([issue(WAITING, "not_planned"), ...waiter()]);
++    expect(r.status).toBe(0);
++    expect(r.calls).not.toContain("atomaton/waiting-for-person");
++    expect(r.dispatched).toBe(false);
++  });
++
 +  test("a waiter recorded on the thread by a later filing is resumed too", () => {
 +    const later = { id: 7, body: "Filed again.\n\n<!-- atomaton:waiting-issue=9 -->", user: { type: "Bot" } };
 +    const r = run([
@@ -498,10 +708,10 @@ index dae6670c3..92e45acaa 100644
      const r = run([issue("Environment defect.", "completed"), ...waiter()]);
      expect(r.status).toBe(0);
 diff --git a/src/entrypoints/machinery/resume-waiting-issue.ts b/src/entrypoints/machinery/resume-waiting-issue.ts
-index b998ecdf4..cc090560e 100644
+index b998ecdf4..c4f275fa6 100644
 --- a/src/entrypoints/machinery/resume-waiting-issue.ts
 +++ b/src/entrypoints/machinery/resume-waiting-issue.ts
-@@ -1,19 +1,21 @@
+@@ -1,19 +1,23 @@
  #!/usr/bin/env bun
  /**
 - * resume-waiting-issue.ts — an environment issue was completed, so the issue that
@@ -527,34 +737,37 @@ index b998ecdf4..cc090560e 100644
 + * a second close would otherwise resume it twice).
 + *
 + * Closed any other way, the environment was NOT fixed, and resuming would send the waiter
-+ * into the same wall: a waiter still parked is handed to a person.
++ * into the same wall: a waiter still parked on it is handed to a person, whatever else it
++ * waits for, and `UNFIXED_TAG` keeps the machinery from waking it afterwards.
 + *
-+ * A waiter that still waits on another environment issue, or on a child, is left alone:
-+ * that one's close wakes it, and waking it now would run a parent beside its child.
++ * On `completed`, a waiter that still waits on another environment issue, or on a child, is
++ * left alone: that one's close wakes it, and waking it now would run a parent beside its
++ * child.
   *
   * Not gated on who closed it: an environment issue is closed by an agent's merged pull
   * request about as often as by a person.
-@@ -22,12 +24,18 @@
+@@ -22,12 +26,18 @@
   */
  import { parseArgs } from "node:util";
  import { dispatchAgentOnResumedIssue } from "../../adapters/actions/dispatch-targets.ts";
-+import { awaitedOpenOn } from "../../adapters/github/awaited-issues.ts";
++import { heldFromAutoWake, recordsWaitOn } from "../../adapters/github/awaited-issues.ts";
 +import { commentOn } from "../../adapters/github/comments.ts";
  import { ghRead } from "../../adapters/github/gh.ts";
+-import { RESUMED_BY_TAG, WAITING_ISSUE_TAG } from "../../adapters/github/tags.ts";
+-import { listComments } from "../../adapters/github/thread.ts";
 +import { resolveNotify } from "../../adapters/github/notify.ts";
 +import { countOpenSiblings } from "../../adapters/github/sibling-check.ts";
- import { RESUMED_BY_TAG, WAITING_ISSUE_TAG } from "../../adapters/github/tags.ts";
--import { listComments } from "../../adapters/github/thread.ts";
++import { RESUMED_BY_TAG, UNFIXED_TAG, WAITING_ISSUE_TAG } from "../../adapters/github/tags.ts";
 +import { listComments, openClaimOn, parkedOn, readAskState } from "../../adapters/github/thread.ts";
  import { readTargetState } from "../../adapters/github/target-state.ts";
-+import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
++import { turnHeader } from "../../adapters/github/turn-comment.ts";
  import { getAgentIssueLauncher } from "../../adapters/runner/config.ts";
  import { defineScript } from "./lib/script-ref.ts";
 +import { applyTurnLabels } from "./lib/turn-labels.ts";
  
  export interface ResumeWaitingIssueArgs {
    number: string | number;
-@@ -35,6 +43,61 @@ export interface ResumeWaitingIssueArgs {
+@@ -35,6 +45,65 @@ export interface ResumeWaitingIssueArgs {
  
  export const ref = defineScript<ResumeWaitingIssueArgs>(import.meta.url);
  
@@ -577,15 +790,11 @@ index b998ecdf4..cc090560e 100644
 +    console.log(`Waiting issue #${waiting} is not open (${state.state}). Nothing to do.`);
 +    return true;
 +  }
-+  const others = awaitedOpenOn(repo, waiting).filter((n) => n !== closed);
-+  if (others.length > 0 || countOpenSiblings({ repo, parent: waiting }) > 0) {
-+    console.log(`#${waiting} still waits on other work, whose close wakes it. Left alone.`);
-+    return true;
-+  }
-+
++  // Before the other work is looked at: a child or another environment issue finishing
++  // later would otherwise wake the waiter into the same wall, and nobody would be told.
 +  if (reason !== "completed") {
-+    if (!parkedOn(repo, waiting)) {
-+      console.log(`#${waiting} is no longer parked, so its turn is already somebody's. Nothing to do.`);
++    if (!recordsWaitOn(repo, waiting, closed) || !parkedOn(repo, waiting)) {
++      console.log(`#${waiting} is no longer waiting on #${closed}. Nothing to do.`);
 +      return true;
 +    }
 +    const notify = resolveNotify(repo, waiting);
@@ -593,9 +802,17 @@ index b998ecdf4..cc090560e 100644
 +      `${notify === "" ? "" : `@${notify} `}Atomaton: #${closed}, which this issue was waiting for, was closed ` +
 +      `as ${reason}, not completed. Nothing will resume this issue: it is yours to decide what happens next.`;
 +    const answers = openClaimOn(repo, waiting)?.ask ?? 0;
-+    if (!commentOn(repo, waiting, turnCommentBody({ ended: "done", audience: "person", answers, body: text }))) return false;
++    // Not through `turnCommentBody`, which strips every tag from the body it is given.
++    const header = turnHeader({ ended: "done", audience: "person", answers });
++    if (!commentOn(repo, waiting, [...header, UNFIXED_TAG.write(closed), text].join("\n"))) return false;
 +    applyTurnLabels("with-person", repo, String(waiting));
 +    console.log(`#${waiting} was handed to a person: #${closed} was closed as ${reason}.`);
++    return true;
++  }
++
++  // `heldFromAutoWake` covers the other environment issues, open or closed unfixed.
++  if (heldFromAutoWake(repo, waiting) || countOpenSiblings({ repo, parent: waiting }) > 0) {
++    console.log(`#${waiting} is held by other work or by a person. Left alone.`);
 +    return true;
 +  }
 +
@@ -616,7 +833,7 @@ index b998ecdf4..cc090560e 100644
  function main(): void {
    const { values } = parseArgs({ args: Bun.argv.slice(2), options: { number: { type: "string" } } });
    if (!values.number) {
-@@ -53,39 +116,22 @@ function main(): void {
+@@ -53,39 +122,22 @@ function main(): void {
    }
    const issue = JSON.parse(read.stdout) as { body?: string | null; state_reason?: string | null };
  
@@ -896,6 +1113,19 @@ index 53b6718b5..3e24033ca 100644
  }
  
  /**
+diff --git a/src/entrypoints/tools/mcp/lib/github/merge.ts b/src/entrypoints/tools/mcp/lib/github/merge.ts
+index 2b3e8bf33..92add25ba 100644
+--- a/src/entrypoints/tools/mcp/lib/github/merge.ts
++++ b/src/entrypoints/tools/mcp/lib/github/merge.ts
+@@ -133,7 +133,7 @@ export async function mergePr(): Promise<string> {
+           parent_issue: handoff.parentIssue,
+           parent_outcome: "busy",
+           ...stackedMerge,
+-          note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: work under it is running, or could not be read. The reason is on its thread.`,
++          note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: work under it is running, it is waiting for an environment issue, or one of those could not be read. Its thread says which.`,
+         });
+       }
+       // The preferred handoff (re-invoking the origin agent) failed to
 diff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
 index 1082de652..e22dd0b33 100644
 --- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts
