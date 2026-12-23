@@ -24,7 +24,7 @@
  * | --- | --- |
  * | `chainContinues` / `…Unread` | the thread asks with nobody claiming it, and the run infrastructure lists a live run for the node |
  * | `openUnder` / `…Unread` | the standing's read of the issue tree, counting what is still open |
- * | `checksNotLanded` / `checksUnread` | the pull request's own record of its head and its required checks |
+ * | `checksNotLanded` / `checksRed` / `checksUnread` | the pull request's own record of its head and its required checks |
  * | `merged` | the node's closure — the record a merge leaves |
  *
  * What is left in `RunWord` is the run's account of ITSELF: whether the step came back,
@@ -151,18 +151,37 @@ function checksStanding(standing: ThreadStanding, isPullRequest: boolean): Check
   return checksOf(merge.signals);
 }
 
+/**
+ * Whether a required check on the head is failing, whatever else is running on it.
+ *
+ * Its own question because `checksStanding` answers `waiting` as soon as anything runs on
+ * the head, and a hand-off written over a red check must not be held for that (#2211).
+ */
+function hasRedRequired(standing: ThreadStanding): boolean {
+  if (!standing.readable || !standing.mergeSignals?.read) return false;
+  return anyRed(standing.mergeSignals.signals);
+}
+
+function requiredStandings(signals: MergeStanding): readonly CheckStanding[] {
+  // Per CONTEXT, never by count: `checks` is every name the head carries a run of, so a
+  // green check nobody requires would stand in for an absent required one under a length
+  // comparison (#1145 review). `delivery`'s `explainRequiredChecks` asks the same question
+  // of the same list, through `standingFor`.
+  return signals.requiredChecks.map((context) => standingFor(signals.checks, context));
+}
+
+function anyRed(signals: MergeStanding): boolean {
+  return requiredStandings(signals).some((check) => check.standing === "failing");
+}
+
 function checksOf(signals: MergeStanding): ChecksStanding {
   // Something is running on the head: its verdict has not landed, whatever the check
   // runs so far say — which is also how a required context that has not registered yet
   // reads (`domain/delivery/merge-readiness.ts` makes the same distinction).
   if (signals.activeRuns.length > 0) return "waiting";
-  // Per CONTEXT, never by count: `checks` is every name the head carries a run of, so a
-  // green check nobody requires would stand in for an absent required one under a length
-  // comparison (#1145 review). `delivery`'s `explainRequiredChecks` asks the same question
-  // of the same list, through `standingFor`.
-  const required = signals.requiredChecks.map((context) => standingFor(signals.checks, context));
+  const required = requiredStandings(signals);
   // A red required check is a defect to return, not a wait: no validation changes it.
-  if (required.some((check) => check.standing === "failing")) return "settled";
+  if (anyRed(signals)) return "settled";
   // A required context with nothing standing for it, still running, or concluded green in
   // a mirror CI's own run of the name has since contradicted: all three are answered by
   // another validation of the same head, which is what `arm_checks` starts. The stale case
@@ -205,6 +224,7 @@ export function endingFromStanding(standing: ThreadStanding, word: RunWord): Sta
       reported: word.reported,
       checksNotLanded: checks === "waiting",
       checksUnread: checks === "unread",
+      checksRed: hasRedRequired(standing),
       // The record a merge leaves is the node's closure. A merge and a close without one
       // read alike here, and they answer this signal alike: what it says is that this
       // turn's judgement landed, so nothing is waiting for a check.

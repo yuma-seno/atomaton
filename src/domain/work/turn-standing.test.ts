@@ -345,6 +345,23 @@ describe("endingFromStanding", () => {
       expect(armsChecksWait(ended.ending)).toBe(false);
     });
 
+    test("a hand-off over a red check goes now, even with a run on the head", () => {
+      const red = merge({
+        checks: [{ name: "test", standing: "failing" }],
+        activeRuns: [{ name: "Validate", evidence: { status: "in_progress" } }],
+      });
+      const handed = endingFromStanding(standing({ mergeSignals: red }), word({ directive: addressed("engineer") }));
+      expect(handed.ending.ended).toBe("handed-off");
+      // Without a hand-off the same head is still the wait it was.
+      expect(endingFromStanding(standing({ mergeSignals: red }), word()).ending.ended).toBe("awaiting-checks");
+    });
+
+    test("a hand-off written before the checks have a result waits for them", () => {
+      const pending = merge({ checks: [{ name: "test", standing: "pending" }] });
+      const handed = endingFromStanding(standing({ mergeSignals: pending }), word({ directive: addressed("reviewer") }));
+      expect(handed.ending.ended).toBe("awaiting-checks");
+    });
+
     test("a pull request nobody could read waits for a validation to read it again", () => {
       const ended = endingFromStanding(
         standing({ mergeSignals: { source: "merge-signals", read: false, why: "refused" } }),

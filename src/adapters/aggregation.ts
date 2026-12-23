@@ -604,6 +604,15 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   // `dispatchRunner` deleted it, because the marker it was given is the one it removes
   // on this outcome — so there is no DELETE here, and a second one would answer 404.
   if (outcome === "refused-outstanding") return { kind: "parent-busy" };
+  // A sub-issue started between the count above and the dispatch. Its own close reaches
+  // this gate, and the marker is already gone.
+  if (outcome === "refused-working-children") {
+    try {
+      return { kind: "waiting", remaining: count() };
+    } catch (error) {
+      return withNotice(opts, { kind: "undetermined", why: `could not count #${opts.parent}'s open sub-issues: ${(error as Error).message}` });
+    }
+  }
   // Work is still running under the parent (#2083). The claim is taken back so a later
   // close aggregates, and the thread is told: a child a person started wakes nobody.
   if (outcome === "refused-busy") {

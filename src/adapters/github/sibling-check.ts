@@ -16,8 +16,12 @@
  *
  * ## What counts as done
  *
- * A closed child, and nothing else (#2060). A completion report or a merged pull request on
- * a child still open does not wake the parent; the child's close does.
+ * To the parent's wait (`countOpenSiblings`): a closed child, and nothing else (#2060). A
+ * completion report or a merged pull request on a child still open does not wake the parent;
+ * the child's close does.
+ *
+ * `workingChildren` asks a narrower question, whether a start on the parent would collide
+ * with work under way, and says so where it is.
  *
  * ## Why "launched" is read from the thread
  *
@@ -33,7 +37,13 @@
  */
 import { issueLinks } from "./issue-links.ts";
 import { reportedChildren } from "./sub-issue-report.ts";
-import { listComments, wasLaunchedByAgentOn, wasLaunchedOn } from "./thread.ts";
+import {
+  listComments,
+  openClaimOn,
+  requestOutstandingOn,
+  wasLaunchedByAgentOn,
+  wasLaunchedOn,
+} from "./thread.ts";
 import { gateEntries } from "./launch-gate-thread.ts";
 import { commitCiStranded } from "./run-status.ts";
 import { gateStanding } from "../../domain/work/launch-gate.ts";
@@ -59,10 +69,7 @@ export function heldLaunchTasks(repo: string, parent: number): number[] {
  *
  * Throws when the children could not be read, and that is the point: this number
  * decides whether the atomaton is re-invoked, and a list nobody could read
- * counted as zero would dispatch it while its children are still working. The same rule
- * one level down: a report or a pull request that could not be read is not one that
- * said "done", so the child stays counted — the direction that starts nothing rather
- * than the one that starts a run over work that is still going.
+ * counted as zero would dispatch it while its children are still working.
  */
 export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
   const links = issueLinks(opts.repo, opts.parent);
@@ -70,16 +77,64 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
     throw new Error(`countOpenSiblings: could not read the sub-issues of #${opts.parent}: ${links.unavailable}`);
   }
 
-  // A launch held for CI has children no run was started on yet, so nothing below counts
-  // them -- and with every earlier child closed the count would reach zero and wake the
+  // A launch still held for CI (`heldLaunchTasks`) has no dispatch marker on its tasks yet,
+  // so `startedOpenChildren` does not count them -- and with every earlier child closed the count would reach zero and wake the
   // parent into concluding over work it has not handed out. Its tasks count as working.
-  const held = heldLaunchTasks(opts.repo, opts.parent).length;
+  return heldLaunchTasks(opts.repo, opts.parent).length + startedOpenChildren(opts.repo, links.children).length;
+}
 
-  // Only a child this issue started is one it waits for (#1283). A child a person started
-  // by hand is running on their account, and its close does not wake the parent
-  // (`adapters/aggregation.ts` reads the same fact). A child nothing started is left out
-  // too: a later phase of a plan is launched by the parent this count wakes (#1278).
-  return held + links.children.filter((child) => child.state === "open" && wasLaunchedByAgentOn(opts.repo, child.number)).length;
+/**
+ * The open children this issue's agent started. Only those are waited for (#1283): a child a
+ * person started by hand is running on their account, and its close does not wake the parent
+ * (`adapters/aggregation.ts` reads the same fact). A child nothing started is left out too: a
+ * later phase of a plan is launched by the parent this count wakes (#1278).
+ */
+function startedOpenChildren(repo: string, children: readonly { number: number; state: string }[]): number[] {
+  return children.filter((child) => child.state === "open" && wasLaunchedByAgentOn(repo, child.number)).map((child) => child.number);
+}
+
+/**
+ * The sub-issues whose work is under way below `issue`, which is what forbids waking it
+ * (#2073). Empty for an issue with none.
+ *
+ * Not the number `countOpenSiblings` answers: a child that posted its completion report, or
+ * whose pull request merged with nothing else going, is not under way though it is still
+ * open. The count keeps the parent waiting for its close; this only refuses a start that
+ * would collide with work. Every child named here is counted there too, so the count never
+ * wakes a parent only to have this refuse it for good.
+ *
+ * A merged pull request alone does not end a child: a run may be judging the merge, or a
+ * second pull request may be open.
+ *
+ * A launch still held for CI on `issue` is not counted: nothing is running under it yet.
+ *
+ * Throws when the children could not be read: "none" must not be the answer to that.
+ */
+export function workingChildren(repo: string, parent: number): number[] {
+  const links = issueLinks(repo, parent);
+  if (links.unavailable) throw new Error(`could not read the sub-issues of #${parent}: ${links.unavailable}`);
+  const started = startedOpenChildren(repo, links.children);
+  if (started.length === 0) return [];
+  const reported = reportedChildren(repo, parent);
+  return started.filter(
+    (child) => !reported.has(child) && !(mergedPullRequestOf(repo, child) && !goingOnAfterMerge(repo, child)),
+  );
+}
+
+/** Whether a run holds the turn on `node`. A park keeps its claim open and runs nothing. */
+function runsOn(repo: string, node: number): boolean {
+  const claim = openClaimOn(repo, node);
+  return claim !== undefined && !claim.parked;
+}
+
+/** Whether a child whose pull request merged still has work going. */
+function goingOnAfterMerge(repo: string, child: number): boolean {
+  return (
+    runsOn(repo, child) ||
+    requestOutstandingOn(repo, child) ||
+    issueLinks(repo, child).pullRequests.some((pr) => pr.state === "open") ||
+    workingChildren(repo, child).length > 0
+  );
 }
 
 /**
