@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T16:22:57.999Z",
-  "runNumber": "3921",
+  "generatedAt": "2026-12-23T16:23:08.195Z",
+  "runNumber": "3922",
   "truncated": [],
   "issues": [
     {
@@ -1724,17 +1724,12 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T16:22:54Z",
+              "updatedAt": "2026-12-23T16:23:06Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
-              "commenters": [
-                {
-                  "login": "yuma-seno",
-                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                }
-              ],
+              "commenters": [],
               "agent": "reviewer",
               "issues": [
                 2189
@@ -1937,13 +1932,13 @@
           "title": "PR の検証で、接頭辞ありの `builtin` という MCP サーバー名をエラーにする (#2178)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2182",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T16:22:13Z",
+          "updatedAt": "2026-12-23T16:23:04Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -42895,6 +42890,30 @@
   ],
   "unlinkedPrs": [
     {
+      "number": 2192,
+      "title": "イベントで動く 3 つの workflow の読みを減らす（Run Watch・Manual Comment・Sub-Issue Closed）",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2192",
+      "state": "OPEN",
+      "turnState": "running",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "updatedAt": "2026-12-23T16:23:00Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "issues": []
+    },
+    {
       "number": 2180,
       "title": "gh の呼び出しを漏れなく数え、拒否のときは当たった枠をログに出す",
       "url": "https://github.com/yuma-seno/atomaton/pull/2180",
@@ -42917,30 +42936,6 @@
         }
       ],
       "agent": "reviewer",
-      "issues": []
-    },
-    {
-      "number": 2192,
-      "title": "イベントで動く 3 つの workflow の読みを減らす（Run Watch・Manual Comment・Sub-Issue Closed）",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2192",
-      "state": "OPEN",
-      "turnState": "running",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "updatedAt": "2026-12-23T16:18:20Z",
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
       "issues": []
     },
     {
