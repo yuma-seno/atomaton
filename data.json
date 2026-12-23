@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T22:40:16.811Z",
-  "runNumber": "4080",
+  "generatedAt": "2026-12-23T22:40:44.069Z",
+  "runNumber": "2053",
   "truncated": [],
   "issues": [
     {
@@ -1607,7 +1607,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T22:37:16Z",
+          "updatedAt": "2026-12-23T22:40:43Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1618,7 +1618,6 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "agent": "engineer",
           "issues": [
             1759
           ]
@@ -1782,14 +1781,14 @@
           "number": 2216,
           "title": "取り込みの比較で、利用先の側をコミットの中身から読む",
           "url": "https://github.com/yuma-seno/atomaton/pull/2216",
-          "state": "OPEN",
-          "turnState": "needs",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "PENDING",
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T22:36:27Z",
+          "updatedAt": "2026-12-23T22:40:20Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1841,13 +1840,17 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T22:39:22Z",
+          "updatedAt": "2026-12-23T22:40:38Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [],
-          "agent": "reviewer",
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
           "issues": [
             2206
           ]
@@ -3595,6 +3598,30 @@
       ]
     },
     {
+      "number": 2239,
+      "title": "delegate_readonly_large に渡した task と context が届かず、空の依頼として返る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2239",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T22:40:29Z",
+      "prs": []
+    },
+    {
       "number": 1886,
       "title": "reviewer の続きの run（未読分を読む /reviewer）が、自分への引き渡しの上限 2 回で止められ、#1880 の約束と食い違う",
       "url": "https://github.com/yuma-seno/atomaton/issues/1886",
@@ -3713,7 +3740,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-23T22:38:50Z",
+      "updatedAt": "2026-12-23T22:40:24Z",
       "prs": [
         {
           "number": 2228,
@@ -3736,29 +3763,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2239,
-      "title": "delegate_readonly_large に渡した task と context が届かず、空の依頼として返る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2239",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T22:38:49Z",
-      "prs": []
     },
     {
       "number": 2210,
