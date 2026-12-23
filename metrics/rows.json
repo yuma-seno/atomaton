@@ -174153,6 +174153,37 @@
       "artifactId": 17609958537
     },
     {
+      "runId": "51206315247",
+      "attempt": "1",
+      "workflow": "Atomaton Check",
+      "job": "checks-w1",
+      "at": "2026-12-23T00:32:01.089Z",
+      "counts": {
+        "api repos/:repo/releases/latest": 1,
+        "api repos/:repo/issues/:n/comments": 88,
+        "api repos/:repo/collaborators/outsider/permission": 1,
+        "api repos/:repo/collaborators/broken/permission": 1,
+        "api repos/:repo/collaborators/alice/permission": 2,
+        "api repos/:repo/issues/:n": 18,
+        "api graphql": 27,
+        "api repos/:repo/actions/runs/:n": 18,
+        "run list": 122,
+        "issue comment": 1,
+        "api repos/:repo/issues/comments/:n": 1,
+        "api repos/:repo/collaborators": 7,
+        "issue list": 21,
+        "api repos/:repo/actions/runs/:n/jobs": 8,
+        "api repos/:repo/collaborators/bob/permission": 1,
+        "api repos/:repo/collaborators/gone/permission": 1,
+        "api repos/:repo/collaborators/denied/permission": 2,
+        "workflow run": 2,
+        "pr list": 8,
+        "issue create": 7,
+        "issue close": 1
+      },
+      "artifactId": 17611790710
+    },
+    {
       "runId": "51208797456",
       "attempt": "1",
       "workflow": "Atomaton Validate PR",
