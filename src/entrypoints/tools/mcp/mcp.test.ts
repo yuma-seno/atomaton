@@ -10847,6 +10847,83 @@ describe("mcp/search.ts", () => {
       removeTemp(root);
     }
   }, 60_000);
+
+  /**
+   * A model that takes 100s to load, and a server whose timers run 100 times fast.
+   * `shared-load.test.ts` holds the waiting itself; this holds that each tool goes
+   * through it, which a wait of its own written in `search.ts` would not.
+   *
+   * No `notifications/initialized` is sent, so nothing is preloaded and the first
+   * call is what starts the load.
+   */
+  const SLOW_MODEL = `
+    import { plugin } from "bun";
+    const real = globalThis.setTimeout;
+    globalThis.setTimeout = (fn, ms = 0, ...args) => real(fn, ms / 100, ...args);
+    const later = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 100_000));
+    const tokenizer = (queries) => queries;
+    const model = async (inputs) => {
+      console.error("fake model scored");
+      return { logits: { tolist: () => inputs.map(() => [0]) } };
+    };
+    plugin({
+      name: "slow-model",
+      setup(build) {
+        build.module("@huggingface/transformers", () => ({
+          loader: "object",
+          exports: {
+            env: {},
+            AutoTokenizer: { from_pretrained: () => (console.error("fake load started"), later(tokenizer)) },
+            AutoModelForSequenceClassification: { from_pretrained: async () => model },
+          },
+        }));
+      },
+    });
+  `;
+
+  test.each(["search_code", "search_issues"])(
+    "%s waits past 45s for the model, and a second call shares that load",
+    async (tool) => {
+      const { root, work } = searchIndexFixture();
+      const gh = fakeIssueEnv();
+      const query = "how does a run decide the base branch for a stacked pull request";
+      const configDir = makeConfigDir({ tools: { servers: { search: { settings: { reranker_model: "fake" } } } } });
+      try {
+        writeFileSync(join(work, "branch.ts"), `/** ${query} */\nexport const stackedPrBase = "atomaton";\n`);
+        git(work, "add", "branch.ts");
+        git(work, "commit", "-q", "-m", "fixture");
+        const preload = join(root, "slow-model.js");
+        writeFileSync(preload, SLOW_MODEL);
+
+        const child = spawn("bun", ["--preload", preload, `${SCRIPTS_DIR}/search.ts`], {
+          env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ATOMATON_MACHINERY_ROOT: configDir, ...gh.env },
+          cwd: work,
+        });
+        let stdout = "";
+        let stderr = "";
+        child.stderr.on("data", (d) => (stderr += d.toString()));
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error(`no two answers: ${stderr}`)), 30_000);
+          child.stdout.on("data", (d) => {
+            stdout += d.toString();
+            if (!['"id":2', '"id":3'].every((id) => stdout.includes(id))) return;
+            clearTimeout(timer);
+            resolve();
+          });
+          const call = (id: number) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: tool, arguments: { query } } });
+          for (const request of [INIT_REQUEST, call(2), call(3)]) child.stdin.write(JSON.stringify(request) + "\n");
+        }).finally(() => child.kill());
+
+        expect(stderr.match(/fake load started/g) ?? []).toHaveLength(1);
+        expect(stderr.match(/fake model scored/g) ?? [], "both calls were reranked").toHaveLength(2);
+      } finally {
+        gh.remove();
+        removeTemp(configDir);
+        removeTemp(root);
+      }
+    },
+    60_000,
+  );
 });
 
 describe("mcp/attachments.ts", () => {

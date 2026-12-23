@@ -646,6 +646,13 @@ sudo useradd -M -U -s /usr/sbin/nologin "${UNTRUSTED_USER}" 2>/dev/null || true
 id "${UNTRUSTED_USER}"
 sudo install -d -o "${UNTRUSTED_USER}" -g "${UNTRUSTED_USER}" -m 0700 "/run/user/$(id -u ${UNTRUSTED_USER})"
 
+# The tool users have no systemd user session, so podman's default systemd cgroup
+# manager fails a build's RUN step with "sd-bus call: Access denied" -- it warns
+# that it falls back to cgroupfs, and does not for that call. A drop-in rather
+# than containers.conf, which the image may already own.
+sudo install -d /etc/containers/containers.conf.d
+printf '[engine]\\ncgroup_manager = "cgroupfs"\\n' | sudo tee /etc/containers/containers.conf.d/50-atomaton-cgroupfs.conf >/dev/null
+
 # The one privilege the tool user has: run a command as the untrusted user.
 #
 # Downward only. It names the target user rather than ALL, so there is no rule
@@ -865,16 +872,6 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
       "restored-tree": restoreWorkspaceStep.outputs.restored_tree,
     })}\n`,
   }),
-  // After the session is saved, so this run counts itself. `always()`: a run that
-  // failed is one of the more interesting rows in the report, and the failure is
-  // already reported elsewhere. The script never fails the job either way -- see its
-  // module comment for why a report must not become the thing that breaks the work.
-  new TypedOutputsStep({
-    name: "Write the metrics report",
-    if: "always()",
-    shell: "bash",
-    run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
-  }),
   // Both dashboard steps never fail the job: the script turns every failure of its
   // own into a `::warning::`, because a dashboard that breaks the run it reports on
   // is a dashboard nobody asked for (#1307).
@@ -975,6 +972,18 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   // see `diedBeforeClaim` — so nothing a run that DID take the turn owns is touched here.
   preClaimFailureCommentStep,
   preClaimFailureLabelStep,
+  // After the session is saved, so this run counts itself. `always()`: a run that
+  // failed is one of the more interesting rows in the report, and the failure is
+  // already reported elsewhere. The script never fails the job either way -- see its
+  // module comment for why a report must not become the thing that breaks the work.
+  // And after every step that starts somebody, so the time it takes over every stored
+  // session never delays the hand-off (#2125).
+  new TypedOutputsStep({
+    name: "Write the metrics report",
+    if: "always()",
+    shell: "bash",
+    run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
+  }),
   // After every other step of the run's own, so a red here changes the colour and skips
   // nothing (see the step's comment).
   failUnsettledClaimStep,
