@@ -51,7 +51,7 @@ describe("resolveDeployJobs", () => {
 
   /**
    * A deployment gets 60 minutes when its entry says nothing — the ceiling the single
-   * deployment job had — and the tag dispatch's wait is derived from it.
+   * deployment job had.
    */
   test("a deployment that names no ceiling gets 60 minutes", () => {
     const jobs = jobsOf({ on_merge: [{ name: "ship", commands: ["./ship.sh"] }] });
@@ -127,6 +127,17 @@ describe("resolveDeployJobs", () => {
   test("a credential the deploy job's own environment uses is refused", () => {
     const { problems } = resolveDeployJobs({ on_merge: [{ ...SHIP, secrets: ["ATOMATON_DEPLOY_TARGET"] }] });
     expect(problems[0]).toContain("already part of the environment");
+  });
+
+  /** Nothing waits for a deployment plan, so only each entry's own ceiling applies. */
+  test("waves that add up to more than one job can last are accepted", () => {
+    const { problems } = resolveDeployJobs({
+      on_merge: [
+        { ...SHIP, timeout_minutes: 360 },
+        { ...SHIP, name: "later", wave: 2, timeout_minutes: 360 },
+      ],
+    });
+    expect(problems).toEqual([]);
   });
 });
 
