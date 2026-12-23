@@ -1211,10 +1211,10 @@ index 8e55b4965b..a3ee2bae8e 100644
      // on a child (`create_pr` waits on what it opened, #1145 review).
      pullRequests: links.pullRequests.map((pr) => ({ number: pr.number, state: pr.state })),
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index 0c8ae6f740..af5022a740 100644
+index faa08eecdb..cff3e1b8e4 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
-@@ -522,7 +522,7 @@ function escalate(args: {
+@@ -535,7 +535,7 @@ function escalate(args: {
    // closed node's handover down. Reading `nodeClosed: false` here instead would leave the
    // notice's words on a node nobody can work, with both labels stripped off it (#352), which
    // is the one state a reader cannot tell from a person holding the turn.
