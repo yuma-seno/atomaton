@@ -499,7 +499,44 @@ export const reportCancelledStep = new TypedOutputsStep({
   // `comment_id` is the anchor the release step names on a cancellation: the ending
   // this run wrote, which the label move rides behind. The result step publishes the
   // same output on the ordinary endings, and `removeLabelStep` takes whichever wrote.
-}, ["comment_id"] as const);
+  //
+  // `unsettled` is the one stand-down that is not an answer: the thread could not be
+  // read, so whether this run left its ending is unknown. `failUnsettledClaimStep` reads it.
+}, ["comment_id", "unsettled"] as const);
+
+/**
+ * Fail the job of a run whose claim nobody could confirm closed.
+ *
+ * The run watch does not run for a run that concluded `success`
+ * (`atomaton-run-watch.wac.ts`): a green run that claimed the turn closed it from
+ * inside, in `reportCancelledStep`, or that step turned the job red. Its one quiet
+ * stand-down is a thread it could not read — it then writes nothing, because a handover
+ * nobody could check against the thread is the harm #998's judgment prevents — and
+ * without this step that run would end green with nobody coming to look again. Red
+ * puts it back in front of the watch, for a run the watch is triggered by — it reads the
+ * thread later and writes the notice if the ending is still missing — and of the patrol,
+ * which takes up a claimed ask whose run failed without an ending. A run the machinery
+ * dispatched has no watch (`workflow_run` does not fire for it), and the patrol is
+ * what remains for it.
+ *
+ * Not when this run's result comment posted: that comment is its ending
+ * (`post-result-comment.ts` publishes `comment_id` for the comment that ended the
+ * turn), so the claim is known closed without the read, and red would only mislead.
+ *
+ * Its own step, at the end of the job, rather than the script's exit code: a failed
+ * step there would skip every later step that is not `always()` — the turn's ending
+ * decision and the next agent's dispatch among them — and stall a chain whose run may
+ * well have written its ending. Here every step of the run's own has run; what a red
+ * job still skips is the post-job save of a cache that missed.
+ */
+export const failUnsettledClaimStep = new TypedOutputsStep({
+  name: "Fail a run whose claim could not be confirmed closed",
+  if: `always() && ${reportCancelledStep.rawOutputs.unsettled} == 'true' && ${postResultCommentStep.rawOutputs.comment_id} == ''`,
+  shell: "bash",
+  run: `echo "::error::The thread could not be read to confirm this run's claim was closed, so the run is failed for Atomaton Run Watch and the patrol to take up."
+exit 1
+`,
+});
 
 /**
  * The two steps a run that stopped before it claimed the turn owes the thread.
