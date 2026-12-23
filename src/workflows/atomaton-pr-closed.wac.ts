@@ -97,6 +97,7 @@ const parseMetadataStep = new TypedOutputsStep(
 const parseJob = new DefinedJob(
   "parse",
   {
+    ghCalls: "data-branch",
     "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     // No `merged` gate, where it had one: the rejection side reads this number
@@ -141,6 +142,7 @@ echo "parent_issue=\${PARENT}" >> "$GITHUB_OUTPUT"
 const resolveParentJob = new DefinedJob(
   "resolve-parent",
   {
+    ghCalls: "data-branch",
     "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     if: JobCondition.isNot(parseJob.rawOutputs.parent_issue, ""),
@@ -206,6 +208,7 @@ const reinvokeStep = new TypedOutputsStep(
 const reinvokeJob = new DefinedJob(
   "reinvoke-origin-agent",
   {
+    ghCalls: "data-branch",
     "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     // A merge test of its own, not the one `needs: parse` used to lend it.
@@ -277,6 +280,7 @@ const rejectedStep = new TypedOutputsStep({
 const notifyRejectedJob = new DefinedJob(
   "notify-rejected",
   {
+    ghCalls: "data-branch",
     "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     // Only the close that merged nothing, and only for this repository's own
@@ -357,6 +361,7 @@ const stopOnPrCloseStep = new TypedOutputsStep(
 const stopRunJob = new DefinedJob(
   "stop-run",
   {
+    ghCalls: "data-branch",
     "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     // No `if`, and no `needs`: both outcomes of `closed` can leave a run working, and the
@@ -394,6 +399,7 @@ const stripTurnLabelsStep = new TypedOutputsStep(
 const stripTurnLabelsJob = new DefinedJob(
   "strip-turn-labels",
   {
+    ghCalls: "data-branch",
     "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     // No `if`, and no `needs`: both outcomes of `closed` carry the labels off,
@@ -421,6 +427,7 @@ export const atomatonPrClosed = new Workflow("atomaton-pr-closed", {
   new DefinedJob(
     "notify-parent",
     {
+      ghCalls: "data-branch",
       "runs-on": runsOn("default"),
       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
       // The merge gate is written here now, where it used to be inherited from
@@ -469,6 +476,7 @@ PR #\${PR_NUMBER} merged: \${PR_TITLE} (\${PR_URL})"
   new DefinedJob(
     "aggregate-sub-issues",
     {
+      ghCalls: "data-branch",
       "runs-on": runsOn("default"),
       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
       // Not when the judgement was dispatched: it re-invokes the parent itself once
