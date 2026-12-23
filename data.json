@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:09:16.561Z",
-  "runNumber": "3745",
+  "generatedAt": "2026-12-23T10:10:05.103Z",
+  "runNumber": "3747",
   "truncated": [],
   "issues": [
     {
@@ -976,7 +976,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T10:07:09Z",
+              "updatedAt": "2026-12-23T10:09:59Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1476,7 +1476,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:07:12Z",
+          "updatedAt": "2026-12-23T10:09:57Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4083,11 +4083,13 @@
           "title": "dist/ を、ビルドした人以外も消して作り直せるようにする (#2172)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2176",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T09:44:15Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T10:10:05Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
