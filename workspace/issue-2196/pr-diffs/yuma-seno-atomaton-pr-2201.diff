@@ -1,5 +1,5 @@
 diff --git a/src/domain/work/reask-decision.test.ts b/src/domain/work/reask-decision.test.ts
-index ff7514a37..b1b7e4748 100644
+index ff7514a374..b1b7e47488 100644
 --- a/src/domain/work/reask-decision.test.ts
 +++ b/src/domain/work/reask-decision.test.ts
 @@ -144,6 +144,11 @@ describe("decideReask", () => {
@@ -15,7 +15,7 @@ index ff7514a37..b1b7e4748 100644
        const record = brokenEnding({
          session: JSON.stringify({ messages: [{ role: "assistant", content: "Nothing here." }], atoma_runs: [{ ended_because: "failed" }] }),
 diff --git a/src/domain/work/reask-decision.ts b/src/domain/work/reask-decision.ts
-index 0a7615643..284fb7756 100644
+index 0a7615643f..284fb77564 100644
 --- a/src/domain/work/reask-decision.ts
 +++ b/src/domain/work/reask-decision.ts
 @@ -86,6 +86,9 @@ export interface ReaskSubject {
@@ -29,7 +29,7 @@ index 0a7615643..284fb7756 100644
      return endingCallProblem(record.calls) !== undefined ? "ending" : "";
    }
 diff --git a/src/entrypoints/machinery/ask-again.ts b/src/entrypoints/machinery/ask-again.ts
-index 52a4b53a0..0783e3486 100644
+index 52a4b53a0a..0783e34861 100644
 --- a/src/entrypoints/machinery/ask-again.ts
 +++ b/src/entrypoints/machinery/ask-again.ts
 @@ -33,7 +33,7 @@ import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.t
@@ -61,7 +61,7 @@ index 52a4b53a0..0783e3486 100644
      if (stopped.length > 0) writeFileSync(output, beside(output, stopped));
      rmSync(outputAgain, { force: true });
 diff --git a/src/entrypoints/machinery/launch-atoma.ts b/src/entrypoints/machinery/launch-atoma.ts
-index 2d56daaa2..d47730fae 100644
+index 2d56daaa2f..d47730fae9 100644
 --- a/src/entrypoints/machinery/launch-atoma.ts
 +++ b/src/entrypoints/machinery/launch-atoma.ts
 @@ -14,11 +14,12 @@
@@ -87,7 +87,7 @@ index 2d56daaa2..d47730fae 100644
      outFile: values.out!,
      logsFile: values.logs!,
 diff --git a/src/entrypoints/machinery/lib/atoma-launch.test.ts b/src/entrypoints/machinery/lib/atoma-launch.test.ts
-index 97739f6c5..a743f19ee 100644
+index 97739f6c53..a743f19eef 100644
 --- a/src/entrypoints/machinery/lib/atoma-launch.test.ts
 +++ b/src/entrypoints/machinery/lib/atoma-launch.test.ts
 @@ -13,7 +13,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
@@ -165,7 +165,7 @@ index 97739f6c5..a743f19ee 100644
        });
      } finally {
 diff --git a/src/entrypoints/machinery/lib/atoma-launch.ts b/src/entrypoints/machinery/lib/atoma-launch.ts
-index 59b312cca..d2afce8e1 100644
+index 59b312cca7..d2afce8e17 100644
 --- a/src/entrypoints/machinery/lib/atoma-launch.ts
 +++ b/src/entrypoints/machinery/lib/atoma-launch.ts
 @@ -48,7 +48,7 @@
@@ -387,7 +387,7 @@ index 59b312cca..d2afce8e1 100644
  }
  
 diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
-index e419a14ea..a6c157c79 100644
+index e419a14ea4..a6c157c79a 100644
 --- a/src/entrypoints/machinery/post-result-comment.ts
 +++ b/src/entrypoints/machinery/post-result-comment.ts
 @@ -657,7 +657,9 @@ async function main(): Promise<void> {
@@ -402,7 +402,7 @@ index e419a14ea..a6c157c79 100644
  
    // Written, then read back before this step says a word about it. The comment IS the
 diff --git a/src/entrypoints/machinery/read-run-ending.test.ts b/src/entrypoints/machinery/read-run-ending.test.ts
-index 8221ddd18..49abc1d72 100644
+index 8221ddd18b..49abc1d72f 100644
 --- a/src/entrypoints/machinery/read-run-ending.test.ts
 +++ b/src/entrypoints/machinery/read-run-ending.test.ts
 @@ -72,6 +72,15 @@ describe("read-run-ending.ts", () => {
@@ -422,7 +422,7 @@ index 8221ddd18..49abc1d72 100644
      expect(run({ session: sessionWith("stopped") }, "2").out.ended_because).toBe("stopped");
      expect(run({ session: sessionWith("runtime") }, "2").out.ended_because).toBe("runtime");
 diff --git a/src/entrypoints/machinery/read-run-ending.ts b/src/entrypoints/machinery/read-run-ending.ts
-index add132530..890b89d55 100644
+index add132530f..890b89d55d 100644
 --- a/src/entrypoints/machinery/read-run-ending.ts
 +++ b/src/entrypoints/machinery/read-run-ending.ts
 @@ -65,6 +65,7 @@ import { parseArgs } from "node:util";
@@ -448,7 +448,7 @@ index add132530..890b89d55 100644
    // One read, one parse, two questions, so both facts about this run come from the
    // same document. A session runs to tens of megabytes on a long thread, and opening
 diff --git a/src/entrypoints/machinery/watch-for-stop.test.ts b/src/entrypoints/machinery/watch-for-stop.test.ts
-index 6ec2da4da..71bd3db4e 100644
+index 6ec2da4da7..71bd3db4e4 100644
 --- a/src/entrypoints/machinery/watch-for-stop.test.ts
 +++ b/src/entrypoints/machinery/watch-for-stop.test.ts
 @@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
@@ -496,7 +496,7 @@ index 6ec2da4da..71bd3db4e 100644
 +  });
 +});
 diff --git a/src/entrypoints/machinery/watch-for-stop.ts b/src/entrypoints/machinery/watch-for-stop.ts
-index 3d37b9d3e..19036eb83 100644
+index 3d37b9d3ed..19036eb837 100644
 --- a/src/entrypoints/machinery/watch-for-stop.ts
 +++ b/src/entrypoints/machinery/watch-for-stop.ts
 @@ -27,8 +27,9 @@
@@ -616,7 +616,7 @@ index 3d37b9d3e..19036eb83 100644
  
  if (import.meta.main) await main();
 diff --git a/src/workflows/runner/prepare.ts b/src/workflows/runner/prepare.ts
-index 3b4b1cb57..24be9c13e 100644
+index 3b4b1cb576..24be9c13e2 100644
 --- a/src/workflows/runner/prepare.ts
 +++ b/src/workflows/runner/prepare.ts
 @@ -79,10 +79,11 @@ export const deadlineStep = new TypedOutputsStep(
@@ -633,7 +633,7 @@ index 3b4b1cb57..24be9c13e 100644
  
  /**
 diff --git a/src/workflows/runner/report.ts b/src/workflows/runner/report.ts
-index 3c90be22e..0be88ca9b 100644
+index 3c90be22ef..0be88ca9bc 100644
 --- a/src/workflows/runner/report.ts
 +++ b/src/workflows/runner/report.ts
 @@ -9,6 +9,7 @@ import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-cal
@@ -657,7 +657,7 @@ index 3c90be22e..0be88ca9b 100644
    # the machinery does around atoma — and the reads that turn a 0/2 exit into an
    # ending, which this bash runs with \`-e\` — leaves the flag unwritten, and
 diff --git a/src/workflows/runner/run-agent.ts b/src/workflows/runner/run-agent.ts
-index 6b08f4020..9c042662e 100644
+index 6b08f4020b..9c042662e5 100644
 --- a/src/workflows/runner/run-agent.ts
 +++ b/src/workflows/runner/run-agent.ts
 @@ -12,6 +12,7 @@ import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-cal
@@ -698,7 +698,7 @@ index 6b08f4020..9c042662e 100644
  `,
 diff --git a/tests/contract/stop-watch-since.test.ts b/tests/contract/stop-watch-since.test.ts
 new file mode 100644
-index 000000000..f82de52ff
+index 0000000000..f82de52ff7
 --- /dev/null
 +++ b/tests/contract/stop-watch-since.test.ts
 @@ -0,0 +1,31 @@
