@@ -1,0 +1,36 @@
+diff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts
+index a9f7bb501..8bfddc5eb 100644
+--- a/src/workflows/atomaton-runner.test.ts
++++ b/src/workflows/atomaton-runner.test.ts
+@@ -57,6 +57,13 @@ describe("the runner's two users and the one privilege between them", () => {
+     );
+   });
+ 
++  test("podman uses cgroupfs, since the tool users have no systemd user session", () => {
++    const run = runOf("Put the tool servers on users without sudo");
++    expect(run).toContain(
++      `printf '[engine]\\ncgroup_manager = "cgroupfs"\\n' | sudo tee /etc/containers/containers.conf.d/50-atomaton-cgroupfs.conf`,
++    );
++  });
++
+   test("there is one sudoers rule, and it reaches downward only", () => {
+     const run = runOf("Put the tool servers on users without sudo");
+     // One rule, and it asks for nothing environment-shaped: the wrapper carries a
+diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
+index 9c87a5d48..c970745a6 100644
+--- a/src/workflows/atomaton-runner.wac.ts
++++ b/src/workflows/atomaton-runner.wac.ts
+@@ -643,6 +643,13 @@ sudo useradd -M -U -s /usr/sbin/nologin "${UNTRUSTED_USER}" 2>/dev/null || true
+ id "${UNTRUSTED_USER}"
+ sudo install -d -o "${UNTRUSTED_USER}" -g "${UNTRUSTED_USER}" -m 0700 "/run/user/$(id -u ${UNTRUSTED_USER})"
+ 
++# The tool users have no systemd user session, so podman's default systemd cgroup
++# manager fails a build's RUN step with "sd-bus call: Access denied" -- it warns
++# that it falls back to cgroupfs, and does not for that call. A drop-in rather
++# than containers.conf, which the image may already own.
++sudo install -d /etc/containers/containers.conf.d
++printf '[engine]\\ncgroup_manager = "cgroupfs"\\n' | sudo tee /etc/containers/containers.conf.d/50-atomaton-cgroupfs.conf >/dev/null
++
+ # The one privilege the tool user has: run a command as the untrusted user.
+ #
+ # Downward only. It names the target user rather than ALL, so there is no rule
