@@ -182,8 +182,9 @@ const writeDashboardStep = new TypedOutputsStep(
     env: {
       GH_TOKEN: "${{ github.token }}",
       GITHUB_REPOSITORY: "${{ github.repository }}",
+      NUMBER: ISSUE_NUMBER,
     },
-    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, writeIssueTreeDashboardRef, {})}
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, writeIssueTreeDashboardRef, { node: "\${NUMBER}" })}
 `,
   },
   [] as const,
@@ -218,6 +219,7 @@ const branchGuardStep = new TypedOutputsStep(
 const branchGuard = new DefinedJob(
   "branch-guard",
   {
+    ghCalls: "data-branch",
     "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     outputs: { reopened: branchGuardStep.outputs.reopened },
@@ -244,6 +246,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
   startJob(
     "check",
     {
+      ghCalls: "data-branch",
       "runs-on": runsOn("default"),
       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
       if: closeStood,
@@ -272,6 +275,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
         new DefinedJob(
           "aggregate",
           {
+            ghCalls: "data-branch",
             "runs-on": runsOn("default"),
             "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
             if: JobCondition.is(checkJob.rawOutputs.is_sub_issue, "true"),
@@ -302,6 +306,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
       new DefinedJob(
         "stop-run",
         {
+          ghCalls: "data-branch",
           "runs-on": runsOn("default"),
           "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
           // A person's close. The dispatch is the command's close, made by a bot token on a
@@ -314,6 +319,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
       new DefinedJob(
         "strip-turn-labels",
         {
+          ghCalls: "data-branch",
           "runs-on": runsOn("default"),
           "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
           if: closeStood,
@@ -321,17 +327,17 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
         },
         [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), stripTurnLabelsStep],
       ),
-      new DefinedJob("resume-waiting", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
+      new DefinedJob("resume-waiting", { ghCalls: "data-branch", "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
         ...setupBunSteps(),
         resumeWaitingStep,
       ]),
-      new DefinedJob("prune", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
+      new DefinedJob("prune", { ghCalls: "data-branch", "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
         ...setupBunSteps(),
         pruneStep,
       ]),
-      new DefinedJob("dashboard", { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
+      new DefinedJob("dashboard", { ghCalls: "data-branch", "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
         defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
         ...setupBunSteps(),
         writeDashboardStep,
