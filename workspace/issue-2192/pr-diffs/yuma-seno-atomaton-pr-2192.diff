@@ -1,0 +1,1192 @@
+diff --git a/src/adapters/github/node-body.ts b/src/adapters/github/node-body.ts
+index 160572840..2a746cec5 100644
+--- a/src/adapters/github/node-body.ts
++++ b/src/adapters/github/node-body.ts
+@@ -11,7 +11,9 @@
+  * the text, from the source everything else reads.
+  *
+  * `--jq .body` is the same read `commentOnVerified` makes of a write it has to see landed,
+- * so a fixture that answers one answers this.
++ * so a fixture that answers one answers this. A comment's words and its author are one
++ * object at one address, so the entry reads them together (`readComment`): one call on
++ * every comment the repository gets, rather than two for the same object.
+  *
+  * A body that could not be read is not a body with no command in it. `{known: false}` carries
+  * why, and the entry stops its step: "no command" starts nothing and reports nothing, which
+@@ -52,9 +54,36 @@ function readAuthor(path: string): NodeAuthor {
+   return login === "" ? { known: false, why: "the node has no author" } : { known: true, login, type };
+ }
+ 
+-/** The author of one comment, by the id an `issue_comment` payload names. */
+-export function readCommentAuthor(commentId: number | string, repo?: string): NodeAuthor {
+-  return readAuthor(bodyPath("issues/comments", commentId, repo));
++/** One comment as the thread holds it now: its words and who wrote them, in one read. */
++export type NodeComment =
++  | { known: true; body: string; login: string; type: string }
++  | { known: false; why: string };
++
++/**
++ * One comment's body and author, by the id an `issue_comment` payload names — two answers
++ * the entry used to fetch with two calls to the same address.
++ */
++export function readComment(commentId: number | string, repo?: string): NodeComment {
++  const { code, stdout, stderr } = ghRead(
++    "api",
++    bodyPath("issues/comments", commentId, repo),
++    "--jq",
++    "{body: .body, type: .user.type, login: .user.login}",
++  );
++  if (code !== 0) {
++    return { known: false, why: (stderr || stdout || `gh exited ${code}`).trim().split("\n")[0] ?? "" };
++  }
++  let read: { body?: unknown; type?: unknown; login?: unknown };
++  try {
++    read = JSON.parse(stdout) as typeof read;
++  } catch {
++    return { known: false, why: `the comment did not read as an object: ${stdout.trim().slice(0, 80)}` };
++  }
++  const login = typeof read.login === "string" ? read.login : "";
++  if (login === "") return { known: false, why: "the node has no author" };
++  // A body GitHub holds as empty reads as `null`, and no command can sit in it.
++  const body = typeof read.body === "string" ? read.body : "";
++  return { known: true, body, login, type: typeof read.type === "string" ? read.type : "" };
+ }
+ 
+ /** The author of one issue, by the number the payload names. */
+@@ -62,11 +91,6 @@ export function readIssueAuthor(number: number | string, repo?: string): NodeAut
+   return readAuthor(bodyPath("issues", number, repo));
+ }
+ 
+-/** One comment's body, by the id an `issue_comment` payload names. */
+-export function readCommentBody(commentId: number | string, repo?: string): NodeBody {
+-  return readBody(bodyPath("issues/comments", commentId, repo));
+-}
+-
+ /** One issue's or pull request's body, by the number the payload names. */
+ export function readIssueBody(number: number | string, repo?: string): NodeBody {
+   return readBody(bodyPath("issues", number, repo));
+diff --git a/src/domain/work/thread-standing.test.ts b/src/domain/work/thread-standing.test.ts
+index fc30317c0..8ea5a7cf6 100644
+--- a/src/domain/work/thread-standing.test.ts
++++ b/src/domain/work/thread-standing.test.ts
+@@ -9,7 +9,14 @@
+  * `readThreadStanding`, in the order it asks for them, and not by whoever called it.
+  */
+ import { describe, expect, test } from "bun:test";
+-import { ownHold, readThreadStanding, standingComments, type ThreadStandingReads } from "./thread-standing.ts";
++import {
++  ownHold,
++  readThreadStanding,
++  standingComments,
++  withFactsBeside,
++  type ReadableStanding,
++  type ThreadStandingReads,
++} from "./thread-standing.ts";
+ import type { IdentifiedComment, TurnReaders } from "./thread.ts";
+ 
+ /** The readers, stubbed — the same vocabulary `handback.test.ts` and `thread.test.ts` read. */
+@@ -433,3 +440,48 @@ describe("the stop a person asked for (#1232)", () => {
+     expect(standing.readable && standing.standingStop).toBeUndefined();
+   });
+ });
++
++describe("withFactsBeside", () => {
++  const claimed = (): ReadableStanding => {
++    const standing = readThreadStanding(reads([entry(1, "/engineer", { human: true }), entry(2, "CLAIM 1 RUN 7")]));
++    if (!standing.readable) throw new Error("the fixture thread is readable");
++    return standing;
++  };
++
++  test("reads only the facts asked for, over the fold already made", () => {
++    // The point of it: the thread the caller judged on is not read again, and the run's
++    // life is asked over that same fold — the claim the caller saw is the one asked about.
++    const standing = claimed();
++    let claimAsked: unknown;
++    const liveness = { source: "run-infrastructure", node: { read: true, live: false } } as const;
++    const extended = withFactsBeside(standing, {
++      runLiveness: (facts) => {
++        claimAsked = facts.openClaim;
++        return liveness;
++      },
++    });
++    expect(claimAsked).toEqual(standing.openClaim);
++    expect(extended.runLiveness).toEqual(liveness);
++    // Not asked, so not read: the standing's own answer (here, none) stays.
++    expect(extended.siblings).toBeUndefined();
++    expect(extended.comments).toBe(standing.comments);
++    expect(extended.holder).toBe(standing.holder);
++  });
++
++  test("a fact that could not be read is carried as unreadable, as the canonical read carries it", () => {
++    const extended = withFactsBeside(claimed(), {
++      runLiveness: () => {
++        throw new Error("the run read failed");
++      },
++      siblings: () => {
++        throw new Error("the child read failed");
++      },
++    });
++    expect(extended.runLiveness).toEqual({
++      source: "run-infrastructure",
++      claim: { read: false, why: "the run read failed" },
++      node: { read: false, why: "the run read failed" },
++    });
++    expect(extended.siblings).toEqual({ source: "issue-tree", read: false, why: "the child read failed" });
++  });
++});
+diff --git a/src/domain/work/thread-standing.ts b/src/domain/work/thread-standing.ts
+index d13a70724..c4fd27bd9 100644
+--- a/src/domain/work/thread-standing.ts
++++ b/src/domain/work/thread-standing.ts
+@@ -492,6 +492,30 @@ export function readThreadStanding(reads: ThreadStandingReads): ThreadStanding {
+   };
+ }
+ 
++/**
++ * The same standing, with facts beside the thread read now over the fold already made.
++ *
++ * For a path that learns from the thread itself whether it needs a fact beside it: whose
++ * the ball is decides whether a run's life is a question at all, and only a hand-back
++ * asks after the children. Reading those up front costs a run listing and the link reads
++ * on every call, most of which never consult them. The thread is not read again — the
++ * standing is the one read the caller judged on — and each fact asked is read the way
++ * `readThreadStanding` reads it: a read that throws is that fact's own "could not be
++ * read". A fact not asked keeps whatever the standing already carried.
++ */
++export function withFactsBeside(
++  standing: ReadableStanding,
++  reads: Pick<ThreadStandingReads, "runLiveness" | "siblings">,
++): ReadableStanding {
++  return {
++    ...standing,
++    ...(reads.runLiveness !== undefined
++      ? { runLiveness: readOrUnreadable(reads.runLiveness, unreadableLiveness, standing) }
++      : {}),
++    ...(reads.siblings !== undefined ? { siblings: readOrUnreadable(reads.siblings, unreadableSiblings, standing) } : {}),
++  };
++}
++
+ /** The thread's own facts, from the one walk the shaping takes. */
+ function foldThread(thread: readonly IdentifiedComment[], reads: ThreadStandingReads): ThreadFacts {
+   const readers = reads.readers;
+diff --git a/src/entrypoints/machinery/auto-merge.test.ts b/src/entrypoints/machinery/auto-merge.test.ts
+index f8cd06115..6b0e46c7b 100644
+--- a/src/entrypoints/machinery/auto-merge.test.ts
++++ b/src/entrypoints/machinery/auto-merge.test.ts
+@@ -73,9 +73,13 @@ function runScript(view: unknown, files: string[], env: Record<string, string> =
+           ...reads(files),
+           { match: ["pr", "merge"], stdout: "" },
+           // The turn-label move reads the node before it writes and again to confirm: the
+-          // label is not worn at first, and is once the write has been made.
++          // label is not worn at first, and is once the write has been made. The first rule
++          // leaves the thread read (`issues/7/comments`) out: that read comes first, and
++          // counting it as attempt 1 would answer the node's own first read with the label
++          // already worn — a move that looks done and writes nothing.
+           {
+             match: ["api", "repos/o/r/issues/7"],
++            notMatch: ["/comments"],
+             attempt: 1,
+             stdout: JSON.stringify({ state: "open", pull_request: {}, labels: [] }),
+           },
+diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+index afc1bc182..9987bc641 100644
+--- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
++++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+@@ -301,7 +301,7 @@ describe("guard-comment-during-run.ts", () => {
+       const body = "/engineer\n直してほしい\n\n/reviewer\nも見てほしい";
+       const r = runWithFakeGh(
+         scriptPath("guard-comment-during-run.ts"),
+-        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
++        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "open", "--commands", "2"],
+         {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+@@ -326,21 +326,20 @@ describe("guard-comment-during-run.ts", () => {
+     }
+   });
+ 
+-  // The strict reader, so a request written in reply to a quotation stays one request:
+-  // `> /engineer` is prose here, and the machinery would not act on it either.
+-  test("a quoted command is not a second command", () => {
++  // The count is the parse step's, made on the read it already did (a quoted `> /engineer` or a
++  // fenced sample is not counted: `parse-comment-command.test.ts`). One command is one.
++  test("one command is not several", () => {
+     const configDir = makeConfigDir({});
+     try {
+-      const body = "> /engineer で始めてください\n\n/reviewer";
+       const r = runWithFakeGh(
+         scriptPath("guard-comment-during-run.ts"),
+-        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
++        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "open", "--commands", "1"],
+         {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: [
+             ...threadAs([["<!-- atomaton:ended=done -->\nDone.", false]]),
+-            readBack(101, body),
++            readBack(101, "/engineer\n/reviewer"),
+             { match: ["api", "DELETE"] },
+             { match: ["issue", "comment"] },
+           ],
+@@ -353,39 +352,50 @@ describe("guard-comment-during-run.ts", () => {
+     }
+   });
+ 
+-  // #311, same answer for a fenced sample: a `/reviewer` inside a code block is part
+-  // of a quotation about the format. The entry parses prose-only and the thread reads
+-  // prose-only, so nothing would ever act on it, and refusing the comment for it would
+-  // be the commands rule punishing a quotation.
+-  test("a fenced command is not a second command", () => {
++  // Every person's comment reaches the guard, and most stay: their words are on the page,
++  // so only a comment about to be removed is read back for the notice to keep.
++  test("a comment that stays is not read back", () => {
+     const configDir = makeConfigDir({});
+     try {
+-      const body = [
+-        "/engineer",
+-        "直してほしい",
+-        "",
+-        "The dispatch format, for reference:",
+-        "",
+-        "```html",
+-        "/reviewer",
+-        "```",
+-      ].join("\n");
+       const r = runWithFakeGh(
+         scriptPath("guard-comment-during-run.ts"),
+-        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
++        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "open", "--commands", "0"],
++        {
++          cwd: configDir,
++          env: { GITHUB_REPOSITORY: "owner/repo" },
++          rules: [...threadAs([["<!-- atomaton:ended=done -->\nDone.", false]]), readBack(101, "just a remark")],
++        },
++      );
++      expect(r.status).toBe(0);
++      expect(r.ghCalls.filter((c) => c.join(" ").includes("issues/comments/101"))).toEqual([]);
++    } finally {
++      rmSync(configDir, { recursive: true, force: true });
++    }
++  });
++
++  // The count said several, and the words could not be read back: still refused, and the
++  // notice says so without a list it does not have.
++  test("refuses several commands even when the words cannot be read back", () => {
++    const configDir = makeConfigDir({});
++    try {
++      const r = runWithFakeGh(
++        scriptPath("guard-comment-during-run.ts"),
++        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "open", "--commands", "2"],
+         {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: [
+             ...threadAs([["<!-- atomaton:ended=done -->\nDone.", false]]),
+-            readBack(101, body),
++            readBack(101, "gh: Not Found (HTTP 404)", 1),
+             { match: ["api", "DELETE"] },
+             { match: ["issue", "comment"] },
+           ],
+         },
+       );
+       expect(r.status).toBe(0);
+-      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
++      const notice = noticeOf(r.ghCalls);
++      expect(notice).toContain("it carries more than one command. ");
++      expect(notice).toContain("could not be read back");
+     } finally {
+       rmSync(configDir, { recursive: true, force: true });
+     }
+@@ -435,7 +445,7 @@ describe("guard-comment-during-run.ts", () => {
+     try {
+       const r = runWithFakeGh(
+         scriptPath("guard-comment-during-run.ts"),
+-        ["--number", "9", "--comment-id", "101", "--commenter", "outsider", "--state", "open"],
++        ["--number", "9", "--comment-id", "101", "--commenter", "outsider", "--state", "open", "--commands", "2"],
+         {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+@@ -461,7 +471,7 @@ describe("guard-comment-during-run.ts", () => {
+     try {
+       const r = runWithFakeGh(
+         scriptPath("guard-comment-during-run.ts"),
+-        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "closed"],
++        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "closed", "--commands", "2"],
+         {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+@@ -487,7 +497,7 @@ describe("guard-comment-during-run.ts", () => {
+     try {
+       const r = runWithFakeGh(
+         scriptPath("guard-comment-during-run.ts"),
+-        ["--number", "9", "--comment-id", "123", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
++        ["--number", "9", "--comment-id", "123", "--commenter", "octocat", "--parsed", "true", "--state", "open", "--commands", "2"],
+         {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+diff --git a/src/entrypoints/machinery/guard-comment-during-run.ts b/src/entrypoints/machinery/guard-comment-during-run.ts
+index 005e31e12..705cc3818 100644
+--- a/src/entrypoints/machinery/guard-comment-during-run.ts
++++ b/src/entrypoints/machinery/guard-comment-during-run.ts
+@@ -28,11 +28,15 @@
+  * command under it is lost exactly as silently and the person is only ever told about
+  * the first line's error. The commands are counted with the same line reader the
+  * dispatch uses, so a directive quoted inside somebody's prose (`> /engineer`) is not a
+- * second command: it is not one the machinery would act on either.
++ * second command: it is not one the machinery would act on either. The parse step has
++ * just read the comment and counts them (`--commands`), so the count is not read again
++ * here; the body is read only for a comment about to be removed, whose words the notice
++ * keeps and whose commands it names.
+  *
+  * Two gates keep the rule from answering comments the machinery would not have read:
+- * `--parsed` (the parse step ran -- it does not for somebody who is not a repository
+- * member) and `--state` (a closed node's commands belong to the closed guard, which
++ * `--parsed` (the parse step answered -- it leaves `parsed` empty for a command from
++ * somebody who cannot write to the repository; a comment with no command is parsed for
++ * anyone, and has no commands for the rule to count) and `--state` (a closed node's commands belong to the closed guard, which
+  * keeps the comment because nothing is running). A caller that passes neither gets no
+  * commands rule: the comment stays, which is the side that loses nothing.
+  *
+@@ -97,6 +101,8 @@ export interface GuardCommentDuringRunArgs {
+   parsed?: string;
+   /** The node's `open`/`closed` state; see the rule in the header. */
+   state?: string;
++  /** How many command lines the parse step found in the comment's prose; see the header. */
++  commands?: string;
+ }
+ 
+ export const ref = defineScript<GuardCommentDuringRunArgs>(import.meta.url);
+@@ -229,7 +235,7 @@ function opening(opts: {
+     : "Your comment could not be removed, and will not be acted on, because";
+   if (opts.several)
+     return (
+-      `${opts.mention}${what} it carries more than one command (${opts.commands.join(", ")}). Atomaton acts on one command per ` +
++      `${opts.mention}${what} it carries more than one command${opts.commands.length > 0 ? ` (${opts.commands.join(", ")})` : ""}. Atomaton acts on one command per ` +
+       "comment: it acts on the first and drops the rest, and which one won is not visible on the page. " +
+       "Comment each command on its own, with what you want done on the lines under it."
+     );
+@@ -357,6 +363,8 @@ function main(): void {
+       parsed: { type: "string" },
+       // The node's state; a closed node's commands are the closed guard's to answer.
+       state: { type: "string" },
++      // The parse step's count of the command lines in the comment, from the read it made.
++      commands: { type: "string" },
+     },
+   });
+ 
+@@ -367,19 +375,6 @@ function main(): void {
+ 
+   const repo = process.env.GITHUB_REPOSITORY ?? "";
+ 
+-  // The body decides both rules, and decides the commands rule before the thread rule
+-  // is even asked. Read once, up front: the comment still exists here, and after the
+-  // DELETE its text is gone. A failed read leaves the commands unknown; the notice says
+-  // so if it is removed for the other reason (below), and the thread rule still decides.
+-  const readBack = ghRead("api", `repos/${repo}/issues/comments/${values["comment-id"]}`, "--jq", ".body");
+-  const couldNotRead = readBack.code !== 0;
+-  const original = couldNotRead ? "" : readBack.stdout ?? "";
+-  // Counted as prose (#311), the same way the entry parses and the thread reads: a
+-  // command inside a fenced sample would be acted on by nothing, so refusing the
+-  // comment for it would punish a quotation. The rule refuses what would be dropped;
+-  // a fenced line is not dropped, because it was never picked up.
+-  const commands = commandsIn(proseOnly(original)).map(commandLabel);
+-
+   // The rules only reach a comment the machinery would have read. A command from
+   // somebody who is not a repository member is refused by the parse step (which does not
+   // run), and a command on a closed node is the closed guard's to answer -- it keeps the
+@@ -393,7 +388,12 @@ function main(): void {
+   // The first rule: a comment carrying two commands starts one and loses the rest.
+   // Refused whoever's turn it is — nothing about the turn makes the second request
+   // reachable — as long as it would have been read at all.
+-  const several = parsed && !closed && commands.length > 1;
++  //
++  // The count is the parse step's, from the comment it read a moment ago, counted as prose
++  // (#311) the way the entry parses and the thread reads: a command inside a fenced sample
++  // would be acted on by nothing, so refusing the comment for it would punish a quotation.
++  // No count — a parse step that did not run, or a caller that passes none — is none.
++  const several = parsed && !closed && Number(values.commands ?? "0") > 1;
+ 
+   // The second rule is `shapedThread`'s, applied to the whole thread in order: a person's
+   // comment is removed when the turn was NOT a person's WHEN IT ARRIVED — a claim open,
+@@ -450,6 +450,14 @@ function main(): void {
+     return;
+   }
+ 
++  // The words, read back now that the comment is going: the comment still exists here,
++  // and after the DELETE its text is gone. A comment that stays is not read again — its
++  // words are on the page. A failed read is said in the notice rather than guessed past.
++  const readBack = ghRead("api", `repos/${repo}/issues/comments/${values["comment-id"]}`, "--jq", ".body");
++  const couldNotRead = readBack.code !== 0;
++  const original = couldNotRead ? "" : readBack.stdout ?? "";
++  const commands = commandsIn(proseOnly(original)).map(commandLabel);
++
+   const { code: delCode, stdout: delOut, stderr: delErr } = gh(
+     "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
+   );
+diff --git a/src/entrypoints/machinery/lib/thread-standing.ts b/src/entrypoints/machinery/lib/thread-standing.ts
+index 3a1c9b05f..8e55b4965 100644
+--- a/src/entrypoints/machinery/lib/thread-standing.ts
++++ b/src/entrypoints/machinery/lib/thread-standing.ts
+@@ -48,12 +48,15 @@ import type { NodeType } from "../../../domain/work/node-type.ts";
+ import type { WatchComment } from "../../../domain/work/run-report.ts";
+ import {
+   readThreadStanding,
++  withFactsBeside,
+   type CheckStanding,
+   type MergeSignalsRead,
++  type ReadableStanding,
+   type SessionLedger,
+   type SiblingsRead,
+   type ThreadFacts,
+   type ThreadStanding,
++  type ThreadStandingReads,
+ } from "../../../domain/work/thread-standing.ts";
+ import { listSessionRefs } from "./atomaton-data.ts";
+ import { checksOnHead } from "./handoff-validation.ts";
+@@ -111,17 +114,40 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
+     stopRequested: (body) => STOP_TAG.hasProse(body),
+     ...(source.nodeClosed === false ? {} : { nodeClosed: () => nodeIsClosed(source.repo, number) }),
+     ...(source.checks === true ? { checks: () => checksHaveConclusion(source.repo, number) } : {}),
+-    ...(source.runLiveness === true
+-      ? { runLiveness: (facts: ThreadFacts) => runLivenessOn(source.repo, Number(number), facts.openClaim, source.runListing) }
+-      : {}),
++    ...besideReads(source),
+     ...(sessions !== undefined ? { sessions: () => sessionsOn(sessions, number) } : {}),
+     ...(source.mergeSignals === true
+       ? { mergeSignals: () => mergeStandingOn(source.repo, Number(number)) }
+       : {}),
+-    ...(source.siblings === true ? { siblings: () => siblingsOn(source.repo, Number(number)) } : {}),
+   });
+ }
+ 
++/**
++ * The same standing with a run's life or the children read now, the thread not read again
++ * (`withFactsBeside`). For a path whose own reading of the thread decides whether it needs
++ * them — a run's life only matters to a turn an agent claimed, the children only to a
++ * hand-back — so the listing and the link reads are made where they are consulted.
++ */
++export function standingBeside(
++  standing: ReadableStanding,
++  source: Pick<ThreadStandingSource, "repo" | "number" | "runLiveness" | "runListing" | "siblings">,
++): ReadableStanding {
++  return withFactsBeside(standing, besideReads(source));
++}
++
++/** The two reads beside the thread that a path asks for by flag, wired to GitHub. */
++function besideReads(
++  source: Pick<ThreadStandingSource, "repo" | "number" | "runLiveness" | "runListing" | "siblings">,
++): Pick<ThreadStandingReads, "runLiveness" | "siblings"> {
++  const number = Number(source.number);
++  return {
++    ...(source.runLiveness === true
++      ? { runLiveness: (facts: ThreadFacts) => runLivenessOn(source.repo, number, facts.openClaim, source.runListing) }
++      : {}),
++    ...(source.siblings === true ? { siblings: () => siblingsOn(source.repo, number) } : {}),
++  };
++}
++
+ /** Whether the node closed. An unreadable state is not a closed one. */
+ function nodeIsClosed(repo: string, number: string): boolean {
+   const state = readTargetState(number, repo);
+diff --git a/src/entrypoints/machinery/lib/turn-labels.ts b/src/entrypoints/machinery/lib/turn-labels.ts
+index eb2056ca2..e0e6ee9c2 100644
+--- a/src/entrypoints/machinery/lib/turn-labels.ts
++++ b/src/entrypoints/machinery/lib/turn-labels.ts
+@@ -226,8 +226,6 @@ export function applyTurnLabels(
+           : undefined;
+   const target = onto === undefined ? [] : [onto.label];
+ 
+-  if (onto !== undefined) create(onto.label, onto.color, onto.description);
+-
+   // The labels this function moves, in the order they are named everywhere else.
+   const ofInterest = [inProgress, waitingForPerson, waitingForRetry];
+ 
+@@ -249,6 +247,19 @@ export function applyTurnLabels(
+   /** The node wears the phase's labels and neither of the other's. */
+   const settled = (worn: Set<string>) => ofInterest.every((label) => worn.has(label) === target.includes(label));
+ 
++  // A node the read already shows in the target state is left alone: there is no move to
++  // make, so there is no write for GitHub to lag behind and nothing to read back. The read
++  // is this call's own, made just now, which is the same footing the removals below stand
++  // on — they skip a label this read says is off. Most calls land here (a watch over a
++  // comment that changed nothing, a release onto a node already handed back), and each
++  // would otherwise spend a label create, an add and a second read on the state it found.
++  if (present !== undefined && settled(present)) {
++    if (state.known && handoff) ensureMergeableAtHandoff(state.kind, repo, number);
++    return;
++  }
++
++  if (onto !== undefined) create(onto.label, onto.color, onto.description);
++
+   let worn = present;
+   let why = "";
+   for (let attempt = 0; ; attempt += 1) {
+diff --git a/src/entrypoints/machinery/manage-turn-labels.test.ts b/src/entrypoints/machinery/manage-turn-labels.test.ts
+index a396c77f8..f997d8afe 100644
+--- a/src/entrypoints/machinery/manage-turn-labels.test.ts
++++ b/src/entrypoints/machinery/manage-turn-labels.test.ts
+@@ -584,6 +584,30 @@ describe("manage-turn-labels.ts", () => {
+     expect(labelled).toBeLessThan(dispatched);
+   });
+ 
++  // The read already shows the person's label alone, so there is no label to move — and
++  // the handoff is still a handoff: the head has to be mergeable whether or not this call
++  // wrote anything. A node already handed over is exactly where a missed check would stay.
++  test("with-person on a pull request already wearing the person's label still dispatches a validation", () => {
++    const handedOver = {
++      ...prOpenNoMirror,
++      stdout: JSON.stringify({
++        state: "open",
++        pull_request: { merged_at: null },
++        labels: [{ name: "atomaton/waiting-for-person" }],
++      }),
++    };
++    const r = run(
++      "with-person",
++      [handedOver, prView(), requiresAtomatonCheck, checksOnHead([]), ...labelRulesOnly, { match: ["workflow", "run"], stdout: "" }],
++      { GITHUB_REPOSITORY: "o/r" },
++    );
++    expect(r.status).toBe(0);
++    expect(addsOf(r)).toEqual([]);
++    const dispatch = r.ghCalls.find((c) => c[0] === "workflow" && c[1] === "run") ?? [];
++    expect(dispatch[2]).toBe("atomaton-validate-pr.yml");
++    expect(dispatch).toContain("number=42");
++  });
++
+   test("with-person on a pull request whose head already passes dispatches nothing", () => {
+     const r = run(
+       "with-person",
+diff --git a/src/entrypoints/machinery/parse-comment-command.test.ts b/src/entrypoints/machinery/parse-comment-command.test.ts
+index cb1d0fbe2..1fb55b973 100644
+--- a/src/entrypoints/machinery/parse-comment-command.test.ts
++++ b/src/entrypoints/machinery/parse-comment-command.test.ts
+@@ -26,15 +26,10 @@ import {
+  */
+ const COMMENT_ID = "77";
+ 
+-const commentRule = (body: string): FakeGhRule => ({
++/** The comment as the one read-back answers it: its words and who wrote them. */
++const commentRule = (body: string, type = "User", login = "alice"): FakeGhRule => ({
+   match: ["api", `issues/comments/${COMMENT_ID}`, "--jq"],
+-  stdout: body,
+-});
+-
+-/** The comment's author, as the read-back answers it: `<type> <login>`. */
+-const authorRule = (type: string, login: string): FakeGhRule => ({
+-  match: ["api", `issues/comments/${COMMENT_ID}`, ".user.login"],
+-  stdout: `${type} ${login}`,
++  stdout: JSON.stringify({ body, type, login }),
+ });
+ 
+ /** What the permission API says about `login`. */
+@@ -47,13 +42,12 @@ const permissionRule = (login: string, answer: { permission: string } | { failur
+ const commentBy = (
+   body: string,
+   permission: FakeGhRule = permissionRule("alice", { permission: "write" }),
+-  author: FakeGhRule = authorRule("User", "alice"),
+-): FakeGhRule[] => [permission, author, commentRule(body)];
++): FakeGhRule[] => [permission, commentRule(body)];
+ 
+ function run(
+   rules: FakeGhRule[],
+   env: Record<string, string> = {},
+-): { status: number | null; outputs: Record<string, string>; stderr: string } {
++): { status: number | null; outputs: Record<string, string>; stderr: string; ghCalls: string[][] } {
+   const dir = mkdtempSync(join(tmpdir(), "atomaton-test-"));
+   const outputFile = join(dir, "out");
+   writeFileSync(outputFile, "");
+@@ -66,6 +60,7 @@ function run(
+       status: r.status,
+       outputs: parseGithubOutput(readFileSync(outputFile, "utf8")),
+       stderr: r.stderr,
++      ghCalls: r.ghCalls,
+     };
+   } finally {
+     removeTemp(dir);
+@@ -184,10 +179,54 @@ describe("parse-comment-command.ts", () => {
+     // The workflow's `if:` already required the dispatch marker for a bot, and a bot is no
+     // collaborator, so asking about it would refuse the machinery's own hand-off.
+     test("the machinery's own comment is read without asking about a permission", () => {
+-      const r = run([authorRule("Bot", "github-actions[bot]"), commentRule("<!-- atomaton:dispatch=engineer -->")]);
++      const r = run([commentRule("<!-- atomaton:dispatch=engineer -->", "Bot", "github-actions[bot]")]);
++      expect(r.outputs.parsed).toBe("true");
++      expect(r.outputs.agent).toBe("engineer");
++    });
++  });
++
++  /**
++   * What the step spends on a comment. Every comment on the repository reaches it, so the
++   * words and the author come from one read, and the permission is asked only of a comment
++   * that has a command for it to decide on.
++   */
++  describe("the reads a comment costs", () => {
++    const permissionReads = (calls: string[][]) => calls.filter((call) => call.some((arg) => arg.includes("/permission")));
++    const commentReads = (calls: string[][]) =>
++      calls.filter((call) => call.some((arg) => arg.endsWith(`issues/comments/${COMMENT_ID}`)));
++
++    test("a remark is one read, and nobody's permission is asked", () => {
++      const r = run(commentBy("just a remark", permissionRule("alice", { permission: "read" })));
++      expect(commentReads(r.ghCalls)).toHaveLength(1);
++      expect(permissionReads(r.ghCalls)).toEqual([]);
++      // Written for anyone, as a member's remark always was: nothing in it to act on.
+       expect(r.outputs.parsed).toBe("true");
++      expect(r.outputs.matched).toBe("false");
++      expect(r.outputs.commands).toBe("0");
++    });
++
++    test("a command asks the permission once, after the one read", () => {
++      const r = run(commentBy("/engineer"));
++      expect(commentReads(r.ghCalls)).toHaveLength(1);
++      expect(permissionReads(r.ghCalls)).toHaveLength(1);
+       expect(r.outputs.agent).toBe("engineer");
+     });
++
++    // A malformed line is a command line too: its error is reported to a member only.
++    test("a malformed command still asks, and a person who cannot write gets nothing written", () => {
++      const r = run(commentBy("/engineer fix the bug", permissionRule("alice", { permission: "read" })));
++      expect(permissionReads(r.ghCalls)).toHaveLength(1);
++      expect(r.outputs).toEqual({});
++    });
++
++    // The guard's commands rule counts from this, rather than reading the comment again.
++    test("counts the command lines in the prose for the guard", () => {
++      expect(run(commentBy("/engineer\n/reviewer")).outputs.commands).toBe("2");
++      // Counted as prose (#311), with the dispatch's own line reader: a fenced sample and a
++      // quoted `> /engineer` are not commands the machinery would act on, so not a second one.
++      expect(run(commentBy("/engineer\n\n```\n/reviewer\n```")).outputs.commands).toBe("1");
++      expect(run(commentBy("> /engineer で始めてください\n\n/reviewer")).outputs.commands).toBe("1");
++    });
+   });
+ 
+   test("stops the step when the payload named no comment at all", () => {
+diff --git a/src/entrypoints/machinery/parse-comment-command.ts b/src/entrypoints/machinery/parse-comment-command.ts
+index 36a22035b..3bd3c2b70 100644
+--- a/src/entrypoints/machinery/parse-comment-command.ts
++++ b/src/entrypoints/machinery/parse-comment-command.ts
+@@ -12,7 +12,8 @@
+  * and with the refusal that keeps an agent from writing a command into a body.
+  *
+  * Env: ATOMATON_COMMENT_ID (the comment the payload points at), GITHUB_REPOSITORY, GH_TOKEN
+- * Writes `parsed`, `matched`, `agent`, `control`, `session_mode`, and `error` to
++ * Writes `parsed`, `matched`, `agent`, `control`, `session_mode`, `error`, and `commands`
++ * (how many command lines the prose holds, which the guard's commands rule counts) to
+  * $GITHUB_OUTPUT. `parsed` is `true` whenever this script ran -- a step that does not
+  * run leaves every output empty, and a comment with no command in it writes
+  * `matched=false`, so the guard cannot tell those apart without it.
+@@ -21,12 +22,19 @@
+  *
+  * A person's comment is parsed only when its author can write to the repository
+  * (`domain/work/author-membership.ts`); the workflow's `if:` cannot ask an API, and the
+- * event's `author_association` is not trusted. For anyone else the step writes nothing,
++ * event's `author_association` is not trusted. For anyone else's command the step writes nothing,
+  * which is exactly what a step that did not run looks like -- `parsed` stays empty, so the
+  * guard's commands rule (#217) does not refuse them for what the machinery never read. A
+  * machinery comment (a Bot with the dispatch marker, which the workflow's `if:` already
+  * required) is not asked about.
+  *
++ * A comment with no command line in it is not asked about either: the permission only
++ * decides whether a command is acted on, and there is none. Every comment on the
++ * repository reaches this step, and most of them are remarks, so asking for each one spent
++ * a call on an answer nothing reads. Such a comment writes `parsed=true` with nothing
++ * matched whoever wrote it; the only rule that reads `parsed` without a command is the
++ * guard's commands rule, and it needs two commands to speak.
++ *
+  * ## Why the comment is read back instead of taken from the payload
+  *
+  * `ATOMATON_COMMENT_BODY` used to carry `event.comment.body` straight in, which is the
+@@ -41,9 +49,9 @@
+  * (`restore-agent-session.ts` refuses the same way over a session it could not read).
+  */
+ import { proseOnly } from "../../adapters/github/tags.ts";
+-import { readCommentAuthor, readCommentBody } from "../../adapters/github/node-body.ts";
++import { readComment } from "../../adapters/github/node-body.ts";
+ import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
+-import { parseCommentCommand } from "../../domain/work/comment-command.ts";
++import { commandsIn, parseCommentCommand } from "../../domain/work/comment-command.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+ 
+@@ -57,24 +65,21 @@ function main(): void {
+   }
+ 
+   const repo = process.env.GITHUB_REPOSITORY ?? "";
+-  const read = readCommentBody(commentId, repo);
++  const read = readComment(commentId, repo);
+   if (!read.known) {
+     throw new Error(`could not read comment ${commentId} to find a command in it: ${read.why}`);
+   }
+-  const author = readCommentAuthor(commentId, repo);
+-  if (!author.known) {
+-    throw new Error(`could not read the author of comment ${commentId}: ${author.why}`);
+-  }
+-  if (author.type !== "Bot" && !authorCanWrite(repo, author.login)) {
+-    console.error(`parse-comment-command: ${author.login} cannot write to ${repo}, so the comment is not read`);
+-    return;
+-  }
+ 
+   // Read as prose (#311): a `/engineer` inside a fenced code block is somebody
+   // quoting the command format, and the thread readers do not take it for a request
+   // either. The entry and the thread must answer "is this a command" the same way,
+   // or a run starts on an ask the thread cannot see.
+   const body = proseOnly(read.body);
++  const commands = commandsIn(body).length;
++  if (commands > 0 && read.type !== "Bot" && !authorCanWrite(repo, read.login)) {
++    console.error(`parse-comment-command: ${read.login} cannot write to ${repo}, so the comment is not read`);
++    return;
++  }
+   const { agent, control, sessionMode, error } = parseCommentCommand(body);
+   const matched = agent ? "true" : "false";
+ 
+@@ -83,7 +88,7 @@ function main(): void {
+   // guard's commands rule turns on the difference -- a comment from somebody who is
+   // not a repository member is never read here, so it must not be refused for what it
+   // would have asked for (#217).
+-  writeStepOutput({ parsed: true, matched, agent, control, session_mode: sessionMode, error });
++  writeStepOutput({ parsed: true, matched, agent, control, session_mode: sessionMode, error, commands });
+ }
+ 
+ if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/prune-atomaton-data.test.ts b/src/entrypoints/machinery/prune-atomaton-data.test.ts
+index 25f7186b3..d87d4c558 100644
+--- a/src/entrypoints/machinery/prune-atomaton-data.test.ts
++++ b/src/entrypoints/machinery/prune-atomaton-data.test.ts
+@@ -11,20 +11,25 @@ import { hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule } from "./testi
+  *
+  * A unit test of `domain/machinery/atomaton-data-pruning.ts` checks the decision and can never see
+  * what this does — whether the file asks GitHub the right question at all. It exists
+- * because it did not. `ghPaginated` takes the argv of a `gh` call and the first word has
+- * to be `api`; the first version omitted it and every run died with
+- * `unknown command "repos/…"`. Typecheck cannot see a wrong string in a variadic
++ * because it did not: the first version built a `gh` argv without `api`, and every run
++ * died with `unknown command "repos/…"`. Typecheck cannot see a wrong string in a variadic
+  * `...string[]`, and the failure only appeared when an issue was closed in production.
+  *
+  * The repository is built here rather than borrowed from the checkout, because a test
+  * that reads the real `atomaton-data` would depend on what that branch happens to hold and
+  * on the network being there.
+  */
+-const ISSUES = JSON.stringify([
+-  { number: 1, state: "open", labels: [] },
+-  { number: 2, state: "closed", labels: [] },
+-  { number: 3, state: "closed", labels: [{ name: "atomaton/in-progress" }] },
+-]);
++/** The lookup's answer for the issues the store holds files for: #1 open, #2 and #3 closed. */
++const ISSUES = JSON.stringify({
++  data: {
++    repository: {
++      n1: { __typename: "Issue", state: "OPEN" },
++      n2: { __typename: "Issue", state: "CLOSED" },
++      n3: { __typename: "Issue", state: "CLOSED" },
++    },
++  },
++});
++const LOOKUP = { match: ["api", "graphql"], stdout: ISSUES };
+ 
+ let repo: string;
+ 
+@@ -61,7 +66,7 @@ afterAll(() => {
+ 
+ function run(rules: FakeGhRule[]) {
+   // `running` is read from the thread now, not the `atomaton/in-progress` label, so
+-  // every run needs the comment reads answered. They go FIRST: the `["api", "issues"]`
++  // every run needs the comment reads answered. They go FIRST: a broader `["api", ...]`
+   // rule a caller passes matches `issues/3/comments` too, and rules are first-match.
+   //
+   // A closed issue a run is still working on -- a dispatch marker is the last
+@@ -87,28 +92,37 @@ function run(rules: FakeGhRule[]) {
+ }
+ 
+ describe("prune-atomaton-data.ts", () => {
+-  test("asks the issues API the way gh expects to be asked", () => {
+-    const asked = run([{ match: ["api", "issues"], stdout: ISSUES }]).ghCalls.filter((argv) =>
+-      argv.some((part) => part.includes("issues")),
+-    );
+-    expect(asked.length, "it should read the issues at all").toBeGreaterThan(0);
+-    for (const argv of asked) {
+-      // The bug this test exists for: without `api`, gh reads the path as a subcommand.
+-      expect(argv[0]).toBe("api");
+-      expect(argv).toContain("--paginate");
+-    }
++  /**
++   * One lookup, about the issues the store holds files for and nothing else. The listing of
++   * every issue the repository has grew with the repository — forty-odd requests at two
++   * thousand issues — to answer for a store of a few dozen.
++   */
++  test("asks about the issues it stores, in one lookup, the way gh expects to be asked", () => {
++    const calls = run([LOOKUP]).ghCalls;
++    const lookups = calls.filter((argv) => argv.includes("graphql"));
++    expect(lookups).toHaveLength(1);
++    // The bug this file exists for: without `api`, gh reads the rest as a subcommand.
++    expect(lookups[0]?.[0]).toBe("api");
++    const query = lookups[0]?.join(" ") ?? "";
++    for (const n of [1, 2, 3]) expect(query).toContain(`n${n}: issueOrPullRequest(number: ${n})`);
++    // The search index is not an issue's file, so it is not asked about.
++    expect(query.match(/issueOrPullRequest/g)).toHaveLength(3);
++    expect(calls.some((argv) => argv.some((part) => part.includes("state=")))).toBe(false);
+   });
+ 
+-  test("reads both open and closed, since one call returns neither", () => {
+-    const queried = run([{ match: ["api", "issues"], stdout: ISSUES }])
+-      .ghCalls.map((argv) => argv.join(" "))
+-      .join("\n");
+-    expect(queried).toContain("state=open");
+-    expect(queried).toContain("state=closed");
++  // A number that no longer resolves to an issue is not evidence that its work is over.
++  test("keeps the files of a number the lookup does not resolve", () => {
++    const gone = JSON.stringify({
++      data: { repository: { n1: { __typename: "Issue", state: "OPEN" }, n2: null, n3: { __typename: "Issue", state: "CLOSED" } } },
++      errors: [{ type: "NOT_FOUND", path: ["repository", "n2"] }],
++    });
++    const printed = run([{ match: ["api", "graphql"], stdout: gone, code: 1 }]).stderr;
++    expect(printed).toContain("#2 could not be read");
++    expect(printed).not.toContain("workspace/issue-2/probe/check.sh");
+   });
+ 
+   test("takes the closed issue, leaves the open one and the one still running", () => {
+-    const printed = run([{ match: ["api", "issues"], stdout: ISSUES }]).stderr;
++    const printed = run([LOOKUP]).stderr;
+     expect(printed).toContain("workspace/issue-2/probe/check.sh");
+     expect(printed).not.toContain("workspace/issue-1/notes.md");
+     expect(printed).not.toContain("workspace/issue-3/scratch.txt");
+@@ -120,13 +134,13 @@ describe("prune-atomaton-data.ts", () => {
+    * measurement substrate this project has, and they compress to 4.7 MB.
+    */
+   test("never takes a session, whatever its issue says", () => {
+-    const printed = run([{ match: ["api", "issues"], stdout: ISSUES }]).stderr;
++    const printed = run([LOOKUP]).stderr;
+     expect(printed).not.toContain("sessions/");
+   });
+ 
+   /** Regenerable, owned by nobody, and named `issue-index.json`. */
+   test("never reaches the search index", () => {
+-    expect(run([{ match: ["api", "issues"], stdout: ISSUES }]).stderr).not.toContain("search/");
++    expect(run([LOOKUP]).stderr).not.toContain("search/");
+   });
+ 
+   /**
+@@ -135,7 +149,7 @@ describe("prune-atomaton-data.ts", () => {
+    */
+   test("--dry-run pushes nothing", () => {
+     const before = execFileSync("git", ["rev-parse", "atomaton-data"], { cwd: repo, encoding: "utf8" });
+-    run([{ match: ["api", "issues"], stdout: ISSUES }]);
++    run([LOOKUP]);
+     const after = execFileSync("git", ["rev-parse", "atomaton-data"], { cwd: repo, encoding: "utf8" });
+     expect(after).toBe(before);
+   });
+diff --git a/src/entrypoints/machinery/prune-atomaton-data.ts b/src/entrypoints/machinery/prune-atomaton-data.ts
+index ca1ce8584..3694fdc6c 100644
+--- a/src/entrypoints/machinery/prune-atomaton-data.ts
++++ b/src/entrypoints/machinery/prune-atomaton-data.ts
+@@ -29,7 +29,7 @@ import { parseArgs } from "node:util";
+ import { existsSync, mkdtempSync, rmSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { ghPaginated, gitRun } from "../../adapters/github/gh.ts";
++import { ghGraphqlReadLookups, gitRun } from "../../adapters/github/gh.ts";
+ import { runInFlight } from "../../adapters/github/thread.ts";
+ import { prunablePaths, pruneCommitMessage, issueNumberOf } from "../../domain/machinery/atomaton-data-pruning.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+@@ -44,26 +44,42 @@ function log(message: string): void {
+ 
+ interface IssueState {
+   number: number;
++  /** `open` or `closed`. */
+   state: string;
+-  labels?: { name?: string }[];
+-  pull_request?: unknown;
+ }
+ 
++/** Issues asked by number in one request, one alias each: this bounds the query's size. */
++const STATE_BATCH = 100;
++
++type StateLookup = { __typename?: string; state?: string } | null;
++
+ /**
+- * Every issue's state and labels, in one pass rather than one request per issue.
++ * The state of each issue the store holds files for, in one request per hundred.
+  *
+- * A store with a hundred issues in it would otherwise be a hundred requests every time
+- * an issue closes, which is the kind of cost that gets a job turned off.
++ * Only the numbers the store names are asked about. Every issue the repository has used
++ * to be listed — open and closed, pull requests included, a hundred to a page — to answer
++ * for the few dozen numbers the store holds, and that listing grows with the repository
++ * while the store does not: two thousand issues were forty-odd requests every time one
++ * closed. A number the lookup does not resolve to an issue — deleted, transferred, a pull
++ * request — gets no state, which `isOver` reads as "could not be read" and keeps.
+  */
+-function issueStates(repo: string): Map<number, IssueState> {
++function issueStates(repo: string, numbers: readonly number[]): Map<number, IssueState> {
+   const byNumber = new Map<number, IssueState>();
+-  for (const state of ["open", "closed"]) {
+-    const page = ghPaginated<IssueState>("api", `repos/${repo}/issues?state=${state}&per_page=100`);
+-    for (const issue of page) {
+-      // Pull requests come back from this endpoint too, and nothing here is stored
+-      // under a pull request's number.
+-      if (issue.pull_request !== undefined) continue;
+-      byNumber.set(issue.number, issue);
++  const [owner, name] = repo.split("/");
++  if (!owner || !name) throw new Error(`"${repo}" is not an owner/name repository`);
++  for (let i = 0; i < numbers.length; i += STATE_BATCH) {
++    const chunk = numbers.slice(i, i + STATE_BATCH);
++    const aliases = chunk
++      .map((n) => `n${n}: issueOrPullRequest(number: ${n}) { __typename ... on Issue { state } }`)
++      .join("\n");
++    const data = ghGraphqlReadLookups<{ repository?: Record<string, StateLookup> | null }>(
++      `query($owner:String!, $name:String!) { repository(owner:$owner, name:$name) { ${aliases} } }`,
++      { owner, name },
++    );
++    for (const n of chunk) {
++      const found = data.repository?.[`n${n}`];
++      if (found?.__typename !== "Issue" || typeof found.state !== "string") continue;
++      byNumber.set(n, { number: n, state: found.state.toLowerCase() });
+     }
+   }
+   return byNumber;
+@@ -123,7 +139,8 @@ function main(): void {
+   }
+ 
+   const paths = storedPaths();
+-  const states = issueStates(repo);
++  const stored = [...new Set(paths.map(issueNumberOf).filter((n): n is number => n !== undefined))];
++  const states = issueStates(repo, stored);
+   // A failed thread read is not "nothing is running": the cautious answer is to leave
+   // the files alone, which is what `true` here means to `isOver`.
+   const isRunning = (issue: number): boolean => {
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+index 1f4b2bbb5..da1cebe54 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.test.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+@@ -678,6 +678,56 @@ describe("reconcile-run-ending.ts", () => {
+     }
+   });
+ 
++  /**
++   * What the watch spends on a comment run — one of these follows every comment on the
++   * repository. The labels are judged over the read the watch already made: the thread is
++   * not read twice, the run listing is made only for a turn an agent claimed, the children
++   * only for a hand-back, and a node already wearing what the thread asks for is not
++   * written to or read back.
++   */
++  describe("the reads a comment run's watch makes", () => {
++    const COMMENT_RUN = { "display-title": `#${NUMBER} [manual-comment]`, conclusion: "success" };
++    const joined = (r: ReturnType<typeof run>) => r.ghCalls.map((call) => call.join(" "));
++    const threadReads = (r: ReturnType<typeof run>) =>
++      joined(r).filter((call) => call.includes(`issues/${NUMBER}/comments`) && call.includes("--paginate"));
++    const nodeReads = (r: ReturnType<typeof run>) =>
++      joined(r).filter((call) => call.includes(`repos/${REPO}/issues/${NUMBER}`) && !call.includes("/comments") && !call.includes("/labels"));
++    const runListings = (r: ReturnType<typeof run>) => r.ghCalls.filter((call) => call[0] === "run" && call[1] === "list");
++    const linkReads = (r: ReturnType<typeof run>) => joined(r).filter((call) => call.includes("graphql"));
++    const labelWrites = (r: ReturnType<typeof run>) =>
++      joined(r).filter((call) => call.includes("--method POST") || call.includes("--method DELETE") || call.startsWith("label "));
++
++    test("a node nothing ever started on: one thread read, no listing, no link reads, no write", () => {
++      const r = run(argv(COMMENT_RUN), rulesFor({ comments: [command("a remark, not a command", 60)], wearing: [] }));
++      expect(r.status).toBe(0);
++      expect(threadReads(r)).toHaveLength(1);
++      expect(runListings(r)).toEqual([]);
++      expect(linkReads(r)).toEqual([]);
++      expect(labelWrites(r)).toEqual([]);
++      // The closure the judgment reads and the state the label step reads at its write.
++      expect(nodeReads(r)).toHaveLength(2);
++    });
++
++    test("a node handed back to a person: the children are read for the hand-back, the runs are not", () => {
++      const comments = [apiComment(claim()), apiComment(ending("done", ASK, RUN_ID, AGENT)), command("thanks", 70)];
++      const r = run(argv(COMMENT_RUN), rulesFor({ comments, wearing: ["atomaton/waiting-for-person"] }));
++      expect(r.status).toBe(0);
++      expect(threadReads(r)).toHaveLength(1);
++      expect(runListings(r)).toEqual([]);
++      expect(linkReads(r)).not.toEqual([]);
++      expect(labelWrites(r)).toEqual([]);
++      expect(nodeReads(r)).toHaveLength(2);
++    });
++
++    test("a node wearing the wrong label is still moved, and the move read back", () => {
++      const comments = [apiComment(claim()), apiComment(ending("done", ASK, RUN_ID, AGENT)), command("thanks", 70)];
++      const r = run(argv(COMMENT_RUN), rulesFor({ comments, wearing: ["atomaton/in-progress"] }));
++      expect(r.status).toBe(0);
++      expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
++      expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
++    });
++  });
++
+   /**
+    * The same record, on a node whose parent is parked on it — the shape #621 is about:
+    * the dead run is the one that would have carried this node to the close the parent's
+@@ -973,6 +1023,12 @@ describe("reconcile-run-ending.ts: a claimed run that ended failure", () => {
+     const r = watch([marker, took]);
+     expect(r.status).toBe(0);
+     expect(postedNotice(r)).toBeUndefined();
++    // The restart is judged twice — whether to stay silent, and which label — and the run
++    // listing behind both, and behind the claimed run's life, is read once: no workflow is
++    // listed twice.
++    const listed = r.ghCalls.filter((call) => call[0] === "run" && call[1] === "list").map((call) => call[call.indexOf("--workflow") + 1]);
++    expect(listed.length).toBeGreaterThan(0);
++    expect(new Set(listed).size).toBe(listed.length);
+     expect(r.stderr).toContain("the patrol restarts it, so no notice");
+     expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-retry"]);
+     expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts
+index 0f5c8eaa3..905d44d66 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.ts
+@@ -172,11 +172,11 @@ import { mentionPrefix } from "../../domain/work/mention.ts";
+ import { parkedParentLine, type ParentWait } from "../../domain/work/parked-parent.ts";
+ import { askStanding } from "../../domain/work/thread.ts";
+ import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
+-import { listLiveRuns } from "../../adapters/github/run-status.ts";
++import { listLiveRuns, type LiveRunListing } from "../../adapters/github/run-status.ts";
+ import { restartDecision } from "../../domain/work/patrol-restart.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+ import { strandedRetryFacts } from "./patrol-turns.ts";
+-import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
++import { projectTurnLabels, type TurnLabelMove } from "../../domain/work/turn-labels.ts";
+ import {
+   askAwaitingRun,
+   askUnanswered,
+@@ -187,7 +187,7 @@ import {
+ import { parseRunTitle, type RunKind } from "../../domain/work/run-title.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { runUrlOf } from "./lib/run-url.ts";
+-import { threadStandingOn } from "./lib/thread-standing.ts";
++import { standingBeside, threadStandingOn } from "./lib/thread-standing.ts";
+ 
+ export interface ReconcileRunEndingArgs {
+   /** The triggering run's display title — the runner's "`agent` on `#N`", or an entry run's "`#N`". */
+@@ -485,8 +485,10 @@ function watchEnding(args: {
+   kind: RunKind;
+   values: { conclusion?: string; "started-at"?: string };
+   standing: ReadableStanding;
++  /** The run listing, read once for this watch whichever judgment asks first. */
++  runs: () => LiveRunListing;
+ }): boolean {
+-  const { repo, number, watchRunId, titledAgent, kind, values, standing } = args;
++  const { repo, number, watchRunId, titledAgent, kind, values, standing, runs } = args;
+ 
+   // The gate, one rule for every watched run (#285): the thread says who took the
+   // turn and who reported, both by run id. Claimed and unreported is the whole
+@@ -538,7 +540,7 @@ function watchEnding(args: {
+   // here: no notice, no mention, and the labels follow the projection. Anything else — the
+   // budget spent, a person's decision, a run that did not end `failure` — is told as before.
+   if ((values.conclusion ?? "").trim() === "failure") {
+-    const facts = strandedRetryFacts(repo, { number, state: "open" }, standing, () => listLiveRuns(repo));
++    const facts = strandedRetryFacts(repo, { number, state: "open" }, standing, runs);
+     if (facts !== undefined && restartDecision(facts).action === "restart") {
+       console.error(`reconcile-run-ending: run ${watchRunId} failed after claiming on #${number}; the patrol restarts it, so no notice`);
+       return false;
+@@ -637,7 +639,7 @@ function main(): void {
+   // whatever a second read finds later (#1067: no decision on the path's own snapshot). A
+   // failed read is the one thing this script refuses to guess past — "no ending" drawn
+   // from an unreadable thread would post a notice beside a run that may have reported fine.
+-  const standing = threadStandingOn({ repo, number, siblings: true });
++  const standing = threadStandingOn({ repo, number });
+   if (!standing.readable) {
+     console.error(
+       `::error::reconcile-run-ending: could not read the thread on #${number}; the thread decides whether this run owes an ending, so the watch cannot`,
+@@ -646,26 +648,58 @@ function main(): void {
+     return;
+   }
+ 
+-  const posted = watchEnding({ repo, number, watchRunId, titledAgent, kind, values, standing });
++  // The run listing is four reads, so it is made once, and only by a judgment that asks.
++  let listing: LiveRunListing | undefined;
++  const runs = (): LiveRunListing => (listing ??= listLiveRuns(repo));
++
++  const posted = watchEnding({ repo, number, watchRunId, titledAgent, kind, values, standing, runs });
+ 
+   // The one exit that moves the labels, whatever the watch did above — a path that stops
+   // early must not leave the dead run's `atomaton/in-progress` behind (#1769). A record
+   // the watch just posted is not yet visible to a read, so it says the ball is a person's;
+-  // otherwise the thread is read again and the projection answers, a finished run being
+-  // no holder. A run the patrol restarts wrote nothing, so it reads through the projection
+-  // with the patrol's own facts: `waiting-for-retry`, or a person's when it will not.
++  // otherwise the projection answers over the same read, a finished run being no holder.
++  // A run the patrol restarts wrote nothing, so it reads through the projection with the
++  // patrol's own facts: `waiting-for-retry`, or a person's when it will not.
+   if (posted) {
+-    // The children are not the notice's to change, so the first read's answer stands.
+-    applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, String(number));
++    // A hand-back is the one move the children can change (#1850), so they are read here.
++    const handedBack = standingBeside(standing, { repo, number, siblings: true });
++    applyTurnLabels(projectTurnLabels(handedBack, "giving-back").phase, repo, String(number));
+     return;
+   }
+-  const after = threadStandingOn({ repo, number, nodeClosed: true, runLiveness: true, siblings: true });
+-  const retry = after.readable
+-    ? strandedRetryFacts(repo, { number, state: "open" }, after, () => listLiveRuns(repo))
+-    : undefined;
+-  const move = projectTurnLabels(after, "reconciling", retry);
++  const move = reconciledMove(repo, number, standing, runs);
+   if (move.write) applyTurnLabels(move.phase, repo, String(number));
+   else console.error(`reconcile-run-ending: the labels on #${number} stay: ${move.why}`);
+ }
+ 
++/**
++ * The labels the thread asks for once the watch wrote nothing, over the read the watch
++ * judged on.
++ *
++ * Nothing was written between that read and this one, so reading the thread, the node's
++ * closure and its children again would answer the same question twice. The facts beside
++ * the thread are read where the projection consults them, and nowhere else:
++ *
++ *   - a run's life only for a turn an agent claimed — the one holder whose labels depend
++ *     on whether the run is still there (`claimed` in `domain/work/turn-labels.ts`);
++ *   - the children only when the answer is a hand-back to a person, the one move a child
++ *     still working changes (#1850). Every other phase is decided without them, so the
++ *     projection is asked first without and, on a hand-back, again with them.
++ *
++ * A comment that only routes a person's words, or a thread nothing ever started on, is
++ * judged on the thread alone — no run listing and no link reads.
++ */
++function reconciledMove(
++  repo: string,
++  number: number,
++  standing: ReadableStanding,
++  runs: () => LiveRunListing,
++): TurnLabelMove {
++  const read =
++    standing.holder === "agent" ? standingBeside(standing, { repo, number, runLiveness: true, runListing: runs() }) : standing;
++  const retry = strandedRetryFacts(repo, { number, state: "open" }, read, runs);
++  const move = projectTurnLabels(read, "reconciling", retry);
++  if (!move.write || move.phase !== "with-person") return move;
++  return projectTurnLabels(standingBeside(read, { repo, number, siblings: true }), "reconciling", retry);
++}
++
+ if (import.meta.main) main();
+diff --git a/src/workflows/atomaton-manual-comment.wac.ts b/src/workflows/atomaton-manual-comment.wac.ts
+index 46538ec67..ce7c05e9c 100644
+--- a/src/workflows/atomaton-manual-comment.wac.ts
++++ b/src/workflows/atomaton-manual-comment.wac.ts
+@@ -44,7 +44,10 @@ const IS_HUMAN_COMMENT = JobCondition.isNot(COMMENT_USER_TYPE, "Bot");
+ // `author_association` is not the same answer as the permission.
+ //
+ // The job runs for every human, so guardStep can do its job; the parse step writes nothing
+-// for a person who cannot write, which leaves `parsed` empty exactly as a skipped step does.
++// for a command from a person who cannot write, which leaves `parsed` empty exactly as a
++// skipped step does. A comment with no command in it is parsed for anyone (`parsed=true`,
++// nothing matched, `commands=0`): it has nothing to run, and the guard's commands rule
++// needs two.
+ //
+ // A `StepCondition`, because this one is a STEP's `if:` -- see `parseCommandStep`.
+ // The distinction is the whole point of the two types: a step may read `steps.`,
+@@ -72,7 +75,7 @@ const parseCommandStep = new TypedOutputsStep(
+     },
+     run: `${scriptCommand(WORKTREE_MACHINERY, parseCommentCommandRef)}\n`,
+   },
+-  ["parsed", "matched", "agent", "control", "session_mode", "error"] as const,
++  ["parsed", "matched", "agent", "control", "session_mode", "error", "commands"] as const,
+ );
+ 
+ /**
+@@ -102,9 +105,10 @@ const guardStep = new TypedOutputsStep(
+       // commands rule (#217) needs to speak only where the machinery would have read the
+       // comment at all. See `guard-comment-during-run.ts`.
+       PARSED: parseCommandStep.outputs.parsed,
++      COMMANDS: parseCommandStep.outputs.commands,
+       STATE: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.state),
+     },
+-    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, guardCommentRef, { number: "\${NUMBER}", "comment-id": "\${COMMENT_ID}", commenter: "\${COMMENTER}", parsed: "\${PARSED}", state: "\${STATE}" })}\n`,
++    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, guardCommentRef, { number: "\${NUMBER}", "comment-id": "\${COMMENT_ID}", commenter: "\${COMMENTER}", parsed: "\${PARSED}", state: "\${STATE}", commands: "\${COMMANDS}" })}\n`,
+   },
+   ["blocked"] as const,
+ );
