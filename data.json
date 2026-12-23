@@ -1,10 +1,60 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T09:56:19.004Z",
-  "runNumber": "3740",
+  "generatedAt": "2026-12-23T09:57:39.956Z",
+  "runNumber": "3741",
   "truncated": [],
   "issues": [
+    {
+      "number": 2054,
+      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T09:57:29Z",
+      "prs": [
+        {
+          "number": 2096,
+          "title": "atoma の指定版を v0.12.5 に上げる（再開した claude-code で組み込みツールが出る不具合の修正）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2096",
+          "state": "CLOSED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "FAILURE",
+          "labels": [],
+          "updatedAt": "2026-12-23T09:57:16Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "agent": "reviewer",
+          "issues": [
+            2054
+          ]
+        }
+      ]
+    },
     {
       "number": 2078,
       "title": "load_skill がツール一覧にあるのに「No such tool available」になる",
@@ -30,18 +80,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T09:55:29Z",
+      "updatedAt": "2026-12-23T09:57:12Z",
       "prs": [
         {
           "number": 2168,
           "title": "atoma の pin を v0.12.6 に上げる（一覧の名前で load_skill を呼べるようにする）",
           "url": "https://github.com/yuma-seno/atomaton/pull/2168",
-          "state": "OPEN",
-          "turnState": "open",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "FAILURE",
           "labels": [],
-          "updatedAt": "2026-12-23T09:55:22Z",
+          "updatedAt": "2026-12-23T09:56:41Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -515,13 +565,11 @@
           "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2162",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "open",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T09:52:34Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T09:57:29Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1086,53 +1134,6 @@
           "agent": "engineer",
           "issues": [
             2106
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2054,
-      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T21:06:37Z",
-      "prs": [
-        {
-          "number": 2096,
-          "title": "atoma の指定版を v0.12.5 に上げる（再開した claude-code で組み込みツールが出る不具合の修正）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2096",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T09:40:47Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2054
           ]
         }
       ]
