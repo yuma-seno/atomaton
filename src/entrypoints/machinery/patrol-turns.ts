@@ -317,6 +317,9 @@ function stripClosedNode(node: OpenNode, repo: string): void {
  */
 const NO_REFUSAL_TEXT = "GitHub gave no reason for the refusals. Check the dispatch workflow.";
 const NO_CI_STARTED = "GitHub gave no reason, and no CI run started for the head commit.";
+// A stall is judged on age alone, and a refusal that can pass leaves no record on the thread,
+// so the notice can neither say GitHub refused nor that it gave no reason.
+const STALL_REFUSALS_IN_LOG = "If GitHub refused to start it, the reason is in the logs of the patrol's runs.";
 
 export function redispatchRecordBody(agent: string, attempt: number, refusal?: string): string {
   return withLLMContext(
@@ -377,6 +380,7 @@ function triedSentence(
   args: {
     agent: string;
     attempts: number;
+    ask: number;
     recordFailed?: boolean;
     strandedHold?: boolean;
     reason?: ImmediateReason;
@@ -388,10 +392,11 @@ function triedSentence(
     return "Atomaton: this issue was held waiting for checks, which an issue never has, and nothing is running for it.";
   }
   switch (args.reason) {
+    // `ask` is a request or a base-sync hold, so the sentence calls it neither.
     case "stalled":
       return (
-        `Atomaton: \`${args.agent}\` was asked for on this ${what} more than 6 hours ago, and GitHub kept ` +
-        "refusing to start it for reasons that pass (a rate limit or a server error)."
+        `Atomaton: \`${args.agent}\` has been needed on this ${what} for more than 6 hours, since ` +
+        `[this comment](#issuecomment-${args.ask}), and no run has finished the work.`
       );
     case "refused":
       return `Atomaton: GitHub refused to start \`${args.agent}\` on this ${what}, and the same answer would come back.`;
@@ -427,6 +432,8 @@ export function escalationBody(args: {
   type: "issue" | "pr";
   attempts: number;
   notify: string;
+  /** The comment the chain stands on. A stall notice links it, and its age is what stalled. */
+  ask: number;
   /**
    * The attempt's record could not be posted, so `attempts` is what this pass could see
    * rather than a count the thread holds (#1185).
@@ -471,7 +478,7 @@ export function escalationBody(args: {
       ...(args.lastRefusal === undefined
         ? args.recordFailed === true
           ? []
-          : ["", args.agent === "validation" ? NO_CI_STARTED : NO_REFUSAL_TEXT]
+          : ["", args.reason === "stalled" ? STALL_REFUSALS_IN_LOG : args.agent === "validation" ? NO_CI_STARTED : NO_REFUSAL_TEXT]
         : ["", "GitHub's last answer:", "", "```text", args.lastRefusal.replaceAll("```", "'''"), "```"]),
       ...entryFailureLines(args.entryFailure),
       "",
@@ -558,6 +565,7 @@ function escalate(args: {
       type,
       attempts,
       notify: resolveNotify(repo, number),
+      ask,
       recordFailed: args.recordFailed === true,
       lastRefusal: args.lastRefusal,
       entryFailure: args.entryFailure,
