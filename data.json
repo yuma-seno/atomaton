@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T09:13:50.143Z",
-  "runNumber": "3718",
+  "generatedAt": "2026-12-23T09:14:17.536Z",
+  "runNumber": "3721",
   "truncated": [],
   "issues": [
     {
@@ -50,30 +50,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2174,
-      "title": "shell の bash が時間切れになった後、echo も含めて全コマンドが時間切れになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2174",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T09:13:32Z",
-      "prs": []
     },
     {
       "number": 2147,
@@ -842,12 +818,17 @@
               "labels": [
                 "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-23T03:05:14Z",
+              "updatedAt": "2026-12-23T09:13:58Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
-              "commenters": [],
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
               "issues": [
                 2084
               ]
@@ -1086,13 +1067,17 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T08:03:31Z",
+          "updatedAt": "2026-12-23T09:13:55Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [],
-          "agent": "engineer",
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
           "issues": [
             2095
           ]
@@ -4010,29 +3995,6 @@
       ]
     },
     {
-      "number": 2166,
-      "title": "load_skill が道具の一覧にあるのに「No such tool available」で失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2166",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T09:12:46Z",
-      "prs": []
-    },
-    {
       "number": 2172,
       "title": "reload_environment のあと dist/ に書けず、bun run test が synth の EACCES で止まる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2172",
@@ -4053,7 +4015,30 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T09:11:26Z",
+      "updatedAt": "2026-12-23T09:14:08Z",
+      "prs": []
+    },
+    {
+      "number": 2166,
+      "title": "load_skill が道具の一覧にあるのに「No such tool available」で失敗する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2166",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T09:12:46Z",
       "prs": []
     },
     {
@@ -4563,6 +4548,35 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 2174,
+      "title": "shell の bash が時間切れになった後、echo も含めて全コマンドが時間切れになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2174",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T09:13:54Z",
       "prs": []
     },
     {
