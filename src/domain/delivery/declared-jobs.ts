@@ -36,10 +36,10 @@
  *
  * `wave` and `timeout_minutes`, because neither is specific to checks or to
  * deployments: one says what runs at the same time and the other says how long that
- * entry's job may last. Two facts about the LIST are judged here as well, and neither
- * can be seen from inside an entry — the waves have to be numbered without gaps, and
- * the whole plan has to fit inside what a job waiting on it can last
- * (`domain/delivery/wave-plan.ts` holds both rules).
+ * entry's job may last. Facts about the LIST are judged here as well, because they
+ * cannot be seen from inside an entry — the waves have to be numbered without gaps, and,
+ * where one job waits for the list (`waitedFor`), the whole plan has to fit inside what
+ * that job can last (`domain/delivery/wave-plan.ts` holds both rules).
  *
  * Problems come back rather than throwing, and every entry is checked rather than
  * stopping at the first: somebody fixing their configuration should see everything
@@ -77,8 +77,8 @@ export interface DeclaredJob {
    */
   readonly wave: number;
   /**
-   * How long this job may take, in minutes, and what a job waiting on the run has to
-   * allow for. Default 30 for a check and 60 for a deployment — the ceilings those jobs
+   * How long this job may take, in minutes, and, for a `waitedFor` list, what the
+   * waiting job has to allow for. Default 30 for a check and 60 for a deployment — the ceilings those jobs
    * had before a project could say otherwise.
    */
   readonly timeoutMinutes: number;
@@ -116,6 +116,11 @@ export interface DeclaredJobsRules<Extra extends object = Record<never, never>> 
    * key gets the behaviour it had.
    */
   readonly defaultTimeoutMinutes: number;
+  /**
+   * Whether one job waits for this list's whole plan, so the plan has to fit inside what
+   * a job can last.
+   */
+  readonly waitedFor?: boolean;
   /** The labels an entry without its own `runs_on` gets; the hosted default when absent. */
   readonly defaultRunner?: readonly string[];
   /** Present only for a list with keys of its own. */
@@ -247,16 +252,16 @@ export function resolveDeclaredJobs<Extra extends object = Record<never, never>>
     jobs.push({ name, runsOn: runner.labels, commands, secrets, wave, timeoutMinutes, ...extra });
   });
 
-  // Two facts about the LIST rather than about an entry, and neither can be seen from
-  // inside one: the waves have to be numbered without gaps, and the whole plan has to
-  // fit inside what a job waiting on it can last. Reporting the first is what makes the
+  // Facts about the LIST rather than about an entry, which cannot be seen from inside
+  // one: the waves have to be numbered without gaps, and the whole plan of a `waitedFor`
+  // list has to fit inside what the job waiting on it can last. Reporting the first is what makes the
   // renumbering in `wave-plan.ts` a fact about a selection rather than a way to paper
   // over a project's typo; reporting the second is what stops a raised `timeout_minutes`
   // from turning into a wait that gives up first.
   if (jobs.length > 0) {
     const gap = waveGapProblem(jobs.map((job) => job.wave));
     if (gap !== "") problems.push(`${rules.where} ${gap}`);
-    const wait = waitProblem(jobs);
+    const wait = rules.waitedFor ? waitProblem(jobs) : "";
     if (wait !== "") problems.push(`${rules.where}: ${wait}`);
   }
 
