@@ -350,4 +350,22 @@ describe("the script, run as a pull request's job runs it", () => {
     expect(proc.exitCode).toBe(1);
     expect(readFileSync(report, "utf8")).toContain("models.yaml is missing");
   });
+
+  test("a server in the core's `builtin__` namespace fails the check", () => {
+    const deployed = JSON.parse(readFileSync(".github/atomaton-release.json", "utf8")).version;
+    const root = tree(JSON.stringify({ version: deployed }));
+    const atomaDir = join(root, ".github", "atomaton");
+    mkdirSync(join(atomaDir, "agent-definitions"), { recursive: true });
+    writeFileSync(join(atomaDir, "agent-definitions", "a.md"), "---\nname: a\ndescription: d\n---\nbody\n");
+    writeFileSync(join(atomaDir, "config.yaml"), "tools:\n  servers:\n    builtin:\n      command: x\n");
+    const report = join(root, "report.txt");
+    const proc = Bun.spawnSync({
+      cmd: ["bun", join(import.meta.dir, "validate-deliverable.ts"), "--root", root, "--report", report],
+      env: hermeticEnv(),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(proc.exitCode).toBe(1);
+    expect(readFileSync(report, "utf8")).toContain("`tools.servers` may not be named builtin —");
+  });
 });

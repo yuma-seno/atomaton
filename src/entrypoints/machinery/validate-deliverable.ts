@@ -108,7 +108,12 @@ import { releaseFiles } from "./lib/release-files.ts";
 import { withEditableSource } from "../../domain/machinery/generated-file-hint.ts";
 import { definitionProblems, ModelsConfigError } from "../../domain/machinery/models-config.ts";
 import { firstRow, readDefinitions, readProjectModels, writeComposedDefinitions } from "../../adapters/runner/models.ts";
-import { reservedServerNames, toolsFileFrom, type ToolsSection } from "../../domain/machinery/tools-file.ts";
+import {
+  builtinNamespaceServerNames,
+  reservedServerNames,
+  toolsFileFrom,
+  type ToolsSection,
+} from "../../domain/machinery/tools-file.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface ValidateDeliverableArgs {
@@ -216,6 +221,14 @@ function writeToolsFileFor(root: string): string {
   const collisions = reservedServerNames(tools);
   if (collisions.length > 0) {
     throw new Error(`\`tools.servers\` may not be named ${collisions.join(", ")} — reserved by the core`);
+  }
+  const builtins = builtinNamespaceServerNames(tools);
+  if (builtins.length > 0) {
+    throw new Error(
+      `\`tools.servers\` may not be named ${builtins.join(", ")} — the core reserves the \`builtin__\` ` +
+        "tool namespace, so a run of an agent that lists such a server fails at startup. " +
+        "Rename the server, and update `mcp_servers` in the agent definitions that list it.",
+    );
   }
   const out = join(mkdtempSync(join(tmpdir(), "atomaton-validate-")), "tools.yaml");
   writeFileSync(
