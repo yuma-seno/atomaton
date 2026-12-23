@@ -133,8 +133,10 @@
  * Conclusion `skipped` is not a run that worked, so it goes through the thread check
  * like the deaths: the calling job's condition never started the runner, and whether
  * that left a request unanswered is the thread's answer, not the conclusion's
- * (#1037). Every other conclusion — success included, which is the green run that
- * finished without reporting — goes through the same check.
+ * (#1037). Every other conclusion goes through the same check. A green first attempt
+ * no longer reaches this script: the workflow skips it, because the runner closes a green
+ * run's claim from inside or fails the job (`atomaton-run-watch.wac.ts`, "Why a green run
+ * is not watched"). A green re-run still arrives, and is judged like any other.
  *
  * ## The exit code
  *
