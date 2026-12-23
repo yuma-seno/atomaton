@@ -21,7 +21,7 @@ Before your CI is asked to run, every agent pull request is checked for one thin
 - `merge.gates`, every `deploy` list and every `secrets` list parse;
 - a named `your_workflow` file exists.
 
-It reads the pull request as data and starts nothing. A separate `atomaton-tools` job does start the servers the definitions name, but from the default branch's copy and with no repository secret and no `GH_TOKEN`. A failure turns the required check red and lists the problems in a comment. It does not stop an agent working: runs read their machinery from the default branch. An update pull request is judged differently: its code under `.github/atomaton-runtime/` and `.github/workflows/` must match the release asset byte for byte.
+It reads the pull request as data and starts nothing. A separate `atomaton-tools` job does start the servers the definitions name, but from the default branch's copy and with no repository secret and no `GH_TOKEN`. A failure turns the required check red and lists the problems in a comment. It does not stop an agent working: runs read their machinery from the default branch. An update pull request is judged differently: its code under `.github/atomaton-runtime/` and `.github/workflows/` must match the release asset byte for byte, and the release's workflow files must be [ones GitHub would load](../setup/update.md#what-decides-whether-the-update-merges).
 
 ## What the merge gate stops
 
