@@ -1,0 +1,124 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2195: PR の検証がブランチルールを読めずに落ちると、CI が起きないまま保留が残る\n**Labels:** atomaton/in-progress\n\n/architect\n\n## 起きたこと\n\nengineer が push したあと、PR の検証（Atomaton Validate PR）が main のブランチルールを読めずに exit 1 で落ちています。そのあと CI は起動されず、スレッドにも何も書かれないまま、`hold=validation` の保留が何時間も残ります。\n\n| PR | push | 検証の run | 時刻 |\n| --- | --- | --- | --- |\n| #2108 | 76cbf18 | https://github.com/yuma-seno/atomaton/actions/runs/51173686796 | 12/22 21:26Z |\n| #2120 | — | https://github.com/yuma-seno/atomaton/actions/runs/51301984178 | 12/23 09:47Z |\n| #2145 | — | https://github.com/yuma-seno/atomaton/actions/runs/51314710492 | 12/23 10:55Z |\n\nログは 3 件とも同じです。\n\n```\n[atomaton-validate-pr] cannot validate: the branch rules for main could not be read\n[gh-calls] total=2 api repos/:repo/rules/branches/main=1 pr view=1\n##[error]Process completed with exit code 1.\n```\n\n同じ形で、#2098・#2070・#2069・#2064 も、push のあと CI が起きていません（どれも最後は `Running CI; the result routes what happens next.`）。時刻は、利用上限の時間帯とは別です。#2108 は 01:57Z に人が `/engineer` を出しましたが、起動していません。\n\n## わけ（main 67ef499 のコード）\n\n- `readBranchRules`（src/adapters/github/branch-rules.ts:78-91）は、`gh api repos/:repo/rules/branches/main` が失敗したとき、stderr を捨てて `known: false` を返します。なぜ読めなかったかはログに残りません。\n- `validate-pull-request.ts:1541-1545` は、`known: false` なら `process.exit(1)` で終わります。PR へのコメントも、もう一度試すことも、保留を外すこともしません。\n- patrol も、この保留を拾い直していません（#2108 は 15 時間そのまま）。\n\n## 終わりの条件\n\n1. ブランチルールを一時的に読めないときは、検証が少し待ってもう一度試す。それでも読めなければ、読めなかったわけ（stderr・HTTP の状態）をログと PR のスレッドに書き、保留を残したまま黙って終わらない。\n2. 検証の run が報告を書かずに落ちた PR を、patrol か次の検証が拾い直す（いつまでも `Running CI` のまま止まらない）。\n3. 試験で、ルールの読み取りが失敗したときに 1・2 のとおりになることを確かめる。\n\n関わりのありそうな Issue：#1872（検証が reviewer を出さずに人の番に返す）、#2093（リリース PR の CI が起動されないまま待ち続ける）\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2195",
+        "author": "yuma-seno",
+        "created_at": "2026-12-23T13:39:21Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "検証側の「再試行と理由の報告」はこの Issue で直し、patrol の拾い直しは #2140 に寄せてください。`readBranchRules` の修正は #2093 の項目 3 と同じ内容なので、こちらで引き取ります。\n\n原因は API 上限による 403 の可能性がありますが、stderr が捨てられているので断定できません。同じ run で `pr view`（GraphQL）は通り、REST の `rules/branches/main` だけが失敗しました。両者は上限の枠が別です。\n\n## 決定\n\n1. **`readBranchRules` が理由を返す。** `gh` を `ghRead` に替え、`why` に gh の stderr（空なら stdout）を含めます。\n2. **検証だけが長めに待つ。** `ghRead` は 429・5xx・通信の失敗しか再試行せず、403 の上限には効きません。`validate-pull-request.ts:1541` で、`why` が `classifyDispatchRejection` で `transient` なら、5・15・45 秒待って読み直します。待ち時間は `writeBackoffSeconds` を使います。\n3. **読めなければ PR に書いてから exit 1 で終わる。** 本文には理由と「patrol が検証を起こし直す」ことを書きます。`VALIDATION_REFUSED_TAG` と ` ```text ` の囲みを使えば、patrol が人に上げるときに理由を引用できます。本文の組み立ては `dispatch-targets.ts:223` と共通にし、タグの説明も直します。\n4. **同じ形の終了も同じ関数に通す。** 対象は、head を読めないとき（`:1531`）と CI の起動を断られたとき（`:1158` 付近）です。\n5. **保留は残す。** 検証のやり直しがまだ機構の番だからです。コメントの投稿も断られたら `::error::` をログに出し、回復は patrol に任せます。\n\n## #2140 に足す条件\n\n- **保留が最新でない PR も拾う。** 今は、保留があって番が機構でないと対象から外れます（`patrol-turns.ts:628`）。#2140 の表にも、この場合の行がありません。\n- **結論の有無は、head にある `atomaton-check` の写しで判断する。** 検証は結論が出ると必ずこれを書きます（`mirrorNames`）。必須 check の一覧で判断すると、今回失敗した読み取りに patrol も依存します。\n\n## 確かめられなかったこと\n\n- 403 の種類は不明です。1 時間枠の上限なら 65 秒待っても回復せず、patrol の起こし直しが頼りです。どちらでも決定は変わりません。\n- #2108 を patrol が 15 時間拾わなかった理由は、スレッドと patrol のログを読めず、特定できていません。候補は、head に別の check があった（`headStarted`）、番の判定、通知済みの記録、API 残量による見送りです。\n- #2093 と #2140 の実装の進み具合は、検索の抜粋でしか見ていません。手元のコードには、どちらの変更も入っていません。\n\n<details><summary>採らなかった案</summary>\n\n- **`looksTransient` に上限の 403 を足す**：すべての読み取りに効くため、上限中は patrol などが 1 回ごとに 8 秒余計に待ちます。\n- **失敗時に保留を消す**：push の記録ごと消える場合があり、#2140 でも退けています。\n- **読めないときは「必須なし」として進める**：落ちた CI を合格と扱うおそれがあり、`branch-rules.ts` の冒頭が禁じている形です。\n- **patrol の修正もこの Issue で行う**：#2140 と同じ関数を二か所で変えることになります。\n\n</details>\n\n/atomaton\n次の順で進めてください。\n\n1. #2093 の項目 3 が未着手なら、この Issue に移したと #2093 に書く。PR がすでにあれば、そのマージを待ってから 2 を始める。\n2. この Issue の実装（決定 1〜5）を `engineer` に渡す。\n3. #2140 に上の 2 条件を足す。#2108 の patrol のログで、拾わなかった理由も確かめてもらう。\n4. この Issue は、2 と #2140 の両方がマージされてから閉じる。終わりの条件 2 は #2140 が満たす。\n\n<details><summary>必要な試験</summary>\n\n`validate-pull-request.test.ts`（fake gh）\n- ルールの読み取りが 403 の上限で 1 回失敗し、次に成功すると、CI が起動し、失敗のコメントは出ない。\n- 失敗し続けると exit 1 になり、ログと PR のコメントに gh の原文が出て、保留が残り、CI は起動しない。\n- 権限不足の 403 は待たずに報告する。\n- コメントの投稿も失敗したら、`::error::` を出して exit 1 になる。\n- 既存の「ルールが使えないリポジトリ」の 403 は、今までどおり先へ進む。\n\n`patrol-turns.test.ts`（#2140 側）\n- 上の失敗コメントと 20 分を超えた保留がある PR で、検証を起こし直す。\n- 保留のあとに人のコメントがあり、`atomaton-check` が head にない PR も起こし直す。\n- 3 回で人に上げ、通知に gh の原文を引用する。\n\n</details>\n\n---\n_Tokens: 500778 total (490743 prompt + 10035 completion, 376094 of the prompt cached)_\n_run by [architect](https://github.com/yuma-seno/atomaton/actions/runs/51346133941) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7994989390,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-23T13:48:01Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "I've posted the two added conditions on #2140, and I'm now writing the final report here.\n\nPR #2104 (#2093 item 3) と PR #2164 (#2140) の merge をお願いします。この Issue の実装は #2104 の merge 待ちで、まだ `engineer` に渡していません。どちらも最後に読んだ時点では open でした。merge したら、ここに `/atomaton` とコメントしてください。実装を `engineer` に渡します。\n\n- **#2104**: `readBranchRules` の再試行と理由の記録は、この PR に入っています。reviewer によると、止めているのは main からの遅れだけです。「Update branch」を押して、CI が成功したら merge してください。#2093 から作業を移す必要はなくなったので、#2093 には何も書いていません。\n- **#2164**: patrol が検証を起こし直す修正です。こちらも reviewer が止めていた理由は、main からの遅れだけでした。\n- **#2175 (#2163)**: これも早めに通すことを勧めます。今の patrol は5分の上限で打ち切られる回が多く、古い PR まで届かないことがあります。success で終わった最後の回は 12/22 22:02Z で、その回も API の残りが0だったため巡回していません。\n\n#2164 と #2175 が実際の patrol に効くのは、リリースを `.github/` に適用した後です。\n\n#2140 には、architect の2条件をコメントで追記しました。このコメントで、#2140 に `atomaton` が起動されています。#2164 の merge は、この追記を待たずに進められます。\n\n2条件のうち「保留が最新でない PR も拾う」は、#2164 の判断と食い違います。#2164 は `!stop` や引き渡しの後に検証を始めないため、手番が機構にない PR を対象から外しています。私の案は、`!stop` と引き渡しは除いたまま、人のコメントがあるだけの PR を起こし直す形です。これは #2164 の merge 後に #2140 で扱います。\n\n#2108 を patrol が拾わなかった理由は、特定できていません。12/22 22:32Z と 12/23 08:00Z の回は前後の番号を処理していますが、#2108 の行はログにありません。ログを出さずに抜ける経路に入ったと考えられます。\n\n@yuma-seno\n\n---\n_Tokens: 1071328 total (1060827 prompt + 10501 completion, 941135 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/51348051992) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7995217953,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-23T13:55:19Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "同じ形の例を 2 つ足します。どちらも、人の依頼のあとの run が API の上限のころに落ちたあと、依頼が「要求済み・未開始」のまま残りました。そのため人の出し直しはガードに消され、巡回が拾うまで止まります。\n\n1. #2192：15:48 の `/reviewer` で起きた検証（https://github.com/yuma-seno/atomaton/actions/runs/51373432243 ）が、15:54 に「the branch rules for main could not be read」で落ちました。CI（51373614674）は通りましたが、head に `atomaton-check` が書かれず、reviewer に回っていません。16:13 の `/reviewer` は 16:18 に「a run has been requested here and has not started yet」で消されました。\n2. #2180：14:46 の `/reviewer` の Manual Comment（https://github.com/yuma-seno/atomaton/actions/runs/51359936303 ）が、ガードの段で installation の上限に当たって落ちました。15:08 の出し直しは同じ文で消され、16:13 に巡回が拾い直すまで約 90 分止まりました。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8000043414,
+        "author": "yuma-seno",
+        "created_at": "2026-12-23T16:21:55Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "機械が番を持ったまま検証が落ちると、番がやり直しにも人にも移らず、誰の番でもない状態が残ります。\n- #2192・#2180：「要求済み・未開始」の札が残り、人の /reviewer が消された（詳しくは上のコメント）。\n- #2067：検証が上限で落ちたあと、子の無い waiting が駐機と読まれ、人の /reviewer が消された。\n\n機械が番を持ったまま落ちたら、番は必ずやり直しか人へ移る、という形が要ります。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8000072562,
+        "author": "yuma-seno",
+        "created_at": "2026-12-23T16:22:49Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "事例をもう 1 つ足します（#2050 が入ったあとの形）。\n\n- #2050 で、検証は CI を待って polling しなくなった。1 本目の run は「保留」を書いて終わり、CI の最後の job が 2 本目の run を起こす。\n- この起こしが API の枠切れで落ちると、1 本目が書いた保留だけが残る。次の run は来ず、人にも戻らないので、誰の番でもなくなる。\n- #2050 を含む版が出ると、どの PR もこの道を通るので、この形に当たる回数が増える見込み。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8005537196,
+        "author": "yuma-seno",
+        "created_at": "2026-12-23T19:16:00Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "検証の run が前の段で失敗すると、手番を返す段（expire-checks-wait）が走らず、engineer の ended=waiting のまま猶予の間は人のコマンドが消される。例：#2227、run 51433012305（20:59Z、branch rules for main could not be read）。失敗のときも手番を返す必要がある。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8010659669,
+        "author": "yuma-seno",
+        "created_at": "2026-12-23T22:06:41Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\n#2104 と #2164 をマージしました。実装を engineer に渡してください。\n\n訂正：例の 09:47・10:55・14:49 の失敗は、どれも Actions のアプリの API 上限の時間帯でした。読めなかったわけは、上限（403）の見込みが高いです。12/22 21:26 だけは未確認です。終わりの条件 1（わけを書く・待ってもう一度試す）は、そのまま要ります。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8012237208,
+        "author": "yuma-seno",
+        "created_at": "2026-12-23T23:02:11Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "実装を `engineer` に渡します。`readBranchRules` の再試行と理由の記録は #2104 で、patrol の起こし直しは #2164 でマージ済みです。残る作業は、検証の run が失敗したときの扱いで、PR 1 本分です。\n\narchitect の決定 5「失敗しても保留は残す」は、あとから足されたコメント（番はやり直しか人へ移す、失敗のときも手番を返す）に合わせて変えます。検証が中で待ち直しても失敗したら、わけを書いて手番を人に返します。コメントの投稿まで失敗したときだけ保留が残り、patrol が起こし直します。\n\n#2180 は検証の失敗ではないので、この作業に含めません。事例の報告では、約 90 分後に patrol が拾い直しています。遅れの一因と考えられる巡回の打ち切りは #2175 で直っていて、実際の巡回に効くのはリリースを適用した後です。\n\n/engineer\n検証（Atomaton Validate PR）の run が結論を出せずに失敗したら、わけを書いて手番を人に返してください。「ルールを読めない」場合に限らず、どの段の失敗でも、番が誰にもない状態を残さないことが目的です。\n\n<details><summary>やること、受け入れ条件、注意点</summary>\n\n**やること**\n\n1. ルールの読み取りが一時的な理由（上限の 403 を含む）で失敗したら、検証が 5・15・45 秒待って読み直します。`classifyDispatchRejection` が `transient` とする場合が対象で、待ち時間は `writeBackoffSeconds` を使います。権限不足の 403 は待ちません。`readBranchRules` の `why` は #2104 で入っています。\n2. 次の終了も、同じ報告の関数に通します。\n   - head を読めない\n   - ルールを読めない\n   - CI の起動を断られた\n3. PR に理由（gh の原文）を書き、手番を人に返します。本文は ` ```text ` で原文を囲み、`VALIDATION_REFUSED_TAG` を使います。本文の組み立ては `dispatch-targets.ts` と共通にし、タグの説明も直します。\n4. スクリプトより前の段で落ちた場合や、想定外の例外で落ちた場合も、同じように手番を返します（例：#2227 の run 51433012305。`expire-checks-wait` の段が走りませんでした）。workflow の `failure()` の段が候補です。変えるのは `.wac.ts` で、生成物は作り直します。\n\n**受け入れ条件（テストで示す）**\n\n- 上限の 403 で 1 回失敗して次に成功すると、CI が起動し、失敗のコメントは出ない。\n- 失敗し続けると exit 1 になり、ログと PR に gh の原文が出る。手番は人に移り、人の `/reviewer` は消されない。\n- engineer が `ended=waiting` で終わったあとの検証の失敗でも、人のコマンドは消されない。\n- `asked_by_person` の検証が失敗しても、手番が返る。\n- コメントの投稿も失敗したら、`::error::` を出して exit 1 になる。保留は残り、patrol が起こし直せる。\n- 権限不足の 403 は待たずに報告する。\n- 「ルールが使えないリポジトリ」の 403 は、今までどおり先へ進む。\n\n**注意点**\n\n- 手番を返すときに、手渡しの check（#632）で新しい検証を起こさないでください。head に `atomaton-check` がないので、失敗と起動が繰り返されます。`expire-checks-wait.ts` の `handoffCheck: false` が前例です。\n- 取り消された run（新しい run に置き換えられたもの）では、手番を返さないでください。\n- 2 本目の run（CI 待ちの記録がある検証）が失敗して手番を返した場合を確かめてください。`patrolParkedValidation` は手番の持ち主を見ないので、返したあとに起こし直して手番を機構に戻さないようにします。\n- #2050 のように CI の最後の job からの起こしが失敗した場合は、`patrolParkedValidation` が拾う想定です。テストがなければ足してください。\n- 「保留のあとに人がコメントしただけの PR を起こし直す」は #2140 の残りなので、この PR に入れないでください。\n- PR は `Part of #2195` とし、型検査と関係するテストの結果を本文に書いてください。\n\n</details>\n\n---\n_Tokens: 694853 total (687773 prompt + 7080 completion, 579116 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/51459246583) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8012410206,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-23T23:08:21Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "f34f8128020886e0332ceee04f5a403b15d78571e4d31d7a0b20affc260da2db",
+      "event_count": 9,
+      "agent": "engineer"
+    }
+  }
+}
