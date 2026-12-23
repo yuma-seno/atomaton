@@ -62,6 +62,7 @@ type Job = {
   // A number, or an expression reading the matrix's own entry: every job a project's
   // commands run in takes its ceiling from `timeout_minutes` rather than a constant.
   "timeout-minutes"?: number | string;
+  "continue-on-error"?: boolean;
   permissions?: Record<string, string>;
   env?: Record<string, string>;
   outputs?: Record<string, string>;
@@ -2097,6 +2098,14 @@ describe("generated workflows", () => {
     const step = (job?.steps ?? []).find((s) => scriptsOf(s).includes("write-issue-tree-dashboard.ts"));
     expect(step?.run).toContain("--rebuild-if-stale");
     expect(step?.env?.GH_TOKEN ?? "").toContain("github.token");
+    // A rebuild that fails is the next pass's to repair, not a red patrol run.
+    expect(job?.["continue-on-error"]).toBe(true);
+    // Its reads are a full read of the repository: the quota is logged around them, as `collect` does.
+    const quota = (job?.steps ?? []).filter((s) => scriptsOf(s).includes("log-rate-limit.ts"));
+    expect(quota.map((s) => s.if)).toEqual([undefined, "always()"]);
+    const steps = job?.steps ?? [];
+    expect(steps.indexOf(quota[0]!)).toBeLessThan(steps.indexOf(step!));
+    expect(steps.indexOf(quota[1]!)).toBeGreaterThan(steps.indexOf(step!));
   });
 
   /**

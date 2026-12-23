@@ -148,6 +148,9 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
             "runs-on": runsOn("watch"),
             "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
             ghCalls: "data-branch",
+            // A page that could not be rebuilt is repaired by the next pass; it must not turn
+            // the patrol's run red, which is what a person reads as "the pass failed".
+            "continue-on-error": true,
             // A job's permissions replace the workflow's: read the tree, write the branch.
             permissions: {
               contents: "write",
@@ -160,6 +163,12 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
             defaultBranchCheckout("Checkout the default branch, the tree the dashboard script is in"),
             ...setupBunSteps(),
             new TypedOutputsStep({
+              name: "Log the API quota (start of job)",
+              shell: "bash",
+              env: { GH_TOKEN: "${{ github.token }}" },
+              run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, logRateLimitRef, { phase: "start" })}\n`,
+            }),
+            new TypedOutputsStep({
               name: "Rebuild the issue tree dashboard (when the last full read is old)",
               shell: "bash",
               env: {
@@ -167,6 +176,13 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
                 GITHUB_REPOSITORY: "${{ github.repository }}",
               },
               run: `${scriptCommand(WORKTREE_MACHINERY, { runtimePath: writeIssueTreeDashboardRef.runtimePath })} --rebuild-if-stale\n`,
+            }),
+            new TypedOutputsStep({
+              name: "Log the API quota (end of job)",
+              if: "always()",
+              shell: "bash",
+              env: { GH_TOKEN: "${{ github.token }}" },
+              run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, logRateLimitRef, { phase: "end" })}\n`,
             }),
           ],
         ),
