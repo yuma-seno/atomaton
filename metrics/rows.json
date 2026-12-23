@@ -112097,6 +112097,49 @@
       ]
     },
     {
+      "path": "sessions/issue-2204/reviewer.json",
+      "agent": "reviewer",
+      "messages": 34,
+      "calls": 13,
+      "failed": 1,
+      "refused": 0,
+      "skills": [
+        "conventions",
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "get_pr_diff": 1,
+        "grep": 5,
+        "load_skill": 2,
+        "read": 4,
+        "check_merge_readiness": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-23T19:42:08Z",
+          "ended": "2026-12-23T19:42:50Z",
+          "seconds": 42,
+          "ended_because": "completed",
+          "messages": 34,
+          "compactions": 0,
+          "iterations": 10,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 5,
+              "read": 4
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2206/architect.json",
       "agent": "architect",
       "messages": 100,
@@ -112253,6 +112296,46 @@
             },
             "shell": {
               "bash": 3
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2206/reviewer.json",
+      "agent": "reviewer",
+      "messages": 36,
+      "calls": 14,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "grep": 3,
+        "read": 9,
+        "check_merge_readiness": 1,
+        "load_skill": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-23T19:42:25Z",
+          "ended": "2026-12-23T19:42:51Z",
+          "seconds": 26,
+          "ended_because": "completed",
+          "messages": 36,
+          "compactions": 0,
+          "iterations": 11,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 3,
+              "read": 9
+            },
+            "github": {
+              "check_merge_readiness": 1
             }
           },
           "loop_recoveries": 0
