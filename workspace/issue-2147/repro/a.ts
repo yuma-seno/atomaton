@@ -1,1 +1,0 @@
-export default [["sleep 30",2],["trap '' TERM; sleep 30",2],["sleep 30 & sleep 30",2],["setsid sleep 40 & sleep 40",2],["env -i setsid sleep 45 & sleep 45",2],["env -i setsid sleep 46 & echo quick",2],["env -i setsid yes & sleep 3",2],["cat",2]]
