@@ -72,7 +72,7 @@ const parseCommandStep = new TypedOutputsStep(
     },
     run: `${scriptCommand(WORKTREE_MACHINERY, parseCommentCommandRef)}\n`,
   },
-  ["parsed", "matched", "agent", "control", "session_mode", "error"] as const,
+  ["parsed", "matched", "agent", "control", "session_mode", "error", "commands"] as const,
 );
 
 /**
@@ -102,9 +102,10 @@ const guardStep = new TypedOutputsStep(
       // commands rule (#217) needs to speak only where the machinery would have read the
       // comment at all. See `guard-comment-during-run.ts`.
       PARSED: parseCommandStep.outputs.parsed,
+      COMMANDS: parseCommandStep.outputs.commands,
       STATE: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.state),
     },
-    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, guardCommentRef, { number: "\${NUMBER}", "comment-id": "\${COMMENT_ID}", commenter: "\${COMMENTER}", parsed: "\${PARSED}", state: "\${STATE}" })}\n`,
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, guardCommentRef, { number: "\${NUMBER}", "comment-id": "\${COMMENT_ID}", commenter: "\${COMMENTER}", parsed: "\${PARSED}", state: "\${STATE}", commands: "\${COMMANDS}" })}\n`,
   },
   ["blocked"] as const,
 );
