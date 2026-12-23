@@ -1,0 +1,116 @@
+diff --git a/src/domain/machinery/tools-file.test.ts b/src/domain/machinery/tools-file.test.ts
+index 2b7366e0a..8b4c92a71 100644
+--- a/src/domain/machinery/tools-file.test.ts
++++ b/src/domain/machinery/tools-file.test.ts
+@@ -1,6 +1,6 @@
+ import { describe, expect, test } from "bun:test";
+ import { isAbsolute } from "node:path";
+-import { reservedServerNames, toolsFileFrom } from "./tools-file.ts";
++import { builtinNamespaceServerNames, reservedServerNames, toolsFileFrom } from "./tools-file.ts";
+ import { toolDefaults } from "./shipped-servers.ts";
+ import { TOOL_OUTPUT_BACKSTOP } from "../../shared/tool-output.ts";
+ 
+@@ -211,6 +211,18 @@ describe("reservedServerNames", () => {
+   });
+ });
+ 
++describe("builtinNamespaceServerNames", () => {
++  test("names a prefixed server whose tools would take the core's `builtin__` namespace", () => {
++    const servers = { builtin: { command: "x" }, builtin__x: { command: "y", unprefixed: false } };
++    expect(builtinNamespaceServerNames({ servers })).toEqual(["builtin", "builtin__x"]);
++  });
++
++  test("an unprefixed server and a merely similar name are accepted", () => {
++    const servers = { builtin: { command: "x", unprefixed: true }, builtin_skills: { command: "y" } };
++    expect(builtinNamespaceServerNames({ servers })).toEqual([]);
++  });
++});
++
+ /**
+  * The cap the core applies to a server it is handed, which was an accident.
+  *
+diff --git a/src/domain/machinery/tools-file.ts b/src/domain/machinery/tools-file.ts
+index 75ceadecc..3a254a50f 100644
+--- a/src/domain/machinery/tools-file.ts
++++ b/src/domain/machinery/tools-file.ts
+@@ -237,3 +237,20 @@ function absolutePath(script: unknown, base: string): unknown {
+ export function reservedServerNames(tools: ToolsSection | undefined): string[] {
+   return Object.keys(tools?.servers ?? {}).filter((name) => name === "hooks");
+ }
++
++/**
++ * Names in `tools.servers` whose tools would land in the core's `builtin__` namespace.
++ *
++ * The core registers a tool as `<server>__<tool>` and refuses that prefix only when a
++ * run that lists the server starts; `atoma validate` does not see it. `unprefixed: true`
++ * registers the bare tool name, so the server's name is then free.
++ *
++ * Kept apart from `reservedServerNames` because that one also runs before every agent
++ * run: refusing there would stop agents that never list the server, including the one
++ * asked to rename it.
++ */
++export function builtinNamespaceServerNames(tools: ToolsSection | undefined): string[] {
++  return Object.entries(tools?.servers ?? {})
++    .filter(([name, server]) => (name === "builtin" || name.startsWith("builtin__")) && server?.unprefixed !== true)
++    .map(([name]) => name);
++}
+diff --git a/src/entrypoints/machinery/validate-deliverable.test.ts b/src/entrypoints/machinery/validate-deliverable.test.ts
+index ea0c07758..3758c5c70 100644
+--- a/src/entrypoints/machinery/validate-deliverable.test.ts
++++ b/src/entrypoints/machinery/validate-deliverable.test.ts
+@@ -350,4 +350,22 @@ describe("the script, run as a pull request's job runs it", () => {
+     expect(proc.exitCode).toBe(1);
+     expect(readFileSync(report, "utf8")).toContain("models.yaml is missing");
+   });
++
++  test("a server in the core's `builtin__` namespace fails the check", () => {
++    const deployed = JSON.parse(readFileSync(".github/atomaton-release.json", "utf8")).version;
++    const root = tree(JSON.stringify({ version: deployed }));
++    const atomaDir = join(root, ".github", "atomaton");
++    mkdirSync(join(atomaDir, "agent-definitions"), { recursive: true });
++    writeFileSync(join(atomaDir, "agent-definitions", "a.md"), "---\nname: a\ndescription: d\n---\nbody\n");
++    writeFileSync(join(atomaDir, "config.yaml"), "tools:\n  servers:\n    builtin:\n      command: x\n");
++    const report = join(root, "report.txt");
++    const proc = Bun.spawnSync({
++      cmd: ["bun", join(import.meta.dir, "validate-deliverable.ts"), "--root", root, "--report", report],
++      env: hermeticEnv(),
++      stdout: "pipe",
++      stderr: "pipe",
++    });
++    expect(proc.exitCode).toBe(1);
++    expect(readFileSync(report, "utf8")).toContain("`tools.servers` may not be named builtin —");
++  });
+ });
+diff --git a/src/entrypoints/machinery/validate-deliverable.ts b/src/entrypoints/machinery/validate-deliverable.ts
+index f67936856..516c1db29 100644
+--- a/src/entrypoints/machinery/validate-deliverable.ts
++++ b/src/entrypoints/machinery/validate-deliverable.ts
+@@ -108,7 +108,12 @@ import { releaseFiles } from "./lib/release-files.ts";
+ import { withEditableSource } from "../../domain/machinery/generated-file-hint.ts";
+ import { definitionProblems, ModelsConfigError } from "../../domain/machinery/models-config.ts";
+ import { firstRow, readDefinitions, readProjectModels, writeComposedDefinitions } from "../../adapters/runner/models.ts";
+-import { reservedServerNames, toolsFileFrom, type ToolsSection } from "../../domain/machinery/tools-file.ts";
++import {
++  builtinNamespaceServerNames,
++  reservedServerNames,
++  toolsFileFrom,
++  type ToolsSection,
++} from "../../domain/machinery/tools-file.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+ export interface ValidateDeliverableArgs {
+@@ -217,6 +222,14 @@ function writeToolsFileFor(root: string): string {
+   if (collisions.length > 0) {
+     throw new Error(`\`tools.servers\` may not be named ${collisions.join(", ")} — reserved by the core`);
+   }
++  const builtins = builtinNamespaceServerNames(tools);
++  if (builtins.length > 0) {
++    throw new Error(
++      `\`tools.servers\` may not be named ${builtins.join(", ")} — the core reserves the \`builtin__\` ` +
++        "tool namespace, so a run of an agent that lists such a server fails at startup. " +
++        "Rename the server, and update `mcp_servers` in the agent definitions that list it.",
++    );
++  }
+   const out = join(mkdtempSync(join(tmpdir(), "atomaton-validate-")), "tools.yaml");
+   writeFileSync(
+     out,
