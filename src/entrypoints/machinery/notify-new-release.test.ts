@@ -17,6 +17,7 @@ import {
 import { ADOPT_MARK, ADOPT_TOKEN } from "../../domain/machinery/release-mark.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
 import { removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { gitIn } from "./testing/update-fixture.ts";
 
 /**
  * The announcement, against the fake `gh`.
@@ -76,7 +77,7 @@ const TARGET_FILES: Tree = { [CHECK]: "check: two\n" };
 const manifestJson = (version: string, files: string[]): string =>
   JSON.stringify({ version, files: [RELEASE_MANIFEST, ...files] });
 
-/** A checkout-shaped temp directory: the manifest, and every file it lists, on disk. */
+/** An adopted tree: the manifest and every file it lists, committed. */
 function checkout(entries: Tree, version = "v0.1.0"): string {
   const dir = temp("atomaton-new-release-");
   for (const [path, content] of Object.entries(entries)) {
@@ -90,6 +91,9 @@ function checkout(entries: Tree, version = "v0.1.0"): string {
   // deliverable does not ship.
   mkdirSync(dirname(join(dir, ".github/atomaton/config.yaml")), { recursive: true });
   writeFileSync(join(dir, ".github/atomaton/config.yaml"), 'base_branch: ""\n');
+  gitIn(dir, ["init", "--quiet"]);
+  gitIn(dir, ["add", "-A"]);
+  gitIn(dir, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "--quiet", "-m", "seed"]);
   return dir;
 }
 
