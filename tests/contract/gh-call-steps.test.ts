@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GH_CALLS_FILE_ENV } from "../../src/domain/delivery/api-usage.ts";
+import { GH_CALLS_FILE_ENV } from "../../src/domain/record/gh-calls.ts";
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
 
 interface Step {

@@ -17,7 +17,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { readGhCallLines } from "../../adapters/github/gh-call-file.ts";
-import { buildGhCallRecord, GH_CALLS_FILE_ENV, ghCallRecordLine, type GhCallRecord } from "../../domain/delivery/api-usage.ts";
+import { buildGhCallRecord, GH_CALLS_FILE_ENV, ghCallRecordLine, type GhCallRecord } from "../../domain/record/gh-calls.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 /** CLI contract for this script, used by the `*.wac.ts` workflows to build a typed argv. */
