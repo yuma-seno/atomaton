@@ -103597,6 +103597,52 @@
       ]
     },
     {
+      "path": "sessions/issue-2140/reviewer.json",
+      "agent": "reviewer",
+      "messages": 63,
+      "calls": 27,
+      "failed": 1,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "get_pr_diff": 1,
+        "read": 11,
+        "grep": 12,
+        "check_merge_readiness": 1,
+        "delegate_readonly_large": 1,
+        "load_skill": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-23T09:05:08Z",
+          "ended": "2026-12-23T09:08:29Z",
+          "seconds": 201,
+          "ended_because": "completed",
+          "messages": 63,
+          "compactions": 0,
+          "iterations": 19,
+          "server_calls": {
+            "delegate_readonly": {
+              "delegate_readonly_large": 1
+            },
+            "files_readonly": {
+              "grep": 12,
+              "read": 11
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2141/atomaton.json",
       "agent": "atomaton",
       "messages": 87,
