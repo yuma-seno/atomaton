@@ -1,8 +1,8 @@
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index f69ac0202..05ec18904 100644
+index e6a0ea7a5..8f46604af 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
-@@ -10653,6 +10653,83 @@ describe("mcp/search.ts", () => {
+@@ -10662,6 +10662,83 @@ describe("mcp/search.ts", () => {
        removeTemp(root);
      }
    }, 60_000);
