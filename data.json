@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T19:01:13.360Z",
-  "runNumber": "3969",
+  "generatedAt": "2026-12-23T19:01:55.617Z",
+  "runNumber": "3971",
   "truncated": [],
   "issues": [
     {
@@ -2988,7 +2988,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T16:35:07Z",
+          "updatedAt": "2026-12-23T19:01:26Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2999,7 +2999,6 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "agent": "engineer",
           "issues": [
             2053
           ]
@@ -4501,13 +4500,11 @@
           "title": "patrol は検証の結果が届くまで起こし直し、3 回で手番を人に返す (#2140)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2164",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "open",
           "draft": false,
           "checks": "NONE",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T19:01:07Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T19:01:52Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
