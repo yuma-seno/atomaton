@@ -5,6 +5,8 @@ import { commandLinesIn } from "../../domain/work/comment-command.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { PATROL_STALL_MS } from "../../domain/work/patrol-restart.ts";
 import { withLLMContext } from "../../adapters/github/tags.ts";
+import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
+import { MIRROR_EXTERNAL_ID } from "../../domain/delivery/standing-verdict.ts";
 import {
   escalationBody,
   patrolRecords,
@@ -1209,6 +1211,74 @@ describe("patrol-turns.ts", () => {
       ]);
     }
 
+    /** The mirror a validation waiting on CI leaves, `since` being when it started to. */
+    const waiting = (hours: number) => ({
+      id: 1,
+      name: "atomaton-check",
+      status: "in_progress",
+      conclusion: null,
+      external_id: MIRROR_EXTERNAL_ID,
+      output: {
+        summary: ciWaitSummary({ pr: 5, branch: "atomaton/issue-1", ask: "902", askedByPerson: false, since: hoursAgo(hours) }),
+      },
+    });
+    const ciRun = (status: string, conclusion: string | null) => ({
+      id: 4242,
+      status,
+      conclusion,
+      event: "workflow_dispatch",
+      head_sha: "defaultbranchsha",
+      display_title: `Atomaton Check on ${HEAD}`,
+      created_at: hoursAgo(0.1),
+    });
+
+    test("a waiting validation whose CI concluded without resuming it is started again with that run", () => {
+      const r = run(PASS, pullRequestRules([], { checkRuns: [waiting(0.2)], ciRuns: [ciRun("completed", "failure")] }));
+      expect(r.status).toBe(0);
+      const dispatch = dispatched(r.ghCalls);
+      expect(dispatch).toContain("ci_run=4242");
+      expect(dispatch).toContain("ask=902");
+    });
+
+    test("a waiting validation whose CI is still going is left alone", () => {
+      const r = run(PASS, pullRequestRules([validationHold(902, 2)], { checkRuns: [waiting(0.2)], ciRuns: [ciRun("in_progress", null)] }));
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+    });
+
+    // The pending check a died validation leaves on the head is not work in progress: the
+    // patrol does not sit out the six hours on it.
+    test("a waiting check left on the head does not hold back the next attempt", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([validationHold(902, 2), record(910, "redispatched", 1)], {
+          checkRuns: [waiting(0.2)],
+          ciRuns: [ciRun("completed", "success")],
+        }),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toContain("ci_run=4242");
+      const recorded = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=redispatched"));
+      expect(recorded).toContain(`attempt 2 of ${PATROL_ATTEMPT_LIMIT}`);
+    });
+
+    test("a waiting check is handed to a person after the last attempt, and left there", () => {
+      const spent = [validationHold(902, 3), record(910, "redispatched", 2.5), record(911, "redispatched", 2), record(912, "redispatched", 1.5)];
+      const options = { checkRuns: [waiting(2)], ciRuns: [ciRun("completed", "success")] };
+      const first = run(PASS, pullRequestRules(spent, options));
+      expect(dispatched(first.ghCalls)).toBeUndefined();
+      const notice = posted(first.ghCalls).find((body) => body.includes("atomaton:patrol=escalated")) ?? "";
+      expect(notice).toContain("atomaton:ended=done answers=902 run=0");
+
+      const thread = [...spent, { id: 1002, body: notice, user: { type: "Bot" }, created_at: hoursAgo(0.5) }];
+      const next = run(PASS, pullRequestRules(thread, { ...options, listed: { labels: [{ name: "atomaton/in-progress" }] } as never }));
+      expect(next.status).toBe(0);
+      expect(dispatched(next.ghCalls)).toBeUndefined();
+      expect(posted(next.ghCalls)).toEqual([]);
+      expect(addedLabels(next.ghCalls)).toContain("atomaton/waiting-for-person");
+      expect(addedLabels(next.ghCalls)).not.toContain("atomaton/in-progress");
+    });
+
     test("is validated again for its head commit, and the attempt is recorded", () => {
       const r = run(PASS, pullRequestRules([validationHold(902, 2)]));
       expect(r.status).toBe(0);
@@ -1401,7 +1471,7 @@ describe("patrol-turns.ts", () => {
     });
 
     /** A CI run for the head, as the workflow's run listing names it. */
-    const ciRun = (status: string) => [
+    const listedCiRun = (status: string) => [
       { name: "Atomaton Check", status, conclusion: status === "completed" ? "success" : null, display_title: `Atomaton Check on ${HEAD}` },
     ];
 
@@ -1415,7 +1485,7 @@ describe("patrol-turns.ts", () => {
           pullRequestRules([...comments], {
             listed: { body: AGENT_BODY, created_at: hoursAgo(3) },
             headCommittedAt: hoursAgo(3),
-            ciRuns: ciRun("completed"),
+            ciRuns: listedCiRun("completed"),
           }),
         );
         expect(r.status).toBe(0);
@@ -1426,14 +1496,14 @@ describe("patrol-turns.ts", () => {
     }
 
     test("whose CI is still running on the head is waited for", () => {
-      const r = run(PASS, pullRequestRules([validationHold(902, 2)], { ciRuns: ciRun("in_progress") }));
+      const r = run(PASS, pullRequestRules([validationHold(902, 2)], { ciRuns: listedCiRun("in_progress") }));
       expect(r.status).toBe(0);
       expect(dispatched(r.ghCalls)).toBeUndefined();
       expect(posted(r.ghCalls)).toEqual([]);
     });
 
     test("whose CI has run past six hours is handed to a person", () => {
-      const r = run(PASS, pullRequestRules([validationHold(902, 7)], { ciRuns: ciRun("in_progress") }));
+      const r = run(PASS, pullRequestRules([validationHold(902, 7)], { ciRuns: listedCiRun("in_progress") }));
       expect(r.status).toBe(0);
       expect(dispatched(r.ghCalls)).toBeUndefined();
       const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));

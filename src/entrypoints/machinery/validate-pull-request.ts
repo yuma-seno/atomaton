@@ -154,7 +154,16 @@ import { mentionPrefix } from "../../domain/work/mention.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { dispatchWorkflowRetrying, gh, ghRead } from "../../adapters/github/gh.ts";
 import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
-import { findReusableCiRun, listCiRuns, pickDispatchedRun, type RunRef } from "../../adapters/actions/ci-run.ts";
+import {
+  aboutHead,
+  findReusableCiRun,
+  listCiRuns,
+  pickDispatchedRun,
+  readCiRun,
+  readVerdictJob,
+  type RunRef,
+} from "../../adapters/actions/ci-run.ts";
+import { ciWaitExpired, ciWaitSummary, pendingCiWait, readCiWaitSummary } from "../../domain/delivery/ci-wait.ts";
 
 // Kept importable from here: the validation's own tests and the update machinery name them here.
 export { findReusableCiRun, pickDispatchedRun, type RunRef };
@@ -186,7 +195,13 @@ import {
   mirrorCheckRuns,
   type ReportedCheckRun,
 } from "../../domain/delivery/standing-verdict.ts";
-import { mirrorCheckRunBody, mirrorCheckRunOutput, type CheckRunFields } from "../../adapters/github/mirror-checks.ts";
+import {
+  mirrorCheckRunBody,
+  mirrorCheckRunOutput,
+  pendingMirrorBody,
+  pendingMirrorOutput,
+  type CheckRunFields,
+} from "../../adapters/github/mirror-checks.ts";
 
 export interface ValidatePullRequestArgs {
   repo: string;
@@ -224,12 +239,12 @@ export interface ValidatePullRequestArgs {
    */
   "cannot-check": string;
   /**
-   * File `verify-update-overwrite.ts` wrote: the update pull request's machinery, as the
-   * paths that differ from the release it overwrote from, one per line.
+   * File `verify-update-overwrite.ts` wrote: why it refused the update pull request's
+   * machinery, one problem per line.
    *
    * Required and absent-stops-the-run like the two above, and read FIRST, because it is
    * what says whether those two exist at all. A non-empty one is a red verdict of its own
-   * — the machinery this pull request would deploy is not the release's — and CI is not
+   * — the machinery this pull request would deploy is refused — and CI is not
    * run for it, exactly as for an inconsistent deliverable.
    */
   "update-report": string;
@@ -291,6 +306,8 @@ export interface ValidatePullRequestArgs {
    * this run concludes, nothing is left that would ever act on that comment (#822).
    */
   ask?: string;
+  /** The CI run that resumes a parked validation, named by CI's last job or the patrol. */
+  "ci-run"?: string;
   /**
    * Defaults to this project's own wait, derived from `checks.jobs` — see
    * `checksWaitMinutes` in `adapters/runner/config.ts`.
@@ -739,7 +756,12 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion: 
   // leave the question open again.
   const recorded = mirrorCheckRunOutput(ciConclusion);
   const stale = mirrors.filter(
-    (run) => run.status !== "completed" || run.conclusion !== conclusion || run.output?.title !== recorded["output[title]"],
+    (run) =>
+      run.status !== "completed" ||
+      run.conclusion !== conclusion ||
+      run.output?.title !== recorded["output[title]"] ||
+      // A verdict equal to the standing one still ends the wait recorded beside it.
+      readCiWaitSummary(run.output?.summary) !== undefined,
   );
   if (stale.length > 0) {
     // Every one is attempted, so a single failure does not leave the others stale.
@@ -768,6 +790,38 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion: 
     // recognises cannot be left out. See `mirror-checks.ts`.
     mirrorCheckRunBody(name, headSha, "completed", conclusion, ciConclusion),
   );
+}
+
+/**
+ * Write the pending wait on the head's mirror, creating one where there is none. Returns
+ * whether it landed.
+ */
+function recordCiWait(repo: string, headSha: string, summary: string): boolean {
+  const mirrors = mirrorCheckRuns(listCheckRuns(repo, headSha, CHECK_JOB_NAME) ?? []);
+  if (mirrors.length === 0) {
+    return sendCheckRun(
+      repo,
+      headSha,
+      CHECK_JOB_NAME,
+      "pending",
+      "POST",
+      `repos/${repo}/check-runs`,
+      pendingMirrorBody(CHECK_JOB_NAME, headSha, summary),
+    );
+  }
+  return mirrors
+    .map((run) =>
+      sendCheckRun(
+        repo,
+        headSha,
+        CHECK_JOB_NAME,
+        "pending",
+        "PATCH",
+        `repos/${repo}/check-runs/${run.id}`,
+        pendingMirrorOutput(run.output?.title || "CI: waiting", summary),
+      ),
+    )
+    .every(Boolean);
 }
 
 /**
@@ -826,6 +880,8 @@ interface CiWait {
   runUrl: string;
   /** Why the check workflow could not be started; "" when it was. */
   refused: string;
+  /** CI has not answered and this validation stops here; CI's last job starts the next one. */
+  parked?: true;
 }
 
 /**
@@ -847,6 +903,15 @@ function runStatusLabel(conclusion: string, runStatus: string): string {
   if (status === "completed") return "Run finished without a conclusion";
   return `Run still ${status.replace(/_/g, " ")}`;
 }
+
+/** How often the wait for a project's own CI reads it: that workflow has no job that could say it finished. */
+export const OWN_CI_POLL_SECONDS = 60;
+/** `ATOMATON_CI_POLL_SECONDS` replaces the interval so a test does not wait it out. */
+function ownCiPollSeconds(): number {
+  return Number(process.env.ATOMATON_CI_POLL_SECONDS) || OWN_CI_POLL_SECONDS;
+}
+/** The re-read of a run that is `completed` with no conclusion yet (#1270). */
+export const LATE_CONCLUSION_POLL_SECONDS = 10;
 
 /**
  * Dispatch CI and wait for it, or reuse a run that already passed, returning what
@@ -900,6 +965,8 @@ function runCiAndWait(
   headSha: string,
   timeoutSeconds: number,
   askedByPerson: boolean,
+  ask: string,
+  ciRunId: number,
 ): CiWait {
   const runUrlFor = (id: number): string => `https://github.com/${repo}/actions/runs/${id}`;
   // The run's OWN status word, `completed` included. It is the only field that can tell a
@@ -930,6 +997,76 @@ function runCiAndWait(
   // `findReusableCiRun`'s decision, and putting it there keeps this call one read.
   const listRuns = () => listCiRuns(repo, workflow);
 
+  // The shipped CI ends with a job that starts this script again, so nothing here waits
+  // for it. A project's own workflow has no such job and is waited for below.
+  const signalled = workflow === DEFAULT_CI_WORKFLOW;
+  const headRuns = signalled ? listCheckRuns(repo, headSha, CHECK_JOB_NAME) : null;
+  const waiting = pendingCiWait(headRuns ?? []);
+
+  /** The run's answer: the verdict job's, or the run's own where it ended without one. */
+  const answerOf = (run: { id: number; status: string; conclusion: string | null }): CiWait | undefined => {
+    const job = readVerdictJob(repo, run.id);
+    if (job) return found({ id: run.id, status: "completed" }, job.conclusion);
+    return run.status === "completed" ? found(run, run.conclusion) : undefined;
+  };
+
+  /** Leave the record that lets CI's last job resume this validation, or end the run where it cannot be left. */
+  const park = (since: string, run?: number): CiWait => {
+    const summary = ciWaitSummary({
+      pr: Number(number),
+      branch,
+      ask,
+      askedByPerson,
+      since,
+      ...(run === undefined ? {} : { run }),
+    });
+    if (!recordCiWait(repo, headSha, summary)) {
+      // Nothing could resume this validation; the patrol starts one again.
+      process.exit(1);
+    }
+    return { conclusion: "", runId: run ?? 0, runStatus: "in_progress", runUrl: "", refused: "", parked: true };
+  };
+
+  /** Wait on a run that exists: park, unless the answer is already in or the wait has used up its time. */
+  const waitFor = (run: { id: number; status: string; conclusion: string | null }): CiWait => {
+    const since = waiting?.since ?? new Date().toISOString();
+    if (ciWaitExpired({ since }, timeoutSeconds, Date.now())) {
+      return (
+        answerOf(run) ?? {
+          conclusion: "",
+          runId: run.id,
+          runStatus: run.status,
+          runUrl: runUrlFor(run.id),
+          refused: "",
+        }
+      );
+    }
+    // Recorded before the run is read: CI's last job reads the record after the verdict
+    // job ends, so one of the two sees the other.
+    const parked = park(since, run.id);
+    return answerOf(run) ?? parked;
+  };
+
+  // The run CI's last job (or the patrol) named. It arrives as a dispatch input, so it is
+  // taken only where it is this workflow's dispatched run for this commit; a run that
+  // failed is not adopted by the search below, and without this it would be run again.
+  if (signalled && ciRunId > 0) {
+    const named = readCiRun(repo, ciRunId);
+    if (named === undefined) {
+      log(`::error::CI run ${ciRunId} could not be read, so no verdict was reached`);
+      process.exit(2);
+    }
+    if (named.event === "workflow_dispatch" && named.path.endsWith(`/${workflow}`) && aboutHead(named, headSha)) {
+      const answer = answerOf(named);
+      if (answer) {
+        log(`CI run ${named.id} concluded ${answer.conclusion}`);
+        return answer;
+      }
+      return waitFor(named);
+    }
+    log(`run ${ciRunId} is not ${workflow} on ${headSha.slice(0, 7)}, so it is not adopted`);
+  }
+
   // Adopt a run already answering for this head only where it passed. `findReusableCiRun`
   // has excluded the runs that concluded anything else -- a failure may have been decided
   // by the default branch rather than by this tree, and reusing it is what kept such a
@@ -945,6 +1082,12 @@ function runCiAndWait(
   // the same commit and the same workflow, so a second run would answer the same
   // question twice.
   const alreadyRunning = existing !== undefined && existing.status !== "completed";
+  if (signalled && alreadyRunning) {
+    log(`CI run ${existing.id} is already ${existing.status} for ${headSha.slice(0, 7)}`);
+    const waited = waitFor(existing);
+    if (waited.parked && !waiting) notifyCiWaiting(repo, number, askedByPerson, runUrlFor(existing.id));
+    return waited;
+  }
   const since = new Date().toISOString();
   // The person asked for a run and got silence so far; this is where a wait became
   // a fact, so this is where they are told. A reused run never reaches this, which
@@ -975,6 +1118,8 @@ function runCiAndWait(
       }
       return { conclusion: "", runId: 0, runStatus: "", runUrl: "", refused: dispatch.reason };
     }
+    // Before the dispatch, so that no CI run can finish ahead of the record it reads.
+    const parked = signalled ? park(since) : undefined;
     // Fatal here, unlike everywhere else that dispatch is best-effort: this function's
     // whole purpose is the verdict CI gives, and there is none without a run.
     //
@@ -987,6 +1132,12 @@ function runCiAndWait(
       log(`::error::CI was not started for ${branch} after ${started.attempts} attempt(s): ${started.cause}`);
       process.exit(1);
     }
+    if (parked) {
+      // The workflow's page rather than the run's: `gh workflow run` names no run, and
+      // looking for it is the polling this wait no longer does.
+      notifyCiWaiting(repo, number, askedByPerson, `https://github.com/${repo}/actions/workflows/${workflow}`);
+      return parked;
+    }
   }
 
   const deadline = Date.now() + timeoutSeconds * 1000;
@@ -998,13 +1149,15 @@ function runCiAndWait(
   // is what lets the RED or GREEN path run on the real conclusion instead of a verdict that
   // says the question was never answered.
   //
-  // A COUNT of re-reads at the loop's own 10s cadence, so the bound is "about twenty
+  // A COUNT of re-reads at a 10s cadence, so the bound is "about twenty
   // seconds" and not a guess at GitHub's latency: the one measurement available (that same
   // 13s gap) fits in it, and a run that genuinely never records a conclusion costs this
   // much and no more before the wait accepts what it read.
   let lateConclusionReads = 0;
   while (Date.now() < deadline) {
-    Bun.sleepSync(10_000);
+    // Capped at the time left, so the last read is not slept past the deadline.
+    const interval = lateConclusionReads > 0 ? LATE_CONCLUSION_POLL_SECONDS : ownCiPollSeconds();
+    Bun.sleepSync(Math.max(0, Math.min(interval * 1000, deadline - Date.now())));
     // A run that was already going is matched by id, not by `since`: it started
     // before this validation did, so `pickDispatchedRun`'s start-time filter would
     // never see it.
@@ -1033,7 +1186,7 @@ function runCiAndWait(
     return found(run, concluded);
   }
 
-  // The read the last poll can miss: the loop above may end 10s short of a completion
+  // The read the last poll can miss: the loop above may end short of a completion
   // it was still sleeping when it happened. One more list read, same match as inside
   // the loop; a run that has by now concluded IS the verdict — measured on run
   // 46879864483 of #859's first head: dispatched 12:19, finished green 34m18s later
@@ -1173,6 +1326,7 @@ function main(): void {
       "definitions-report": { type: "string" },
       "asked-by-person": { type: "string" },
       ask: { type: "string" },
+      "ci-run": { type: "string" },
       "timeout-seconds": { type: "string" },
     },
   });
@@ -1220,8 +1374,8 @@ function main(): void {
     .filter(Boolean);
   if (machineryProblems.length > 0) {
     log(
-      `the machinery this pull request would deploy is not the release's ` +
-        `(${machineryProblems.length} difference(s)); CI will not be dispatched`,
+      `the update overwrite check refused this pull request's machinery ` +
+        `(${machineryProblems.length} problem(s)); CI will not be dispatched`,
     );
   }
 
@@ -1397,7 +1551,15 @@ function main(): void {
           headSha,
           Number(values["timeout-seconds"] ?? "") || checksWaitMinutes() * 60,
           isTrue(values["asked-by-person"]),
+          (values.ask ?? "").trim(),
+          Number((values["ci-run"] ?? "").trim()) || 0,
         );
+  if (ci.parked) {
+    // No verdict: nothing is mirrored, taken down, labelled or dispatched.
+    log(`waiting for CI on ${headSha.slice(0, 7)}; its last job starts the validation again`);
+    writeStepOutput({ parked: true, next_agent: "", conclusion: "", hand_to_person: false, auto_merge: false });
+    return;
+  }
   const { conclusion, runId, runStatus, runUrl } = ci;
 
   // A no-conclusion with a URL to name is the wait that ran out against a run that never
@@ -1743,6 +1905,7 @@ function main(): void {
     // too, and that step's sentence — the checks this wait was for never concluded — is
     // about a run that never finished rather than a check that was never asked for.
     cannot_check: cannotCheck !== "",
+    parked: false,
   });
 
   // Red only now, with everything above written: a run that ends green while the head
