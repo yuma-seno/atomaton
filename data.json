@@ -1,10 +1,63 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T18:27:57.526Z",
-  "runNumber": "3948",
+  "generatedAt": "2026-12-23T18:28:20.132Z",
+  "runNumber": "2000",
   "truncated": [],
   "issues": [
+    {
+      "number": 2060,
+      "title": "PR や子が動いている間も、親の Issue に「人の返事待ち」の札が付く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2060",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T18:28:17Z",
+      "prs": [
+        {
+          "number": 2069,
+          "title": "fix: 自分の PR が動いている間、Issue は atomaton/in-progress のままにする (#2060)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2069",
+          "state": "CLOSED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "PENDING",
+          "labels": [],
+          "updatedAt": "2026-12-23T18:27:57Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "issues": [
+            2060
+          ]
+        }
+      ]
+    },
     {
       "number": 2203,
       "title": "取り込みの PR の検証が取り消されると、チェックが緑でも後続の Issue（戻すファイルの一覧）が立たない",
@@ -295,17 +348,12 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T18:27:55Z",
+              "updatedAt": "2026-12-23T18:28:05Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
-              "commenters": [
-                {
-                  "login": "yuma-seno",
-                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                }
-              ],
+              "commenters": [],
               "agent": "reviewer",
               "issues": [
                 2208
@@ -3026,59 +3074,6 @@
       ]
     },
     {
-      "number": 2060,
-      "title": "PR や子が動いている間も、親の Issue に「人の返事待ち」の札が付く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2060",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:34:34Z",
-      "prs": [
-        {
-          "number": 2069,
-          "title": "fix: 自分の PR が動いている間、Issue は atomaton/in-progress のままにする (#2060)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2069",
-          "state": "CLOSED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-23T18:27:57Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "issues": [
-            2060
-          ]
-        }
-      ]
-    },
-    {
       "number": 1792,
       "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1792",
@@ -3571,11 +3566,13 @@
           "title": "Declare release.bump for this repository (#1991)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2041",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "needs",
           "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T18:15:33Z",
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-23T18:28:13Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4197,6 +4194,55 @@
       ]
     },
     {
+      "number": 2214,
+      "title": "delegate_readonly_large に task と context を渡しても、依頼が届いていないという返答になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2214",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T18:28:18Z",
+      "prs": [
+        {
+          "number": 2218,
+          "title": "atoma の版を v0.12.7 に上げ、圧縮のあとも依頼が届くようにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2218",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T18:27:27Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2214
+          ]
+        }
+      ]
+    },
+    {
       "number": 2071,
       "title": "ダッシュボードのバグを改善",
       "url": "https://github.com/yuma-seno/atomaton/issues/2071",
@@ -4325,55 +4371,6 @@
           ],
           "issues": [
             2071
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2214,
-      "title": "delegate_readonly_large に task と context を渡しても、依頼が届いていないという返答になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2214",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T18:27:29Z",
-      "prs": [
-        {
-          "number": 2218,
-          "title": "atoma の版を v0.12.7 に上げ、圧縮のあとも依頼が届くようにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2218",
-          "state": "OPEN",
-          "turnState": "open",
-          "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T18:27:27Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "issues": [
-            2214
           ]
         }
       ]
