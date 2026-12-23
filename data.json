@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:39:30.613Z",
-  "runNumber": "3756",
+  "generatedAt": "2026-12-23T10:40:18.200Z",
+  "runNumber": "3753",
   "truncated": [],
   "issues": [
     {
@@ -39,21 +39,16 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:37:23Z",
+          "updatedAt": "2026-12-23T10:39:39Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
+          "commenters": [],
           "issues": [
             2048
           ]
@@ -725,13 +720,13 @@
           "title": "ラベル付け替えの失敗や集計の API 消費で、次の agent の起動が止まらないようにする（#2125）",
           "url": "https://github.com/yuma-seno/atomaton/pull/2145",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T10:19:50Z",
+          "updatedAt": "2026-12-23T10:40:10Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3546,6 +3541,35 @@
       ]
     },
     {
+      "number": 2178,
+      "title": "atoma v0.12.6 で予約名になった builtin を、atomaton の MCP サーバー名の検査が弾いていないおそれ",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2178",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T10:40:16Z",
+      "prs": []
+    },
+    {
       "number": 1872,
       "title": "push 後の /reviewer が CI の緑のあと起動されない：Validate PR は保留を外し、ガードは依頼待ちと見て人のコメントを消す（依頼の状態が場所ごとに食い違う）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1872",
@@ -4110,35 +4134,6 @@
         "total": 3
       },
       "updatedAt": "2026-12-23T10:39:23Z",
-      "prs": []
-    },
-    {
-      "number": 2178,
-      "title": "atoma v0.12.6 で予約名になった builtin を、atomaton の MCP サーバー名の検査が弾いていないおそれ",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2178",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T10:39:21Z",
       "prs": []
     },
     {
