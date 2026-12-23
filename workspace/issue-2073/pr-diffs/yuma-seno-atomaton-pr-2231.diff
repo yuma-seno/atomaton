@@ -1,5 +1,5 @@
 diff --git a/docs/reference/commands-and-labels.md b/docs/reference/commands-and-labels.md
-index fb16b17ca..1a0b3a891 100644
+index fb16b17cae..1a0b3a8916 100644
 --- a/docs/reference/commands-and-labels.md
 +++ b/docs/reference/commands-and-labels.md
 @@ -31,7 +31,7 @@ A command is a line whose whole content (after trimming) is the command. A comma
@@ -12,7 +12,7 @@ index fb16b17ca..1a0b3a891 100644
  ### `/<agent> recover`
  
 diff --git a/src/adapters/actions/dispatch-working-children.test.ts b/src/adapters/actions/dispatch-working-children.test.ts
-index a8496fad2..b6ad3b8eb 100644
+index a8496fad27..b6ad3b8eb3 100644
 --- a/src/adapters/actions/dispatch-working-children.test.ts
 +++ b/src/adapters/actions/dispatch-working-children.test.ts
 @@ -201,3 +201,19 @@ describe("dispatchRunner while sub-issues are still working", () => {
@@ -36,7 +36,7 @@ index a8496fad2..b6ad3b8eb 100644
 +  expect(started(r.ghCalls)).toBe(false);
 +});
 diff --git a/src/adapters/github/busy-descendants.ts b/src/adapters/github/busy-descendants.ts
-index d31bcc742..230215f79 100644
+index d31bcc742c..230215f793 100644
 --- a/src/adapters/github/busy-descendants.ts
 +++ b/src/adapters/github/busy-descendants.ts
 @@ -27,8 +27,10 @@ export type Descendants =
