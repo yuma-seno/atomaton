@@ -56,7 +56,6 @@ import { dispatchWorkflow, dispatchWorkflowRetrying, ghRead } from "../../adapte
 import { logOp } from "../../adapters/runner/ops-log.ts";
 import { askingRunId, judgeRun, liveValidationRun, runHasJobs, startedValidationRun } from "../../adapters/github/run-status.ts";
 import { listComments, type Comment } from "../../adapters/github/thread.ts";
-import { runWaitOptions, waitForDispatchRunNamed, type WorkflowRun } from "../../adapters/github/workflow-runs.ts";
 import {
   DISPATCH_TAG,
   DISPATCHES_TAG,
@@ -662,38 +661,22 @@ export function dispatchCd(baseRef: string): boolean {
 }
 
 /**
- * Deploy a tag one of this run's deployments just created, and return the run that
- * was started.
+ * Deploy a tag one of this run's deployments just created.
  *
  * The same hole as `dispatchCd`, one event along: a deployment that cuts a release
  * creates its tag with GITHUB_TOKEN, so no `push` arrives for it and `on_tag` never
  * fires. See `scripts/dispatch-new-tags.ts` for how a run knows which tags are new,
  * and why the dispatching is a job of its own.
  *
- * The run is returned rather than a boolean because the caller has to WAIT for it.
- * A dispatch that GitHub accepted is not a deployment that happened: `Deploy` on the
- * merge went green before the release it was supposed to publish existed, and the
- * release application that followed it failed looking for a release not yet created.
- * The caller waits for this run and fails its job if it did not succeed, so green means
- * published.
- *
  * `repo` is required rather than optional: the only caller runs in a job checked out
  * for the scripts, not for the repository being deployed.
  */
-export function dispatchTagDeploy(repo: string, tag: string): WorkflowRun | null {
+export function dispatchTagDeploy(repo: string, tag: string): boolean {
   const ref = `refs/tags/${tag}`;
   // `inputs`: this runs inside the deployment run, on the release the default branch has
   // applied, so the workflow that receives it is the one that declares them.
   const { workflow, args } = deployDispatch("tag", ref, { repo, form: "inputs" });
-  if (!dispatchWorkflow(`dispatchTagDeploy: ${tag}`, workflow, args, log)) return null;
-  // The run appearing and the run finishing are different waits. A dispatch that
-  // has not shown up in ten minutes is a wrong workflow name or a broken API, not
-  // a slow build, so that wait is capped well below the publish's.
-  const wait = runWaitOptions();
-  // By NAME, not by the branch it runs on: the run is started at the default branch
-  // and the tag is an input, so `--branch` would find any dispatch of this workflow
-  // -- including the merge deployment that may have started a second earlier.
-  return waitForDispatchRunNamed(repo, workflow, ref, { ...wait, attempts: Math.min(wait.attempts, 60) });
+  return dispatchWorkflow(`dispatchTagDeploy: ${tag}`, workflow, args, log);
 }
 
 /**
