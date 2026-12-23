@@ -2,11 +2,12 @@ import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.ts";
-import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { setupBunSteps } from "./actions/setup-bun.ts";
 import { ref as patrolTurnsRef } from "../entrypoints/machinery/patrol-turns.ts";
 import { ref as patrolRunnerHealthRef } from "../entrypoints/machinery/patrol-runner-health.ts";
+import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
 
 // The half-hourly look for a turn nobody is taking up.
 //
@@ -38,6 +39,13 @@ import { ref as patrolRunnerHealthRef } from "../entrypoints/machinery/patrol-ru
 // refusal likely rather than certain — and "likely" is not what a guard is for. No
 // cancellation either: a pass that is already starting runs should finish the sweep.
 //
+// ## The dashboard rebuild
+//
+// The last step before the quota report rebuilds the dashboard from scratch, after the
+// passes above have finished changing what it shows. The runs' own writes only re-read
+// what changed, so this is what repairs a write that failed or never happened. It is why
+// the workflow holds `contents: write`: it pushes the `atomaton-dashboard` branch.
+//
 // ## The disable switch is `patrol.mode`
 //
 // Not deleting this workflow: the file is Atomaton's tree and every release replaces it,
@@ -49,9 +57,7 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
     schedule: [{ cron: "*/30 * * * *" }],
     workflow_dispatch: {},
   },
-  // Narrower than ATOMATON_WORKFLOW_PERMISSIONS -- no `contents: write` -- because the
-  // pass reads a tree and writes nothing to it. The five keys are what it reaches:
-  // `contents: read` for the checkout it runs from; `issues: write` for the comments and
+  // `contents: write` for the dashboard branch alone; `issues: write` for the comments and
   // the turn labels on an issue; `actions: write` for the dispatch; `pull-requests: write`
   // for the same two labels on a pull request -- a pull request's labels are not
   // `issues: write`, which is what refused this workflow's hand-over until #1154 -- and
@@ -61,7 +67,7 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
   // required check missing from its head), and without that read the repair degrades to a
   // warning on exactly the state it exists for.
   permissions: {
-    contents: "read",
+    contents: "write",
     issues: "write",
     actions: "write",
     "pull-requests": "write",
@@ -106,6 +112,17 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
           REPO: "${{ github.repository }}",
         },
         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, patrolRunnerHealthRef, { repo: "\${REPO}" })}\n`,
+      }),
+      new TypedOutputsStep({
+        name: "Rebuild the issue tree dashboard",
+        if: "!cancelled()",
+        "continue-on-error": true,
+        shell: "bash",
+        env: {
+          GH_TOKEN: "${{ github.token }}",
+          GITHUB_REPOSITORY: "${{ github.repository }}",
+        },
+        run: `${scriptCommand(WORKTREE_MACHINERY, { runtimePath: writeIssueTreeDashboardRef.runtimePath })} --full\n`,
       }),
       new TypedOutputsStep({
         name: "Log the API quota (end of job)",

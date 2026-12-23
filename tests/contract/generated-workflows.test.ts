@@ -2073,6 +2073,25 @@ describe("generated workflows", () => {
   });
 
   /**
+   * The patrol's rebuild is what repairs a dashboard write that failed. It pushes a
+   * branch, so the workflow needs `contents: write`, and it must neither read a stale
+   * base nor cost the patrol's other passes.
+   */
+  test("the patrol rebuilds the dashboard after its other passes", () => {
+    const workflow = load("atomaton-patrol.yml");
+    expect(workflow.permissions?.contents).toBe("write");
+    const steps = workflow.jobs?.["patrol"]?.steps ?? [];
+    const at = steps.findIndex((s) => scriptsOf(s).includes("write-issue-tree-dashboard.ts"));
+    expect(at, "the patrol has to write the page").toBeGreaterThan(-1);
+    for (const script of ["patrol-turns.ts", "patrol-runner-health.ts"]) {
+      expect(steps.findIndex((s) => scriptsOf(s).includes(script)), `${script} runs first`).toBeLessThan(at);
+    }
+    expect(steps[at]?.run).toContain("--full");
+    expect(steps[at]?.env?.GH_TOKEN ?? "").toContain("github.token");
+    expect((steps[at] as { "continue-on-error"?: boolean })["continue-on-error"]).toBe(true);
+  });
+
+  /**
    * A slash command on a closed issue does not start an agent, and the three ways
    * that guard could fire where it should not are all in its condition: without the
    * parsed-command clause it would answer ordinary comments on every closed issue,
