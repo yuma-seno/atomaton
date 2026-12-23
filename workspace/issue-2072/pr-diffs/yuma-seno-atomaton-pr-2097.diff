@@ -285,7 +285,7 @@ index 39e6f5785..c9871ddf0 100644
        "warning",
        `could not preload the reranker (${(error as Error).message}); the first search will try again`,
 diff --git a/tests/contract/tools-yaml.test.ts b/tests/contract/tools-yaml.test.ts
-index 9755645a4..35736397a 100644
+index d9fbe43c6..011e5c8ec 100644
 --- a/tests/contract/tools-yaml.test.ts
 +++ b/tests/contract/tools-yaml.test.ts
 @@ -5,6 +5,7 @@ import { join } from "node:path";
@@ -294,9 +294,9 @@ index 9755645a4..35736397a 100644
  import { TOOL_OUTPUT_BACKSTOP, TOOL_OUTPUT_BUDGET } from "../../src/shared/tool-output.ts";
 +import { RERANKER_DEADLINE_MS } from "../../src/entrypoints/tools/lib/shared-load.ts";
  import { RUN_CREDENTIALS } from "../../src/domain/delivery/declared-secrets.ts";
+ import { buildAgentEnv } from "../../src/entrypoints/machinery/lib/agent-env.ts";
  
- /** Where the shipped agent definitions are, as `agent-definitions.test.ts` reads them. */
-@@ -238,23 +239,13 @@ describe("tools.yaml is valid YAML with the shape atoma expects", () => {
+@@ -239,23 +240,13 @@ describe("tools.yaml is valid YAML with the shape atoma expects", () => {
    });
  
    /**
