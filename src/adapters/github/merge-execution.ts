@@ -34,8 +34,8 @@
  * ## What is deliberately not here
  *
  * The post-merge handoff — which issue the merged pull request delivers, whether to
- * close it or re-invoke the agent that started the work. That is `merge_pr`'s alone
- * (`domain/work/handoff.ts`), and it is about the tree rather than about the merge.
+ * close it or re-invoke the agent that started the work. That is `../post-merge.ts`'s,
+ * and it is about the tree rather than about the merge.
  */
 
 import { gh, ghAs, ghRead, splitConcatenatedJson } from "./gh.ts";
@@ -169,7 +169,11 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   // deploy (docs/concepts/pipeline.md). The ruleset pins the method as well
   // (`allowed_merge_methods`), so this flag and that file say the same thing; passing it
   // is what keeps them saying it from both ends.
-  const argv = ["pr", "merge", String(number), "--repo", repo, "--merge"];
+  //
+  // `--match-head-commit` is what ties the verdict to the merge: every signal above was
+  // read for `refs.headRefOid`, and a commit pushed since is one nothing judged, so
+  // GitHub is told to refuse rather than take it in.
+  const argv = ["pr", "merge", String(number), "--repo", repo, "--merge", "--match-head-commit", refs.headRefOid];
   const result = token === undefined ? gh(...argv) : ghAs(token, ...argv);
   log(`merge #${number}: rc=${result.code}, out=${JSON.stringify(result.stdout)}, err=${JSON.stringify(result.stderr)}`);
   if (result.code) {

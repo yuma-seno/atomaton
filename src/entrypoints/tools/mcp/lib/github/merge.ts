@@ -1,26 +1,22 @@
 /**
  * merge.ts — `merge_pr`'s own half of a merge: which pull request this run may merge,
- * and the handoff that follows it (`closeParentAndReport`, in `issues.ts`).
+ * and the answer it gives.
  *
  * The merge itself is not here. One module makes every merge in this repository —
  * `adapters/github/merge-execution.ts` — because the gate against an agent merging a
  * change to its own machinery lived in this file and was skipped by the two paths that
- * did not go through it. What is left here is the part that is this tool's alone: the
- * node rule, the recovery dispatch, and which issue hears about it afterwards.
+ * did not go through it. What follows a merge for the tree is `adapters/post-merge.ts`,
+ * which a workflow can call too. What is left here is the node rule.
  */
 
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
-import { mergedNodeOn } from "../../../../../adapters/github/merged-node.ts";
-import { decidePostMergeHandoff } from "../../../../../domain/work/handoff.ts";
 import { isIssueRun, isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
-import { dispatchPostMergeAgent } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { formatBlockers } from "../../../../../domain/delivery/merge-readiness.ts";
 import { executeMerge } from "../../../../../adapters/github/merge-execution.ts";
+import { handOffAfterMerge } from "../../../../../adapters/post-merge.ts";
+import { endingIdentity } from "../../../lib/turn-identity.ts";
 import { log, REPO, mcpFail } from "./plumbing.ts";
-import { closeParentAndReport } from "./issues.ts";
-import { isIssueClosed, stackedMergeFields } from "./pr-read.ts";
-import { acceptedAddressee, addresseeName } from "../../../../../domain/work/addressee.ts";
-import { agentResolver } from "../../../../../adapters/runner/agent-definitions.ts";
+import { stackedMergeFields } from "./pr-read.ts";
 
 export async function mergePr(): Promise<string> {
   // The pull request this run sits on, and nothing else. There is no number
@@ -78,70 +74,6 @@ export async function mergePr(): Promise<string> {
   if (execution.stage === "refused") mcpFail(execution.detail);
   logOp("merge_pr", { number: num });
 
-  // The node that was just merged, read now — its thread, then the statement it was
-  // opened with (#1149). This used to re-read the pull request's body alone, and the
-  // workflow's half used the event payload's copy of it; one source now, and the newer of
-  // the two places a tag can stand. Both are still read out of the prose (#304), so what
-  // changed is where they are read from.
-  const word = mergedNodeOn(REPO, num, mcpFail);
-
-  const handoff = decidePostMergeHandoff({
-    parentIssue: word.parentIssue,
-    parentAlreadyClosed: word.parentIssue !== undefined && isIssueClosed(word.parentIssue),
-    // Resolved here, where the tag is read: the decision re-invokes a destination, and
-    // a tag naming an agent with no definition re-invokes nobody (the close-directly
-    // fallback below, the same route an absent tag takes).
-    originAgent: acceptedAddressee(agentResolver()(word.originAgent ?? "")),
-  });
-
-  switch (handoff.kind) {
-    case "no-parent":
-      // Four different things used to serialise to the identical
-      // `{merged: true, closed_issue: null}`: no parent, the parent was already
-      // closed, the close failed, and the re-invocation was dispatched instead.
-      // Only one of those leaves an issue open that should not be, and it was
-      // the one the agent could not see -- the failure went to this server's
-      // stderr. `parent_outcome` names which happened.
-      return JSON.stringify({ merged: true, closed_issue: null, parent_outcome: "no-parent", ...stackedMerge });
-    case "already-closed":
-      log(`mergePr: parent issue #${handoff.parentIssue} already closed -- skipping post-merge re-invocation`);
-      return JSON.stringify({
-        merged: true,
-        closed_issue: null,
-        parent_issue: handoff.parentIssue,
-        parent_outcome: "already-closed",
-        ...stackedMerge,
-        note: "GitHub closed the parent itself, from a \"Closes #N\" line. Nothing further was needed.",
-      });
-    case "reinvoke-origin-agent": {
-      const outcome = dispatchPostMergeAgent(REPO, handoff.parentIssue, addresseeName(handoff.agent), word.notify);
-      if (outcome === "dispatched") {
-        return JSON.stringify({
-          merged: true,
-          closed_issue: null,
-          parent_issue: handoff.parentIssue,
-          parent_outcome: "reinvoked",
-          reinvoked_agent: addresseeName(handoff.agent),
-          ...stackedMerge,
-        });
-      }
-      // Nothing judged the merge, so closing here would complete an issue nobody looked at.
-      if (outcome === "refused-busy") {
-        return JSON.stringify({
-          merged: true,
-          closed_issue: null,
-          parent_issue: handoff.parentIssue,
-          parent_outcome: "busy",
-          ...stackedMerge,
-          note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: work under it is running, or could not be read. The reason is on its thread.`,
-        });
-      }
-      // The preferred handoff (re-invoking the origin agent) failed to
-      // dispatch -- fall back to closing the parent directly ourselves,
-      // same as the "close-directly" case below.
-      return await closeParentAndReport(handoff.parentIssue, stackedMerge);
-    }
-    case "close-directly":
-      return await closeParentAndReport(handoff.parentIssue, stackedMerge);
-  }
+  const handoff = await handOffAfterMerge({ repo: REPO, number: num, ending: endingIdentity() });
+  return JSON.stringify({ merged: true, ...handoff, ...stackedMerge });
 }
