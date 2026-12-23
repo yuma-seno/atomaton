@@ -1,23 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T02:23:18.629Z",
-  "runNumber": "1819",
+  "generatedAt": "2026-12-23T02:24:37.290Z",
   "issues": [
-    {
-      "number": 2080,
-      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T02:22:54Z",
-      "prs": []
-    },
     {
       "number": 2055,
       "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
@@ -44,7 +29,21 @@
         "done": 0,
         "total": 1
       },
-      "updatedAt": "2026-12-23T02:22:17Z",
+      "updatedAt": "2026-12-23T02:23:38Z",
+      "prs": []
+    },
+    {
+      "number": 2080,
+      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:22:54Z",
       "prs": []
     },
     {
@@ -119,7 +118,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:22:04Z"
+          "updatedAt": "2026-12-23T02:24:26Z"
         }
       ]
     },
@@ -446,7 +445,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:19:07Z"
+          "updatedAt": "2026-12-23T02:24:05Z"
         }
       ]
     },
@@ -525,7 +524,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-23T02:07:37Z"
+              "updatedAt": "2026-12-23T02:24:04Z"
             }
           ]
         },
@@ -585,7 +584,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-23T02:03:18Z"
+          "updatedAt": "2026-12-23T02:24:08Z"
         },
         {
           "number": 1986,
@@ -641,7 +640,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:23:01Z"
+          "updatedAt": "2026-12-23T02:23:52Z"
         }
       ]
     },
@@ -665,7 +664,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-23T02:20:45Z"
+          "updatedAt": "2026-12-23T02:24:30Z"
         }
       ]
     },
@@ -841,7 +840,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-23T01:58:55Z"
+              "updatedAt": "2026-12-23T02:24:06Z"
             }
           ]
         },
@@ -1872,34 +1871,6 @@
       ]
     },
     {
-      "number": 2062,
-      "title": "テストを先に出す PR を draft で開くのをやめる（赤の CI でマージは止まる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2062",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T02:23:17Z",
-      "prs": []
-    },
-    {
-      "number": 2141,
-      "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2141",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T02:22:54Z",
-      "prs": []
-    },
-    {
       "number": 2079,
       "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2079",
@@ -1910,7 +1881,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T02:22:29Z",
+      "updatedAt": "2026-12-23T02:24:35Z",
+      "prs": []
+    },
+    {
+      "number": 2062,
+      "title": "テストを先に出す PR を draft で開くのをやめる（赤の CI でマージは止まる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2062",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:24:24Z",
       "prs": []
     },
     {
@@ -1924,7 +1909,31 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T02:21:02Z",
+      "updatedAt": "2026-12-23T02:24:22Z",
+      "prs": [
+        {
+          "number": 2145,
+          "title": "ラベル付け替えの失敗や集計の API 消費で、次の agent の起動が止まらないようにする（#2125）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2145",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-23T02:24:38Z"
+        }
+      ]
+    },
+    {
+      "number": 2141,
+      "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2141",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:22:54Z",
       "prs": []
     },
     {
