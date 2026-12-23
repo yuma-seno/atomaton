@@ -130,10 +130,10 @@ index 0cb000a9a..bf0623289 100644
   * The hold the thread reports, downgraded where the lock behind it is already dead.
   *
 diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
-index 3ad66fb9f..c6460a79d 100644
+index fc86d92a6..0cc819185 100644
 --- a/src/entrypoints/machinery/patrol-turns.test.ts
 +++ b/src/entrypoints/machinery/patrol-turns.test.ts
-@@ -2013,6 +2013,27 @@ describe("a person's request whose run died before taking it", () => {
+@@ -2050,6 +2050,27 @@ describe("a person's request whose run died before taking it", () => {
      expect(dispatched(r.ghCalls)).toBeUndefined();
    });
  
@@ -162,10 +162,10 @@ index 3ad66fb9f..c6460a79d 100644
      const spent = Array.from({ length: PATROL_ATTEMPT_LIMIT }, (_, i) => record(910 + i, "redispatched", 2.7 - i * 0.1));
      const r = run(PASS, rules([markerVisible(), ...settled(), ...spent], [failedRun("failure", 2.9)]));
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index 86ac4978c..35049eccf 100644
+index 64b9d4f5e..d09cfab8f 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
-@@ -163,7 +163,7 @@ import {
+@@ -164,7 +164,7 @@ import {
    withLLMContext,
  } from "../../adapters/github/tags.ts";
  import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
@@ -173,8 +173,8 @@ index 86ac4978c..35049eccf 100644
 +import { listComments, readers, shapeComment } from "../../adapters/github/thread.ts";
  import { dispatchRunner, type DispatchOutcome } from "../../adapters/actions/dispatch.ts";
  import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
- import { deferReason } from "../../adapters/github/quota-gate.ts";
-@@ -778,13 +778,12 @@ function restartFacts(
+ import { aboutHead, listCiRuns } from "../../adapters/actions/ci-run.ts";
+@@ -845,13 +845,12 @@ function restartFacts(
    runs: () => LiveRunListing,
  ): RestartFacts {
    const number = node.number;
@@ -193,7 +193,7 @@ index 86ac4978c..35049eccf 100644
    return {
      nodeClosed: node.state === "closed",
      stopRequested: since.some((comment) => STOP_TAG.hasProse(comment.body)),
-@@ -793,7 +792,7 @@ function restartFacts(
+@@ -860,7 +859,7 @@ function restartFacts(
      // restarting, so it cannot be the reason to leave it (it starts its own run, see
      // `atomaton-manual-comment`).
      humanSpokeSince: raw
@@ -202,7 +202,7 @@ index 86ac4978c..35049eccf 100644
        .some((comment) => comment.user?.type !== "Bot" && !readers.requestedAgent(comment.body ?? "")),
      runOutcome: Number.isFinite(askedAt) ? runOutcomeFor(runs(), number, askedAt) : undefined,
      attempts: records.attempts,
-@@ -909,6 +908,15 @@ function patrolBaseSyncHold(repo: string, node: OpenNode, standing: ReadableStan
+@@ -976,6 +975,15 @@ function patrolBaseSyncHold(repo: string, node: OpenNode, standing: ReadableStan
    });
  }
  
@@ -218,7 +218,7 @@ index 86ac4978c..35049eccf 100644
  /**
   * The request nothing can take up, and the agent it names, when this pass is the one to
   * restart it; otherwise the verdict that says why not. Shared with `reconcileLabels`, so
-@@ -933,7 +941,7 @@ function strandedAsk(
+@@ -1000,7 +1008,7 @@ function strandedAsk(
  
    // The ask the judgement named, as the read above saw it. Missing means the thread moved
    // between two reads, and a node whose state cannot be pinned down is not one to start.
@@ -227,7 +227,7 @@ index 86ac4978c..35049eccf 100644
    if (entry === undefined) return "skipped";
    const agent = readers.requestedAgent(entry.body);
    if (!agent) return "skipped";
-@@ -1219,7 +1227,7 @@ export function restartFactsForAsk(
+@@ -1286,7 +1294,7 @@ export function restartFactsForAsk(
    cancelled = false,
  ): RestartFacts | undefined {
    if (ask <= 0 || standing.nodeClosed || getPatrolMode() === PATROL_OFF) return undefined;
