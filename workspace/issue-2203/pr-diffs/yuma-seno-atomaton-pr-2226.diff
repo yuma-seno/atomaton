@@ -1,5 +1,5 @@
 diff --git a/src/adapters/github/merge-signals.ts b/src/adapters/github/merge-signals.ts
-index 62dd374fc9..70c77c5dcb 100644
+index 62dd374fc..70c77c5dc 100644
 --- a/src/adapters/github/merge-signals.ts
 +++ b/src/adapters/github/merge-signals.ts
 @@ -43,10 +43,12 @@ import { validationHoldStale } from "../../domain/work/stale-lock.ts";
@@ -45,7 +45,7 @@ index 62dd374fc9..70c77c5dcb 100644
    };
  }
 diff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts
-index e21ab99185..8ff456895c 100644
+index e21ab9918..8ff456895 100644
 --- a/src/domain/work/pr-validation.ts
 +++ b/src/domain/work/pr-validation.ts
 @@ -519,7 +519,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
@@ -58,7 +58,7 @@ index e21ab99185..8ff456895c 100644
    }
  
 diff --git a/src/entrypoints/machinery/lib/follow-up-issue.test.ts b/src/entrypoints/machinery/lib/follow-up-issue.test.ts
-index 9d68a83e75..42ba8e7f62 100644
+index 9d68a83e7..42ba8e7f6 100644
 --- a/src/entrypoints/machinery/lib/follow-up-issue.test.ts
 +++ b/src/entrypoints/machinery/lib/follow-up-issue.test.ts
 @@ -73,7 +73,7 @@ const created: Rule = { match: ["issue", "create"], stdout: "https://github.com/
@@ -110,7 +110,7 @@ index 9d68a83e75..42ba8e7f62 100644
    });
  });
 diff --git a/src/entrypoints/machinery/lib/follow-up-issue.ts b/src/entrypoints/machinery/lib/follow-up-issue.ts
-index 84ec60141d..c0bc6adb26 100644
+index 84ec60141..c0bc6adb2 100644
 --- a/src/entrypoints/machinery/lib/follow-up-issue.ts
 +++ b/src/entrypoints/machinery/lib/follow-up-issue.ts
 @@ -34,15 +34,14 @@ function log(message: string): void {
@@ -167,7 +167,7 @@ index 84ec60141d..c0bc6adb26 100644
  
  /**
 diff --git a/src/entrypoints/machinery/lib/update-follow-up.test.ts b/src/entrypoints/machinery/lib/update-follow-up.test.ts
-index 453243ff46..8f744349ed 100644
+index 453243ff4..8f744349e 100644
 --- a/src/entrypoints/machinery/lib/update-follow-up.test.ts
 +++ b/src/entrypoints/machinery/lib/update-follow-up.test.ts
 @@ -100,7 +100,7 @@ describe("filing the follow-up", () => {
@@ -260,7 +260,7 @@ index 453243ff46..8f744349ed 100644
    });
  });
 diff --git a/src/entrypoints/machinery/lib/update-follow-up.ts b/src/entrypoints/machinery/lib/update-follow-up.ts
-index 2f64980b35..ce374b4f99 100644
+index 2f64980b3..ce374b4f9 100644
 --- a/src/entrypoints/machinery/lib/update-follow-up.ts
 +++ b/src/entrypoints/machinery/lib/update-follow-up.ts
 @@ -17,9 +17,9 @@
@@ -305,7 +305,7 @@ index 2f64980b35..ce374b4f99 100644
    const refused = read.trail.refused.filter(
      (path) => git(filing.headTree, ["cat-file", "-e", `HEAD:${path}`]).code === 0,
 diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
-index 0cc8191852..fb6baf57c6 100644
+index cc29698a4..f621bb377 100644
 --- a/src/entrypoints/machinery/patrol-turns.test.ts
 +++ b/src/entrypoints/machinery/patrol-turns.test.ts
 @@ -389,9 +389,9 @@ describe("escalationBody without a refusal text", () => {
@@ -371,10 +371,10 @@ index 0cc8191852..fb6baf57c6 100644
        expect(dispatched(r.ghCalls)).toBeUndefined();
      });
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index ad0f6973fa..bb4f6fc776 100644
+index da6c1bb26..731ef402b 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
-@@ -316,7 +316,7 @@ function stripClosedNode(node: OpenNode, repo: string): void {
+@@ -313,7 +313,7 @@ function stripClosedNode(node: OpenNode, repo: string): void {
   * appending notices to its own context fails faster each time.
   */
  const NO_REFUSAL_TEXT = "GitHub gave no reason for the refusals. Check the dispatch workflow.";
@@ -383,7 +383,7 @@ index ad0f6973fa..bb4f6fc776 100644
  
  export function redispatchRecordBody(agent: string, attempt: number, refusal?: string): string {
    return withLLMContext(
-@@ -345,7 +345,7 @@ export function validationRecordBody(attempt: number, refusal?: string, entryFai
+@@ -342,7 +342,7 @@ export function validationRecordBody(attempt: number, refusal?: string, entryFai
      [
        PATROL_TAG.write(PATROL_REDISPATCHED),
        "",
@@ -392,7 +392,7 @@ index ad0f6973fa..bb4f6fc776 100644
          `validation again (attempt ${attempt} of ${PATROL_ATTEMPT_LIMIT}).`,
        ...entryFailureLines(entryFailure),
        ...(refusal === undefined ? [] : ["", "GitHub refused this attempt:", "", "```text", refusal.replaceAll("```", "'''"), "```"]),
-@@ -471,7 +471,7 @@ export function escalationBody(args: {
+@@ -459,7 +459,7 @@ export function escalationBody(args: {
        ...(args.lastRefusal === undefined
          ? args.recordFailed === true
            ? []
@@ -401,7 +401,7 @@ index ad0f6973fa..bb4f6fc776 100644
          : ["", "GitHub's last answer:", "", "```text", args.lastRefusal.replaceAll("```", "'''"), "```"]),
        ...entryFailureLines(args.entryFailure),
        "",
-@@ -605,8 +605,8 @@ type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children"
+@@ -591,8 +591,8 @@ type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children"
   *     else from the later of the pull request's creation and its head commit — so the entry
   *     workflow's own start gets its window first and is not started twice;
   *   - no run for the node is queued or running, a validation included (`liveRunForNode`);
@@ -412,7 +412,7 @@ index ad0f6973fa..bb4f6fc776 100644
   *
   * Whose turn it is does not enter, except for a hold: starting CI takes nobody's turn, and a
   * head with no required check cannot be merged whoever holds it.
-@@ -639,15 +639,16 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
+@@ -625,15 +625,16 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
    }
    if (live.live) return "skipped";
  
@@ -434,7 +434,7 @@ index ad0f6973fa..bb4f6fc776 100644
      return undefined;
    }
    // A push that just moved the head has not had its window yet. Without a hold nothing dates
-@@ -719,6 +720,19 @@ function restartValidation(
+@@ -705,6 +706,19 @@ function restartValidation(
    branch: string,
    options: { head: string; ciRun?: number; ask?: string; askedByPerson?: boolean },
  ): Verdict | undefined {
@@ -454,7 +454,7 @@ index ad0f6973fa..bb4f6fc776 100644
    const records = patrolRecords(standing.comments);
    if (records.escalated) return undefined;
    const entryFailure = startupFailedEntryRun(repo, branch);
-@@ -742,7 +756,7 @@ function restartValidation(
+@@ -728,7 +742,7 @@ function restartValidation(
        entryFailure,
      });
      log(
@@ -463,7 +463,7 @@ index ad0f6973fa..bb4f6fc776 100644
          `${told ? "a person was told" : "nothing was written"}`,
      );
      return told ? "escalated" : "skipped";
-@@ -776,7 +790,7 @@ function restartValidation(
+@@ -762,7 +776,7 @@ function restartValidation(
   * pointer to a notice, so a failed read must not change what the patrol does).
   *
   * Such a run has no job and, being `pull_request_target`, carries the base branch's SHA — so
@@ -473,7 +473,7 @@ index ad0f6973fa..bb4f6fc776 100644
  function startupFailedEntryRun(repo: string, branch: string): string | undefined {
    const read = ghRead(
 diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
-index c040988d18..d0745a994c 100644
+index c040988d1..d0745a994 100644
 --- a/src/entrypoints/machinery/validate-pull-request.test.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.test.ts
 @@ -19,6 +19,9 @@ import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
@@ -614,7 +614,7 @@ index c040988d18..d0745a994c 100644
  
    /**
 diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
-index 01607ddade..2d3089feeb 100644
+index 01607ddad..2d3089fee 100644
 --- a/src/entrypoints/machinery/validate-pull-request.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.ts
 @@ -1562,6 +1562,25 @@ function main(): void {
