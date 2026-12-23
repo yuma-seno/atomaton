@@ -100080,7 +100080,7 @@
     {
       "path": "sessions/issue-2080/reviewer.json",
       "agent": "reviewer",
-      "messages": 81,
+      "messages": 84,
       "calls": 32,
       "failed": 4,
       "refused": 0,
@@ -100171,6 +100171,17 @@
               "check_merge_readiness": 1
             }
           },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T12:51:50Z",
+          "ended": "2026-12-23T12:51:51Z",
+          "seconds": 1,
+          "ended_because": "failed",
+          "messages": 84,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
