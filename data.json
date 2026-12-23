@@ -1,10 +1,57 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T14:26:43.972Z",
-  "runNumber": "3870",
+  "generatedAt": "2026-12-23T14:29:24.457Z",
+  "runNumber": "3872",
   "truncated": [],
   "issues": [
+    {
+      "number": 2141,
+      "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2141",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T14:28:28Z",
+      "prs": [
+        {
+          "number": 2169,
+          "title": "巡回が実行済みの依頼を起こし直さず、人の新しいコマンドを見落とさないようにする (#2141)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2169",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "PENDING",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T14:27:12Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "issues": [
+            2141
+          ]
+        }
+      ]
+    },
     {
       "number": 2093,
       "title": "Release の PR の CI が起動されず、Release の run が CI 待ちのまま止まる",
@@ -1720,53 +1767,6 @@
       ]
     },
     {
-      "number": 2141,
-      "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2141",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T09:13:33Z",
-      "prs": [
-        {
-          "number": 2169,
-          "title": "巡回が実行済みの依頼を起こし直さず、人の新しいコマンドを見落とさないようにする (#2141)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2169",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T14:12:31Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "issues": [
-            2141
-          ]
-        }
-      ]
-    },
-    {
       "number": 2163,
       "title": "patrol の 1 回のパスが 5 分の時間切れで打ち切られ、古い PR まで巡回が届かない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2163",
@@ -1796,11 +1796,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T14:26:26Z",
+          "updatedAt": "2026-12-23T14:28:57Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2035,7 +2035,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T14:24:44Z",
+          "updatedAt": "2026-12-23T14:26:48Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2195,7 +2195,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T14:25:23Z",
+          "updatedAt": "2026-12-23T14:28:05Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2477,7 +2477,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T14:25:13Z",
+          "updatedAt": "2026-12-23T14:27:45Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4069,7 +4069,7 @@
         "done": 0,
         "total": 1
       },
-      "updatedAt": "2026-12-23T14:24:15Z",
+      "updatedAt": "2026-12-23T14:29:15Z",
       "prs": []
     },
     {
@@ -4106,12 +4106,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T14:26:31Z",
+          "updatedAt": "2026-12-23T14:28:38Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "reviewer",
           "issues": [
             2198
           ]
@@ -42488,6 +42489,31 @@
   ],
   "unlinkedPrs": [
     {
+      "number": 2193,
+      "title": "ダッシュボードの読む件数を、GraphQL の point が上がる境目の下にする",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2193",
+      "state": "OPEN",
+      "turnState": "needs",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T14:27:52Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "reviewer",
+      "issues": []
+    },
+    {
       "number": 2197,
       "title": "Run Watch：成功で終わった初回の run では動かさない（API 削減）",
       "url": "https://github.com/yuma-seno/atomaton/pull/2197",
@@ -42524,31 +42550,6 @@
         "atomaton/waiting-for-person"
       ],
       "updatedAt": "2026-12-23T13:51:28Z",
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "reviewer",
-      "issues": []
-    },
-    {
-      "number": 2193,
-      "title": "ダッシュボードの読む件数を、GraphQL の point が上がる境目の下にする",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2193",
-      "state": "OPEN",
-      "turnState": "needs",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "updatedAt": "2026-12-23T13:49:17Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
