@@ -1,0 +1,74 @@
+diff --git a/docs/reference/commands-and-labels.md b/docs/reference/commands-and-labels.md
+index fb16b17ca..1a0b3a891 100644
+--- a/docs/reference/commands-and-labels.md
++++ b/docs/reference/commands-and-labels.md
+@@ -31,7 +31,7 @@ A command is a line whose whole content (after trimming) is the command. A comma
+ 
+ Starts the named agent on this issue or pull request, continuing that agent's saved session with the lines below the command as the instruction. On a pull request the request goes to validation, which waits for CI, before the agent starts.
+ 
+-On an issue, no agent is started while anything under it (a sub-issue, its pull request, or their descendants) has a run running or asked for, including a stopped run that has not finished its current step. The command is taken down and a notice names the busy numbers; comment `!stop` to stop them, or send the command again once they finish. A descendant that is stopped and finished does not count, nor does a child that reported completion or a merged pull request. If this cannot be read, nothing is started. The same rule holds for starts the machinery makes, checked at dispatch and again when the run claims its turn. When the start after a merge is refused this way, the issue is left open, its parent is not aggregated, and the request comment on the issue is rewritten to say why.
++On an issue, no agent is started while anything under it (a sub-issue, its pull request, or their descendants) has a run running or asked for, including a stopped run that has not finished its current step. The command is taken down and a notice names the busy numbers; comment `!stop` to stop them, or send the command again once they finish. A descendant that is stopped and finished does not count, nor does a child that reported completion, or a merged pull request itself; the child issue behind a merged pull request still counts while a run is running or asked for on it. If this cannot be read, nothing is started. The same rule holds for starts the machinery makes, checked at dispatch and again when the run claims its turn. When the start after a merge is refused this way, the issue is left open, its parent is not aggregated, and the request comment on the issue is rewritten to say why.
+ 
+ ### `/<agent> recover`
+ 
+diff --git a/src/adapters/actions/dispatch-working-children.test.ts b/src/adapters/actions/dispatch-working-children.test.ts
+index a8496fad2..b6ad3b8eb 100644
+--- a/src/adapters/actions/dispatch-working-children.test.ts
++++ b/src/adapters/actions/dispatch-working-children.test.ts
+@@ -201,3 +201,19 @@ describe("dispatchRunner while sub-issues are still working", () => {
+     expect(started(r.ghCalls)).toBe(false);
+   });
+ });
++
++// Nothing but the running-descendants gate sees this child: the parent does not wait for one
++// it did not start (#1283).
++test("a merged child a person started holds the parent while its run is going", () => {
++  const command = { id: 600, body: "/engineer", user: { type: "User" }, author_association: "OWNER", created_at: "2026-12-18T10:00:00Z" };
++  const claim = { id: 740, user: { type: "Bot" }, body: TOOK_TAG.write({ ask: 600, run: 2 }), created_at: "2026-12-18T10:01:00Z" };
++  const r = dispatch({
++    childThread: [command, claim],
++    extra: [
++      links(301, [], [{ number: 400, state: "MERGED" }]),
++      { match: ["api", "repos/owner/repo/actions/runs/2"], stdout: JSON.stringify({ status: "in_progress", conclusion: null }) },
++    ],
++  });
++  expect(r.outcome, r.stderr).toBe("refused-busy");
++  expect(started(r.ghCalls)).toBe(false);
++});
+diff --git a/src/adapters/github/busy-descendants.ts b/src/adapters/github/busy-descendants.ts
+index d31bcc742..230215f79 100644
+--- a/src/adapters/github/busy-descendants.ts
++++ b/src/adapters/github/busy-descendants.ts
+@@ -27,8 +27,10 @@ export type Descendants =
+  *
+  * `ownRunId` is the asking run, which is never counted: a child's run that hands its own
+  * conclusion to the parent is still running while it does so. A child that reported its
+- * completion or whose pull request merged is finished for the same reason. Anything that
+- * could not be read answers `unreadable`, which callers treat as "do not start".
++ * completion is finished for the same reason. A merged pull request does not finish one: a
++ * run may still be judging the merge, and for a child a person started this is the only
++ * check that sees it (#2073). Anything that could not be read answers `unreadable`, which
++ * callers treat as "do not start".
+  */
+ export function busyDescendants(repo: string, root: number, ownRunId: number | undefined = askingRunId()): Descendants {
+   try {
+@@ -57,7 +59,7 @@ export function busyDescendants(repo: string, root: number, ownRunId: number | u
+         // Closed children are walked too: a grandchild can outlive the close above it.
+         queue.push({ number: child.number, open: child.state === "open" });
+         if (child.state !== "open" || reported.has(child.number)) continue;
+-        if (working(repo, child.number, ownRunId, runs) && !merged(repo, child.number)) busy.add(child.number);
++        if (working(repo, child.number, ownRunId, runs)) busy.add(child.number);
+       }
+     }
+     return busy.size === 0 ? { kind: "idle" } : { kind: "busy", numbers: [...busy].sort((a, b) => a - b) };
+@@ -66,10 +68,6 @@ export function busyDescendants(repo: string, root: number, ownRunId: number | u
+   }
+ }
+ 
+-function merged(repo: string, number: number): boolean {
+-  return issueLinks(repo, number).pullRequests.some((pr) => pr.state === "done");
+-}
+-
+ /** Whether a run is running or asked for on one node. Throws when that cannot be read. */
+ function working(repo: string, number: number, ownRunId: number | undefined, runs: () => LiveRunListing): boolean {
+   const standing = readThreadStanding({
