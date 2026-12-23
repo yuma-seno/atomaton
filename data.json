@@ -1,33 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T04:08:15.932Z",
-  "runNumber": "3669",
+  "generatedAt": "2026-12-23T04:08:39.449Z",
+  "runNumber": "3670",
   "issues": [
-    {
-      "number": 2077,
-      "title": "list_prs・list_issues の総件数が取れない（GraphQL の変数名 $repo の渡し忘れ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2077",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T04:05:52Z",
-      "prs": [
-        {
-          "number": 2091,
-          "title": "list_prs と list_issues が総件数を返すように直す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2091",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-23T04:08:12Z"
-        }
-      ]
-    },
     {
       "number": 2147,
       "title": "shell の bash ツールが一度タイムアウトした後、echo や true もタイムアウトし続ける",
@@ -1934,6 +1910,30 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-20T20:27:57Z"
+        }
+      ]
+    },
+    {
+      "number": 2077,
+      "title": "list_prs・list_issues の総件数が取れない（GraphQL の変数名 $repo の渡し忘れ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2077",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T04:08:38Z",
+      "prs": [
+        {
+          "number": 2091,
+          "title": "list_prs と list_issues が総件数を返すように直す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2091",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-23T04:08:12Z"
         }
       ]
     },
