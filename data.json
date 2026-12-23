@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T19:30:15.306Z",
-  "runNumber": "3984",
+  "generatedAt": "2026-12-23T19:33:08.009Z",
+  "runNumber": "2027",
   "truncated": [],
   "issues": [
     {
@@ -3976,30 +3976,6 @@
       ]
     },
     {
-      "number": 2223,
-      "title": "request_close_issue がツール一覧にあるのに「No such tool available」で呼べない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2223",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T19:30:06Z",
-      "prs": []
-    },
-    {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
       "url": "https://github.com/yuma-seno/atomaton/issues/1759",
@@ -4025,8 +4001,27 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T19:29:40Z",
+      "updatedAt": "2026-12-23T19:33:06Z",
       "prs": [
+        {
+          "number": 2224,
+          "title": "Set podman's cgroup manager to cgroupfs on the runner",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2224",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T19:32:10Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            1759
+          ]
+        },
         {
           "number": 1762,
           "title": "Give the untrusted tool user its own USER, LOGNAME and XDG_RUNTIME_DIR",
@@ -4048,6 +4043,30 @@
           ]
         }
       ]
+    },
+    {
+      "number": 2223,
+      "title": "request_close_issue がツール一覧にあるのに「No such tool available」で呼べない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2223",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T19:30:06Z",
+      "prs": []
     },
     {
       "number": 2211,
