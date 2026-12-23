@@ -40,7 +40,7 @@ index a7a552b73..5ab3db7f4 100644
 -Unknown keys, a `wave` above 5 or with a gap, a `timeout_minutes` out of range, an `on_tag` entry without `tags` and a plan that outlasts the wait are reported by this command, as they are by the required check on a pull request.
 +Unknown keys, a `wave` above 5 or with a gap, a `timeout_minutes` out of range, an `on_tag` entry without `tags` and a `checks.jobs` plan that outlasts the wait are reported by this command, as they are by the required check on a pull request.
 diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
-index 3a1d676af..2d08112c1 100644
+index 4cadff738..ec754ab46 100644
 --- a/src/adapters/actions/dispatch-targets.ts
 +++ b/src/adapters/actions/dispatch-targets.ts
 @@ -57,7 +57,6 @@ import { dispatchWorkflow, dispatchWorkflowRetrying, ghRead } from "../../adapte
@@ -51,7 +51,7 @@ index 3a1d676af..2d08112c1 100644
  import {
    DISPATCH_TAG,
    DISPATCHES_TAG,
-@@ -643,38 +642,22 @@ export function dispatchCd(baseRef: string): boolean {
+@@ -647,38 +646,22 @@ export function dispatchCd(baseRef: string): boolean {
  }
  
  /**
@@ -94,7 +94,7 @@ index 3a1d676af..2d08112c1 100644
  
  /**
 diff --git a/src/adapters/github/node-lock.test.ts b/src/adapters/github/node-lock.test.ts
-index dfc68f7c8..883d9babc 100644
+index 9475a94fe..b19b92440 100644
 --- a/src/adapters/github/node-lock.test.ts
 +++ b/src/adapters/github/node-lock.test.ts
 @@ -12,7 +12,7 @@
@@ -108,10 +108,10 @@ index dfc68f7c8..883d9babc 100644
   */
 diff --git a/src/adapters/github/workflow-runs.test.ts b/src/adapters/github/workflow-runs.test.ts
 deleted file mode 100644
-index fc2e0dcbc..000000000
+index 13d09cc7e..000000000
 --- a/src/adapters/github/workflow-runs.test.ts
 +++ /dev/null
-@@ -1,95 +0,0 @@
+@@ -1,97 +0,0 @@
 -/**
 - * workflow-runs.test.ts — which run a dispatch started, now that the ref is no longer
 - * on the run.
@@ -156,7 +156,9 @@ index fc2e0dcbc..000000000
 -  try {
 -    return body();
 -  } finally {
--    process.env.ATOMATON_FAKE_GH = before;
+-    // Assigning `undefined` would leave the string "undefined" for every later test file.
+-    if (before === undefined) delete process.env.ATOMATON_FAKE_GH;
+-    else process.env.ATOMATON_FAKE_GH = before;
 -    rmSync(dir, { recursive: true, force: true });
 -  }
 -}
@@ -1284,7 +1286,7 @@ index 32202bd9f..f5fa1ae98 100644
      expect(found).toHaveLength(1);
      expect(found[0]).toContain("`*` at column");
 diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
-index 701875b18..09b14134a 100644
+index 607737294..06fd410c1 100644
 --- a/tests/contract/generated-workflows.test.ts
 +++ b/tests/contract/generated-workflows.test.ts
 @@ -19,9 +19,7 @@ import { runsOn } from "../../src/workflows/actions/runs-on.ts";
@@ -1297,7 +1299,7 @@ index 701875b18..09b14134a 100644
    waveOutput,
  } from "../../src/domain/delivery/wave-plan.ts";
  
-@@ -1813,25 +1811,14 @@ describe("generated workflows", () => {
+@@ -1844,25 +1842,14 @@ describe("generated workflows", () => {
      ).toBeUndefined();
      expect(deploy.jobs?.["plan-deploy"]?.permissions?.actions).toBeUndefined();
  
@@ -1328,7 +1330,7 @@ index 701875b18..09b14134a 100644
    });
  
    /**
-@@ -2862,9 +2849,6 @@ describe("the deploy upgrade path publishes a slot per wave", () => {
+@@ -2928,9 +2915,6 @@ describe("the deploy upgrade path publishes a slot per wave", () => {
          expect(published[waveOutput(slot)], `wave ${slot} must be published as empty`).toBe("[]");
        }
        expect(published.jobs, "the old single-list output is read by nothing now").toBeUndefined();
@@ -1338,7 +1340,7 @@ index 701875b18..09b14134a 100644
      } finally {
        rmSync(root, { recursive: true, force: true });
      }
-@@ -2980,13 +2964,6 @@ describe("a planner older than the wave outputs is repacked by the plan step", (
+@@ -3046,13 +3030,6 @@ describe("a planner older than the wave outputs is repacked by the plan step", (
      for (const slot of WAVE_SLOTS.slice(1)) {
        expect(run.outputs[waveOutput(slot)], `wave ${slot} is published empty`).toBe("[]");
      }
@@ -1352,7 +1354,7 @@ index 701875b18..09b14134a 100644
      expect(run.outputs.degraded, "a plan that ran is not a degrade").toBeUndefined();
  
      // What the repacked list is for: this is the gate and the matrix of the job it fills.
-@@ -3022,7 +2999,6 @@ describe("a planner older than the wave outputs is repacked by the plan step", (
+@@ -3088,7 +3065,6 @@ describe("a planner older than the wave outputs is repacked by the plan step", (
      const published = [
        `w1=${JSON.stringify([{ ...legacyEntry("release"), wave: 1, timeout_minutes: 7 }])}`,
        ...WAVE_SLOTS.slice(1).map((slot) => `${waveOutput(slot)}=[]`),
