@@ -521,6 +521,106 @@ describe("claim-turn.ts on a dispatch marker", () => {
     expect(r.output).toContain("claimed=true");
     expect(r.ghCalls.some((c) => c.includes("PATCH"))).toBe(false);
   });
+
+  /**
+   * The back-offs that would leave this run's own claim up if a take-back were swallowed.
+   * `claimed=false` skips the runner's "Close the claim of a run that left no ending", and
+   * the run watch skips a green first attempt (`atomaton-run-watch.wac.ts`), so a claim left
+   * up under `claimed=false` on a green run would be answered by nobody (#252). A failed
+   * take-back fails the step instead: red, so the watch takes the run. The one claim that
+   * does stay up is an earlier attempt's on a re-run ("leaves an earlier attempt's claim in
+   * place when the same run is re-run"), and the watch takes every re-run for that reason
+   * (`tests/contract/green-run-ending.test.ts`).
+   */
+  describe("a take-back of this run's own claim that fails ends the step red, never claimed=false", () => {
+    // The script can fail before it writes any output, so the file may never be created.
+    const runTolerant = (rules: FakeGhRule[]) => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-"));
+      const outputFile = join(dir, "github_output");
+      try {
+        const result = runWithFakeGh(scriptPath("claim-turn.ts"), ["--number", "5", "--ask", "55", "--run-id", "7"], {
+          rules,
+          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
+        });
+        return { ...result, output: readFileSync(outputFile, { encoding: "utf8", flag: "a+" }) };
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+    const failsRed = (r: { status: number | null; output: string }) => {
+      expect(r.status).not.toBe(0);
+      expect(r.output).not.toContain("claimed=");
+    };
+    const failed = { code: 1, stderr: "HTTP 502: Bad Gateway" };
+    const claimed = claimOnMarkerBody(MARKER, { ask: 55, run: 7 });
+
+    // The same fixture with the release landing is "a pull request merged before the claim".
+    test("a claim released because the node closed, whose release fails", () => {
+      failsRed(runTolerant([
+        { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
+        { match: ["api", "issues/comments/55", "--method", "PATCH"], attempt: 1, stdout: "" },
+        { match: ["api", "issues/comments/55", "--method", "PATCH"], attempt: 2, ...failed },
+        { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
+        { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
+        {
+          match: ["api", "repos/owner/repo/issues/5"],
+          notMatch: ["comments", "PATCH"],
+          stdout: JSON.stringify({ state: "closed", pull_request: { merged_at: "2026-12-18T10:06:44Z" }, labels: [] }),
+        },
+      ]));
+    });
+
+    // An older claim on the same ask, from a run nobody could say had finished, holds the
+    // turn: this run's line comes back off the marker.
+    const lostOnMarker = (restore: Partial<FakeGhRule>) => [
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
+      { match: ["api", "issues/comments/55", "--method", "PATCH"], attempt: 1, stdout: "" },
+      { match: ["api", "issues/comments/55", "--method", "PATCH"], attempt: 2, stdout: "", ...restore },
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
+      {
+        match: ["api", "issues/5/comments", "--paginate"],
+        attempt: 3,
+        stdout: JSON.stringify([
+          { id: 50, body: claimCommentBody({ ask: 55, run: 9 }), user: { type: "Bot" } },
+          { id: 55, body: claimed, user: { type: "Bot" } },
+        ]),
+      },
+    ];
+    test("a lost race on the marker backs off quietly when its line comes back off", () => {
+      const r = runTolerant(lostOnMarker({}));
+      expect(r.status).toBe(0);
+      expect(r.output).toContain("claimed=false");
+    });
+    test("a lost race on the marker whose line cannot be taken back", () => {
+      failsRed(runTolerant(lostOnMarker(failed)));
+    });
+
+    // A person's ask carries a separate claim; an older one from another run holds.
+    const lostSeparate = (remove: Partial<FakeGhRule>) => {
+      const mine = { id: 77, body: claimCommentBody({ ask: 55, run: 7 }) };
+      return [
+        { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing("/engineer please fix this") },
+        { match: ["api", "issues/5/comments", "--method", "POST"], stdout: "77" },
+        {
+          match: ["api", "issues/5/comments", "--paginate"],
+          stdout: JSON.stringify([
+            { id: 55, body: "/engineer please fix this", user: { type: "User" } },
+            { id: 66, body: claimCommentBody({ ask: 55, run: 9 }) },
+            mine,
+          ]),
+        },
+        { match: ["api", "issues/comments/77", "--method", "DELETE"], stdout: "", ...remove },
+      ];
+    };
+    test("a lost race on a separate claim backs off quietly when the claim is deleted", () => {
+      const r = runTolerant(lostSeparate({}));
+      expect(r.status).toBe(0);
+      expect(r.output).toContain("claimed=false");
+    });
+    test("a lost race on a separate claim that cannot be deleted", () => {
+      failsRed(runTolerant(lostSeparate(failed)));
+    });
+  });
 });
 
 /**
