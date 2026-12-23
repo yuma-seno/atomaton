@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T13:35:28.074Z",
-  "runNumber": "3837",
+  "generatedAt": "2026-12-23T13:38:29.231Z",
+  "runNumber": "3838",
   "truncated": [],
   "issues": [
     {
@@ -570,7 +570,7 @@
         "done": 2,
         "total": 3
       },
-      "updatedAt": "2026-12-23T13:35:19Z",
+      "updatedAt": "2026-12-23T13:36:48Z",
       "prs": []
     },
     {
@@ -656,13 +656,13 @@
           "title": "fix(gh): run() が起動する子プロセスに10分の上限を付ける",
           "url": "https://github.com/yuma-seno/atomaton/pull/2191",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "FAILURE",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T13:25:37Z",
+          "updatedAt": "2026-12-23T13:36:19Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1299,11 +1299,13 @@
               "title": "準備: マージ後処理を機械からも呼べるようにし、判定した head だけをマージする",
               "url": "https://github.com/yuma-seno/atomaton/pull/2194",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "NONE",
-              "labels": [],
-              "updatedAt": "2026-12-23T13:30:33Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-23T13:35:55Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1672,17 +1674,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T13:33:37Z",
+          "updatedAt": "2026-12-23T13:38:28Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
+          "commenters": [],
+          "agent": "reviewer",
           "issues": [
             2079
           ]
@@ -2430,11 +2428,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T13:35:18Z",
+          "updatedAt": "2026-12-23T13:38:04Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2824,7 +2822,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T13:33:19Z",
+          "updatedAt": "2026-12-23T13:38:18Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
