@@ -1,7 +1,16 @@
 diff --git a/docs/reference/commands-and-labels.md b/docs/reference/commands-and-labels.md
-index fb16b17cae..5acb5c2d63 100644
+index fb16b17cae..fa9e78854d 100644
 --- a/docs/reference/commands-and-labels.md
 +++ b/docs/reference/commands-and-labels.md
+@@ -39,7 +39,7 @@ Starts the agent with `session_mode=recover`: the saved session is archived and
+ 
+ ### `!stop`
+ 
+-Asks the run currently executing on the node to stop and save its session. It is not a cancel. The running job polls the thread for the request (default interval 30 seconds), so it is not instant. The machinery deletes the comment (so the resumed agent does not read it as an instruction), posts a receipt naming who asked, and keeps the removed text in the receipt. If the same comment held further commands, the receipt names them and says they were not acted on. Where the node's work is parked waiting on child issues, or held for the checks a validation is waiting on, `!stop` also ends the wait and takes `atomaton/in-progress` off. The notice that replaces a comment removed during a turn names `!stop` as the way to take the turn back. Works on a closed node too: a run can continue after an agent closes its own issue, and refusing `!stop` there would remove the only way to stop it. It reaches the work under a parent issue as well as the node it was typed on.
++Asks the run currently executing on the node to stop and save its session. It is not a cancel. The running job polls the thread for the request (default interval 30 seconds), so it is not instant. The machinery deletes the comment (so the resumed agent does not read it as an instruction), posts a receipt naming who asked, and keeps the removed text in the receipt. If the same comment held further commands, the receipt names them and says they were not acted on. Where the node's work is parked waiting on open sub-issues or pull requests, or held for the checks a validation is waiting on, `!stop` also ends the wait and takes `atomaton/in-progress` off. The notice that replaces a comment removed during a turn names `!stop` as the way to take the turn back. Works on a closed node too: a run can continue after an agent closes its own issue, and refusing `!stop` there would remove the only way to stop it. It reaches the work under a parent issue as well as the node it was typed on.
+ 
+ Closing an issue or a pull request by hand also asks the run on it to stop, by posting the same request; an agent closing its own issue does not.
+ 
 @@ -71,8 +71,8 @@ A bare `/<agent>` on a line of its own, anywhere in the body outside fenced code
  
  | Label (default) | Config key | Applied | Removed | Read from it |
@@ -221,6 +230,34 @@ index dde445e352..1c811a1de2 100644
    });
  
    /**
+diff --git a/src/domain/work/completion-mention.ts b/src/domain/work/completion-mention.ts
+index 22a15751a6..90e36fb10c 100644
+--- a/src/domain/work/completion-mention.ts
++++ b/src/domain/work/completion-mention.ts
+@@ -77,18 +77,11 @@ export interface CompletionSignals {
+  * a validation armed for the checks its merge was waiting on, and that verdict starts
+  * this agent again (#937).
+  *
+- * A park (`ended === "parked"`) is the same fact from the other side and silences for
+- * the same reason (#208): the children the run dispatched are running, and the last of
+- * them re-invokes this node's aggregation. Saying "task completed. No agent runs
+- * next" beside an ending tag that says `waiting` is the machinery
+- * contradicting its own tag in the same comment — and it was doing exactly that as soon
+- * as the park's signal reached the writer that puts the tag on. The sentence a person
+- * needs about a park is on the child's thread, where the work went.
+- *
+- * That premise is what the park's signal was narrowed to (#1278): a parent holding only
+- * children NOBODY STARTED collects nothing and re-invokes nothing, so it no longer parks —
+- * it ends ordinarily and this rule's last line asks a person, which is the one thing that
+- * reaches a phase nobody launched (#1277).
++ * A park (`ended === "parked"`) silences too (#208): the turn waits on the sub-issues and
++ * pull requests open under this node, and saying "task completed. No agent runs next"
++ * beside an ending tag that says `waiting` would be the machinery contradicting its own tag.
++ * A child nobody started parks like any other (#2060), so nobody is mentioned for it
++ * either; the notice on a removed comment is what says how to get out.
+  *
+  * The hand-off is the one of the three that can be contradicted, and the ending is
+  * what already knows: a turn that was stopped, spent, or that failed outright
 diff --git a/src/domain/work/thread-standing.test.ts b/src/domain/work/thread-standing.test.ts
 index fc30317c0a..845a5b4694 100644
 --- a/src/domain/work/thread-standing.test.ts
@@ -625,11 +662,18 @@ index 1bb2c2ff8e..19c53c2ffc 100644
 +  return { openUnder: openUnder(siblings) };
  }
 diff --git a/src/domain/work/turn.test.ts b/src/domain/work/turn.test.ts
-index 1327174540..85f02d0515 100644
+index 1327174540..5ebfe6a0c3 100644
 --- a/src/domain/work/turn.test.ts
 +++ b/src/domain/work/turn.test.ts
-@@ -66,11 +66,11 @@ describe("endingOf", () => {
-    * carries that narrowing (#1278) — a child nobody started is not in it.
+@@ -61,16 +61,15 @@ describe("endingOf", () => {
+    * the park), because the label rule reads the difference.
+    *
+    * Read from the thread's links (#1118), not from what the run did: a run that left
+-   * a launched child or a pull request under its node parks however it ended, and one
+-   * that left nothing under way hands back however many dispatches it made. The count
+-   * carries that narrowing (#1278) — a child nobody started is not in it.
++   * a sub-issue or pull request open under its node parks however it ended, and one
++   * that left nothing open hands back however many dispatches it made (#2060).
     */
    test("work still under way under the node parks the turn", () => {
 -    expect(endingFor({ launchedOpenUnder: 1, reported: false }).ended).toBe("parked");
@@ -644,7 +688,7 @@ index 1327174540..85f02d0515 100644
    });
  
    /**
-@@ -83,10 +83,10 @@ describe("endingOf", () => {
+@@ -83,10 +82,10 @@ describe("endingOf", () => {
    test("a hand-off outranks a park", () => {
      for (const shape of [
        // The dispatch that started the child, and nothing else.
@@ -657,7 +701,7 @@ index 1327174540..85f02d0515 100644
      ]) {
        const ending = endingFor(shape);
        expect(ending.ended).toBe("handed-off");
-@@ -96,7 +96,7 @@ describe("endingOf", () => {
+@@ -96,7 +95,7 @@ describe("endingOf", () => {
  
    /** The third acceptance shape: every child closed, then a hand-off written. */
    test("a hand-off after the last child closed is a hand-off", () => {
@@ -666,7 +710,7 @@ index 1327174540..85f02d0515 100644
    });
  
    /**
-@@ -110,19 +110,19 @@ describe("endingOf", () => {
+@@ -110,19 +109,19 @@ describe("endingOf", () => {
     * "post /X to resume" while it is set (#1118).
     */
    test("the chain limit outranks a park's word but not the work open under the node", () => {
@@ -689,7 +733,7 @@ index 1327174540..85f02d0515 100644
    });
  
    /**
-@@ -338,7 +338,7 @@ describe("shouldReleaseGuard", () => {
+@@ -338,7 +337,7 @@ describe("shouldReleaseGuard", () => {
      expect(shouldReleaseGuard(endingFor({ chainContinues: true, directive: addressed("reviewer") }))).toBe(false);
      // A park is the second holder (#208): work is open under this node, and the
      // aggregation re-invocation is the collection of the turn, not a new one.
@@ -698,7 +742,7 @@ index 1327174540..85f02d0515 100644
      // And it holds whatever the word says (#1118): the endings decided above a park
      // are about what stopped THIS run or refused its hand-off, not about the subtree
      // that is still working.
-@@ -349,7 +349,7 @@ describe("shouldReleaseGuard", () => {
+@@ -349,7 +348,7 @@ describe("shouldReleaseGuard", () => {
        { endedBecause: "stopped" },
        { reported: false },
      ]) {
@@ -708,10 +752,10 @@ index 1327174540..85f02d0515 100644
      // The third (#937): the machinery armed a validation for this head and calls the
      // agent back when it lands. Releasing here would write `waiting-for-person` while
 diff --git a/src/domain/work/turn.ts b/src/domain/work/turn.ts
-index 6b47439a77..b30cc7f8f1 100644
+index 6b47439a77..32ecb37881 100644
 --- a/src/domain/work/turn.ts
 +++ b/src/domain/work/turn.ts
-@@ -121,8 +121,7 @@ export type Ending =
+@@ -121,12 +121,11 @@ export type Ending =
     * What makes a node wait is work still under way beneath it — the same fact
     * `stale-lock.ts`'s `lockVerdict` reads for a thread that says it is waiting.
     *
@@ -721,6 +765,11 @@ index 6b47439a77..b30cc7f8f1 100644
     *
     * Named apart from `handed-off` because the two hold the node differently: a
     * hand-off moves this node to the next agent, while a park leaves it held by
+-   * this run's own machinery until the children finish — the label stays on
++   * this run's own machinery until what is under it closes — the label stays on
+    * (`shouldReleaseGuard`), and the aggregation re-invocation is the collection
+    * of the parked turn, not a new one. See `domain/work/thread.ts`'s `waiting`.
+    */
 @@ -270,26 +269,21 @@ export interface TurnSignals {
     */
    chainContinuesUnread?: boolean;
@@ -841,6 +890,61 @@ index 7be3100a65..a2ecf096de 100644
  
    // The run the validation was waiting on, read HERE rather than carried from the verdict:
    // the verdict's read is seconds old by now, and this write is the one that says what the
+diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+index afc1bc182c..5a5f5306d7 100644
+--- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
++++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+@@ -391,10 +391,9 @@ describe("guard-comment-during-run.ts", () => {
+     }
+   });
+ 
+-  // #208, 案1: a parked node holds the turn too, and the notice names the resume
+-  // moment — "the agents working under it" — rather than a run the person would
+-  // wait for in vain.
+-  test("a comment on a parked node is removed, and the notice names the resume moment", () => {
++  // #208, #2060: a parked node holds the turn too. What it waits on may never close by
++  // itself, so the notice says how to get out and promises no resume.
++  test("a comment on a parked node is removed, and the notice says what it waits on and how to get out", () => {
+     const configDir = makeConfigDir({});
+     try {
+       const body = "one more thing while the children run";
+@@ -419,8 +418,9 @@ describe("guard-comment-during-run.ts", () => {
+       expect(r.status).toBe(0);
+       expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/102"))).toBe(true);
+       const notice = noticeOf(r.ghCalls);
+-      expect(notice).toContain("waiting for its sub-issues to finish");
+-      expect(notice).toContain("the parent has resumed");
++      expect(notice).toContain("waiting for the sub-issues and pull requests under it to close");
++      expect(notice).toContain("may not start again by itself");
++      expect(notice).toContain("a sub-issue nobody has started has to be started on its own thread");
+       expect(notice).toContain("`!stop`");
+     } finally {
+       rmSync(configDir, { recursive: true, force: true });
+diff --git a/src/entrypoints/machinery/guard-comment-during-run.ts b/src/entrypoints/machinery/guard-comment-during-run.ts
+index 005e31e124..e7ce85d64f 100644
+--- a/src/entrypoints/machinery/guard-comment-during-run.ts
++++ b/src/entrypoints/machinery/guard-comment-during-run.ts
+@@ -246,7 +246,7 @@ function opening(opts: {
+ /**
+  * The hold, in the words the wait it actually is needs (#965).
+  *
+- * A park resumes when the children finish, an agent hands back when its run ends, the
++ * A park ends when what is under the node closes, an agent hands back when its run ends, the
+  * machinery hands back when the run it asked for takes the turn, and a validation hands
+  * back when its checks conclude. One sentence for all of them would tell somebody to wait
+  * for something that is not what they are waiting for.
+@@ -261,8 +261,9 @@ const STOP_HINT = "To take the turn back yourself, comment `!stop`.";
+ function holdWait(standing: Standing): string {
+   if (standing.parked)
+     return (
+-      "this issue's run is waiting for its sub-issues to finish. Nothing here reaches anyone before then, " +
+-      "so please comment again once they are done and the parent has resumed."
++      "this issue's run is waiting for the sub-issues and pull requests under it to close. Nothing here reaches " +
++      "anyone while it waits, and it may not start again by itself: a sub-issue nobody has started has to be " +
++      "started on its own thread."
+     );
+   if (standing.awaitingChecks)
+     return (
 diff --git a/src/entrypoints/machinery/lib/post-result/testing/standing.ts b/src/entrypoints/machinery/lib/post-result/testing/standing.ts
 index 6e0de53e65..d8ee68af4e 100644
 --- a/src/entrypoints/machinery/lib/post-result/testing/standing.ts
@@ -974,10 +1078,10 @@ index 3a1c9b05f3..2418b338f2 100644
      // on a child (`create_pr` waits on what it opened, #1145 review).
      pullRequests: links.pullRequests.map((pr) => ({ number: pr.number, state: pr.state })),
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index ad0f6973fa..8b05d496b7 100644
+index da6c1bb260..441115353b 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
-@@ -535,7 +535,7 @@ function escalate(args: {
+@@ -522,7 +522,7 @@ function escalate(args: {
    // closed node's handover down. Reading `nodeClosed: false` here instead would leave the
    // notice's words on a node nobody can work, with both labels stripped off it (#352), which
    // is the one state a reader cannot tell from a person holding the turn.
