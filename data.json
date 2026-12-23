@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T23:03:01.772Z",
-  "runNumber": "4103",
+  "generatedAt": "2026-12-23T23:03:29.514Z",
+  "runNumber": "4108",
   "truncated": [],
   "issues": [
     {
@@ -3525,6 +3525,50 @@
       ]
     },
     {
+      "number": 2210,
+      "title": "「変化なし」の上限（chain.after_runs_without_change）が実際のスレッドで効いていない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2210",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T23:03:28Z",
+      "prs": [
+        {
+          "number": 2242,
+          "title": "「変化なし」の上限をなくし、同じ2者の往復を止める上限に置き換える",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2242",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T23:03:23Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2210
+          ]
+        }
+      ]
+    },
+    {
       "number": 2163,
       "title": "patrol の 1 回のパスが 5 分の時間切れで打ち切られ、古い PR まで巡回が届かない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2163",
@@ -3751,30 +3795,6 @@
       "prs": []
     },
     {
-      "number": 2210,
-      "title": "「変化なし」の上限（chain.after_runs_without_change）が実際のスレッドで効いていない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2210",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T22:49:18Z",
-      "prs": []
-    },
-    {
       "number": 2183,
       "title": "main の更新が速いと、PR が「base より遅れている」だけで engineer と reviewer の往復を繰り返す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2183",
@@ -3826,11 +3846,13 @@
               "title": "承認と順番待ちの規則を純粋なモジュールとして追加する（#2190 の1本目）",
               "url": "https://github.com/yuma-seno/atomaton/pull/2241",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-23T22:39:34Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-23T23:03:13Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
