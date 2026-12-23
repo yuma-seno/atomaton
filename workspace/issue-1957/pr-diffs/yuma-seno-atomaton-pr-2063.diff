@@ -25,7 +25,7 @@ index 71f5332fb..75b137c29 100644
     issue waits for a person, who checks the text and files it. Do not file it on
     `yuma-seno/atomaton` yourself: a run in another repository filing directly is
 diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
-index 4bfc3c935..b284dba09 100644
+index 5850aa514..66a8a1917 100644
 --- a/src/entrypoints/tools/mcp/github.ts
 +++ b/src/entrypoints/tools/mcp/github.ts
 @@ -99,7 +99,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
@@ -145,7 +145,7 @@ index 53b6718b5..7cdad8307 100644
   * The issue that owns the tree this run works in, or why this run is not inside one.
   *
 diff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
-index 1082de652..46868108e 100644
+index d569de319..40b907403 100644
 --- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
 @@ -308,6 +308,15 @@ export const ISSUE_ARGS_SCHEMA = z.object({
@@ -165,7 +165,7 @@ index 1082de652..46868108e 100644
      .number()
      .int()
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index a09014db3..7ba69a125 100644
+index f69ac0202..50ca9f149 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
 @@ -3326,7 +3326,7 @@ describe("mcp/github.ts", () => {
