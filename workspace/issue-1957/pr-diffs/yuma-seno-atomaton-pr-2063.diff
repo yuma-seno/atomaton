@@ -1,5 +1,5 @@
 diff --git a/src/content/prompt-template.md b/src/content/prompt-template.md
-index a1f4cf99c..15527f81e 100644
+index 667dd0709..24a9ca935 100644
 --- a/src/content/prompt-template.md
 +++ b/src/content/prompt-template.md
 @@ -160,11 +160,16 @@ and does not work around it silently. It stops that line of work and:
@@ -25,25 +25,25 @@ index a1f4cf99c..15527f81e 100644
     issue waits for a person, who checks the text and files it. Do not file it on
     `yuma-seno/atomaton` yourself: a run in another repository filing directly is
 diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
-index 6d5b0ee88..8c76a6273 100644
+index d9f8f3ca9..d47cedada 100644
 --- a/src/entrypoints/tools/mcp/github.ts
 +++ b/src/entrypoints/tools/mcp/github.ts
-@@ -98,7 +98,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+@@ -91,7 +91,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
    }),
    defineMcpTool({
      name: "create_root_issue",
--    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): that goes to the tree's owner with report_to_owner, which makes no issue. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. For a defect report pass `defect: {source, kind}`, and pass `defect: null` for anything else. An open issue filed with the same `defect` key, however differently it is worded, or one that already carries the same title, is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away (not on one matched by its `defect` key, which has had its own) — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number): once the new issue is closed as completed the machinery comments on the waiting issue and starts an agent on it again, and a close as not planned starts nothing. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the key or the title.",
-+    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): that goes to the tree's owner with report_to_owner, which makes no issue. Pass `path` (the file the defect is in, or `null`): outside yuma-seno/atomaton, a file a release delivered is refused, and the tool posts the text for yuma-seno/atomaton on this run's issue or pull request, marks it waiting for a person, and returns an error. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. For a defect report pass `defect: {source, kind}`, and pass `defect: null` for anything else. An open issue filed with the same `defect` key, however differently it is worded, or one that already carries the same title, is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away (not on one matched by its `defect` key, which has had its own) — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number): once the new issue is closed as completed the machinery comments on the waiting issue and starts an agent on it again, and a close as not planned starts nothing. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the key or the title.",
+-    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): report that on your own issue or pull request and leave the turn with a person. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. For a defect report pass `defect: {source, kind}`, and pass `defect: null` for anything else. An open issue filed with the same `defect` key, however differently it is worded, or one that already carries the same title, is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away (not on one matched by its `defect` key, which has had its own) — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number): once the new issue is closed as completed the machinery comments on the waiting issue and starts an agent on it again, and a close as not planned starts nothing. No agent is started on an issue while its sub-issues are still working, here or for a duplicate filed onto it. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the key or the title.",
++    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): report that on your own issue or pull request and leave the turn with a person. Pass `path` (the file the defect is in, or `null`): outside yuma-seno/atomaton, a file a release delivered is refused, and the tool posts the text for yuma-seno/atomaton on this run's issue or pull request, marks it waiting for a person, and returns an error. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. For a defect report pass `defect: {source, kind}`, and pass `defect: null` for anything else. An open issue filed with the same `defect` key, however differently it is worded, or one that already carries the same title, is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away (not on one matched by its `defect` key, which has had its own) — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number): once the new issue is closed as completed the machinery comments on the waiting issue and starts an agent on it again, and a close as not planned starts nothing. No agent is started on an issue while its sub-issues are still working, here or for a duplicate filed onto it. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the key or the title.",
      schema: ROOT_ISSUE_ARGS_SCHEMA,
      handler: createRootIssue,
      // Zod's `defect: Required` does not say that `null` is an answer.
 diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
-index 55d9cfa4c..001c898bf 100644
+index 6e3bb5d51..99188c2b6 100644
 --- a/src/entrypoints/tools/mcp/lib/github/issues.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
-@@ -40,10 +40,15 @@ import { readPullRequest } from "../../../../../adapters/github/pull-request.ts"
- import { mostRecentAgentOn } from "../../../../../adapters/github/agent-on-issue.ts";
- import { dispatchAgentOnFiledIssue, dispatchAgentOnOwnerReport, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
+@@ -38,10 +38,15 @@ import { findOpenIssueWithDefect, findOpenIssueWithTitle } from "../../../../../
+ import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
+ import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
  import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
 +import { readFileSync } from "node:fs";
 +import { posix } from "node:path";
@@ -56,10 +56,10 @@ index 55d9cfa4c..001c898bf 100644
 -import { machineryPath } from "../../../../../adapters/runner/machinery.ts";
 +import { DEFAULTS_FILE, MACHINERY_ROOT_VAR, RELEASE_MANIFEST } from "../../../../../domain/machinery/machinery-layout.ts";
 +import { machineryPath, machineryRoot } from "../../../../../adapters/runner/machinery.ts";
- import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, REPORT_TO_OWNER_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
+ import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
  import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
  
-@@ -420,6 +425,7 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
+@@ -418,6 +423,7 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
    refuseTurnLabels(labels, "A root issue");
  
    const defectKey = a.defect === null ? undefined : checkedDefectKey(a.defect);
@@ -67,7 +67,7 @@ index 55d9cfa4c..001c898bf 100644
  
    // Before anything is created. Two agents finding one defect used to file it twice,
    // and each filing now starts a run — so the duplicate check is what keeps that one
-@@ -479,6 +485,79 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
+@@ -477,6 +483,79 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
    });
  }
  
@@ -148,7 +148,7 @@ index 55d9cfa4c..001c898bf 100644
   * The key as written on the issue, refused when `source` is not a name the machinery
   * knows: a free spelling ("bash" for `shell`) would never match the report before it.
 diff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
-index 77a5b5fc1..2748b5737 100644
+index ae9b073d7..b42e05430 100644
 --- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
 @@ -309,6 +309,15 @@ export const ISSUE_ARGS_SCHEMA = z.object({
@@ -168,7 +168,7 @@ index 77a5b5fc1..2748b5737 100644
      .object({
        source: z.string().min(1).describe(
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index 4c9397c18..6627a62ff 100644
+index c956e3f42..577d93115 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
 @@ -3286,7 +3286,7 @@ describe("mcp/github.ts", () => {
@@ -295,9 +295,9 @@ index 4c9397c18..6627a62ff 100644
 +  });
 +
    /**
-    * A defect found inside a tree goes to the tree's owner, not to an issue with no parent.
-    * `create_root_issue` stays for what is not the tree's code, and still files from inside
-@@ -3925,7 +4017,7 @@ describe("mcp/github.ts", () => {
+    * `create_root_issue` is for what is not the tree's code, and still files from inside a
+    * tree: an environment issue is filed from a child with `waiting_issue`. A defect in the
+@@ -3831,7 +3923,7 @@ describe("mcp/github.ts", () => {
        try {
          const r = await sendRequest(
            "github.ts",
@@ -306,7 +306,7 @@ index 4c9397c18..6627a62ff 100644
            {
              ...fakeGhSeam(),
              TYPE: "issue",
-@@ -3966,7 +4058,7 @@ describe("mcp/github.ts", () => {
+@@ -3873,7 +3965,7 @@ describe("mcp/github.ts", () => {
          jsonrpc: "2.0", id: 37, method: "tools/call",
          params: {
            name: "create_root_issue",
@@ -315,7 +315,7 @@ index 4c9397c18..6627a62ff 100644
          },
        },
        {
-@@ -3993,7 +4085,7 @@ describe("mcp/github.ts", () => {
+@@ -3900,7 +3992,7 @@ describe("mcp/github.ts", () => {
              jsonrpc: "2.0", id: 44, method: "tools/call",
              params: {
                name: tool,
@@ -324,7 +324,7 @@ index 4c9397c18..6627a62ff 100644
              },
            },
            {
-@@ -4026,7 +4118,7 @@ describe("mcp/github.ts", () => {
+@@ -3933,7 +4025,7 @@ describe("mcp/github.ts", () => {
            jsonrpc: "2.0", id: 46, method: "tools/call",
            params: {
              name: "create_root_issue",
@@ -333,7 +333,7 @@ index 4c9397c18..6627a62ff 100644
            },
          },
          { ...fakeGhSeam(), ATOMATON_MACHINERY_ROOT: configDir },
-@@ -4048,7 +4140,7 @@ describe("mcp/github.ts", () => {
+@@ -3955,7 +4047,7 @@ describe("mcp/github.ts", () => {
          "github.ts",
          {
            jsonrpc: "2.0", id: 45, method: "tools/call",
@@ -342,7 +342,7 @@ index 4c9397c18..6627a62ff 100644
          },
          {
            ...fakeGhSeam(),
-@@ -4071,7 +4163,7 @@ describe("mcp/github.ts", () => {
+@@ -3978,7 +4070,7 @@ describe("mcp/github.ts", () => {
          jsonrpc: "2.0", id: 31, method: "tools/call",
          params: {
            name: "create_root_issue",
@@ -351,7 +351,7 @@ index 4c9397c18..6627a62ff 100644
          },
        },
        {
-@@ -4090,7 +4182,7 @@ describe("mcp/github.ts", () => {
+@@ -3997,7 +4089,7 @@ describe("mcp/github.ts", () => {
          jsonrpc: "2.0", id: 32, method: "tools/call",
          params: {
            name: "create_root_issue",
@@ -360,7 +360,7 @@ index 4c9397c18..6627a62ff 100644
          },
        },
        {
-@@ -4133,7 +4225,7 @@ describe("mcp/github.ts", () => {
+@@ -4040,7 +4132,7 @@ describe("mcp/github.ts", () => {
        try {
          const r = await sendRequest(
            "github.ts",
@@ -369,7 +369,7 @@ index 4c9397c18..6627a62ff 100644
            {
              ...fakeGhSeam(),
              NUMBER: "21",
-@@ -4168,7 +4260,7 @@ describe("mcp/github.ts", () => {
+@@ -4075,7 +4167,7 @@ describe("mcp/github.ts", () => {
          const log = join(dir, `gh-${Object.keys(args).length}.log`);
          const r = await sendRequest(
            "github.ts",
@@ -378,7 +378,7 @@ index 4c9397c18..6627a62ff 100644
            {
              ...fakeGhSeam(),
              NUMBER: "21",
-@@ -4200,7 +4292,7 @@ describe("mcp/github.ts", () => {
+@@ -4107,7 +4199,7 @@ describe("mcp/github.ts", () => {
        try {
          const r = await sendRequest(
            "github.ts",
@@ -387,7 +387,7 @@ index 4c9397c18..6627a62ff 100644
            {
              ...fakeGhSeam(),
              TYPE: "issue",
-@@ -4265,7 +4357,7 @@ describe("mcp/github.ts", () => {
+@@ -4172,7 +4264,7 @@ describe("mcp/github.ts", () => {
        try {
          const r = await sendRequest(
            "github.ts",
@@ -396,7 +396,7 @@ index 4c9397c18..6627a62ff 100644
            {
              ...fakeGhSeam(),
              NUMBER: "21",
-@@ -4300,7 +4392,7 @@ describe("mcp/github.ts", () => {
+@@ -4207,7 +4299,7 @@ describe("mcp/github.ts", () => {
            "github.ts",
            {
              jsonrpc: "2.0", id: 53, method: "tools/call",
@@ -405,7 +405,7 @@ index 4c9397c18..6627a62ff 100644
            },
            {
              ...fakeGhSeam(),
-@@ -4379,7 +4471,7 @@ describe("mcp/github.ts", () => {
+@@ -4286,7 +4378,7 @@ describe("mcp/github.ts", () => {
            "github.ts",
            {
              jsonrpc: "2.0", id: 55, method: "tools/call",
@@ -414,7 +414,16 @@ index 4c9397c18..6627a62ff 100644
            },
            {
              ...fakeGhSeam(),
-@@ -4451,7 +4543,7 @@ describe("mcp/github.ts", () => {
+@@ -4345,7 +4437,7 @@ describe("mcp/github.ts", () => {
+           "github.ts",
+           {
+             jsonrpc: "2.0", id: 56, method: "tools/call",
+-            params: { name: "create_root_issue", arguments: { title: "Search server reports nothing", body: "Seen again on main.", defect: null } },
++            params: { name: "create_root_issue", arguments: { path: null, title: "Search server reports nothing", body: "Seen again on main.", defect: null } },
+           },
+           {
+             ...fakeGhSeam(),
+@@ -4397,7 +4489,7 @@ describe("mcp/github.ts", () => {
              jsonrpc: "2.0", id: 533, method: "tools/call",
              params: {
                name: "create_root_issue",
@@ -423,7 +432,7 @@ index 4c9397c18..6627a62ff 100644
                  title: "Search server reports nothing",
                  body: [
                    "Seen again on main.",
-@@ -4503,7 +4595,7 @@ describe("mcp/github.ts", () => {
+@@ -4449,7 +4541,7 @@ describe("mcp/github.ts", () => {
            "github.ts",
            {
              jsonrpc: "2.0", id: 534, method: "tools/call",
@@ -432,7 +441,7 @@ index 4c9397c18..6627a62ff 100644
            },
            {
              ...fakeGhSeam(),
-@@ -4537,7 +4629,7 @@ describe("mcp/github.ts", () => {
+@@ -4483,7 +4575,7 @@ describe("mcp/github.ts", () => {
        try {
          const r = await sendRequest(
            "github.ts",
@@ -441,7 +450,7 @@ index 4c9397c18..6627a62ff 100644
            {
              ...fakeGhSeam(),
              NUMBER: "21",
-@@ -4561,7 +4653,7 @@ describe("mcp/github.ts", () => {
+@@ -4507,7 +4599,7 @@ describe("mcp/github.ts", () => {
        const second = {
          title: "bash never returns after a timeout",
          body: "Every later call hangs.",
@@ -450,7 +459,7 @@ index 4c9397c18..6627a62ff 100644
        };
  
        async function file(args: Record<string, unknown>, rules: FakeGhRule[]) {
-@@ -4678,7 +4770,7 @@ describe("mcp/github.ts", () => {
+@@ -4624,7 +4716,7 @@ describe("mcp/github.ts", () => {
            jsonrpc: "2.0", id: 41, method: "tools/call",
            params: {
              name: "create_root_issue",
