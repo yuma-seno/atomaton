@@ -894,7 +894,7 @@ function strandedAsk(
   // ended `failure` and left no ending (that run vanished, and only a restart answers it), a
   // machinery hold leaves no standing ask at all, and a run listing that failed is
   // `undetermined` rather than stale.
-  const judgement = standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs()));
+  const judgement = standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs()), undefined, runs());
   if (judgement.standing === undefined || judgement.verdict !== "release") return "skipped";
   const ask = judgement.standing.ask;
 
