@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T03:42:35.222Z",
-  "runNumber": "3666",
+  "generatedAt": "2026-12-23T03:54:36.050Z",
+  "runNumber": "3667",
   "issues": [
     {
       "number": 2147,
@@ -310,7 +310,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T03:40:31Z"
+          "updatedAt": "2026-12-23T03:54:21Z"
         }
       ]
     },
@@ -2037,6 +2037,20 @@
       "prs": []
     },
     {
+      "number": 2148,
+      "title": "木の止め方を 2 つにする：!stop は配下を閉じてボールを戻す、凍結は配下を止めたまま解凍で戻す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2148",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T03:48:44Z",
+      "prs": []
+    },
+    {
       "number": 2149,
       "title": "merge_base_into_branch が時間切れを返した後で、マージが完了することがある",
       "url": "https://github.com/yuma-seno/atomaton/issues/2149",
@@ -2048,20 +2062,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T03:41:56Z",
-      "prs": []
-    },
-    {
-      "number": 2148,
-      "title": "!stop が何を止めるかで、コメントと実際の動きが食い違っている",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2148",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T03:24:16Z",
       "prs": []
     },
     {
