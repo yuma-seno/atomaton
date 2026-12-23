@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T18:51:15.583Z",
-  "runNumber": "3963",
+  "generatedAt": "2026-12-23T18:52:20.035Z",
+  "runNumber": "3966",
   "truncated": [],
   "issues": [
     {
@@ -1273,7 +1273,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T18:51:05Z",
+              "updatedAt": "2026-12-23T18:51:18Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3275,13 +3275,13 @@
               "title": "Remove the shipped release feature (release workflow and `release.bump`)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2049",
               "state": "OPEN",
-              "turnState": "running",
+              "turnState": "needs",
               "draft": false,
               "checks": "SUCCESS",
               "labels": [
-                "atomaton/in-progress"
+                "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-23T18:51:13Z",
+              "updatedAt": "2026-12-23T18:52:15Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4526,17 +4526,12 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T18:51:12Z",
+          "updatedAt": "2026-12-23T18:51:22Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
+          "commenters": [],
           "agent": "reviewer",
           "issues": [
             2140
