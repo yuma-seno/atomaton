@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T19:21:08.905Z",
-  "runNumber": "2022",
+  "generatedAt": "2026-12-23T19:21:47.463Z",
+  "runNumber": "3979",
   "truncated": [],
   "issues": [
     {
@@ -91,10 +91,8 @@
           "turnState": "done",
           "draft": false,
           "checks": "PENDING",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-23T19:20:28Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T19:21:34Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -476,7 +474,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T19:21:02Z",
+              "updatedAt": "2026-12-23T19:21:13Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3483,7 +3481,7 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
@@ -4109,6 +4107,29 @@
       ]
     },
     {
+      "number": 2223,
+      "title": "request_close_issue がツール一覧にあるのに「No such tool available」で呼べない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2223",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T19:21:34Z",
+      "prs": []
+    },
+    {
       "number": 2203,
       "title": "取り込みの PR の検証が取り消されると、チェックが緑でも後続の Issue（戻すファイルの一覧）が立たない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2203",
@@ -4467,27 +4488,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T15:51:21Z",
-      "prs": []
-    },
-    {
-      "number": 2223,
-      "title": "request_close_issue がツール一覧にあるのに「No such tool available」で呼べない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2223",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T19:18:44Z",
       "prs": []
     },
     {
