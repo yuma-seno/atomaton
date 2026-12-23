@@ -48,7 +48,6 @@
  * the audience for "what credentials can this reach".
  */
 import { MACHINERY_ROOT_VAR } from "../../domain/machinery/machinery-layout.ts";
-import { GH_CALLS_FILE_ENV } from "../record/gh-calls.ts";
 
 /**
  * How many credentials one workflow can carry.
@@ -212,7 +211,10 @@ export const AGENT_ENV_NAMES: readonly string[] = [
   "ATOMATON_OPS_LOG",
   // Where the tools append their `gh` counts. A declared secret shadowing it would
   // send the counts elsewhere, and the record would say the agent made no calls.
-  GH_CALLS_FILE_ENV,
+  // Spelled out rather than imported: `delivery` may not import `record`
+  // (tests/contract/layering.test.ts), and agent-environment.test.ts holds this
+  // list to `buildAgentEnv`, which does import the constant.
+  "ATOMATON_GH_CALLS_FILE",
   // This run's own directory, and the URL of the run itself: the tools record
   // which comment ended the run's turn in the first, and link their artifacts
   // back to the run with the second. A declared secret shadowing the first would
