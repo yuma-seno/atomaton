@@ -1,10 +1,60 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T14:46:29.255Z",
-  "runNumber": "1957",
+  "generatedAt": "2026-12-23T15:00:16.011Z",
+  "runNumber": "3875",
   "truncated": [],
   "issues": [
+    {
+      "number": 1759,
+      "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1759",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T14:55:42Z",
+      "prs": [
+        {
+          "number": 1762,
+          "title": "Give the untrusted tool user its own USER, LOGNAME and XDG_RUNTIME_DIR",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1762",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-19T18:57:06Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            1759
+          ]
+        }
+      ]
+    },
     {
       "number": 2198,
       "title": "マージ後に起こす依頼のコメント投稿が失敗すると、判定されないまま Issue が閉じられるか集約に回る",
@@ -33,19 +83,16 @@
           "title": "マージ後にエージェントを起こせなかったときは、Issue を開いたままにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2200",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "open",
           "draft": false,
           "checks": "NONE",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T14:37:11Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T15:00:12Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
           "issues": [
             2198
           ]
@@ -1319,11 +1366,11 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "NONE",
+          "checks": "FAILURE",
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T14:42:16Z",
+          "updatedAt": "2026-12-23T14:59:27Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1710,7 +1757,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T10:12:15Z",
+          "updatedAt": "2026-12-23T14:53:48Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3391,56 +3438,6 @@
       "prs": []
     },
     {
-      "number": 1759,
-      "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1759",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-21T07:35:41Z",
-      "prs": [
-        {
-          "number": 1762,
-          "title": "Give the untrusted tool user its own USER, LOGNAME and XDG_RUNTIME_DIR",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1762",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-19T18:57:06Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            1759
-          ]
-        }
-      ]
-    },
-    {
       "number": 1867,
       "title": "子が親に頼んで保留したのに親が起きず、親子でお互いを待ったまま止まる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1867",
@@ -3587,6 +3584,58 @@
           ]
         }
       ]
+    },
+    {
+      "number": 2055,
+      "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2055",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "parent": null,
+      "children": [
+        {
+          "number": 2057,
+          "title": "metrics の API 呼び出しの内訳に、MCP の道具ごとの呼ばれた回数と API 回数を足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2057",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "parent": 2055,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T14:30:56Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 1
+      },
+      "updatedAt": "2026-12-23T14:52:38Z",
+      "prs": []
     },
     {
       "number": 2202,
@@ -4184,58 +4233,6 @@
       "prs": []
     },
     {
-      "number": 2055,
-      "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2055",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "parent": null,
-      "children": [
-        {
-          "number": 2057,
-          "title": "metrics の API 呼び出しの内訳に、MCP の道具ごとの呼ばれた回数と API 回数を足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2057",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "parent": 2055,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T14:30:56Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 1
-      },
-      "updatedAt": "2026-12-23T10:43:31Z",
-      "prs": []
-    },
-    {
       "number": 1866,
       "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
       "url": "https://github.com/yuma-seno/atomaton/issues/1866",
@@ -4315,6 +4312,27 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2203,
+      "title": "取り込みの PR の検証が取り消されると、チェックが緑でも後続の Issue（戻すファイルの一覧）が立たない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2203",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T14:55:16Z",
       "prs": []
     },
     {
