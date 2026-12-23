@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T21:58:33.521Z",
-  "runNumber": "4064",
+  "generatedAt": "2026-12-23T21:59:32.713Z",
+  "runNumber": "4061",
   "truncated": [],
   "issues": [
     {
@@ -1346,17 +1346,12 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T21:58:28Z",
+          "updatedAt": "2026-12-23T21:58:39Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
+          "commenters": [],
           "agent": "reviewer",
           "issues": [
             1759
@@ -3427,6 +3422,50 @@
       ]
     },
     {
+      "number": 2233,
+      "title": "atoma を止めても、別ユーザーで動く shell コマンドのプロセスが残る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2233",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T21:59:31Z",
+      "prs": [
+        {
+          "number": 2235,
+          "title": "fix(shell): atoma を止めたら、実行中の shell コマンドも終わらせる (#2233)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2235",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T21:58:34Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2233
+          ]
+        }
+      ]
+    },
+    {
       "number": 2183,
       "title": "main の更新が速いと、PR が「base より遅れている」だけで engineer と reviewer の往復を繰り返す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2183",
@@ -3524,49 +3563,6 @@
       },
       "updatedAt": "2026-12-23T21:58:23Z",
       "prs": []
-    },
-    {
-      "number": 2233,
-      "title": "atoma を止めても、別ユーザーで動く shell コマンドのプロセスが残る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2233",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T21:58:20Z",
-      "prs": [
-        {
-          "number": 2235,
-          "title": "fix(shell): atoma を止めたら、実行中の shell コマンドも終わらせる (#2233)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2235",
-          "state": "OPEN",
-          "turnState": "open",
-          "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T21:58:17Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "issues": [
-            2233
-          ]
-        }
-      ]
     },
     {
       "number": 2234,
@@ -3806,13 +3802,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T21:51:46Z",
+          "updatedAt": "2026-12-23T21:59:17Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2060
           ]
