@@ -98463,7 +98463,7 @@
     {
       "path": "sessions/issue-2084/reviewer.json",
       "agent": "reviewer",
-      "messages": 76,
+      "messages": 78,
       "calls": 35,
       "failed": 4,
       "refused": 0,
@@ -98502,6 +98502,17 @@
               "get_pr_diff": 1
             }
           },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T02:10:39Z",
+          "ended": "2026-12-23T02:10:49Z",
+          "seconds": 10,
+          "ended_because": "completed",
+          "messages": 78,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
