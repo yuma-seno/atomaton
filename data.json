@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T09:32:56.231Z",
-  "runNumber": "3726",
+  "generatedAt": "2026-12-23T09:35:14.506Z",
+  "runNumber": "3727",
   "truncated": [],
   "issues": [
     {
@@ -109,7 +109,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -738,13 +738,13 @@
           "title": "create_root_issue: 同じ鍵の欠陥報告は、開いている Issue へのコメントにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2120",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T09:20:47Z",
+          "updatedAt": "2026-12-23T09:35:06Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1177,7 +1177,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T09:26:54Z",
+          "updatedAt": "2026-12-23T09:34:07Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4112,7 +4112,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T09:32:51Z",
+          "updatedAt": "2026-12-23T09:33:04Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
