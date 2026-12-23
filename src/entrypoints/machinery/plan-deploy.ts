@@ -78,7 +78,6 @@ import { parseAcrossReleases } from "./lib/cli.ts";
 import { publishWaves } from "./lib/publish-matrix.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
-import { waitAttempts, waitFor } from "../../domain/delivery/wave-plan.ts";
 
 export interface PlanDeployArgs {
   /** The ref this run is for; `refs/tags/<name>` selects the tag list. */
@@ -198,28 +197,6 @@ function publishTagsBefore(
   const names = tagsNow().map((tag) => tag.name);
   writeStepOutput({ tags_before: JSON.stringify(names) }, { stdout: true });
   console.error(`Watching for tags these deployments add; ${names.length} exist now.`);
-}
-
-/**
- * Publish what a job waiting on a deployment run must allow, in minutes.
- *
- * `dispatch-new-tags` waits for the tag run it starts, and that run is a plan of its own:
- * it selects its own entries and runs its own waves. So the number is the whole
- * configuration's, not this run's selection — the tag run may select more than the
- * deployment that created it did, and a wait sized to the wrong set gives up first.
- *
- * Published for both jobs that need it (`timeout-minutes` and the poll budget in the
- * workflow) so the two cannot disagree, and computed here rather than written into the
- * workflow because `timeout_minutes` is a project's to raise. See
- * `domain/delivery/wave-plan.ts`.
- */
-function publishWait(all: readonly DeployJob[]): void {
-  // Written even when nothing is selected: a job's `timeout-minutes` is read from this
-  // output, and a job whose condition skips it still has the expression evaluated.
-  // `wait_attempts` is the same wait as a poll budget — derived here rather than in the
-  // workflow file, because a GitHub expression cannot multiply (#1330).
-  const minutes = waitFor(all);
-  writeStepOutput({ wait_minutes: String(minutes), wait_attempts: String(waitAttempts(minutes)) }, { stdout: true });
 }
 
 /**
@@ -355,7 +332,6 @@ export function main(): void {
   }
 
   publishWaves(selected, { what: "deployment" });
-  publishWait(jobs);
   publishTagsBefore(jobs, selected, request, tagsNow);
 }
 

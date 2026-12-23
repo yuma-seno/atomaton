@@ -58,13 +58,13 @@ describe("the expressions in the generated workflows", () => {
    */
   test("reject the arithmetic expression the release stopped on", () => {
     const name = "atomaton-deploy.yml";
-    const correct = "${{ fromJSON(needs.plan-deploy.outputs.wait_attempts) }}";
+    const correct = "${{ fromJSON(matrix.timeout_minutes) }}";
     const text = readFileSync(join(WORKFLOWS, name), "utf8");
-    expect(text, "the plan no longer publishes the poll budget as an output").toContain(correct);
+    expect(text, "the wave jobs no longer read their timeout from the matrix").toContain(correct);
 
     const found = workflowExpressionProblems(
       name,
-      text.replace(correct, "${{ fromJSON(needs.plan-deploy.outputs.wait_minutes) * 6 }}"),
+      text.replace(correct, "${{ fromJSON(matrix.timeout_minutes) * 6 }}"),
     );
     expect(found).toHaveLength(1);
     expect(found[0]).toContain("`*` at column");
