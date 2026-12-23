@@ -1,7 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T17:13:50.120Z",
+  "generatedAt": "2026-12-23T17:16:11.732Z",
+  "runNumber": "3940",
   "truncated": [],
   "issues": [
     {
@@ -42902,13 +42903,13 @@
       "title": "イベントで動く 3 つの workflow の読みを減らす（Run Watch・Manual Comment・Sub-Issue Closed）",
       "url": "https://github.com/yuma-seno/atomaton/pull/2192",
       "state": "OPEN",
-      "turnState": "running",
+      "turnState": "needs",
       "draft": false,
       "checks": "SUCCESS",
       "labels": [
-        "atomaton/in-progress"
+        "atomaton/waiting-for-person"
       ],
-      "updatedAt": "2026-12-23T17:15:21Z",
+      "updatedAt": "2026-12-23T17:16:07Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
