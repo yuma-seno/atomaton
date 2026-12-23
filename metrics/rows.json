@@ -98517,17 +98517,17 @@
     {
       "path": "sessions/issue-2084/engineer.json",
       "agent": "engineer",
-      "messages": 170,
-      "calls": 82,
+      "messages": 205,
+      "calls": 97,
       "failed": 11,
-      "refused": 1,
+      "refused": 2,
       "skills": [
         "japanese",
         "japanese"
       ],
-      "reported": false,
+      "reported": true,
       "tools": {
-        "bash": 33,
+        "bash": 46,
         "read": 7,
         "edit": 3,
         "write": 7,
@@ -98535,18 +98535,19 @@
         "list": 1,
         "delegate": 1,
         "glob": 1,
-        "commit_and_push": 1,
+        "commit_and_push": 2,
         "load_skill": 2,
         "create_pr": 9,
         "reload_environment": 2,
         "get_branch": 1,
         "get_issue": 1,
         "get_issue_comments": 1,
-        "list_prs": 1
+        "list_prs": 1,
+        "update_pr": 1
       },
       "acts": {
-        "other": 29,
-        "edit": 4
+        "other": 38,
+        "edit": 8
       },
       "runs": [
         {
@@ -98606,6 +98607,25 @@
             "github": {
               "create_pr": 1,
               "list_prs": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T02:23:41Z",
+          "ended": "2026-12-23T02:28:15Z",
+          "seconds": 274,
+          "ended_because": "completed",
+          "messages": 205,
+          "compactions": 0,
+          "iterations": 16,
+          "server_calls": {
+            "github": {
+              "commit_and_push": 1,
+              "update_pr": 1
+            },
+            "shell": {
+              "bash": 13
             }
           },
           "loop_recoveries": 0
@@ -99390,9 +99410,9 @@
     {
       "path": "sessions/issue-2093/reviewer.json",
       "agent": "reviewer",
-      "messages": 52,
-      "calls": 22,
-      "failed": 1,
+      "messages": 56,
+      "calls": 23,
+      "failed": 2,
       "refused": 0,
       "skills": [
         "japanese"
@@ -99404,7 +99424,7 @@
         "read": 9,
         "get_check_runs": 1,
         "delegate_readonly_large": 1,
-        "check_merge_readiness": 2,
+        "check_merge_readiness": 3,
         "load_skill": 1
       },
       "acts": {},
@@ -99429,6 +99449,21 @@
               "check_merge_readiness": 2,
               "get_check_runs": 1,
               "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T02:27:53Z",
+          "ended": "2026-12-23T02:28:05Z",
+          "seconds": 12,
+          "ended_because": "completed",
+          "messages": 56,
+          "compactions": 0,
+          "iterations": 2,
+          "server_calls": {
+            "github": {
+              "check_merge_readiness": 1
             }
           },
           "loop_recoveries": 0
@@ -101985,6 +102020,53 @@
             }
           },
           "started": "2026-10-21T10:34:24Z"
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2140/architect.json",
+      "agent": "architect",
+      "messages": 133,
+      "calls": 64,
+      "failed": 1,
+      "refused": 0,
+      "skills": [
+        "japanese",
+        "invariant-shape"
+      ],
+      "reported": true,
+      "tools": {
+        "load_skill": 2,
+        "search_code": 2,
+        "grep": 13,
+        "search_issues": 3,
+        "read": 43,
+        "delegate_readonly_large": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-23T02:23:06Z",
+          "ended": "2026-12-23T02:28:03Z",
+          "seconds": 297,
+          "ended_because": "completed",
+          "messages": 133,
+          "compactions": 0,
+          "iterations": 19,
+          "server_calls": {
+            "delegate_readonly": {
+              "delegate_readonly_large": 1
+            },
+            "files_readonly": {
+              "grep": 13,
+              "read": 43
+            },
+            "search": {
+              "search_code": 2,
+              "search_issues": 3
+            }
+          },
+          "loop_recoveries": 0
         }
       ]
     },
@@ -178609,6 +178691,23 @@
         "api repos/:repo/rules/branches/main": 1
       },
       "artifactId": 17619206430
+    },
+    {
+      "runId": "51227383386",
+      "attempt": "1",
+      "workflow": "Atomaton Run Watch",
+      "job": "watch",
+      "at": "2026-12-23T02:28:37.874Z",
+      "counts": {
+        "api rate_limit": 2,
+        "api repos/:repo/issues/:n/comments": 1,
+        "api repos/:repo/issues/:n": 1
+      },
+      "coreUsed": {
+        "start": 1106,
+        "end": 1109
+      },
+      "artifactId": 17619191027
     },
     {
       "runId": "51227738509",
