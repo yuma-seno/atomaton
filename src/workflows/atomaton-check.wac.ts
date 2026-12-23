@@ -449,6 +449,8 @@ const toolsJob = new DefinedJob<{ degraded: string }>(
     "timeout-minutes": 30,
     permissions: { contents: "read" },
     machinery: EXPORTED_MACHINERY,
+    // Runs the end-to-end suite of the tree under test, as this user; see `DefinedJobProps.keptReads`.
+    keptReads: false,
     outputs: { degraded: `\${{ steps.${TOOLS_CHECK_STEP_ID}.outputs.degraded }}` },
   },
   [
