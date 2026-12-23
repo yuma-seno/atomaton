@@ -1467,50 +1467,51 @@ index 000000000..06d4d590a
 +
 +if (import.meta.main) await main();
 diff --git a/src/workflows/atomaton-patrol.wac.ts b/src/workflows/atomaton-patrol.wac.ts
-index 20217446e..afa004d0d 100644
+index 15c158053..3b2003732 100644
 --- a/src/workflows/atomaton-patrol.wac.ts
 +++ b/src/workflows/atomaton-patrol.wac.ts
-@@ -1,8 +1,9 @@
+@@ -1,6 +1,7 @@
  import { runsOn } from "./actions/runs-on.ts";
  import { Workflow } from "@github-actions-workflow-ts/lib";
--import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
-+import { DefinedJob, startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+ import { DefinedJob, JobCondition, startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 +import { ref as pruneRescueRef } from "../entrypoints/machinery/prune-rescue-branches.ts";
  import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.ts";
--import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
-+import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
+ import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
  import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
- import { setupBunSteps } from "./actions/setup-bun.ts";
- import { ref as patrolTurnsRef } from "../entrypoints/machinery/patrol-turns.ts";
-@@ -115,5 +116,27 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
-         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, logRateLimitRef, { phase: "end" })}\n`,
+@@ -71,7 +72,7 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
+     workflow_dispatch: {},
+   },
+   // Narrower than ATOMATON_WORKFLOW_PERMISSIONS -- no `contents: write` -- because the
+-  // pass reads a tree and writes nothing to it (`dashboard` and `collect` declare their own). The five keys are what it reaches:
++  // pass reads a tree and writes nothing to it (`dashboard`, `collect` and `prune-rescue` declare their own). The five keys are what it reaches:
+   // `contents: read` for the checkout it runs from; `issues: write` for the comments and
+   // the turn labels on an issue; `actions: write` for the dispatch; `pull-requests: write`
+   // for the same two labels on a pull request -- a pull request's labels are not
+@@ -226,4 +227,24 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
        }),
      ],
--  ).jobs(),
-+  )
-+    .jobs()
-+    .concat([
-+      // A job of its own, so that only the deleting of branches holds `contents: write`.
-+      new DefinedJob(
-+        "prune-rescue",
-+        {
-+          "runs-on": runsOn("watch"),
-+          "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
-+          permissions: { contents: "write", issues: "read", "pull-requests": "read" },
-+        },
-+        [
-+          defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
-+          ...setupBunSteps(),
-+          new TypedOutputsStep({
-+            name: "Delete the rescue branches of closed issues",
-+            shell: "bash",
-+            env: { GH_TOKEN: "${{ github.token }}" },
-+            run: `${scriptCommand(WORKTREE_MACHINERY, pruneRescueRef)}\n`,
-+          }),
-+        ],
-+      ),
-+    ]),
- );
+   ).jobs(),
++  // A job of its own, so that deleting branches does not give the pass above `contents: write`.
++  new DefinedJob(
++    "prune-rescue",
++    {
++      "runs-on": runsOn("watch"),
++      "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
++      permissions: { contents: "write", issues: "read", "pull-requests": "read" },
++      ghCalls: "data-branch",
++    },
++    [
++      defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
++      ...setupBunSteps(),
++      new TypedOutputsStep({
++        name: "Delete the rescue branches of closed issues",
++        shell: "bash",
++        env: { GH_TOKEN: "${{ github.token }}" },
++        run: `${scriptCommand(WORKTREE_MACHINERY, pruneRescueRef)}\n`,
++      }),
++    ],
++  ),
+ ]);
 diff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts
 index d35cfa492..b09bf4807 100644
 --- a/src/workflows/atomaton-runner.test.ts
@@ -1550,7 +1551,7 @@ index d35cfa492..b09bf4807 100644
   * The ancestor-branch gate's place in the run: the merges happen before any checkout of
   * the issue's branch, and a hold takes the turn's claim and the agent away with it.
 diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
-index b7ff9a524..b99dd11cf 100644
+index 4b6ed6590..5cd9f93ea 100644
 --- a/src/workflows/atomaton-runner.wac.ts
 +++ b/src/workflows/atomaton-runner.wac.ts
 @@ -98,6 +98,7 @@ import {
@@ -1561,7 +1562,7 @@ index b7ff9a524..b99dd11cf 100644
  
  // The shared reusable workflow every entry-point workflow (atomaton-entry,
  // atoma-auto-trigger, atomaton-manual-comment, atoma-pr-review) hands off to via
-@@ -832,6 +833,8 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
+@@ -833,6 +834,8 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
    // lookups in that step's own `env:`.
    toolSecretsStep,
    writeCredentialsStep,
@@ -1570,7 +1571,7 @@ index b7ff9a524..b99dd11cf 100644
    startStopWatcherStep,
    runAgentStep,
    // Immediately after it, and before the turn it is about: the second turn is asked
-@@ -842,6 +845,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
+@@ -843,6 +846,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
    decideReaskStep,
    reaskStep,
    finishStep,
@@ -1704,6 +1705,18 @@ index 000000000..62ed2b7eb
 +})}
 +`,
 +});
+diff --git a/tests/contract/gh-call-steps.test.ts b/tests/contract/gh-call-steps.test.ts
+index 68846ee70..7ddd46672 100644
+--- a/tests/contract/gh-call-steps.test.ts
++++ b/tests/contract/gh-call-steps.test.ts
+@@ -144,6 +144,7 @@ const PUSH_JOBS = [
+   "atomaton-manual-comment.yml:parse",
+   "atomaton-patrol.yml:collect",
+   "atomaton-patrol.yml:dashboard",
++  "atomaton-patrol.yml:prune-rescue",
+   "atomaton-pr-closed.yml:aggregate-sub-issues",
+   "atomaton-pr-closed.yml:notify-parent",
+   "atomaton-pr-closed.yml:notify-rejected",
 diff --git a/tests/contract/push-sites.test.ts b/tests/contract/push-sites.test.ts
 index 1becc31b9..3e6b92ac2 100644
 --- a/tests/contract/push-sites.test.ts
