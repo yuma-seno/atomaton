@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T08:41:24.468Z",
-  "runNumber": "3701",
+  "generatedAt": "2026-12-23T08:41:48.831Z",
+  "runNumber": "3703",
   "truncated": [],
   "issues": [
     {
@@ -266,13 +266,13 @@
           "title": "ラベル付け替えの失敗や集計の API 消費で、次の agent の起動が止まらないようにする（#2125）",
           "url": "https://github.com/yuma-seno/atomaton/pull/2145",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T08:36:31Z",
+          "updatedAt": "2026-12-23T08:41:40Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3771,29 +3771,6 @@
       ]
     },
     {
-      "number": 2167,
-      "title": "notifyCiWaiting の全体実行テストが、CI の verify で30秒の時間切れになることがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2167",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:41:07Z",
-      "prs": []
-    },
-    {
       "number": 2055,
       "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2055",
@@ -3842,7 +3819,30 @@
         "done": 0,
         "total": 1
       },
-      "updatedAt": "2026-12-23T08:40:51Z",
+      "updatedAt": "2026-12-23T08:41:45Z",
+      "prs": []
+    },
+    {
+      "number": 2167,
+      "title": "notifyCiWaiting の全体実行テストが、CI の verify で30秒の時間切れになることがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2167",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:41:07Z",
       "prs": []
     },
     {
