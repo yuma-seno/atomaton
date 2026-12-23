@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T08:38:31.503Z",
-  "runNumber": "3695",
+  "generatedAt": "2026-12-23T08:38:58.202Z",
+  "runNumber": "3696",
   "truncated": [],
   "issues": [
     {
@@ -402,7 +402,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T08:37:59Z",
+          "updatedAt": "2026-12-23T08:38:54Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1373,13 +1373,13 @@
           "title": "run が最後まで終わらなかったら、作業ツリーを退避用の枝に残し、次の run で展開する",
           "url": "https://github.com/yuma-seno/atomaton/pull/2070",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T08:33:53Z",
+          "updatedAt": "2026-12-23T08:38:49Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
