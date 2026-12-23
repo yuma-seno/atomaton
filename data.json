@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T13:13:36.411Z",
-  "runNumber": "3829",
+  "generatedAt": "2026-12-23T13:14:36.359Z",
+  "runNumber": "3827",
   "truncated": [],
   "issues": [
     {
@@ -122,13 +122,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T13:13:28Z",
+          "updatedAt": "2026-12-23T13:14:15Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2167
           ]
@@ -830,7 +830,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T13:13:30Z",
+          "updatedAt": "2026-12-23T13:14:30Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -965,56 +965,6 @@
           "agent": "reviewer",
           "issues": [
             2072
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2075,
-      "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2075",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T11:12:49Z",
-      "prs": [
-        {
-          "number": 2092,
-          "title": "fix: get_workflow_run が失敗したジョブを必ず返し、残りも読めるようにする (#2075)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2092",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T11:03:53Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2075
           ]
         }
       ]
@@ -1776,13 +1726,13 @@
           "title": "waiting_issue で環境 Issue を立てた Issue を、子を待つときと同じ待ち受けにする (#2079)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2173",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "FAILURE",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T13:12:38Z",
+          "updatedAt": "2026-12-23T13:13:42Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4492,6 +4442,56 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 2075,
+      "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2075",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T13:14:05Z",
+      "prs": [
+        {
+          "number": 2092,
+          "title": "fix: get_workflow_run が失敗したジョブを必ず返し、残りも読めるようにする (#2075)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2092",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T11:03:53Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2075
+          ]
+        }
+      ]
     },
     {
       "number": 2105,
