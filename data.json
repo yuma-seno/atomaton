@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:46:17.721Z",
-  "runNumber": "3758",
+  "generatedAt": "2026-12-23T10:46:46.951Z",
+  "runNumber": "3759",
   "truncated": [],
   "issues": [
     {
@@ -41,10 +41,8 @@
           "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T10:45:54Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T10:46:43Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4351,6 +4349,27 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2183,
+      "title": "main の更新が速いと、PR が「base より遅れている」だけで engineer と reviewer の往復を繰り返す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2183",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T10:46:43Z",
       "prs": []
     },
     {
