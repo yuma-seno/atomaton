@@ -85,6 +85,8 @@ import type {
 } from "../../domain/record/issue-tree-dashboard.ts";
 import { renderDashboardPage } from "../../domain/record/issue-tree-dashboard-page.ts";
 import {
+  DASHBOARD_BRANCH,
+  DASHBOARD_DATA_PATH,
   renderDashboardData,
   type IssueRecord,
   type LinkedPr,
@@ -120,12 +122,8 @@ export interface WriteDashboardArgs {
 
 export const ref = defineScript<WriteDashboardArgs>(import.meta.url);
 
-/** The orphan branch the dashboard is the only thing on. */
-const BRANCH = "atomaton-dashboard";
 /** The page's name on that branch, at the root so Pages can serve the branch as-is. */
 const PAGE_PATH = "index.html";
-/** The tree as data, beside the page that draws it. */
-const DATA_PATH = "data.json";
 /** What `data.json` is built from, with each item's read time (`issue-tree-dashboard-state.ts`). */
 const STATE_PATH = "state.json";
 
@@ -538,7 +536,7 @@ export function publishDashboard(
   /** Every command in the worktree, via `-C` so nothing here depends on the caller's cwd. */
   const inTree = (...args: string[]): RunResult => gitRun("-C", worktreeDir, ...args);
   try {
-    const listed = inRepo("ls-remote", "--exit-code", "origin", BRANCH);
+    const listed = inRepo("ls-remote", "--exit-code", "origin", DASHBOARD_BRANCH);
     // `--exit-code` makes 2 mean "no such branch"; anything else non-zero is a failure to
     // ask, which must not be read as an absent branch and answered by creating one.
     if (listed.code === 2) {
@@ -549,19 +547,19 @@ export function publishDashboard(
       inRepo("config", "user.email", "action@github.com");
       inRepo("config", "user.name", "GitHub Actions");
       // 4b825dc6... is Git's canonical empty-tree SHA (never changes).
-      const treeCommit = inRepo("commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", `init: ${BRANCH} dashboard`);
+      const treeCommit = inRepo("commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", `init: ${DASHBOARD_BRANCH} dashboard`);
       if (treeCommit.code !== 0 || !treeCommit.stdout) {
-        return `could not start ${BRANCH}: commit-tree failed ${treeCommit.stderr || treeCommit.stdout || "(no output)"}`;
+        return `could not start ${DASHBOARD_BRANCH}: commit-tree failed ${treeCommit.stderr || treeCommit.stdout || "(no output)"}`;
       }
       // Refused when another writer created it first, which is as good: the fetch below takes theirs.
-      inRepo("push", "origin", `${treeCommit.stdout}:refs/heads/${BRANCH}`);
+      inRepo("push", "origin", `${treeCommit.stdout}:refs/heads/${DASHBOARD_BRANCH}`);
     } else if (listed.code !== 0) {
-      return `could not ask for ${BRANCH}: ${listed.stderr || listed.stdout || `exit ${listed.code}`}`;
+      return `could not ask for ${DASHBOARD_BRANCH}: ${listed.stderr || listed.stdout || `exit ${listed.code}`}`;
     }
-    const fetched = inRepo("fetch", "origin", BRANCH);
-    if (fetched.code !== 0) return `could not fetch ${BRANCH}: ${fetched.stderr || fetched.stdout}`;
-    if (inRepo("worktree", "add", "--detach", worktreeDir, `origin/${BRANCH}`).code !== 0) {
-      return `could not check out ${BRANCH}`;
+    const fetched = inRepo("fetch", "origin", DASHBOARD_BRANCH);
+    if (fetched.code !== 0) return `could not fetch ${DASHBOARD_BRANCH}: ${fetched.stderr || fetched.stdout}`;
+    if (inRepo("worktree", "add", "--detach", worktreeDir, `origin/${DASHBOARD_BRANCH}`).code !== 0) {
+      return `could not check out ${DASHBOARD_BRANCH}`;
     }
     // A detached worktree of a fetched branch has no identity of its own; the
     // commit here is machinery, so the identity is the Actions one (same as
@@ -579,9 +577,9 @@ export function publishDashboard(
     for (let attempt = 0; attempt < PUSH_ATTEMPTS; attempt++) {
       if (attempt > 0) {
         pause(attempt);
-        const refetched = inTree("fetch", "origin", BRANCH);
-        if (refetched.code !== 0) return `could not fetch ${BRANCH}: ${refetched.stderr || refetched.stdout}`;
-        inTree("reset", "--hard", `origin/${BRANCH}`);
+        const refetched = inTree("fetch", "origin", DASHBOARD_BRANCH);
+        if (refetched.code !== 0) return `could not fetch ${DASHBOARD_BRANCH}: ${refetched.stderr || refetched.stdout}`;
+        inTree("reset", "--hard", `origin/${DASHBOARD_BRANCH}`);
       }
       const built = build(published);
       if (built === undefined) return undefined;
@@ -591,11 +589,11 @@ export function publishDashboard(
       // An unchanged page is success, the way `lib/atomaton-data.ts` reads it.
       if (inTree("diff", "--cached", "--quiet").code === 0) return undefined;
       if (inTree("commit", "-m", message).code !== 0) return "could not commit the page";
-      const pushed = inTree("push", "origin", `HEAD:${BRANCH}`);
+      const pushed = inTree("push", "origin", `HEAD:${DASHBOARD_BRANCH}`);
       if (pushed.code === 0) return undefined;
       refused = pushed.stderr || pushed.stdout;
     }
-    return `could not push to ${BRANCH} in ${PUSH_ATTEMPTS} attempts: ${refused}`;
+    return `could not push to ${DASHBOARD_BRANCH} in ${PUSH_ATTEMPTS} attempts: ${refused}`;
   } finally {
     rmSync(worktreeDir, { recursive: true, force: true });
     inRepo("worktree", "prune");
@@ -603,11 +601,11 @@ export function publishDashboard(
 }
 
 /** `data.json` for `snapshot`, as of `now`. */
-function renderData(snapshot: Snapshot, repo: string, runNumber: string | undefined, now: number): string {
+function renderData(snapshot: Snapshot, repo: string, runNumber: string | undefined, now: number, fullReadAt: string | undefined): string {
   if (snapshot.truncated.length > 0) {
     console.log(`::warning::Issue tree dashboard is incomplete: the ${snapshot.truncated.join(" and ")} walk hit its page bound`);
   }
-  return `${JSON.stringify(renderDashboardData(snapshot, { repo, runNumber }, new Date(now).toISOString()), null, 2)}\n`;
+  return `${JSON.stringify(renderDashboardData(snapshot, { repo, runNumber }, new Date(now).toISOString(), fullReadAt), null, 2)}\n`;
 }
 
 export interface WriteDashboardOptions {
@@ -654,21 +652,21 @@ export function writeDashboard(options: WriteDashboardOptions): string | undefin
       const next = applyReading(state ?? emptyState(repo), reading);
       const snapshot = snapshotOf(next);
       count = snapshot.issues.length;
-      const data = renderData(snapshot, repo, runNumber, Date.parse(reading.readAt));
+      const data = renderData(snapshot, repo, runNumber, Date.parse(reading.readAt), next.fullReadAt);
       // The commit says which run wrote the page, and a writer that is not a run says
       // only when — a close between two runs is the case that has no number.
       const message = runNumber === undefined
         ? `dashboard: between runs (${count} issues)`
         : `dashboard: after run ${runNumber} (${count} issues)`;
       return {
-        files: { [PAGE_PATH]: renderDashboardPage(LOGO_SVG), [DATA_PATH]: data, [STATE_PATH]: `${JSON.stringify(next, null, 2)}\n` },
+        files: { [PAGE_PATH]: renderDashboardPage(LOGO_SVG), [DASHBOARD_DATA_PATH]: data, [STATE_PATH]: `${JSON.stringify(next, null, 2)}\n` },
         message,
       };
     },
     options.repoDir,
     options.pause,
   );
-  if (!why) log(`wrote ${BRANCH} (${count} issues)`);
+  if (!why) log(`wrote ${DASHBOARD_BRANCH} (${count} issues)`);
   return why;
 }
 
@@ -690,7 +688,13 @@ async function main(): Promise<void> {
 
   if (values.stdout) {
     // The page holds no data, so printing it reads nothing.
-    console.log(values.json ? renderData(collectAll(repoCoordinates(repo)), repo, runNumber, Date.now()) : renderDashboardPage(LOGO_SVG));
+    if (!values.json) {
+      console.log(renderDashboardPage(LOGO_SVG));
+      return;
+    }
+    // Everything is collected here, so this is also when everything was last read.
+    const now = Date.now();
+    console.log(renderData(collectAll(repoCoordinates(repo)), repo, runNumber, now, new Date(now).toISOString()));
     return;
   }
 

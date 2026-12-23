@@ -6,8 +6,8 @@ const rec = (o: Partial<GhCallRecord>): GhCallRecord => ({
 });
 const now = new Date("2026-01-01T10:30:00Z");
 const records = [
-  rec({ counts: { "pr view": 2 }, coreUsed: { start: 10, end: 15 }, graphqlUsed: { start: 100, end: 130 } }),
-  rec({ job: "k", counts: { "api repos/:repo/issues/:n": 3 } }),
+  rec({ counts: { "pr view": 2 }, coreUsed: { start: 10, end: 15 }, graphqlUsed: { start: 100, end: 107 }, notModified: 4 }),
+  rec({ job: "k", counts: { "api repos/:repo/issues/:n": 3 }, notModified: 1 }),
   rec({ runId: "2", workflow: "other", at: "2026-01-01T09:50:00Z", counts: { "pr view": 4 } }),
   rec({ runId: "3", at: "2026-01-01T07:00:00Z", counts: { "pr view": 7 } }),
 ];
@@ -19,7 +19,8 @@ describe("gh calls", () => {
     expect(r1!.byStage["wf / j"]).toEqual({ "pr view": 2 });
     expect(r1!.byStage["wf / k"]).toEqual({ "api repos/:repo/issues/:n": 3 });
     expect(r1!.coreUsedDelta).toBe(5);
-    expect(r1!.graphqlUsedDelta).toBe(30);
+    expect(r1!.graphqlUsedDelta).toBe(7);
+    expect(r1!.notModified).toBe(5);
     expect(usageByRun(records)[1]!.graphqlUsedDelta).toBeUndefined();
   });
   test("per hour sums every run by workflow", () => {
@@ -28,6 +29,8 @@ describe("gh calls", () => {
     expect(hourLabel(Date.parse("2024-02-29T23:30:00Z"))).toBe("2024-02-29 23:00");
     expect(hours[1]!.byWorkflow).toEqual({ other: { "pr view": 4 } });
     expect(hours[2]!.total).toBe(5);
+    expect(hours[2]!.notModified).toBe(5);
+    expect(hours[1]!.notModified).toBe(0);
   });
   test("last hour keeps only the last 60 minutes", () => {
     expect(lastHour(records, now).map((r) => r.runId)).toEqual(["1", "1", "2"]);
@@ -37,8 +40,8 @@ describe("gh calls", () => {
     expect(text).toContain("| wf | `pr view` | 2 |");
     expect(text).toContain("| other | `pr view` | 4 |");
     expect(text).toContain("| 1 | wf / j | `pr view` | 2 |");
-    expect(text).toContain("| run | workflow / job | endpoint | calls | core.used Δ | graphql.used Δ |");
-    expect(text).toContain("| **1#1** |  |  | 5 | 5 | 30 |");
+    expect(text).toContain("| **1#1** |  |  | 5 | 5 | 5 | 7 |");
+    expect(text).toContain("| 2026-01-01 10:00 | 1 | 5 | 5 |");
   });
   test("by run lists the latest 20 runs whatever order the records arrive in", () => {
     const newestFirst = Array.from({ length: 22 }, (_, i) =>
@@ -70,6 +73,23 @@ describe("buildGhCallRecord", () => {
   test("coreUsed takes start and end from separate lines", () => {
     const lines = [ghCallLine({ coreUsed: { start: 10 } }), ghCallLine({ counts: { "pr view": 1 } }), ghCallLine({ coreUsed: { end: 25 } })];
     expect(buildGhCallRecord(lines, env, "t").coreUsed).toEqual({ start: 10, end: 25 });
+  });
+  test("304s are summed across processes, and graphql.used is taken like coreUsed", () => {
+    const lines = [
+      ghCallLine({ coreUsed: { start: 10 }, graphqlUsed: { start: 100 } }),
+      ghCallLine({ counts: { "api repos/:repo/issues/:n": 3 }, notModified: 2 }),
+      ghCallLine({ counts: { "pr view": 1 }, notModified: 1 }),
+      ghCallLine({ coreUsed: { end: 12 }, graphqlUsed: { end: 104 } }),
+    ];
+    const record = buildGhCallRecord(lines, env, "t");
+    expect(record.notModified).toBe(3);
+    expect(record.graphqlUsed).toEqual({ start: 100, end: 104 });
+    expect(ghCallRecordLine(record)).toBe("[gh-calls] workflow=Runner job=agent total=4 not-modified=3 graphql=4");
+  });
+  test("no 304 and no graphql reading leave both out", () => {
+    const record = buildGhCallRecord([ghCallLine({ counts: { a: 1 } })], env, "t");
+    expect("notModified" in record).toBe(false);
+    expect("graphqlUsed" in record).toBe(false);
   });
   test("graphqlUsed is kept beside coreUsed, from the same lines or separate ones", () => {
     const lines = [ghCallLine({ coreUsed: { start: 10 }, graphqlUsed: { start: 40 } }), ghCallLine({ graphqlUsed: { end: 55 } })];

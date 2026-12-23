@@ -76,17 +76,20 @@ export const SELF_HANDOFF_LIMIT = 2;
 /**
  * Consecutive agent result comments, newest first, that report changing nothing.
  *
- * `comments` oldest first, as the API returns them. `isNoChangeResult` is passed in
+ * `comments` oldest first, as the API returns them. The predicates are passed in
  * so the tag format stays in `adapters/github/tags.ts` and this stays a pure function of its
- * inputs.
+ * inputs. A comment `isSkipped` accepts neither counts nor ends the walk.
  */
 export function runsWithoutChange(
   comments: readonly ChainComment[],
   isNoChangeResult: (body: string) => boolean,
+  isSkipped: (body: string) => boolean = () => false,
 ): number {
   let runs = 0;
   for (let i = comments.length - 1; i >= 0; i--) {
-    if (!isNoChangeResult(comments[i]?.body ?? "")) break;
+    const body = comments[i]?.body ?? "";
+    if (isSkipped(body)) continue;
+    if (!isNoChangeResult(body)) break;
     runs++;
   }
   return runs;

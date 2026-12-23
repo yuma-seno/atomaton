@@ -26,15 +26,10 @@ import {
  */
 const COMMENT_ID = "77";
 
-const commentRule = (body: string): FakeGhRule => ({
+/** The comment as the one read-back answers it: its words and who wrote them. */
+const commentRule = (body: string, type = "User", login = "alice"): FakeGhRule => ({
   match: ["api", `issues/comments/${COMMENT_ID}`, "--jq"],
-  stdout: body,
-});
-
-/** The comment's author, as the read-back answers it: `<type> <login>`. */
-const authorRule = (type: string, login: string): FakeGhRule => ({
-  match: ["api", `issues/comments/${COMMENT_ID}`, ".user.login"],
-  stdout: `${type} ${login}`,
+  stdout: JSON.stringify({ body, type, login }),
 });
 
 /** What the permission API says about `login`. */
@@ -47,13 +42,12 @@ const permissionRule = (login: string, answer: { permission: string } | { failur
 const commentBy = (
   body: string,
   permission: FakeGhRule = permissionRule("alice", { permission: "write" }),
-  author: FakeGhRule = authorRule("User", "alice"),
-): FakeGhRule[] => [permission, author, commentRule(body)];
+): FakeGhRule[] => [permission, commentRule(body)];
 
 function run(
   rules: FakeGhRule[],
   env: Record<string, string> = {},
-): { status: number | null; outputs: Record<string, string>; stderr: string } {
+): { status: number | null; outputs: Record<string, string>; stderr: string; ghCalls: string[][] } {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-test-"));
   const outputFile = join(dir, "out");
   writeFileSync(outputFile, "");
@@ -66,6 +60,7 @@ function run(
       status: r.status,
       outputs: parseGithubOutput(readFileSync(outputFile, "utf8")),
       stderr: r.stderr,
+      ghCalls: r.ghCalls,
     };
   } finally {
     removeTemp(dir);
@@ -184,9 +179,53 @@ describe("parse-comment-command.ts", () => {
     // The workflow's `if:` already required the dispatch marker for a bot, and a bot is no
     // collaborator, so asking about it would refuse the machinery's own hand-off.
     test("the machinery's own comment is read without asking about a permission", () => {
-      const r = run([authorRule("Bot", "github-actions[bot]"), commentRule("<!-- atomaton:dispatch=engineer -->")]);
+      const r = run([commentRule("<!-- atomaton:dispatch=engineer -->", "Bot", "github-actions[bot]")]);
       expect(r.outputs.parsed).toBe("true");
       expect(r.outputs.agent).toBe("engineer");
+    });
+  });
+
+  /**
+   * What the step spends on a comment. Every comment on the repository reaches it, so the
+   * words and the author come from one read, and the permission is asked only of a comment
+   * that has a command for it to decide on.
+   */
+  describe("the reads a comment costs", () => {
+    const permissionReads = (calls: string[][]) => calls.filter((call) => call.some((arg) => arg.includes("/permission")));
+    const commentReads = (calls: string[][]) =>
+      calls.filter((call) => call.some((arg) => arg.endsWith(`issues/comments/${COMMENT_ID}`)));
+
+    test("a remark is one read, and nobody's permission is asked", () => {
+      const r = run(commentBy("just a remark", permissionRule("alice", { permission: "read" })));
+      expect(commentReads(r.ghCalls)).toHaveLength(1);
+      expect(permissionReads(r.ghCalls)).toEqual([]);
+      // Written for anyone, as a member's remark always was: nothing in it to act on.
+      expect(r.outputs.parsed).toBe("true");
+      expect(r.outputs.matched).toBe("false");
+      expect(r.outputs.commands).toBe("0");
+    });
+
+    test("a command asks the permission once, after the one read", () => {
+      const r = run(commentBy("/engineer"));
+      expect(commentReads(r.ghCalls)).toHaveLength(1);
+      expect(permissionReads(r.ghCalls)).toHaveLength(1);
+      expect(r.outputs.agent).toBe("engineer");
+    });
+
+    // A malformed line is a command line too: its error is reported to a member only.
+    test("a malformed command still asks, and a person who cannot write gets nothing written", () => {
+      const r = run(commentBy("/engineer fix the bug", permissionRule("alice", { permission: "read" })));
+      expect(permissionReads(r.ghCalls)).toHaveLength(1);
+      expect(r.outputs).toEqual({});
+    });
+
+    // The guard's commands rule counts from this, rather than reading the comment again.
+    test("counts the command lines in the prose for the guard", () => {
+      expect(run(commentBy("/engineer\n/reviewer")).outputs.commands).toBe("2");
+      // Counted as prose (#311), with the dispatch's own line reader: a fenced sample and a
+      // quoted `> /engineer` are not commands the machinery would act on, so not a second one.
+      expect(run(commentBy("/engineer\n\n```\n/reviewer\n```")).outputs.commands).toBe("1");
+      expect(run(commentBy("> /engineer で始めてください\n\n/reviewer")).outputs.commands).toBe("1");
     });
   });
 

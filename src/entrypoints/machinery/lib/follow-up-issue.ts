@@ -34,15 +34,14 @@ function log(message: string): void {
   console.error(`[follow-up-issue] ${message}`);
 }
 
-/** What became of the one issue this update's paths live on. */
-export interface FollowUpOutcome {
-  /** The issue's number, or 0 when this run knows of none. */
-  readonly number: number;
-  /** Whether THIS call opened it. False for one that already stood, and for a search that failed. */
-  readonly opened: boolean;
-  /** Why nothing was opened, when nothing was. Empty otherwise. */
-  readonly why: string;
-}
+/**
+ * Either the follow-up is settled or it could not be established — two shapes, so a
+ * caller cannot read "nothing to restore" out of a read or a write that failed.
+ */
+export type FollowUpOutcome =
+  /** `number` is the issue carrying the list, and 0 when there was nothing to restore. */
+  | { readonly done: true; readonly number: number; readonly opened: boolean }
+  | { readonly done: false; readonly why: string };
 
 export interface FollowUpIssueRequest {
   readonly repo: string;
@@ -90,10 +89,10 @@ function isThisFollowUp(entry: unknown, marker: string): boolean {
  */
 export function ensureFollowUpIssue(request: FollowUpIssueRequest): FollowUpOutcome {
   const found = findStanding(request);
-  if ("why" in found) return { number: 0, opened: false, why: found.why };
+  if ("why" in found) return { done: false, why: found.why };
   if (found.number > 0) {
     log(`#${found.number} already carries this update's follow-up; nothing was opened`);
-    return { number: found.number, opened: false, why: "" };
+    return { done: true, number: found.number, opened: false };
   }
 
   const created = gh(
@@ -104,13 +103,13 @@ export function ensureFollowUpIssue(request: FollowUpIssueRequest): FollowUpOutc
   if (created.code !== 0) {
     const why = created.stderr.trim() || `gh exited ${created.code}`;
     log(`WARN could not open the follow-up issue in ${request.repo}: ${why}`);
-    return { number: 0, opened: false, why };
+    return { done: false, why };
   }
   const number = numberOf(created.stdout);
   // No `--assignee`: an assignee here would be this module naming a person, which it has
   // no way to know.
   log(`opened${number > 0 ? ` #${number}` : ""}: ${created.stdout.trim()}`);
-  return { number, opened: true, why: "" };
+  return { done: true, number, opened: true };
 }
 
 /**
