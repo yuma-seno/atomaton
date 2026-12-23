@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T02:12:54.027Z",
-  "runNumber": "3632",
+  "generatedAt": "2026-12-23T02:13:16.879Z",
+  "runNumber": "3633",
   "issues": [
     {
       "number": 2139,
@@ -155,7 +155,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-23T02:11:00Z"
+              "updatedAt": "2026-12-23T02:13:13Z"
             }
           ]
         },
@@ -235,7 +235,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:12:52Z"
+          "updatedAt": "2026-12-23T02:13:09Z"
         }
       ]
     },
@@ -283,7 +283,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:09:33Z"
+          "updatedAt": "2026-12-23T02:13:09Z"
         }
       ]
     },
@@ -612,7 +612,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:11:56Z"
+          "updatedAt": "2026-12-23T02:13:07Z"
         }
       ]
     },
@@ -1886,20 +1886,6 @@
       "prs": []
     },
     {
-      "number": 2128,
-      "title": "reload_environment がレート制限中に「Issue は open ではない」と誤って断る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2128",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T02:12:20Z",
-      "prs": []
-    },
-    {
       "number": 2080,
       "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2080",
@@ -1931,8 +1917,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T01:51:54Z",
-          "prs": []
+          "updatedAt": "2026-12-23T02:13:15Z",
+          "prs": [
+            {
+              "number": 2143,
+              "title": "metrics: 1 コミットで push する保存と、記録の突き合わせ (#2135)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2143",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-23T02:13:14Z"
+            }
+          ]
         },
         {
           "number": 2138,
@@ -2025,6 +2021,20 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2142,
+      "title": "shell ツールが全テストの実行後に応答しなくなり、以後の呼び出しがすべてタイムアウトする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2142",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:12:57Z",
       "prs": []
     },
     {
@@ -2217,6 +2227,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 2128,
+      "title": "reload_environment がレート制限中に「Issue は open ではない」と誤って断る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2128",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:13:05Z",
       "prs": []
     },
     {
@@ -10108,35 +10132,11 @@
               "updatedAt": "2026-12-11T02:32:07Z"
             }
           ]
-        },
-        {
-          "number": 1207,
-          "title": "見回りの起こし直しが、実行しようとしている人の依頼を「実行されない」と消して知らせる（#1191 場面1）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1207",
-          "state": "done",
-          "parent": 1191,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-10T17:06:48Z",
-          "prs": [
-            {
-              "number": 1219,
-              "title": "Leave a person's stranded command alone when the dispatch is the run for it",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1219",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-10T17:11:47Z"
-            }
-          ]
         }
       ],
       "progress": {
-        "done": 2,
-        "total": 2
+        "done": 1,
+        "total": 1
       },
       "updatedAt": "2026-12-11T09:55:51Z",
       "prs": [
