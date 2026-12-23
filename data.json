@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:41:26.413Z",
-  "runNumber": "3757",
+  "generatedAt": "2026-12-23T10:41:54.176Z",
+  "runNumber": "3754",
   "truncated": [],
   "issues": [
     {
@@ -610,7 +610,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:40:47Z",
+          "updatedAt": "2026-12-23T10:41:47Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -685,12 +685,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:39:02Z",
+          "updatedAt": "2026-12-23T10:41:28Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "reviewer",
           "issues": [
             2172
           ]
@@ -1290,7 +1291,7 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
@@ -2005,23 +2006,18 @@
           "title": "fix: get_workflow_run が失敗したジョブを必ず返し、残りも読めるようにする (#2075)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2092",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T10:35:22Z",
+          "updatedAt": "2026-12-23T10:41:44Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
+          "commenters": [],
           "issues": [
             2075
           ]
@@ -42087,12 +42083,17 @@
       "draft": false,
       "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2026-12-23T10:35:31Z",
+      "updatedAt": "2026-12-23T10:41:46Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
-      "commenters": [],
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
       "issues": []
     },
     {
