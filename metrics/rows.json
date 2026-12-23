@@ -97005,9 +97005,9 @@
     {
       "path": "sessions/issue-2072/engineer.json",
       "agent": "engineer",
-      "messages": 88,
-      "calls": 37,
-      "failed": 7,
+      "messages": 65,
+      "calls": 27,
+      "failed": 1,
       "refused": 0,
       "skills": [
         "conventions"
@@ -97017,23 +97017,19 @@
         "read": 8,
         "grep": 2,
         "load_skill": 1,
-        "bash": 8,
+        "bash": 4,
         "write": 1,
         "list": 2,
         "glob": 1,
-        "commit_and_push": 3,
+        "commit_and_push": 2,
         "create_pr": 1,
         "get_workflow_run": 2,
         "get_job_log": 2,
-        "update_pr": 1,
-        "merge_base_into_branch": 2,
-        "edit": 1,
-        "check_merge_readiness": 1,
-        "list_workflow_runs": 1
+        "update_pr": 1
       },
       "acts": {
-        "other": 4,
-        "edit": 3,
+        "other": 1,
+        "edit": 2,
         "verify": 1
       },
       "runs": [
@@ -97077,30 +97073,6 @@
               "get_job_log": 2,
               "get_workflow_run": 2,
               "update_pr": 1
-            }
-          },
-          "loop_recoveries": 0
-        },
-        {
-          "started": "2026-12-23T03:37:55Z",
-          "ended": "2026-12-23T03:39:57Z",
-          "seconds": 122,
-          "ended_because": "completed",
-          "messages": 88,
-          "compactions": 0,
-          "iterations": 11,
-          "server_calls": {
-            "files": {
-              "edit": 1
-            },
-            "github": {
-              "check_merge_readiness": 1,
-              "commit_and_push": 1,
-              "list_workflow_runs": 1,
-              "merge_base_into_branch": 2
-            },
-            "shell": {
-              "bash": 4
             }
           },
           "loop_recoveries": 0
