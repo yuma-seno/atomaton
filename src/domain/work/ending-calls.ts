@@ -75,10 +75,18 @@ import { mentionsIn } from "./mention.ts";
  *
  * The runner can join the text before a tool call to the closing message with no
  * newline, so the call stops being a line of its own (#2052). Nothing is dispatched
- * from it; it is only sent back to be written again. What may stand before the
- * punctuation is restricted so that `./name` and `../name` stay paths.
+ * from it; it is only sent back to be written again.
+ *
+ * Only the ASCII `.` can be part of a path, so only it is restricted, to keep `./name`
+ * and `../name` paths. A quote or backtick before it is let through when it closes
+ * something (`` `main`./name ``), not when it opens a path (`` `./name ``).
  */
-const GLUED_CALL = new RegExp(`[^\\s./\\\\(\\[{"'\`=:][.。!?！？]/(${AGENT_NAME_PATTERN})$`);
+const GLUED_CALL = new RegExp(
+  `(?:(?:[^\\s./\\\\(\\[{"'\`=:]|[^\\s(\\[{=:]["'\`])\\.|[。!?！？])/(${AGENT_NAME_PATTERN})$`,
+);
+
+/** An ASCII URL, ending before whatever closes a link, a quote or a code span around it. */
+const URL_IN_PROSE = /https?:\/\/(?:(?![)>"`])[!-~])+/g;
 
 export interface EndingCalls {
   /** Agents called, in the order they were named, without repeats. */
@@ -130,7 +138,7 @@ export function endingCalls(output: string, callable: CallableSet): EndingCalls 
     const line = callOnLine(rawLine);
     if (line === undefined) {
       // URLs are blanked first: a path inside one is not a call.
-      const name = GLUED_CALL.exec(rawLine.trim().replace(/https?:\/\/[!-~]+/g, "URL"))?.[1];
+      const name = GLUED_CALL.exec(rawLine.trim().replace(URL_IN_PROSE, "URL"))?.[1];
       if (name && addresseeOf(callable.resolveAgent(name))) glued.push(rawLine);
       continue;
     }

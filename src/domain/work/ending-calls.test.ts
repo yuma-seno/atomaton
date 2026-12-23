@@ -139,6 +139,19 @@ describe("a call glued to the end of a sentence", () => {
   });
 
   test.each([
+    "I checked against `main`./atomaton",
+    "通ったのは `bun run test`。/engineer",
+    'He called it "done"./engineer',
+    "See [the run](https://example.com/r)./atomaton",
+    "See `https://example.com/r`./atomaton",
+  ])("is read after a quote, a code span or a link: %p", (line) => {
+    expect(unreadable(line)).toEqual([line]);
+  });
+
+  test.each([
+    "Run `./engineer",
+    '"./engineer',
+    'Run ("./engineer',
     "Run ./engineer",
     "./engineer",
     "Run ../engineer",
