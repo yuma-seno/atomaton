@@ -4,7 +4,8 @@
  * delete it and build again.
  *
  * CI has no default ACL, so this asks the same question of the umask: a directory
- * the build creates under umask 002 is group-writable unless the build narrowed it.
+ * the build creates under umask 002 is group-writable unless the build narrowed it,
+ * whether by choosing a mode itself or by copying one from the source tree.
  */
 import { describe, expect, test } from "bun:test";
 import { cpSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync } from "node:fs";
@@ -27,6 +28,8 @@ describe("the built dist/", () => {
       cpSync("src", join(root, "src"), { recursive: true });
       cpSync("assets", join(root, "assets"), { recursive: true });
       cpSync("package.json", join(root, "package.json"));
+      // Without group write, as a CI checkout is: otherwise the result depends on this tree.
+      expect(Bun.spawnSync(["chmod", "-R", "u=rwX,go=rX", "src", "assets"], { cwd: root }).exitCode).toBe(0);
       symlinkSync(join(process.cwd(), "node_modules"), join(root, "node_modules"));
 
       const build = Bun.spawnSync(["sh", "-c", 'umask 002 && exec "$0" run src/build-dist.ts', process.execPath], {

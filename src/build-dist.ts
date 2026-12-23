@@ -144,7 +144,18 @@ async function bundleTree(srcDir: string, distDir: string, excludeDirs: Readonly
 
 function copyDirectoryFresh(source: string, destination: string): void {
   rmSync(destination, { recursive: true, force: true });
-  cpSync(source, destination, { recursive: true });
+  copyDirectory(source, destination);
+}
+
+// Not `cpSync` on the directory: it gives each copy the source directory's mode, and a
+// checkout's 0755 leaves `dist/` removable only by whoever built it.
+function copyDirectory(source: string, destination: string): void {
+  mkdirSync(destination, { recursive: true });
+  for (const entry of readdirSync(source, { withFileTypes: true })) {
+    const target = join(destination, entry.name);
+    if (entry.isDirectory()) copyDirectory(join(source, entry.name), target);
+    else cpSync(join(source, entry.name), target);
+  }
 }
 
 function copyStaticAtomatonContent(): void {
