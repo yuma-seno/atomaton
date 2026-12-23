@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T09:15:27.216Z",
-  "runNumber": "3722",
+  "generatedAt": "2026-12-23T09:17:16.243Z",
+  "runNumber": "3720",
   "truncated": [],
   "issues": [
     {
@@ -440,13 +440,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T09:15:26Z",
+          "updatedAt": "2026-12-23T09:17:10Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2140
           ]
@@ -716,7 +716,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T09:14:42Z",
+          "updatedAt": "2026-12-23T09:16:53Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3995,7 +3995,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T09:15:16Z",
+      "updatedAt": "2026-12-23T09:16:38Z",
       "prs": []
     },
     {
@@ -4560,9 +4560,7 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/2174",
       "state": "done",
       "subtreeState": "done",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
+      "labels": [],
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4580,7 +4578,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T09:13:54Z",
+      "updatedAt": "2026-12-23T09:16:27Z",
       "prs": []
     },
     {
